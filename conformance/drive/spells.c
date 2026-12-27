@@ -1443,6 +1443,26 @@ static void state(void)
     printf("drawn %ld\n", drawn);
 }
 
+/* A connection has another player in the same storage. Aiming at the old one
+   gives no second claim on their successor. The casters still have the energy. */
+static void replaces_target(void)
+{
+    char_data first, second, body;
+    clear_char(&first);
+    clear_char(&second);
+    clear_char(&body);
+    add_charge_spell(&first, &body, SPELL_ACID_BLAST);
+    add_charge_spell(&second, &body, SPELL_ACID_BLAST);
+    add_charge_spell(&second, &body, SPELL_FROST_CLOUD);
+    spevent_remove_all_char(&first);
+    empty_char(&body);
+    clear_char(&body);
+    spevent_list *charges = second.sp_list;
+    if (!charges || charges->sp_event->victim || !charges->next ||
+        charges->next->sp_event->victim) exit(6);
+    spevent_remove_all_char(&second);
+}
+
 static void spell(void)
 {
     int number = word(), level = word(), type = word(), who = word(), what = word();
@@ -1486,10 +1506,7 @@ static void types(int who)
     drawn = 0;
     goes_off = true;
     who_is_behind(&person[who]);
-    if (who == 1 && !strcmp(rest + 1, "leave a charge"))
-        add_charge_spell(person[who].ch, person[0].ch, SPELL_ACID_BLAST);
-    else
-        typed_line(person[who].ch, rest + 1);
+    typed_line(person[who].ch, rest + 1);
     check_bottle();
     comes_home(&person[who]);
     goes_off = false;
@@ -1707,6 +1724,7 @@ int main(int argc, char **file)
         else if (is_next("altars")) altars();
         else {
             if (is_next("scene")) scene();
+            else if (is_next("replaces_target")) replaces_target();
             else if (is_next("room")) set_room();
             else if (is_next("gone")) room_db[word()] = 0;
             else if (is_next("goes_to")) goes_to();
