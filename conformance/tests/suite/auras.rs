@@ -337,7 +337,13 @@ fn energy(server: &mut conformance::drive::Program) {
         place: Place::Far,
         ..somebody()
     };
-    let scene = in_a_field(vec![caster.clone(), enemy.clone(), near, far, somebody()]);
+    let scene = in_a_field(vec![
+        caster.clone(),
+        enemy.clone(),
+        near.clone(),
+        far,
+        somebody(),
+    ]);
     let mut compare = |scene: &Scene, steps: &[Next], seed| {
         let theirs = scene.server_goes_on(server, steps, seed);
         assert_eq!(
@@ -420,16 +426,18 @@ fn energy(server: &mut conformance::drive::Program) {
     assert_eq!(both[5].drawn, 152);
     assert!(both.last().unwrap().rites.is_empty());
 
-    // A shield ends this very wave. The older enemy is spared.
+    // A shield ends this very wave. The older enemy is spared. The next
+    // listener is outside combat and must not hear the interrupted wave.
     let shield = Person {
         shield: Shield::Kills,
         ..enemy.clone()
     };
-    let ends = in_a_field(vec![caster.clone(), enemy.clone(), shield]);
+    let ends = in_a_field(vec![caster.clone(), enemy.clone(), near, shield]);
     let seen = compare(&ends, &steps, 0);
     let last = seen.last().unwrap();
     assert!(last.people[0].room.is_none() && last.rites.is_empty());
     assert_eq!(last.people[1].hit_points, seen[0].people[1].hit_points);
+    assert!(!reads(&seen[4], 2, "deafening boom"));
 
     // Reusing the number between waves cannot revive the timer.
     let empty = in_a_field(vec![caster, enemy]);
