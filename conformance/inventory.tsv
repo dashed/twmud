@@ -486,8 +486,8 @@ command	clueless	477	do_action	Resting	0	-	clu	-	unobserved	-	-
 command	mosh	478	do_action	Resting	0	-	mos	-	unobserved	-	-
 command	temple	479	do_temple	Resting	0	-	tem	-	unobserved	sweep	-
 command	rub	480	do_action	Resting	0	-	rub	-	unobserved	-	-
-command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_brings_what_was_sent sweep	-
-command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent sweep	-
+command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
+command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
 command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	mail::mail_brings_what_was_sent sweep	-
 command	checkin	484	do_not_here	Standing	1	-	checki	-	unobserved	sweep	-
 command	holler	485	do_comm	Resting	1	-	holl	-	unobserved	-	-

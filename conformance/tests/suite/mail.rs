@@ -137,40 +137,58 @@ fn forget_the_hours(now: &mut [Object], had: &[Object], then: Instant) {
     }
 }
 
-/// Whatever was sent arrives as it was, for the price that the elf names. When the file with the
-/// letters is cut off anywhere, those before that count. When something else is wrong with it, none
-/// does, and nobody can add to it and lose an item.
-#[test]
-fn mail_brings_what_was_sent() {
-    on_both(brings);
+/// Both stories post the same four things. Each cut of the file costs a separate
+/// exchange with the running server, so the second story continues at the first
+/// cut where two complete letters are waiting.
+struct Posted {
+    then: Instant,
+    sent: Vec<Object>,
+    ends: Vec<usize>,
+    whole: Vec<u8>,
 }
 
-fn brings(build: Build) {
-    let world = world("mail", build);
-    let mut server = start(&world, build);
-    let mut sender = enter(&server, SENDER);
+fn post(world: &World, server: &Server<'_>, problems: &mut Vec<String>) -> (Client, Posted) {
+    let mut sender = enter(server, SENDER);
     let then = Instant::now();
-    let (sent, gold) = owns(&world, &mut sender, SENDER);
+    let (sent, gold) = owns(world, &mut sender, SENDER);
     assert_eq!(sent.len(), 4);
-    let mut problems = Vec::new();
     let mut ends = vec![0];
     for name in ["needle", "letter", "relic", "box"] {
         let said = shown(&mut sender, &format!("post {name} {FRIEND}"));
         if !said.contains(&format!("You give her {PRICE} coins, and a a {name}.")) {
             problems.push(format!("post {name}: {said}"));
         }
-        ends.push(fs::metadata(letters(&world)).map_or(0, |file| file.len() as usize));
+        ends.push(fs::metadata(letters(world)).map_or(0, |file| file.len() as usize));
     }
-    let left = owns(&world, &mut sender, SENDER);
+    let left = owns(world, &mut sender, SENDER);
     if left != (Vec::new(), gold - 4 * PRICE) {
         problems.push(format!("the sender has {left:?} of {gold}"));
     }
 
-    let whole = fs::read(letters(&world)).unwrap();
-    let mut friend = enter(&server, FRIEND);
+    assert!(ends.windows(2).all(|pair| pair[0] < pair[1]));
+    let whole = fs::read(letters(world)).unwrap();
+    (
+        sender,
+        Posted {
+            then,
+            sent,
+            ends,
+            whole,
+        },
+    )
+}
+
+fn check_cuts(
+    world: &World,
+    friend: &mut Client,
+    posted: &Posted,
+    cuts: std::ops::Range<usize>,
+    problems: &mut Vec<String>,
+) {
+    let Posted { ends, whole, .. } = posted;
     let near_an_end = |cut: usize| ends.iter().any(|&end| cut.abs_diff(end) < 3);
-    for cut in (0..whole.len()).filter(|&cut| cut % 7 == 0 || near_an_end(cut)) {
-        fs::write(letters(&world), &whole[..cut]).unwrap();
+    for cut in cuts.filter(|&cut| cut % 7 == 0 || near_an_end(cut)) {
+        fs::write(letters(world), &whole[..cut]).unwrap();
         let answer = match ends[1..].iter().filter(|&&end| end <= cut).count() {
             0 => "Nope... nothing for you.".into(),
             count => format!("You have {count} items waiting in storage."),
@@ -184,6 +202,60 @@ fn brings(build: Build) {
             break;
         }
     }
+}
+
+/// A cut in either of the first two letters leaves nothing or just the first one.
+#[test]
+fn mail_counts_only_complete_letters() {
+    on_both(|build| {
+        let world = world("first-mail", build);
+        let server = start(&world, build);
+        let mut problems = Vec::new();
+        let (_sender, posted) = post(&world, &server, &mut problems);
+        let mut friend = enter(&server, FRIEND);
+        check_cuts(
+            &world,
+            &mut friend,
+            &posted,
+            0..posted.ends[2],
+            &mut problems,
+        );
+        problems.extend(new_reports(&world));
+        drop(server);
+        assert!(problems.is_empty(), "{problems:#?}");
+        if build == Build::Sanitize {
+            world.shows_commands("mail::mail_counts_only_complete_letters");
+        }
+        world.delete();
+    });
+}
+
+/// Cuts in the last two letters leave the earlier ones. Damage inside a complete
+/// letter stops delivery. With the whole file the elf brings exactly what was sent.
+#[test]
+fn mail_brings_what_was_sent() {
+    on_both(brings);
+}
+
+fn brings(build: Build) {
+    let world = world("mail", build);
+    let mut server = start(&world, build);
+    let mut problems = Vec::new();
+    let (mut sender, posted) = post(&world, &server, &mut problems);
+    let mut friend = enter(&server, FRIEND);
+    check_cuts(
+        &world,
+        &mut friend,
+        &posted,
+        posted.ends[2]..posted.whole.len(),
+        &mut problems,
+    );
+    let Posted {
+        then,
+        sent,
+        ends,
+        whole,
+    } = posted;
     // The second letter does not begin as one does. Nobody loses anything by it.
     let mut before = whole.clone();
     before[ends[1]] = b'x';

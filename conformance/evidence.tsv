@@ -1182,6 +1182,7 @@ letters	live	suite	letters::said::a_file_that_is_there_is_no_file_that_is_not	ok
 letters	live	suite	letters::an_item_is_read_as_it_was_written	ok	any
 letters	live	suite	letters::whatever_else_is_wrong_is_said	ok	any
 commands	live	suite	mail::mail_brings_what_was_sent	ok	any
+commands	live	suite	mail::mail_counts_only_complete_letters	ok	any
 commands	live	suite	mail::mail_waits_for_who_carries_too_much	ok	any
 commands	live	suite	mail::what_cannot_be_stored_stays_with_its_owner	ok	any
 commands	model	spec/command_table.spock	table	ok	any
