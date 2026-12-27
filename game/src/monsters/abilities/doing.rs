@@ -33,6 +33,8 @@ enum Way {
     Attempts(&'static Attempt),
     /// The command of a player, with this behind it.
     Uses(Named),
+    /// By the short description: the guard sees the body it helps.
+    UsesDescription,
     /// The same with nothing behind it, and all that obey it are told to look after it.
     CallsBySkill,
 }
@@ -119,7 +121,7 @@ const fn has_more(says: &'static str, more: MoreAffectFlags) -> Way {
     )
 }
 
-/// None for a skill outside these tables.
+/// The tables and the rescue attempted by a city guard.
 const fn way(what: Skill) -> Option<Way> {
     Some(match what {
         Skill::Vanish => Way::Attempts(&VANISHES),
@@ -137,6 +139,7 @@ const fn way(what: Skill) -> Option<Way> {
         | Skill::Thrust
         | Skill::Trip
         | Skill::WarCry => Way::Uses(Named::Target),
+        Skill::Rescue => Way::UsesDescription,
         Skill::Backstab => Way::Uses(Named::TargetInAnyCase),
         Skill::LayHands => Way::Uses(Named::Itself),
         Skill::PhantasmalKiller => Way::CallsBySkill,
@@ -314,6 +317,9 @@ pub fn goes_off(
             }
         }
         Way::Attempts(attempt) => tries(stage, what, attempt),
+        Way::UsesDescription => {
+            feats::by_description(stage, what, target).map_err(|_| NotHere(what))?
+        }
         Way::Uses(named) => {
             let world = stage.world();
             let whom = match named {

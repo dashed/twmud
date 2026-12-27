@@ -109,11 +109,13 @@ impl World {
     }
 
     /// The same, but only if it did not know it before: `gets_skill` in utility.c.
-    pub fn gets_skill(&mut self, who: CharacterId, which: Skill, known: Known) {
+    /// Whether they can use it now, including a player in its shape.
+    pub fn gets_skill(&mut self, who: CharacterId, which: Skill, known: Known) -> bool {
         self.gives(who, which, |before| match before {
             Known(0) => known,
             before => before,
         });
+        self.skill_of(who, which).unwrap_or_default() != 0
     }
 
     /// A player in the shape of a monster gets nothing from its procedure.

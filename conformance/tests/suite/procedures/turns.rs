@@ -175,6 +175,20 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
             }
         }
     });
+    // Some have only their quiet turn. An opponent in every draw
+    // must not hide these from the comparison.
+    let idle = Person {
+        is_away: true,
+        ..crate::spells::somebody().of_kind(KINDS[0].0)
+    };
+    let quiet = crate::spells::in_a_field(vec![idle]);
+    for (&which, &kind) in &all {
+        if let std::collections::btree_map::Entry::Vacant(slot) = here.entry(which)
+            && quiet.ours_turns(kind, 1).is_some()
+        {
+            slot.insert(kind);
+        }
+    }
     let here: Vec<(Compiled, MonsterNumber)> = here.into_iter().collect();
     println!("{here:?}");
     assert_eq!(here.len(), HERE);
@@ -194,26 +208,168 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         Compiled::DruidGuildmasters,
         all[&Compiled::DruidGuildmasters],
     );
-    let turns = agree(&expected, 6000, move |g| {
+    let schedule = here.clone();
+    let draw = move |g: &mut Source, requested: Option<(Compiled, MonsterNumber)>| {
         let (mut scene, seed) = occasion(g);
         has_consequences(g, &mut scene);
         if rarely(g, 40) && can_only_call(&mut scene) {
             return (druid, (scene, seed));
         }
-        let chosen = *g.pick(&here);
+        let chosen = requested.unwrap_or_else(|| *g.pick(&here));
         if chosen.0 == Compiled::GateProc {
             // An unpaired gate is extracted. Give it no player or descriptor, as in the game.
             scene.people[0] = scene.people[0].clone().of_kind(KINDS[0].0);
             scene.people[0].is_away = true;
         }
         (chosen, (scene, seed))
-    });
+    };
+    let ordinary = draw.clone();
+    let mut turns = agree(&expected, 6000, move |g| ordinary(g, None));
+
+    // Keep every broad draw and its checks. If a kind is still short,
+    // ask for more of that kind on a fixed stream of ordinary scenes.
+    // Only successful comparisons count towards the minimum.
+    let mut extra = None;
+    for choice in schedule {
+        let count = turns.entry(choice.0).or_default();
+        for seed in 1..=256 {
+            if *count > 20 {
+                break;
+            }
+            let (which, (scene, cast)) = draw(&mut Source::new(seed, 30), Some(choice));
+            if which != choice {
+                continue;
+            }
+            let server = extra.get_or_insert_with(rig);
+            if compared_turn(server, which, &scene, cast).is_some() {
+                *count += 1;
+            }
+        }
+    }
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
+}
+
+/// A guard can try even when rescue itself refuses. It learns on
+/// the first try, but a player in that shape never learns by this.
+fn rescue() {
+    use conformance::world::Seeded;
+    use game::pulse::ROUND;
+    use game::random::Random;
+
+    let mut server = rig();
+    let kind = all()[&Compiled::Cityguard];
+    let mut both = |scene: &Scene, roll, knows, strikes| {
+        let seed = (0..4096)
+            .find(|seed| Seeded::new(*seed).number(1, 101) == roll)
+            .unwrap();
+        let reply = scene.server_turns(&mut server, kind, seed);
+        assert!(
+            scene.ours_turns(kind, seed).as_ref() == Some(&reply),
+            "a guard, roll {roll}"
+        );
+        let (seen, did) = reply;
+        assert_eq!(did, strikes);
+        assert!(
+            seen.known
+                .contains(&[0, Skill::Rescue.number().into(), knows])
+        );
+        seen
+    };
+    let other = crate::spells::somebody;
+    let guard = |level| {
+        let mut own = other();
+        has_a_level(&mut own, level);
+        Person {
+            is_away: true,
+            hit_points: 100,
+            ..own.into_monster()
+        }
+    };
+    let friend = Person {
+        hit_points: 100,
+        fights: Some(2),
+        ..other()
+    };
+    let attacker = Person {
+        alignment: -100,
+        fights: Some(1),
+        ..guard(10)
+    };
+    let room = crate::spells::in_a_field(vec![guard(20), friend, attacker]);
+    let rescued = both(&room, 90, 90, false);
+    assert_eq!(rescued.fights, [(0, 2), (2, 0)]);
+    assert_eq!(rescued.people[0].moves, 90);
+    assert_eq!(rescued.people[1].waits, i64::from(2 * ROUND));
+    let failure = both(&room, 91, 90, false);
+    assert_eq!(failure.fights, [(1, 2), (2, 1)]);
+    assert_eq!(failure.people[0].moves, 95);
+    assert_eq!(failure.people[1].waits, 0);
+
+    let mut scene = room.clone();
+    scene.people[0].knows.push((Skill::Rescue, 1));
+    assert_eq!(both(&scene, 2, 1, false).people[0].moves, 95);
+    scene.people[0] = guard(76);
+    assert_eq!(both(&scene, 101, 255, false).people[0].moves, 90);
+    scene.people[0] = guard(20);
+    scene.people[0].moves = 9;
+    assert_eq!(both(&scene, 1, 90, false).drawn, 0);
+    scene.people[0].moves = 10;
+    scene.flags = RoomFlags::SILENCE;
+    assert_eq!(both(&scene, 1, 90, false).people[0].moves, 0);
+    scene.flags = RoomFlags::PEACEFUL;
+    assert_eq!(both(&scene, 1, 0, false).drawn, 0);
+
+    // In a borrowed monster, the short description is that of the
+    // body. The name of the one inside would find nobody here.
+    let mut scene = room.clone();
+    scene.people[1] = scene.people[1].clone().into_monster();
+    assert_eq!(both(&scene, 1, 90, false).fights, [(0, 2), (2, 0)]);
+    scene.people[1].affected = AffectFlags::INVISIBLE;
+    assert_eq!(both(&scene, 1, 90, false).drawn, 0);
+
+    let mut scene = room.clone();
+    let mut player = other();
+    has_a_level(&mut player, 20);
+    scene.people[0] = Person {
+        hit_points: 100,
+        ..player.in_shape_of(KINDS[0].0)
+    };
+    assert_eq!(both(&scene, 1, 0, false).drawn, 0);
+    scene.people[0].knows.push((Skill::Rescue, 55));
+    assert_eq!(both(&scene, 55, 55, false).fights, [(0, 2), (2, 0)]);
+
+    // The skill finds the first attacker, even if another fighter
+    // was the reason the guard came to help.
+    let mut scene = room.clone();
+    let more = Person {
+        alignment: -10,
+        ..scene.people[2].clone()
+    };
+    scene.people.push(more.clone());
+    assert_eq!(
+        both(&scene, 1, 90, false).fights,
+        [(0, 3), (1, 2), (2, 1), (3, 0)]
+    );
+    scene.people.push(more.clone());
+    assert_eq!(both(&scene, 1, 90, false).drawn, 0);
+    scene.people.push(more);
+    let strikes = |seen: &Seen| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e, Event::Struck { by: 0, who: 2, .. }))
+    };
+    assert!(strikes(&both(&scene, 1, 0, true)));
+    let mut scene = room;
+    scene.people[1].hit_points = 101;
+    assert!(strikes(&both(&scene, 1, 0, true)));
+    scene.people[1].alignment = -1;
+    assert_eq!(both(&scene, 1, 0, false).drawn, 0);
 }
 
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    rescue();
     let expected = [
         "it goes for the undead",
         "it goes for a killer",
@@ -406,8 +562,7 @@ fn agree(
         cases,
         occasions,
         |((procedure, kind), (scene, seed))| {
-            let (theirs, is_all) = scene.server_turns(&mut server, kind, seed);
-            let Some(ours) = scene.ours_turns(kind, seed) else {
+            let Some(theirs) = compared_turn(&mut server, (procedure, kind), &scene, seed) else {
                 missing += 1;
                 return;
             };
@@ -417,7 +572,6 @@ fn agree(
                 }
             }
             *turns.entry(procedure).or_default() += 1;
-            assert_eq!(ours, (theirs, is_all), "{procedure:?}");
         },
     );
     let compared: u32 = turns.values().sum();
@@ -427,6 +581,18 @@ fn agree(
         "too few are compared: {missing} needed what is missing"
     );
     turns
+}
+
+fn compared_turn(
+    server: &mut conformance::drive::Program,
+    (procedure, kind): (Compiled, MonsterNumber),
+    scene: &Scene,
+    seed: u64,
+) -> Option<Seen> {
+    let theirs = scene.server_turns(server, kind, seed);
+    let ours = scene.ours_turns(kind, seed)?;
+    assert_eq!(ours, theirs, "{procedure:?}");
+    Some(theirs.0)
 }
 
 fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {

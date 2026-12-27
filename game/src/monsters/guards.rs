@@ -7,6 +7,7 @@ use crate::fight::Blow;
 use crate::hunt;
 use crate::random::Random;
 use crate::sight::can_see;
+use crate::skills::{Known, Skill};
 use crate::sounds::is_deaf;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
@@ -39,7 +40,7 @@ enum Watches {
     Inn,
     /// Killers of players, and whoever does harm to the good.
     Room,
-    /// The undead before all others. It helps the good only if they are in need.
+    /// It also fights the undead and sometimes tries to rescue a friend.
     RoomAndUndead,
 }
 
@@ -98,7 +99,7 @@ pub(super) fn turn(
     guard: &Guard,
 ) -> Option<Result<Procedure, Gone>> {
     if scene.world().opponent(who).is_none() {
-        return watches(scene, who, guard);
+        return Some(watches(scene, who, guard));
     }
     calls(scene, who, guard);
     table::of(Compiled::GenericWarrior).map(|warrior| abilities::turn(scene, who, warrior))
@@ -136,50 +137,48 @@ fn come(scene: &mut impl Scene, who: CharacterId, enemy: CharacterId, fellows: [
     }
 }
 
-/// It has a turn in peace. None if it would save somebody from a fight, which nothing here can do yet.
-/// `guard_idle_action`
+/// An idle turn of `cityguard` or `guard_idle_action`. A rescue leaves
+/// the rest of the turn to the guard as well, however it went.
 fn watches(
     scene: &mut (impl Scene + crate::socials::Acting),
     who: CharacterId,
     guard: &Guard,
-) -> Option<Result<Procedure, Gone>> {
+) -> Result<Procedure, Gone> {
     let world = scene.world();
-    let here = match world.still_there(who) {
-        Ok(here) => here,
-        Err(gone) => return Some(Err(gone)),
-    };
+    let here = world.still_there(who)?;
     if guard.watches == Watches::Inn {
-        return Some(Ok(if crate::inn::idles(scene, who) {
+        return Ok(if crate::inn::idles(scene, who) {
             Procedure::Everything(here)
         } else {
             Procedure::GoesOn(here)
-        }));
+        });
     }
     let is_on_duty = guard.watches != Watches::Nobody && world.is_awake(who);
     if !is_on_duty || scene.is_peaceful_around(who) {
-        return Some(Ok(Procedure::GoesOn(here)));
+        return Ok(Procedure::GoesOn(here));
     }
     let hunts_undead = guard.watches == Watches::RoomAndUndead;
     let Some((whom, screams)) = finds(scene, who, hunts_undead) else {
-        return Some(Ok(Procedure::GoesOn(here)));
+        return Ok(Procedure::GoesOn(here));
     };
     let says = match screams {
         Screams::Evil => "$n screams 'EVIL!!!  BANZAI!  SPOOON!'",
         Screams::Murderer => "$n screams 'MURDERER!!!'",
         Screams::Protects => "$n screams 'PROTECT THE INNOCENT! BANZAI!!! CHARGE!!! SPOON!'",
-        Screams::Helps => "$n yells 'There's no need to fear!  A Cityguard is here!'",
+        Screams::Helps(_) => "$n yells 'There's no need to fear!  A Cityguard is here!'",
     };
     if !is_deaf(scene.world(), who) {
         scene.act(&Act::new(says, who), To::Room);
     }
-    if screams == Screams::Helps {
-        return None;
+    if let Screams::Helps(lesson) = screams {
+        if scene.world_mut().gets_skill(who, Skill::Rescue, lesson) {
+            scene.sets_off(who, Skill::Rescue, whom);
+        }
+        return scene.world().still_there(who).map(Procedure::GoesOn);
     }
-    Some(
-        scene
-            .strikes(who, whom, Blow::Plain)
-            .map(Procedure::Everything),
-    )
+    scene
+        .strikes(who, whom, Blow::Plain)
+        .map(Procedure::Everything)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,11 +186,11 @@ enum Screams {
     Evil,
     Murderer,
     Protects,
-    Helps,
+    Helps(Known),
 }
 
-/// Whom it goes for, and for which reason. Whoever comes first in the room and is undead or a killer, or
-/// else the worst of those who fight, if they fight somebody who is not evil.
+/// Whom it attacks or tries to rescue. A visible undead or a killer
+/// takes priority over helping the opponent of the worst fighter.
 fn finds(
     scene: &impl Scene,
     who: CharacterId,
@@ -227,11 +226,68 @@ fn finds(
     if friend.traits().alignment < 0 {
         return None;
     }
-    let own = world.character(who)?.life().hit_points();
-    let is_in_need = friend.life().hit_points() > own || world.attackers(good).count() > 3;
-    let screams = match hunts_undead && !is_in_need {
-        true => Screams::Helps,
-        false => Screams::Protects,
-    };
-    Some((evil, screams))
+    let guard = world.character(who)?.life();
+    Some(defends(
+        hunts_undead,
+        guard.level(),
+        guard.hit_points(),
+        evil,
+        good,
+        friend.life().hit_points(),
+        world.attackers(good).count(),
+    ))
+}
+
+/// Only city guards try the rescue. At exactly three attackers they
+/// still learn it and try, though the skill itself then refuses.
+fn defends<T>(
+    city: bool,
+    level: u8,
+    guard_hits: i32,
+    evil: T,
+    friend: T,
+    friend_hits: i32,
+    attackers: usize,
+) -> (T, Screams) {
+    if city && friend_hits <= guard_hits && attackers <= 3 {
+        let lesson = Known::percent(3 * i32::from(level) + 30);
+        (friend, Screams::Helps(lesson))
+    } else {
+        (evil, Screams::Protects)
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+    #[kani::proof]
+    fn only_a_city_guard_tries_the_rescue() {
+        let city: bool = kani::any();
+        let level: u8 = kani::any();
+        let guard: i32 = kani::any();
+        let friend: i32 = kani::any();
+        let attackers: usize = kani::any();
+        let answer = defends(city, level, guard, 0, 1, friend, attackers);
+        let attacks = !city || friend > guard || attackers > 3;
+        if attacks {
+            assert!(answer == (0, Screams::Protects));
+        } else {
+            let lesson = (u16::from(level) * 3 + 30).min(255);
+            assert!(answer == (1, Screams::Helps(Known(lesson as u8))));
+        }
+        kani::cover!(
+            !attacks && attackers == 3 && friend == guard,
+            "an attempt even in the crowd"
+        );
+        kani::cover!(
+            city && attacks && attackers == 4 && friend == guard,
+            "one more and it hits"
+        );
+        kani::cover!(
+            !city && attackers == 1 && friend == guard,
+            "another guard hits"
+        );
+        kani::cover!(!attacks && level == 74, "knows it at 252");
+        kani::cover!(!attacks && level == 75, "knows it at 255");
+    }
 }

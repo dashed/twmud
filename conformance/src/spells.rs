@@ -1768,7 +1768,20 @@ impl Scene {
             Ok(Procedure::GoesOn(_)) => false,
             Ok(Procedure::Missing) => unreachable!("it has one"),
         };
-        ours.can_all.then(|| (ours.seen(), is_all))
+        ours.can_all.then(|| {
+            let mut seen = ours.seen();
+            if procedures::listed(kind) == Some(procedures::Compiled::Cityguard)
+                && ours.world.character(who).is_some()
+            {
+                let learned = ours.world.learned_of(who, Skill::Rescue);
+                seen.known.push([
+                    ours.number(who),
+                    Skill::Rescue.number().into(),
+                    learned.0.into(),
+                ]);
+            }
+            (seen, is_all)
+        })
     }
 
     /// How much a blow of the first one does that lands, with `game::fight`. The driver says the same

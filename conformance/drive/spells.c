@@ -1648,6 +1648,9 @@ static void turns(void)
     goes_off = false;
     told();
     state();
+    /* A cityguard's first rescue can teach it even if the command fails. */
+    if (procedure == cityguard && !ch->gone)
+        printf("knows %d %d %d\n", number_of(ch), SKILL_RESCUE, has_learned(ch, SKILL_RESCUE));
     printf("all %d\n", is_all != 0);
 }
 

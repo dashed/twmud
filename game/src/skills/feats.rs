@@ -814,6 +814,20 @@ fn with_skill<S: Played>(stage: &mut S, call: Call, work: impl FnOnce(&mut S, Ab
     }
 }
 
+/// Some special procedures supply `GET_NAME`. The ordinary command
+/// still has to find a target by that description.
+pub(crate) fn by_description(
+    stage: &mut impl Played,
+    skill: Skill,
+    whom: CharacterId,
+) -> Result<(), NotHere> {
+    let Some(other) = stage.world().character(whom) else {
+        return Ok(());
+    };
+    let name = other.about().short_description.clone();
+    uses(stage, skill, name.as_bytes())
+}
+
 /// A monster uses a skill because its special procedure has it so, as if this stood behind the command.
 pub(crate) fn uses(stage: &mut impl Played, skill: Skill, argument: &[u8]) -> Result<(), NotHere> {
     goes(stage, skill, argument, |stage| {
