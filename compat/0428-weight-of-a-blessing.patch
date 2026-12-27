@@ -1,0 +1,26 @@
+Use the full alignment when weighing a blessing.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4030,7 +4030,7 @@
+     if (dude->specials.alignment == 1000)
+       factor++;
+     level = ch->player.level[PALADIN_LEVEL_IND];
+-    rating = (level * ch->specials.alignment) / 1000 + factor;
++    rating = ((long long) level * ch->specials.alignment) / 1000 + factor;
+     factor=0;
+     for (test=real_roomp(ch->in_room)->people;test;test=test->next_in_room)
+       {
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -1716,7 +1716,7 @@
+   if (ch->specials.alignment < 350)
+     factor--;
+ 
+-  rating = (level * ch->specials.alignment) / 1000 + factor;
++  rating = ((long long) level * ch->specials.alignment) / 1000 + factor;
+   rating += MIN(factor,3);
+ 
+   // By quaffing a potion you will only get a restricted blessing

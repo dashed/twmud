@@ -198,6 +198,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Compare could call the stronger of two weapons worse when its damage dice had very large numbers. | It compares the full sums of the two dice fields, using the same measure of a weapon as before. | [0425](compat/0425-weapon-comparison.patch) |
 | The game told a thief “Got it!” after refusing to hand over a worn item. | Only a transfer gets a success message, a record of the theft and the two saves. | [0426](compat/0426-refused-theft.patch) |
 | A blessing could go on after the first cure killed an undead target, or after the paladin died. | A blessing ends when either is gone. It costs the same mana. A surviving paladin still waits one round. | [0427](compat/0427-a-blessing-ends-with-the-dead.patch) |
+| A very high or low alignment could give a blessing the wrong strength. | A paladin and someone who drinks a potion each use their full alignment. | [0428](compat/0428-weight-of-a-blessing.patch) |
 
 ## Characters and items that could be lost
 
