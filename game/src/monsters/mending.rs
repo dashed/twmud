@@ -45,7 +45,27 @@ enum Offer {
     Other,
     WornOut,
     Fine,
-    Mend { price: u32, to: i32 },
+    Mend { price: Price, to: i32 },
+}
+
+/// A mender gives one rate for all missing points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Price {
+    rate: i32,
+    points: i32,
+    twice: bool,
+}
+
+impl Price {
+    fn coins(self) -> u32 {
+        let single = self.rate.wrapping_mul(self.points);
+        let price = if self.twice {
+            single.wrapping_mul(2)
+        } else {
+            single
+        };
+        price.max(0) as u32
+    }
 }
 
 /// Each missing point costs the same, down to whole coins. Only the better mender restores all
@@ -64,16 +84,17 @@ fn offer(level: u8, armor: bool, value: i32, [now, limit, ..]: [i32; 4]) -> Offe
 }
 
 fn mend(level: u8, rate: i32, now: i32, limit: i32) -> Offer {
-    let price = rate.wrapping_mul(limit.wrapping_sub(now));
-    let (price, to) = if level > 25 {
-        (price.wrapping_mul(2), limit)
-    } else {
-        (price, now.max(now.wrapping_add(limit) / 2))
+    let price = Price {
+        rate,
+        points: limit.wrapping_sub(now),
+        twice: level > 25,
     };
-    Offer::Mend {
-        price: price.max(0) as u32,
-        to,
-    }
+    let to = if price.twice {
+        limit
+    } else {
+        now.max(now.wrapping_add(limit) / 2)
+    };
+    Offer::Mend { price, to }
 }
 
 fn looks_at(scene: &mut impl Stage, mender: CharacterId, who: CharacterId, item: ItemId) {
@@ -110,6 +131,7 @@ fn looks_at(scene: &mut impl Stage, mender: CharacterId, who: CharacterId, item:
             scene.act(&says, To::Actor);
         }
         Offer::Mend { price, to } => {
+            let price = price.coins();
             let (hand, gone) = (Purse::Hand(who), Purse::Outside(Outside::Spent));
             if scene.world_mut().pay(hand, gone, price).is_err() {
                 let says = if quiet {
