@@ -185,6 +185,21 @@ fn answered(server: &mut Server, ours: &mut Ours, ask: &Say) -> Vec<Text> {
 #[test]
 fn everybody_gets_the_servers_answers() {
     let mut server = Server::new(program());
+    let table = scene(vec![somebody("Alia")]);
+    server.lay_out(&table);
+    let mut ask = |expression: &str| in_one(server.say(&asks(0, "calculate", expression)));
+    let _ = ask("(1)?");
+    let at_limit = ["1"; 40].join("+");
+    let expected = |answer: &str| {
+        vec![Event::Read(
+            0,
+            format!("The result is: {answer}\n\r").into_bytes().into(),
+        )]
+    };
+    assert!(
+        ask(&at_limit) == expected("40"),
+        "each expression gets its own limit"
+    );
     reaches(&SEEN, 1000, some_case, |case| {
         let calendar = clock(case.now, case.hours);
         server.lay_out(&case.scene);

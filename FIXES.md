@@ -210,6 +210,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A gateway could lead to the Void after its far end vanished. | Nobody can look or step through the gate while it waits to collapse. | [0432](compat/0432-a-gateway-with-one-end.patch) |
 | Opening a gateway could fail and leave one end behind. | Both ends must open together and the destination must exist. | [0433](compat/0433-both-ends-of-a-gateway.patch) |
 | An interrupted action could finish in the wrong place. | Items left behind stay there. What you carry remains with you. | [0442](compat/0442-still-within-reach.patch) |
+| An unfinished calculation could leave less room for the next one. | Each expression gets the same allowance. Whole numbers stay in range and a remainder without an answer gives zero. | [0443](compat/0443-calculations.patch) |
 
 ## Characters and items that could be lost
 
