@@ -912,6 +912,9 @@ pub const FELLOWS: [MonsterNumber; 4] = [
     MonsterNumber(3682),
 ];
 
+/// Those who answer the troglodytes.
+pub const TROGS: [MonsterNumber; 2] = [MonsterNumber(21114), MonsterNumber(21118)];
+
 // Of race.h. A dragon has no hands. A devil has, and is not built like people.
 const PLANAR: i16 = 18;
 const DRAGON: i16 = 24;
@@ -1049,7 +1052,7 @@ fn entries(file: &str) -> Vec<(i32, &str)> {
         .collect()
 }
 
-/// [`KINDS`], [`FELLOWS`], these monsters and these items.
+/// [`KINDS`], [`FELLOWS`], [`TROGS`], these monsters and these items.
 fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
     let kind = |(MonsterNumber(number), level, race): (MonsterNumber, u8, i16)| {
         let ways = ways_of(race).0;
@@ -1060,11 +1063,12 @@ fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
         (number, entry)
     };
     let fellows = FELLOWS.map(|fellow| (fellow, 30, 0));
+    let trogs = TROGS.map(|fellow| (fellow, 30, 37));
     let monsters = monsters
         .iter()
         .map(|(number, entry)| (*number, (*entry).to_owned()));
     // A file of the server has them in this order.
-    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(fellows))
+    let kinds: BTreeMap<i32, String> = (KINDS.into_iter().chain(fellows).chain(trogs))
         .map(kind)
         .chain(monsters)
         .collect();
@@ -1289,7 +1293,7 @@ impl Scene {
                 line += " shape";
             }
             if let Body::OfKind(kind) = person.body
-                && FELLOWS.contains(&kind)
+                && (FELLOWS.contains(&kind) || TROGS.contains(&kind))
             {
                 write!(line, " kind {}", kind.0).unwrap();
             }

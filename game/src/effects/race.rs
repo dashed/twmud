@@ -81,6 +81,7 @@ pub const UNDEAD: i16 = 25;
 pub const UNDERWORLD: i16 = 26;
 pub const HEAVEN: i16 = 27;
 pub const GOLEM: i16 = 30;
+pub const TROGLODYTE: i16 = 37;
 pub const SHERRINPIP: i16 = 59;
 
 /// The last one that has a name.

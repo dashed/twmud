@@ -119,6 +119,7 @@ where
         BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
+        Troguard => return guards::cave(scene),
         Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
             use rules::position::Position;
             let position = scene.world().character(who)?.life().position();

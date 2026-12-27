@@ -1,13 +1,14 @@
 //! Monsters that keep the peace of a town, and those who call for them: `citizen`, `SultanGuard`, `MordGuard`
 //! and `cityguard` in spec_mobs.c. Those fight as a warrior does. The guards of Rivendell are paladins.
+//! Troglodytes fight differently, and want no such peace.
 
 use crate::channels::{self, Channel};
-use crate::effects::race::UNDEAD;
+use crate::effects::race::{TROGLODYTE, UNDEAD};
 use crate::fight::{Blow, gets_up};
 use crate::hunt;
 use crate::random::Random;
 use crate::sight::can_see;
-use crate::skills::{Known, Skill};
+use crate::skills::{Known, Played, Skill};
 use crate::sounds::is_deaf;
 use crate::spells::working::is_god;
 use crate::telling::{Act, Telling, To};
@@ -346,6 +347,46 @@ impl<I> Blame<I> {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn first_of_the_best_mortal_intruders() {
+        let visitors: [Visitor; 3] = kani::any();
+        let eligible =
+            |p: Visitor| !p.immortal && (!p.monster || p.race != 37) && p.alignment >= -1000;
+        let mut best = None;
+        for i in 0..3 {
+            best = visitors[i].challenge(i, best);
+        }
+        for i in 0..3 {
+            match best {
+                Some((j, most)) => {
+                    assert!(eligible(visitors[j]) && visitors[j].alignment == most);
+                    if eligible(visitors[i]) {
+                        assert!(visitors[i].alignment <= most);
+                        assert!(i >= j || visitors[i].alignment < most);
+                    }
+                }
+                None => assert!(!eligible(visitors[i])),
+            }
+        }
+        kani::cover!(
+            best == Some((0, -1000)) && eligible(visitors[2]) && visitors[2].alignment == -1000,
+            "the first of equally evil visitors"
+        );
+        kani::cover!(
+            best == Some((2, 0))
+                && visitors[2].race == 37
+                && visitors[1].race == 37
+                && visitors[1].monster
+                && visitors[1].alignment > 0
+                && !visitors[1].immortal,
+            "the player and the monster of one race"
+        );
+        kani::cover!(
+            best.is_none() && visitors[0].immortal && visitors[1].alignment == -1001,
+            "nobody qualifies"
+        );
+    }
 
     #[kani::proof]
     #[kani::unwind(5)]
@@ -420,5 +461,90 @@ mod proofs {
         );
         kani::cover!(!attacks && level == 74, "knows it at 252");
         kani::cover!(!attacks && level == 75, "knows it at 255");
+    }
+}
+
+/// `troguard`. It stands or fights before calling the others. Even a
+/// hidden invader can be the best of those who came into the cave.
+pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure, Gone>> {
+    let who = scene.player();
+    let world = scene.world();
+    let here = match world.still_there(who) {
+        Ok(here) => here,
+        Err(gone) => return Some(Err(gone)),
+    };
+    if !world.is_awake(who) {
+        return Some(Ok(Procedure::GoesOn(here)));
+    }
+    if world.opponent(who).is_some() {
+        if world.character(who)?.life().position().number() == Position::Fighting as i8 {
+            super::fighter::fights(scene).ok()?;
+        } else {
+            gets_up(scene, who);
+        }
+        let world = scene.world();
+        if world.character(who).is_some() && !is_deaf(world, who) {
+            let cry = "$n shouts 'The enemy is upon us! Help me, my brothers!'";
+            scene.act(&Act::new(cry, who).hidden(), To::Room);
+            if let Some(enemy) = scene.world().opponent(who) {
+                come(
+                    scene,
+                    who,
+                    enemy,
+                    [MonsterNumber(21114), MonsterNumber(21118)],
+                );
+            }
+        }
+        return Some(scene.world().still_there(who).map(Procedure::Everything));
+    }
+    if scene.is_peaceful_around(who) {
+        return Some(Ok(Procedure::GoesOn(here)));
+    }
+    let mut best = None;
+    for other in world.people(world.room_of(who)?) {
+        let Some(is) = world.character(other) else {
+            continue;
+        };
+        let visitor = Visitor {
+            alignment: is.traits().alignment,
+            immortal: is_god(scene, other),
+            monster: is.kind() != Kind::Player,
+            race: is.traits().race,
+        };
+        best = visitor.challenge(other, best);
+    }
+    let Some((whom, _)) = best else {
+        return Some(Ok(Procedure::GoesOn(here)));
+    };
+    cries_out(
+        scene,
+        &Act::new("$n screams 'Die invading scum! Take that!'", who),
+    );
+    Some(
+        scene
+            .strikes(who, whom, Blow::Plain)
+            .map(Procedure::Everything),
+    )
+}
+
+#[derive(Clone, Copy)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+struct Visitor {
+    alignment: i32,
+    immortal: bool,
+    monster: bool,
+    race: i16,
+}
+impl Visitor {
+    /// The first in the room order wins a tie. A player in the shape
+    /// of a troglodyte counts as one.
+    fn challenge<I>(self, who: I, best: Option<(I, i32)>) -> Option<(I, i32)> {
+        let highest = best.as_ref().map_or(-1001, |(_, n)| *n);
+        let friend = self.monster && self.race == TROGLODYTE;
+        if self.alignment > highest && !self.immortal && !friend {
+            Some((who, self.alignment))
+        } else {
+            best
+        }
     }
 }

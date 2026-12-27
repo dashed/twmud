@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 76;
+const HERE: usize = 77;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -733,9 +733,124 @@ fn rescue() {
     assert_eq!(both(&scene, 1, 0, false).drawn, 0);
 }
 
+/// The cave guard watches the room even with nothing to see,
+/// and only a guard or a clansman comes when called.
+fn cave_guard() {
+    use conformance::spells::TROGS;
+    use conformance::world::Seeded;
+    use game::random::Random;
+    let mut server = rig();
+    let kind = all()[&Compiled::Troguard];
+    let other = crate::spells::somebody;
+    let mut guard = other();
+    has_a_level(&mut guard, 18);
+    let guard = Person {
+        race: 37,
+        ..guard.into_monster()
+    };
+    let mortal = Person {
+        alignment: -1000,
+        ..other()
+    };
+    let hidden = Person {
+        affected: AffectFlags::INVISIBLE,
+        ..mortal.clone()
+    };
+    let god = Person {
+        is_god: true,
+        alignment: 1000,
+        ..other()
+    };
+    let friend = Person {
+        alignment: 900,
+        ..guard.clone()
+    };
+    let sleeping = Person {
+        position: Position::Sleeping,
+        ..guard.clone()
+    };
+    let peace = RoomFlags::default();
+    for (actor, flags, visitors, wanted) in [
+        (
+            guard.clone(),
+            peace,
+            vec![mortal.clone(), hidden, friend.clone(), god.clone()],
+            Some(2),
+        ),
+        (guard.clone(), peace, vec![friend, god], None),
+        (
+            guard.clone(),
+            RoomFlags::SILENCE,
+            vec![mortal.clone()],
+            Some(1),
+        ),
+        (
+            guard.clone(),
+            RoomFlags::PEACEFUL,
+            vec![mortal.clone()],
+            None,
+        ),
+        (sleeping, peace, vec![mortal], None),
+    ] {
+        let mut room = crate::spells::in_a_field(vec![actor]);
+        room.people.extend(visitors);
+        room.flags = flags;
+        let (seen, took) = room.server_turns(&mut server, kind, 0);
+        let hit = seen.events.iter().find_map(|e| match e {
+            Event::Struck { by: 0, who, .. } => Some(*who),
+            _ => None,
+        });
+        assert_eq!((hit, took), (wanted, wanted.is_some()));
+        assert_eq!(room.ours_turns(kind, 0), Some((seen, took)));
+    }
+    let seed = (0..128)
+        .find(|seed| Seeded::new(*seed).number(1, 6) == 1)
+        .expect("a guard comes");
+    for fellow in TROGS {
+        let fighter = Person {
+            fights: Some(1),
+            ..guard.clone()
+        };
+        let seated = Person {
+            falls: Some(Position::Sitting),
+            ..fighter.clone()
+        };
+        let paralysed = Person {
+            affected: AffectFlags::PARALYSIS,
+            ..seated.clone()
+        };
+        let brother = Person {
+            place: Place::Near,
+            ..other().of_kind(fellow)
+        };
+        for (actor, flags, free, comes, takes_turn) in [
+            (seated.clone(), peace, true, true, true),
+            (seated.clone(), RoomFlags::SILENCE, true, false, true),
+            (seated, peace, false, false, true),
+            (paralysed, peace, true, false, false),
+        ] {
+            let mut fellow = brother.clone();
+            if !free {
+                fellow.place = Place::Here;
+                fellow.fights = Some(1);
+            }
+            let mut room = crate::spells::in_a_field(vec![actor, other(), fellow]);
+            room.flags = flags;
+            let (seen, took) = room.server_turns(&mut server, kind, seed);
+            assert_eq!((seen.people[2].roams, took), (comes, takes_turn));
+            assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
+        }
+        let room = crate::spells::in_a_field(vec![fighter, other(), brother]);
+        let (seen, took) = room.server_turns(&mut server, kind, seed);
+        assert!(took);
+        assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
+    }
+}
+
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    cave_guard();
     // The guard of Rivendell has a different duty. People arrive at the
     // head of the list. A marked killer is first, a tie for evil goes last.
     let mut server = rig();
