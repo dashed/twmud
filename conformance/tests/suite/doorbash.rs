@@ -3,8 +3,10 @@
 use conformance::spells::{
     At, Body, Door, Elsewhere, Event, Kinds, Person, Place, Scene, Seen, Thing,
 };
+use conformance::world::Seeded;
 use ephyra::Source;
 use game::class::Class;
+use game::random::Random;
 use game::skills::Skill;
 use game::world::code::Sector;
 use game::world::flags::{ContainerFlags, DoorFlags, RoomFlags};
@@ -318,9 +320,26 @@ fn a_door_gives_way_as_in_the_server() {
         for part in PICKS {
             cover(reads(part), part);
         }
-        let cost = if reads("The lock quickly yields") {
+        // A thief without a link cannot hear the result. Count the locks
+        // that are still shut and check the first draw against the skill.
+        let before = scene
+            .doors
+            .iter()
+            .filter(|d| d.flags.has(DoorFlags::LOCKED))
+            .count();
+        let after = theirs
+            .doors
+            .iter()
+            .filter(|[_, _, flags]| flags & i64::from(DoorFlags::LOCKED.0) != 0)
+            .count();
+        let known = scene.people[0]
+            .knows
+            .iter()
+            .find_map(|&(skill, percent)| (skill == Skill::PickLock).then_some(i32::from(percent)))
+            .unwrap_or(0);
+        let cost = if before > after {
             10
-        } else if reads("You failed to pick") {
+        } else if theirs.drawn > 0 && Seeded::new(seed).number(1, 101) > known {
             5
         } else {
             0
