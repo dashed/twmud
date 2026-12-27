@@ -525,8 +525,11 @@ pub(crate) fn mending() {
                 },
             ];
             let mut ours = both(&mut server, &here, 4);
-            server.has_coins(0, coins);
-            ours.has_coins(0, coins);
+            for (who, gold) in [coins, 7, 61].into_iter().enumerate() {
+                server.has_coins(who, gold);
+                ours.has_coins(who, gold);
+            }
+            assert_eq!(ours.state_of_forge(), server.state_of_forge());
             for (command, argument, meant) in [
                 (DROP, "leather guy", false),
                 (GIVE, "", false),
