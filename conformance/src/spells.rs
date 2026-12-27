@@ -1788,24 +1788,29 @@ impl Scene {
     /// comes of it.
     pub fn ours_turns(&self, kind: MonsterNumber, seed: u64) -> Option<(Seen, bool)> {
         let mut ours = Ours::new(self, seed);
-        let who = ours.ids[0];
         // Whoever is gone by then had a turn.
-        let is_all = match procedures::turn(&mut ours, who, kind)? {
+        let is_all = match procedures::turn(&mut ours, kind)? {
             Ok(Procedure::Everything(_)) | Err(Gone) => true,
             Ok(Procedure::GoesOn(_)) => false,
             Ok(Procedure::Missing) => unreachable!("it has one"),
         };
         ours.can_all.then(|| {
+            let who = ours.player();
             let mut seen = ours.seen();
-            if procedures::listed(kind) == Some(procedures::Compiled::Cityguard)
-                && ours.world.character(who).is_some()
-            {
-                let learned = ours.world.learned_of(who, Skill::Rescue);
-                seen.known.push([
-                    ours.number(who),
-                    Skill::Rescue.number().into(),
-                    learned.0.into(),
-                ]);
+            use procedures::Compiled::{Cityguard, Flame, Jabberwocky};
+            let lessons: &[Skill] = match procedures::listed(kind) {
+                Some(Cityguard) => &[Skill::Rescue],
+                Some(Flame | Jabberwocky) => {
+                    &[Skill::Berserk, Skill::Bash, Skill::Disarm, Skill::Kick]
+                }
+                _ => &[],
+            };
+            if ours.world.character(who).is_some() {
+                for &skill in lessons {
+                    let learned = ours.world.learned_of(who, skill);
+                    seen.known
+                        .push([ours.number(who), skill.number().into(), learned.0.into()]);
+                }
             }
             (seen, is_all)
         })

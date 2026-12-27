@@ -1657,6 +1657,8 @@ struct special_proc_entry
 };
 extern struct special_proc_entry mob_specials[];
 
+static const int fighter_skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SKILL_KICK};
+
 static void turns(void)
 {
     struct char_data *ch = person[0].ch;
@@ -1673,9 +1675,14 @@ static void turns(void)
     goes_off = false;
     told();
     state();
-    /* A cityguard's first rescue can teach it even if the command fails. */
-    if (procedure == cityguard && !ch->gone)
-        printf("knows %d %d %d\n", number_of(ch), SKILL_RESCUE, has_learned(ch, SKILL_RESCUE));
+    /* The lesson stays even if the attempt fails or uses a different skill. */
+    if (!ch->gone) {
+        if (procedure == cityguard)
+            printf("knows %d %d %d\n", number_of(ch), SKILL_RESCUE, has_learned(ch, SKILL_RESCUE));
+        if (procedure == flame || procedure == jabberwocky)
+            for (int skill : fighter_skills)
+                printf("knows %d %d %d\n", number_of(ch), skill, has_learned(ch, skill));
+    }
     printf("all %d\n", is_all != 0);
 }
 
@@ -1694,7 +1701,6 @@ static void goes(void)
 
 static void learns(void)
 {
-    static const int skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SKILL_KICK};
     struct char_data *ch = person[word()].ch, *whom = person[word()].ch;
     bool knows_all = false;
 
@@ -1704,11 +1710,11 @@ static void learns(void)
         fights(ch, whom);
         FighterMove(ch);
         knows_all = true;
-        for (int i = 0; i < 4; i++) knows_all &= ch->skills && ch->skills[skills[i]].learned;
+        for (int skill : fighter_skills) knows_all &= ch->skills && ch->skills[skill].learned;
     }
     told();
     printf("learned");
-    for (int i = 0; i < 4; i++) printf(" %d", ch->skills ? (int)ch->skills[skills[i]].learned : 0);
+    for (int skill : fighter_skills) printf(" %d", ch->skills ? (int)ch->skills[skill].learned : 0);
     putchar('\n');
 }
 

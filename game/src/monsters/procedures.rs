@@ -83,16 +83,15 @@ pub fn start(world: &mut World, who: CharacterId) {
 
 /// Whoever is of this kind has a turn, as every thirty pulses in peace and in each round of a fight. None if
 /// nothing here can do yet what it does then.
-pub fn turn(
-    scene: &mut (
-             impl abilities::Scene
-             + crate::socials::Acting
-             + crate::carrying::Handling
-             + crate::fight::Cursed
-         ),
-    who: CharacterId,
-    kind: MonsterNumber,
-) -> Option<Result<Procedure, Gone>> {
+pub fn turn<S>(scene: &mut S, kind: MonsterNumber) -> Option<Result<Procedure, Gone>>
+where
+    S: abilities::Scene
+        + crate::socials::Acting
+        + crate::carrying::Handling
+        + crate::fight::Cursed
+        + crate::skills::Played,
+{
+    let who = scene.player();
     let procedure = match of_kind(scene.world(), who, kind) {
         Some(RivendellGuard) => {
             if scene.world().opponent(who).is_none()
@@ -120,6 +119,16 @@ pub fn turn(
         BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
+        Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
+            use rules::position::Position;
+            let position = scene.world().character(who)?.life().position();
+            if position.is_above(Position::Stunned) && position.is_below(Position::Fighting) {
+                crate::fight::gets_up(scene, who);
+            } else {
+                super::fighter::fights(scene).ok()?;
+            }
+            return Some(scene.world().still_there(who).map(Procedure::Everything));
+        }
         Herohunter => return Some(wraiths::turn(scene, who)),
         Janitor => return Some(scavengers::janitor(scene, who)),
         LoneTroll => return Some(scavengers::troll(scene, who)),

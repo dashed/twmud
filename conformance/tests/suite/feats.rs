@@ -843,7 +843,7 @@ pub(super) fn goes_alike(
 /// level 62 knew 2 percent, where one of level 61 knew 254.
 #[test]
 fn a_fight_teaches_a_monster_its_moves() {
-    const LEARNS: [Skill; 4] = [Skill::Berserk, Skill::Bash, Skill::Disarm, Skill::Kick];
+    use game::monsters::fighter::Move;
     let outcomes = ["armed", "more than there can be"];
     let fight = |g: &mut Source| {
         let mut fighter = person(g, &[]).into_monster();
@@ -881,16 +881,17 @@ fn a_fight_teaches_a_monster_its_moves() {
         let is_armed = !scene.things.is_empty();
         let mut world = World::new(Kinds::Some.known().clone());
         let id = world.new_monster(KINDS[0].0, NOW, &mut Lowest).unwrap();
-        for which in LEARNS {
+        for choice in Move::ALL {
+            let which = choice.teaches();
             assert_eq!(world.skill_of(id, which), Some(0));
-            let unarmed = which == Skill::Disarm && !is_armed;
-            let percent = i32::from(level) * 4 + if unarmed { 60 } else { 10 };
+            let percent = choice.percent(level, is_armed);
             cover(percent > 255, "more than there can be");
-            world.gets_skill(id, which, Known::percent(percent));
+            assert!(world.gets_skill(id, which, Known::percent(percent)));
             // Nobody is taught twice.
-            world.gets_skill(id, which, Known::percent(1));
+            assert!(world.gets_skill(id, which, Known::percent(1)));
         }
-        let ours = LEARNS.map(|which| world.skill_of(id, which).unwrap().to_string());
+        let ours =
+            Move::ALL.map(|choice| world.skill_of(id, choice.teaches()).unwrap().to_string());
         assert_eq!(ours.join(" "), theirs, "level {level}, armed: {is_armed}");
         cover(is_armed, "armed");
     });

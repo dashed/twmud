@@ -216,14 +216,14 @@ pub(crate) fn comes_to_their_senses(scene: &mut impl Stage, who: CharacterId) ->
     reads
 }
 
-/// Whoever sits or rests gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes
+/// Whoever sleeps, rests or sits gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes
 /// on without this.
 pub(crate) fn gets_up(scene: &mut impl Stage, who: CharacterId) {
     let world = scene.world();
     let (Some(is), Some(numbers)) = (world.character(who), world.numbers_of(who)) else {
         return;
     };
-    let down = [Position::Resting, Position::Sitting].map(|down| down as i8);
+    let down = [Position::Sleeping, Position::Resting, Position::Sitting].map(|down| down as i8);
     if !down.contains(&is.life().position().number()) {
         return;
     }

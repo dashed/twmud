@@ -414,11 +414,92 @@ fn troll(all: &BTreeMap<Compiled, MonsterNumber>) {
     assert_eq!(room.ours_turns(kind, 0), Some((seen, took)));
 }
 
+/// The second move teaches bash but attempts trip. A fighter that
+/// never learned trip spends nothing. One that knows it tries it.
+fn fighter_moves(all: &BTreeMap<Compiled, MonsterNumber>) {
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::slot::Slot;
+    use game::world::flags::MonsterFlags;
+    let mut server = rig();
+    let mut monster = crate::spells::somebody();
+    has_a_level(&mut monster, 18);
+    let mut monster = monster.into_monster();
+    monster.fights = Some(1);
+    let field = |actor| crate::spells::in_a_field(vec![actor, crate::spells::somebody()]);
+    let seed_for = |roll, rage: Option<bool>| {
+        (0..4096)
+            .find(|seed| {
+                let mut draws = Seeded::new(*seed);
+                draws.number(1, 4) == roll
+                    && rage.is_none_or(|yes| (draws.number(1, 15) == 5) == yes)
+            })
+            .expect("a seed for the move")
+    };
+    for procedure in [Compiled::Flame, Compiled::Jabberwocky] {
+        let kind = all[&procedure];
+        for trained in [false, true] {
+            let mut actor = monster.clone();
+            if trained {
+                actor.knows = vec![(Skill::Trip, 90)];
+            }
+            let scene = field(actor);
+            let seed = seed_for(2, None);
+            let (seen, took) = scene.server_turns(&mut server, kind, seed);
+            assert!(took);
+            assert_eq!(seen.people[0].moves, if trained { 90 } else { 100 });
+            assert!(seen.known.contains(&[0, Skill::Bash.number().into(), 82]));
+            assert_eq!(scene.ours_turns(kind, seed), Some((seen, took)));
+        }
+        // A fighter with empty hands learns disarm better. A lesson already taken stays.
+        for (armed, taught, expected) in [(false, false, 132), (true, false, 82), (true, true, 47)]
+        {
+            let mut actor = monster.clone();
+            if taught {
+                actor.knows = vec![(Skill::Disarm, 47)];
+            }
+            let mut scene = field(actor);
+            if armed {
+                let sword = Thing::new(At::Worn(0, Slot::Wielded), ItemNumber(3022));
+                scene.things.push(sword);
+            }
+            let seed = seed_for(3, None);
+            let (seen, took) = scene.server_turns(&mut server, kind, seed);
+            assert!(took);
+            let lesson = [0, Skill::Disarm.number().into(), expected];
+            assert!(seen.known.contains(&lesson));
+            assert_eq!(scene.ours_turns(kind, seed), Some((seen, took)));
+        }
+        let shy = Person {
+            nature: MonsterFlags::WIMPY,
+            ..monster.clone()
+        };
+        let asleep = Person {
+            falls: Some(Position::Sleeping),
+            ..monster.clone()
+        };
+        for (actor, seed) in [
+            (shy.clone(), seed_for(1, Some(false))),
+            (shy, seed_for(1, Some(true))),
+            (monster.clone(), seed_for(1, None)),
+            (monster.clone(), seed_for(3, None)),
+            (monster.clone(), seed_for(4, None)),
+            (asleep, seed_for(4, None)),
+        ] {
+            let scene = field(actor);
+            let (seen, took) = scene.server_turns(&mut server, kind, seed);
+            assert!(took);
+            assert_eq!(scene.ours_turns(kind, seed), Some((seen, took)));
+        }
+    }
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
+    fighter_moves(&all);
     janitor(&all);
     troll(&all);
 

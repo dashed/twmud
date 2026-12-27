@@ -761,7 +761,8 @@ impl<P> monsters::Scene for Play<'_, P> {
         let Kind::Monster(kind) = self.game.world.character(who).ok_or(Gone)?.kind() else {
             return Ok(Procedure::Missing);
         };
-        procedures::turn(self, who, kind).unwrap_or_else(|| {
+        let mut play = self.playing_as(who, Whose::HANDED_ON);
+        procedures::turn(&mut play, kind).unwrap_or_else(|| {
             self.is_missing(Part::SpecialProcedures);
             self.game.world.still_there(who).map(Procedure::GoesOn)
         })
