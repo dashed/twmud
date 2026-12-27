@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 81;
+const HERE: usize = 82;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -669,6 +669,10 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
             // An unpaired gate is extracted. Give it no player or descriptor, as in the game.
             scene.people[0] = scene.people[0].clone().of_kind(KINDS[0].0);
             scene.people[0].is_away = true;
+        }
+        if chosen.0 == Compiled::Shaman && matches!(scene.kinds, Kinds::None) {
+            // The shaman's world, as shipped, has the kind it summons.
+            scene.kinds = Kinds::Some;
         }
         if chosen.0 == Compiled::Replicant {
             // The procedure asks for the kind the actor actually is.
@@ -1417,10 +1421,84 @@ fn cleric() {
     }
 }
 
+/// The player who calls down the god need not be the shaman's opponent.
+fn shaman() {
+    use conformance::spells::IN_THE_CAVE;
+    use conformance::world::Seeded;
+    use game::random::Random;
+    let [priest, god] = IN_THE_CAVE;
+    let mut server = rig();
+    let other = crate::spells::somebody;
+    let mut strong = other();
+    has_a_level(&mut strong, 21);
+    let enemy = Person {
+        fights: Some(1),
+        is_away: true,
+        ..other().of_kind(priest)
+    };
+    let room = crate::spells::in_a_field(vec![enemy, other(), strong.clone()]);
+    let seed_for = |first, high, second| {
+        (0..4096)
+            .find(|seed| {
+                let mut rng = Seeded::new(*seed);
+                rng.number(0, 3) == first && rng.number(0, high) == second
+            })
+            .unwrap()
+    };
+    let mut take = |room: &Scene, seed| {
+        let (seen, took) = room.server_turns(&mut server, priest, seed);
+        assert!(took);
+        assert_eq!(room.ours_turns(priest, seed), Some((seen.clone(), took)));
+        seen
+    };
+    let heard = |seen: &Seen, words: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{text,..} if text.contains(words)))
+    };
+    let called = "I summon thee";
+    for result in 0..=8 {
+        let seen = take(&room, seed_for(0, 8, result));
+        assert!(heard(&seen, called));
+        assert_eq!(seen.built.len(), usize::from(result == 0));
+        if result == 0 {
+            assert_eq!(seen.built[0].kind, i64::from(god.0));
+        }
+    }
+    let mut answered = room.clone();
+    answered.people.push(Person {
+        is_away: true,
+        ..other().of_kind(god)
+    });
+    for result in 0..=2 {
+        let seen = take(&answered, seed_for(0, 2, result));
+        assert_eq!(heard(&seen, "Now you will die!"), result == 0);
+        assert!(!heard(&seen, called) && seen.built.is_empty());
+    }
+    let mut young = strong.clone();
+    has_a_level(&mut young, 20);
+    let unseen = Person {
+        affected: AffectFlags::INVISIBLE,
+        ..strong.clone()
+    };
+    let shape = strong.clone().in_shape_of(KINDS[0].0);
+    for one in [young, unseen, shape, strong.into_monster()] {
+        let mut room = room.clone();
+        room.people[2] = one;
+        let seen = take(&room, seed_for(0, 20, 1));
+        assert!(heard(&seen, "Getting Hot in Here!"));
+    }
+    for first in 1..=3 {
+        let seen = take(&room, seed_for(first, 20, 1));
+        assert!(heard(&seen, "Getting Hot in Here!"));
+    }
+}
+
 /// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    shaman();
     cleric();
     let casters = [
         Compiled::Acidcaster,

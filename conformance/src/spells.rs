@@ -959,6 +959,9 @@ const WANTED: [i32; 80] = [
 
 const GATE: i32 = MonsterNumber::GATE.0;
 
+/// The shaman and Golgar. They find each other by the names in the file.
+pub const IN_THE_CAVE: [MonsterNumber; 2] = [MonsterNumber(21122), MonsterNumber(21124)];
+
 /// These can bring another of their own kind. The server needs the
 /// kind of each one already here, and how many of it are here.
 pub const REPLICANTS: [MonsterNumber; 3] = [
@@ -1007,6 +1010,7 @@ impl Kinds {
                 CALLED.contains(number)
                     || is_a_shape
                     || REPLICANTS.contains(&MonsterNumber(*number))
+                    || IN_THE_CAVE.contains(&MonsterNumber(*number))
             })
             .collect();
         match self {
@@ -1015,7 +1019,9 @@ impl Kinds {
                 let own = [POOL.0, COCOON.0];
                 let own: Vec<_> = { called.into_iter() }
                     .filter(|(number, _)| {
-                        own.contains(number) || REPLICANTS.contains(&MonsterNumber(*number))
+                        own.contains(number)
+                            || REPLICANTS.contains(&MonsterNumber(*number))
+                            || IN_THE_CAVE.contains(&MonsterNumber(*number))
                     })
                     .collect();
                 with_kinds(&own, entries[0].1)
@@ -1313,8 +1319,9 @@ impl Scene {
                 write!(line, " kind {}", kind.0).unwrap();
             }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body {
-                if REPLICANTS.contains(&kind) {
-                    write!(line, " present {}", kind.0).unwrap();
+                let named = person.is_monster() && IN_THE_CAVE.contains(&kind);
+                if REPLICANTS.contains(&kind) || named {
+                    write!(line, " present {} {}", kind.0, u8::from(named)).unwrap();
                 }
                 let kind = self.kinds.known().monsters.find(kind).unwrap();
                 write!(line, " ways {}", kind.flags.0).unwrap();
@@ -2452,7 +2459,9 @@ impl<'a> Ours<'a> {
                 Body::OfKind(kind) => {
                     let id = of_kind(&mut world, kind);
                     *world.about_mut(id).unwrap() = newcomer.about;
-                    assert!(world.name_monster(id, name.as_str().into()));
+                    if !IN_THE_CAVE.contains(&kind) {
+                        assert!(world.name_monster(id, name.as_str().into()));
+                    }
                     let made = *world.character(id).unwrap().energy();
                     world.pay_mana(id, i32::from(made.mana()) - i32::from(person.mana));
                     world.pay_movement(id, i32::from(made.movement()) - i32::from(person.moves));

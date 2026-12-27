@@ -39,6 +39,7 @@ pub mod procedures;
 mod recovering;
 mod scavengers;
 mod thieves;
+mod trogs;
 pub mod wraiths;
 
 /// The Tormentor stops commands from mortal monsters, including a step on a walk,

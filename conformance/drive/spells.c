@@ -1040,6 +1040,8 @@ static void be(struct person *one)
             lowest = false;
             if (!mob_index[kind].proto) exit(2);
         }
+        if (word())
+            ch->player.name = ss_share(((struct char_data*)mob_index[kind].proto)->player.name);
         mob_index[kind].number++;
         mob_count++;
         if (IS_SET(ch->specials.mob_act, ACT_POLYSELF)) {

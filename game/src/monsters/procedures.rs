@@ -104,6 +104,12 @@ where
             // begins with the mana of an ordinary paladin, see start_of.
             PaladinGuildmasters
         }
+        Some(Shaman) => {
+            if super::trogs::calls(scene, who) {
+                return Some(scene.world().still_there(who).map(Procedure::Everything));
+            }
+            GenericCleric
+        }
         Some(procedure) => acts_as(procedure, kind),
         None => return Some(Ok(Procedure::Missing)),
     };
@@ -361,7 +367,7 @@ procedures! {
         158, 173, 322, 1174, 1807, 2728, 3282, 3304, 4129, 5401, 5414, 5421, 5426..=5427,
         5435..=5436, 5439, 6616, 7625, 8707, 30402..=30403, 30447, 31555, 31559, 32013, 32310
     }
-    Golgar { 21124 }
+    Golgar { super::trogs::GOLGAR }
     Herohunter { 3207 }
     Jabberwocky { 1470 }
     Janitor { 3061, 6608, 8027, 18216, 29508 }
