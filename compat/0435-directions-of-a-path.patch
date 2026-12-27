@@ -1,0 +1,54 @@
+Show a god the crossings in order, from the first to the last.
+
+diff --git a/src/track.c b/src/track.c
+--- a/src/track.c
++++ b/src/track.c
+@@ -411,28 +411,22 @@
+     }
+ 
+     if(name[0] == '.')
+-    {
+-	
+-	if(!(path = path_to_full_name(ch->in_room, name + 1,
+-				      200, HUNT_GLOBAL | HUNT_THRU_DOORS)))
+-	{
+-	    send_to_char("can't find 'em\n\r", ch);
+-	    return;
+-	}
+-    }
++        path = path_to_full_name(ch->in_room, name + 1, 200, HUNT_GLOBAL | HUNT_THRU_DOORS);
+     else
+-    {
+-	if(!(path = path_to_name(ch->in_room, name,
+-				 200, HUNT_THRU_DOORS)))
+-	{
+-	    send_to_char("can't find 'em\n\r", ch);
+-	    return;
+-	}
+-    }
+-    
++        path = path_to_name(ch->in_room, name, 200, HUNT_THRU_DOORS);
++    if(ch->gone || ch->in_room == NOWHERE) {
++        path_kill(path);
++        return;
++    }
++    if(!path) {
++        send_to_char("can't find 'em\n\r", ch);
++        return;
++    }
++
+     dir = directs;
+     
+-    for(next = path->count ; next >= 0 ; next--) {
++    /* The first entry records the arrival. Only the rooms before it have a next step. */
++    for(next = path->count - 1 ; next > 0 ; next--) {
+        cprintf(ch, "%d", path->moves[next].dir);
+ 	*dir++ = dirs[path->moves[next].dir][0];
+     }
+@@ -446,4 +440,5 @@
+     send_to_char(name, ch);
+ 
+     send_to_char(directs, ch);
+-}
++    path_kill(path);
++}
