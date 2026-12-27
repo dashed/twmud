@@ -3,9 +3,8 @@
 //! A zone grows older by an hour with each hour of the game. When it is older than its file says,
 //! it is due at a random pulse of the next hour. Then it is [reset](reset), or if its file wants
 //! that and somebody plays there, it waits another hour, and so on. A few zones can also be swept:
-//! then the zone sleeps. Nobody and nothing is there until a mortal player wants to come, and the
-//! [`World`] lets them in when the zone is awake again: when its reset is over. All of these start
-//! like that.
+//! then the zone sleeps. A sweep leaves the Void alone. The next mortal visitor waits
+//! for the reset to finish before entering. All zones that can be swept start asleep.
 //!
 //! [`Zones`] says what happens when, and does it step by step: [`Zones::advance`]. It asks for the
 //! timers itself. Each [`Waiting`] goes off once. A manual reset can start the clock again
@@ -30,6 +29,17 @@ pub mod sweep;
 use clock::{Due, Rules, State};
 use reset::{Reset, Start};
 use sweep::Sweep;
+
+/// The same decision as a sweep by hand, after looking at the connections.
+#[cfg(kani)]
+pub fn may_sweep(mode: i32, can_be_swept: bool, asleep: bool, empty: bool, has_void: bool) -> bool {
+    let rules = Rules {
+        mode,
+        can_be_swept,
+        lifespan: 1,
+    };
+    State::when_due(rules, asleep, empty, has_void) == Due::Sweep
+}
 
 /// The timer of a zone that is due. Nobody else can make one:
 ///
@@ -105,7 +115,7 @@ pub fn wake_for(game: &mut impl Sweeps, who: CharacterId, room: RoomId) {
         return;
     };
     let zone = ground.zone;
-    if is_player(is) && !is_immortal(is, &game.world().rank(who)) {
+    if !world.stays_in_the_zone(who, room) && is_player(is) && !is_immortal(is, &world.rank(who)) {
         game.wake(zone);
     }
 }
@@ -141,6 +151,18 @@ fn rules(zone: &Zone) -> Rules {
     }
 }
 
+/// Both a god and a timer have to find a zone ready to be swept.
+fn when_due(world: &World, zone: ZoneNumber, empty: bool) -> Option<Due> {
+    let rules = rules(world.zones().get(usize::from(zone.0))?);
+    let has_void = world.find_room(RoomNumber::VOID).is_some();
+    Some(State::when_due(
+        rules,
+        !world.is_open(zone),
+        empty,
+        has_void,
+    ))
+}
+
 impl Zones {
     /// As the server begins. [`Zones::start`] is next.
     pub fn new(world: &World) -> Zones {
@@ -174,8 +196,8 @@ impl Zones {
                     Some(Step::Reset(reset)) => parts.world.wakes(reset.zone()),
                     Some(Step::Sweep(sweep)) => {
                         let zone = sweep.zone();
-                        // Nobody could come in, and whoever was there had to go. But if somebody
-                        // should still be there, they get everything back at once.
+                        // If a mortal remains in a room that should have been cleared,
+                        // give them the zone back immediately.
                         if parts.world.falls_asleep(zone).is_err() && self.reset_of(zone).is_none()
                         {
                             self.begin(zone, Start::Later, parts);
@@ -225,7 +247,6 @@ impl Zones {
     ///
     /// No timer goes off while something else is going on. So what somebody has left halfway comes
     /// now, too.
-    #[expect(clippy::disallowed_methods, reason = "this is who says it")]
     pub fn due(
         &mut self,
         waiting: Waiting,
@@ -233,25 +254,38 @@ impl Zones {
         parts: &mut Parts<'_, impl Random>,
     ) -> Going {
         let zone = waiting.0;
-        let which = usize::from(zone.0);
         let world = &mut *parts.world;
-        let rules = rules(&world.zones()[which]);
-        let has_void = world.find_room(RoomNumber::VOID).is_some();
-        match State::when_due(rules, world.is_asleep(zone), empty, has_void) {
+        let Some(due) = when_due(world, zone, empty) else {
+            return Going { from: 0 };
+        };
+        match due {
             Due::Reset => {
                 self.begin(zone, Start::Later, parts);
             }
-            Due::Sweep => {
-                self.states[which] = State::Rests;
-                world.closes(zone);
-                self.going.push(Step::Sweep(Sweep::new(zone, world)));
-            }
+            Due::Sweep => self.begin_sweep(zone, world),
             // Somebody plays there. It is due again at the same pulse of the next hour.
             Due::Later => {
                 world.waits(0, waiting);
             }
         }
         Going { from: 0 }
+    }
+
+    /// The timer stays, if there is one.
+    pub fn sweep(&mut self, zone: ZoneNumber, empty: bool, world: &mut World) -> Option<Going> {
+        if when_due(world, zone, empty)? != Due::Sweep {
+            return None;
+        }
+        let from = self.going.len();
+        self.begin_sweep(zone, world);
+        Some(Going { from })
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "this is who says it")]
+    fn begin_sweep(&mut self, zone: ZoneNumber, world: &mut World) {
+        self.states[usize::from(zone.0)] = State::Rests;
+        world.closes(zone);
+        self.going.push(Step::Sweep(Sweep::new(zone, world)));
     }
 
     /// A god wants it reset now. A timer it already has still goes off later, as in

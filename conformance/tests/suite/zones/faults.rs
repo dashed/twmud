@@ -118,18 +118,15 @@ fn a_god_can_reset_the_last_zone() {
             .iter()
             .any(|line| line.starts_with("cleans "))
     );
-    // A mortal in the void keeps the zone awake, even after losing the connection.
+    // An active player prevents a sweep. After losing the link they stay in the Void.
     server.does("player 0 0 0");
     assert!(server.does("swapzone 0").is_empty());
     server.does("idle 0");
     let said = server.does("swapzone 0");
-    assert_eq!(
-        said.iter().filter(|line| *line == "reset 0 0").count(),
-        1,
-        "{said:?}"
-    );
+    assert_eq!(said.iter().filter(|s| s.starts_with("cleans ")).count(), 2);
+    assert!(!said.iter().any(|s| s.starts_with("reset ")), "{said:?}");
     let status = server.does("zones");
-    assert!(status[0].starts_with("zone 0 -1 0 "), "{status:?}");
+    assert!(status[0].starts_with("zone 0 -1 1 "), "{status:?}");
 }
 
 /// Every number of hours is an age, and none is a mark for a zone that waits (patch 0131).

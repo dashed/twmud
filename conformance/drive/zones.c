@@ -267,14 +267,21 @@ static void noted_equip_char(struct char_data *ch, struct obj_data *obj, int slo
 enum { PLAYERS = 256 };
 static struct descriptor_data *players[PLAYERS];
 
+static int player_number(struct char_data *ch)
+{
+    for (int which = 0; which < PLAYERS; ++which)
+        if (players[which] && players[which]->character == ch)
+            return which;
+    abort();
+}
+
 /* What a player hears. */
 static void noted_send_to_char(const char *text, struct char_data *ch)
 {
     int which;
 
     if (!*text) return;
-    for (which = 0; !players[which] || players[which]->character != ch; which++)
-        ;
+    which = player_number(ch);
     printf("hears %d ", which);
     for (; *text; text++)
         if (*text >= ' ') putchar(*text);
@@ -350,7 +357,7 @@ static void print_room(int number, struct room_data *room, void *)
     putchar('\n');
     for (ch = room->people; ch; ch = ch->next_in_room) {
         if (IS_PC(ch)) {
-            printf("player\n");
+            printf("player %d\n", player_number(ch));
             continue;
         }
         /* What they wear changes most other numbers, and that is not compared here. */

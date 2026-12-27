@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use super::places::is_a_monster;
 use super::whom::trust;
-use crate::commands::{long_number, scan_number, whole};
+use crate::commands::{first_that_counts, long_number, only_a_number, scan_number, whole};
 use crate::telling::{Stage, Telling, padded};
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber, ZoneNumber};
@@ -133,6 +133,8 @@ fn to_reset(world: &World, who: CharacterId, argument: &[u8]) -> Option<RangeInc
 /// Whoever brings each zone to the end of its work, including what the rest of the game hears.
 pub trait Zoning: Telling {
     fn reset_zone(&mut self, zone: ZoneNumber);
+    /// False if the zone cannot be cleared now, even for this god.
+    fn sweep_zone(&mut self, zone: ZoneNumber) -> bool;
 }
 
 /// `do_zreset`. With no number the god means the room they are in.
@@ -144,6 +146,22 @@ pub fn zreset(game: &mut impl Zoning, who: CharacterId, argument: &[u8]) {
         game.reset_zone(ZoneNumber(n));
     }
     game.tell(who, "The zone is now loaded and reset.\n\r");
+}
+
+/// `do_swapzone`. `is_number` allows a dot. The number before it counts.
+pub fn swapzone(game: &mut impl Zoning, who: CharacterId, argument: &[u8]) {
+    let (word, _) = first_that_counts(argument);
+    let read = only_a_number(&word).and_then(|_| long_number(&word));
+    let Some(number) = read else {
+        return game.tell(who, "Systax: swap [zone_num]\n\r");
+    };
+    let Some(which) = last_zone(game.world()).and_then(|last| zone(last, number)) else {
+        return game.tell(who, "Zone nubmer out of range\n\r");
+    };
+    if !game.sweep_zone(which) {
+        let why = "For one reason or another, I cannot swap that zone right now.\n\r";
+        game.tell(who, why);
+    }
 }
 
 /// A zone begins after the last room of the previous one, or at zero.
@@ -204,6 +222,30 @@ pub fn zexit(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
                 game.tell(who, &line);
             }
         }
+    }
+}
+
+/// The three selections after the commands have read their numbers.
+#[cfg(kani)]
+pub mod asked {
+    use super::{Refused, RoomNumber, Sites, ZoneNumber, includes, resets};
+    use std::ops::RangeInclusive;
+
+    pub fn exit(before: Option<i64>, last: i64, here: i64) -> bool {
+        includes(before.map(RoomNumber), RoomNumber(last), RoomNumber(here))
+    }
+
+    pub fn range(first: i64, last: i64) -> i32 {
+        match Sites::between(first, last) {
+            Ok(_) => 0,
+            Err(Refused::Usage) => 1,
+            Err(Refused::Outside) => 2,
+            Err(Refused::TooMany) => 3,
+        }
+    }
+
+    pub fn resets_of(last: u16, number: i64) -> Option<RangeInclusive<u16>> {
+        resets(ZoneNumber(last), number)
     }
 }
 

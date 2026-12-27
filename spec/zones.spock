@@ -6,9 +6,9 @@
 //
 // Writers of each field:
 //   grows, age        hour and whatever resets or sweeps a zone
-//   swept             goes_off, and whatever resets a zone
+//   swept             goes_off, god_sweeps and whatever resets a zone
 //   timers            hour and goes_off
-//   is_in             goes, and goes_off for those who are idle in a zone that is swept
+//   is_in             goes and each sweep, for those who are idle
 //   playing           goes, loses_the_line
 //   monsters, relic   resets and sweeps, and the players: dies, taken
 //
@@ -30,7 +30,7 @@ const VOID: Zone; // that of room 0, to which whoever has to go somewhere is sen
 const GODS: Set<Player>;
 const LIFE: Int; // the hours after which a zone is too old
 const LIMIT: Int; // the most monsters
-const BY_HAND: Int; // not in the game: a god resets no zone with so many timers
+const BY_HAND: Int; // model bound on timers when a god asks for a reset or sweep
 
 // What can be wrong in the code. The right one makes none of these mistakes.
 type Mistake =
@@ -41,6 +41,7 @@ type Mistake =
     // While somebody plays there, nobody asks for the next hour.
     | WaitsForNothing
     // Nobody looks whether somebody plays there.
+    | SweepsTheBusy
     | LooksForNobody
     // A zone that has a timer goes on growing older.
     | GrowsAndWaits
@@ -71,7 +72,7 @@ struct Zones {
     monsters: Map<Zone, Int>,
     relic: Set<Zone>,
     #taken: Set<Zone>,
-    // Those that a god has reset.
+    // Those that a god has reset or swept.
     #by_hand: Set<Zone>,
     // Zones that were reset with somebody there who should have been left alone, and players who
     // were swept away while they played.
@@ -144,19 +145,7 @@ impl Zones {
         } else if z in SWEEPS
         && !(z in self.swept)
         && (self.is_empty(z) || MISTAKE == LooksForNobody) {
-            let swept = less.cleared(z);
-            // The void waits for its first mortal, too.
-            let opens = VOID in self.swept
-            && MISTAKE != OpensNothing
-            && (
-                exists p: Player {
-                    (p, z) in self.is_in && !(p in GODS)
-                }
-            );
-            Zones {
-                ..(if opens { swept.renewed(VOID) } else { swept }),
-                #swept_away: self.#swept_away | {p for p in self.playing if (p, z) in self.is_in},
-            }
+            less.sweeps(z)
         } else {
             Zones {
                 ..less.renewed(z),
@@ -196,6 +185,22 @@ impl Zones {
         }
     }
 
+    fn sweeps(self, z: Zone) -> Zones {
+        let swept = self.cleared(z);
+        // The void waits for its first mortal, too.
+        let opens = VOID in self.swept
+        && MISTAKE != OpensNothing
+        && (
+            exists p: Player {
+                (p, z) in self.is_in && !(p in GODS)
+            }
+        );
+        Zones {
+            ..(if opens { swept.renewed(VOID) } else { swept }),
+            #swept_away: self.#swept_away | {p for p in self.playing if (p, z) in self.is_in},
+        }
+    }
+
     // swap_zone.
     fn cleared(self, z: Zone) -> Zones {
         Zones {
@@ -227,6 +232,21 @@ impl Zones {
         Zones {
             ..self.renewed(z),
             #by_hand: self.#by_hand | {z},
+        }
+    }
+
+    // A god can ask even when no timer is due. A refusal changes nothing.
+    // Room 0 itself is never cleared. This model has no individual rooms.
+    // The sweep around the void is checked separately in the zone comparisons.
+    action god_sweeps(self, z: Zone) -> Zones {
+        require z != VOID && self.timers[z] < BY_HAND;
+        if z in SWEEPS && !(z in self.swept) && (self.is_empty(z) || MISTAKE == SweepsTheBusy) {
+            Zones {
+                ..self.sweeps(z),
+                #by_hand: self.#by_hand | {z},
+            }
+        } else {
+            self
         }
     }
 
@@ -284,6 +304,15 @@ impl Zones {
             },
             any p: Player {
                 self.loses_the_line(p)
+            },
+        }
+    }
+
+    action with_sweeps(self) -> Zones {
+        any {
+            self.next(),
+            any z: Zone {
+                self.god_sweeps(z)
             },
         }
     }
@@ -377,7 +406,7 @@ impl Zones {
     }
 }
 
-// The zone of the void is never swept while the game runs. It is not in the shipped world.
+// The zone of the void is never swept by a timer in the shipped world.
 fn the_void_stays() -> Bool {
     (VOID in NEVER || !(VOID in SWEEPS)) && LIMIT > 0
 }
@@ -397,7 +426,7 @@ model zones {
     const BY_HAND = 1;
     const MISTAKE = NoMistake;
     init = Zones::init;
-    next = Zones::next;
+    next = Zones::with_sweeps;
     invariants = [
         Zones::none_is_forgotten,
         Zones::none_is_due_twice,
@@ -424,7 +453,7 @@ model zones_open {
 model zones_for_ever {
     const MISTAKE = NoMistake;
     init = Zones::init;
-    next = Zones::next;
+    next = Zones::with_sweeps;
     invariants = [
         Zones::none_is_forgotten,
         Zones::none_is_due_twice,
@@ -486,6 +515,13 @@ model bug_waits_for_nothing {
 model bug_looks_for_nobody {
     ..zones;
     const MISTAKE = LooksForNobody;
+    invariants = [Zones::players_are_left_alone];
+    expect = invariant(Zones::players_are_left_alone);
+}
+
+model bug_sweeps_the_busy {
+    ..zones;
+    const MISTAKE = SweepsTheBusy;
     invariants = [Zones::players_are_left_alone];
     expect = invariant(Zones::players_are_left_alone);
 }

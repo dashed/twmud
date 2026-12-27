@@ -185,6 +185,7 @@ that no pair is missing here.
 | `attacks` | how many blows somebody has in a turn | their own and those that things give, up to 10,000 each, either way | - |
 | `bids` | which bids count, and which prices somebody may ask | all | that they have so much gold, which is asked behind it there, and in `bid` here |
 | `blackjack` | card values, who draws, busts or wins, prizes and bank changes | 2 to 12 cards of any rank, stakes from 100 to 10,000, a positive bank at the deal and as low as −250,000 afterwards, totals of 3 to 31 after a hit, 2 to 21 for a player who stays and 2 to 26 for the dealer | seating, the actual draws, messages and how much gold fits in a purse in `stories::the_same_hands_and_gold_at_blackjack` |
+| `builders` | create a room range, list rooms with exits, choose zones to reset and decide whether a sweep is possible | every signed range and sweep condition including whether the void exists, up to four rooms in the exit loop, one to five zones in reset order, after reading the numbers | the whole range in `game::gods::building::proofs::neighbouring_zones_share_no_room_and_leave_no_gap` and `game::gods::building::proofs::only_a_minus_one_asks_for_every_zone`. Reading the request, room contents, connections, permissions and the effects in `stories::commands_of_gods_do_the_same` and `zones::resets::both_servers_follow_the_model_of_zones` |
 | `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
 | `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
 | `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
@@ -785,10 +786,11 @@ player who goes on changing, and may promise this and no more:
   accepts exactly the positions in the table. The compiler checks that there is one
   property per position. `zones::every_random_property_is_as_in_the_original` compares
   each of the 236 choices, and separately the 229 that can come by chance.
-  Closed: no mortal player is in a zone that sleeps. `World::enter` answers `Asleep`, and a zone does
-  not fall asleep around them; it wakes when its reset is over. Only `Zones` may say either, which
-  clippy sees to. Shown: `spec/waking.spock`, proved for any number of players and steps, and the Rust
-  server driven by it.
+  A mortal needs an open zone to enter. Only `Zones` may wake a zone or put it to sleep.
+  The model `spec/waking.spock` covers ordinary rooms for any number of players and steps.
+  Its walks drive the Rust server. A sweep never clears the Void. The two servers agree
+  on the order of its visitors, the sleep after a sweep and who wakes the zone next.
+  Kani checks the same room selection for clearing and for putting the zone to sleep.
   Ways around it: `room_mut` can put a room into another zone, and a god who becomes a mortal in a
   zone that sleeps would be there, which nothing does yet; `making::varied_item` makes something
   without asking for a limit, beside `newcomers` (`World::new_monster` is only for that one, which

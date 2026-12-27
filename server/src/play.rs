@@ -160,6 +160,12 @@ impl<P> Play<'_, P> {
 
     // ---- Zones ----
 
+    /// A player without a connection does not count. Somebody writing does.
+    fn zone_is_empty(&self, zone: ZoneNumber) -> bool {
+        let mut players = self.game.world.players_in(zone);
+        !players.any(|who| self.attention(who) != Attention::Away)
+    }
+
     /// All that has begun in the zones is done, up to its end.
     pub fn go_on(&mut self, going: Going) {
         loop {
@@ -218,10 +224,7 @@ impl<P> Play<'_, P> {
         match timer {
             Timer::Zone(waiting) => {
                 let zone = waiting.zone();
-                let world = &self.game.world;
-                let mut players = world.players_in(zone);
-                let empty = !players.any(|who| self.attention(who) != Attention::Away);
-                drop(players);
+                let empty = self.zone_is_empty(zone);
                 let (zones, mut parts) = self.game.zones_and_parts();
                 let going = zones.due(waiting, empty, &mut parts);
                 self.go_on(going);
@@ -367,6 +370,16 @@ impl<P> Zoning for Play<'_, P> {
         let (zones, mut parts) = self.game.zones_and_parts();
         let going = zones.reset(zone, &mut parts);
         self.go_on(going);
+    }
+
+    fn sweep_zone(&mut self, zone: ZoneNumber) -> bool {
+        let empty = self.zone_is_empty(zone);
+        let Game { zones, world, .. } = &mut *self.game;
+        let Some(going) = zones.sweep(zone, empty, world) else {
+            return false;
+        };
+        self.go_on(going);
+        true
     }
 }
 

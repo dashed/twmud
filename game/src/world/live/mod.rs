@@ -57,6 +57,7 @@ use rites::Forests;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
+pub use asleep::sweep_clears;
 pub use begun::{Lasting, Timer};
 use bodies::Moved;
 pub use bodies::{Back, CannotChange, Reformed, Shaped, ToSave};

@@ -62,6 +62,7 @@ pub enum Step {
     Time(i64),
     Start,
     Reset(ZoneNumber),
+    Sweep(ZoneNumber),
     Beat(u32),
     /// An hour begins, and nothing else happens in it.
     Hour,
@@ -105,6 +106,7 @@ impl fmt::Display for Step {
             Step::Time(time) => write!(f, "time {time}"),
             Step::Start => write!(f, "start"),
             Step::Reset(zone) => write!(f, "reset {}", zone.0),
+            Step::Sweep(zone) => write!(f, "swapzone {}", zone.0),
             Step::Beat(pulses) => write!(f, "beat {pulses}"),
             Step::Hour => write!(f, "hour"),
             Step::Fire(zone) => write!(f, "fire {}", zone.0),
@@ -245,6 +247,12 @@ impl Game {
                 let reset = zones.reset(zone, &mut parts);
                 self.goes_on(reset);
             }
+            Step::Sweep(zone) => {
+                let empty = self.empty(zone);
+                if let Some(going) = self.zones.sweep(zone, empty, &mut self.world) {
+                    self.goes_on(going);
+                }
+            }
             Step::Beat(pulses) => (0..pulses).for_each(|_| self.beat()),
             Step::Hour => self.hour(),
             Step::Fire(zone) => {
@@ -376,11 +384,13 @@ impl Game {
         }
     }
 
-    fn due(&mut self, waiting: Waiting) {
-        let zone = waiting.zone();
+    fn empty(&self, zone: ZoneNumber) -> bool {
         let plays = |who| self.players.values().any(|p| p.is == who && p.connected);
-        let empty = !self.world.players_in(zone).any(plays);
-        let empty = empty || self.mistake == Mistake::LooksForNobody;
+        !self.world.players_in(zone).any(plays)
+    }
+
+    fn due(&mut self, waiting: Waiting) {
+        let empty = self.empty(waiting.zone()) || self.mistake == Mistake::LooksForNobody;
         let (zones, mut parts) = self.zones_and_parts();
         let going = zones.due(waiting, empty, &mut parts);
         self.goes_on(going);
@@ -548,11 +558,13 @@ impl Game {
     }
 
     fn print_somebody(&self, who: CharacterId, lines: &mut Vec<String>) {
-        let Some(kind) = self.monster(who) else {
-            lines.push("player".to_owned());
-            return;
-        };
         let one = self.world.character(who).unwrap();
+        if one.is_player() {
+            let which = self.players.iter().find(|(_, player)| player.is == who);
+            lines.push(format!("player {}", which.unwrap().0));
+            return;
+        }
+        let kind = self.monster(who).unwrap();
         let flags = self.world.flags_of(who).unwrap();
         let leader = self
             .world

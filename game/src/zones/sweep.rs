@@ -1,7 +1,8 @@
 //! Clearing a zone that nobody plays in: `clean_one_room` in db.world.c.
 
+pub use crate::world::live::sweep_clears as clears;
 use crate::world::live::{Character, CharacterId, ItemId, Place, RoomId, World};
-use crate::world::number::{RoomNumber, ZoneNumber};
+use crate::world::number::ZoneNumber;
 
 /// What the caller has to do before it goes on: until it is done, it is asked for again. Only
 /// [`Event::Banishes`] is asked for once.
@@ -17,8 +18,8 @@ pub enum Event {
     Removes(ItemId),
     /// Somebody is still there and goes to the void, room 0: a player without a connection, maybe in
     /// the shape of a monster. That can open the zone of the void, and whoever comes from there to
-    /// the room at that moment goes back with them. If they cannot go, because the void is in the zone
-    /// that is swept, they stay, and the zone is reset around them.
+    /// the room at that moment goes back with them. If the void is in their own zone, they
+    /// go there in turn. The zone sleeps until the next mortal visit.
     Banishes(CharacterId),
 }
 
@@ -44,10 +45,9 @@ pub(super) struct Sweep {
 
 impl Sweep {
     pub(super) fn new(zone: ZoneNumber, world: &World) -> Sweep {
-        let rooms = world.rooms().filter(|(_, room)| {
-            let number = room.number();
-            room.zone == zone && number != RoomNumber::VOID
-        });
+        let rooms = world
+            .rooms()
+            .filter(|(_, room)| clears(room.number(), room.zone, zone));
         let mut rooms: Vec<_> = rooms.map(|(id, _)| id).collect();
         rooms.reverse();
         let next = Next::Tell;

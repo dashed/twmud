@@ -1,14 +1,13 @@
-//! Zones that sleep: swept, with nobody and nothing there until a mortal player wants to come.
-//!
-//! No mortal player is ever in one. The world refuses both ways to it: somebody comes in
-//! ([`World::enter`]), or the zone falls asleep around them. `spec/waking.spock` says so, too.
+//! A mortal visitor wakes a sleeping zone before entering. The Void is never
+//! cleared. Whoever is already there or was swept there can wait while its
+//! zone sleeps. `spec/waking.spock` models the rooms a sweep actually clears.
 //!
 //! What wakes a zone is a reset, and what lets it sleep is a sweep. Both are in
 //! [`Zones`](crate::zones::Zones), and clippy.toml lets nobody else call the three functions for it.
 
 use super::{Character, CharacterId, RoomId, World};
 use crate::world::flags::MonsterFlags;
-use crate::world::number::ZoneNumber;
+use crate::world::number::{RoomNumber, ZoneNumber};
 use crate::world::template::Zone;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,12 +44,18 @@ impl Asleep {
     }
 }
 
-/// A mortal player is in the zone.
+/// Only rooms the sweep clears must be empty before a zone can sleep.
+/// Room zero keeps both the people already there and those sent to it.
+pub fn sweep_clears(number: RoomNumber, here: ZoneNumber, zone: ZoneNumber) -> bool {
+    number != RoomNumber::VOID && here == zone
+}
+
+/// A mortal player is still in a room that had to be cleared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct StillThere;
 
 impl World {
-    /// Nobody and nothing is there until a mortal player wants to come.
+    /// The next mortal visitor must wake this zone before entering.
     pub fn is_asleep(&self, zone: ZoneNumber) -> bool {
         self.asleep.of(zone) == Some(Sleep::Asleep)
     }
@@ -60,11 +65,28 @@ impl World {
         matches!(self.asleep.of(zone), None | Some(Sleep::Awake))
     }
 
+    /// Only somebody already in this zone can go to the Void while the
+    /// sweep is in progress. A new arrival after it ends needs a reset.
+    pub(crate) fn stays_in_the_zone(&self, who: CharacterId, room: RoomId) -> bool {
+        let Some(to) = self.room(room) else {
+            return false;
+        };
+        to.number() == RoomNumber::VOID
+            && self.asleep.of(to.zone) == Some(Sleep::Closing)
+            && self
+                .room_of(who)
+                .and_then(|id| self.room(id))
+                .is_some_and(|here| here.zone == to.zone)
+    }
+
     /// The zone that has to wake before they can be in this room. None if they can come now:
     /// monsters and gods can always, and wake nobody.
     pub fn sleeps_for(&self, who: CharacterId, room: RoomId) -> Option<ZoneNumber> {
         let zone = self.room(room)?.zone;
-        (is_mortal_player(self.character(who)?) && !self.is_open(zone)).then_some(zone)
+        (is_mortal_player(self.character(who)?)
+            && !self.is_open(zone)
+            && !self.stays_in_the_zone(who, room))
+        .then_some(zone)
     }
 
     /// Its reset is over: everything is back there.
@@ -77,12 +99,12 @@ impl World {
         self.asleep.set(zone, Sleep::Closing);
     }
 
-    /// It is swept. It does not fall asleep around a mortal player.
+    /// Finish the sweep unless a mortal player remains in a room it clears.
     pub(crate) fn falls_asleep(&mut self, zone: ZoneNumber) -> Result<(), StillThere> {
         let is_mortal = |id| self.character(id).is_some_and(is_mortal_player);
         let is_in = |id| {
             let room = self.room_of(id).and_then(|room| self.room(room));
-            room.is_some_and(|room| room.zone == zone)
+            room.is_some_and(|room| sweep_clears(room.number(), room.zone, zone))
         };
         let stays = |(id, _)| is_mortal(id) && is_in(id);
         if self.characters().any(stays) {

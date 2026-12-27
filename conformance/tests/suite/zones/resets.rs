@@ -6,7 +6,7 @@ use std::process::Command;
 
 use conformance::calendar::EPOCH;
 use conformance::drive::Program;
-use conformance::spock::{agrees, differs};
+use conformance::spock::{agrees, differs, refuses};
 use conformance::waking::Waking;
 use conformance::world::Seeded;
 use conformance::zones::small::{self, ITEM_KINDS, MONSTER_KINDS, ROOMS, Zone, room};
@@ -301,7 +301,7 @@ fn every_shipped_zone_comes_back() {
     let with_mode = |zone: &&template::Zone| zone.can_swap && zone.reset_mode != 0;
     let lives: Vec<_> = zones.iter().filter(with_mode).map(|z| z.lifespan).collect();
     assert_eq!(lives, [10, 50]);
-    // So the zone of the void, the first, is never swept again.
+    // The zone of the void, the first, is never swept by a timer.
     let void = both.rust.world.find_room(RoomNumber(0)).unwrap();
     let void = both.rust.world.room(void).unwrap().zone;
     assert_eq!((void, zones[0].reset_mode), (ZoneNumber(0), 0));
@@ -642,12 +642,15 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
 #[test]
 fn both_servers_follow_the_model_of_zones() {
     let lib = small::write(&small::driven());
-    spock_test("spec/zones_driven.slow")
+    let walks = spock_test("spec/zones_driven.slow")
         .driver("zones-driver", env!("CARGO_BIN_EXE_zones-driver"))
         .env("ZONES", program())
         .env("ZONES_LIB", &lib)
         .gives(&[
             agrees("zones_cpp"),
+            agrees("sweep_cpp"),
+            agrees("sweep_rust"),
+            refuses("sweep_refused", "here::Zones::god_sweeps"),
             agrees("zones_rust"),
             differs(
                 "zones_that_look_for_nobody",
@@ -655,6 +658,9 @@ fn both_servers_follow_the_model_of_zones() {
                 &["grows", "monsters", "timers"],
             ),
         ]);
+    for args in ["--cpp sweep", "--rust sweep"] {
+        walks.assert_often(args, 50, &["god_sweeps"]);
+    }
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
@@ -671,12 +677,61 @@ fn the_rust_server_wakes_a_zone_as_the_model_does() {
         ]);
 }
 
-/// If somebody does not go, everything comes back for them at once. It may be that they cannot: the void
-/// is in the zone that is swept.
+/// Only the Void is exempt. The zone can sleep while the linkless wait there.
+/// A mortal left in any room the sweep clears still needs the immediate reset.
 #[test]
 fn no_zone_falls_asleep_around_a_player() {
-    for void in [false, true] {
-        assert_eq!(Waking::sweeps_around_somebody(void), (1, false), "{void}");
+    let mut zones = small::driven();
+    // Nothing waits in room 0 except whoever came. A sweep does not touch that room.
+    zones[0].commands.clear();
+    let lib = small::write(&zones);
+    for where_from in [0, 1] {
+        let mut both = Both::new(&lib, 1);
+        both.does(Step::Start);
+        let void = ZoneNumber(0);
+        let room = RoomNumber(where_from);
+        for who in 0..2 {
+            both.does(Step::Player {
+                who,
+                room,
+                god: false,
+            });
+            assert!(both.does(Step::Sweep(void)).is_empty());
+            both.does(Step::Idle(who));
+        }
+        let swept = both.does(Step::Sweep(void));
+        assert_eq!(swept.iter().filter(|s| s.starts_with("cleans ")).count(), 2);
+        assert!(!swept.iter().any(|s| s.starts_with("reset ")), "{swept:?}");
+        assert!(both.rust.world.is_asleep(void));
+        // Those already in room 0 keep their order. Those in room 1 arrive
+        // there one after another, the last to leave at the front.
+        let order: Vec<_> = both
+            .does(Step::State)
+            .into_iter()
+            .filter(|s| s.starts_with("player "))
+            .collect();
+        let wanted = match where_from {
+            0 => ["player 1", "player 0"],
+            _ => ["player 0", "player 1"],
+        };
+        assert_eq!(order, wanted);
+        both.look();
+
+        // A god can still visit. The first mortal after the sweep wakes
+        // the zone once, whether they enter room zero or its neighbour.
+        for (who, god, resets) in [(2, true, 0), (3, false, 1), (4, false, 0)] {
+            let arrival = both.does(Step::Player { who, room, god });
+            let came_back = arrival.iter().filter(|line| *line == "reset 0 0").count();
+            assert_eq!(came_back, resets, "{arrival:?}");
+            assert_eq!(both.rust.world.is_asleep(void), god);
+            both.look();
+        }
+    }
+    std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
+
+    for reenters in [false, true] {
+        let result = Waking::sweeps_around_somebody(reenters);
+        assert_eq!(result, (1, false), "{reenters}");
     }
 
     // In a partial world there is no room to send somebody to. Even with

@@ -1523,6 +1523,7 @@ zones	model	spec/zones.spock	zones_come_back	ok	any
 zones	model	spec/zones.spock	bug_an_age_is_a_mark	invariant(Zones::none_is_forgotten)	any
 zones	model	spec/zones.spock	bug_waits_for_nothing	invariant(Zones::none_is_forgotten)	any
 zones	model	spec/zones.spock	bug_looks_for_nobody	invariant(Zones::players_are_left_alone)	any
+zones	model	spec/zones.spock	bug_sweeps_the_busy	invariant(Zones::players_are_left_alone)	any
 zones	model	spec/zones.spock	bug_grows_and_waits	invariant(Zones::none_is_due_twice)	any
 zones	model	spec/zones.spock	bug_leaves_the_idle	invariant(Zones::mortals_are_in_no_swept_zone)	any
 zones	model	spec/zones.spock	bug_opens_nothing	invariant(Zones::mortals_are_in_no_swept_zone)	any
@@ -2249,6 +2250,15 @@ spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price
 spells	proof	kani	game::spells::casting::proofs::a_cleric_casts_bless_at_thirteen	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
 spells	proof	kani	game::spells::identify::proofs::the_whole_book_is_read_in_order	proved	linux
+gods	proof	kani	equal::builders::room_creation_checks_both_ends	proved	linux
+gods	proof	kani	equal::builders::a_zone_includes_its_last_room	proved	linux
+gods	proof	kani	equal::builders::resets_go_in_order	proved	linux
+gods	proof	kani	equal::builders::only_an_open_empty_zone_can_be_swept	proved	linux
+gods	proof	kani	equal::builders::a_number_which_resets_the_wrong_zone_is_noticed	refuted	linux
+gods	proof	kani	equal::builders::a_range_one_too_short_there_is_noticed	refuted	linux
+gods	proof	kani	equal::builders::the_last_exit_missing_there_is_noticed	refuted	linux
+gods	proof	kani	equal::builders::the_last_zone_missing_there_is_noticed	refuted	linux
+gods	proof	kani	equal::builders::a_second_sweep_there_is_noticed	refuted	linux
 gods	proof	kani	game::gods::building::proofs::only_a_minus_one_asks_for_every_zone	proved	linux
 gods	proof	kani	game::gods::building::proofs::narrowing_a_positive_number_to_all_is_noticed	refuted	linux
 gods	proof	kani	game::gods::building::proofs::only_a_whole_range_of_possible_sites_can_begin	proved	linux

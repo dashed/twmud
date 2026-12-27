@@ -119,6 +119,8 @@ mod proofs {
     /// being swept first, if it can be.
     #[kani::proof]
     fn players_are_left_alone() {
+        use crate::world::number::{RoomNumber, ZoneNumber};
+
         let (rules, asleep, empty): (Rules, bool, bool) = (kani::any(), kani::any(), kani::any());
         let has_void = kani::any();
         let due = State::when_due(rules, asleep, empty, has_void);
@@ -132,6 +134,22 @@ mod proofs {
             "a reset instead"
         );
         kani::cover!(due == Due::Sweep, "swept");
+        kani::cover!(due == Due::Sweep && rules.mode == 0, "only by hand");
+        kani::cover!(due != Due::Sweep && empty && asleep, "already swept");
+        kani::cover!(
+            due != Due::Sweep && !empty && rules.can_be_swept,
+            "somebody plays there"
+        );
         kani::cover!(due == Due::Later, "waits");
+
+        // The same rooms are selected for clearing and checked when a sweep ends.
+        let room = kani::any();
+        let here = kani::any();
+        let zone = kani::any();
+        let cleared =
+            crate::world::live::sweep_clears(RoomNumber(room), ZoneNumber(here), ZoneNumber(zone));
+        assert_eq!(cleared, room != 0 && here == zone);
+        kani::cover!(here == zone && room == 0 && !cleared, "the Void stays");
+        kani::cover!(cleared, "a room that must be empty");
     }
 }

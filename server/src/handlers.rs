@@ -497,6 +497,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::String => |play, given| strings::string(play, given.who, given.argument),
         Handler::Stun => uses_a_skill,
         Handler::Suggestion => |play, given| mind::suggest(play, given.call),
+        Handler::Swapzone => |play, given| building::swapzone(play, given.who, given.argument),
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
         Handler::Tag => |play, given| tag::tag(play, given.who, given.argument),
         Handler::Tan => uses_a_skill,
@@ -585,12 +586,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::Edit
-        | Handler::Ident
-        | Handler::Instazone
-        | Handler::Rload
-        | Handler::Rsave
-        | Handler::Swapzone => return None,
+        Handler::Edit | Handler::Ident | Handler::Instazone | Handler::Rload | Handler::Rsave => {
+            return None;
+        }
     };
     Some(does)
 }

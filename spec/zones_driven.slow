@@ -45,6 +45,11 @@ model driven {
     deadlock = false;
 }
 
+model driven_with_sweeps {
+    ..driven;
+    next = here::Zones::with_sweeps;
+}
+
 test zones_cpp {
     model = driven;
     mode = drive;
@@ -67,4 +72,24 @@ test zones_that_look_for_nobody {
     ..zones_cpp;
     args = ["--looks-for-nobody"];
     expect = diverges;
+}
+
+test sweep_cpp {
+    ..zones_cpp;
+    model = driven_with_sweeps;
+    args = ["--cpp", "sweep"];
+    seeds = 24;
+    steps = 36;
+}
+
+test sweep_rust {
+    ..sweep_cpp;
+    args = ["--rust", "sweep"];
+}
+
+// A god cannot sweep even the empty, awake stage.
+test sweep_refused {
+    ..sweep_cpp;
+    args = ["--never-sweeps"];
+    expect = refused_enabled;
 }

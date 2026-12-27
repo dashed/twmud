@@ -32,7 +32,7 @@ impl Side {
     fn new(mode: &str) -> Side {
         let mistake = match mode {
             "--cpp" => None,
-            "--rust" => Some(Mistake::None),
+            "--rust" | "--never-sweeps" => Some(Mistake::None),
             "--looks-for-nobody" => Some(Mistake::LooksForNobody),
             _ => panic!("no such zones: {mode}"),
         };
@@ -79,6 +79,7 @@ struct Driver {
     side: Side,
     /// Where each player is who has come to the game, and whether they are connected. The driver says
     /// who is who: in a room one player looks like another.
+    never_sweeps: bool,
     players: [Option<(usize, bool)>; 3],
 }
 
@@ -97,6 +98,7 @@ impl Driver {
         side.does(Step::Start);
         Driver {
             side,
+            never_sweeps: mode == "--never-sweeps",
             players: [None; 3],
         }
     }
@@ -175,8 +177,30 @@ impl Driver {
                 }
                 self.side.does(Step::Fire(number(zone(0))));
             }
-            "god_resets" => {
-                self.side.does(Step::Reset(number(zone(0))));
+            "god_resets" | "god_sweeps" => {
+                // The bound in spec/zones_driven.slow is for the finite model alone.
+                const BY_HAND: i64 = 2;
+                let sweep = action == "god_sweeps";
+                let index = zone(0);
+                let seen = self.look();
+                if (sweep && index == 0) || seen.timers[index] >= BY_HAND {
+                    return false;
+                }
+                // Refuse only a sweep which would have gone ahead.
+                if self.never_sweeps
+                    && sweep
+                    && ZONES[index] == "stage"
+                    && !seen.swept[index]
+                    && !self.players.contains(&Some((index, true)))
+                {
+                    return false;
+                }
+                let which = number(zone(0));
+                self.side.does(if sweep {
+                    Step::Sweep(which)
+                } else {
+                    Step::Reset(which)
+                });
             }
             "goes" => self.goes(place(&PLAYERS, &args[0]), zone(1)),
             "loses_the_line" => {

@@ -9,7 +9,8 @@
 // spec/zones.spock says when a zone is reset or cleared, and takes each of them for one step. So it is
 // in the C++ server, where nobody can do anything meanwhile. In the Rust server the rest of the game
 // has to do something after each step of a reset, and somebody can come because of that. One zone is
-// enough: what holds for one does not depend on another.
+// enough. This zone contains ordinary rooms. The Void is never cleared and is
+// compared separately on both servers in conformance/tests/suite/zones/resets.rs.
 //
 // Writers of each field:
 //   closes, sleeps    clears, goes_on

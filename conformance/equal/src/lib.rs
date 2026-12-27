@@ -19,6 +19,8 @@ mod bids;
 #[cfg(all(kani, feature = "game"))]
 mod blackjack;
 #[cfg(all(kani, feature = "game"))]
+mod builders;
+#[cfg(all(kani, feature = "game"))]
 mod chance;
 #[cfg(kani)]
 mod change;

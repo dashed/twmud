@@ -101,16 +101,16 @@ impl Waking {
         }
     }
 
-    /// The zone is swept while a player there is idle, who does not go: the game forgets it, or the
-    /// `void` to which they go is in the same zone. How many resets begin then, and whether the zone
-    /// sleeps after that.
-    pub fn sweeps_around_somebody(void: bool) -> (usize, bool) {
+    /// A mortal is left in an ordinary room in the stage zone. Either the game
+    /// forgot them or they reentered. Count resets and ask whether the zone sleeps.
+    /// The separate two-server comparison uses room zero itself.
+    pub fn sweeps_around_somebody(reenters: bool) -> (usize, bool) {
         let mut game = Waking::new(false);
         assert!(game.wants_in(0) && game.tries(0));
         while game.goes_on() {}
         assert!(game.tries(0) && game.is_in(0) && game.clears());
         let mut told = Vec::new();
-        game.sweeps_and_keeps(void, &mut told);
+        game.sweeps_and_keeps(reenters, &mut told);
         assert!(game.is_in(0));
         let count = |what| told.iter().filter(|told| **told == what).count();
         assert_eq!(count("banishes"), 1);
@@ -118,7 +118,7 @@ impl Waking {
         (resets, game.world.is_asleep(game.zone()))
     }
 
-    fn sweeps_and_keeps(&mut self, void: bool, told: &mut Vec<&'static str>) {
+    fn sweeps_and_keeps(&mut self, reenters: bool, told: &mut Vec<&'static str>) {
         while let Some(event) = self.advance() {
             told.push(match event {
                 Event::Sweep(Sweeps::Banishes(_)) => "banishes",
@@ -127,13 +127,13 @@ impl Waking {
             });
             assert!(told.len() < 99, "it goes on for ever: {told:?}");
             match event {
-                Event::Sweep(Sweeps::Banishes(who)) if void => {
+                Event::Sweep(Sweeps::Banishes(who)) if reenters => {
                     // `movement::come_into`
                     let zone = self.zone();
                     let sweep = self.going.take();
                     let (zones, mut parts) = self.zones_and_parts();
                     self.going = zones.visit(zone, &mut parts);
-                    self.sweeps_and_keeps(void, told);
+                    self.sweeps_and_keeps(reenters, told);
                     self.going = sweep;
                     let _ = self.world.enter(who, self.here).unwrap();
                 }
