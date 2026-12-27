@@ -188,6 +188,15 @@ const COMMANDS: &[(&str, Lines)] = &[
         "compare",
         &[(ANN, "compare torch"), (ANN, "compare torch bread")],
     ),
+    (
+        "dispel",
+        &[
+            (ANN, "dispel nobody"),
+            (ANN, "dispel propbob unknown"),
+            (ANN, "dispel propbob armor"),
+            (BOB, "affects"),
+        ],
+    ),
     // The door of the guards is locked.
     (
         "enter",

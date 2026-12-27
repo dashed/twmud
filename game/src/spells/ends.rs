@@ -3,15 +3,50 @@
 
 use super::saving::Saving;
 use super::songs::has_instrument;
+use super::target::{Around, Target, Where};
 use super::working::{
     Magic, People, Working, is_god, level_of, reads, saves, show, show_actor, turns_on,
 };
 use crate::channels::log::all_gods_read;
+use crate::commands::{first_that_counts, whole};
 use crate::effects::cuts::{Dispelling, Dispels};
 use crate::pulse::ROUND;
 use crate::sight::is_player;
-use crate::telling::{Act, Line, Stage, Telling, To};
+use crate::skills::{Played, Skill};
+use crate::telling::{Act, Line, Phrase, Stage, Telling, To};
 use crate::world::live::CharacterId;
+
+/// do_dispel in spell_parser.c. A command in its own right. It can stop paying for
+/// skills as well as spells, even for one with no hourly cost.
+pub(super) fn stop_paying(stage: &mut impl Played, line: &[u8]) {
+    let me = stage.player();
+    let (name, rest) = first_that_counts(line);
+    let target = if name.is_empty() {
+        me
+    } else if let Some(Target::Character(who)) = stage.find(&name, Where::Anywhere) {
+        who
+    } else {
+        return stage.tell(me, "You can't find that person.\n\r");
+    };
+    let spell = match whole(rest) {
+        b"" => None,
+        words => {
+            let Some(skill) = Skill::named(words) else {
+                return stage.tell(me, "You don't know of that spell.\n\r");
+            };
+            Some(skill)
+        }
+    };
+    for of in stage.world_mut().stops_paying(me, target, spell) {
+        let name = Skill::name_of(of.into());
+        if target == me {
+            stage.tell(me, &*format!("You stop paying for your {name}\n\r"));
+        } else {
+            let text = Phrase::from("You stop paying for $S ").words(name.as_bytes());
+            stage.act(&Act::new(text, me).hidden().towards(target), To::Actor);
+        }
+    }
+}
 
 /// How much it takes from whoever saves themselves.
 const DISPEL: i32 = -2;

@@ -814,6 +814,8 @@ effects	proof	kani	rules::abilities::proofs::each_has_its_row	proved	linux
 effects	proof	kani	rules::effects::proofs::each_number_is_about_one_thing	proved	linux
 effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	linux
 effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	linux
+effects	proof	kani	rules::effects::proofs::only_the_caster_can_stop_paying	proved	linux
+effects	proof	kani	rules::effects::proofs::a_released_spell_lasts_to_its_next_hour	proved	linux
 effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	linux
 effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	linux
 effects	proof	kani	game::world::live::character::causes::proofs::each_flag_is_on_one_side	proved	linux

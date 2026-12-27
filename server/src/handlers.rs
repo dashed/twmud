@@ -143,6 +143,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Csocket => |play, given| links::csocket(play, given.who, given.argument),
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
         Handler::Disarm => uses_a_skill,
+        Handler::Dispel => lets_out_magic,
         Handler::Divert => uses_a_skill,
         Handler::Donate => |play, given| carrying::donate(play, given.who, given.argument),
         Handler::Doorbash => uses_a_skill,
@@ -539,7 +540,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Calculate
         | Handler::Create
         | Handler::Debug
-        | Handler::Dispel
         | Handler::Edit
         | Handler::Events
         | Handler::Gateway

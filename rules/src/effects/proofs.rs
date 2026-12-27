@@ -163,6 +163,103 @@ fn a_day_ends_them_all() {
     kani::cover!(count == 1, "less");
 }
 
+/// Any adjacent pair, including two parts of one spell with different casters.
+#[kani::proof]
+#[kani::unwind(6)]
+fn only_the_caster_can_stop_paying() {
+    let actor: u8 = kani::any();
+    let wanted: Option<i16> = kani::any();
+    let any = || Effect {
+        caster: kani::any(),
+        ..any_effect(any_lasting())
+    };
+    let (a, b) = (any(), any());
+    let mut effects = Effects::new();
+    let older = effects.begin(b);
+    let newer = effects.begin(a);
+    let messages = effects.stops_paying(actor, wanted);
+
+    let changes = |one: Effect<u8>| {
+        let form = matches!(
+            one.lasts,
+            Lasts::Mana {
+                form: super::lasting::Form::Body | super::lasting::Form::Hands(_),
+                ..
+            }
+        );
+        !form && one.caster == Some(actor) && (wanted.is_none() || wanted == Some(one.of))
+    };
+    let after = |one: Effect<u8>| {
+        if changes(one) {
+            Effect {
+                caster: None,
+                ..one
+            }
+        } else {
+            one
+        }
+    };
+    let list = effects.list();
+    assert!(list.len() == 2 && list[0].0 == newer && list[1].0 == older);
+    assert!(all_of(list[0].1) == all_of(after(a)));
+    assert!(all_of(list[1].1) == all_of(after(b)));
+
+    let first = changes(a) && a.of != 0;
+    let second = changes(b) && a.of != b.of;
+    assert!(messages.len() == usize::from(first) + usize::from(second));
+    if first {
+        assert!(messages[0] == a.of);
+    }
+    if second {
+        assert!(messages[usize::from(first)] == b.of);
+    }
+    assert!(effects.stops_paying(actor, wanted).is_empty());
+    kani::cover!(a.of == b.of && changes(b) && a.caster != b.caster && messages.is_empty());
+    kani::cover!(first && second);
+    kani::cover!(changes(a) && matches!(a.lasts, Lasts::Rounds));
+    kani::cover!(a.caster == Some(actor) && a.lasts.is_a_form() && wanted.is_none());
+}
+
+/// Stopping payment leaves the original hour in place. At its end, look up
+/// the payer on the effect again, as World::effect_of does for that timer.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_released_spell_lasts_to_its_next_hour() {
+    use super::lasting::Form;
+    let cost: i32 = kani::any_where(|cost| *cost > 0);
+    let form: Form = kani::any();
+    let owner: u8 = kani::any();
+    let who: u8 = kani::any();
+    let effect = Effect {
+        caster: Some(owner),
+        left: 0,
+        ..no_charm(Lasts::Mana { cost, form })
+    };
+    let mut effects = Effects::new();
+    let id = effects.begin(effect);
+    let _ = effects.stops_paying(who, Some(effect.of));
+    let now = effects.get(id).unwrap();
+    let released = who == owner && form == Form::Unchanged;
+    assert!(now.caster == if released { None } else { Some(owner) });
+    assert!(now.left == 0 && now.due() == effect.due());
+
+    let mana: i16 = kani::any();
+    let is_near: bool = kani::any();
+    let payer = now.caster.map(|_| Caster { mana, is_near });
+    let over = effects.passes(id, payer, kani::any()).unwrap();
+    let enough = is_near && i32::from(mana) > cost;
+    let paid = !released && enough;
+    assert!(over.paid == if paid { cost } else { 0 });
+    assert!(over.ends != paid && effects.get(id).is_some() == paid);
+    if !paid {
+        assert!(effects.passes(id, payer, false).is_none());
+    }
+    kani::cover!(released && enough);
+    kani::cover!(who != owner && form == Form::Unchanged && paid);
+    kani::cover!(who == owner && paid);
+    kani::cover!(!released && is_near && i32::from(mana) == cost);
+}
+
 /// Every step of strength has one back, from 1 to 18, through the ten steps of 18, and up to 100.
 #[kani::proof]
 #[kani::unwind(2)]

@@ -353,6 +353,7 @@ fn agree(
 /// spell does what it does, and they pay for it, use up a page or learn from it.
 #[test]
 fn a_typed_spell_goes_as_in_the_server() {
+    stops_paying();
     let texts = &[
         ("cast", "Ok."),
         ("lost", "You lost your concentration"),
@@ -391,6 +392,165 @@ fn a_typed_spell_goes_as_in_the_server() {
         .filter_map(|(outcome, is_so)| is_so.then_some(outcome))
         .collect()
     });
+}
+
+/// The command leaves the original effects in place. The next hour finds who will
+/// still pay for them, in both servers.
+fn stops_paying() {
+    use conformance::spells::KINDS;
+    use conformance::spells::{Grown, Next};
+    use conformance::world::Seeded;
+    use game::effects::change::Change;
+    use game::random::Random;
+
+    let cleric = |level| {
+        let mut one = spells::somebody();
+        one.is_also(Class::Cleric, level);
+        one.knows.push((Skill::Bless, 95));
+        one
+    };
+    let mut caster = cleric(115);
+    caster.grown = vec![Grown {
+        skill: Skill::Limb,
+        change: Change::default(),
+        mana: 5,
+        hands: None,
+    }];
+    let mut novice = cleric(13);
+    novice.mana = 4;
+    let mut shifter = spells::somebody();
+    shifter.is_also(Class::Shifter, 20);
+    let shape = shifter.in_shape_of(KINDS[0].0);
+    let scene = spells::in_a_field(vec![caster, novice, shape]);
+    let cast = |by, spell, on| Next::Cast { by, spell, on };
+    let line = |text: &str| Next::Types(text.to_owned());
+    let command = "cast 'bless' person1";
+    let steps = [
+        cast(0, Skill::Armor, 0),
+        cast(2, Skill::Armor, 1),
+        line(command),
+        cast(0, Skill::DetectInvisibility, 1),
+        Next::AlsoTypes(1, "cast 'bless' person0".to_owned()),
+        Next::Pulses(298),
+        Next::GoesTo(1, Place::Near),
+        line("dispel nobody nosuch"),
+        line("dispel person1 BLESS"),
+        line("dispel the PERSON1 ble"),
+        line("dispel person1 detect inv"),
+        line("dispel person1"),
+        line("dispel"),
+        line("dispel me"),
+        Next::Pulses(1),
+        Next::AlsoTypes(2, "dispel person1 armor".to_owned()),
+        Next::Pulses(298),
+        Next::Pulses(1),
+    ];
+    let seed = |first| {
+        (0..10_000)
+            .find(|&seed| {
+                let mut rolls = Seeded::new(seed);
+                rolls.number(1, 101) == first && rolls.number(1, 101) <= 95
+            })
+            .unwrap()
+    };
+    let mut server = rig();
+    let lost = seed(96);
+    let (missed, _) = scene.server_reads(&mut server, command, lost);
+    assert_eq!(scene.ours_reads(command, lost), missed);
+    assert_eq!(
+        (missed.people[0].mana, missed.people[0].waits, missed.drawn),
+        (99, 12, 1)
+    );
+    assert!(missed.read_by(0).contains("lost your concentration!"));
+    assert!(missed.people[1].effects.is_empty());
+    let seed = seed(95);
+    let seen = scene.server_goes_on(&mut server, &steps, seed);
+    assert_eq!(scene.ours_goes_on(&steps, seed), seen);
+    let [
+        _,
+        _,
+        five,
+        _,
+        one,
+        before,
+        absent,
+        bad,
+        stopped,
+        detect,
+        left,
+        own,
+        again,
+        first,
+        shape,
+        later,
+        second,
+    ] = seen.as_slice()
+    else {
+        panic!("one observation for each action except the move");
+    };
+    // The spell costs two at either level. At level 115 the fifth saving throw
+    // joins the other four. Each has a payer and its own hourly cost.
+    for (after, by, on, mana, many, amount) in
+        [(five, 0usize, 1usize, 98, 5, -11), (one, 1, 0, 2, 1, -1)]
+    {
+        let user = &after.people[by];
+        assert_eq!((user.mana, user.waits), (mana, 12));
+        assert!(after.read_by(by as i64).contains("Ok."));
+        assert_eq!(
+            after
+                .read_by(on as i64)
+                .matches("You feel truly blessed")
+                .count(),
+            many
+        );
+        let saves = &after.people[on].effects[..many];
+        assert!(
+            saves
+                .iter()
+                .rev()
+                .map(|one| one[3])
+                .eq([24, 20, 22, 21, 23].into_iter().take(many))
+        );
+        assert!(saves.iter().all(|effect| effect[0] == 3
+            && effect[2] == amount
+            && effect[5] == 1
+            && effect[6] == by as i64));
+    }
+    assert_eq!(before.people[1].effects.len(), 7);
+    assert!(absent.read_by(0).contains("can't find"));
+    assert!(bad.read_by(0).contains("don't know"));
+    assert_eq!(stopped.read_by(0).matches("stop paying").count(), 1);
+    let target = &stopped.people[1].effects;
+    assert_eq!(target.len(), 7);
+    assert_eq!(target[0][6], 0);
+    assert!(target[1..6].iter().all(|effect| effect[6] == -1));
+    assert_eq!(target[6][6], 2);
+    assert!(detect.read_by(0).contains("detect invisibility"));
+    assert!(left.read_by(0).is_empty());
+    assert_eq!(own.read_by(0), "You stop paying for your armor\n\r");
+    assert!(again.read_by(0).is_empty());
+    assert_eq!(again.people[0].mana, 98);
+    assert_eq!(again.people[0].effects.len(), 3);
+    assert_eq!(again.people[1].effects.len(), 7);
+    // The limb is still paid, as are the novice's blessing and the shifter's armor.
+    assert_eq!(
+        first.read_by(1).matches("Your bless spell fades").count(),
+        1
+    );
+    assert_eq!(first.people[0].effects.len(), 2);
+    assert_eq!(first.people[1].effects.len(), 1);
+    let balances = |after: &Seen| [0usize, 1, 2].map(|n| after.people[n].mana);
+    assert_eq!(balances(first), [93, 1, 98]);
+    assert!(shape.read_by(2).contains("stop paying"));
+    assert_eq!(shape.people[1].effects[0][6], -1);
+    assert_eq!(balances(later), balances(first));
+    assert_eq!(later.people[1].effects, shape.people[1].effects);
+    // With one point the novice cannot pay again. Nothing is charged for the dispelled armor.
+    assert_eq!(balances(second), [88, 1, 98]);
+    assert!(second.read_by(0).contains("Your bless spell fades"));
+    assert!(second.read_by(1).contains("Your armor spell fades"));
+    assert_eq!(second.people[0].effects.len(), 1);
+    assert!(second.people[1].effects.is_empty());
 }
 
 /// A spell teaches once in a hundred times or less, so this is one line again and again. The seeds

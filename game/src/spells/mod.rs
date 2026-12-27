@@ -38,7 +38,7 @@ pub(crate) mod within;
 mod words;
 pub mod working;
 
-/// Somebody types a command that lets a spell out: their own, or one of a thing that they have.
+/// Somebody lets a spell out or stops paying for it.
 /// False for any other command.
 pub fn use_magic<S: Played>(stage: &mut S, call: &Call) -> bool {
     let line = call.argument();
@@ -48,6 +48,7 @@ pub fn use_magic<S: Played>(stage: &mut S, call: &Call) -> bool {
             breathe(stage, who, line);
         }
         "cast" => cast(stage, Art::Magic, line),
+        "dispel" => ends::stop_paying(stage, line),
         "sing" => cast(stage, Art::Song, line),
         "quaff" => items::quaff(stage, line),
         "recite" => items::recite(stage, line),

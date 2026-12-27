@@ -46,6 +46,7 @@ owner("is_copied", "game::last_corpse"). owner("stale_copy", "game::last_corpse"
 % life. Whoever only wants a stronger monster gives it another kind.
 owner("builds", "game::spells::company"). owner("comes_to_life", "game::spells::returns").
 owner("calms_down", "game::spells").
+owner("stops_paying", "game::spells::ends").
 % Whom a storm hurts is one question, and what gods have made deadly is a part of it: `may_hurt`.
 owner("are_areas_deadly", "game::spells::harm::may_hurt").
 % World reports this choice to a god.

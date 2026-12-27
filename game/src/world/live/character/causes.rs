@@ -13,6 +13,7 @@ use crate::effects::numbers::Numbers;
 use crate::effects::race;
 use crate::effects::worn::worn;
 use crate::effects::{Besides, EffectId, Effects};
+use crate::skills::Skill;
 use crate::slot::Slot;
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, MonsterFlags};
@@ -376,6 +377,26 @@ impl World {
             let changes = who.causes.effects.changes(&worn);
             who.causes.own = who.causes.own.armed(weight, &changes);
         }
+    }
+
+    /// The payer is the one who owes the mana each hour. A shape pays for its
+    /// player. A borrowed monster pays only for itself.
+    #[must_use]
+    pub(crate) fn stops_paying(
+        &mut self,
+        who: CharacterId,
+        target: CharacterId,
+        spell: Option<Skill>,
+    ) -> Vec<i16> {
+        let owner = self.whose(who);
+        if self.character(who).is_none() || self.has_theirs(owner) != who {
+            return Vec::new();
+        }
+        let Some(target) = self.characters.get_mut(target) else {
+            return Vec::new();
+        };
+        let of = spell.map(|spell| spell.number() as i16);
+        target.causes.effects.stops_paying(owner, of)
     }
 
     /// They follow somebody now, but are not in that one's group, nor in one of their own, until

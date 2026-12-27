@@ -5970,6 +5970,93 @@ def effects.Effects.end_all_of
   let (v, i, f, f1) ← effects.Effects.end_all_of_loop self of 0#usize
   ok { list := v, came := i, by_hand := f, held_down := f1 }
 
+/-- [rules::effects::{rules::effects::Effects<W>}::stops_paying]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Effects.stops_paying_loop.body
+  {W : Type _} (corecmpPartialEqInst : core.cmp.PartialEq W W) (caster : W)
+  (spell : Option Std.I16) (self : effects.Effects W)
+  (told : alloc.vec.Vec Std.I16) (previous : Std.I16) («at» : Std.Usize) :
+  Result (ControlFlow ((effects.Effects W) × (alloc.vec.Vec Std.I16) ×
+    Std.I16 × Std.Usize) ((alloc.vec.Vec (effects.EffectId ×
+    (effects.lasting.Effect W))) × Std.U64 × effects.change.Flags ×
+    effects.change.Flags × (alloc.vec.Vec Std.I16)))
+  := do
+  let i := alloc.vec.Vec.len self.list
+  if «at» < i
+  then
+    let (_, effect) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) self.list «at»
+    let own ←
+      match effect.caster with
+      | none => ok false
+      | some who => corecmpPartialEqInst.eq who caster
+    let wanted ←
+      match spell with
+      | none => ok true
+      | some of => ok (of = effect.of)
+    let (v, told1) ←
+      if own
+      then
+        if wanted
+        then
+          do
+          let b ← effects.lasting.Lasts.is_a_form effect.lasts
+          if b
+          then ok (self.list, told)
+          else
+            let ((ei, e), index_mut_back) ←
+              alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+                (effects.EffectId × (effects.lasting.Effect W))) self.list
+                «at»
+            if previous != effect.of
+            then
+              let told2 ← alloc.vec.Vec.push told effect.of
+              let v1 := index_mut_back (ei, { e with caster := none })
+              ok (v1, told2)
+            else
+              let v1 := index_mut_back (ei, { e with caster := none })
+              ok (v1, told)
+        else ok (self.list, told)
+      else ok (self.list, told)
+    let at1 ← «at» + 1#usize
+    ok (cont ({ self with list := v }, told1, effect.of, at1))
+  else ok (done (self.list, self.came, self.by_hand, self.held_down, told))
+
+/-- [rules::effects::{rules::effects::Effects<W>}::stops_paying]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Effects.stops_paying_loop
+  {W : Type _} (corecmpPartialEqInst : core.cmp.PartialEq W W)
+  (self : effects.Effects W) (caster : W) (spell : Option Std.I16)
+  (told : alloc.vec.Vec Std.I16) (previous : Std.I16) («at» : Std.Usize) :
+  Result ((alloc.vec.Vec (effects.EffectId × (effects.lasting.Effect W))) ×
+    Std.U64 × effects.change.Flags × effects.change.Flags × (alloc.vec.Vec
+    Std.I16))
+  := do
+  loop
+    (fun (self1, told1, previous1, at1) =>
+      effects.Effects.stops_paying_loop.body corecmpPartialEqInst caster spell
+      self1 told1 previous1 at1)
+    (self, told, previous, «at»)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::stops_paying]:
+
+    Visibility: public -/
+def effects.Effects.stops_paying
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W) (corecmpPartialEqInst
+  : core.cmp.PartialEq W W) (self : effects.Effects W) (caster : W)
+  (spell : Option Std.I16) :
+  Result ((alloc.vec.Vec Std.I16) × (effects.Effects W))
+  := do
+  let (v, i, f, f1, told) ←
+    effects.Effects.stops_paying_loop corecmpPartialEqInst self caster spell
+      (alloc.vec.Vec.new Std.I16) 0#i16 0#usize
+  ok (told, { list := v, came := i, by_hand := f, held_down := f1 })
+
 /-- [rules::effects::{rules::effects::Effects<W>}::end_all]:
 
     Visibility: public -/

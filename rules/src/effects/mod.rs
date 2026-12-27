@@ -241,6 +241,39 @@ impl<W: Copy> Effects<W> {
         }
     }
 
+    /// The caster lets go of one spell or all their spells. The original effect and its
+    /// timer stay in place. Only the first in each run of the same kind can be announced,
+    /// even if somebody else cast that one.
+    #[must_use]
+    pub fn stops_paying(&mut self, caster: W, spell: Option<i16>) -> Vec<i16>
+    where
+        W: PartialEq,
+    {
+        let mut told = Vec::new();
+        let mut previous = 0;
+        let mut at = 0;
+        while at < self.list.len() {
+            let effect = self.list[at].1;
+            let own = match effect.caster {
+                Some(who) => who == caster,
+                None => false,
+            };
+            let wanted = match spell {
+                Some(of) => of == effect.of,
+                None => true,
+            };
+            if own && wanted && !effect.lasts.is_a_form() {
+                self.list[at].1.caster = None;
+                if previous != effect.of {
+                    told.push(effect.of);
+                }
+            }
+            previous = effect.of;
+            at += 1;
+        }
+        told
+    }
+
     /// Ends all, as a death does.
     pub fn end_all(&mut self) {
         self.list = Vec::new();

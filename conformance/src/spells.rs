@@ -2675,17 +2675,34 @@ impl<'a> Ours<'a> {
         self.typing = 0;
     }
 
-    /// Only what goes on by itself: nobody in such a scene may be under an effect that ends in it.
+    /// Time for ongoing spells, including their ordinary upkeep.
     fn pulse(&mut self, heart: &mut Heart<Timer>) {
         heart.begin(self.now);
         while let Some(due) = heart.next(&mut self.world) {
-            if let Due::Timer {
-                what: Timer::Rite(rite),
-                ..
-            } = due
-                && let Some(beat) = together::goes_on(self, rite)
-            {
-                beat.goes_on(self);
+            match due {
+                Due::Timer {
+                    what: Timer::Rite(rite),
+                    ..
+                } => {
+                    if let Some(beat) = together::goes_on(self, rite) {
+                        beat.goes_on(self);
+                    }
+                }
+                Due::Timer {
+                    what: Timer::Effect(one),
+                    ..
+                } => {
+                    // The scene puts a flag on a synthetic bond, with no C++ timer.
+                    if self
+                        .world
+                        .character(one.who())
+                        .and_then(|who| who.causes().effects().get(one.effect()))
+                        .is_some_and(|effect| effect.of != NO_SKILL)
+                    {
+                        due::goes_off(self, one);
+                    }
+                }
+                _ => {}
             }
         }
     }
