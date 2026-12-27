@@ -62,6 +62,7 @@ pub enum Step {
     Time(i64),
     Start,
     Reset(ZoneNumber),
+    Create(RoomNumber),
     Sweep(ZoneNumber),
     Beat(u32),
     /// An hour begins, and nothing else happens in it.
@@ -106,6 +107,7 @@ impl fmt::Display for Step {
             Step::Time(time) => write!(f, "time {time}"),
             Step::Start => write!(f, "start"),
             Step::Reset(zone) => write!(f, "reset {}", zone.0),
+            Step::Create(room) => write!(f, "create {room}"),
             Step::Sweep(zone) => write!(f, "swapzone {}", zone.0),
             Step::Beat(pulses) => write!(f, "beat {pulses}"),
             Step::Hour => write!(f, "hour"),
@@ -252,6 +254,9 @@ impl Game {
                 if let Some(going) = self.zones.sweep(zone, empty, &mut self.world) {
                     self.goes_on(going);
                 }
+            }
+            Step::Create(room) => {
+                self.world.makes_a_room(room).expect("an unused number");
             }
             Step::Beat(pulses) => (0..pulses).for_each(|_| self.beat()),
             Step::Hour => self.hour(),

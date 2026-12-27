@@ -219,6 +219,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | A room number outside the world could be taken for a different room. | Create and Goto check the full number before making a room. | [0452](compat/0452-room-size.patch) |
 | Zreset could reset the first area instead of the current one. | An empty argument means the current area. An invalid number selects no area. | [0453](compat/0453-here-by-default.patch) |
 | Swapzone could send the wrong area to sleep for a very large number. | It checks the full number before choosing an area. | [0454](compat/0454-whole-area.patch) |
+| When area boundaries overlapped, an area going to sleep could empty an occupied room in a neighbour. | Only rooms belonging to the area and within its upper boundary are cleared. The Void stays as it was. | [0460](compat/0460-own-rooms.patch) |
 
 ## Characters and items that could be lost
 

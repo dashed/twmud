@@ -1,0 +1,57 @@
+Leave the neighbouring area alone when an area goes to sleep
+
+If a zone ends before the previous one, the next range can overlap
+rooms in that earlier zone. Check the same membership that is_empty
+uses. Keep the upper bound for rooms added beyond the last zone.
+
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -685,13 +685,19 @@
+ #define ZCMD zone_table[zone].cmd[cmd_no]
+ 
+ 
+-void clean_one_room(int rnum, struct room_data *rp, int *range)
++/* Only this zone's own rooms, up to its last listed number. */
++static bool swept_room(room_num number, int here, int zone, room_num last)
++{
++  return number != 0 && here == zone && number <= last;
++}
++
++static void clean_one_room(room_num rnum, struct room_data *rp, void *target)
+ {
+   struct char_data	*vict, *next_v;
+   struct obj_data	*obj, *next_o;
+ 
+-  if (rnum==0 ||		/* purge the void?  I think not */
+-      rnum < range[0] || rnum > range[1])
++  int zone = *(const int *)target;
++  if (!swept_room(rnum, rp->zone, zone, zone_table[zone].top))
+     return;
+ 
+   send_to_room("The world is cleaner.\n\r", rnum);
+@@ -720,7 +726,6 @@
+ /* swap out a zone by purging all rooms and clearing protos with 0 existing */
+ void swap_zone(int zone)
+ {
+-  int range[2];
+   char buf[MAX_STRING_LENGTH];
+ 
+   assert( (zone >= 0) && (zone <= top_of_zone_table) );
+@@ -731,15 +736,7 @@
+   swapped_zones++;
+   loaded_zones--;
+ 
+-  /* find top and bottom of zone */	
+-  range[1]=zone_table[zone].top;
+-  if (zone==0)
+-    range[0]=0;
+-  else 
+-    range[0]=zone_table[zone-1].top + 1;
+-
+-  /* purge the zone */
+-  room_iterate((room_iterate_func) clean_one_room, range);
++  room_iterate(clean_one_room, &zone);
+ 
+   zone_table[zone].swapped=1;
+   zone_table[zone].age = ZO_DEAD;

@@ -32,6 +32,7 @@
  *   listener N ROOM SHAPE SILENCED POSITION
  *                           somebody new is there: SHAPE is 0 for a player, 1 for a monster, and 2 for
  *                           a player in the shape of one. SILENCED is AFF_SILENCE
+ *   create ROOM             a builder makes a room with an unused number
  *   swapzone WHICH          ask for a sweep, with no connection to read the answer
  *   zreset N WHICH          this player types it, and is a god
  *   show TRUST WHAT         all that a god reads in one piece, in hexadecimal
@@ -695,6 +696,11 @@ static bool obey(char *request)
     else if (!strcmp(request, "beat")) beat();
     else if (!strcmp(request, "hour")) zone_update();
     else if (!strcmp(request, "fire")) fire();
+    else if (!strcmp(request, "create")) {
+        room_num number = argument();
+        if (real_roomp(number)) abort();
+        CreateOneRoom(number);
+    }
     else if (!strcmp(request, "player")) player();
     else if (!strcmp(request, "listener")) listener();
     else if (!strcmp(request, "idle")) idle();

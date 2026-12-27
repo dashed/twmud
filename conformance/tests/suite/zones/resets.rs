@@ -677,10 +677,72 @@ fn the_rust_server_wakes_a_zone_as_the_model_does() {
         ]);
 }
 
-/// Only the Void is exempt. The zone can sleep while the linkless wait there.
+/// The first zone ends at 20, the second has no rooms and the third ends at 29.
+/// The third must leave room 20 alone. It also leaves a new room 30 beyond
+/// the last boundary alone, even though its visitors count towards the third.
+fn sweeping_uses_the_zone_of_each_room() {
+    let mut places = small::driven();
+    places.truncate(3);
+    for zone in &mut places {
+        zone.commands.clear();
+    }
+    let lib = small::write(&places);
+    let path = lib.join("tinyworld.zon");
+    let zones = std::fs::read_to_string(&path).unwrap();
+    let changed = zones.replacen("Zone 0~\n9 ", "Zone 0~\n20 ", 1);
+    assert_ne!(changed, zones);
+    std::fs::write(path, changed).unwrap();
+    let stage = ZoneNumber(2);
+    let neighbour = RoomNumber(20);
+    let extra = RoomNumber(30);
+    for sweep in [Step::Sweep(stage), Step::Fire(stage)] {
+        let mut both = Both::new(&lib, 1);
+        both.does(Step::Start);
+        both.does(Step::Create(extra));
+        both.does(Step::Reset(stage));
+        for (who, room) in [neighbour, extra].into_iter().enumerate() {
+            both.does(Step::Player {
+                who,
+                room,
+                god: false,
+            });
+        }
+        let world = &both.rust.world;
+        let stays = world.players_in(ZoneNumber(0)).next().unwrap();
+        let outside = world.players_in(stage).next().unwrap();
+        assert_eq!(world.room_of(stays), world.find_room(neighbour));
+        assert_eq!(world.room_of(outside), world.find_room(extra));
+        assert!(both.does(Step::Sweep(stage)).is_empty());
+        both.does(Step::Idle(1));
+        if matches!(sweep, Step::Fire(_)) {
+            for _ in 0..3 {
+                both.does(Step::Hour);
+            }
+        }
+        let swept = both.does(sweep);
+        // The exact comparison above includes the random draw count after each action.
+        let actions = swept
+            .iter()
+            .filter_map(|line| line.split_once(" @").map(|(what, _)| what));
+        let rooms = actions
+            .clone()
+            .filter_map(|line| line.strip_prefix("cleans "));
+        assert_eq!(rooms.collect::<Vec<_>>(), ["21", "22"]);
+        assert_eq!(actions.filter(|&what| what == "banishes").count(), 0);
+        let world = &both.rust.world;
+        assert!(world.is_asleep(stage));
+        assert_eq!(world.room_of(stays), world.find_room(neighbour));
+        assert_eq!(world.room_of(outside), world.find_room(extra));
+        both.look();
+    }
+    std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
+}
+
+/// A zone can sleep while the linkless wait in the Void or beyond its boundary.
 /// A mortal left in any room the sweep clears still needs the immediate reset.
 #[test]
 fn no_zone_falls_asleep_around_a_player() {
+    sweeping_uses_the_zone_of_each_room();
     let mut zones = small::driven();
     // Nothing waits in room 0 except whoever came. A sweep does not touch that room.
     zones[0].commands.clear();
