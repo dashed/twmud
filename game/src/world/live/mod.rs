@@ -301,7 +301,9 @@ impl World {
             election: Election::default(),
         };
         for room in definitions.rooms.into_values() {
-            world.enter_room(room).expect("one room per number");
+            // The reader has kept the last definition for each number. If an
+            // in-memory map repeats a number, keep the room already entered.
+            let _ = world.enter_room(room);
         }
         world
     }
