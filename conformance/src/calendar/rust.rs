@@ -1,7 +1,7 @@
 //! `game::calendar`, in a world that does what the one in `drive/calendar.c` does. It answers in the
 //! same words as the C++ clock, so what the two say can be compared as it is.
 
-use game::calendar::hour::{Calendar, Event, Pirates};
+use game::calendar::hour::{AtPier, Calendar, Event, Pirates};
 use game::calendar::weather::Sky;
 use game::calendar::{Shown, Sunlight, UnixTime};
 use game::pulse::Heart;
@@ -156,14 +156,8 @@ impl Rust {
                     disaster.strikes(world);
                 }
             }
-            Event::PiratesLand(pirates) => {
-                world.way = Some(pirates.ship());
-                (0..pirates.landing()).for_each(|_| world.a_pirate_comes(shown));
-            }
-            Event::PiratesFollow(pirates) => {
-                (0..pirates.following()).for_each(|_| world.a_pirate_comes(shown));
-            }
-            Event::PiratesLeave => world.way = None,
+            Event::Pier(AtPier::Ship(ship)) => world.way = ship.map(Pirates::ship),
+            Event::Pier(AtPier::Pirate) => world.a_pirate_comes(shown),
             Event::CasinoEarns(gold) => {
                 let has = i32::try_from(world.casino).expect("a capped balance");
                 let coins = u32::try_from(gold).expect("the hour gives gold");
@@ -253,6 +247,28 @@ fn escaped(text: &str) -> String {
 }
 
 impl Rust {
+    /// Follow the same orders in a real world while recording the notes of the calendar driver.
+    pub fn at_pier(&mut self, first: &[i64], mut see: impl FnMut(AtPier)) -> Answer {
+        self.unix += HOUR;
+        self.world.chance.given = first.iter().copied().collect();
+        let pier = self.pier;
+        loop {
+            let calendar = self.calendar.as_mut().expect("a server that has started");
+            let Some(event) = calendar.advance(&mut self.world, |_| pier) else {
+                break;
+            };
+            if let Event::Pier(at) = event {
+                see(at);
+            }
+            self.happens(event);
+        }
+        self.world.chance.given.clear();
+        Answer {
+            notes: std::mem::take(&mut self.world.notes),
+            state: self.state(),
+        }
+    }
+
     fn starts(&mut self, unix: i64, chance: Chance) -> State {
         self.unix = unix;
         self.world.chance = chance;
@@ -297,21 +313,7 @@ impl Clock for Rust {
     }
 
     fn hour(&mut self, first: &[i64]) -> Answer {
-        self.unix += HOUR;
-        self.world.chance.given = first.iter().copied().collect();
-        let pier = self.pier;
-        loop {
-            let calendar = self.calendar.as_mut().expect("a server that has started");
-            let Some(event) = calendar.advance(&mut self.world, |_| pier) else {
-                break;
-            };
-            self.happens(event);
-        }
-        self.world.chance.given.clear();
-        Answer {
-            notes: std::mem::take(&mut self.world.notes),
-            state: self.state(),
-        }
+        self.at_pier(first, |_| {})
     }
 
     fn order_disaster(&mut self, number: i32) {

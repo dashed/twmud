@@ -45,7 +45,6 @@ use conformance::save::{Affect, Object, Save};
 use conformance::server::World;
 use ephyra::Source;
 use game::calendar::UnixTime;
-use game::calendar::hour::Pirates;
 use game::class::Class;
 use game::commands::{Command, Handler};
 use game::posture::{self, Own, Posture};
@@ -1623,11 +1622,6 @@ fn world_with(label: &str, resets: &[&str]) -> World {
     // folders gods read each time that it cannot.
     for folder in ["actions", "help_request", "pkill"] {
         fs::create_dir(world.root.join("logs").join(folder)).unwrap();
-    }
-    // Each night in seventeen a ship of pirates lands, if it is there, and the server in Rust does not do
-    // that yet: `Part::Pirates`.
-    for ship in Pirates::ALL.map(Pirates::ship) {
-        edit(&world, "tinyworld.wld", ship, |_| String::new());
     }
     world
 }
@@ -9715,6 +9709,29 @@ fn gods_do_players_a_favor() {
 
 #[test]
 fn a_god_sets_everything_by_hand() {
+    // At 3 in the morning, with about half a minute before the ship comes.
+    let landing = |seed| {
+        let god = Save {
+            trust: 9,
+            god_info: [1, -1],
+            log_flags: 0,
+            ..in_room(3144, GOD)
+        };
+        History::new("gangway", seed + 184, empty_world)
+            .player(GOD, god, false)
+            .log_in(GOD)
+            .step("the crier", &[(GOD, "@set pirate 1")], 112)
+            .step("on the pier", &[(GOD, "look"), (GOD, "east")], 6)
+            .stop()
+    };
+    tell_all(landing, &NOT_YET_IN_GODS).are_read_in(
+        &[
+            ("the crier", GOD, "The Town Crier shouts"),
+            ("on the pier", GOD, "A mean looking pirate"),
+            ("on the pier", GOD, "Walking the Gang Plank"),
+        ],
+        &[],
+    );
     // Like the ordinary command story, this one asks the game to consider a monster.
     let told = tell_all(by_hand, &NOT_YET_IN_COMMANDS);
     let hurts = "with a freezing storm of ice!";

@@ -8,6 +8,7 @@
  * It reads a command from each line:
  *
  *   start TIME SEED     a server starts at this Unix time (reset_time in db.c)
+ *   old-way            an hour at a pier that already has an east exit
  *   hour NUMBER...      a game hour passes as in the game loop (weather_and_time in weather.c),
  *                       and random() first gives these numbers
  *   serve TIME          the same as start, but the numbers are those of the C library and of xrand.c,
@@ -19,7 +20,7 @@
  *   pirates N
  *   sky N               a spell changes the sky
  *   weather better      or worse: a player casts the spell for it (cast_control_weather in spells.c)
- *   pier N              1 if the world has the rooms that pirates need, 0 if not
+ *   pier N              0 for no rooms, 1 for the rooms and pirates, 2 for the rooms alone
  *   age BIRTH TIME      how old who was born then is at this time (age in utility.c)
  *   played SECONDS      real_time_passed in utility.c
  *
@@ -92,6 +93,7 @@ enum { OUTSIDE_ROOM = 1, PIER = 3144 };
 static struct room_data outside;
 static struct index_data item;
 static struct char_data player, monster, pirate;
+static int rooms_alone;
 static struct descriptor_data connection;
 
 /* The way from the pier to the ship of the pirates. */
@@ -164,12 +166,23 @@ static void noted_GrowPlants(int)
     random();
 }
 
+/* A marker for the old door. Observe its handoff to free_exit without allocating it. */
+static struct room_direction_data old_way;
+
+static void noted_free_exit(struct room_direction_data *door)
+{
+    if (door == &old_way)
+        note_text("free_exit", "old door");
+    else
+        free_exit(door);
+}
+
 static struct char_data *noted_make_mobile(int number, int)
 {
     note("make_mobile");
     printf("%d %ld\n", number, way() ? (long)way()->to_room : -1);
     random();
-    return &pirate;
+    return rooms_alone ? 0 : &pirate;
 }
 
 static void noted_char_to_room(struct char_data *, int room)
@@ -214,7 +227,9 @@ void noted_weather_trigger2(struct char_data *ch, int hour)
 #define ban_list_element ban_list_element_again
 #define special_affect_type special_affect_type_again
 #define specialaffects specialaffects_again
+#define free_exit(door) noted_free_exit(door)
 #include "weather.c"
+#undef free_exit
 #undef number
 #undef dice
 #undef send_to_all
@@ -389,6 +404,14 @@ int main(void)
             start(number, strtoull(seed, 0, 10), 0);
         } else if (!strcmp(command, "serve")) {
             start(number, 0, 1);
+        } else if (!strcmp(command, "old-way")) {
+            struct room_data *pier = real_roomp(PIER);
+            if (!pier || way())
+                return 2;
+            pier->dir_option[1] = &old_way;
+            hour(rest);
+            if (way() == &old_way)
+                pier->dir_option[1] = 0;
         } else if (!strcmp(command, "hour")) {
             hour(rest);
         } else {
@@ -410,6 +433,7 @@ int main(void)
                 putchar('\t');
                 told(1);
             } else if (!strcmp(command, "pier")) {
+                rooms_alone = number == 2;
                 set_pier(number);
             } else if (!strcmp(command, "age")) {
                 time_t running = now;

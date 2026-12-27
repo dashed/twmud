@@ -981,6 +981,7 @@ calendar	live	suite	calendar::the_midnight_after_12_months_begins_a_year	ok	any
 calendar	live	suite	calendar::the_midnight_after_30_days_begins_a_month	ok	any
 calendar	live	suite	calendar::what_begins_as_snow_ends_as_snow	ok	any
 calendar	live	suite	calendar::pirates_leave_a_pier_that_is_gone	ok	any
+calendar	proof	kani	game::calendar::hour::proofs::one_ship_wins_even_with_two_calls	proved	linux
 calendar	live	suite	calendar::a_god_is_told_when_a_disaster_comes	ok	any
 calendar	live	suite	telling::plants::the_same_plants_grow	ok	any
 calendar	model	spec/calendar.spock	short_years	ok	any

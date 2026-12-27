@@ -62,6 +62,7 @@ pub mod oneself;
 pub mod pawnshop;
 pub mod peace;
 pub mod pets;
+pub mod pirates;
 pub mod pkill;
 pub mod plants;
 pub mod player;

@@ -1,0 +1,2 @@
+% Only the hour that announces a ship can open its way and bring pirates.
+ref(From, "game::pirates::happens", Kind, File, Line), Kind != "use", runs(From, _), !within(From, "server::server::Server::an_hour_begins")

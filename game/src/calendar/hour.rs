@@ -39,12 +39,8 @@ pub enum Event {
     /// It has been announced. Now it strikes, or not, each character in the game, monsters too:
     /// [`Disaster::strikes`].
     Disaster(Disaster),
-    /// The way from the pier to the ship opens, and the crew comes to the pier.
-    PiratesLand(Pirates),
-    /// More of the crew come to the pier.
-    PiratesFollow(Pirates),
-    /// The way to the ship closes.
-    PiratesLeave,
+    /// One change at the pier, in the order that the town crier will see it.
+    Pier(AtPier),
     /// The casino's bank has this much more gold.
     CasinoEarns(i32),
     /// Every program that waits for this stroke, or for all of them, runs: for each character,
@@ -175,6 +171,13 @@ impl Disaster {
     }
 }
 
+/// The ship makes a way east before anyone lands. Later the way goes and the crew stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AtPier {
+    Ship(Option<Pirates>),
+    Pirate,
+}
+
 /// A ship of pirates, by how hard it is to beat. Its number is what a god gives to `set pirate`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pirates {
@@ -193,6 +196,16 @@ impl Pirates {
 
     pub fn number(self) -> i32 {
         self as i32
+    }
+
+    /// Each ship has its own lucky number. A god's order counts at the same turn as that number.
+    fn called(chance: i32, ordered: i32) -> Option<Pirates> {
+        match (chance, ordered) {
+            (5, _) | (_, 1) => Some(Pirates::Hard),
+            (25, _) | (_, 2) => Some(Pirates::Easy),
+            (50, _) | (_, 3) => Some(Pirates::Medium),
+            _ => None,
+        }
     }
 
     /// The first room of their ship.
@@ -238,8 +251,8 @@ enum Part {
 pub struct Calendar {
     date: Date,
     part: Part,
-    /// What this part of the hour has still to hand out. Only the last of them draws random
-    /// numbers or runs programs, so that nothing here is decided too early.
+    /// What this part of the hour has still to hand out. The next part waits for everything
+    /// these events draw or do, including each pirate's arrival before the town crier speaks.
     events: VecDeque<Event>,
     pub weather: Weather,
     /// The number of the disaster that a god has ordered. One that names none stays, and does
@@ -503,12 +516,8 @@ impl Calendar {
         can_land: impl Fn(Pirates) -> bool,
     ) -> bool {
         let chance = random.number(1, 50);
-        let ordered = self.pirates_ordered;
-        let pirates = match (chance, ordered) {
-            (5, _) | (_, 1) => Pirates::Hard,
-            (25, _) | (_, 2) => Pirates::Easy,
-            (50, _) | (_, 3) => Pirates::Medium,
-            _ => return false,
+        let Some(pirates) = Pirates::called(chance, self.pirates_ordered) else {
+            return false;
         };
         // If they cannot land, they try again on the next day.
         self.pirates_ordered = pirates.number();
@@ -518,7 +527,9 @@ impl Calendar {
         self.pirates_are_here = true;
         self.events
             .push_back(Event::Logged("Making pirate ship city entrance."));
-        self.events.push_back(Event::PiratesLand(pirates));
+        self.events
+            .push_back(Event::Pier(AtPier::Ship(Some(pirates))));
+        self.crew(pirates.landing());
         true
     }
 
@@ -535,6 +546,11 @@ impl Calendar {
         }
     }
 
+    fn crew(&mut self, how_many: usize) {
+        self.events
+            .extend(std::iter::repeat_n(Event::Pier(AtPier::Pirate), how_many));
+    }
+
     fn more_pirates(&mut self) {
         // A god may have given another number since they came, and then that one counts.
         if self.pirates_are_here {
@@ -542,7 +558,7 @@ impl Calendar {
                 .into_iter()
                 .find(|pirates| pirates.number() == self.pirates_ordered);
             let kind = kind.unwrap_or(Pirates::Easy);
-            self.events.push_back(Event::PiratesFollow(kind));
+            self.crew(kind.following());
         }
     }
 
@@ -561,7 +577,7 @@ impl Calendar {
         if self.pirates_are_here {
             self.events
                 .push_back(Event::Logged("Deleting pirate ship entrance"));
-            self.events.push_back(Event::PiratesLeave);
+            self.events.push_back(Event::Pier(AtPier::Ship(None)));
             self.pirates_are_here = false;
             self.pirates_ordered = 0;
             self.pirate_visits += 1;
@@ -597,5 +613,50 @@ fn begins(month: Month) -> &'static str {
         Month::Languel | Month::Produr | Month::Gethur => " The air is getting chilly \n\r",
         Month::Escharia => " The leaves start to change colors. \n\r",
         Month::Volanr => " It starts to get cold \n\r",
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::Pirates;
+
+    /// A ship's draw and the order for it have the same priority, hard before easy before medium.
+    #[kani::proof]
+    fn one_ship_wins_even_with_two_calls() {
+        let chance: i32 = kani::any();
+        kani::assume((1..=50).contains(&chance));
+        let order: i32 = kani::any();
+        let hard = chance == 5 || order == 1;
+        let easy = chance == 25 || order == 2;
+        let medium = chance == 50 || order == 3;
+        let chosen = Pirates::called(chance, order);
+        let ship = chosen.map(Pirates::ship);
+        assert_eq!(ship.is_some(), hard || easy || medium);
+        assert_eq!(ship == Some(525), hard);
+        assert_eq!(ship == Some(527), !hard && easy);
+        assert_eq!(ship == Some(529), !hard && !easy && medium);
+        if let Some(kind) = chosen {
+            let crew = (kind.landing(), kind.following());
+            assert!(match kind.number() {
+                1 => crew == (7, 3) && ship == Some(525),
+                2 => crew == (5, 1) && ship == Some(527),
+                3 => crew == (6, 2) && ship == Some(529),
+                _ => false,
+            });
+        }
+        kani::cover!(
+            chance == 5 && order == 2 && ship == Some(525),
+            "hard beats an order"
+        );
+        kani::cover!(
+            chance == 25 && order == 3 && ship == Some(527),
+            "easy beats an order"
+        );
+        kani::cover!(
+            chance == 50 && order == 1 && ship == Some(525),
+            "the order wins"
+        );
+        kani::cover!(order == 3 && ship == Some(529), "medium comes");
+        kani::cover!(ship.is_none(), "a quiet morning");
     }
 }

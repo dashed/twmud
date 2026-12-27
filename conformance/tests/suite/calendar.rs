@@ -452,19 +452,131 @@ fn what_begins_as_snow_ends_as_snow() {
     assert_eq!(lines.len(), 13, "{lines:#?}");
 }
 
-/// Pirates come at four in the morning, a god purges their pier, and at nine in the evening
-/// there is no way to close.
+/// The crew comes before the crier calls. Compare both clocks, also laying out each turn of
+/// the ship and the crew in the rooms of the game. A god can change the order or purge the pier.
 #[test]
 fn pirates_leave_a_pier_that_is_gone() {
+    use conformance::telling::{Ours, Scene};
+    use conformance::world::{shipped, shipped_items};
+    use game::calendar::hour::Pirates;
+    use game::pirates;
+    use game::world::live::{Kind, World};
+    use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+
+    let mut both = Both::new();
+    let scene = Scene::default();
+    let mut definitions = shipped_items(&[RoomNumber::VOID, RoomNumber(3144), RoomNumber(525)]);
+    definitions.monsters = shipped().monsters.clone();
+    // A missing pier, one rebuilt in time for the next boat, and one that stays.
+    for (gone, rebuilt) in [(true, false), (true, true), (false, false)] {
+        let mut game = Ours::new(&scene);
+        game.land.world = World::new(definitions.clone());
+        let world = &game.land.world;
+        assert!(pirates::can_land(world, Pirates::Hard));
+        assert!(!pirates::can_land(world, Pirates::Easy));
+        let mut pier = world.find_room(RoomNumber(3144)).unwrap();
+        let void = world.find_room(RoomNumber::VOID).unwrap();
+        if !gone {
+            let room = game.land.world.room_mut(pier).unwrap();
+            let old = room.exits[Direction::West].clone().unwrap();
+            assert_ne!(old.to, RoomNumber(525));
+            room.exits[Direction::East] = Some(old);
+        }
+        both.start(at_hour(3), 1);
+        both.each(|clock| {
+            clock.set_pier(true);
+            clock.order_pirates(1);
+        });
+        for hour in 4..=21 {
+            if rebuilt && hour == 15 {
+                let fresh = game.land.world.makes_a_room(RoomNumber(3144)).unwrap();
+                assert_ne!(pier, fresh);
+                pier = fresh;
+                both.each(|clock| clock.set_pier(true));
+            }
+            let cpp = both.cpp.hour(&[]);
+            let rust = both.rust.at_pier(&[], |at| pirates::happens(&mut game, at));
+            assert_eq!(rust, cpp);
+            let world = &game.land.world;
+            let way = world
+                .room(pier)
+                .and_then(|room| room.exits[Direction::East].as_ref());
+            assert_eq!(way.is_some(), cpp.state.way_to_the_ship);
+            if hour == 4 {
+                let way = way.unwrap();
+                assert_eq!(way.to, RoomNumber(525));
+                assert_eq!(way.key, ItemNumber::NONE);
+                assert_eq!(way.flags.0, 0);
+                assert!(way.description.is_empty() && way.keyword.is_empty());
+            }
+            let more = if gone { 3 } else { 2 };
+            let crew = if hour < 15 { 7 } else { 7 + more };
+            let in_void = if !gone || hour == 4 {
+                0
+            } else if rebuilt {
+                7
+            } else {
+                crew
+            };
+            assert_eq!(world.people(void).count(), in_void);
+            assert_eq!(world.people(pier).count(), crew - in_void);
+            assert_eq!(world.characters().count(), crew);
+            assert!(
+                world
+                    .characters()
+                    .all(|(_, who)| who.kind() == Kind::Monster(MonsterNumber(529)))
+            );
+            if hour == 21 {
+                let [.., here, visits] = cpp.state.town;
+                assert_eq!((cpp.state.date[0], here, visits), (21, 0, 1));
+                assert!(world.check().is_empty());
+            }
+            if hour == 4 && gone {
+                let crew: Vec<_> = world.people(pier).collect();
+                for who in crew {
+                    game::movement::come_into(&mut game, who, void).unwrap();
+                }
+                game.land.world.remove_room(pier).unwrap();
+                assert!(!pirates::can_land(&game.land.world, Pirates::Hard));
+                both.each(|clock| clock.set_pier(false));
+            } else if hour == 4 {
+                // A new order changes who follows, but leaves the ship where it is.
+                both.each(|clock| clock.order_pirates(3));
+            }
+        }
+    }
+
     let mut clock = cpp();
     clock.start(at_hour(3), 1);
-    clock.set_pier(true);
+    clock.without_a_crew();
     clock.order_pirates(1);
-    assert!(clock.hour(&[]).state.way_to_the_ship);
-    clock.set_pier(false);
-    let last = (5..=21).map(|_| clock.hour(&[]).state).last().unwrap();
-    let [.., here, visits] = last.town;
-    assert_eq!((last.date[0], here, visits), (21, 0, 1));
+    let mut tried = 0;
+    let mut came = 0;
+    for _ in 4..=15 {
+        for note in clock.hour(&[]).notes {
+            tried += usize::from(note.what == "make_mobile");
+            came += usize::from(note.what == "char_to_room");
+        }
+    }
+    assert_eq!((tried, came), (10, 0));
+    let mut game = Ours::new(&scene);
+    game.land.world = World::new(shipped_items(&[RoomNumber(3144)]));
+    for _ in 0..tried {
+        pirates::happens(&mut game, game::calendar::hour::AtPier::Pirate);
+    }
+    let missing = "Mobile (V) 529 does not exist in database.";
+    let report = conformance::telling::Event::Log(missing.as_bytes().into());
+    assert_eq!(game.happened(), vec![report; tried]);
+    assert_eq!(game.land.world.characters().count(), came);
+
+    let mut dock = cpp();
+    dock.start(at_hour(3), 1);
+    dock.set_pier(true);
+    dock.order_pirates(1);
+    let morning = dock.with_an_old_exit();
+    assert!(morning.state.way_to_the_ship);
+    let removed = morning.notes.iter().filter(|note| note.what == "free_exit");
+    assert_eq!(removed.count(), 1);
 }
 
 /// A god who orders a disaster is told the hour in which it comes, in the words of `time`.

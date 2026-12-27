@@ -124,6 +124,16 @@ impl Cpp {
         }
     }
 
+    /// Both rooms are there, but the world has no pirate to make.
+    pub fn without_a_crew(&mut self) {
+        self.tell("pier 2");
+    }
+
+    /// The next hour at a pier that already has an exit to the east.
+    pub fn with_an_old_exit(&mut self) -> Answer {
+        self.answer("old-way")
+    }
+
     /// Send a command, and return the notes and the parts of the last line.
     fn ask(&mut self, command: &str) -> (Vec<Note>, Vec<String>) {
         writeln!(self.input, "{command}").unwrap();

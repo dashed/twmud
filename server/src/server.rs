@@ -10,7 +10,7 @@ use std::rc::Rc;
 use game::bans::Banned;
 use game::boards::Boards;
 use game::calendar::UnixTime;
-use game::calendar::hour::{Calendar, Event as Hour, Pirates};
+use game::calendar::hour::{Calendar, Event as Hour};
 use game::channels::log::{Entry, Gods, Subject, logs};
 use game::client::{self, Client};
 use game::commands::{Typed, TypedLine, Typing};
@@ -25,10 +25,9 @@ use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
 use game::session::{Addresses, Door, Heard, Id, Name, Newcomers, Prompt, Sessions, Site};
 use game::telling::Telling;
-use game::world::number::RoomNumber;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{auction, fight, guilds, monsters, plants, recovery, votes};
+use game::{auction, fight, guilds, monsters, pirates, plants, recovery, votes};
 
 use crate::acting::Acting;
 use crate::crash::LastLines;
@@ -633,8 +632,7 @@ impl<H: Host> Server<H> {
                 world,
                 ..
             } = &mut self.game;
-            let is_there = |room: i32| world.find_room(RoomNumber(room.into())).is_some();
-            let can_land = |pirates: Pirates| is_there(Pirates::PIER) && is_there(pirates.ship());
+            let can_land = |ship| pirates::can_land(world, ship);
             let Some(event) = calendar.advance(random, can_land) else {
                 return;
             };
@@ -645,9 +643,7 @@ impl<H: Host> Server<H> {
                     plants::in_season(&mut self.play());
                 }
                 Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
-                Hour::PiratesLand(_) | Hour::PiratesFollow(_) | Hour::PiratesLeave => {
-                    self.game.is_missing(Part::Pirates);
-                }
+                Hour::Pier(event) => pirates::happens(&mut self.play(), event),
                 Hour::CasinoEarns(gold) => self.game.world.casino_gets(gold),
                 Hour::WeatherPrograms(stroke) => self.play().hears_the_hour(stroke.number()),
             }

@@ -104,6 +104,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
+| `weather-in-its-hour` | Only the change of hour calls the operation that opens or closes the gangway and lands the crew |
 | `one-behind-each-handle` | Flags character and item constructors outside their owners and calls to `std::mem::swap` in the files with the tables (A4, B1, B2) |
 | `rooms-at-startup` | Only startup assigns compiled room commands. During play both the command and `stat` look for the room by its handle (A4) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
