@@ -8842,6 +8842,48 @@ fn the_same_hands_and_gold_at_blackjack() {
     );
 }
 
+/// A sweep, before anybody has been idle long enough to go to Limbo.
+/// One connected player holds the zone open for both. The god is elsewhere.
+fn swept(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = empty_world(label);
+        edit(&world, "tinyworld.zon", 480, |zone| {
+            assert!(zone.contains("3147 10 6"));
+            zone.replace("3147 10 6", "3147 0 1")
+        });
+        world
+    }
+    let god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: ALL_OF_THE_LOG,
+        ..in_room(GROCER, GOD)
+    };
+    let hour = usize::from(PULSES_IN_AN_HOUR);
+    History::new("swept", seed, world)
+        .player(GOD, god, false)
+        .player(ANN, in_room(CAFE, ANN), false)
+        .player(BOB, in_room(PARK, BOB), false)
+        .log_in(GOD)
+        .step("a god listens", &[(GOD, "setlog all")], 4)
+        .log_in(ANN)
+        .log_in(BOB)
+        .hangs_up(BOB, 5)
+        .step("one still plays", &[], 3 * hour + 4)
+        .step("before the sweep", &[(ANN, "look room")], 4)
+        .hangs_up(ANN, 5)
+        .step("neither plays", &[], 2 * hour)
+        .connects(BOB, &[BOB, PASSWORD])
+        .step("back alone", &[(BOB, "look room")], 4)
+        .connects(ANN, &[ANN, PASSWORD])
+        .step(
+            "back together",
+            &[(ANN, "look room"), (BOB, "look room")],
+            4,
+        )
+        .stop()
+}
+
 #[test]
 fn whoever_waits_goes_to_the_same_void() {
     let not_yet = ["Part(Gmcp)"];
@@ -8860,6 +8902,29 @@ fn whoever_waits_goes_to_the_same_void() {
         ],
         &[],
     );
+
+    let told = tell_all(swept, &not_yet);
+    let leaves = "[clean_one_room: Sending character to the void]";
+    let floating = "You are floating in nothing!!!";
+    told.are_read_in(
+        &[
+            ("before the sweep", ANN, "Park Cafe"),
+            (
+                "neither plays",
+                GOD,
+                "[Zone swapped with pc present -- linkdead?]",
+            ),
+            ("neither plays", GOD, leaves),
+            ("back alone", BOB, floating),
+            ("back together", ANN, floating),
+            ("back together", BOB, floating),
+        ],
+        &[("one still plays", GOD, leaves)],
+    );
+    for one in &told.tellings {
+        let told = &one.read[&("neither plays".to_owned(), GOD.to_owned())];
+        assert_eq!(told.matches(leaves).count(), 2);
+    }
 }
 
 /// Which of these are never done in what was seen.

@@ -202,10 +202,9 @@ impl<P> Play<'_, P> {
             }
             sweep::Event::Banishes(who) => {
                 nolog(self, "Zone swapped with pc present -- linkdead?");
-                self.game.world.leave(who);
-                all_gods_read(self, "clean_one_room: Sending character to the void");
                 if let Some(void) = self.game.world.find_room(RoomNumber::VOID) {
-                    // If they cannot go there, they stay, and the zone is reset around them.
+                    all_gods_read(self, "clean_one_room: Sending character to the void");
+                    // Entering takes them out of the old room only if it succeeds.
                     let _ = come_into(self, who, void);
                 }
             }

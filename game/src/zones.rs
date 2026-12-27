@@ -18,7 +18,7 @@ use crate::newcomers::Parts;
 use crate::random::Random;
 use crate::sight::{View, is_immortal, is_player};
 use crate::world::live::{CharacterId, RoomId, World};
-use crate::world::number::ZoneNumber;
+use crate::world::number::{RoomNumber, ZoneNumber};
 use crate::world::template::Zone;
 
 mod clock;
@@ -235,7 +235,8 @@ impl Zones {
         let which = usize::from(zone.0);
         let world = &mut *parts.world;
         let rules = rules(&world.zones()[which]);
-        match State::when_due(rules, world.is_asleep(zone), empty) {
+        let has_void = world.find_room(RoomNumber::VOID).is_some();
+        match State::when_due(rules, world.is_asleep(zone), empty, has_void) {
             Due::Reset => {
                 self.begin(zone, Start::Later, parts);
             }

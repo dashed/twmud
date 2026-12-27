@@ -484,7 +484,6 @@ impl Game {
                 self.note("log clean_one_room: Sending character to the void");
                 self.note("banishes");
                 let void = self.room(RoomNumber(0));
-                self.world.leave(who);
                 self.enters(who, void);
             }
         }

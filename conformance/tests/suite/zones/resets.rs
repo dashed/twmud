@@ -707,6 +707,17 @@ fn no_zone_falls_asleep_around_a_player() {
         both.look();
     };
     due(&mut both);
+    let room = RoomNumber(room(2, 0).into());
+    both.does(Step::Player {
+        who: 1,
+        room,
+        god: false,
+    });
+    let visitor = both.rust.world.players_in(zone).next().unwrap();
+    both.does(Step::Idle(1));
+    due(&mut both);
+    let world = &both.rust.world;
+    assert_eq!(world.room_of(visitor), world.find_room(room));
     drop(both);
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }

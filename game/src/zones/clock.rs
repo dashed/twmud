@@ -63,8 +63,8 @@ impl State {
     }
 
     /// Its timer has gone off. `asleep` is whether it has been swept.
-    pub fn when_due(rules: Rules, asleep: bool, empty: bool) -> Due {
-        if empty && rules.can_be_swept && !asleep {
+    pub fn when_due(rules: Rules, asleep: bool, empty: bool, has_void: bool) -> Due {
+        if empty && rules.can_be_swept && !asleep && has_void {
             Due::Sweep
         } else if empty || rules.mode == 2 {
             Due::Reset
@@ -120,9 +120,17 @@ mod proofs {
     #[kani::proof]
     fn players_are_left_alone() {
         let (rules, asleep, empty): (Rules, bool, bool) = (kani::any(), kani::any(), kani::any());
-        let due = State::when_due(rules, asleep, empty);
+        let has_void = kani::any();
+        let due = State::when_due(rules, asleep, empty, has_void);
         assert!((due == Due::Later) == (!empty && rules.mode != 2));
-        assert!((due == Due::Sweep) == (empty && rules.can_be_swept && !asleep));
+        assert!((due == Due::Sweep) == (empty && rules.can_be_swept && !asleep && has_void));
+        if empty && !has_void {
+            assert!(due == Due::Reset);
+        }
+        kani::cover!(
+            empty && rules.can_be_swept && !asleep && !has_void,
+            "a reset instead"
+        );
         kani::cover!(due == Due::Sweep, "swept");
         kani::cover!(due == Due::Later, "waits");
     }

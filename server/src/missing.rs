@@ -25,7 +25,6 @@ macro_rules! parts {
 }
 
 parts! {
-    Banished "players without a link go to the void when their zone is swept",
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",
     ListOfKillings "the file of who has killed whom",
