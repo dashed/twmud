@@ -5,7 +5,7 @@
 //! The wraith who fetches it from everybody else is [`crate::monsters::wraiths`].
 
 use crate::calendar::Clock;
-use crate::commands::{BOW, CommandNumber, GIVE, first_that_counts, without_blanks};
+use crate::commands::{BOW, CommandNumber, GET, GIVE, first_that_counts, without_blanks};
 use crate::fame;
 use crate::find::{self, People, Things, Wanted, is_named, unseen};
 use crate::newcomers::{self, Making};
@@ -21,7 +21,6 @@ pub const RING: ItemNumber = ItemNumber(3206);
 /// What it takes for all their strength, but not from the immortal: `HERO_EXP_RESTORE`.
 const PRICE: i64 = 10_000_000;
 
-const GET: CommandNumber = CommandNumber::of("get");
 const STEAL: CommandNumber = CommandNumber::of("steal");
 const USE: CommandNumber = CommandNumber::of("use");
 

@@ -130,6 +130,8 @@ procedures! {
     Tormentor,
     /// The monster is a pool or a cocoon, and maybe the shape of somebody who types this.
     Still,
+    /// The room holds what people deposit.
+    Storeroom,
 }
 
 /// A procedure of one that is there, with what it is about.
@@ -181,18 +183,24 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
 
 /// Only the rooms there at boot receive a procedure. A later one with the same
 /// number has its own handle. Nothing comes or goes from this table during play.
-pub(crate) struct Rooms(BTreeMap<RoomId, Procedure>);
+pub(crate) struct Rooms {
+    assigned: BTreeMap<RoomId, Procedure>,
+    store: game::storeroom::Storeroom,
+}
 
 impl Rooms {
     pub(crate) fn assign(world: &World) -> Self {
         let placed =
             assignments().filter_map(|(number, what)| Some((world.find_room(number)?, what)));
-        Self(placed.collect())
+        Self {
+            assigned: placed.collect(),
+            store: game::storeroom::Storeroom::default(),
+        }
     }
 
     fn get(&self, world: &World, room: RoomId) -> Option<Procedure> {
         world.room(room)?;
-        self.0.get(&room).copied()
+        self.assigned.get(&room).copied()
     }
 }
 
@@ -218,6 +226,7 @@ fn assignments() -> impl DoubleEndedIterator<Item = (RoomNumber, Procedure)> {
         (Procedure::PetShop, &PET_SHOPS),
         (Procedure::Prayers, &[prayers::ALTAR]),
         (Procedure::Renamer, &RENAMERS),
+        (Procedure::Storeroom, &[game::storeroom::ROOM]),
     ];
     ALL.iter()
         .flat_map(|&(what, numbers)| numbers.iter().map(move |&number| (number, what)))
@@ -324,6 +333,10 @@ pub fn takes<P>(
             Procedure::PracticeMaster => masters::statue(play, who, command, argument),
             Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
+            Procedure::Storeroom => {
+                let visit = play.game.rooms.store.hears(command);
+                visit.answers(play, who, argument)
+            }
             Procedure::Mayor => {
                 started = game::monsters::mayor::hears(play);
                 false

@@ -88,6 +88,7 @@ pub mod socials;
 pub mod sounds;
 pub mod speech;
 pub mod spells;
+pub mod storeroom;
 pub mod tag;
 pub mod telling;
 pub mod tells;

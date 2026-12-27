@@ -76,6 +76,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `shops`, `bank` | `shops`: what a keeper sells, buys, lists and says, and what something costs. A thing changes hands when it is paid. `bank`: how much it holds for somebody, and who may take how much out. Every coin goes by `World::pay` | `shop.c`, `SPECIAL(bank)` in `spec_rooms.c` |
 | `giving` | `give`, things and coins: who may have what, and what everybody reads. What then goes from hand to hand is in `player::saving::handing`, as with a letter that comes at once: whoever has got something is saved before the next one gets anything, or at the end, and whoever gave it after them | `do_give` in `act.obj1.c`, `save_what_was_given` |
 | `carrying` | What somebody picks up and lets go: `get`, `drop`, `put`, `junk` and `donate`, what a killer takes out of the corpse, and that nobody takes from the chests for donations by the handful. Which things are meant is `find::Each`, where each is belongs to `World`, and gold in a pile is moved by `gather` and `new_pile` alone | `act.obj1.c`, `do_junk` in `act.other.c`, `SPECIAL(Donation)` in `spec_rooms.c` |
+| `storeroom` | What a god puts down, takes out and lists in room 363. The shipped game keeps it on the floor until the server restarts | `SPECIAL(storeroom)` in `spec_rooms.c` |
 | `pawnshop`, `morgue`, `dump` | The rooms that deal with whoever types something there: the pawnshop gives a little for anything, the morgue sells a player the corpse that they left, for what `rent` says of it, and in the dump all that lies there vanishes, with thanks to whoever dropped it | `SPECIAL(pawnshop)`, `SPECIAL(morgue_shops)` and `SPECIAL(dump)` in `spec_rooms.c` |
 | `behind`, `pets` | `behind`: the rooms that sell what waits in the room behind them, the morgue and the pet shops. `pets`: two shops where somebody buys a monster that obeys for good. It is a new one of the kind that waits in the room behind the shop, as wild as others of its kind, and its end teaches nobody anything. Whoever plays is not for sale | `SPECIAL(pet_shops)` in `spec_rooms.c` |
 | `auction` | One item is for sale at a time. Each bidder pays at once. The `World` holds the item and the gold, including anything still owed when the sale ends (`world::live::sale`) | `do_auction`, `auction_update` and `leave_auction` in `act.obj1.c` |
@@ -169,14 +170,6 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `world::live::duels` | Whether somebody may attack somebody else, and if not, why. Fights, spells and monsters all ask this one function, and nobody else decides by what the gods have set for all players | `can_pkill`, with people who are made up |
 | `pkill` | What somebody types about it: whether others may attack them, which players a god lets fight, and which items nobody may loot | `do_pkill` |
 | `world::live::guilds` | Which guilds there are, and in which of them somebody is. The older number of a guild that a save has as well, which only boards and `stat` show, is no `Guild` | `inguild`, for saves with every pair of the two numbers |
-
-## What stays out
-
-These are in the C++ server and are not ported, each for the reason that is given here.
-
-- The storeroom, `SPECIAL(storeroom)` in `spec_rooms.c`: `deposit` and `withdraw` for things. Only room 363 has
-  it, and no exit leads there, so nobody comes but gods and whom they bring. It keeps nothing over a restart
-  either.
 
 ## What a program changes
 

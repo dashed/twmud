@@ -4457,7 +4457,20 @@ fn pupils(seed: u64) -> History {
 /// Three more are in the keeps of the clans, and Dee is in the bank of the guilds, and in no guild.
 fn trade(seed: u64) -> History {
     const PKILLER: i32 = 1 << 3;
-    let [_, _, _, god] = people([BANK; 4]);
+    let [_, _, _, mut god] = people([BANK; 4]);
+    god.channels = 0;
+    god.objects = vec![
+        Object {
+            name: b"token".to_vec(),
+            short: b"a copper token".to_vec(),
+            ..item(1, -1)
+        },
+        Object {
+            name: b"bead".to_vec(),
+            short: b"a glass bead".to_vec(),
+            ..item(2, -1)
+        },
+    ];
     let mut ann = in_room(BANK, ANN);
     ann.points.gold = 1000;
     ann.objects = vec![key(), cup(1, "beer cup", 3, 1), cup(2, "jug", 0, 0)];
@@ -4688,6 +4701,28 @@ fn trade(seed: u64) -> History {
         .player(GOD, god, false)
         .log_in(GOD)
         .step("after the sale", &[(GOD, "world")], 4)
+        .step(
+            "the keep",
+            &[(GOD, "goto 363"), (GOD, "look"), (GOD, "list")],
+            5,
+        )
+        .step(
+            "deposit",
+            &[
+                (GOD, "drop token"),
+                (GOD, "deposit token"),
+                (GOD, "deposit bead"),
+                (GOD, "get token"),
+            ],
+            7,
+        )
+        .step("on the floor", &[(GOD, "list")], 3)
+        .step(
+            "withdraw",
+            &[(GOD, "withdraw token"), (GOD, "withdraw token")],
+            4,
+        )
+        .step("left behind", &[(GOD, "list")], 3)
         .stop()
 }
 
@@ -9754,7 +9789,7 @@ impl Witnesses {
             GuildMaster | PracticeMaster => Self::Pupils,
             Avatar | Altar | Bank | Board | Chests | Copier | Dump | Emperor | Fountain
             | Forger | GuildBank | HeroRing | Keeper | Morgue | Pawnshop | Receptionist
-            | Renamer => Self::Trade,
+            | Renamer | Storeroom => Self::Trade,
             Berry | Blocker | Gateway | Lamp | PetShop | Prayers | Tormentor => Self::Magic,
             Mayor | Mender | PalmReader | Still => Self::Visitors,
         }
@@ -9809,6 +9844,32 @@ fn procedures_do_the_same() {
             coins
         );
     }
+    let missing = "Couldn't open storeroom file strms/363.storeroom";
+    for telling in &told.tellings {
+        // Two at first use, then one per transfer attempt, including the last refusal.
+        assert_eq!(telling.log.matches(missing).count(), 6);
+        let line = &telling.read[&("on the floor".to_owned(), GOD.to_owned())];
+        assert!(
+            line.split_once("a glass bead")
+                .is_some_and(|(_, rest)| rest.contains("a copper token"))
+        );
+    }
+    told.are_read_in(
+        &[
+            (
+                "the keep",
+                GOD,
+                "Your clan keep is storing the following items:",
+            ),
+            ("the keep", GOD, missing),
+            ("deposit", GOD, "use withdraw or deposit instead"),
+            ("deposit", GOD, "You drop a copper token."),
+            ("deposit", GOD, "You drop a glass bead."),
+            ("withdraw", GOD, "You get a copper token."),
+            ("left behind", GOD, "a glass bead"),
+        ],
+        &[("left behind", GOD, "a copper token")],
+    );
     visit.are_read_in(
         &[
             ("nothing to give", GOD, "You do not have that item."),

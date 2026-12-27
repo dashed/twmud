@@ -6,7 +6,7 @@
 //! Here is what stops somebody, and what everybody reads.
 
 use crate::channels::log::{all_gods_read, the_file_has};
-use crate::commands::{CommandNumber, first_that_counts, number, whole};
+use crate::commands::{CommandNumber, GET, first_that_counts, number, whole};
 use crate::find::{self, Asked, Each, Things, Wanted, first_letters};
 use crate::following;
 use crate::gold;
@@ -28,7 +28,7 @@ const CLOSED: i32 = 1 << 2;
 /// Where the chests are for what somebody donates: `DONATION_ROOM`.
 pub const DONATIONS: RoomNumber = RoomNumber(2625);
 /// The commands with which somebody gets something: `get` and `take`.
-const GETS: [CommandNumber; 2] = [CommandNumber::of("get"), CommandNumber::of("take")];
+const GETS: [CommandNumber; 2] = [GET, CommandNumber::of("take")];
 
 /// Whatever gives, takes, puts on or takes off a thing says so here.
 pub trait Handling: Stage {

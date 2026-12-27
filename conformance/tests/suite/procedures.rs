@@ -87,31 +87,30 @@ fn each_kind_has_the_procedure_of_the_server() {
 #[test]
 fn rooms_and_items_have_the_procedures_of_the_server() {
     use Procedure::*;
-    const ALL: [(&str, Option<Procedure>); 21] = [
+    const ALL: [(&str, Procedure); 21] = [
         // Rooms.
-        ("Donation", Some(Chests)),
-        ("Fountain", Some(Fountain)),
-        ("bank", Some(Bank)),
-        ("clan_altar", Some(Altar)),
-        ("clan_donation_shop", Some(Copier)),
-        ("clan_forger", Some(Forger)),
-        ("clan_restring_shop", Some(Renamer)),
-        ("dump", Some(Dump)),
-        ("guild_bank", Some(GuildBank)),
-        ("morgue_shops", Some(Morgue)),
-        ("pawnshop", Some(Pawnshop)),
-        ("pet_shops", Some(PetShop)),
-        ("pray_for_items", Some(Prayers)),
-        // This one stays out: see game/README.md.
-        ("storeroom", None),
+        ("Donation", Chests),
+        ("Fountain", Fountain),
+        ("bank", Bank),
+        ("clan_altar", Altar),
+        ("clan_donation_shop", Copier),
+        ("clan_forger", Forger),
+        ("clan_restring_shop", Renamer),
+        ("dump", Dump),
+        ("guild_bank", GuildBank),
+        ("morgue_shops", Morgue),
+        ("pawnshop", Pawnshop),
+        ("pet_shops", PetShop),
+        ("pray_for_items", Prayers),
+        ("storeroom", Storeroom),
         // Items.
-        ("astral_berry", Some(Berry)),
-        ("board", Some(Board)),
-        ("genie_lamp", Some(Lamp)),
-        ("mirror", Some(Gateway)),
-        ("obj_hero_ring", Some(HeroRing)),
-        ("portal", Some(Gateway)),
-        ("stones", Some(Gateway)),
+        ("astral_berry", Berry),
+        ("board", Board),
+        ("genie_lamp", Lamp),
+        ("mirror", Gateway),
+        ("obj_hero_ring", HeroRing),
+        ("portal", Gateway),
+        ("stones", Gateway),
     ];
     /// The highest number of a room or an item that the files have is far below.
     const LAST: i32 = 60_000;
@@ -122,7 +121,7 @@ fn rooms_and_items_have_the_procedures_of_the_server() {
             let own = ALL.iter().find(|(name, _)| *name == row.name);
             let (_, own) = own.unwrap_or_else(|| panic!("{} is not in the list here", row.name));
             let kinds: Vec<_> = kinds(row.place()).collect();
-            kinds.into_iter().filter_map(|kind| Some((kind, (*own)?)))
+            kinds.into_iter().map(move |kind| (kind, *own))
         });
         each.collect()
     };

@@ -1,7 +1,7 @@
 //! The dump: `SPECIAL(dump)` in spec_rooms.c. Whatever lies there is gone as soon as somebody types
 //! anything, and the town thanks whoever drops something for it.
 
-use crate::commands::CommandNumber;
+use crate::commands::{CommandNumber, DROP};
 use crate::telling::{Act, Telling, To};
 use crate::world::code::ItemKind;
 use crate::world::live::money::{Outside, Purse};
@@ -17,7 +17,6 @@ pub const DUMPS: [RoomNumber; 4] = [
     RoomNumber(3030),
     RoomNumber(13547),
 ];
-const DROP: CommandNumber = CommandNumber::of("drop");
 /// Below this level somebody learns by it. All others are paid.
 const PAID_FROM: u8 = 3;
 /// They learn no more than this at once.

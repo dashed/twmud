@@ -39,6 +39,10 @@ pub use typing::{LONGEST_LINE, Typed, TypedLine, Typing, Whose};
 
 /// What somebody types at the altar of a clan, and before the emperor.
 pub(crate) const BOW: CommandNumber = CommandNumber::of("bow");
+/// The dump and the storeroom both hear a drop.
+pub(crate) const DROP: CommandNumber = CommandNumber::of("drop");
+/// The ring and the storeroom hear get. Take has its own command number.
+pub(crate) const GET: CommandNumber = CommandNumber::of("get");
 /// An item offered to somebody in the room.
 pub(crate) const GIVE: CommandNumber = CommandNumber::of("give");
 
