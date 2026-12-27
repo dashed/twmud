@@ -233,8 +233,7 @@ jobs:
   lean:
     name: Proofs (Lean), rules (${{ matrix.part }} of 2)
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-    # The first has the proofs, and each has half of the defects that these must notice. One machine would
-    # take 18 minutes for all of it.
+    # The first has all the proofs and a smaller share of the defects that these must notice.
     strategy:
       fail-fast: false
       matrix:

@@ -18,8 +18,8 @@
 #     SLEAN           the bin folder of slean
 #     LEAN_LIBRARIES  the folders with Aeneas and Mathlib, as their authors built them, with `:` between them
 # lean-tools.sh gets all of it. PROVE_JOBS says how many of slean may run at a time (1): each may take 3 GB.
-# PROVE_PART="2 3" does the second of three parts, so that several machines can share the work: each has a
-# third of the defects, and only the first has the proofs. All of them together say what one says alone.
+# PROVE_PART="2 3" does the second of three parts. The first has the proofs. Every defect belongs
+# to one part. All the parts together say what one says alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -56,8 +56,20 @@ theorems_of() {
 mapfile -t defects < <(cd "$proofs/Refuted" && find . -name '*.patch' | sed -E 's/^\.\/(.*)\.patch$/\1/' | LC_ALL=C sort)
 diff <(printf '%s\n' "${!refuting[@]}" | LC_ALL=C sort) <(for name in "${defects[@]}"; do theorems_of "$name"; done | LC_ALL=C sort) >&2 ||
   fail "$evidence does not list what is in Refuted/"
-# From here on, only the defects of this part.
-mapfile -t defects < <(printf '%s\n' "${defects[@]}" | awk -v part="$part" -v parts="$parts" 'NF && NR % parts == part % parts')
+# On two machines the proofs of rules cost the first about 200 s extra, as much as three
+# defects. Give each defect to the part with least work so far. On a tie prefer the later part.
+declare -a load=() ours=()
+for ((i = 1; i <= parts; i++)); do load[i]=0; done
+if [[ $crate == rules ]]; then load[1]=3; fi
+for name in "${defects[@]}"; do
+  least=$parts
+  for ((i = parts - 1; i >= 1; i--)); do
+    if ((load[i] < load[least])); then least=$i; fi
+  done
+  load[least]=$((load[least] + 1))
+  if ((least == part)); then ours+=("$name"); fi
+done
+defects=("${ours[@]}")
 [ "${#proved[@]}" -gt 0 ] || fail "$evidence lists no theorem"
 
 # slean OUT COMMAND..: runs a command of slean, for which the files in OUT are there. It would else take
@@ -183,6 +195,7 @@ fi
 # refute NAME: what it proves goes to a file of its own.
 refute() {
   local name=$1 defect=$proofs/Refuted/$1.patch theorem lines=()
+  local began=$SECONDS
   say "the Rust code with the defect $name"
   mkdir -p "$work/$name/crate"
   cp -r "$crate/src" "$crate/Cargo.toml" "$work/$name/crate"
@@ -202,6 +215,7 @@ refute() {
     fail "$name is also refuted for the code as it is"
   fi
   grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
+  say "checking $name and its refusal took $((SECONDS - began)) s"
 }
 side_by_side refute "${defects[@]}"
 for name in "${defects[@]}"; do cat "$work/$name/lines"; done >> "$work/lines"
