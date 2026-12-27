@@ -192,7 +192,9 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         user.alignment = *g.pick(&[350, 351, 1000]);
         if user.is_monster() {
             user.takes_up(Class::Paladin);
-            user.hit_points = user.most.hit_points / 2;
+            // A made-up monster may have a negative maximum. Give both
+            // games a living paladin even then, without changing that limit.
+            user.hit_points = (user.most.hit_points / 2).max(1);
         }
     }
     if takes_a_shape(skill) {
