@@ -110,7 +110,10 @@ fn the_time_away_does_the_same() {
             fs::write(world.save_path(name), save.encode()).unwrap();
             let mut client = server.connect();
             client.log_in(name, PASSWORD);
-            client.enter_game();
+            // Both servers save just before the welcome. A second save, even
+            // in the next pulse, might already include an hour in the game.
+            client.send("1");
+            client.expect("Enjoy The Thieves World.");
             let save = save_of(world, name);
             client.leave();
             save
