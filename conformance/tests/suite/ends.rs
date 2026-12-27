@@ -35,6 +35,13 @@ fn a_clone_that_fails_ends_what_lies_on_the_floor() {
     let god = god(&mut game);
     fs::create_dir_all(game.lib().join("zone")).unwrap();
     let list = game.lib().join("zone/Zorbane.zon");
+    // A bad range never replaces a good file.
+    fs::write(&list, b"saved earlier\n").unwrap();
+    for range in ["4 3", "50000 50000", "4294967297 4294967297"] {
+        let said = game.types(god, &format!("instazone {range}")).text();
+        assert!(said.contains("Instazone <start_room> <end_room>"), "{said}");
+        assert_eq!(fs::read(&list).unwrap(), b"saved earlier\n");
+    }
     // The biscuits here, each with how many the server counts in the whole game.
     let biscuits = |game: &mut Game| {
         game.types(god, &format!("instazone {ROOM} {ROOM}"));

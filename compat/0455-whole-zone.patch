@@ -1,0 +1,355 @@
+Write a complete area for Instazone
+
+It checks the range first and finishes the new file before replacing the old one.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1148,22 +1148,27 @@
+   return true;
+ }
+ 
+-void write_zone_file(FILE *fp, int start_room, int end_room)
+-{
++struct zone_selection {
++  room_num first, last;
++};
++
++static int write_zone_file(FILE *fp, void *what)
++{
++  const struct zone_selection *range = (const struct zone_selection *)what;
+   int i, j, arg1, arg2, arg3;
+-  char cmd, buf[80];
++  char cmd;
+   struct char_data *p;
+   struct obj_data *o;
+   struct room_data *room;
+ 
+-  for (i = start_room; i<=end_room; i++) {
++  for (i = (int)range->first; i <= range->last; i++) {
+     room = real_roomp(i);
+     if (room) {
+       /*
+        *  first write out monsters
+        */
+       for (p = room->people; p; p = p->next_in_room) {
+-	if (IS_NPC(p)) {
++	if (IS_NPC(p) && p->nr >= 0) {
+ 	  cmd = 'M';
+ 	  arg1 = MobVnum(p);
+ 	  arg2 = mob_index[p->nr].number;
+@@ -1176,9 +1181,7 @@
+ 		arg1 = ObjVnum(p->equipment[j]);
+ 		arg2 = obj_index[p->equipment[j]->item_number].number;
+ 		arg3 = j;
+-		strcpy(buf, OBJ_SHORT(p->equipment[j]));
+-		Zwrite(fp, cmd,1,arg1, arg2, arg3,
+-		       buf);
++		Zwrite(fp, cmd, 1, arg1, arg2, arg3, OBJ_SHORT(p->equipment[j]));
+ 		RecZwriteObj(fp, p->equipment[j]);
+ 	      }
+ 	    }
+@@ -1234,41 +1237,44 @@
+       }
+     }
+   }
+-  fclose(fp);
++  return ferror(fp);
+ }
+ 
+ void do_instazone(struct char_data *ch, char *argument, int cmdnum)
+ {
+-  char c,d;
+-  int start_room, end_room;
+-  char zonename[256];
+-  FILE *fp;
+-
++  struct zone_selection range;
++  char file[MAX_INPUT_LENGTH + 16];
++  const char *input = argument;
+   if (IS_NPC(ch))
+     return;
+-  strcpy(zonename, "");
+-
+-  /*
+-   *   read in parameters (room #s)
+-   */
+-  start_room = -1; end_room = -1;
+-  sscanf(argument, "%d%c%d%c%s", &start_room, &c, &end_room,&d, zonename);
+-
+-  if ((start_room == -1) || (end_room == -1)) {
++
++  /* As before, each room number can be followed by one separator. */
++  bool read = builder_number(input, range.first) && *input;
++  if (read) {
++    ++input;
++    read = builder_number(input, range.last);
++  }
++  if (!read || !builder_range(range.first, range.last)) {
+     send_to_char("Instazone <start_room> <end_room>\n\r", ch);
+     return;
+   }
+-
+-  fp = (FILE *)MakeZoneFile(ch, zonename);
+-
+-  if (!fp) {
++  const char *name = *input ? input + 1 : input;
++  while (isspace((unsigned char)*name)) name++;
++  size_t len = strcspn(name, " \t\r\n\v\f");
++  if (!len) {
++    name = GET_NAME(ch);
++    len = strlen(name);
++  }
++  if (memchr(name, '/', len)) {
++    send_to_char("Sorry, the file name can not have a '/' in it.\n\r", ch);
++    return;
++  }
++  if (!len || len >= MAX_INPUT_LENGTH ||
++      snprintf(file, sizeof(file), "zone/%.*s.zon", (int)len, name) >= (int)sizeof(file) ||
++      !builder_file("zone", file) ||
++      install_save(file, write_zone_file, &range, FLUSH_SAVE, CHOSEN_NAME))
+     send_to_char("Couldn't make file.. try again later\n\r", ch);
+-    return;
+-  }
+-
+-  write_zone_file(fp, start_room, end_room);
+-}
+-
++}
+ 
+ void do_highfive(struct char_data *ch, char *argument, int cmd)
+ {
+@@ -5579,7 +5585,7 @@
+ static room_range checked_rooms(room_num first, room_num last)
+ {
+     if (first > last) return BACKWARDS;
+-    if (first < 0 || last >= WORLD_SIZE) return OUTSIDE_WORLD;
++    if (!builder_range(first, last)) return OUTSIDE_WORLD;
+     if (last - first >= CREATE_MAX_ROOMS) return TOO_MANY_ROOMS;
+     return RANGE_OK;
+ }
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -302,11 +302,20 @@
+ void			ClosePlayers(PlayerDir* desc);
+ void SpaceForSkills(struct char_data* ch);
+ int DetermineExp(struct char_data* mob, int exp_flags);
+-FILE* MakeZoneFile(struct char_data* ch, char *zonename);
++/* The range of an area always fits in the world. The commands that
++   create a whole range impose a further limit. */
++static inline bool builder_range(room_num first, room_num last)
++{
++    return first >= 0 && first <= last && last < WORLD_SIZE;
++}
++
++/* A reset record, with its newline and terminating zero. */
++#define ZONE_LINE 256
+ int MobVnum(struct char_data* ch);
+ void Zwrite(FILE* fp, char chmd, int tf, int a1, int a2, int a3,
+ 	    const char* desc);
+ void RecZwriteObj(FILE* fp, struct obj_data* o);
++bool builder_file(const char *directory, const char *path);
+ void RoomLoad(struct char_data* ch, room_num start, room_num end, const char* fname);
+ void RoomSave(struct char_data* ch, room_num start, room_num end, const char* fname);
+ 
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -478,7 +478,7 @@
+     FILE *fl;
+     int zon, zc;
+     int cmd_no, cc, ignored;
+-    char *ptr, buf[256];
++    char *ptr, buf[ZONE_LINE];
+   
+     if (!(fl = fopen(file, "r")))	{
+ 	perror(file);
+@@ -1110,15 +1110,21 @@
+ void Zwrite (FILE *fp, char cmd, int tf, int arg1, int arg2, int arg3, 
+ 	     const char *desc)
+ {
+-   char buf[100];
+-
+-   if (*desc) {
+-     sprintf(buf, "%c %d %d %d %d   ; %s\n", cmd, tf, arg1, arg2, arg3, desc);
+-     fputs(buf, fp);
+-   } else {
+-     sprintf(buf, "%c %d %d %d %d\n", cmd, tf, arg1, arg2, arg3); 
+-     fputs(buf, fp);
++   int n = fprintf(fp, "%c %d %d %d %d", cmd, tf, arg1, arg2, arg3);
++   if (n < 0) return;
++   if (desc && *desc) {
++     const char mark[] = "   ; ";
++     size_t prefix = n + sizeof(mark) - 1;
++     size_t keep = strcspn(desc, "\r\n");
++     /* boot_zones reads the whole record, comment and all, as one line. */
++     if (prefix + 2 <= ZONE_LINE) {
++       if (keep > ZONE_LINE - prefix - 2)
++         keep = ZONE_LINE - prefix - 2;
++       fputs(mark, fp);
++       fwrite(desc, 1, keep, fp);
++     }
+    }
++   fputc('\n', fp);
+ }
+ 
+ void RecZwriteObj(FILE *fp, struct obj_data *o)
+@@ -1127,6 +1133,7 @@
+ 
+    if (ITEM_TYPE(o) == ITEM_CONTAINER) {
+      for (t = o->contains; t; t=t->next_content) {
++       if (t->item_number < 0) continue;
+        Zwrite(fp, 'P', 1, ObjVnum(t), obj_index[t->item_number].number,
+ 	      ObjVnum(o), OBJ_SHORT(t));
+        RecZwriteObj(fp, t);
+@@ -1136,23 +1143,6 @@
+    }
+ }
+ 
+-FILE *MakeZoneFile( struct char_data *c, char *zonename)
+-{
+-  char buf[256];
+-  FILE *fp;
+-
+-  if(zonename == '\0' || (strlen(zonename) <= 0))
+-    sprintf(buf, "zone/%s.zon", GET_NAME(c));
+-  else
+-    sprintf(buf, "zone/%s.zon", zonename);
+-
+-  if ((fp = fopen(buf, "w")) != NULL)
+-    return(fp);
+-  else
+-    return(0);
+-
+-}
+-
+ void init_world(void)
+ {
+ #if HASH
+diff --git a/src/recept.c b/src/recept.c
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -9,6 +9,7 @@
+ #endif
+ #include <string.h>
+ #include <ctype.h>
++#include <limits.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ 
+@@ -261,28 +262,40 @@
+    A flush that failed may go well the second time although the bytes are
+    lost.  So nobody flushes a file twice: the next save makes a new one. */
+ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+-		 enum flush_save flush)
++		 enum flush_save flush, enum save_name naming)
+ {
+     char new_file[256], folder[256], buf[600];
+     const char* fails = 0;
+     const char* slash = strrchr(file, '/');
+     int why, dir, is_there = 0;
+-    FILE* fp;
++    FILE* fp = NULL;
++    int created = 0;
+ 
+     snprintf(folder, sizeof(folder), "%.*s", slash ? (int) (slash - file) : 1,
+ 	     slash ? file : ".");
+ 
+-    errno = ENAMETOOLONG;	/* what it is if the first of these fails */
+-    if((snprintf(new_file, sizeof(new_file), "%s.tmp", file) >=
+-	(int) sizeof(new_file)) ||
+-       (unlink(new_file) && (errno != ENOENT)) ||
+-       !(fp = fopen(new_file, "wx")))
+-    {
++    if (naming == CHOSEN_NAME) {
++	/* Never unlink a file that a builder may have chosen. */
++	for (unsigned n = 0;; n++) {
++	    if (snprintf(new_file, sizeof(new_file), "%s/.building %u", folder, n)
++		    >= (int)sizeof(new_file)) {
++		errno = ENAMETOOLONG;
++		break;
++	    }
++	    fp = fopen(new_file, "wx");
++	    if (fp || errno != EEXIST || n == UINT_MAX) break;
++	}
++    } else {
++	errno = ENAMETOOLONG;
++	if (snprintf(new_file, sizeof(new_file), "%s.tmp", file) < (int)sizeof(new_file)
++	    && (!unlink(new_file) || errno == ENOENT))
++	    fp = fopen(new_file, "wx");
++    }
++    if (!fp) {
+ 	fails = "create";
+ 	why = errno;
+-    }
+-    else
+-    {
++    } else {
++	created = 1;
+ 	setvbuf(fp, 0, _IOFBF, 8192);
+ 	errno = 0;
+ 	if(write(fp, what) || fflush(fp) || ferror(fp))
+@@ -319,9 +332,16 @@
+ 
+     if(!fails)
+ 	return 0;
++    if (naming == CHOSEN_NAME && created && !is_there)
++	unlink(new_file);
+     snprintf(buf, sizeof(buf), "Can't %s %s: %s", fails, new_file,
+ 	     why ? strerror(why) : "not all of it can be written");
+-    log_msg(buf);
++    /* Builders get a reply from their command. A file error here was
++       never an announcement to all the gods. */
++    if (naming == CHOSEN_NAME)
++        slog(buf);
++    else
++        log_msg(buf);
+     return is_there ? 1 : -1;
+ }
+ 
+diff --git a/src/recept.h b/src/recept.h
+--- a/src/recept.h
++++ b/src/recept.h
+@@ -27,8 +27,11 @@
+    it or nothing.  write gets what, and returns something else than 0 if it
+    failed.  Returns 0, or with the reason in the log -1 if the last file is
+    still there, and 1 if the new one is, but a loss of power can undo that. */
++/* Builders choose a name themselves. A file with .tmp on the end can be
++   somebody else's area. Give the temporary a fresh name instead. */
++enum save_name { FIXED_NAME, CHOSEN_NAME };
+ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+-		 enum flush_save flush);
++		 enum flush_save flush, enum save_name naming = FIXED_NAME);
+ int SaveChar(struct char_data* ch, int in_room, int get_offer,
+ 	     enum flush_save flush = FLUSH_SAVE);
+ int SaveUnplayedChar(struct char_data* ch);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2,6 +2,8 @@
+ #include <stdio.h>
+ #include <stdlib.h> /* for rand functions */
+ 
++#include <errno.h>
++#include <sys/stat.h>
+ #include <string.h>
+ #include <assert.h>
+ #include <ctype.h>
+@@ -952,6 +954,16 @@
+ 	}
+     }
+     END_AITER(iter);
++}
++
++/* The server holds the library lock. A builder writes only a plain file
++   in the named directory, never a link or the directory itself. */
++bool builder_file(const char *directory, const char *path)
++{
++  struct stat st;
++  if (lstat(directory, &st) || !S_ISDIR(st.st_mode)) return false;
++  if (lstat(path, &st)) return errno == ENOENT;
++  return S_ISREG(st.st_mode);
+ }
+ 
+ int access_check(struct char_data* ch, char* file)
