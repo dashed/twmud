@@ -1,0 +1,48 @@
+End a blessing when either person is gone.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -4069,11 +4069,14 @@
+ 	    spell_true_seeing(level,ch,SPELL_TYPE_SPELL,dude,0);
+ 	if (rating>19)
+ 	  spell_cure_critic(level,ch,SPELL_TYPE_SPELL,dude,0);
++	/* A cure may kill the undead, or the one who tried to help. */
++	if (ch->gone || dude->gone) goto finished;
+ 	if (rating>24)
+ 	  if (!(affected_by_spell(dude,SPELL_SANCTUARY)))
+ 	    spell_sanctuary(level,ch,SPELL_TYPE_SPELL,dude,0);
+ 	if(rating>29)
+ 	  spell_heal(level,ch,SPELL_TYPE_SPELL,dude,0);
++	if (ch->gone || dude->gone) goto finished;
+ 	if(rating>34)
+ 	  {
+ 	    spell_remove_poison(level,ch,SPELL_TYPE_SPELL,dude,0);
+@@ -4081,6 +4084,7 @@
+ 	  }
+ 	if (rating>39)
+ 	  spell_heal(level,ch,SPELL_TYPE_SPELL,dude,0);
++	if (ch->gone || dude->gone) goto finished;
+ 	if (rating>44)
+ 	  {
+ 	    if (dude->specials.conditions[2] != -1)
+@@ -4091,6 +4095,7 @@
+ 	if (rating>54)
+ 	  {
+ 	    spell_heal(level,ch,SPELL_TYPE_SPELL,dude,0);
++	    if (ch->gone || dude->gone) goto finished;
+ 	    send_to_char ("An awesome feeling of holy power overcomes you!\n\r",dude);
+ 	  }
+ 	act ("$n blesses $N!",TRUE,ch,0,dude,TO_NOTVICT);
+@@ -4099,7 +4104,10 @@
+ 	update_pos (dude);
+       }
+   }
+-  WAIT_STATE(ch,PULSE_VIOLENCE*1);
++finished:
++  if (!ch->gone) {
++    WAIT_STATE(ch,PULSE_VIOLENCE*1);
++  }
+ }
+ 
+ void do_lay_on_hands (struct char_data *ch, char *argument, int cmd)
