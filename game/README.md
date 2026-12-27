@@ -205,6 +205,33 @@ lends its proof of the death (`Settled`) to `Programs::death`, and each command 
 together with it. What others make somebody do who is dying comes without, and nothing happens. In
 the C++ server they stand there as if they lived, and do it. No shipped program depends on that.
 
+## How to add a command
+
+1. Find the row in [the table](src/commands/table.rs). Keep the C++ rows in their
+   original order. Both `k` and `ki` mean kiss because it comes before kill.
+   For a new word, add a row at the end of `OURS` with the next free number, the
+   handler and the lowest position. The first free number is 571. Use `.at_level`
+   for a minimum level or `.of` for a group of god commands. The compiler checks
+   that each new word can be typed in full and the numbers rise, stopping
+   below 10000 where the bard's list ends.
+2. For a new handler, add a variant to `Handler` and an arm to
+   [`doing`](../server/src/handlers.rs). The compiler asks for the arm. For a
+   second spelling of an existing command, use its handler. When the spelling
+   matters, use `CommandNumber::of` in a constant. Some old numbers are shared.
+3. Put the work with its part of the game. The interpreter checks the caller
+   and gives special procedures their turn. Read the argument with
+   [`first_that_counts` or `whole`](src/commands/line.rs) as the command requires.
+   A god acting on somebody may need a [`Right`](src/gods/whom.rs) as well.
+4. For a port, add lines to `COMMANDS` or `OF_GODS` in
+   [the stories](../conformance/tests/suite/stories.rs). Choose a caller who
+   can actually run the command. `commands_do_the_same` checks that each
+   handler was reached. Give a new game rule a proof and show a difference
+   that the comparison catches.
+5. For a word of our own, compare the result with what that command promises.
+   Keep the checks for all original words, even their short forms. The first
+   addition will also need explicit expectations for the lists in `commands`
+   and `wizhelp`, and a record that the new handler ran.
+
 ## How a part is shown to be right
 
 By proofs as far as they reach, and it is said where they end. There are three claims, and each

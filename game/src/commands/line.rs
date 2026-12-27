@@ -213,7 +213,27 @@ fn changes_password(word: &[u8]) -> bool {
     !shorthand && Command::find(word).is_some_and(|c| c.handler() == Handler::Passwd)
 }
 
-fn is_shorthand(byte: u8) -> bool {
+/// Whether the whole word can reach the table as it is written.
+pub(super) const fn can_be_typed(word: &[u8]) -> bool {
+    if word.is_empty()
+        || word.len() > LONGEST_LINE
+        || word.len() > LONGEST_WORD
+        || super::typing::recall(word).is_some()
+        || (is_shorthand(word[0]) && word.len() != 1)
+    {
+        return false;
+    }
+    let mut at = 0;
+    while at < word.len() {
+        if !word[at].is_ascii_graphic() || word[at].is_ascii_uppercase() {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+const fn is_shorthand(byte: u8) -> bool {
     matches!(byte, b'\'' | b':' | b';')
 }
 

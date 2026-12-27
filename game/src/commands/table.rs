@@ -4,7 +4,7 @@
 //! from killing by accident, and only `kill` is kill.
 //!
 //! `conformance/inventory.tsv` has the same table, read from the running C++ server, and a test
-//! compares the two row by row.
+//! compares the two row by row. Commands added here go last, in `OURS`.
 
 use std::fmt;
 
@@ -45,9 +45,10 @@ impl CommandNumber {
     #[must_use]
     pub const fn of(name: &str) -> CommandNumber {
         let mut at = 0;
-        while at < COMMANDS.len() {
-            if is_same(COMMANDS[at].name, name) {
-                return COMMANDS[at].number;
+        while at < TOTAL {
+            let row = registered(OURS, at);
+            if row.name.len() == name.len() && starts_with(row.name, name) {
+                return row.number;
             }
             at += 1;
         }
@@ -61,14 +62,14 @@ impl CommandNumber {
     }
 }
 
-/// `==`, which cannot be asked in a constant.
-const fn is_same(one: &str, other: &str) -> bool {
+/// Whether the name of a command begins with this word, for use in constants.
+const fn starts_with(one: &str, other: &str) -> bool {
     let (one, other) = (one.as_bytes(), other.as_bytes());
     let mut at = 0;
     while at < one.len() && at < other.len() && one[at] == other[at] {
         at += 1;
     }
-    at == one.len() && at == other.len()
+    at == other.len()
 }
 
 /// What a command takes of whoever uses it.
@@ -155,7 +156,12 @@ impl Command {
 
     /// Every command, in the order of the table.
     pub fn all() -> impl Iterator<Item = Command> {
-        (0..COMMANDS.len() as u16).map(Command)
+        (0..TOTAL as u16).map(Command)
+    }
+
+    /// Whether this row is one that can be compared with the C++ server.
+    pub fn is_original(&self) -> bool {
+        usize::from(self.0) < COMMANDS.len()
     }
 
     /// No two commands have the same one.
@@ -177,7 +183,7 @@ impl Command {
     }
 
     fn registration(self) -> &'static Registration {
-        &COMMANDS[usize::from(self.0)]
+        registered(OURS, usize::from(self.0))
     }
 }
 
@@ -1124,3 +1130,65 @@ static COMMANDS: [Registration; 572] = [
     command("fury", 568, Fury, Fighting),
     command("forge", 570, Forge, Standing),
 ];
+
+// These follow every command of the original game, so no short word changes hands.
+static OURS: &[Registration] = &[];
+const TOTAL: usize = COMMANDS.len() + OURS.len();
+
+const fn registered(ours: &[Registration], at: usize) -> &Registration {
+    if at < COMMANDS.len() {
+        &COMMANDS[at]
+    } else {
+        &ours[at - COMMANDS.len()]
+    }
+}
+
+/// Each of ours has a new number and can be typed in full. An earlier row that
+/// begins with its whole name would get even that word.
+const fn fits(ours: &[Registration]) -> bool {
+    let mut at = 0;
+    let mut highest = 0;
+    while at < COMMANDS.len() + ours.len() {
+        let row = registered(ours, at);
+        if at >= COMMANDS.len() {
+            // The comparison with the bard's list covers numbers below its end marker.
+            if row.number.0 <= highest
+                || row.number.0 >= 10_000
+                || !super::line::can_be_typed(row.name.as_bytes())
+            {
+                return false;
+            }
+            let mut earlier = 0;
+            while earlier < at {
+                if starts_with(registered(ours, earlier).name, row.name) {
+                    return false;
+                }
+                earlier += 1;
+            }
+        }
+        if row.number.0 > highest {
+            highest = row.number.0;
+        }
+        at += 1;
+    }
+    true
+}
+
+const _: () = {
+    assert!(TOTAL <= u16::MAX as usize);
+    assert!(fits(OURS));
+    // A trial registration, visible only here. `ki` still belongs to kiss.
+    let trial = command("kimono", 571, Look, Standing);
+    assert!(fits(&[trial]));
+    assert!(!fits(&[command("!", 571, Look, Standing)]));
+    assert!(!fits(&[command("^old^new", 571, Look, Standing)]));
+    assert!(!fits(&[command("':", 571, Look, Standing)]));
+    assert!(!fits(&[command("kím", 571, Look, Standing)]));
+    assert!(!fits(&[command("ki", 571, Look, Standing)]));
+    assert!(!fits(&[command("kimono", 570, Look, Standing)]));
+    assert!(!fits(&[command("kimono", 10_000, Look, Standing)]));
+    assert!(!fits(&[
+        command("kimono", 571, Look, Standing),
+        command("kimo", 572, Look, Standing)
+    ]));
+};

@@ -50,7 +50,7 @@ fn some_case(g: &mut Source) -> (Scene, String, u64) {
     if !rarely(g, 4) && matches!(scene.people[0].body, Body::Player | Body::Monster) {
         scene.people[0].abilities = [18; 5];
     }
-    let commands: Vec<Command> = Command::all().collect();
+    let commands: Vec<Command> = Command::all().filter(Command::is_original).collect();
     let command = g.pick(&commands).name();
     let part = &command[..g.int(1..=command.len())];
     let what = match g.int(0..12) {
@@ -109,6 +109,10 @@ fn the_same_commands_can_be_suggested() {
     for command in Command::all() {
         // The range checked by the proof excludes the end marker and empty entries.
         assert!((1..10_000).contains(&command.number().0));
+        if !command.is_original() {
+            assert!(!game::skills::mind::may_suggest(command.number()));
+            continue;
+        }
         let line = format!("suggestion person1 {}", command.name());
         if says_nothing(command.name().as_bytes()) {
             let (seen, said) = compared(&scene, &mut server, &line, 0);

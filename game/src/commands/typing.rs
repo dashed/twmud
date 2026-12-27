@@ -144,11 +144,10 @@ impl Typing {
 
     /// `!` is the last line again, and `^old^new` the last line with the first `old` changed.
     fn meant(&self, line: Vec<u8>) -> Option<Vec<u8>> {
-        if line == b"!" {
-            return Some(self.last.clone());
-        }
-        let Some(change) = line.strip_prefix(b"^") else {
-            return Some(line);
+        let change = match recall(&line) {
+            None => return Some(line),
+            Some(Recall::Last) => return Some(self.last.clone()),
+            Some(Recall::Change(change)) => change,
         };
         let end = change.iter().position(|b| *b == b'^')?;
         let (old, new) = (&change[..end], &change[end + 1..]);
@@ -156,6 +155,20 @@ impl Typing {
         let mut changed = [&self.last[..at], new, &self.last[at + old.len()..]].concat();
         changed.truncate(LONGEST_LINE);
         Some(changed)
+    }
+}
+
+pub(super) enum Recall<'a> {
+    Last,
+    Change(&'a [u8]),
+}
+
+/// The two ways of referring to the last line instead of entering a new one.
+pub(super) const fn recall(line: &[u8]) -> Option<Recall<'_>> {
+    match line {
+        [b'!'] => Some(Recall::Last),
+        [b'^', rest @ ..] => Some(Recall::Change(rest)),
+        _ => None,
     }
 }
 

@@ -46,6 +46,10 @@ fn command(name: &str) -> Command {
 
 // ---- The table, and what a word selects ----
 
+fn originals() -> impl Iterator<Item = Command> {
+    Command::all().filter(Command::is_original)
+}
+
 /// Row by row, against the list of what the server has registered, in its order. That list is
 /// compared with the running server by `inventory`.
 #[test]
@@ -67,7 +71,7 @@ fn the_table_is_the_servers() {
             )
         })
         .collect();
-    let ours: Vec<_> = Command::all()
+    let ours: Vec<_> = originals()
         .map(|c| {
             let group = c.needs().group.map_or("-".to_owned(), |group: Group| {
                 format!("{group:?}").to_lowercase()
@@ -94,7 +98,7 @@ fn the_table_is_the_servers() {
 /// begins with a word that begins no name begins none either.
 #[test]
 fn every_word_selects_what_it_does_in_the_server() {
-    let mut beginnings: Vec<Vec<u8>> = Command::all()
+    let mut beginnings: Vec<Vec<u8>> = originals()
         .flat_map(|c| (0..=c.name().len()).map(move |n| c.name().as_bytes()[..n].to_vec()))
         .collect();
     beginnings.sort();
@@ -118,11 +122,17 @@ fn every_word_selects_what_it_does_in_the_server() {
 
     let servers = Server::new(program()).find(&words);
     for (word, servers) in words.iter().zip(&servers) {
-        let ours = Command::find(word).map(place);
+        // Use the real lookup even for missing edges. An added command may
+        // take a previously unused word, but never one that C++ recognizes.
+        let found = Command::find(word).filter(Command::is_original);
+        let ours = found.map(place);
         assert_eq!(ours, *servers, "{:?}", String::from_utf8_lossy(word));
         let listed = std::str::from_utf8(word).ok().and_then(|w| listed.get(w));
-        let name = Command::find(word).map(|c| c.name().to_owned());
+        let name = found.map(|c| c.name().to_owned());
         assert_eq!(name, listed.cloned().flatten());
+    }
+    for added in Command::all().filter(|command| !command.is_original()) {
+        assert_eq!(Command::find(added.name().as_bytes()), Some(added));
     }
     let selects = servers.iter().flatten().count();
     println!("{} words, of which {selects} select a command", words.len());
@@ -161,7 +171,7 @@ struct Case {
 }
 
 fn some_word(g: &mut Source) -> Vec<u8> {
-    let commands: Vec<Command> = Command::all().collect();
+    let commands: Vec<Command> = originals().collect();
     let mut word = match g.int(0u8..=9) {
         0 => vec![*g.pick(b"':;")],
         1 => g
@@ -564,7 +574,7 @@ fn a_line_goes_the_same_way() {
 #[test]
 fn who_may_use_a_command_is_the_same_in_every_case() {
     let mut kinds = BTreeMap::new();
-    for command in Command::all() {
+    for command in originals() {
         let needs = command.needs();
         let group = needs.group.map(|group| group as u8);
         let kind = (needs.position as u8, needs.level, group);
@@ -633,7 +643,7 @@ fn every_command_betrays_whoever_hides_as_in_the_server() {
     };
     let mut server = Server::new(program());
     let mut quiet = Vec::new();
-    for command in Command::all() {
+    for command in originals() {
         let line = command.name().as_bytes();
         let (outcome, ours) = interpreted(&world, line);
         let servers = server.interpret(&world, line).unwrap();
