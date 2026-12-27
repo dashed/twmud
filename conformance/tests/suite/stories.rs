@@ -505,6 +505,7 @@ const SKILLS: &[Uses] = &[
                 "You failed and blur for a moment.",
             ],
         ),
+        (BOB, "search up", &["You find a teleporter to the up."]),
         (
             CID,
             "wings",
@@ -2814,6 +2815,7 @@ fn skills(seed: u64) -> History {
         Skill::Divert,
         Skill::Hide,
         Skill::Palm,
+        Skill::Search,
         Skill::Sneak,
         Skill::Steal,
     ];
@@ -2872,7 +2874,15 @@ fn skills(seed: u64) -> History {
     }];
     // Nobody else heals by their hands.
     fighter.alignment = 1_000;
-    let story = History::new("skills", seed, city)
+    // Upstairs lies the stage of the magician, where a teleport leads to the trapdoor.
+    let city_with_a_stage = |label: &str| {
+        let world = city(label);
+        edit(&world, "tinyworld.wld", GUARDS, |room| {
+            with_ways(room, "4", &[('4', 33)])
+        });
+        world
+    };
+    let story = History::new("skills", seed, city_with_a_stage)
         .player(ANN, psionicist, false)
         .player(BOB, thief, false)
         .player(CID, shifter, false)

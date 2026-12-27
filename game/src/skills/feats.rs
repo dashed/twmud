@@ -783,6 +783,7 @@ pub fn use_skill<
         Skill::Probe => with_skill(stage, call, probing::probe),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),
+        Skill::Search => with_skill(stage, call, super::searching::search),
         Skill::Shift => shifting::shift(stage, call),
         Skill::Steal => with_skill(stage, call, super::stealing::steal),
         Skill::Tan => with_skill(stage, call, carving::tan),

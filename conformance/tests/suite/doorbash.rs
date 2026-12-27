@@ -297,12 +297,117 @@ fn picking(g: &mut Source) -> (Scene, String, u64) {
     (scene, line.to_owned(), seed)
 }
 
+/// The broach from the shipped file is a trap even when it is spent. The open passage
+/// has two finds, the shut one at most one, and the one south gives a warning.
+fn searching(server: &mut conformance::drive::Program) {
+    use crate::spells::{in_a_field, somebody};
+    use conformance::spells::{At, Thing};
+    use conformance::world::Seeded;
+    use game::class::Class;
+    use game::random::Random;
+    use game::world::number::{ItemNumber, RoomNumber};
+
+    let mut thief = somebody();
+    thief.is_also(Class::Thief, 80);
+    let mut room = in_a_field(vec![thief, somebody()]);
+    room.rooms.push(Elsewhere {
+        number: Place::Near.room(),
+        sector: Sector::Field,
+        flags: RoomFlags::DEATH,
+        most: 0,
+    });
+    let north = Door {
+        from: Place::Here,
+        way: Direction::North,
+        to: Place::Near.room(),
+        names: "panel secret",
+        flags: DoorFlags::default(),
+        key: ItemNumber(-1),
+    };
+    room.doors = vec![
+        north,
+        Door {
+            way: Direction::East,
+            flags: DoorFlags::SECRET.with(DoorFlags::CLOSED),
+            names: "",
+            ..north
+        },
+        Door {
+            way: Direction::South,
+            to: RoomNumber(13),
+            names: "",
+            ..north
+        },
+    ];
+    let floor = At::OnTheFloor(Place::Here);
+    let mut spent = Thing::new(floor, ItemNumber(22008));
+    spent.values[3] = 0;
+    room.things = vec![
+        spent,
+        Thing::new(floor, ItemNumber(22008)),
+        Thing::new(At::Carried(0), ItemNumber(3032)),
+    ];
+    for seed in 1..=16 {
+        let known = match seed {
+            1 => 1,
+            2 => 100,
+            _ => 65,
+        };
+        room.people[0].is_god = seed == 3;
+        room.people[0].knows = vec![(Skill::Search, known)];
+        for line in [
+            "search",
+            "search N",
+            "search east",
+            "search s",
+            "search 2.trap",
+            "search the bag",
+            "search bag",
+            "search absent",
+        ] {
+            let (theirs, _) = room.server_reads(server, line, seed);
+            assert!(room.ours_reads(line, seed) == theirs, "{line}, case {seed}");
+            assert_eq!(theirs.people[0].mana, 90);
+            let reads = |word: &str| {
+                theirs
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains(word)))
+            };
+            match line {
+                "search N" if seed == 2 => {
+                    assert!(reads("a secret exit to the north."));
+                    assert!(reads("a fatal trap to the north."));
+                }
+                "search east" => assert!(!reads("a fatal trap")),
+                "search s" => assert!(reads("It leads to the void!") && reads("You find nothing.")),
+                "search 2.trap" if seed == 2 => assert!(reads("is trapped!")),
+                "search bag" => assert!(reads("It appears to be safe!")),
+                _ => (),
+            }
+        }
+    }
+    // Level 50 and dexterity 10 give exactly 100. A roll of 100 still misses.
+    room.people[0].is_also(Class::Thief, 50);
+    room.people[0].knows = vec![(Skill::Search, 100)];
+    let tie = (0..4_096)
+        .find(|seed| Seeded::new(*seed).number(1, 100) == 100)
+        .unwrap();
+    let line = "search 2.trap";
+    let (theirs, _) = room.server_reads(server, line, tie);
+    assert!(theirs.events.iter().any(
+        |e| matches!(e, Event::Reads { who: 0, text } if text.contains("appears to be safe!"))
+    ));
+    assert!(room.ours_reads(line, tie) == theirs, "a roll of 100");
+}
+
 /// Who may run, against which door, what is behind it and whom it lets in, what everybody reads, how much it
 /// hurts, where they are then, for how long they wait, and what a mistake has taught them.
 #[test]
 fn a_door_gives_way_as_in_the_server() {
     let outcomes = [&READ[..], &HAPPENS].concat();
     let mut server = rig();
+    searching(&mut server);
     reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);
         notes(&scene, &line, &theirs);

@@ -19,6 +19,7 @@ mod lessons;
 pub mod mind;
 mod palming;
 mod probing;
+mod searching;
 pub(crate) mod shifter;
 mod shifting;
 mod spirit;
