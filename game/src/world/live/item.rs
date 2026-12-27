@@ -60,7 +60,8 @@ pub struct Item {
 pub struct ItemTraits {
     pub name: Text,
     pub short_description: Text,
-    pub description: Text,
+    /// Absent while the long description awaits its first line.
+    pub description: Option<Text>,
     pub action_description: Text,
     pub kind: Coded<ItemKind>,
     pub flags: ItemFlags,
@@ -168,6 +169,14 @@ impl Item {
 }
 
 impl ItemTraits {
+    /// The words on the floor, empty too when the field is unwritten.
+    pub fn description(&self) -> &[u8] {
+        self.description
+            .as_ref()
+            .map(Text::as_bytes)
+            .unwrap_or_default()
+    }
+
     /// What it weighs by itself, with what somebody can drink of it: `weigh_drinkcon` in act.obj2.c.
     pub fn weight(&self) -> i32 {
         match self.weight {
@@ -265,7 +274,7 @@ impl Default for ItemTraits {
         ItemTraits {
             name: Text::default(),
             short_description: Text::default(),
-            description: Text::default(),
+            description: Some(Text::default()),
             action_description: Text::default(),
             kind: Coded::from_number(0),
             flags: ItemFlags::default(),

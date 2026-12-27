@@ -249,7 +249,7 @@ fn items(world: &World, who: CharacterId, l: &mut Lines) {
         l.number("no loot", item.no_loot);
         l.text("name", item.name.as_bytes());
         l.text("short", item.short_description.as_bytes());
-        l.text("description", item.description.as_bytes());
+        l.text("description", item.description());
         l.text("action", item.action_description.as_bytes());
         for effect in &item.effects {
             l.line("effect", format!("{} {}", effect.on, effect.by));

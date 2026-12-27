@@ -25,7 +25,7 @@ pub fn make(game: &mut impl Making, who: CharacterId, argument: &[u8]) {
     }
     let mut item = of_no_kind(ItemNumber::NONE);
     item.name = [b"createobj ", words].concat().as_slice().into();
-    item.description = [words, b" has been left here."].concat().as_slice().into();
+    item.description = Some([words, b" has been left here."].concat().as_slice().into());
     item.short_description = words.into();
     item.kind = ItemKind::Other.into();
     item.wear = WearFlags::TAKE.with(WearFlags::HOLD);

@@ -486,7 +486,11 @@ fn of_something(game: &impl Scene, item: ItemId) -> Option<Sheet> {
         is.kind.name()
     ));
     sheet.named("Short description: ", is.short_description.as_bytes());
-    sheet.named("Long description:\n\r", is.description.as_bytes());
+    let long = is.description.as_ref();
+    sheet.named(
+        "Long description:\n\r",
+        long.map_or(&b"None"[..], |text| text.as_bytes()),
+    );
     if is.extras.is_empty() {
         sheet.put("Extra description keyword(s): None\n\r");
     } else {

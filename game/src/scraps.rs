@@ -315,7 +315,7 @@ pub fn breaks(scene: &mut impl Making, who: CharacterId, item: ItemId, by: Harm)
         return;
     };
     let short = broken.short_description.as_bytes();
-    scraps.description = [short, b" scraps lie here."].concat().into();
+    scraps.description = Some([short, b" scraps lie here."].concat().into());
     scraps.values[3] = IS_SCRAP;
     if let Ok(scraps) = newcomers::known_item(scraps, Place::Room(room), &mut parts) {
         let begins = decay::begin(scraps, How::FallsApart, HOURS, parts.world);

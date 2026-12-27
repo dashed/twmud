@@ -27,7 +27,11 @@ impl Surface {
     /// Reading an unwritten description or title must not create an empty one.
     /// The title holder is checked by text even when nothing changes.
     pub(super) fn keeps_line(&self, writes: bool) -> bool {
-        writes || !matches!(self.0, At::Long(_) | At::Description(_) | At::Title(_))
+        writes
+            || !matches!(
+                self.0,
+                At::Long(_) | At::Description(_) | At::Title(_) | At::ItemLong(_)
+            )
     }
 
     /// Of these fields only an extra description uses the ordinary string
@@ -47,7 +51,7 @@ impl Surface {
             At::Long(id) => world.character(*id)?.about().long_description(),
             At::Description(id) => world.character(*id)?.about().description(),
             At::Title(title) => world.title_of(title.holder(world)?),
-            At::ItemLong(id) => world.item(*id)?.description.as_bytes(),
+            At::ItemLong(id) => world.item(*id)?.description(),
             At::Extra(id, key) => world
                 .item(*id)?
                 .extras
@@ -88,7 +92,13 @@ impl Surface {
                 let words = text.map(|bytes| LongText::cut(&bytes).0);
                 return world.chooses_title(id, words);
             }
-            At::ItemLong(id) => world.item_mut(*id).map(|item| &mut item.description),
+            At::ItemLong(id) => {
+                let Some(item) = world.item_mut(*id) else {
+                    return false;
+                };
+                item.description = text.map(Text::from);
+                return true;
+            }
             At::Extra(id, key) => world
                 .item_mut(*id)
                 .and_then(|item| {

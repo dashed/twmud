@@ -249,7 +249,7 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
     let mut item = of_no_kind(ItemNumber::NONE);
     item.name = piece.name.into();
     item.short_description = piece.short.of(name).as_slice().into();
-    item.description = piece.long.of(name).as_slice().into();
+    item.description = Some(piece.long.of(name).as_slice().into());
     item.kind = ItemKind::Trash.into();
     item.values[2] = OF_A_MONSTER;
     item.weight = 10.into();

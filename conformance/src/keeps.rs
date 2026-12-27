@@ -175,7 +175,11 @@ impl Ours<'_> {
         };
         let thing = |item: &ItemId| {
             let is = world.item(*item).expect("it is there");
-            [&is.name, &is.short_description, &is.description].map(Text::clone)
+            [
+                is.name.clone(),
+                is.short_description.clone(),
+                is.description.clone().unwrap_or_default(),
+            ]
         };
         let people = self.land.characters.iter().map(person).collect();
         (people, self.land.items.iter().map(thing).collect())

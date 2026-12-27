@@ -1071,7 +1071,7 @@ impl<'a> Ours<'a> {
         });
         item.name = thing.words.clone();
         item.short_description = thing.name.clone();
-        item.description = thing.description.clone();
+        item.description = Some(thing.description.clone());
         item.action_description = thing.action.clone();
         item.extras = thing.extras.clone();
         item.kind = Coded::from_number(thing.kind as i8);

@@ -509,7 +509,7 @@ fn leaves_a_head(scene: &mut impl Dying, who: CharacterId, room: RoomId) {
     let Some(head) = scene.world_mut().item_mut(id) else {
         return;
     };
-    head.description = [&short[..], b" is lying on the ground."].concat().into();
+    head.description = Some([&short[..], b" is lying on the ground."].concat().into());
     head.action_description = short.clone().into();
     head.short_description = short.into();
     head.values[0] = 0;
@@ -567,14 +567,16 @@ fn corpse_of(
         let with = |before: &str, name| [before.as_bytes(), name].concat();
         corpse.name = with(name, is.name()).into();
         corpse.short_description = with(short, called).into();
-        corpse.description = [&with(long, called)[..], b" is lying here."]
-            .concat()
-            .into();
+        corpse.description = Some(
+            [&with(long, called)[..], b" is lying here."]
+                .concat()
+                .into(),
+        );
         corpse.weight = world.numbers_of(who)?.weight.into();
     } else {
         corpse.name = "dust pile".into();
         corpse.short_description = "a pile of dust".into();
-        corpse.description = "A pile of dust is here.".into();
+        corpse.description = Some("A pile of dust is here.".into());
         corpse.weight = 1.into();
     }
     corpse.kind = ItemKind::Container.into();

@@ -869,7 +869,7 @@ fn describe_monster(
 fn describe_item(lines: &mut Lines, item: &Item, values: [i32; 4], place: i64) {
     lines.text("name", &item.name);
     lines.text("short_description", &item.short_description);
-    lines.text("description", &item.description);
+    lines.put("description", readable(item.description()));
     lines.text("action_description", &item.action_description);
     lines.put("item_number", place);
     lines.put("obj_flags.type_flag", item.kind.number());

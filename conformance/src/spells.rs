@@ -3486,10 +3486,11 @@ impl<'a> Ours<'a> {
 }
 
 fn texts_of(item: &Item) -> Vec<String> {
+    let empty = Text::default();
     let own = [
         &item.name,
         &item.short_description,
-        &item.description,
+        item.description.as_ref().unwrap_or(&empty),
         &item.action_description,
     ];
     let more = item.extras.iter();

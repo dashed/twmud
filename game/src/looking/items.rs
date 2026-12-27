@@ -53,7 +53,7 @@ fn show_some(
         line.extend(format!("[lvl {:3}] ", item.level as i32).bytes());
     }
     line.extend_from_slice(match words {
-        Words::Lying => item.description.as_bytes(),
+        Words::Lying => item.description(),
         Words::Name => item.short_description.as_bytes(),
         Words::Closely => match item.kind.known() {
             Some(ItemKind::Note) if item.action_description.as_bytes().is_empty() => b"It's blank.",
@@ -146,15 +146,12 @@ struct Kinds {
     beyond: Vec<ItemId>,
 }
 
+type Grouping = fn(&Item) -> Option<&Text>;
+
 impl Kinds {
     /// All that `who` sees there. `text` is what has to be the same, or nothing if each stands for
     /// itself.
-    fn seen(
-        game: &impl Pages,
-        who: CharacterId,
-        place: Place,
-        text: Option<fn(&Item) -> &Text>,
-    ) -> Kinds {
+    fn seen(game: &impl Pages, who: CharacterId, place: Place, text: Option<Grouping>) -> Kinds {
         let world = game.world();
         let mut kinds = Kinds {
             counted: Vec::new(),
@@ -174,7 +171,9 @@ impl Kinds {
             let same = |(other, _): &&mut (ItemId, usize)| {
                 let other = world.item(*other);
                 text.zip(other).is_some_and(|(text, other)| {
-                    other.number() == item.number() && text(other) == text(item)
+                    // list_obj_in_room groups only two actual descriptions.
+                    other.number() == item.number()
+                        && text(other).zip(text(item)).is_some_and(|(a, b)| a == b)
                 })
             };
             match kinds.counted.iter_mut().find(same) {
@@ -190,7 +189,12 @@ impl Kinds {
 pub(super) fn list_on_the_floor(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     let search = i32::from(game.world().skill_of(who, Skill::Search).unwrap_or(0));
     let finds = |number| number < search / 10;
-    let kinds = Kinds::seen(game, who, Place::Room(room), Some(|item| &item.description));
+    let kinds = Kinds::seen(
+        game,
+        who,
+        Place::Room(room),
+        Some(|item| item.description.as_ref()),
+    );
     for id in kinds.beyond {
         if !armed(game.world(), id) || finds(game.random().number(1, 100)) {
             show(game, who, id, Words::Lying);
@@ -222,7 +226,7 @@ pub(super) enum Detail {
 /// What somebody carries, or what is in something: `list_obj_in_heap_info`.
 pub(super) fn list(game: &mut impl Pages, who: CharacterId, place: Place, detail: Detail) {
     let with_levels = detail == Detail::Levels;
-    let text: fn(&Item) -> &Text = |item| &item.short_description;
+    let text: Grouping = |item| Some(&item.short_description);
     // Whoever may read the contents here sees all items.
     let kinds = Kinds::seen(game, who, place, (!with_levels).then_some(text));
     for id in kinds.beyond {

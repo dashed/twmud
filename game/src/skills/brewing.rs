@@ -404,7 +404,7 @@ pub(super) fn brew(stage: &mut impl Played, able: Able<'_>) {
             .concat()
             .into_bytes()
             .into();
-        bottle.description = brew.lies.into();
+        bottle.description = Some(brew.lies.into());
         bottle.values[0] = i32::from(level) * 4;
         for (value, spell) in bottle.values[1..].iter_mut().zip(brew.spells(level)) {
             *value = spell.number().into();

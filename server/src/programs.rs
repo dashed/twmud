@@ -297,10 +297,10 @@ impl<P> program::World for Play<'_, P> {
 
     fn text_of_item(&self, item: Here<ItemId>, what: ItemText) -> &[u8] {
         let is = self.game.world.item(item.id());
-        let text = is.map(|is| match what {
-            ItemText::Name => &is.name,
-            ItemText::Short => &is.short_description,
-            ItemText::Description => &is.description,
+        let text = is.and_then(|is| match what {
+            ItemText::Name => Some(&is.name),
+            ItemText::Short => Some(&is.short_description),
+            ItemText::Description => is.description.as_ref(),
         });
         text.map(Text::as_bytes).unwrap_or_default()
     }
@@ -557,7 +557,7 @@ impl<P> program::World for Play<'_, P> {
         match what {
             ItemText::Name => item.name = text,
             ItemText::Short => item.short_description = text,
-            ItemText::Description => item.description = text,
+            ItemText::Description => item.description = Some(text),
         }
     }
 

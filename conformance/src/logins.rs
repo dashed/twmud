@@ -439,7 +439,7 @@ impl Logins {
                 let text = Text::from(name.as_bytes());
                 item.name = text.clone();
                 item.short_description = text.clone();
-                item.description = text;
+                item.description = Some(text);
                 item.kind = Coded::from_number(kind);
                 item.wear = WearFlags(1 | 2); // to take, and for a finger
                 item.weight = 1.into();

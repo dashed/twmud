@@ -196,7 +196,7 @@ fn as_in_the_file(template: &ItemTemplate) -> ItemTraits {
     let mut about = ItemTraits {
         name: template.name.clone(),
         short_description: template.short_description.clone(),
-        description: template.description.clone(),
+        description: Some(template.description.clone()),
         action_description: template.action_description.clone(),
         kind: template.kind,
         flags: template.flags,
@@ -289,7 +289,7 @@ pub(super) fn coins(amount: Coins, random: &mut impl Random) -> Item {
     let mut pile = Item::new(ItemNumber::NONE);
     pile.name = keywords.into();
     pile.short_description = short.into();
-    pile.description = long.into();
+    pile.description = Some(long.into());
     pile.extras = vec![Extra {
         keywords: keywords.into(),
         description: looks.as_str().into(),

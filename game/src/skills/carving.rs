@@ -94,7 +94,7 @@ pub(super) fn sample(stage: &mut impl Played, able: Able<'_>) {
     let made = CARVE.make(stage, Item::SAMPLE, Place::Carried(me), |sample, _| {
         sample.name = name.into();
         sample.short_description = called.into();
-        sample.description = "A small wafer of a dried hide lies here.".into();
+        sample.description = Some("A small wafer of a dried hide lies here.".into());
         sample.kind = ItemKind::Other.into();
         of_flesh(sample);
         sample.values[2] = kind.0;
@@ -164,7 +164,7 @@ pub(super) fn ration(stage: &mut impl Played, able: Able<'_>) {
         ration.name = "ration slice filet".into();
         ration.short_description = called("a Ration of ", "").into();
         ration.action_description = called("a Ration of ", "").into();
-        ration.description = called("A Ration of ", " is lying on the ground.").into();
+        ration.description = Some(called("A Ration of ", " is lying on the ground.").into());
         ration.level = 1;
         ration.kind = ItemKind::Food.into();
         of_flesh(ration);
@@ -274,7 +274,7 @@ pub(super) fn tan(stage: &mut impl Played, able: Able<'_>) {
         .concat();
         thing.short_description = is.clone().into();
         thing.action_description = is.into();
-        thing.description = lies.into();
+        thing.description = Some(lies.into());
     });
     let Some(made) = made else {
         return stage.tell(me, "Error occurred in tan.\n");

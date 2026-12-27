@@ -231,12 +231,11 @@ fn restring(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         game.tell(who, &[start.as_bytes(), words, b"\n\r"].concat());
     }
     if let Some(item) = game.world_mut().item_mut(item) {
-        let text = match field {
-            Field::Names => &mut item.name,
-            Field::Short => &mut item.short_description,
-            Field::Long => &mut item.description,
-        };
-        *text = words.into();
+        match field {
+            Field::Names => item.name = words.into(),
+            Field::Short => item.short_description = words.into(),
+            Field::Long => item.description = Some(words.into()),
+        }
     }
     let (name, their) = named(game, who);
     let own = "The Shopkeeper takes your item, and fiddles with it for a minute.\n\r";

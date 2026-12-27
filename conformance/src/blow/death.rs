@@ -183,7 +183,11 @@ impl Ours<'_> {
             weight: is.weight().into(),
             rent: is.rent.number().into(),
             hours: is.hours().into(),
-            names: [&is.name, &is.short_description, &is.description].map(text),
+            names: [
+                text(&is.name),
+                text(&is.short_description),
+                is.description.as_ref().map(text).unwrap_or_default(),
+            ],
             remains: remains.map_or_else(Default::default, |of| {
                 let name = of.name.as_ref().map_or_else(String::new, text);
                 let kind = of.kind.map_or(0, |kind| kind.0);

@@ -91,7 +91,7 @@ fn filled_in(saved: &Saved, mut item: Item) -> Item {
     let text = |text: &LongText| Text::from(text.as_bytes());
     item.name = text(&saved.name);
     item.short_description = text(&saved.short_description);
-    item.description = text(&saved.description);
+    item.description = Some(text(&saved.description));
     item.action_description = text(&saved.action_description);
     item.kind = Coded::from_number(saved.kind);
     item.flags = ItemFlags(saved.flags.into());
@@ -145,7 +145,7 @@ fn written(item: &Item, values: [i32; 4]) -> (Saved, usize) {
         no_loot: item.no_loot,
         name: text(&item.name),
         short_description: text(&item.short_description),
-        description: text(&item.description),
+        description: item.description.as_ref().map(&mut text).unwrap_or_default(),
         action_description: text(&item.action_description),
         effects: item.effects.map(|effect| ItemEffect {
             applies_to: effect.on,
@@ -203,6 +203,7 @@ mod proofs {
     fn no_number_is_cut() {
         let before = any_saved();
         let item = from_save(&before, None, &mut Nothing);
+        assert!(item.description.is_some());
         let (after, lost) = written(&item, item.values);
         let is_light = before.kind == ItemKind::Light.number() && before.values[2] != 0;
         kani::cover!(
