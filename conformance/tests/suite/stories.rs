@@ -10277,10 +10277,8 @@ fn commands_of_gods_do_the_same() {
         story
     };
     let failed = "Couldn't make file.. try again later";
-    tell_with(blank, &NOT_YET_IN_GODS, &[SEEDS[0]]).are_read_in(
-        &[("default", GOD, failed)],
-        &[("chosen", GOD, failed)],
-    );
+    tell_with(blank, &NOT_YET_IN_GODS, &[SEEDS[0]])
+        .are_read_in(&[("default", GOD, failed)], &[("chosen", GOD, failed)]);
 }
 
 #[test]
