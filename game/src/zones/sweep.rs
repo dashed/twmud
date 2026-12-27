@@ -47,7 +47,7 @@ impl Sweep {
     pub(super) fn new(zone: ZoneNumber, world: &World) -> Sweep {
         let rooms = world
             .rooms()
-            .filter(|(_, room)| clears(room.number(), room.zone, zone));
+            .filter(|(_, room)| world.sweep_includes(room, zone));
         let mut rooms: Vec<_> = rooms.map(|(id, _)| id).collect();
         rooms.reverse();
         let next = Next::Tell;

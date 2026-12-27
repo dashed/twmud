@@ -146,9 +146,18 @@ mod proofs {
         let room = kani::any();
         let here = kani::any();
         let zone = kani::any();
-        let cleared =
-            crate::world::live::sweep_clears(RoomNumber(room), ZoneNumber(here), ZoneNumber(zone));
-        assert_eq!(cleared, room != 0 && here == zone);
+        let last = kani::any();
+        let cleared = crate::world::live::sweep_clears(
+            RoomNumber(room),
+            ZoneNumber(here),
+            ZoneNumber(zone),
+            RoomNumber(last),
+        );
+        assert_eq!(cleared, room != 0 && here == zone && room <= last);
+        kani::cover!(
+            here == zone && room == 30 && last == 29 && !cleared,
+            "beyond the boundary"
+        );
         kani::cover!(here == zone && room == 0 && !cleared, "the Void stays");
         kani::cover!(cleared, "a room that must be empty");
     }

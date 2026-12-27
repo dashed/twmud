@@ -1,6 +1,7 @@
 //! What a builder asks for, after reading the numbers. The old server
 //! still walks whole ranges. Keep those short and try every number in them.
 use game::gods::building::asked;
+use game::world::number::{RoomNumber, ZoneNumber};
 use game::world::template::LAST_ROOM;
 use game::zones;
 
@@ -9,6 +10,7 @@ unsafe extern "C" {
     fn cpp_exit(previous: bool, before: i64, last: i64, pick: i64, seen: &mut i32);
     fn cpp_resets(z: i64, last: i32, seen: &mut i32, answer: &mut bool);
     fn cpp_sweep(can: bool, asleep: bool, empty: bool, mode: i32, has_void: bool) -> bool;
+    fn cpp_swept_room(number: i64, here: i32, zone: i32, last: i64) -> bool;
 }
 
 #[kani::proof]
@@ -107,4 +109,39 @@ fn only_an_open_empty_zone_can_be_swept() {
     kani::cover!(can && empty && asleep && !here, "already swept");
     kani::cover!(can && empty && !asleep && !has_void && !here, "no void");
     assert!(here == unsafe { cpp_sweep(can, asleep, empty, mode, has_void) });
+}
+
+fn rooms(include_void: bool) {
+    let number = RoomNumber(kani::any());
+    let here = ZoneNumber(kani::any());
+    let zone = ZoneNumber(kani::any());
+    let last = RoomNumber(kani::any());
+    let there = unsafe { cpp_swept_room(number.0, here.0.into(), zone.0.into(), last.0) };
+    let takes = zones::sweep::clears(number, here, zone, last);
+    kani::cover!(
+        here == zone && number.0 == 30 && last.0 == 29 && !takes,
+        "past the last room"
+    );
+    kani::cover!(
+        here == zone && number == RoomNumber::VOID && !takes,
+        "the Void"
+    );
+    kani::cover!(
+        here == zone && number == LAST_ROOM && takes,
+        "the last room"
+    );
+    kani::cover!(here != zone && number.0 == 1 && !takes, "another zone");
+    let wrong = include_void && here == zone && number == RoomNumber::VOID;
+    assert!((takes || wrong) == there);
+}
+
+#[kani::proof]
+fn a_sweep_takes_only_its_rooms() {
+    rooms(false);
+}
+
+#[kani::proof]
+#[kani::should_panic]
+fn clearing_the_void_is_noticed() {
+    rooms(true);
 }

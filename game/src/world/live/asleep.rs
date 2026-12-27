@@ -8,7 +8,7 @@
 use super::{Character, CharacterId, RoomId, World};
 use crate::world::flags::MonsterFlags;
 use crate::world::number::{RoomNumber, ZoneNumber};
-use crate::world::template::Zone;
+use crate::world::template::{Room, Zone};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sleep {
@@ -46,8 +46,14 @@ impl Asleep {
 
 /// Only rooms the sweep clears must be empty before a zone can sleep.
 /// Room zero keeps both the people already there and those sent to it.
-pub fn sweep_clears(number: RoomNumber, here: ZoneNumber, zone: ZoneNumber) -> bool {
-    number != RoomNumber::VOID && here == zone
+/// A room made past the last boundary belongs to that zone but is not swept.
+pub fn sweep_clears(
+    number: RoomNumber,
+    here: ZoneNumber,
+    zone: ZoneNumber,
+    last: RoomNumber,
+) -> bool {
+    number != RoomNumber::VOID && here == zone && number <= last
 }
 
 /// A mortal player is still in a room that had to be cleared.
@@ -99,12 +105,19 @@ impl World {
         self.asleep.set(zone, Sleep::Closing);
     }
 
+    /// Use the same boundary to choose the rooms and to check them afterwards.
+    pub(crate) fn sweep_includes(&self, room: &Room, zone: ZoneNumber) -> bool {
+        self.zones()
+            .get(usize::from(zone.0))
+            .is_some_and(|area| sweep_clears(room.number(), room.zone, zone, area.last_room))
+    }
+
     /// Finish the sweep unless a mortal player remains in a room it clears.
     pub(crate) fn falls_asleep(&mut self, zone: ZoneNumber) -> Result<(), StillThere> {
         let is_mortal = |id| self.character(id).is_some_and(is_mortal_player);
         let is_in = |id| {
             let room = self.room_of(id).and_then(|room| self.room(room));
-            room.is_some_and(|room| sweep_clears(room.number(), room.zone, zone))
+            room.is_some_and(|room| self.sweep_includes(room, zone))
         };
         let stays = |(id, _)| is_mortal(id) && is_in(id);
         if self.characters().any(stays) {

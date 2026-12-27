@@ -2,10 +2,12 @@
 // PART exits.part: act.wizard.c /^     iTop = MIN(zone_table/,/^     for (iCount = iBot;/
 // PART asked-reset.part: act.wizard.c /^  if (z == -1)$/,/"The zone is now loaded and reset/
 // PART may-sweep.part: db.world.c /^int zone_can_swap(int zone)$/,/^}[[:space:]]*$/
+// PART swept-room.part: db.world.c /^static bool swept_room(/,/^}$/
 // WRONG a_range_one_too_short_there_is_noticed room_creation_checks_both_ends: s/last - first >=/last - first >/
 // WRONG the_last_exit_missing_there_is_noticed a_zone_includes_its_last_room: s/iCount <= iTop/iCount < iTop/
 // WRONG the_last_zone_missing_there_is_noticed resets_go_in_order: s/i <= top_of_zone_table/i < top_of_zone_table/
 // WRONG a_second_sweep_there_is_noticed only_an_open_empty_zone_can_be_swept: s/!zone_table\[zone\].swapped/1/
+// WRONG clearing_the_other_zone_there_is_noticed a_sweep_takes_only_its_rooms: s/here == zone/here != zone/
 /* zone_can_swap asserts that its argument is a zone. Here the only index is 0. */
 #define NDEBUG
 #include "config.h"
@@ -72,4 +74,10 @@ extern "C" bool cpp_sweep(bool can, bool asleep, bool empty, int mode, bool has_
     empty_here = empty;
     has_void_here = has_void;
     return zone_can_swap(0);
+}
+
+#include "swept-room.part"
+extern "C" bool cpp_swept_room(long number, int here, int zone, long last)
+{
+    return swept_room(number, here, zone, last);
 }

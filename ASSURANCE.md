@@ -185,7 +185,7 @@ that no pair is missing here.
 | `attacks` | how many blows somebody has in a turn | their own and those that things give, up to 10,000 each, either way | - |
 | `bids` | which bids count, and which prices somebody may ask | all | that they have so much gold, which is asked behind it there, and in `bid` here |
 | `blackjack` | card values, who draws, busts or wins, prizes and bank changes | 2 to 12 cards of any rank, stakes from 100 to 10,000, a positive bank at the deal and as low as −250,000 afterwards, totals of 3 to 31 after a hit, 2 to 21 for a player who stays and 2 to 26 for the dealer | seating, the actual draws, messages and how much gold fits in a purse in `stories::the_same_hands_and_gold_at_blackjack` |
-| `builders` | create a room range, list rooms with exits, choose zones to reset and decide whether a sweep is possible | every signed range and sweep condition including whether the void exists, up to four rooms in the exit loop, one to five zones in reset order, after reading the numbers | the whole range in `game::gods::building::proofs::neighbouring_zones_share_no_room_and_leave_no_gap` and `game::gods::building::proofs::only_a_minus_one_asks_for_every_zone`. Reading the request, room contents, connections, permissions and the effects in `stories::commands_of_gods_do_the_same` and `zones::resets::both_servers_follow_the_model_of_zones` |
+| `builders` | create a room range, list rooms with exits, choose zones to reset and decide whether a sweep is possible and which rooms it clears | every signed range and sweep condition including whether the void exists, up to four rooms in the exit loop, one to five zones in reset order, after reading the numbers | the whole range in `game::gods::building::proofs::neighbouring_zones_share_no_room_and_leave_no_gap` and `game::gods::building::proofs::only_a_minus_one_asks_for_every_zone`. Reading the request, room contents, connections, permissions and the effects in `stories::commands_of_gods_do_the_same` and `zones::resets::both_servers_follow_the_model_of_zones` |
 | `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
 | `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
 | `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
@@ -782,6 +782,9 @@ player who goes on changing, and may promise this and no more:
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
   and hours, and both servers driven by it; every shipped zone compared, command by command. Kani
   proves the limit and the clock of one zone on the code.
+  Kani compares the rooms each server clears on a sweep. A sweep by hand and one
+  by timer both leave the Void and other zones alone, even when boundaries overlap.
+  A new room beyond the last boundary counts towards the last zone but is left alone too.
   For an item a god makes with a chosen property, Kani proves that `Chosen::numbered`
   accepts exactly the positions in the table. The compiler checks that there is one
   property per position. `zones::every_random_property_is_as_in_the_original` compares
@@ -797,9 +800,9 @@ player who goes on changing, and may promise this and no more:
   `world-through-its-owner` sees to);
   and dropping a `Waiting` taken from the heart loses the timer. The model
   `spec/zones.spock` gives a zone at most one timer and no further aging while it
-  has one, provided no god has reset it. A manual reset keeps the old
+  has one, provided no god has reset or swept it. A manual reset keeps the old
   timer and can start the clock again, so another timer can be due as well.
-  The comparison walks allow a manual reset with up to one timer
+  The comparison walks allow a manual reset or sweep with up to one timer
   pending. The server has no such limit. For L5 the remaining work is to prove
   the scheduling rules on the code for every history. `rules::timers` (B1) already
   proves that each timer still due goes off once and on time.
