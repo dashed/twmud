@@ -22,7 +22,7 @@ mod property;
 
 pub(super) use level::raised;
 pub use level::{GivenLevel, Worth};
-pub use property::add_property;
+pub use property::{Chosen, add_property};
 
 /// What every monster has.
 const MANA: i16 = 10;
@@ -360,14 +360,13 @@ pub fn copy_of(world: &mut World, item: ItemId, random: &mut impl Random) -> Opt
     Some(copy)
 }
 
-fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> (Item, bool) {
-    /// From this cost on, an item may lose effects.
-    const COSTLY: i32 = 5000;
-    const HIGHEST_LEVEL: i64 = 125;
+/// From this cost on, an ordinary clone may lose effects.
+const COSTLY: i32 = 5000;
 
+fn copied(number: ItemNumber, like: ItemTraits, chosen: bool, random: &mut impl Random) -> Item {
     // The order of the draws is that of the server.
     let kept: [bool; MOST_EFFECTS] =
-        std::array::from_fn(|_| random.percent() < 65 || like.cost < COSTLY);
+        std::array::from_fn(|_| random.percent() < 65 || chosen || like.cost < COSTLY);
     let mut item = Item::by(number, like);
     item.beat = beat(random);
     item.extras.reverse();
@@ -377,6 +376,27 @@ fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> (It
         *slot = *effect;
     }
 
+    item
+}
+
+/// What `clone_object` gives a god who already chose the property. A full
+/// item keeps its effects and cannot receive the new one.
+pub(crate) fn with_property(
+    world: &mut World,
+    number: ItemNumber,
+    chosen: Chosen,
+    random: &mut impl Random,
+) -> Option<(Item, bool)> {
+    let kind = world.item_kinds().find(number)?;
+    let mut item = copied(number, as_in_the_file(kind), true, random);
+    let added = chosen.apply_property(&mut item, random);
+    world.count_property(added);
+    Some((item, added))
+}
+
+fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> (Item, bool) {
+    const HIGHEST_LEVEL: i64 = 125;
+    let mut item = copied(number, like, false, random);
     if item.cost > COSTLY {
         match item.kind.known() {
             Some(ItemKind::Weapon) => {

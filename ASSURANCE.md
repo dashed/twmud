@@ -582,7 +582,12 @@ player who goes on changing, and may promise this and no more:
   characters, which drives both servers. Walks through `spec/body` run on both at once: who controls
   the body and where it starts is compared, and the void, idle hours and unsaved work are the C++
   server's alone. `spec/login` drives only the C++ server. In Rust nobody else can make or copy a
-  seat, or spend an arrival twice.
+  seat, or spend an arrival twice. `load player` uses the same `Sessions::load` as the walks.
+  In `stories` a god tries with somebody playing and at the menu, brings somebody from a
+  save and tries again. The owner returns to that body with everything they had.
+  Another one comes straight from a save with the armor, saving throws, bonuses and purse
+  it says. Kani proves when entering changes the two amounts and energy before the checks
+  for old debts and the effects of equipment.
 - **Shown, the password (L3):** in the model a wrong password is only the end of a connection. For
   Rust, Kani proves the decisions: which hash is the same, when a name is enough, the third wrong
   password, and who gives way. That is for texts and lists of a few entries. That the login asks for
@@ -768,6 +773,10 @@ player who goes on changing, and may promise this and no more:
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
   and hours, and both servers driven by it; every shipped zone compared, command by command. Kani
   proves the limit and the clock of one zone on the code.
+  For an item a god makes with a chosen property, Kani proves that `Chosen::numbered`
+  accepts exactly the positions in the table. The compiler checks that there is one
+  property per position. `zones::every_random_property_is_as_in_the_original` compares
+  each of the 236 choices, and separately the 229 that can come by chance.
   Closed: no mortal player is in a zone that sleeps. `World::enter` answers `Asleep`, and a zone does
   not fall asleep around them; it wakes when its reset is over. Only `Zones` may say either, which
   clippy sees to. Shown: `spec/waking.spock`, proved for any number of players and steps, and the Rust

@@ -125,6 +125,9 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("gods", "chpwd propcid in the inn"),
     ("gods", "chpwd propcid the"),
     ("gods", "chpwd propcid Another.1"),
+    ("purged", "load player propann"),
+    ("purged", "load player propbob"),
+    ("purged", "load player prophal"),
     // Not even by two words of which one is a name.
     ("fights", "assist propcid now"),
     ("fights", "assist the propcid"),
@@ -7453,6 +7456,7 @@ fn gods(seed: u64) -> History {
         a_room_for_two,
         a_quest,
         who_may_play,
+        choosing_a_property,
         whoever_listens,
     ];
     let story = parts.into_iter().fold(story, |story, part| part(story));
@@ -7696,6 +7700,16 @@ fn whoever_is_purged(seed: u64) -> History {
         ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
     };
     let story = History::new("purged", seed, city_of_gods);
+    // A god who was away. Only a login would give him a fresh purse.
+    let mut hal = god(HAL, PARK);
+    hal.points.gold = 1234;
+    hal.points.bank = 4321;
+    hal.points.armor = 146;
+    hal.points.hitroll = 5;
+    hal.points.damroll = -3;
+    hal.points.mana = 0;
+    hal.points.moves = 0;
+    hal.saving_throws = [3, 1, -2, 0, 7];
     let mut people = people([GUARDS, PARK, GONE, GUARDS]);
     people[1].objects = vec![bread(1)];
     people[2] = Save {
@@ -7706,6 +7720,7 @@ fn whoever_is_purged(seed: u64) -> History {
         .player(DEE, god(DEE, ROAD), false)
         .player(EVE, hardly, false)
         .player(FAY, god(FAY, PARK), false)
+        .player(HAL, hal, false)
         .log_in(ANN)
         .log_in(EVE)
         .log_in(CID)
@@ -7726,8 +7741,26 @@ fn whoever_is_purged(seed: u64) -> History {
         "bob goes",
         &[(DEE, "look"), (DEE, "purge propbob"), (DEE, "look")],
     );
-    // All of them are there again, as they were.
-    let story = story.log_in(ANN).log_in(BOB).log_in(FAY);
+    // A god can bring Bob straight from his save once he is away from the menu.
+    let story = story.log_in(ANN).connects(BOB, &[BOB, PASSWORD, ""]);
+    let story = told(
+        story,
+        "bob at the menu",
+        &[
+            (DEE, "load player"),
+            (DEE, "load player nobody"),
+            (DEE, "load player propann"),
+            (DEE, "load player propbob"),
+        ],
+    );
+    let story = told(
+        story.hangs_up(BOB, 5),
+        "bob in the smoke",
+        &[(DEE, "load player propbob"), (DEE, "look")],
+    );
+    let story = told(story, "bob without a link", &[(DEE, "load player propbob")]);
+    // His password brings him to that body, with what he had after the last save.
+    let story = story.connects(BOB, &[BOB, PASSWORD]).log_in(FAY);
     let again: Lines = &[(ANN, "inventory"), (BOB, "inventory"), (FAY, "score")];
     let story = told(story, "they are back", again);
     let rooms: &[(&str, Lines)] = &[
@@ -7784,6 +7817,16 @@ fn whoever_is_purged(seed: u64) -> History {
         ),
     ];
     let story = (rooms.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    let story = told(
+        story,
+        "once from a save",
+        &[
+            (DEE, "load player prophal"),
+            (DEE, "stat prophal"),
+            (DEE, ""),
+            (DEE, "0"),
+        ],
+    );
     // And at last themselves.
     told(story, "dee goes", &[(DEE, "purge propdee")])
         .step("time passes", &[], 20)
@@ -8015,6 +8058,29 @@ fn banning(seed: u64) -> History {
         (GOD, "ban"),
     ];
     told(story, "a god bans", lines).stop()
+}
+
+fn choosing_a_property(story: History) -> History {
+    told(
+        story,
+        "choosing a property",
+        &[
+            (EVE, "load o random 3022 Timus"),
+            (GOD, "load o random 3022"),
+            (GOD, "load o random 3022 Timus"),
+            (GOD, "load o random 3022 THE wretched"),
+            (GOD, "load o random 3022 235"),
+            (GOD, "load o random 3022 236"),
+            (GOD, "load o random 3022 chaos immune nonsense"),
+            (GOD, "load o random 3022 chaos immune energy"),
+            (GOD, "load o random 3022 chaos resistant cold"),
+            (GOD, "load o random 3022 Solaar"),
+            (GOD, "load o random 22027 0"),
+            (GOD, "events p object"),
+            (GOD, "world"),
+            (GOD, "inventory"),
+        ],
+    )
 }
 
 /// The command `snoop` once more, with what comes of it: nobody listens in a circle, and it ends with
@@ -9794,6 +9860,32 @@ fn check_gods(seed: u64) {
     }
     let finds_dee = "a lesser god finds dee in the drunk";
     let reads = [
+        (
+            "choosing a property",
+            EVE,
+            "You just don't have the skills quite yet.",
+        ),
+        ("load", EVE, "You want a player loaded, go log him in..."),
+        ("choosing a property", GOD, "a long sword of Timus"),
+        ("choosing a property", GOD, "a long sword of the Wretched"),
+        ("choosing a property", GOD, "a long sword of Rage"),
+        (
+            "choosing a property",
+            GOD,
+            "Couldn't find a random load with that name.",
+        ),
+        (
+            "choosing a property",
+            GOD,
+            "Couldn't find a chaos load with that load.",
+        ),
+        (
+            "choosing a property",
+            GOD,
+            "That chaos load couldn't be found.",
+        ),
+        ("choosing a property", GOD, "a long sword of Solaar"),
+        ("choosing a property", GOD, " object sound "),
         // Each command finds her there, or it would not have asked whom it may touch.
         (finds_dee, GOD, "I think "),
         (finds_dee, GOD, "Maybe you shouldn't do that."),
@@ -9867,6 +9959,11 @@ fn check_gods(seed: u64) {
         ("shutdown", GOD, " auto shutdown"),
     ];
     told.are_read_in(&reads, &[("dee is a drunk", DEE, "find !disconnect")]);
+    told.are_logged(&[
+        "Propgod loaded random item.",
+        "Rand. Obj: (816) (Timus).",
+        "Rand. Obj: (813) (Solaar).",
+    ]);
     let never = never_done(&told.seen, of_gods().into_iter());
     assert!(
         never.is_empty(),
@@ -10099,6 +10196,13 @@ fn whoever_is_purged_leaves_the_same() {
         ("the wolf goes", DEE, "Ok."),
         ("eve is there", EVE, "R:3110"),
         ("ann goes", DEE, "Ok."),
+        ("bob at the menu", DEE, "Load who?"),
+        ("bob at the menu", DEE, "No player by that name."),
+        ("bob at the menu", DEE, "They're already playing."),
+        ("bob at the menu", ANN, "a cold chill up your spine."),
+        ("bob at the menu", DEE, "They're at the menu."),
+        ("bob in the smoke", DEE, "out of the smoke steps"),
+        ("bob without a link", DEE, "They're already playing."),
         ("they are back", ANN, "thing 0"),
         ("they are back", BOB, "thing 1"),
         // He got it when the last save was over.
@@ -10106,6 +10210,14 @@ fn whoever_is_purged_leaves_the_same() {
         ("a room goes", ANN, "fluid fountain"),
         ("a room goes", DEE, "The secretary tumbles into the Void."),
         ("many rooms go", DEE, "36227 - 49998 (13772)"),
+        ("once from a save", DEE, "AC:[146/10]  Coins: [1234]"),
+        ("once from a save", DEE, "Money in bank: 4321."),
+        ("once from a save", DEE, "Hitroll: [5]  Damroll: [-3]"),
+        (
+            "once from a save",
+            DEE,
+            "Apply saving throws: [3] [1] [-2] [0] [7]",
+        ),
         ("the old bank", DEE, "Special procedure : Exists"),
         ("the old bank", DEE, "Your balance is "),
         (

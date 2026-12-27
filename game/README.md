@@ -128,7 +128,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `asking::world` | The time, population and accounts that `world` gives a player or a god | `stories` and the proof of who can read each part |
 | `gods::show` | What `show` tells a god about zones, rooms and the lists of monsters and items | `zones::resets` and `stories` |
 | `gods::stat` | `stat`: all that there is to know of a room, of somebody or of something. It only reads the game | with `telling::stat`, and with `stories` |
-| `gods::loading` | `load` and `duplicate`: a god brings a monster or an item into the world, by number or by name, or more like a monster that is there. Rooms, texts, players and items with a property that the god picks are not ported, and the server says so | with `stories`, also as the program of a quest does it |
+| `gods::loading` | `load` and `duplicate`: a god brings a monster or an item into the world, by number or by name, or more like a monster that is there. With `load object random` they can pick a property by number or by name. `load player` brings somebody from their save, without a link. Rooms and texts are still missing | with `stories`, also as the program of a quest does it |
 | `gods::tinkering` | `make`, `fiddle` and `inscribe`: a god makes a thing out of words, changes the numbers of one and writes a spell into a book | with `stories`: each number of a sword, a cup, a pile, a book, a bag and a torch |
 | `gods::purging` | `purge` and `chomp`: a god takes away somebody, something, all that is in a room, or rooms. Whoever plays is saved in their own body first | with `stories`, also in other bodies and without a link |
 | `gods::gaps` | `qfunc`: which numbers no room, item or monster has | with `stories` |

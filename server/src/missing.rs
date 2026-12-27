@@ -30,7 +30,7 @@ parts! {
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",
     ListOfKillings "the file of who has killed whom",
-    Loading "a god loads rooms or texts from their files, a player, or an item with a property that they pick (`load`)",
+    Loading "a god loads rooms or texts from their files (`load`)",
     Pirates "the pirates land and leave",
     ProgramNumbers "a program sets a state, the number of a quest or a variable of somebody (`mpset`)",
     SpecialProcedures "what some monsters do in their turns",

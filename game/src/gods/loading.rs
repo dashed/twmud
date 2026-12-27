@@ -1,19 +1,22 @@
 //! `load`: a god brings a monster or an item into the world, by the number of its kind or by its name.
 //! `do_make` in act.wizard.c. And `duplicate`, which brings more like a monster that is there: `do_dup`.
 //!
-//! Rooms and texts that are read again from their files, players who are brought without a link, and items
-//! with a property that the god picks are not ported: [`NotYet`].
+//! A god can also bring a player without a link. Rooms and texts read again from their
+//! files are not ported: [`NotYet`].
 
 use super::listings::listed;
 use super::places::is_a_monster;
 use super::through::has;
 use super::whom::trust;
-use crate::commands::{Group, begins, first_that_counts, halves, number, whole};
+use crate::channels::log::the_file_has;
+use crate::commands::{Group, begins, first_that_counts, halves, number, whole, without_sign};
 use crate::find::{self, People, Wanted};
 use crate::movement::come_into;
 use crate::newcomers::{self, Making};
+use crate::session::{CannotLoad, Name};
 use crate::telling::{Act, Telling, To};
 use crate::world::live::{Character, CharacterId, Count, Place, World};
+use crate::world::making::Chosen;
 use crate::world::number::{ItemNumber, MonsterNumber};
 use crate::world::trust::{GREAT_GOD, LORD};
 use crate::zones::Sweeps;
@@ -31,13 +34,22 @@ fn is_special(number: ItemNumber) -> bool {
     )
 }
 
+enum How {
+    Ordinary,
+    Full,
+    Random(Chosen),
+}
+
+/// What `load player` asks of the server.
+pub trait Loading: Making + Sweeps {
+    /// Bring one player from a save, with all that is theirs. Nobody controls them.
+    /// No room yet. `None` if there is no readable save.
+    fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad>;
+}
+
 /// `load mobile`, `load object` and the like. In a shape and in a borrowed monster a god does nothing
 /// by it.
-pub fn load(
-    game: &mut (impl Making + Sweeps),
-    who: CharacterId,
-    argument: &[u8],
-) -> Result<(), NotYet> {
+pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) -> Result<(), NotYet> {
     let world = game.world();
     if is_a_monster(world, who) {
         return Ok(());
@@ -46,20 +58,36 @@ pub fn load(
     let (how, behind) = first_that_counts(rest);
     let has_all = has(world, who, Group::Oload);
     // Only an item can have a property, but this is asked first.
-    if how == b"random" && !behind.is_empty() {
-        if has_all {
-            return Err(NotYet);
+    let kind;
+    let (word, finish) = if how == b"random" && !behind.is_empty() {
+        if !has_all {
+            game.tell(who, "You just don't have the skills quite yet.\n\r");
+            return Ok(());
         }
-        game.tell(who, "You just don't have the skills quite yet.\n\r");
-        return Ok(());
-    }
-    let is_exact = how == b"full" && !behind.is_empty() && has_all;
-    let word = whole(if is_exact { behind } else { rest });
+        let (name, rest) = first_that_counts(behind);
+        let property = match requested(rest) {
+            Ok(property) => property,
+            Err(why) => {
+                game.tell(who, why);
+                return Ok(());
+            }
+        };
+        let name_of_god = game.world().name_of(who).unwrap_or_default();
+        let log = [name_of_god, b" loaded random item."].concat();
+        the_file_has(game, &log);
+        kind = name;
+        (&kind[..], How::Random(property))
+    } else if how == b"full" && !behind.is_empty() && has_all {
+        (whole(behind), How::Full)
+    } else {
+        (whole(rest), How::Ordinary)
+    };
+    let world = game.world();
     let is = |whole: &str| begins(&what, whole);
     if is("mobile") {
         monster(game, who, word);
     } else if is("object") {
-        item(game, who, word, is_exact);
+        item(game, who, word, finish);
     } else if is("room") {
         return Err(NotYet);
     } else if is("file") {
@@ -69,14 +97,88 @@ pub fn load(
         game.tell(who, "Sorry, you cannot do this.\n\r");
     } else if is("player") {
         if has(world, who, Group::Pload) {
-            return Err(NotYet);
+            player(game, who, word);
+        } else {
+            game.tell(who, "You want a player loaded, go log him in...\n\r");
         }
-        game.tell(who, "You want a player loaded, go log him in...\n\r");
     } else {
         let usage = usage(world, who);
         game.tell(who, &usage);
     }
     Ok(())
+}
+
+/// The property is a number, a whole name (some have several words), or
+/// a request for a particular kind of Chaos.
+fn requested(argument: &[u8]) -> Result<Chosen, &'static str> {
+    let (first, rest) = first_that_counts(argument);
+    let unknown = "Couldn't find a random load with that name.\n\r";
+    if let Some(position) = without_sign(&first) {
+        return Chosen::numbered(position).ok_or(unknown);
+    }
+    if first != b"chaos" {
+        return Chosen::named(whole(argument)).ok_or(unknown);
+    }
+    let (_, rest) = first_that_counts(rest);
+    let name = whole(rest);
+    let kinds = [
+        "fire",
+        "cold",
+        "electricity",
+        "energy",
+        "blunt",
+        "pierce",
+        "slash",
+        "acid",
+        "poison",
+        "drain",
+        "sleep",
+        "charm",
+        "non-magic",
+        "hold",
+        "bard",
+    ];
+    if !kinds.iter().any(|kind| begins(name, kind)) {
+        return Err("Couldn't find a chaos load with that load.\n\r");
+    }
+    // The old command supplied an internal number in place of a position.
+    Err("That chaos load couldn't be found.\n\r")
+}
+
+fn player(game: &mut impl Loading, who: CharacterId, word: &[u8]) {
+    const NONE: &str = "No player by that name.\n\r";
+    if word.is_empty() {
+        return game.tell(who, "Load who?\n\r");
+    }
+    let Some(name) = Name::typed(word) else {
+        return game.tell(who, NONE);
+    };
+    let other = match game.bring_player(&name) {
+        Ok(Some(one)) => one,
+        Ok(None) => return game.tell(who, NONE),
+        Err(CannotLoad::IsAtTheMenu) => {
+            return game.tell(who, "That would be bad.  They're at the menu.\n\r");
+        }
+        Err(CannotLoad::IsInTheWorld) => {
+            game.tell(who, "That would be bad.  They're already playing.\n\r");
+            if let Some(one) = find::unseen::player(game.world(), word) {
+                game.tell(one, "You feel a cold chill up your spine.\n\r");
+            }
+            return;
+        }
+    };
+    if let Some(room) = game.world().room_of(who) {
+        let _ = come_into(game, other, room);
+    }
+    let act = |text| Act::new(text, who).towards(other).hidden();
+    game.act(
+        &act("You wave your hands and out of the smoke steps $N!"),
+        To::Actor,
+    );
+    game.act(
+        &act("$n waves $s hands and out of the smoke steps $N!"),
+        To::Room,
+    );
 }
 
 fn monster(game: &mut (impl Making + Sweeps), who: CharacterId, word: &[u8]) {
@@ -96,8 +198,7 @@ fn monster(game: &mut (impl Making + Sweeps), who: CharacterId, word: &[u8]) {
     game.act(&act("You load $N."), To::Actor);
 }
 
-/// It is just as its file has it, or a little different.
-fn item(game: &mut impl Making, who: CharacterId, word: &[u8], is_exact: bool) {
+fn item(game: &mut impl Making, who: CharacterId, word: &[u8], finish: How) {
     let world = game.world();
     let kinds = world.item_kinds();
     let Some((_, kind)) = listed(kinds, word, ItemNumber) else {
@@ -113,10 +214,11 @@ fn item(game: &mut impl Making, who: CharacterId, word: &[u8], is_exact: bool) {
             return game.tell(who, text);
         }
     }
-    let (hand, parts) = (Place::Carried(who), &mut game.parts());
-    let made = match is_exact {
-        true => newcomers::exact_item(number, hand, parts),
-        false => newcomers::item(number, hand, parts),
+    let hand = Place::Carried(who);
+    let made = match finish {
+        How::Ordinary => newcomers::item(number, hand, &mut game.parts()),
+        How::Full => newcomers::exact_item(number, hand, &mut game.parts()),
+        How::Random(choice) => newcomers::with_property(game, number, hand, choice),
     };
     let Ok(item) = made else {
         return game.tell(who, "Internal Errors Occured.\n\r");

@@ -626,16 +626,23 @@ impl Sessions {
         Some(Sent::text(to, text(reader, stage.rank()?)?))
     }
 
-    /// Whether a god may bring this character into the world, without its player: `load player`.
-    /// If so, it counts as in the world from now on, and nobody controls it.
-    pub fn load(&mut self, body: Name) -> Result<Arrival, CannotLoad> {
-        if self.bodies().iter().any(|(other, _)| **other == body) {
+    /// `load player` asks this before reading a file. Whoever is already here hears of
+    /// the attempt even when their file cannot be read.
+    pub fn may_load(&self, body: &Name) -> Result<(), CannotLoad> {
+        if self.adrift.has(body) || self.controller(body).is_some() {
             return Err(CannotLoad::IsInTheWorld);
         }
         let mut users = self.all.values().map(|session| &session.stage);
-        if users.any(|stage| stage.is_at_menu() && stage.name() == Some(&body)) {
+        if users.any(|stage| stage.is_at_menu() && stage.name() == Some(body)) {
             return Err(CannotLoad::IsAtTheMenu);
         }
+        Ok(())
+    }
+
+    /// A god brings this character into the world without its player. Ask again now that
+    /// there is a save. Only then make the one seat somebody can come back to.
+    pub fn load(&mut self, body: Name) -> Result<Arrival, CannotLoad> {
+        self.may_load(&body)?;
         Ok(self.adrift.load(body))
     }
 

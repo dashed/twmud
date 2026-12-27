@@ -19,7 +19,7 @@ use crate::save::record::{
     Character as Saved, Conditions as SavedConditions, Item as SavedItem, Skill,
 };
 use crate::save::{Holder, Items, LongText, Save, Skills, Writable};
-use crate::session::{Arrival, Name, Password};
+use crate::session::{Arrival, CannotLoad, Name, Password, Sessions};
 use crate::skills::{self, dodging};
 use crate::slot::Slot;
 use crate::world::code::{Code, Coded, ItemKind};
@@ -135,7 +135,7 @@ const SHOOTS: i32 = 12;
 /// Of somebody without any.
 const NO_ARMOR: i16 = 200;
 
-/// The body of somebody who logs in, or whom a god brings in, comes into the world with all that
+/// The body of somebody who logs in comes into the world with all that
 /// they own. They are in no room.
 ///
 /// Their items count for the limits of the zones from now on, and those in their file do not. Whoever
@@ -151,6 +151,49 @@ const NO_ARMOR: i16 = 200;
 /// # }
 /// ```
 pub fn enter(parts: &mut Parts<'_, impl Random>, arrival: Arrival, save: Writable) -> Entered {
+    arrive(parts, arrival, save, Came::ByLogin)
+}
+
+/// `load player` reads the file once. Take the unclaimed seat and bring its owner from that
+/// save, with no second `reset_char` between character and equipment.
+pub fn brought(
+    parts: &mut Parts<'_, impl Random>,
+    sessions: &mut Sessions,
+    save: Writable,
+) -> Result<Entered, CannotLoad> {
+    let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
+    let arrival = sessions.load(name)?;
+    Ok(arrive(parts, arrival, save, Came::ByLoad))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Came {
+    ByLogin,
+    ByLoad,
+}
+
+impl Came {
+    fn energy(self, saved: i16) -> i16 {
+        match self {
+            Self::ByLogin => saved.max(1),
+            Self::ByLoad => saved,
+        }
+    }
+
+    fn coins(self, god: bool, saved: [i32; 2]) -> [i32; 2] {
+        match self {
+            Self::ByLogin if god => [GOLD_OF_A_GOD, 0],
+            _ => saved,
+        }
+    }
+}
+
+fn arrive(
+    parts: &mut Parts<'_, impl Random>,
+    arrival: Arrival,
+    save: Writable,
+    came: Came,
+) -> Entered {
     let world = &mut *parts.world;
     let (save, another) = save.out_of(arrival.body());
     let mut adjustments: Vec<_> = another.into_iter().map(Adjustment::Name).collect();
@@ -158,7 +201,7 @@ pub fn enter(parts: &mut Parts<'_, impl Random>, arrival: Arrival, save: Writabl
     let name = Name::saved(save.character.names.name.as_bytes().to_vec());
     let password = Password::saved(save.character.password.0.as_bytes());
     let login = Login::new(arrival.spelled(name), password);
-    let (newcomer, player) = character(save, &mut adjustments);
+    let (newcomer, player) = character(save, came, &mut adjustments);
     if !world.knows_save(login.name().as_bytes()) {
         away::found(world, save);
     }
@@ -184,7 +227,7 @@ pub(super) fn with_their_things(
     mut make: impl FnMut(&SavedItem) -> Item,
 ) -> (World, CharacterId) {
     let changed = &mut Vec::new();
-    let (newcomer, player) = character(save, changed);
+    let (newcomer, player) = character(save, Came::ByLogin, changed);
     let (world, who) = World::with_only(newcomer, player);
     let mut alone = Alone(world, &mut make);
     bring_items(&mut alone, who, &save.items, changed);
@@ -289,29 +332,31 @@ fn read_player(
 }
 
 /// The character by themselves, ready to enter the world.
-fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
+fn character(save: &Save, came: Came, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
     let c = &save.character;
     let (player, levels, effects) = read_player(c, Aliases::of_save(&save.aliases), adjusted);
     let is_god = player.is_god();
-    let mut own = numbers(c, player.limit(c.race));
+    let mut own = numbers(c, player.limit(c.race), came);
 
-    let (mut hit, mut mana, mut movement) = (c.points.hit, c.points.mana, c.points.movement);
+    let mut hit = c.points.hit;
+    let mana = came.energy(c.points.mana);
+    let movement = came.energy(c.points.movement);
     let most = |field: Field| *field.bounds().end();
     if hit > most(Field::HitPoints) || own.most_hit_points > most(Field::MostHitPoints) {
         hit = hit.min(most(Field::HitPoints));
         own.most_hit_points = own.most_hit_points.min(most(Field::MostHitPoints));
         adjusted.push(Adjustment::HitPoints);
     }
-    if hit <= 0 || mana <= 0 || movement <= 0 {
-        (hit, mana, movement) = (hit.max(1), mana.max(1), movement.max(1));
+    if hit <= 0 || mana != c.points.mana || movement != c.points.movement {
+        hit = hit.max(1);
         adjusted.push(Adjustment::Exhausted);
     }
     if c.points.gold < 0 || c.points.bank < 0 {
         adjusted.push(Adjustment::Debt);
     }
-    let mut money = Money::new(c.points.gold, c.points.bank);
-    if is_god && money != Money::new(GOLD_OF_A_GOD, 0) {
-        money = Money::new(GOLD_OF_A_GOD, 0);
+    let [gold, bank] = came.coins(is_god, [c.points.gold, c.points.bank]);
+    let money = Money::new(gold, bank);
+    if money != Money::new(c.points.gold, c.points.bank) {
         adjusted.push(Adjustment::GodGold);
     }
 
@@ -397,9 +442,9 @@ fn player(c: &Saved, aliases: Aliases) -> Player {
     }
 }
 
-/// Their own numbers. Armor comes from the dexterity as it counts, saving throws and bonuses begin at
-/// 0, and the dice of bare hands are 1 of 2 sides for everybody: see [`Hands`].
-fn numbers(c: &Saved, limit: Limit) -> Numbers {
+/// Their own numbers. A login sets armor by dexterity and clears the saving throws and
+/// bonuses. `load player` keeps all four as saved. For the dice of bare hands see [`Hands`].
+fn numbers(c: &Saved, limit: Limit, came: Came) -> Numbers {
     let abilities = &c.abilities;
     let mut numbers = Numbers {
         strength: Strength {
@@ -418,15 +463,20 @@ fn numbers(c: &Saved, limit: Limit) -> Numbers {
         more_mana: c.points.more_mana,
         more_movement: c.points.more_movement,
         most_hit_points: c.points.most_hit,
-        armor: NO_ARMOR,
-        hit_bonus: 0,
-        damage_bonus: 0,
-        saving_throws: [0; 5],
+        armor: c.points.armor,
+        hit_bonus: c.points.hit_bonus,
+        damage_bonus: c.points.damage_bonus,
+        saving_throws: c.saving_throws,
         dice: 1,
         sides: 2,
         guild: c.guild.number.into(),
     };
-    numbers.armor += dodging(&CutAbilities::of(&numbers, limit)).min(0);
+    if came == Came::ByLogin {
+        numbers.armor = NO_ARMOR + dodging(&CutAbilities::of(&numbers, limit)).min(0);
+        numbers.hit_bonus = 0;
+        numbers.damage_bonus = 0;
+        numbers.saving_throws = [0; 5];
+    }
     numbers
 }
 
@@ -508,4 +558,24 @@ fn bring_items(
         adjusted.push(Adjustment::TakenOff(Slot::Held));
     }
     notices
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn only_a_login_resets_energy_and_gods_gold() {
+        let saved: [i32; 2] = kani::any();
+        let energy: i16 = kani::any();
+        let god = kani::any();
+        assert_eq!(Came::ByLoad.coins(god, saved), saved);
+        assert_eq!(Came::ByLoad.energy(energy), energy);
+        let coins = Came::ByLogin.coins(god, saved);
+        assert_eq!(coins, if god { [100_000, 0] } else { saved });
+        let left = Came::ByLogin.energy(energy);
+        assert_eq!(left, if energy <= 0 { 1 } else { energy });
+        kani::cover!(god && saved != coins && energy == 0);
+        kani::cover!(!god && energy < 0 && saved[1] > 0);
+    }
 }

@@ -10,6 +10,10 @@
  *                           an item of this kind and level gets a random property (add_random_obj).
  *                           Its name has so many letters, and so many effects are taken
  *
+ *   catalogue               the internal number and name in each position of random_nodes
+ *   chosen N KIND LEVEL LENGTH EFFECTS
+ *                           the item gets the property in position N without the lottery
+ *
  *   limits KIND LEVEL       a line for each limit from -3 to 5: whether an item of this kind and level
  *                           stays (UnderLimit), 100 times for each count of its kind from 0 to 6,
  *                           first as the server starts and then later
@@ -415,7 +419,13 @@ static void goes_on(void)
     no_more = 0;
 }
 
-static void property(void)
+static void catalogue(void)
+{
+    for (int i = 0; random_nodes[i].num; i++)
+        printf("%ld %s\n", random_nodes[i].num, random_nodes[i].name);
+}
+
+static void property(int choice = -1)
 {
     struct obj_data *obj = create_object();
     char name[128];
@@ -434,7 +444,17 @@ static void property(void)
         obj->affected[i].location = APPLY_CHAR_WEIGHT;
         obj->affected[i].modifier = i;
     }
-    add_random_obj(obj);
+    if (choice < 0)
+        add_random_obj(obj);
+    else {
+        int n = 0;
+
+        while (random_nodes[n].num)
+            n++;
+        if (choice >= n)
+            abort();
+        add_random_obj(choice, obj);
+    }
     print_item(obj);
     printf("drawn %ld\n", drawn);
     free_obj(obj);
@@ -655,6 +675,8 @@ static bool obey(char *request)
     else if (!strcmp(request, "script")) begin_script();
     else if (!strcmp(request, "then")) goes_on();
     else if (!strcmp(request, "property")) property();
+    else if (!strcmp(request, "catalogue")) catalogue();
+    else if (!strcmp(request, "chosen")) property(argument());
     else if (!strcmp(request, "limits")) limits();
     else if (!strcmp(request, "load")) load();
     else if (!strcmp(request, "time")) next_time = argument();

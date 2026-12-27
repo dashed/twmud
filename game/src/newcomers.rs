@@ -4,7 +4,7 @@
 //! A monster is nowhere yet, and an item comes to a place at once.
 
 use crate::calendar::UnixTime;
-use crate::channels::log::all_gods_read;
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::decay;
 use crate::monsters::procedures;
 use crate::pulse::Heart;
@@ -223,6 +223,28 @@ pub fn exact_item(
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotMake> {
     makes(number, Finish::Exact, |_, _| Some(place), parts)
+}
+
+/// A god requests a particular property. Whether it took effect is settled
+/// and counted when the item is made, before it finds its place.
+pub(crate) fn with_property(
+    game: &mut impl Making,
+    number: ItemNumber,
+    place: Place,
+    chosen: making::Chosen,
+) -> Result<ItemId, CannotMake> {
+    let (item, added) = {
+        let parts = game.parts();
+        making::with_property(parts.world, number, chosen, parts.random)
+            .ok_or(CannotMake::Missing(Missing::Unknown))?
+    };
+    if added {
+        the_file_has(game, &chosen.entry());
+    }
+    let mut parts = game.parts();
+    Rolled::new(item, &mut parts)
+        .put(place, parts.world)
+        .map_err(CannotMake::Put)
 }
 
 /// The same for one whose place is looked for only when it is made.

@@ -141,6 +141,7 @@ saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_no
 saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	linux
 saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	linux
 saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
+saves	proof	kani	game::player::enter::proofs::only_a_login_resets_energy_and_gods_gold	proved	linux
 saves	proof	kani	game::player::item::proofs::no_number_is_cut	proved	linux
 saves	proof	kani	game::player::readings::proofs::only_complete_records_are_reported	proved	linux
 saves	proof	kani	game::player::readings::proofs::only_a_whole_line_when_there_is_room	proved	linux
@@ -1486,6 +1487,7 @@ duels	proof	kani	game::world::live::duels::proofs::a_refusal_says_what_is_so	pro
 duels	proof	kani	game::world::live::duels::proofs::an_attack_can_be_answered	proved	linux
 zones	live	suite	zones::nobody_goes_on_without_numbers	ok	any
 zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
+zones	proof	kani	game::world::making::property::proofs::only_a_position_in_the_table_can_be_chosen	proved	linux
 zones	live	suite	zones::every_limit_is_as_in_the_original	ok	any
 zones	live	suite	zones::resets::every_shipped_zone_is_reset_as_in_the_original	ok	any
 zones	live	suite	zones::resets::every_shipped_zone_comes_back	ok	any

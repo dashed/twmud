@@ -56,6 +56,10 @@ impl Case {
 
     /// What `game` makes of it, and which numbers it asked for.
     fn rust(&self) -> (String, Vec<(i32, i32)>) {
+        self.with(None)
+    }
+
+    fn with(&self, chosen: Option<making::Chosen>) -> (String, Vec<(i32, i32)>) {
         let mut item = blank(ItemNumber::NONE);
         item.kind = Coded::from_number(self.kind);
         item.level = self.level;
@@ -71,7 +75,12 @@ impl Case {
         if !self.whole {
             random = random.then(0);
         }
-        making::add_property(&mut item, &mut random);
+        if let Some(property) = chosen {
+            let added = property.apply_property(&mut item, &mut random);
+            assert_eq!(added, self.taken < item.effects.len());
+        } else {
+            making::add_property(&mut item, &mut random);
+        }
         (zones::item(&item, item.values), random.asked)
     }
 
@@ -153,6 +162,37 @@ fn every_random_property_is_as_in_the_original() {
     let mut names = Vec::new();
     explore(&[], &mut driver, &mut names);
     assert_eq!(names.len(), 229);
+
+    // A god may name any of the 236 rows, including the seven that never
+    // come by chance. Level, kind and the ordinary weights have no say.
+    let catalogue = driver.lines("catalogue");
+    assert_eq!(catalogue.len(), 236);
+    let mut first = std::collections::BTreeMap::new();
+    for (at, row) in catalogue.iter().enumerate() {
+        let (number, name) = row.split_once(' ').unwrap();
+        let entry = format!("Rand. Obj: ({number}) ({name}).");
+        let chosen = making::Chosen::numbered(at as i64).unwrap();
+        assert_eq!(chosen.entry(), entry);
+        let original = first.entry(name).or_insert(entry);
+        let named = making::Chosen::named(&name.as_bytes().to_ascii_uppercase()).unwrap();
+        assert_eq!(&named.entry(), &*original);
+        for (length, taken) in [(10, 0), (49, 4), (10, 5)] {
+            let item = Case {
+                kind: 1,
+                level: 0,
+                length,
+                taken,
+                script: vec![17],
+                whole: true,
+            };
+            let (after, draws) = item.with(Some(chosen));
+            item.prepare(&mut driver);
+            let request = format!("chosen {at} 1 0 {length} {taken}");
+            let ours = [after, format!("drawn {}", draws.len())];
+            assert_eq!(driver.lines(&request), ours, "{at} {name} {taken}");
+        }
+    }
+    assert!(making::Chosen::numbered(catalogue.len() as i64).is_none());
 
     // A name of more than 49 letters stays as it is, and so does an item without a free place.
     for length in 0..=60 {

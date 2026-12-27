@@ -13,6 +13,7 @@ use game::channels::log;
 use game::client::Client;
 use game::commands::{Command, Handler};
 use game::gods::last_on::{Records, Visit};
+use game::gods::loading::Loading;
 use game::gods::messages::Messages;
 use game::gods::shutdown::End;
 use game::idle::{self, Absent};
@@ -29,8 +30,8 @@ use game::random::{Chances, Random};
 use game::reading::Answer;
 use game::save::{self, FileName, InFile, Installed, Writable};
 use game::session::{
-    Account, Back, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader, Returning,
-    Room, Salt, Seat, Sent, Sessions, Standing, Unreadable,
+    Account, Back, CannotLoad, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader,
+    Returning, Room, Salt, Seat, Sent, Sessions, Standing, Unreadable,
 };
 use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, ItemId, Known, RoomId, Timer, World};
@@ -121,6 +122,15 @@ impl Game {
         files::log(self.heart.now(), text);
     }
 
+    /// What read_player told the gods was said with the character, before the equipment.
+    fn notes_adjustments(&self, name: &Name, adjustments: Vec<player::Adjustment>) {
+        for adjustment in adjustments {
+            if adjustment.lines(name.as_bytes()).is_empty() {
+                self.log(format!("{}: {adjustment:?}", shown(name)).as_bytes());
+            }
+        }
+    }
+
     /// The zones, and all that they take to bring something new.
     pub fn zones_and_parts(&mut self) -> (&mut Zones, Parts<'_, Generators>) {
         let parts = Parts::new(&mut self.world, &self.heart, &mut self.random);
@@ -172,6 +182,20 @@ impl<P> Records for Play<'_, P> {
 impl<P> readings::Reports for Play<'_, P> {
     fn records(&self, entry: readings::Entry<'_>) {
         self.game.files.record(self.game.heart.now(), entry);
+    }
+}
+
+impl<P> Loading for Play<'_, P> {
+    fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad> {
+        self.sessions.may_load(name)?;
+        // LoadChar(READ_ALL) already reports the equipment and corrects any other name.
+        let Ok(Some(save)) = self.whole_save(name) else {
+            return Ok(None);
+        };
+        // They come without rent, rest, an immediate save or a start as a beginner.
+        let entered = player::brought(&mut self.game.parts(), self.sessions, save)?;
+        self.game.notes_adjustments(name, entered.adjustments);
+        Ok(Some(entered.who))
     }
 }
 
@@ -554,13 +578,7 @@ impl Outside for Game {
         };
         let mut play = self.play(sessions);
         let adjustments = presence::comes(&mut play, coming);
-        for adjustment in adjustments {
-            // What read_player told the gods was said with the character, before the equipment.
-            if adjustment.lines(name.as_bytes()).is_empty() {
-                play.game
-                    .log(format!("{}: {adjustment:?}", shown(&name)).as_bytes());
-            }
-        }
+        play.game.notes_adjustments(&name, adjustments);
         Ok(self.has_read())
     }
 

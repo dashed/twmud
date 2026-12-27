@@ -1,8 +1,8 @@
 //! What one new item in 25 gets on top, such as "a long sword of Frost": `add_random_obj` in
 //! db.random.c.
 //!
-//! The server also knows seven that no item ever gets like this, and that a god can ask for by
-//! name. They are not here.
+//! A god can also ask for one by name or by its position in `random_nodes`. Seven of those
+//! never come by chance. The order used for a draw and the order used to load are different.
 
 use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, Immunities, ItemFlags};
@@ -14,6 +14,7 @@ use crate::random::Random;
 use crate::skills::Skill;
 
 use Of::{Groups, Properties};
+use Order::{First, Listed};
 
 /// What an item may get, and how that is found: a group is picked, then one in it, and so on.
 struct Group {
@@ -28,7 +29,19 @@ struct Group {
 
 enum Of {
     Groups(&'static [Group]),
-    Properties(&'static [Property]),
+    Properties(Order, &'static [Property]),
+}
+
+/// Where the properties of one group stand in `random_nodes`.
+enum Order {
+    First(usize),
+    Listed(&'static [usize]),
+}
+
+impl Order {
+    const fn of(self, rows: &'static [Property]) -> Of {
+        Properties(self, rows)
+    }
 }
 
 struct Property {
@@ -135,7 +148,7 @@ fn pick<'a, T: Choice>(
 const fn one_comes(of: &Of, weapon: bool, level: i64) -> bool {
     let (mut shares, mut at) = (0, 0);
     let count = match of {
-        Properties(all) => {
+        Properties(_, all) => {
             while at < all.len() {
                 if all[at].level <= level {
                     shares += share(all.len(), all[at].weight) as i64;
@@ -179,14 +192,18 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) -> bool {
     let property = loop {
         match pick(groups, weapon, item.level, random).map(|group| &group.of) {
             Some(Groups(inner)) => groups = inner,
-            Some(Properties(all)) => break pick(all, weapon, item.level, random),
+            Some(Properties(_, all)) => break pick(all, weapon, item.level, random),
             None => break None,
         }
     };
     let Some(property) = property else {
         return false;
     };
-    // It is drawn also for an item that has no place left for it.
+    give(property, item, random)
+}
+
+/// The choice has already been made, even when there is no place for its effect.
+fn give(property: &Property, item: &mut ItemTraits, random: &mut impl Random) -> bool {
     let Some(slot) = item
         .effects
         .iter_mut()
@@ -214,6 +231,146 @@ pub fn add_property(item: &mut ItemTraits, random: &mut impl Random) -> bool {
         item.name = with(&item.name, " ");
     }
     true
+}
+
+// ---- Those a god can load ----
+
+/// The internal numbers written to the log, in table order. The position in
+/// this list is the number a god can type.
+const NUMBERS: [u16; 236] = [
+    100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 201, 202, 203, 301,
+    302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 401, 402, 403, 404, 405,
+    406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 450, 452, 460, 451, 457, 456, 500, 501, 502,
+    503, 510, 511, 512, 513, 520, 521, 522, 523, 530, 531, 532, 533, 540, 541, 542, 543, 550, 551,
+    552, 553, 560, 561, 562, 563, 564, 565, 566, 567, 570, 571, 572, 573, 580, 581, 582, 583, 590,
+    591, 592, 593, 594, 595, 600, 601, 602, 603, 604, 605, 606, 610, 611, 612, 613, 614, 615, 620,
+    621, 622, 623, 624, 625, 630, 631, 632, 633, 634, 635, 700, 701, 702, 710, 711, 720, 721, 730,
+    731, 740, 741, 750, 751, 760, 761, 762, 763, 770, 771, 772, 773, 774, 775, 776, 780, 781, 800,
+    801, 802, 803, 804, 805, 806, 807, 808, 816, 817, 812, 818, 813, 900, 901, 902, 903, 904, 905,
+    906, 907, 908, 950, 951, 952, 953, 954, 956, 957, 958, 959, 1000, 1001, 1010, 1011, 1012, 1020,
+    1021, 1022, 1023, 1030, 1031, 1032, 1033, 1034, 1040, 1041, 1042, 1043, 1044, 1050, 1051, 1052,
+    1053, 1054, 1060, 1061, 1062, 1063, 1064, 1065, 1066, 1067, 1068, 1070, 1071, 1080, 1081, 1082,
+    1083, 1084, 1085, 1086, 1087, 1500, 1501, 1502, 1503, 1504, 1505, 1506, 1507, 1508, 1509,
+];
+
+/// These belong to no group in the draw.
+const MANUAL: &[Group] = &[
+    any(
+        0,
+        First(52).of(&[
+            is_immune(0, Immunities::SLASH),
+            is_immune(0, Immunities::PIERCE),
+        ]),
+    ),
+    any(
+        0,
+        First(160).of(&[
+            flags(0, "Timus", AffectFlags::BERSERK.0),
+            changes(0, "Tanga", On::HitAndDamage, -10, -5),
+            changes(0, "Novak", On::Charisma, -5, -1),
+            flags(0, "Slim", AffectFlags::BLIND.0),
+            casts(0, "Solaar", 120), // sunray
+        ]),
+    ),
+];
+
+type Index = [Option<&'static Property>; NUMBERS.len()];
+
+const fn index(all: &'static [Group], rows: &mut Index) -> bool {
+    let mut group = 0;
+    while group < all.len() {
+        match &all[group].of {
+            Groups(inside) => {
+                if !index(inside, rows) {
+                    return false;
+                }
+            }
+            Properties(order, choices) => {
+                let mut i = 0;
+                while i < choices.len() {
+                    let at = match order {
+                        First(at) => *at + i,
+                        Listed(positions) => positions[i],
+                    };
+                    if rows[at].is_some() {
+                        return false;
+                    }
+                    rows[at] = Some(&choices[i]);
+                    i += 1;
+                }
+            }
+        }
+        group += 1;
+    }
+    true
+}
+
+/// Every position has exactly one property, including the seven that only
+/// come on request. The compiler checks both the gaps and the overlaps.
+const BY_NUMBER: [&Property; NUMBERS.len()] = {
+    let mut rows = [None; NUMBERS.len()];
+    assert!(index(ALL, &mut rows) && index(MANUAL, &mut rows));
+    let mut all = [rows[0].expect("the first property"); NUMBERS.len()];
+    let mut i = 0;
+    while i < rows.len() {
+        all[i] = rows[i].expect("a property in each place");
+        i += 1;
+    }
+    all
+};
+
+/// A checked row in `random_nodes`. No caller can pass a raw subscript on
+/// to the code that changes an item.
+#[derive(Clone, Copy)]
+pub struct Chosen(usize);
+
+impl Chosen {
+    pub fn numbered(number: i64) -> Option<Self> {
+        let at = usize::try_from(number).ok()?;
+        (at < BY_NUMBER.len()).then_some(Self(at))
+    }
+
+    /// The first match wins. `Fire` is both a shield and a spell.
+    pub fn named(name: &[u8]) -> Option<Self> {
+        Self::first(|row| row.name.as_bytes().eq_ignore_ascii_case(name))
+    }
+
+    fn first(is: impl Fn(&Property) -> bool) -> Option<Self> {
+        let at = BY_NUMBER.iter().copied().position(is)?;
+        Some(Self(at))
+    }
+
+    /// What `slog` records about a property for which there was room.
+    pub fn entry(self) -> String {
+        let name = BY_NUMBER[self.0].name;
+        format!("Rand. Obj: ({}) ({}).", NUMBERS[self.0], name)
+    }
+
+    /// Whether there was room for it.
+    pub fn apply_property(self, item: &mut ItemTraits, random: &mut impl Random) -> bool {
+        give(BY_NUMBER[self.0], item, random)
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{Chosen, NUMBERS};
+
+    #[kani::proof]
+    fn only_a_position_in_the_table_can_be_chosen() {
+        let n: i64 = kani::any();
+        kani::cover!(n < 0);
+        kani::cover!(n == 0);
+        kani::cover!(n == NUMBERS.len() as i64 - 1);
+        kani::cover!(n == NUMBERS.len() as i64);
+        match Chosen::numbered(n) {
+            Some(Chosen(at)) => {
+                assert!(at < NUMBERS.len());
+                assert_eq!(at as i64, n);
+            }
+            None => assert!(n < 0 || n >= NUMBERS.len() as i64),
+        }
+    }
 }
 
 // ---- What there is ----
@@ -302,7 +459,7 @@ const ALL: &[Group] = &[
     // Spells.
     any(
         75,
-        Properties(&[
+        First(0).of(&[
             flags(100, "Trolls", AffectFlags::REGENERATE.0),
             flags(100, "Prophets", AffectFlags::SANCTUARY.0),
             flags(75, "the Wretched", AffectFlags::CURSE.0),
@@ -323,7 +480,7 @@ const ALL: &[Group] = &[
     // More of them, in the second word.
     any(
         25,
-        Properties(&[
+        First(15).of(&[
             more_flags(75, "Tephanis", 0x1), // haste
             more_flags(100, "MahnTor", 0x2), // slow
             more_flags(100, "Gloom", 0x4),   // despair
@@ -335,7 +492,7 @@ const ALL: &[Group] = &[
         Groups(&[
             any(
                 100,
-                Properties(&[
+                First(18).of(&[
                     suffers(25, Immunities::FIRE),
                     suffers(50, Immunities::COLD),
                     suffers(100, Immunities::ELEC),
@@ -355,7 +512,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 50,
-                Properties(&[
+                First(33).of(&[
                     resists(75, 30, Immunities::FIRE),
                     resists(50, 10, Immunities::COLD),
                     resists(100, 20, Immunities::ELEC),
@@ -376,7 +533,7 @@ const ALL: &[Group] = &[
             from_level(
                 40,
                 10,
-                Properties(&[
+                First(48).of(&[
                     is_immune(100, Immunities::FIRE),
                     is_immune(150, Immunities::ELEC),
                     is_immune(20, Immunities::DRAIN),
@@ -387,7 +544,7 @@ const ALL: &[Group] = &[
             from_level(
                 30,
                 5,
-                Properties(&[
+                First(226).of(&[
                     resists_all(10, "Rainbows", 0x38f),
                     flags(20, "Allsight", 0x4600_8038),
                     flags(40, "Hiding", 0x18_2002),
@@ -408,7 +565,7 @@ const ALL: &[Group] = &[
         Groups(&[
             any(
                 100,
-                Properties(&[
+                First(54).of(&[
                     changes(150, "Weakness", On::Strength, -5, -1),
                     changes(100, "Might", On::Strength, 1, 2),
                     changes(50, "Strength", On::Strength, 2, 3),
@@ -417,7 +574,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(58).of(&[
                     changes(150, "Fools", On::Intelligence, -5, -1),
                     changes(100, "Learning", On::Intelligence, 1, 2),
                     changes(50, "Intelligence", On::Intelligence, 2, 3),
@@ -426,7 +583,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(62).of(&[
                     changes(150, "Ignorance", On::Wisdom, -5, -1),
                     changes(100, "Discretion", On::Wisdom, 1, 2),
                     changes(50, "Wisdom", On::Wisdom, 2, 3),
@@ -435,7 +592,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(66).of(&[
                     changes(150, "Fumbling", On::Dexterity, -5, -1),
                     changes(100, "Skill", On::Dexterity, 1, 2),
                     changes(50, "Dexterity", On::Dexterity, 2, 3),
@@ -444,7 +601,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(70).of(&[
                     changes(150, "Illness", On::Constitution, -5, -1),
                     changes(100, "Stamina", On::Constitution, 1, 2),
                     changes(50, "Constitution", On::Constitution, 2, 3),
@@ -453,7 +610,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(74).of(&[
                     changes(150, "Monstrosity", On::Charisma, -5, -1),
                     changes(100, "Attraction", On::Charisma, 1, 2),
                     changes(50, "Charisma", On::Charisma, 2, 3),
@@ -462,7 +619,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(78).of(&[
                     changes(25, "Eternity", On::Age, -40, -20),
                     changes(50, "Longevity", On::Age, -30, -10),
                     changes(100, "Youth", On::Age, -20, -1),
@@ -475,7 +632,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(86).of(&[
                     changes(125, "Pity", On::DamageBonus, -5, -1),
                     changes(100, "Harm", On::DamageBonus, 1, 2),
                     changes(50, "Damage", On::DamageBonus, 2, 3),
@@ -484,7 +641,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(90).of(&[
                     changes(125, "Mercy", On::HitBonus, -5, -1),
                     changes(100, "Aim", On::HitBonus, 1, 2),
                     changes(50, "Precision", On::HitBonus, 2, 3),
@@ -493,7 +650,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(94).of(&[
                     changes(150, "Guilt", On::HitAndDamage, -5, -1),
                     changes(125, "Death", On::HitAndDamage, 1, 2),
                     changes(100, "Blood", On::HitAndDamage, 2, 3),
@@ -504,7 +661,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(100).of(&[
                     changes(125, "Vulnerability", On::Armor, 1, 40),
                     changes(100, "Fortification", On::Armor, -20, -1),
                     changes(75, "Protection", On::Armor, -30, -10),
@@ -516,7 +673,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(107).of(&[
                     changes(150, "Slaves", On::MostHitPoints, -50, -20),
                     changes(125, "Vassals", On::MostHitPoints, -30, -1),
                     changes(100, "Fighters", On::MostHitPoints, 1, 25),
@@ -527,7 +684,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(113).of(&[
                     changes(150, "Idiots", On::MostMana, -50, -20),
                     changes(125, "Cretins", On::MostMana, -30, -1),
                     changes(100, "Sages", On::MostMana, 1, 25),
@@ -538,7 +695,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(119).of(&[
                     changes(150, "Sloths", On::MostMovement, -50, -20),
                     changes(125, "Loiterers", On::MostMovement, -30, -1),
                     changes(100, "Pilgrims", On::MostMovement, 1, 25),
@@ -555,7 +712,7 @@ const ALL: &[Group] = &[
         Groups(&[
             any(
                 20,
-                Properties(&[
+                First(125).of(&[
                     changes(150, "Bashing", Skill::Bash.effect(), 1, 20),
                     changes(100, "Ram", Skill::Bash.effect(), 10, 30),
                     changes(50, "Rhino", Skill::Bash.effect(), 20, 40),
@@ -563,7 +720,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 100,
-                Properties(&[
+                First(128).of(&[
                     changes(100, "Deceit", Skill::Hide.effect(), 1, 20),
                     changes(50, "Shades", Skill::Hide.effect(), 10, 30),
                     changes(100, "Bandits", Skill::PickLock.effect(), 1, 20),
@@ -578,7 +735,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 25,
-                Properties(&[
+                First(138).of(&[
                     changes(125, "Lost", Skill::Track.effect(), -30, -1),
                     changes(100, "Scouts", Skill::Track.effect(), 1, 20),
                     changes(75, "Pursuit", Skill::Track.effect(), 10, 30),
@@ -587,7 +744,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 20,
-                Properties(&[
+                Listed(&[142, 143, 144, 147, 148, 145, 146]).of(&[
                     changes(150, "GlassGrip", On::DiceAndSides, -3, -1),
                     changes(130, "Gout", On::Dice, -3, -1),
                     changes(110, "Arthritis", On::Sides, -3, -1),
@@ -599,7 +756,7 @@ const ALL: &[Group] = &[
             ),
             any(
                 10,
-                Properties(&[
+                First(149).of(&[
                     changes(100, "Riding", Skill::Ride.effect(), 1, 20),
                     changes(50, "Jousting", Skill::Ride.effect(), 10, 30),
                 ]),
@@ -609,7 +766,7 @@ const ALL: &[Group] = &[
     // Two spells at once.
     any(
         75,
-        Properties(&[
+        First(151).of(&[
             flags(100, "Avatar", 0x90),
             flags(100, "Balrog", 0x5000_0000),
             flags(100, "ElfEater", 0x1_0002),
@@ -625,7 +782,7 @@ const ALL: &[Group] = &[
     from_level(
         25,
         10,
-        Properties(&[
+        First(165).of(&[
             flags(100, "Fire", AffectFlags::FIRESHIELD.0),
             more_flags(100, "Lightning", 0x80),     // elecshield
             more_flags(25, "Poison", 0x100),        // poisonshield
@@ -640,7 +797,7 @@ const ALL: &[Group] = &[
     // Sight.
     any(
         100,
-        Properties(&[
+        First(174).of(&[
             flags(150, "Blindness", AffectFlags::BLIND.0),
             flags(100, "Insight", AffectFlags::SENSE_AURA.0),
             flags(100, "Sight", AffectFlags::INFRAVISION.0),
@@ -658,14 +815,14 @@ const ALL: &[Group] = &[
         Groups(&[
             weapons(
                 20,
-                Properties(&[
+                Listed(&[184, 183]).of(&[
                     casts(100, "FireStar", 67), // acid blast
                     casts(50, "Cthulhu", 32),   // acid rain
                 ]),
             ),
             weapons(
                 30,
-                Properties(&[
+                First(185).of(&[
                     casts(150, "Cold", 8),      // chill touch
                     casts(100, "Frost", 20),    // frost cloud
                     casts(50, "Blizzards", 72), // ice storm
@@ -673,7 +830,7 @@ const ALL: &[Group] = &[
             ),
             weapons(
                 40,
-                Properties(&[
+                Listed(&[188, 189, 191, 190]).of(&[
                     casts(100, "Ghouls", 59),  // weakness
                     casts(150, "Ghosts", 25),  // energy drain
                     casts(66, "Ghasts", 157),  // drain mana
@@ -682,7 +839,7 @@ const ALL: &[Group] = &[
             ),
             weapons(
                 50,
-                Properties(&[
+                First(192).of(&[
                     casts(150, "Shock", 37),   // shocking grasp
                     casts(120, "Thunder", 41), // electrocute
                     casts(90, "Static", 58),   // electric fire
@@ -692,7 +849,7 @@ const ALL: &[Group] = &[
             ),
             weapons(
                 50,
-                Properties(&[
+                First(197).of(&[
                     casts(150, "Suffering", 22), // harmful touch
                     casts(120, "Anguish", 70),   // wither
                     casts(90, "Agony", 27),      // rupture
@@ -702,7 +859,7 @@ const ALL: &[Group] = &[
             ),
             weapons(
                 50,
-                Properties(&[
+                First(202).of(&[
                     casts(150, "Heat", 5),       // burning hands
                     casts(120, "Fire", 18),      // fire wind
                     casts(90, "Immolation", 57), // flamestrike
@@ -712,7 +869,7 @@ const ALL: &[Group] = &[
             ),
             weapons(
                 90,
-                Properties(&[
+                First(207).of(&[
                     casts(150, "Arachnos", 106), // web
                     casts(135, "Paramor", 96),   // faerie fire
                     casts(120, "Exposure", 97),  // faerie fog
@@ -726,14 +883,14 @@ const ALL: &[Group] = &[
             ),
             weapons(
                 20,
-                Properties(&[
+                First(216).of(&[
                     casts(100, "Serpents", 33), // poison
                     casts(50, "Asps", 34),      // poison gas
                 ]),
             ),
             weapons(
                 80,
-                Properties(&[
+                First(218).of(&[
                     casts(100, "Exile", 2),     // teleport
                     casts(60, "the Bat", 4),    // blindness
                     casts(150, "Empathy", 28),  // heal

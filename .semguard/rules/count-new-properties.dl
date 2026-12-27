@@ -5,6 +5,8 @@
 % This rule sees the two calls in the same function, not whether the right result is passed.
 rolls(F, File, Line) :- ref(F, "game::world::making::property::add_property", "call", File, Line), F != "game::world::making::varied".
 rolls(F, File, Line) :- ref(F, "game::world::making::varied", "call", File, Line), F != "game::world::making::varied_item".
+rolls(F, File, Line) :- rust:method_call(F, "apply_property", File, Line).
+rolls(F, File, Line) :- ref(F, To, "call", File, Line), endsWith(To, "::apply_property").
 counts(F) :- ref(F, "game::world::live::World::count_property", _, _, _).
 missed(F, File, Line) :- rolls(F, File, Line), !counts(F).
 missed(F, File, Line) :- ref(F, "game::world::making::varied_item", "call", File, Line).
