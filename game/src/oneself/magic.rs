@@ -61,8 +61,9 @@ impl List {
         }
         let mut list = String::new();
         let mut is_whole = true;
+        let now = world.skills_of(who);
         for skill in Skill::ALL {
-            let known = Known(world.skill_of(who, *skill).unwrap_or(0));
+            let known = Known(now.as_ref().map_or(0, |all| all.percent(*skill)));
             if known == Known(0) || !is_god && !skill.is_open_to(&classes) {
                 continue;
             }

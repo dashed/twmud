@@ -2906,8 +2906,10 @@ impl<'a> Ours<'a> {
         let known = self.ids.iter().filter_map(|id| {
             self.world.character(*id)?.player()?;
             // With what they wear and are under for it.
-            let known = |skill: &Skill| Some((*skill, self.world.skill_of(*id, *skill)?));
-            let known = Skill::ALL.iter().filter_map(known);
+            let skills = self.world.skills_of(*id)?;
+            let known = Skill::ALL
+                .iter()
+                .map(move |&which| (which, skills.percent(which)));
             let known = known.filter(|(_, percent)| *percent > 0);
             Some(known.map(|(skill, percent)| [whose(*id), skill.number().into(), percent.into()]))
         });

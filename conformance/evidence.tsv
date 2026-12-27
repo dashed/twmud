@@ -836,6 +836,8 @@ effects	proof	kani	equal::armor::one_wrong_share_there_is_noticed	refuted	linux
 effects	proof	kani	equal::skill::any_2_changes_add_up_the_same	proved	linux
 effects	proof	kani	equal::skill::one_wrong_skill_here_is_noticed	refuted	linux
 effects	proof	kani	equal::skill::one_wrong_end_there_is_noticed	refuted	linux
+effects	proof	kani	game::world::live::character::knowing::proofs::each_skill_keeps_its_own_percentage	proved	linux
+effects	proof	kani	game::world::live::character::knowing::proofs::reading_a_neighbors_bonus_is_noticed	refuted	linux
 effects	proof	kani	equal::change::whatever_begins_or_ends_changes_the_same	proved	linux
 effects	proof	kani	equal::change::up_to_12_steps_of_strength_begin_and_end_the_same	proved	linux
 effects	proof	kani	equal::change::a_throw_too_few_here_is_noticed	refuted	linux

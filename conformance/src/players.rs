@@ -124,11 +124,13 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("invisible", p.rank.invisible);
     l.number("trust", p.rank.trust);
     let changes = effects.changes(&worn);
+    let together = world.skills_of(who).unwrap();
     for n in 0..Skills::MOST {
         let own = p.learned.skills.get(n);
         let learned = skill(n, own.learned, &changes);
         if let Some(named) = Skill::from_number(n as i32) {
             assert_eq!(world.skill_of(who, named), Some(learned), "{named:?}");
+            assert_eq!(together.percent(named), learned, "{named:?}");
         }
         if learned != 0 || own.recognised {
             l.line(

@@ -372,8 +372,9 @@ pub fn beginners(world: Definitions, seed: u64) -> Vec<String> {
         let levels = classes.levels.0.map(|level| format!(" {level}")).concat();
         let items = world.items_in(Place::Carried(who));
         let items = items.map(|item| format!(" {}", world.item(item).unwrap().number().0));
+        let skills = world.skills_of(who).unwrap();
         let knows = Skill::ALL.iter().filter_map(|what| {
-            let known = world.skill_of(who, *what).unwrap();
+            let known = skills.percent(*what);
             (known != 0).then(|| format!(" {}:{known}", what.number()))
         });
         format!(

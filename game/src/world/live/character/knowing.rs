@@ -8,9 +8,30 @@
 
 use super::{CharacterId, Who, World};
 use crate::class::Class;
+use crate::effects::change::Change;
 use crate::effects::numbers::skill;
 use crate::save::record::Skills;
 use crate::skills::{Known, Lesson, Skill};
+
+/// One reading of what the character knows, in the body that acts.
+/// The borrow ends before anything can change their gear, effects or lessons.
+pub struct CurrentSkills<'a>(Option<(&'a Skills, Vec<Change>)>);
+
+impl<'a> CurrentSkills<'a> {
+    fn read(known: Option<&'a Skills>, changes: impl FnOnce() -> Vec<Change>) -> Self {
+        Self(known.map(|table| (table, changes())))
+    }
+
+    /// The same percentage as [`World::skill_of`], including zero for an
+    /// untaught monster even when its equipment would grant a skill.
+    pub fn percent(&self, which: Skill) -> u8 {
+        let Some((known, changes)) = &self.0 else {
+            return 0;
+        };
+        let number = usize::from(which.number());
+        skill(number, known.get(number).learned, changes)
+    }
+}
 
 impl World {
     /// Whether they can know any spells or skills: a player, in whatever shape, and a monster that was
@@ -26,17 +47,19 @@ impl World {
     ///
     /// Items and effects change nothing for a monster that knows nothing at all.
     pub fn skill_of(&self, character: CharacterId, which: Skill) -> Option<u8> {
+        Some(self.skills_of(character)?.percent(which))
+    }
+
+    /// Read all needed skills without walking the equipment again for each one.
+    pub fn skills_of(&self, character: CharacterId) -> Option<CurrentSkills<'_>> {
         let who = self.character(character)?;
-        let number = usize::from(which.number());
         let known = self.known_to(character)?;
-        if !self.can_know(character) {
-            return Some(0);
-        }
-        let changes = who
-            .causes()
-            .effects()
-            .changes(&self.worn_changes(character));
-        Some(skill(number, known.get(number).learned, &changes))
+        let known = self.can_know(character).then_some(known);
+        Some(CurrentSkills::read(known, || {
+            who.causes()
+                .effects()
+                .changes(&self.worn_changes(character))
+        }))
     }
 
     /// A player or a monster has learned this so well, whatever they knew before: `learns` in handler.c.
@@ -136,4 +159,75 @@ fn with(skills: &Skills, known: impl Iterator<Item = (Skill, Known)>) -> Skills 
         }
     }
     Skills::new(all)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{Change, CurrentSkills, Skill, Skills};
+    use crate::save::record;
+
+    // Two learned skills and two that only the changes can give. Reading
+    // them together keeps each lesson and each change on its own skill.
+    fn check(hide: Skill) {
+        let taught: bool = kani::any();
+        let (first, second): (u8, u8) = kani::any();
+        let (step, shadow): (i64, i64) = kani::any();
+        let lesson = |learned| record::Skill {
+            learned,
+            recognised: true,
+        };
+        let table = Skills::new(vec![
+            record::Skill::default(),
+            lesson(first),
+            lesson(second),
+        ]);
+        let mut read = false;
+        let skills = CurrentSkills::read(taught.then_some(&table), || {
+            read = true;
+            vec![
+                Change {
+                    on: 34,
+                    by: step,
+                    flags: 0,
+                },
+                Change {
+                    on: 35,
+                    by: shadow,
+                    flags: 0,
+                },
+            ]
+        });
+        kani::cover!(
+            taught && first != second && shadow > 255,
+            "different lessons and a gain"
+        );
+        kani::cover!(taught && step < 0 && shadow > 0, "opposite changes");
+        kani::cover!(
+            !taught && first > 0 && shadow > 0,
+            "an untaught monster gets neither"
+        );
+        let expected = |n| if taught { n } else { 0 };
+        assert_eq!(read, taught);
+        assert_eq!(skills.percent(Skill::Armor), expected(first));
+        assert_eq!(
+            skills.percent(Skill::Sneak),
+            expected(step.clamp(0, 255) as u8)
+        );
+        assert_eq!(skills.percent(Skill::Teleport), expected(second));
+        assert_eq!(skills.percent(hide), expected(shadow.clamp(0, 255) as u8));
+        assert_eq!(skills.percent(Skill::Armor), expected(first));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn each_skill_keeps_its_own_percentage() {
+        check(Skill::Hide);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    #[kani::should_panic]
+    fn reading_a_neighbors_bonus_is_noticed() {
+        check(Skill::Sneak);
+    }
 }

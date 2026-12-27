@@ -65,8 +65,8 @@ pub use character::{
     Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, PlayTime, Player, Poof,
     Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
+pub use character::{CurrentSkills, life, player};
 pub(crate) use character::{GuildEntry, Mark};
-pub use character::{life, player};
 pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub(crate) use election::{CannotBegin, CannotNominate, CannotVote, Election};

@@ -204,8 +204,9 @@ impl Ours<'_> {
         let is = world.character(id).expect("they are there");
         let classes = world.classes_of(id).expect("they are there");
         let most = recovery::most(self, id);
+        let skills = world.skills_of(id).expect("they are there");
         let known = |what: &Skill| {
-            let known = world.skill_of(id, *what).expect("they are there");
+            let known = skills.percent(*what);
             (known != 0).then_some((what.number().into(), known.into()))
         };
         Able {

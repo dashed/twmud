@@ -206,8 +206,9 @@ fn shows(game: &mut impl Connections, who: CharacterId, class: Class, up_to: u8)
     all.sort_by_key(least);
     let is_skill = |skill: &Skill| skill.terms().targets.has(Targets::SKILL);
     let (skills, spells): (Vec<Skill>, Vec<Skill>) = all.into_iter().partition(is_skill);
+    let now = world.skills_of(who);
     let line = |skill: &Skill| {
-        let known = world.skill_of(who, *skill).unwrap_or_default();
+        let known = now.as_ref().map_or(0, |all| all.percent(*skill));
         let (least, name, stars) = (least(skill), skill.terms().name, Known(known).stars());
         format!("[{least:<3}]   $Cy{name:<25}$CN {stars}\n\r")
     };

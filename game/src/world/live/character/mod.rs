@@ -78,6 +78,7 @@ pub use granted::TooEarly;
 pub(crate) use guild::GuildEntry;
 pub use habits::Habits;
 pub use hunt::{Hunt, Trace};
+pub use knowing::CurrentSkills;
 pub(crate) use life::MORGUE;
 pub use life::{Buried, Death, Down, Life, Settled};
 pub use login::Login;
