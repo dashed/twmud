@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 99;
+const HERE: usize = 100;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -683,6 +683,16 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
             // The shaman's world, as shipped, has the kind it summons.
             scene.kinds = Kinds::Some;
         }
+        if chosen.0 == Compiled::Ghostsoldier {
+            // The guard recognises itself by the procedure of its kind.
+            let actor = scene.people[0].clone();
+            scene.people[0] = if actor.is_shape() {
+                actor.in_shape_of(chosen.1)
+            } else {
+                actor.of_kind(chosen.1)
+            };
+            gives_each_flag_once(&mut scene.people);
+        }
         if chosen.0 == Compiled::Replicant {
             // The procedure asks for the kind the actor actually is.
             let kind = *g.pick(&conformance::spells::REPLICANTS);
@@ -725,6 +735,141 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         }
     }
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
+}
+
+/// Only the soldiers leave at dawn. They can strike a hidden
+/// player but will pass over their captain.
+fn soldiers() {
+    use conformance::spells::{OUTPOST, Turns};
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::world::number::Direction;
+
+    let [soldier, lieutenant, captain] = OUTPOST;
+    let other = crate::spells::somebody;
+    let troop = |kind| Person {
+        is_away: true,
+        ..other().of_kind(kind)
+    };
+    let room = crate::spells::in_a_field;
+    let hit = |after: &Seen| {
+        after.events.iter().find_map(|e| match e {
+            Event::Struck { by: 0, who, .. } => Some(*who),
+            _ => None,
+        })
+    };
+    let visitor = Person {
+        race: 4,
+        alignment: -1000,
+        ..other()
+    };
+    let hidden = Person {
+        affected: AffectFlags::INVISIBLE,
+        ..visitor.clone()
+    };
+    let god = Person {
+        is_god: true,
+        alignment: 1000,
+        ..visitor.clone()
+    };
+    let captain = Person {
+        alignment: 900,
+        ..troop(captain)
+    };
+    let excluded = Person {
+        race: 3,
+        alignment: 800,
+        ..other()
+    };
+    let mut scene = room(vec![
+        Person {
+            position: Position::Sleeping,
+            ..troop(soldier)
+        },
+        visitor.clone(),
+        hidden,
+        captain,
+        excluded,
+        god,
+        troop(lieutenant),
+    ]);
+    for (hour, flags, wanted, shouts) in [
+        (4, RoomFlags::default(), Some(2), true),
+        (22, RoomFlags::SILENCE, Some(2), false),
+        (23, RoomFlags::PEACEFUL, None, false),
+    ] {
+        scene.flags = flags;
+        let mut both = Turns::new(&scene, rig());
+        both.hour(hour);
+        let (seen, took) = both.acts(0, soldier, 0);
+        let cried = seen
+            .events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:2,text} if text.contains("unholy scream")));
+        assert_eq!(
+            (hit(&seen), took, cried),
+            (wanted, wanted.is_some(), shouts)
+        );
+    }
+    let busy = Person {
+        fights: Some(1),
+        ..troop(lieutenant)
+    };
+    let mut scene = room(vec![busy, visitor]);
+    let mut both = Turns::new(&scene, rig());
+    assert_eq!(hit(&both.acts(0, lieutenant, 0).0), Some(1));
+    drop(both);
+    scene.flags = RoomFlags::PEACEFUL;
+    let mut both = Turns::new(&scene, rig());
+    assert!(!both.acts(0, lieutenant, 0).1);
+    for hour in [5, 21] {
+        both.reset();
+        both.hour(hour);
+        let (seen, took) = both.acts(0, lieutenant, 0);
+        assert!(took && seen.people[0].room.is_none() && seen.fights.is_empty());
+        assert!(
+            seen.events
+                .iter()
+                .any(|e| matches!(e,Event::Reads{who:1,text} if text.contains("slowly fades")))
+        );
+    }
+
+    // Only the master they see draws them away. Otherwise
+    // they rise and call for help across the silence.
+    let seed = (0..128)
+        .find(|seed| Seeded::new(*seed).number(1, 6) == 1)
+        .unwrap();
+    for (friend, blind) in [(soldier, true), (lieutenant, true), (soldier, false)] {
+        let guard = Person {
+            falls: Some(Position::Sitting),
+            fights: Some(2),
+            ..troop(lieutenant)
+        };
+        let pet = Person {
+            follows: Some(1),
+            ..other().into_monster()
+        };
+        let away = Person {
+            place: Place::Near,
+            ..troop(friend)
+        };
+        let mut scene = room(vec![guard, other(), pet, away]);
+        if blind {
+            scene.people[0].affected = scene.people[0].affected.with(AffectFlags::BLIND);
+        }
+        scene.flags = RoomFlags::SILENCE;
+        let mut both = Turns::new(&scene, rig());
+        both.exit(
+            Place::Near.room(),
+            Direction::East,
+            Place::Here.room(),
+            Default::default(),
+        );
+        let (seen, took) = both.acts(0, lieutenant, seed);
+        assert!(took);
+        assert_eq!(hit(&seen), (!blind).then_some(1));
+        assert_eq!(both.sought(3), blind.then_some(2));
+    }
 }
 
 /// A guard can try even when rescue itself refuses. It learns on
@@ -967,6 +1112,7 @@ fn a_guard_does_what_it_does_in_the_server() {
     ambush();
     golgar();
     cave_guard();
+    soldiers();
     // The guard of Rivendell has a different duty. People arrive at the
     // head of the list. A marked killer is first, a tie for evil goes last.
     let mut server = rig();

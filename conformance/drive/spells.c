@@ -1854,6 +1854,9 @@ int main(int argc, char **file)
     /* As in the list of spec_assign.c. */
     mob_index[real_mobile(VMOB_68)].func = liquid_proc;
     mob_index[real_mobile(VMOB_69)].func = cocoon_proc;
+    mob_index[real_mobile(21138)].func = ghostsoldier;
+    mob_index[real_mobile(21139)].func = ghostsoldier;
+    mob_index[real_mobile(21140)].func = keystone;
     kinds_of_monsters = top_of_mobt;
     top_of_world = LAST;
     assign_spell_pointers();

@@ -967,9 +967,16 @@ const GATE: i32 = MonsterNumber::GATE.0;
 /// The shaman and Golgar. They find each other by the names in the file.
 pub const IN_THE_CAVE: [MonsterNumber; 2] = [MonsterNumber(21122), MonsterNumber(21124)];
 
-/// The two in the cave and the baker, who gets the bread by name.
+/// The soldier, lieutenant and captain at the outpost.
+pub const OUTPOST: [MonsterNumber; 3] = [
+    MonsterNumber(21138),
+    MonsterNumber(21139),
+    MonsterNumber(21140),
+];
+
+/// The two in the cave, the outpost and the baker, who gets the bread by name.
 fn named_in_file(kind: MonsterNumber) -> bool {
-    IN_THE_CAVE.contains(&kind) || kind == MonsterNumber(3001)
+    IN_THE_CAVE.contains(&kind) || OUTPOST.contains(&kind) || kind == MonsterNumber(3001)
 }
 
 /// These can bring another of their own kind. The server needs the
@@ -1334,7 +1341,7 @@ impl Scene {
             }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body {
                 let named = person.is_monster() && named_in_file(kind);
-                if REPLICANTS.contains(&kind) || named {
+                if REPLICANTS.contains(&kind) || OUTPOST.contains(&kind) || named {
                     write!(line, " present {} {}", kind.0, u8::from(named)).unwrap();
                 }
                 let kind = self.kinds.known().monsters.find(kind).unwrap();

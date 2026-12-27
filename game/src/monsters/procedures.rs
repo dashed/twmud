@@ -191,6 +191,7 @@ where
         RustMonster => return Some(scavengers::rusts(scene, who)),
         MagicUser => return Some(super::mage::turn(scene)),
         Troguard => return guards::cave(scene),
+        Ghostsoldier => return guards::outpost::soldier(scene),
         Trogcook => return Some(super::trogs::cooks(scene, who)),
         Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
             use rules::position::Position;

@@ -22,6 +22,8 @@ use super::Procedure;
 use super::abilities::{self, Scene, table};
 use super::procedures::Compiled;
 
+pub(super) mod outpost;
+
 /// A bounty hunter's idle turn, before the usual Alkian abilities.
 /// The first killer in the room takes precedence over any trail. A hunt
 /// at a distance has a level limit, but the strike in the room has none.
@@ -409,11 +411,20 @@ mod proofs {
     #[kani::unwind(5)]
     fn first_of_the_best_mortal_intruders() {
         let visitors: [Visitor; 3] = kani::any();
-        let eligible =
-            |p: Visitor| !p.immortal && (!p.monster || p.race != 37) && p.alignment >= -1000;
+        let cave: bool = kani::any();
+        let watch = if cave { Watch::Cave } else { Watch::Outpost };
+        let eligible = |p: Visitor| {
+            !p.immortal
+                && p.alignment >= -1000
+                && if cave {
+                    !p.monster || p.race != 37
+                } else {
+                    p.race >= 4 && !p.stationed
+                }
+        };
         let mut best = None;
         for i in 0..3 {
-            best = visitors[i].challenge(i, best);
+            best = visitors[i].challenge(i, best, watch);
         }
         for i in 0..3 {
             match best {
@@ -432,13 +443,27 @@ mod proofs {
             "the first of equally evil visitors"
         );
         kani::cover!(
-            best == Some((2, 0))
+            cave && best == Some((2, 0))
                 && visitors[2].race == 37
                 && visitors[1].race == 37
                 && visitors[1].monster
                 && visitors[1].alignment > 0
                 && !visitors[1].immortal,
             "the player and the monster of one race"
+        );
+        kani::cover!(
+            !cave
+                && best == Some((1, -1000))
+                && visitors[0].race == 3
+                && !visitors[0].immortal
+                && visitors[0].alignment > 0
+                && !visitors[1].monster
+                && visitors[1].race == 4
+                && visitors[2].stationed
+                && visitors[2].race == 4
+                && !visitors[2].immortal
+                && visitors[2].alignment > 0,
+            "a player at the outpost"
         );
         kani::cover!(
             best.is_none() && visitors[0].immortal && visitors[1].alignment == -1001,
@@ -522,6 +547,15 @@ mod proofs {
     }
 }
 
+fn fights_or_rises(scene: &mut (impl Scene + Played), who: CharacterId) -> Option<()> {
+    if scene.world().character(who)?.life().position().number() == Position::Fighting as i8 {
+        super::fighter::fights(scene).ok()?;
+    } else {
+        gets_up(scene, who);
+    }
+    Some(())
+}
+
 /// `troguard`. It stands or fights before calling the others. Even a
 /// hidden invader can be the best of those who came into the cave.
 pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure, Gone>> {
@@ -535,11 +569,7 @@ pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure
         return Some(Ok(Procedure::GoesOn(here)));
     }
     if world.opponent(who).is_some() {
-        if world.character(who)?.life().position().number() == Position::Fighting as i8 {
-            super::fighter::fights(scene).ok()?;
-        } else {
-            gets_up(scene, who);
-        }
+        fights_or_rises(scene, who)?;
         let world = scene.world();
         if world.character(who).is_some() && !is_deaf(world, who) {
             let cry = "$n shouts 'The enemy is upon us! Help me, my brothers!'";
@@ -558,20 +588,7 @@ pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure
     if scene.is_peaceful_around(who) {
         return Some(Ok(Procedure::GoesOn(here)));
     }
-    let mut best = None;
-    for other in world.people(world.room_of(who)?) {
-        let Some(is) = world.character(other) else {
-            continue;
-        };
-        let visitor = Visitor {
-            alignment: is.traits().alignment,
-            immortal: is_god(scene, other),
-            monster: is.kind() != Kind::Player,
-            race: is.traits().race,
-        };
-        best = visitor.challenge(other, best);
-    }
-    let Some((whom, _)) = best else {
+    let Some(whom) = intruder(scene, who, Watch::Cave) else {
         return Some(Ok(Procedure::GoesOn(here)));
     };
     cries_out(
@@ -586,8 +603,41 @@ pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure
 }
 
 #[derive(Clone, Copy)]
+enum Watch {
+    Cave,
+    Outpost,
+}
+
+/// Both take the first of the best in the room, visible or hidden.
+/// The cave guard knows its own by race, the outpost by procedure.
+fn intruder(scene: &impl Scene, who: CharacterId, watch: Watch) -> Option<CharacterId> {
+    let world = scene.world();
+    let mut best = None;
+    for other in world.people(world.room_of(who)?) {
+        let Some(is) = world.character(other) else {
+            continue;
+        };
+        let visitor = Visitor {
+            alignment: is.traits().alignment,
+            immortal: is_god(scene, other),
+            monster: is.kind() != Kind::Player,
+            race: is.traits().race,
+            stationed: matches!(watch, Watch::Outpost)
+                && (other == who
+                    || matches!(
+                        super::procedures::of(world, other),
+                        Some(Compiled::Ghostsoldier | Compiled::Keystone)
+                    )),
+        };
+        best = visitor.challenge(other, best, watch);
+    }
+    best.map(|(other, _)| other)
+}
+
+#[derive(Clone, Copy)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 struct Visitor {
+    stationed: bool,
     alignment: i32,
     immortal: bool,
     monster: bool,
@@ -596,9 +646,12 @@ struct Visitor {
 impl Visitor {
     /// The first in the room order wins a tie. A player in the shape
     /// of a troglodyte counts as one.
-    fn challenge<I>(self, who: I, best: Option<(I, i32)>) -> Option<(I, i32)> {
+    fn challenge<I>(self, who: I, best: Option<(I, i32)>, watch: Watch) -> Option<(I, i32)> {
         let highest = best.as_ref().map_or(-1001, |(_, n)| *n);
-        let friend = self.monster && self.race == TROGLODYTE;
+        let friend = match watch {
+            Watch::Cave => self.monster && self.race == TROGLODYTE,
+            Watch::Outpost => self.stationed || self.race < 4,
+        };
         if self.alignment > highest && !self.immortal && !friend {
             Some((who, self.alignment))
         } else {
