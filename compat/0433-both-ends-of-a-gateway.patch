@@ -1,0 +1,40 @@
+Open both ends of a gateway together.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2905,22 +2905,10 @@
+     act("That would be a waste of energy, $N is right here.",FALSE,ch,0,target,TO_CHAR);
+     return;
+   }
+-  /*  if (!IS_PC(target))
+-      {
+-      act("You have no psychic link with $N.  The gateway fails.",FALSE,ch,0,target,TO_CHAR);
+-      return;
+-      }
+-  */
+-  if(!travel_check(ch, target) && !HAS_GCMD(ch,GCMD_TRANS) ||
+-     (IS_SET(real_roomp(target->in_room)->room_flags, BRUJAH_RM)))
+-    {
+-      send_to_char("An unseen force prevents you from opening a gateway.\n\r", ch);
+-      charge_mana(ch, skill, FALSE);
+-      return;
+-    }
+-
+-  if(!travel_check(ch, target) && !HAS_GCMD(ch,GCMD_TRANS) ||
+-     (IS_SET(real_roomp(target->in_room)->room_flags, GOD_RM) && (TRUST(ch) < TRUST_LORD)))
++  room_data *room = real_roomp(target->in_room);
++  if (!room || (!travel_check(ch, target) && !HAS_GCMD(ch, GCMD_TRANS))
++      || IS_SET(room->room_flags, BRUJAH_RM)
++      || (IS_SET(room->room_flags, GOD_RM) && TRUST(ch) < TRUST_LORD))
+     {
+       send_to_char("An unseen force prevents you from opening a gateway.\n\r", ch);
+       charge_mana(ch, skill, FALSE);
+@@ -2935,6 +2923,7 @@
+   }
+ 
+   if(!(gate1=make_mobile(VMOB_GATE_MOB, VIRTUAL)) || !(gate2=make_mobile(VMOB_GATE_MOB, VIRTUAL))) {
++    if (gate1) extract_char(gate1);
+     log_msg("screwup in gateway.");
+     send_to_char("Gateways are currently experiencing technical difficulty.\n\r", ch);
+     return;
