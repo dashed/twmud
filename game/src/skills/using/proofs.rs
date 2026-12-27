@@ -224,6 +224,44 @@ impl Scene for Alone {
     }
 }
 
+/// The two classes become eligible separately. The command still needs the listed
+/// mana in a non-peaceful room, even though its target is chosen as for rescue.
+#[kani::proof]
+#[kani::unwind(13)]
+fn either_class_can_befriend_an_animal() {
+    use crate::class::Class;
+    use crate::skills::feats::{Whom, feat};
+
+    let skill = Skill::Befriend;
+    let entry = feat(skill).unwrap();
+    let mut scene = Alone::any(Draw::Known);
+    let druid = kani::any();
+    let ranger = kani::any();
+    let mut levels = Levels::one(Class::Druid, druid);
+    levels.0[Class::Ranger as usize] = ranger;
+    scene.user.classes.levels = levels;
+    scene.user.is_a_monsters = false;
+    let user = scene.user;
+    let may = (!user.is_charmed || user.is_a_gods)
+        && scene.known.0 != 0
+        && (druid >= 2 || ranger >= 10)
+        && user.mana >= 15
+        && !user.in_peace;
+    let able = super::decides(&mut scene, skill, b"animal");
+    assert!(matches!(entry.whom, Whom::NamedAsFor(Skill::Rescue)));
+    assert!(able.is_some() == may);
+    assert!(scene.has_done_nothing() && scene.checks.get() == u32::from(!may));
+    if let Some(able) = able {
+        // Only the first draw. Whether the animal saves depends on the target.
+        let rolled = able.number(&mut scene, entry.trial.draw);
+        assert!(scene.draws == 1 && scene.payments == 0 && scene.waits == 0);
+        assert!((rolled == Drawn::Well) == (scene.number <= i32::from(scene.known.0)));
+        kani::cover!(druid == 2 && ranger == 0 && scene.number == i32::from(scene.known.0));
+        kani::cover!(druid == 0 && ranger == 10 && scene.number == 101 && user.mana == 15);
+    }
+    kani::cover!(!may && druid == 1 && ranger == 9 && user.mana >= 15);
+}
+
 /// Whoever may use a skill draws once for it, if it is drawn at all, pays once, what the entry says for how
 /// it went, and waits once if it says so. A refusal checks the connection once and spends nothing.
 /// A skill can ask after a draw that went well what comes of it, and `asks` is the answer to that. If it is

@@ -617,6 +617,7 @@ pub const fn feat(skill: Skill) -> Option<&'static Feat> {
         Skill::Awe => &attacks::AWE,
         Skill::Backstab => &fighters::BACKSTAB,
         Skill::Bash => &attacks::BASH,
+        Skill::Befriend => &mind::BEFRIEND,
         Skill::Berserk => &BERSERK,
         Skill::Bind => &attacks::BIND,
         Skill::Blast => &attacks::BLAST,

@@ -76,7 +76,7 @@ pub fn charm(
     game.world().may_charm(who, leader)?;
     goes_with(game, who, leader, Manner::Openly, |world| {
         world.charm(who, leader, charm)?;
-        world.becomes_tame(who);
+        world.becomes_tame(who, charm);
         Ok(())
     })
 }

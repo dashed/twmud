@@ -363,6 +363,7 @@ pub(super) fn scene(
     command: &str,
 ) -> (Scene, String, u64) {
     let mut people = vec![user(g, skill)];
+    let wins_over = matches!(skill, Skill::Hypnosis | Skill::Befriend);
     let is_a_brawl = IN_A_BRAWL.contains(&skill);
     // By chance alone, that many in the same room hardly ever attack the same one. Nobody can be bashed or
     // stabbed then, in a smaller crowd whoever is stabbed seldom turns around, and nobody hears what whoever is
@@ -417,7 +418,19 @@ pub(super) fn scene(
                 other.knows = vec![(Skill::BlindFighting, *g.pick(&[100, 50]))];
             }
         }
-        if skill == Skill::Hypnosis {
+        if skill == Skill::Befriend {
+            other.race = *g.pick(&[0, 8, 9, 10, 11, 12, 13, 14, 15]);
+            if rarely(g, 6) {
+                other.under.push(CHARMED);
+            }
+            if other.body == Body::Monster && g.bool() {
+                other.nature = other
+                    .nature
+                    .with(MonsterFlags::AGGRESSIVE)
+                    .with(MonsterFlags::META_AGG);
+            }
+        }
+        if wins_over {
             other.immunity = against(Immunities::CHARM, *g.weighted(&IMMUNITY));
         }
         if skill == Skill::WarCry && people[0].alignment == -1000 {
@@ -526,7 +539,7 @@ pub(super) fn scene(
         .collect();
     if people.len() > 1
         && people[1].follows.is_none()
-        && (takes_a_shape(skill) && rarely(g, 3) || skill == Skill::Hypnosis && rarely(g, 8))
+        && (takes_a_shape(skill) && rarely(g, 3) || wins_over && rarely(g, 8))
     {
         people[0].follows = Some(1);
     }
@@ -1300,6 +1313,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Blast,
                 Skill::Combustion,
                 Skill::Constrict,
+                Skill::Befriend,
                 Skill::Hypnosis,
                 Skill::ThoughtThrow,
                 Skill::Awe,
@@ -1350,6 +1364,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Form,
                 Skill::Gills,
                 Skill::GreatSight,
+                Skill::Befriend,
                 Skill::Hypnosis,
                 Skill::IllusionaryShroud,
                 Skill::Levitate,
@@ -1576,6 +1591,10 @@ fn skills_do_what_they_do_in_the_server() {
         ),
         Brings::These(&[Skill::Form], &["hands are something else"]),
         Brings::These(
+            &[Skill::Befriend],
+            &["a friend without upkeep", "an animal attacks"],
+        ),
+        Brings::These(
             &[Skill::Hypnosis],
             &[
                 "obeys from now on",
@@ -1630,6 +1649,7 @@ fn skills_do_what_they_do_in_the_server() {
     let mut server = rig();
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
+    friends_at_the_limit(&mut server, &mut seldom);
     phantasms_at_the_limit(&mut server, &mut seldom);
     drain_against_immunity(&mut server);
     seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
@@ -1788,6 +1808,98 @@ fn phantasms_at_the_limit(server: &mut Program, seldom: &mut Seldom) {
             assert!(came.contains(&"a phantasm follows them"));
             seldom.notes(skill, &said, came);
         }
+    }
+}
+
+/// An ordinary save can fail even for an animal immune to charm. A failed
+/// attempt costs half, whether the animal resisted or no save was needed.
+fn friends_at_the_limit(server: &mut Program, seldom: &mut Seldom) {
+    let skill = Skill::Befriend;
+    let trained = |class, level| {
+        let mut one = somebody();
+        one.is_also(class, level);
+        one.knows.push((skill, 100));
+        one.mana = 15;
+        one
+    };
+    let mut beast = somebody();
+    beast.is_also(Class::Warrior, 2);
+    beast.race = 8;
+    beast.is_away = true;
+    beast.immunity.immune = Immunities::CHARM;
+    beast.saving_throws[4] = -20;
+    beast.nature = MonsterFlags::AGGRESSIVE.with(MonsterFlags::META_AGG);
+    let mut beast = beast.into_monster();
+    let line = "befriend person1";
+    let seed =
+        |draws: fn(&mut Seeded) -> bool| (0..10_000).find(|&n| draws(&mut Seeded::new(n))).unwrap();
+    let success = seed(|d| d.number(1, 101) <= 100 && d.number(1, 20) == 1);
+    let ranger = trained(Class::Ranger, 10);
+    for many in [49, 50] {
+        let scene = with_followers(ranger.clone(), beast.clone(), many);
+        let (theirs, said) = scene.server_reads(server, line, success);
+        assert_eq!(scene.ours_reads(line, success), theirs, "{many} followers");
+        if let Some(text) = refusal_at_limit(&scene, &theirs, many) {
+            seldom.notes(skill, std::slice::from_ref(text), Vec::new());
+        } else {
+            let came = what_came(&scene, skill, &theirs, &said);
+            assert!(came.contains(&"a friend without upkeep"));
+            assert_eq!((theirs.people[0].mana, theirs.people[0].waits), (0, 24));
+            seldom.notes(skill, &said, came);
+        }
+    }
+
+    // Only success replaces the animal's former leader. A roll of 101 fails
+    // without a save. After a successful save, a two attacks and a three does not.
+    let missed = seed(|d| d.number(1, 101) == 101 && d.number(1, 100) > 2);
+    let quiet = seed(|d| d.number(1, 101) <= 100 && d.number(1, 20) > 1 && d.number(1, 100) == 3);
+    let angry = seed(|d| d.number(1, 101) <= 100 && d.number(1, 20) > 1 && d.number(1, 100) == 2);
+    let druid = trained(Class::Druid, 2);
+    beast.follows = Some(2);
+    let scene = in_a_field(vec![druid, beast, somebody()]);
+    for (roll, draws) in [(missed, 2), (quiet, 3), (angry, 3), (success, 2)] {
+        let (seen, said) = scene.server_reads(server, line, roll);
+        assert_eq!(scene.ours_reads(line, roll), seen, "seed {roll}");
+        seldom.notes(skill, &said, what_came(&scene, skill, &seen, &said));
+        let wins = roll == success;
+        let (actor, animal) = (&seen.people[0], &seen.people[1]);
+        assert_eq!(
+            (actor.mana, actor.waits, seen.drawn),
+            (if wins { 0 } else { 8 }, 24, draws)
+        );
+        assert_eq!(animal.leader, if wins { 0 } else { 2 });
+        assert_eq!(animal.affected.has(AffectFlags::CHARM), wins);
+        assert!(animal.effects.is_empty());
+        assert_eq!(
+            animal.nature,
+            if wins {
+                MonsterFlags::SENTINEL
+            } else {
+                scene.people[1].nature
+            }
+        );
+        let reply = seen.read_by(0);
+        assert_eq!(reply.contains("You make friends with"), wins);
+        assert_eq!(seen.read_by(2).contains("and is successful!"), wins);
+        assert_eq!(
+            reply.contains("get attacked for your efforts!"),
+            roll == angry
+        );
+        assert_eq!(
+            reply.contains("are unsuccesful."),
+            roll == quiet || roll == missed
+        );
+        let attacked = seen.events.windows(2).any(|events| {
+            matches!(
+                events,
+                [
+                    Event::Hates { who: 1, whom: 0 },
+                    Event::Attacked { who: 1, whom: 0 }
+                ]
+            )
+        });
+        assert_eq!(attacked, roll == angry);
+        assert_eq!(seen.fights.contains(&(1, 0)), roll == angry);
     }
 }
 
@@ -2075,6 +2187,22 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         (
             "a monster turns on them",
             [Skill::Disarm, Skill::Feint, Skill::Fury].contains(&skill) && on_them == 1,
+        ),
+        (
+            "a friend without upkeep",
+            skill == Skill::Befriend && others.clone().any(|who| {
+                let one = &seen.people[who];
+                one.leader == 0
+                    && scene.people[who].follows != Some(0)
+                    && one.affected.has(AffectFlags::CHARM)
+                    && !is_given(who)
+            }),
+        ),
+        (
+            "an animal attacks",
+            skill == Skill::Befriend && seen.events.iter().any(|event| {
+                matches!(event, Event::Hates { who, whom: 0 } if turns.contains(&(*who, 0)))
+            }),
         ),
         (
             "obeys from now on",

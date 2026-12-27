@@ -2288,6 +2288,7 @@ const ATTACKS: &[Uses] = &[
             &["That would be a waste since you are not fighting."],
         ),
         (ANN, "blast nobody", &["Nobody here"]),
+        (CID, "befriend propbob", &["Sorry, that's not an animal."]),
         (CID, "thrust", &["What should this be done to?"]),
         (
             FAY,
@@ -2769,7 +2770,7 @@ fn attacks(seed: u64) -> History {
     bob.class |= 1 << Class::Bard as i32;
     bob.objects = vec![saxophone()];
     bob.affects = vec![blessing_for(SAVES_WORSE, 50)];
-    let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
+    let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Befriend, Skill::Thrust]);
     let around = [
         Skill::Brainstorm,
         Skill::Explode,

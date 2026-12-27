@@ -1,7 +1,9 @@
-//! What a psionicist or a bard does to the mind of somebody: `do_hypnosis` and `do_suggestion` in skills.c.
+//! Hypnosis, suggestion and animal friendship in skills.c.
 
 use super::contest::{Ability, Contest};
-use super::feats::{BY_THE_STEPS, FEAT, Feat, Whom, between, cost, openly, own, usual};
+use super::feats::{
+    BY_ONE_DRAW, BY_THE_STEPS, FEAT, Feat, Whom, between, cost, openly, own, usual,
+};
 use super::table::Skill;
 use super::user::Played;
 use super::using::{Drawn, Mana, Trial, ask};
@@ -10,10 +12,11 @@ use crate::effects::change::Flags;
 use crate::find::{People, Wanted, person};
 use crate::following::{NO_PLACE, Obeying};
 use crate::spells::gives::{Both, If, PAYS_ATTENTION, Step, Who, hardens, tell};
+use crate::spells::saving::Saving;
 use crate::spells::songs::has_instrument;
 use crate::spells::working::{Goal, Source, Working, is_god};
 use crate::telling::{Act, Phrase, Telling, To};
-use crate::world::flags::Immunities;
+use crate::world::flags::{AffectFlags, Immunities};
 use crate::world::live::Kind;
 use crate::world::template::Immunity;
 
@@ -97,6 +100,80 @@ pub(super) const HYPNOSIS: Feat = Feat {
         Step::Charms(Skill::Hypnosis),
     ],
     badly: &[tell(Actor, "Your attempt at hypnosis was laughable.\n\r")],
+    ..FEAT
+};
+
+/// Either the attempt itself was poor, or the animal resisted it.
+const FAILED: &[Step] = &[
+    Step::Pays(Mana::Half),
+    Step::Either(
+        If::ByLevel(Target, 100),
+        &[
+            own("You try to make friends with $N but get attacked for your efforts!"),
+            between(
+                "$n puts out $s hands to make friends with $N but gets attacked!",
+                To::Room,
+            ),
+            Step::Hates,
+            Step::Attacks(Target),
+        ],
+        &[
+            own("You try to make friends with $N but are unsuccesful."),
+            between(
+                "$n puts out $s hands to make friends with $N but is unsuccesful.",
+                To::Room,
+            ),
+        ],
+    ),
+    Step::Waits(Actor, 2),
+];
+
+/// An animal that makes friends needs no upkeep. The saving throw in do_animal_friendship
+/// has no bonus even for those immune to charm: saves_spell disregards its last argument.
+pub(super) const BEFRIEND: Feat = Feat {
+    whom: Whom::NamedAsFor(Skill::Rescue),
+    before: &[
+        Step::Stop(
+            If::LeadsTheActor,
+            &[tell(
+                Actor,
+                "Sorry, following in circles can not be allowed.\n\r",
+            )],
+        ),
+        Step::Stop(If::NoPlaceForMore, &[tell(Actor, NO_PLACE)]),
+        Step::Stop(
+            If::Not(&If::Animal),
+            &[tell(Actor, "Sorry, that's not an animal.\n\r")],
+        ),
+        PAYS_ATTENTION,
+        Step::Stop(
+            If::Outranked,
+            &[tell(
+                Actor,
+                "This beast is too powerful for you to befriend!\n\r",
+            )],
+        ),
+        Step::Stop(
+            If::Affected(Target, AffectFlags::CHARM),
+            &[tell(
+                Actor,
+                "That creature is already someone's friend!\n\r",
+            )],
+        ),
+    ],
+    trial: BY_ONE_DRAW,
+    well: &[
+        Step::Stop(If::Saved(Saving::Spell, 0), FAILED),
+        Step::Pays(Mana::All),
+        own("You make friends with $N!"),
+        between(
+            "$n puts out $s hands to make friends with $N and is successful!",
+            To::Room,
+        ),
+        Step::Charms(Skill::Befriend),
+        Step::Waits(Actor, 2),
+    ],
+    badly: FAILED,
     ..FEAT
 };
 

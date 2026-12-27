@@ -33,7 +33,7 @@ use crate::slot::Slot;
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
 use crate::world::live::{
-    CannotFollow, CharacterId, Condition, Down, Gone, Here, ItemId, Place, Unbound, World,
+    CannotFollow, CharacterId, Charm, Condition, Down, Gone, Here, ItemId, Place, Unbound, World,
 };
 use crate::world::template::Immunity;
 use rules::position::Position;
@@ -84,6 +84,8 @@ pub enum If {
     God(Who),
     /// By their race.
     Undead(Who),
+    /// One of the seven races that can be befriended.
+    Animal,
     /// They are a player, also in another shape.
     Plays(Who),
     /// A monster is like that.
@@ -117,8 +119,8 @@ pub enum If {
     Unlucky(i32),
     /// It is drawn from 1 to 100, and is less than this.
     Percent(i32),
-    /// The better somebody is, the likelier: always for a level of 125.
-    ByLevel(Who),
+    /// They have their level in so many chances.
+    ByLevel(Who, u8),
     /// The better whoever it is for is, the likelier: always for one who is as good as the actor.
     Dares,
     /// A song needs an instrument, and the caster has none that anybody can play. They have read so.
@@ -1448,7 +1450,7 @@ const LULLABYE: Gives = Gives {
             If::Both(&If::Not(&If::God(Actor)), &If::Saved(Saving::Spell, 4)),
             &[
                 Step::Stop(
-                    If::ByLevel(Target),
+                    If::ByLevel(Target, 125),
                     &[
                         Step::All(&in_vain(
                             "The now angry $N does not like your lullabye!",
@@ -1944,6 +1946,10 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
         }
         If::God(who) => is_god(stage, both.who(who)),
         If::Undead(who) => is_undead(world, both.who(who)),
+        // Reptiles through carnivores and omnivores. Herbivores (14) are absent in skills.c.
+        If::Animal => world
+            .character(both.target)
+            .is_some_and(|one| matches!(one.traits().race, 8..=13 | 15)),
         If::Plays(who) => {
             let one = world.character(both.who(who));
             one.is_some_and(|one| one.is_player())
@@ -1979,9 +1985,9 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             };
             outdoes(level, &one, &other, stage.random())
         }
-        If::ByLevel(who) => {
+        If::ByLevel(who, out_of) => {
             let level = level_of(world, both.who(who));
-            stage.random().number(1, 125) <= level.into()
+            stage.random().number(1, out_of.into()) <= level.into()
         }
         If::Dares => {
             let level = level_of(world, both.target);
@@ -2218,7 +2224,10 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Calms => stage.world_mut().calms_down(both.target),
         Step::Charms(by) => {
-            let charm = by_magic(stage.world(), both.target, caster, by, 0);
+            let charm = match by {
+                Skill::Befriend => Some(Charm::ForGood),
+                _ => by_magic(stage.world(), both.target, caster, by, 0),
+            };
             if let Some(charm) = charm {
                 // Nobody comes here who leads the caster.
                 let _: Result<(), CannotFollow> = charms(stage, both.target, caster, charm);

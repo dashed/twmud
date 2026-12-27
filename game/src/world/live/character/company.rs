@@ -9,6 +9,9 @@ use super::{CharacterId, Feeling, MonsterFlags, World};
 use crate::effects::lasting::Effect;
 use crate::world::flags::AffectFlags;
 
+#[cfg(kani)]
+mod proofs;
+
 /// Those who hunt together: a leader, who follows nobody, and whoever they have taken in of those who
 /// follow them. It is the same group for each of them.
 ///
@@ -47,6 +50,18 @@ pub enum Charm {
     ForGood,
     /// As long as this lasts, too: a spell or a skill. It charms, whatever else it says.
     While(Effect),
+}
+
+impl Charm {
+    /// A spell leaves a player's shape as wild as it was. Befriending an animal tames that
+    /// body even when it is a shape.
+    fn tamed(self, flags: MonsterFlags, player: bool) -> MonsterFlags {
+        if player && matches!(self, Self::While(_)) {
+            return flags;
+        }
+        let wild = MonsterFlags::AGGRESSIVE.with(MonsterFlags::META_AGG);
+        flags.without(wild).with(MonsterFlags::SENTINEL)
+    }
 }
 
 impl World {
@@ -179,15 +194,10 @@ impl World {
         Ok(before)
     }
 
-    /// A monster no longer attacks whomever it meets, and stays where it is unless it is led away:
-    /// `fix_mob_bits` in magic.c. Nothing happens to a player, in whatever shape.
-    pub fn becomes_tame(&mut self, who: CharacterId) {
-        if let Some(who) = self.characters.get_mut(who)
-            && !who.is_player()
-        {
-            let wild = MonsterFlags::AGGRESSIVE.with(MonsterFlags::META_AGG);
-            let flags = who.traits.flags.without(wild);
-            who.traits.flags = flags.with(MonsterFlags::SENTINEL);
+    /// The new follower stays where it is unless led away, and no longer attacks whom it meets.
+    pub fn becomes_tame(&mut self, who: CharacterId, charm: Charm) {
+        if let Some(who) = self.characters.get_mut(who) {
+            who.traits.flags = charm.tamed(who.traits.flags, who.is_player());
         }
     }
 

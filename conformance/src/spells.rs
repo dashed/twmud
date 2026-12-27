@@ -1820,6 +1820,18 @@ const LATE: [&str; 3] = [
 ];
 
 impl Seen {
+    /// What actually reached this character, in order, including text before
+    /// and after a blow. The separate list of original messages has no recipients.
+    pub fn read_by(&self, reader: i64) -> String {
+        self.events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Reads { who, text } if *who == reader => Some(text.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The second is what the function of the spell said, as it stands there.
     fn read(lines: &[String]) -> (Seen, Vec<String>) {
         let mut said = Vec::new();

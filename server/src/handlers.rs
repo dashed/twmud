@@ -86,6 +86,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Afk => |play, given| idle::goes_away(play, given.who),
         Handler::Alias => |play, given| aliases::alias(play, given.who, given.argument),
         Handler::Allow => |play, given| admission::allow(play, given.who, given.argument),
+        Handler::AnimalFriendship => uses_a_skill,
         Handler::Appraise => uses_a_skill,
         Handler::Ask => |play, given| speech::aside(play, given.who, given.argument, Aside::Ask),
         Handler::Assist => |play, given| attacking::assist(play, given.who, given.argument),
@@ -532,8 +533,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::AnimalFriendship
-        | Handler::Blessing
+        Handler::Blessing
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements
