@@ -1719,6 +1719,18 @@ fn skills_do_what_they_do_in_the_server() {
         }
     };
     let mut server = rig();
+    // Entry caps hit points. Give the skill the full count directly here.
+    let mut psionicist = somebody();
+    psionicist.is_also(Class::Psionicist, 60);
+    psionicist.knows.push((Skill::Cannibalize, 100));
+    psionicist.hit_points = 800_000_005;
+    let scene = in_a_field(vec![psionicist]);
+    let line = "canibalize 800000000";
+    let (seen, _) = scene.server_reads(&mut server, line, 0);
+    let read = seen.read_by(0);
+    assert!(read.contains("Your mind cannot handle that much"), "{read}");
+    assert_eq!(seen.people[0].hit_points, 800_000_005);
+
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     friends_at_the_limit(&mut server, &mut seldom);
