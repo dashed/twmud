@@ -18,6 +18,7 @@ use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
 use crate::world::flags::{ItemFlags, RoomFlags};
 use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId, World};
+use crate::world::number::ItemNumber;
 use crate::world::template::WithCodes;
 
 /// Whether somebody is connected to a character, and reads.
@@ -163,6 +164,8 @@ enum Part {
     Programmed(Vec<u8>),
     /// From a player: it is what it is.
     Typed(Vec<u8>),
+    /// The name of an item of a kind, also if there is none in the world.
+    Kind(ItemNumber),
 }
 
 impl From<&'static str> for Phrase {
@@ -197,8 +200,15 @@ impl Phrase {
         self
     }
 
+    /// As for $p, but with a prototype: each reader may or may not see it.
+    pub(crate) fn of_kind(mut self, kind: ItemNumber) -> Phrase {
+        self.0.push(Part::Kind(kind));
+        self
+    }
+
     fn is_empty(&self) -> bool {
         self.0.iter().all(|part| match part {
+            Part::Kind(_) => false,
             Part::Coded(text) => text.is_empty(),
             Part::Loaded(text) => text.as_bytes().is_empty(),
             Part::Programmed(text) | Part::Typed(text) => text.is_empty(),
@@ -481,17 +491,32 @@ fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
     }
 }
 
+enum Substitution {
+    Letter(u8),
+    Kind(ItemNumber),
+}
+
 /// The text for one reader: `expand_act`.
 fn expand(game: &impl Connections, act: &Act, to: CharacterId) -> Vec<u8> {
-    expanded(&act.text, game.world().sees_colors(to), |letter| {
-        meaning(game, act, to, letter)
-    })
+    expanded(
+        &act.text,
+        game.world().sees_colors(to),
+        |symbol| match symbol {
+            Substitution::Letter(letter) => meaning(game, act, to, letter),
+            Substitution::Kind(number) => game
+                .world()
+                .item_kinds()
+                .find(number)
+                .filter(|kind| crate::sight::visible_item(game, to, kind.flags))
+                .map(|kind| kind.short_description.as_bytes()),
+        },
+    )
 }
 
 /// A god receiving an item at the menu sees its name, even without a body in a room.
 pub(crate) fn delivery(text: &'static str, item: &[u8], colors: bool) -> Vec<u8> {
-    let mut out = expanded(&Phrase::from(text), colors, |letter| {
-        (letter == b'p').then_some(item)
+    let mut out = expanded(&Phrase::from(text), colors, |symbol| {
+        matches!(symbol, Substitution::Letter(b'p')).then_some(item)
     });
     out.extend(b"\n\r");
     colored(&out, colors)
@@ -500,7 +525,7 @@ pub(crate) fn delivery(text: &'static str, item: &[u8], colors: bool) -> Vec<u8>
 fn expanded<'a>(
     phrase: &Phrase,
     sees_colors: bool,
-    code: impl Fn(u8) -> Option<&'a [u8]>,
+    code: impl Fn(Substitution) -> Option<&'a [u8]>,
 ) -> Vec<u8> {
     let mut out = Vec::new();
     let mut has_colors = false;
@@ -509,6 +534,11 @@ fn expanded<'a>(
             Part::Coded(text) => *text,
             Part::Loaded(text) => text.as_bytes(),
             Part::Programmed(text) => text,
+            Part::Kind(number) => {
+                let words = code(Substitution::Kind(*number)).unwrap_or(b"something");
+                out.extend_from_slice(words);
+                continue;
+            }
             Part::Typed(words) => {
                 out.extend_from_slice(words);
                 continue;
@@ -520,7 +550,7 @@ fn expanded<'a>(
             at = next;
             match sign {
                 Sign::Byte(byte) => out.push(byte),
-                Sign::Code(letter) => match code(letter) {
+                Sign::Code(letter) => match code(Substitution::Letter(letter)) {
                     Some(meant) => out.extend_from_slice(meant),
                     None => out.extend_from_slice(&[b'$', letter]),
                 },

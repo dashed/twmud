@@ -104,6 +104,10 @@ owner("expects_to_see", "game::player::away"). owner("sees_payment", "game::play
 owner("enter_player", "game::player").
 % A level (A7): for nothing to whoever begins to play, and for their experience with a guild master. All read of it.
 owner("gains_a_level", "game::presence::start"). owner("earns_a_level", "game::masters").
+% Dungeon masters ask for the next gift after speaking. They show both sides
+% the exchange and destroy a paid offering or hand a refused one back.
+owner("first_request", "game::monsters::dungeon"). owner("another_request", "game::monsters::dungeon").
+owner("paid_lesson", "game::monsters::dungeon").
 % A lesson takes one of the times that somebody can practice, and only the one that they asked for brings one.
 owner("has_a_lesson", "game::masters").
 % Whose body is whose (A12): a god who is let out of a monster is told so.

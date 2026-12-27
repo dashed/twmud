@@ -5867,10 +5867,6 @@ fn programs(seed: u64) -> History {
 /// that is found first, and is away with his bread before the other one gets any. Both servers save him
 /// with it, or else he could lose it, and Ann would not have it back.
 fn gifts(seed: u64) -> History {
-    gifts_in_the_road(seed).stop()
-}
-
-fn gifts_in_the_road(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = world_with(label, &["M 0 545 1 3111", "M 0 546 1 3111"]);
         edit(&world, "tinyworld.mob", DUMMY, toughen);
@@ -5933,10 +5929,6 @@ fn gifts_in_the_road(seed: u64) -> History {
             &[(GOD, "steal coins propann"), (GOD, "gold"), (ANN, "gold")],
             6,
         )
-}
-
-fn a_teachers_reply(seed: u64) -> History {
-    gifts_in_the_road(seed)
         // A room hears both replies before the master gives the item back.
         .step("the teacher", &[(GOD, "load m 27")], 4)
         .step("a refusal", &[(GOD, "give thing hungerdm")], 4)
@@ -8764,36 +8756,25 @@ fn programs_of_fights_do_the_same() {
 /// Whoever goes away with a gift is saved with it before somebody else gets the next one.
 #[test]
 fn gifts_do_the_same() {
-    for seed in SEEDS {
-        let history = a_teachers_reply(seed);
-        let there = record(&history, &Side::of(Build::Normal));
-        let words = |name: &str| {
-            let at = history
-                .steps
-                .iter()
-                .position(|step| step.name == name)
-                .unwrap();
-            there.text_of(GOD, at)
-        };
-        let refusal = words("a refusal");
-        let back = words("back in hand");
-        let farewell = words("a farewell");
-        let kept = words("kept");
-        there.world.delete();
-        assert!(refusal.contains("Heard useless") && refusal.contains("Heard nice"));
-        assert!(!refusal.contains("Held at "));
-        assert!(refusal.contains("gives you thing 1."));
-        assert!(back.contains("Held at returned") && back.contains("thing 1"));
-        assert!(farewell.contains("Heard useless") && farewell.contains("The teacher bows out."));
-        assert!(!farewell.contains("Heard nice"));
-        assert!(kept.contains("thing 1"));
-        assert!(
-            !farewell.contains("gives you thing 1."),
-            "a departed teacher still speaks for the return"
-        );
-    }
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(gifts, &not_yet);
+    told.are_read_in(
+        &[
+            ("a refusal", GOD, "Heard useless"),
+            ("a refusal", GOD, "Heard nice"),
+            ("a refusal", GOD, "gives you thing 1."),
+            ("back in hand", GOD, "Held at returned"),
+            ("back in hand", GOD, "thing 1"),
+            ("a farewell", GOD, "Heard useless"),
+            ("a farewell", GOD, "The teacher bows out."),
+            ("kept", GOD, "thing 1"),
+        ],
+        &[
+            ("a refusal", GOD, "Held at "),
+            ("a farewell", GOD, "Heard nice"),
+            ("a farewell", GOD, "gives you thing 1."),
+        ],
+    );
     told.are_read(&[
         "Bingo! You got ",
         "A light, ",

@@ -58,7 +58,6 @@ pub use begun::{Lasting, Timer};
 use bodies::Moved;
 pub use bodies::{Back, CannotChange, Reformed, Shaped, ToSave};
 pub(crate) use bodies::{Built, Store, Taking};
-pub(crate) use character::MORGUE;
 pub use character::{
     About, Aliases, Asked, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm,
     Condition, Conditions, Death, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings, Feels,
@@ -66,7 +65,7 @@ pub use character::{
     Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
 pub use character::{CurrentSkills, life, player};
-pub(crate) use character::{GuildEntry, Mark};
+pub(crate) use character::{GuildEntry, MORGUE, Mark, lessons};
 pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub(crate) use election::{CannotBegin, CannotNominate, CannotVote, Election};
@@ -128,6 +127,7 @@ pub struct World {
     properties: u64,
     pawnshop: i32,
     guilds: Guilds,
+    lessons: BTreeMap<lessons::Lesson, Vec<lessons::Offering>>,
     begun: Begun,
     listeners: Listeners,
     /// The magic that goes on by itself.
@@ -284,6 +284,7 @@ impl World {
             properties: 0,
             pawnshop: 0,
             guilds: Guilds::default(),
+            lessons: BTreeMap::new(),
             begun: Begun::default(),
             listeners: Listeners::default(),
             rites: Arena::default(),

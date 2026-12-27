@@ -18,6 +18,8 @@ may("game::world::live::World::gets_level", "New").
 % A keeper who opens has the gold of their shop, and not that of their record. One like another monster has as
 % much as that one, which nobody pays.
 may("game::newcomers::has_gold", "New").
+% A dungeon master takes exactly the price from the player's hand with the experience.
+may("game::world::live::World::paid_lesson", "Spent").
 % What a letter costs goes to nobody.
 may("game::mail::sending::pays", "Spent").
 % The pawnshop gives new coins for what goes for good, the dump does so for what somebody throws away, and

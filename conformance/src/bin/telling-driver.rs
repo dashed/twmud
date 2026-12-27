@@ -10,6 +10,9 @@
 #[path = "telling-driver/mallune.rs"]
 mod mallune;
 
+#[path = "telling-driver/lessons.rs"]
+mod lessons;
+
 use std::io::{BufRead, Write};
 
 use conformance::land::{Character, Land, Room};
@@ -232,6 +235,7 @@ fn main() {
         }
         "--rust" => Teller::Rust,
         "--overheard" => Teller::Overheard,
+        "--lessons" => return lessons::serve(),
         "--mallune" => return mallune::serve(),
         mode => panic!("no such mode: {mode}"),
     };

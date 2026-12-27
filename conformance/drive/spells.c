@@ -929,6 +929,18 @@ static int note_eye(struct char_data *, struct char_data *victim, int)
 #undef special_affect_type
 #undef ban_list_element
 
+#define ban_list_element ban_list_element_for_masters
+#define special_affect_type special_affect_type_for_masters
+#define specialaffects specialaffects_for_masters
+#define attack_hit_type attack_hit_type_for_masters
+#include "spec_dm.c"
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
+#undef K
+#undef MIL
+
 /* ---- The scene ---- */
 
 static char *rest; /* of the request */
@@ -1003,6 +1015,9 @@ static void scene(void)
     memset(program, 0, sizeof program);
     memset(&away, 0, sizeof away);
     persons = things = comers = 0;
+    /* Each scene is a different world. The master of each kind
+       has to read its own limits again. */
+    for (dm_info *d = dm_table; d->type != dm_void; d++) d->obj_count = 0;
     if (hidden_bottle >= 0) {
         obj_index[hidden_bottle].virt = BREW_INDEX;
         hidden_bottle = -1;
@@ -1714,6 +1729,14 @@ static void turns(void)
     for (struct special_proc_entry *one = mob_specials; one->vnum; one++)
         if (one->vnum == kind) procedure = one->proc;
     if (!procedure) exit(5);
+    /* This procedure reads the virtual number from the actor itself. */
+    if (procedure == dungeon_master) {
+        int last = top_of_mobt;
+        top_of_mobt = kinds_of_monsters;
+        ch->nr = real_mobile(kind);
+        top_of_mobt = last;
+        if (ch->nr < 0) exit(5);
+    }
     drawn = 0;
     goes_off = true;
     bool fights = ch->specials.fighting != 0;

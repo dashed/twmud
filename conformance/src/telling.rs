@@ -639,7 +639,15 @@ impl<'a> Ours<'a> {
     }
 
     pub fn with_goods(scene: &'a Scene, goods: &Goods) -> Ours<'a> {
-        let mut land = land::Ours::with_goods(&scene.land, goods);
+        Self::with_limits(scene, goods, &[])
+    }
+
+    pub(crate) fn with_limits(
+        scene: &'a Scene,
+        goods: &Goods,
+        limits: &[(game::world::number::ItemNumber, i32)],
+    ) -> Ours<'a> {
+        let mut land = land::Ours::with_limits(&scene.land, goods, limits);
         for (who, leader) in &scene.follows {
             let [id, leader] = [*who, *leader].map(|who| land.characters[who]);
             land.world.follow(id, leader).expect("no circle");

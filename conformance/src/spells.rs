@@ -3529,6 +3529,15 @@ impl Arrives for Ours<'_> {
     }
 }
 
+impl game::speech::Speaking for Ours<'_> {
+    fn overhear(&mut self, _: CharacterId, _: &[u8]) {
+        // No programs listening in these rooms. The telling driver compares them.
+    }
+    fn write_on(&mut self, _: CharacterId, _: ItemId) {
+        unreachable!("no monster writes")
+    }
+}
+
 impl Listening for Ours<'_> {
     fn has_quests(&self) -> bool {
         false

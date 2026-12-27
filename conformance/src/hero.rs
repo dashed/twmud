@@ -1,6 +1,8 @@
 //! The emperor who hands out the ring of the hero, the ring itself, and the wraith who fetches it, in a small land: what the C++ server
 //! does (`drive/hero.h`), and the same in the world of `game`.
 
+pub mod training;
+
 use game::commands::CommandNumber;
 use game::hero_ring;
 use game::monsters::{Procedure, wraiths};

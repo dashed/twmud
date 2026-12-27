@@ -416,6 +416,19 @@ static void told_free(struct char_data *ch) { free(ch); }
 #include "mail.h"
 #include "rent.h"
 #include "counters.h"
+#define log_msg logged
+#define ban_list_element ban_list_element_for_masters
+#define special_affect_type special_affect_type_for_masters
+#define specialaffects specialaffects_for_masters
+#define attack_hit_type attack_hit_type_for_masters
+#include "spec_dm.c"
+#undef attack_hit_type
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
+#undef K
+#undef MIL
+#undef log_msg
 #include "hero.h"
 #include "stat.h"
 

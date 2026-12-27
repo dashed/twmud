@@ -31,7 +31,7 @@ const MOVEMENT: i16 = 150;
 /// `MOB_MAX_DIVISOR` in structs.h.
 const BEATS: i32 = 200;
 
-fn beat(random: &mut impl Random) -> u8 {
+pub(crate) fn beat(random: &mut impl Random) -> u8 {
     random.number(0, BEATS - 1) as u8
 }
 

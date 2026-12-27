@@ -217,12 +217,18 @@ pub fn sees_room(viewer: &Looks, position: Option<Position>, light: Light) -> bo
 
 /// Whether somebody sees an item, wherever it is.
 pub fn can_see_item(view: &impl View, viewer: CharacterId, item: ItemId) -> bool {
-    let world = view.world();
-    let (Some(looks), Some(item)) = (Looks::new(view, viewer), world.item(item)) else {
+    view.world()
+        .item(item)
+        .is_some_and(|item| visible_item(view, viewer, item.flags))
+}
+
+/// This also holds for a prototype shown before any item has been made.
+pub(crate) fn visible_item(view: &impl View, viewer: CharacterId, flags: ItemFlags) -> bool {
+    let Some(looks) = Looks::new(view, viewer) else {
         return false;
     };
     let light = view.stands(viewer).map(|room| view.light(room));
-    sees_item(&looks, light, item.flags.has(ItemFlags::INVISIBLE))
+    sees_item(&looks, light, flags.has(ItemFlags::INVISIBLE))
 }
 
 /// Whether somebody sees an item: `CAN_SEE_OBJ`. The light is that of the room which they are in.

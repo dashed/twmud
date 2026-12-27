@@ -91,7 +91,8 @@ where
         + crate::fight::Cursed
         + crate::skills::Played
         + crate::following::Obeying
-        + crate::hunt::Walks,
+        + crate::hunt::Walks
+        + crate::speech::Speaking,
 {
     let who = scene.player();
     let procedure = match of_kind(scene.world(), who, kind) {
@@ -148,6 +149,7 @@ where
             }
             return Some(scene.world().still_there(who).map(Procedure::Everything));
         }
+        DungeonMaster => return Some(super::dungeon::turn(scene, who, kind)),
         Herohunter => return Some(wraiths::turn(scene, who)),
         Ringwraith => return Some(wraiths::one_ring(scene, who)),
         Janitor => return Some(scavengers::janitor(scene, who)),

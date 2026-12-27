@@ -25,6 +25,7 @@ use procedures::Compiled;
 
 pub mod abilities;
 pub mod blockers;
+pub mod dungeon;
 pub mod fighter;
 pub mod guard;
 mod guards;

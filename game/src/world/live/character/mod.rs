@@ -33,7 +33,7 @@ use rules::position::Position;
 use self::chosen::Chosen;
 use super::super::code::Coded;
 use super::super::flags::MonsterFlags;
-use super::super::number::{Direction, MonsterNumber};
+use super::super::number::{Direction, ItemNumber, MonsterNumber};
 use super::super::template::Sounds;
 use super::super::text::Text;
 use super::{CharacterId, Money, World};
@@ -57,6 +57,7 @@ mod guild;
 mod habits;
 mod hunt;
 mod knowing;
+pub(crate) mod lessons;
 pub mod life;
 mod login;
 pub mod player;
@@ -140,6 +141,8 @@ pub struct Character {
     heard_from: Option<Text>,
     hunt: hunt::Pursuit,
     search: Option<Search>,
+    /// What a dungeon master has asked for this time.
+    wanted: Option<ItemNumber>,
     /// The way that a monster took when it wandered last.
     wandered: Option<Direction>,
     sees_unseen: i32,
@@ -285,6 +288,7 @@ impl Character {
             heard_from: None,
             hunt: hunt::Pursuit::Idle(0),
             search: None,
+            wanted: None,
             wandered: Some(Direction::North),
             sees_unseen: 0,
             frozen: false,
@@ -308,6 +312,7 @@ impl Character {
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
             search: _,
+            wanted: _,
             wandered: _,
             // No save has these.
             sees_unseen: _,

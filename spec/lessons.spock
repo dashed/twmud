@@ -1,0 +1,140 @@
+// A mage who is also a thief has just enough money and experience for
+// two lessons. A blue ring has one qualifying effect. A red one has two,
+// the last twice as strong. The black ring falls at the zone limit.
+// Stays in the room. No equipment changes, combat, scripts or saves.
+
+type Answer =
+    | Ready
+    | List
+    | Wrong
+    | Paid
+    | TooPoor
+
+const FREE_GOLD: Bool;
+const KEEPS_THE_RED: Bool;
+
+struct Lessons {
+    blue: Nat,
+    red: Nat,
+    black: Nat,
+    experience: Nat,
+    gold: Nat,
+    mana: Nat,
+    answer: Answer,
+}
+
+impl Lessons {
+    action init() -> Lessons {
+        Lessons {
+            blue: 2,
+            red: 1,
+            black: 1,
+            experience: 10000000,
+            gold: 1800000,
+            mana: 50,
+            answer: Ready,
+        }
+    }
+
+    action ask_list(self) -> Lessons {
+        Self {
+            ..self,
+            answer: List,
+        }
+    }
+
+    action give_black(self) -> Lessons {
+        Self {
+            ..self,
+            answer: Wrong,
+        }
+    }
+
+    fn gives(self, red: Bool) -> Lessons {
+        if self.experience < 5000000 || self.gold < 900000 {
+            Self {
+                ..self,
+                answer: TooPoor,
+            }
+        } else {
+            let gain = if self.mana == 50 { 4 } else { 3 };
+            Self {
+                ..self,
+                blue: if red { self.blue } else { self.blue - 1 },
+                red: if red && !KEEPS_THE_RED { self.red - 1 } else { self.red },
+                experience: self.experience - 5000000,
+                gold: if FREE_GOLD { self.gold } else { self.gold - 900000 },
+                mana: self.mana + (if red { gain * 2 } else { gain }),
+                answer: Paid,
+            }
+        }
+    }
+
+    action give_blue(self) -> Lessons {
+        require self.blue > 0;
+        self.gives(false)
+    }
+
+    action give_red(self) -> Lessons {
+        require self.red > 0;
+        self.gives(true)
+    }
+
+    action next(self) -> Lessons {
+        any { self.ask_list(), self.give_black(), self.give_blue(), self.give_red(), }
+    }
+
+    fn pays_for_every_lesson(self) -> Bool {
+        let spent = 3 - (self.blue + self.red);
+        self.black == 1
+        && self.experience + 5000000 * spent == 10000000
+        && self.gold + 900000 * spent == 1800000
+    }
+
+    fn no_change_without_a_purchase(self, after: Lessons) -> Bool {
+        (after.answer == Paid) == (after.mana > self.mana)
+    }
+
+    fn can_buy_both() -> Temporal {
+        leads_to(fn(s: Lessons) { s.mana == 50 }, fn(s: Lessons) { s.gold == 0 })
+    }
+}
+
+model mentat {
+    const FREE_GOLD = false;
+    const KEEPS_THE_RED = false;
+    init = Lessons::init;
+    next = Lessons::next;
+    invariants = [Lessons::pays_for_every_lesson];
+    step_properties = [Lessons::no_change_without_a_purchase];
+    fairness = [weakly_fair(fn(s: Lessons) { s.give_blue() })];
+    properties = [Lessons::can_buy_both];
+    deadlock = false;
+}
+
+model bug_forgets_the_gold {
+    ..mentat;
+    const FREE_GOLD = true;
+    fairness = [];
+    properties = [];
+    expect = invariant(Lessons::pays_for_every_lesson);
+}
+
+model bug_keeps_the_red {
+    ..mentat;
+    const KEEPS_THE_RED = true;
+    fairness = [];
+    properties = [];
+    expect = invariant(Lessons::pays_for_every_lesson);
+}
+
+test lessons_both {
+    model = mentat;
+    mode = drive;
+    runtime = exec;
+    entry = "telling-driver";
+    args = ["--lessons"];
+    seeds = 60;
+    steps = 12;
+    disabled_every = 4;
+}

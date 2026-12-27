@@ -829,6 +829,14 @@ impl<'a> Ours<'a> {
     }
 
     pub fn with_goods(land: &'a Land, goods: &Goods) -> Ours<'a> {
+        Self::with_limits(land, goods, &[])
+    }
+
+    pub(crate) fn with_limits(
+        land: &'a Land,
+        goods: &Goods,
+        limits: &[(ItemNumber, i32)],
+    ) -> Ours<'a> {
         // Each is of a kind of their own, for what nothing changes: the number, what it is like, and
         // the position, twice, before the sex. A player has theirs from a save, where it can be any
         // number.
@@ -849,7 +857,14 @@ impl<'a> Ours<'a> {
         let asleep: Vec<_> = asleep.collect();
         let number = |room| land.number_of(room) as usize;
         let rooms = number(0)..=number(land.rooms.len());
-        let world = World::new(with_zones_asleep(rooms, &kinds, &asleep, goods));
+        let mut definitions = with_zones_asleep(rooms, &kinds, &asleep, goods);
+        definitions.zones[0]
+            .commands
+            .extend(limits.iter().map(|&(item, limit)| template::Command {
+                only_after: 0,
+                action: template::Action::Limit { item, limit },
+            }));
+        let world = World::new(definitions);
         let id = |room| world.find_room(RoomNumber(land.number_of(room)));
         let ids = (0..land.rooms.len()).map(|room| id(room).expect("too many rooms"));
         let ids: Vec<_> = ids.collect();

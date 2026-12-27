@@ -5,6 +5,11 @@
  *                         with this number, which the files describe, or with -1 of no kind
  *   offer AVATAR C COMMAND TEXT
  *                         The same for Mallune's avatar
+ *   teachers N C... N KIND LIMIT...
+ *                         after "shops", the masters and the limits of the zone
+ *   lesson MASTER C COMMAND TEXT
+ *                         C gives or lists here. With 0 the teacher takes a turn
+ *   trained C             what has changed about C, followed by one random draw
  *   ring EMPEROR C COMMAND TEXT
  *                         C types the command with this number and TEXT after it, where the emperor is, who is this
  *                         character, or with -1 where a ring is: what happens. "served" says whether it was taken
@@ -47,6 +52,35 @@ static bool hero_obey(char *kind, void (*tell)(void))
         char *argument = text();
         served = avatar_mallune(avatar, giver, command, argument, SPEC_CMD) != 0;
         tell();
+    } else if (!strcmp(kind, "teachers")) {
+        int n = number();
+        while (n-- > 0) {
+            int m = number();
+            mob_index[who[m]->nr].func = dungeon_master;
+        }
+        n = number();
+        while (n-- > 0) {
+            int k = real_object(number());
+            if (k < 0) exit(5);
+            obj_index[k].limit = number();
+        }
+        puts("done");
+    } else if (!strcmp(kind, "lesson")) {
+        struct char_data *teacher = who[number()];
+        struct char_data *pupil = who[number()];
+        int command = number();
+        char *argument = text();
+        MOBTrigger = TRUE;
+        served = dungeon_master(teacher, pupil, command, argument,
+                                command ? SPEC_CMD : SPEC_IDLE) != 0;
+        tell();
+    } else if (!strcmp(kind, "trained")) {
+        struct char_data *pupil = who[number()];
+        struct char_ability_data *is = &pupil->abilities;
+        printf("[%lld,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]\n",
+               (long long)GET_EXP(pupil), GET_GOLD(pupil), pupil->points.max_mana, pupil->points.max_hit,
+               is->str, is->str_add, is->intel, is->wis, is->dex, is->con,
+               GET_COND(pupil, 0), GET_COND(pupil, 1), GET_COND(pupil, 2), number(1, 10000000));
     } else if (!strcmp(kind, "ring")) {
         int emperor = number();
         struct char_data *ch = who[number()];

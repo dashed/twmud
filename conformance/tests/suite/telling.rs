@@ -43,6 +43,7 @@ mod guilds;
 pub(crate) mod hero;
 mod known;
 mod lent;
+mod lessons;
 mod looking;
 mod meals;
 mod notes;
@@ -716,6 +717,18 @@ mod magic;
 /// Both do what spec/telling.spock says, in runs that spock makes up.
 #[test]
 fn both_tell_as_the_model_does() {
+    lessons::other_lessons();
+    let walks = spock_test("spec/lessons.spock")
+        .driver("telling-driver", env!("CARGO_BIN_EXE_telling-driver"))
+        .env("TELLING", program())
+        .gives(&[agrees("lessons_both")]);
+    assert_eq!(walks.count("--lessons"), 60);
+    walks.assert_often(
+        "--lessons",
+        50,
+        &["ask_list", "give_black", "give_blue", "give_red"],
+    );
+
     let walks = spock_test("spec/mallune.spock")
         .driver("telling-driver", env!("CARGO_BIN_EXE_telling-driver"))
         .env("TELLING", program())
