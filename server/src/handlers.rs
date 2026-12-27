@@ -4,6 +4,7 @@ use game::channels::{self, Channel, log};
 use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
+use game::gods::last_on::laston;
 use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
@@ -246,6 +247,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             play.tell(given.who, text);
         },
         Handler::Kill => |play, given| attacking::kill(play, given.who, given.argument),
+        Handler::Laston => |play, given| laston(play, given.who, given.argument),
         Handler::LayOnHands => uses_a_skill,
         Handler::Leave => |play, given| movement::leave(play, given.who),
         Handler::Levels => |play, given| asking::levels(play, given.who, given.argument),
@@ -550,7 +552,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Events
         | Handler::Ident
         | Handler::Instazone
-        | Handler::Laston
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave

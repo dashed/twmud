@@ -149,7 +149,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
 ];
 
 /// A line that begins with one of these finds somebody in its own way. Its story says who reads what of it.
-const FIND_BY_THEMSELVES: [&str; 4] = ["nominate ", "page ", "path ", "vote "];
+const FIND_BY_THEMSELVES: [&str; 5] = ["laston ", "nominate ", "page ", "path ", "vote "];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 2] = ["bj_shuffle", "do_insult"];
@@ -245,6 +245,19 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("kil", &[(ANN, "kil propbob")]),
     // It is another word for a god alone: see [`slayings`].
     ("kill", &[(CID, "kill dummy")]),
+    (
+        "laston",
+        &[
+            (ANN, "laston"),
+            (ANN, "laston nobody"),
+            (ANN, "laston the PrOpBoB please"),
+            (ANN, "laston propgod"),
+            (BOB, "laston propdee"),
+            (BOB, "laston propb"),
+            (GOD, "laston propann"),
+            (GOD, "laston propdee"),
+        ],
+    ),
     ("leave", &[(ANN, "leave")]),
     ("leeches", &[(BOB, "sing 'blur'"), (BOB, "leeches")]),
     ("mask", &[(GOD, "mask")]),
@@ -2077,8 +2090,12 @@ fn commands(seed: u64) -> History {
     ];
     bob.conditions = [0, 5, 5];
     let story = History::new("commands", seed, city);
-    let story = with(story, [ann, bob, cid, god])
-        .player(DEE, dee, false)
+    let mut story = with(story, [ann, bob, cid, god]).player(DEE, dee, false);
+    // History::player normally puts their last visit an hour before this story.
+    let saved = story.players.last_mut().unwrap().save.as_mut().unwrap();
+    (saved.birth, saved.logon) = (1_580_000_000, 1_600_000_000);
+    saved.hostname = b"inn.example".to_vec();
+    let story = story
         .log_in(ANN)
         .log_in(BOB)
         .log_in(CID)
@@ -7890,6 +7907,9 @@ fn messages(seed: u64) -> History {
                 (ANN, "page propcid hello"),
                 (ANN, "page nobody hello"),
                 (ANN, "page 1 hello"),
+                (BOB, "laston propcid"),
+                (GOD, "laston propfay"),
+                (EVE, "laston propcid"),
             ],
         ),
         (
@@ -7920,6 +7940,7 @@ fn messages(seed: u64) -> History {
                 (ANN, "page cancel propgod"),
                 (ANN, "page propgod is it you"),
                 (GOD, "page list"),
+                (GOD, "laston propcid"),
             ],
         ),
         ("a god is back", &[(GOD, "return")]),
@@ -7954,7 +7975,14 @@ fn messages(seed: u64) -> History {
         ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
     };
     let story = History::new("messages", seed, city_of_gods);
-    let story = with(story, people([GUARDS, PARK, GUARDS, GUARDS]))
+    let [ann, bob, mut cid, god_player] = people([GUARDS, PARK, GUARDS, GUARDS]);
+    // Neither page nor laston reads the equipment. Otherwise the gods hear about the missing kind.
+    cid.objects = vec![Object {
+        vnum: 32060,
+        name: b"relic".to_vec(),
+        ..item(1, -1)
+    }];
+    let story = with(story, [ann, bob, cid, god_player])
         .player(DEE, god(DEE, 10), false)
         .player(EVE, eve, false)
         .player(FAY, god(FAY, 10), false)
@@ -8458,6 +8486,30 @@ fn commands_do_the_same() {
         "You make a face like a fish.",
         "You kneel upon one knee and look for traces of your quarry.",
     ]);
+    let private = "a little privacy";
+    told.are_read_in(
+        &[
+            ("laston", ANN, "I don't have ESP."),
+            ("laston", ANN, "Are you sure you know this person?"),
+            ("laston", ANN, "seen Propbob recently."),
+            ("laston", ANN, private),
+            ("laston", BOB, private),
+            ("laston", BOB, "Are you sure you know this person?"),
+            ("laston", GOD, "seen Propann recently."),
+            (
+                "laston",
+                GOD,
+                "Propdee was last seen Sun Sep 13 12:26:40 2020.",
+            ),
+            ("laston", GOD, "and was logged in from inn.example."),
+        ],
+        &[
+            ("laston", BOB, "was last seen"),
+            ("laston", BOB, "seen Propbob recently."),
+            ("laston", BOB, "logged in from"),
+            ("laston", GOD, "Propann was last seen"),
+        ],
+    );
     told.are_read_in(
         &[
             ("wimpy", ANN, "your wimpy level is set to 20 hit points."),
@@ -9461,6 +9513,10 @@ fn a_message_is_for_whom_it_names() {
         ("for no god", ANN, "No pages for mortals...\n"),
         ("for no god", ANN, "No pages for mortals\n"),
         ("for no god", ANN, "No such player"),
+        ("for no god", BOB, "Propcid was last seen "),
+        ("for no god", GOD, "a little privacy"),
+        ("for no god", EVE, "Propcid was last seen "),
+        ("for a god in a monster", GOD, "Propcid was last seen "),
         ("a mortal asks", BOB, "No messages for mortals..."),
         ("a mortal asks", BOB, "Only imps are allowed"),
         ("gods ask", GOD, "propfay"),
@@ -9489,6 +9545,11 @@ fn a_message_is_for_whom_it_names() {
     ];
     let reads_not = [
         ("for no god", ANN, left),
+        ("for no god", BOB, "logged in from"),
+        ("for no god", GOD, "logged in from"),
+        ("for no god", GOD, "Object (V) 32060"),
+        ("for no god", EVE, "logged in from"),
+        ("for a god in a monster", GOD, "logged in from"),
         ("a mortal asks", BOB, "No appropriate pages."),
         ("gods ask", EVE, "propfay"),
         ("propfay connects", DEE, "Page"),

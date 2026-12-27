@@ -9,6 +9,7 @@
 //! let god = game::gods::messages::God { name: b"Ann".to_vec(), trust: 1 };
 //! ```
 
+use super::last_on::Records;
 use super::whom::{trust, trust_of_player};
 use crate::calendar::Dates;
 use crate::channels::log::nolog;
@@ -18,7 +19,7 @@ use crate::session::Name;
 use crate::sight::is_player;
 use crate::telling::{Attention, Telling, padded};
 use crate::world::live::{CharacterId, World};
-use crate::world::trust::{IMPLEMENTOR, Trust};
+use crate::world::trust::IMPLEMENTOR;
 
 /// Whom a message is for.
 #[derive(Clone, Debug)]
@@ -157,10 +158,8 @@ impl Messages {
     }
 }
 
-pub trait Paging: Telling + Dates {
+pub trait Paging: Telling + Dates + Records {
     fn messages(&mut self) -> &mut Messages;
-    /// What somebody is trusted with by their save. None if there is none that can be read.
-    fn trust_in_save(&mut self, who: &Name) -> Option<Trust>;
 }
 
 /// Somebody types `page` and this behind it: `do_page`.
@@ -328,9 +327,9 @@ fn reaches(
         game.tell(body, &line);
         return Ok(());
     }
-    match Name::typed(name).and_then(|name| game.trust_in_save(&name)) {
+    match Name::typed(name).and_then(|name| game.visit(&name)) {
         None => Err("No such player\n\r"),
-        Some(trust) if !trust.is_god() => Err("No pages for mortals\n\r"),
+        Some(visit) if !visit.trust.is_god() => Err("No pages for mortals\n\r"),
         Some(_) => Ok(()),
     }
 }

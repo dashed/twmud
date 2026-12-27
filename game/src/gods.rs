@@ -22,6 +22,7 @@ pub mod admission;
 pub mod favors;
 pub mod gaps;
 pub mod judging;
+pub mod last_on;
 pub mod links;
 pub mod listings;
 pub mod loading;

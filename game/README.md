@@ -110,6 +110,7 @@ text, help or data. [Those are fixed](#faults), and each is written down.
 | `session::Sessions::find` | A god looks up and edits groups of players who came from the same address | `trackchar.c`, the session histories and the gods story |
 | `gods::places` | `goto`, `home`, `at`, `transfer`, `teleport` and `scatter` | with `stories`, on the real servers |
 | `gods::admission`, `bans` | `auth`, `wizlock`, `ban`, `unban`, `deny`, `freeze`, `logall` and `allow` | with `stories`, on the real servers |
+| `gods::last_on` | `laston` shows when somebody was last in the game and protects a higher god's privacy. It shares the character lookup in a save with `page` | `stories` and the proof of who can read an address |
 | `gods::messages` | `page`: what players leave for the gods to read. The list shows and gives a message only to a `God` whom it is for, or back to whoever has left it, so nobody else can take one away | with `stories`, on the real servers |
 | `gods::judging` | `judge`, `noshout` and `nohassle` | with `stories`, on the real servers |
 | `gods::meteor` | `meteor`: a player goes out of the game for good, whichever body they are in. Their files go first, and without that they stay: whoever leaves the world without a save has to show `player::away::Deleted` | with `stories`, on the real servers, where nobody has these names afterwards |

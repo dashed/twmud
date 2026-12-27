@@ -2235,6 +2235,7 @@ spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	prov
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux
+gods	proof	kani	game::gods::last_on::proofs::only_a_lord_can_learn_the_host_of_somebody_away	proved	linux
 oneself	proof	kani	game::notes::proofs::no_file_grows_over_its_bound	proved	linux
 oneself	proof	kani	game::oneself::magic::proofs::a_list_has_room_for_its_end	proved	linux
 gods	proof	kani	game::gods::shutdown::proofs::the_waits_add_up	proved	linux

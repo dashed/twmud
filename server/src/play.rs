@@ -17,6 +17,7 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
+use game::gods::last_on::{Records, Visit};
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
@@ -49,7 +50,6 @@ use game::world::flags::MonsterFlags;
 use game::world::live::{CharacterId, Feeling, Gone, Here, ItemId, Kind, RoomId, Timer, World};
 use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
-use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
     carrying, decay, feelings, following, giving, hunt, leaving, monsters, movement,
@@ -828,14 +828,16 @@ impl<P> Mailing for Play<'_, P> {
     }
 }
 
+impl<P> Records for Play<'_, P> {
+    fn visit(&mut self, who: &Name) -> Option<Visit> {
+        let save = self.save_of(who).ok()??;
+        Some(Visit::from(&save.save().character))
+    }
+}
+
 impl<P> Paging for Play<'_, P> {
     fn messages(&mut self) -> &mut Messages {
         &mut self.game.messages
-    }
-
-    fn trust_in_save(&mut self, who: &Name) -> Option<Trust> {
-        let save = self.save_of(who).ok()??;
-        Some(Trust::from_number(save.save().character.trust))
     }
 }
 
