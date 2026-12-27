@@ -209,6 +209,9 @@ fn a_god_creates_rooms_only_inside_the_world() {
     });
     assert!(server.wait_until_ready(), "{}", world.log());
     let mut god = enter(&server, GOD);
+    let read = shown(&mut god, "zexit 3");
+    let last = format!("{:15} {:15} Sanctuary Proper", 399, 3054);
+    assert!(read.contains(&last), "{read:?}");
     let (made, outside, too_many) = (
         "You form much order out of Chaos",
         "Room numbers go from 0 to 49999.",

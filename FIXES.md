@@ -215,6 +215,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | The first field of `events` gave no indication of the order among other timers. | It shows the place in the full queue, starting at #1, even when a god asks for just one kind. | [0445](compat/0445-number-the-events.patch) |
 | Stats went on counting people who had stopped fighting. | Combatants counts only those who are fighting now. | [0447](compat/0447-count-combatants.patch) |
 | A partial world could put a zone to sleep without a place for its players. | If the Void is missing, an empty area resets in place. | [0450](compat/0450-no-void.patch) |
+| Zexit missed ways out from the last room of a zone. | It includes the last room and stays within the world. | [0451](compat/0451-last-door.patch) |
 
 ## Characters and items that could be lost
 
