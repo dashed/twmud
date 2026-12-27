@@ -7855,7 +7855,16 @@ fn whoever_is_purged(seed: u64) -> History {
         log_flags: 0,
         ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
     };
-    let story = History::new("purged", seed, city_of_gods);
+    let story = History::new("purged", seed, |label| {
+        let world = city_of_gods(label);
+        // When Ann is sent to the Void it wakes. Its command brings another monster
+        // into the room that is being taken away, ahead of the secretary.
+        let zones = world.lib().join("tinyworld.zon");
+        let mut files = b"#0\nVoid~\n0 99 0\nM 0 3064 99 3111\nS\n".to_vec();
+        files.extend(fs::read(&zones).unwrap());
+        fs::write(zones, files).unwrap();
+        world
+    });
     // A god who was away. Only a login would give him a fresh purse.
     let mut hal = god(HAL, PARK);
     // A dwarf. Only in one telling does an effect give him infravision too.
@@ -10582,6 +10591,7 @@ fn whoever_is_purged_leaves_the_same() {
         // He got it when the last save was over.
         ("they are back", BOB, "danish"),
         ("a room goes", ANN, "fluid fountain"),
+        ("a room goes", DEE, "A drunk tumbles into the Void."),
         ("a room goes", DEE, "The secretary tumbles into the Void."),
         ("many rooms go", DEE, "36227 - 49998 (13772)"),
         ("once from a save", DEE, "Hit p.:[-3/"),

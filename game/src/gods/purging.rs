@@ -15,7 +15,7 @@ use crate::save::InFile;
 use crate::session::Name;
 use crate::shapes;
 use crate::telling::{Act, Attention, Telling, To};
-use crate::world::live::{Character, CharacterId, Place, RoomId};
+use crate::world::live::{Character, CharacterId, Place, RoomId, World};
 use crate::world::number::RoomNumber;
 use crate::world::trust::{DEMIGOD, IMPLEMENTOR, SAINT};
 
@@ -207,17 +207,24 @@ fn crumbles(game: &mut impl Scene, room: RoomId) {
     let Some(void) = game.world().find_room(RoomNumber::VOID) else {
         return;
     };
-    let people: Vec<_> = game.world().people(room).collect();
-    for one in people {
+    // Leaving removes this person before the Void wakes, even if they
+    // cannot enter. Its one reset may put a new monster at the head.
+    let first = |world: &World| world.people(room).next();
+    while let Some(one) = first(game.world()) {
         let text = "A god strikes the heavens making the ground around you erupt into a\n\r\
                     fluid fountain boiling into the ether.  All that's left is the Void.\n\r";
         game.tell(one, text);
         game.world_mut().leave(one);
         // Whoever cannot go there is nowhere, and their next command brings them to the temple.
-        let _ = come_into(game, one, void);
-        looking::look(game, one, b"");
-        let act = Act::new("$n tumbles into the Void.", one).hidden();
-        game.act(&act, To::Room);
+        if come_into(game, one, void).is_ok() {
+            looking::look(game, one, b"");
+            let act = Act::new("$n tumbles into the Void.", one).hidden();
+            game.act(&act, To::Room);
+        }
+        // If a callback ever brings them straight back, keep this room.
+        if game.world().room_of(one) == Some(room) {
+            return;
+        }
     }
     let things: Vec<_> = game.world().items_in(Place::Room(room)).collect();
     for item in things {
