@@ -1647,20 +1647,30 @@ fn skills_do_what_they_do_in_the_server() {
         }
     };
     let mut server = rig();
-    // A rating of 21 gives one cure, with no second spell to interrupt it.
+    // The full level times alignment is 2 to the 32nd power. Both blessings
+    // should include the last gift. Neither character is undead.
     let mut giver = somebody();
-    giver.is_also(Class::Paladin, 30);
+    giver.is_also(Class::Paladin, 64);
     giver.knows.push((Skill::Blessing, 100));
-    giver.alignment = 700;
-    let mut enemy = somebody().into_monster();
-    enemy.is_away = true;
-    enemy.race = conformance::spells::UNDEAD;
-    enemy.hit_points = 1;
-    let scene = in_a_field(vec![giver, enemy]);
-    let (seen, _) = scene.server_reads(&mut server, "bless person1", 4);
-    assert!(seen.people[1].room.is_none());
-    assert_eq!((seen.people[0].mana, seen.people[0].waits), (70, 12));
-    assert!(!seen.read_by(0).contains("You bless "));
+    giver.alignment = 67_108_864;
+    let scene = in_a_field(vec![giver, somebody()]);
+    let (given, _) = scene.server_reads(&mut server, "bless person1", 4);
+    let potion = conformance::spells::Cast {
+        spell: Skill::Blessing,
+        level: 64,
+        source: game::spells::working::Source::Potion,
+        on: Some(conformance::spells::On::Person(0)),
+        seed: 4,
+    };
+    let (drunk, _) = scene.server(&mut server, &potion);
+    let holy = "An awesome feeling of holy power";
+    assert_eq!(
+        (
+            given.read_by(1).contains(holy),
+            drunk.read_by(0).contains(holy)
+        ),
+        (true, true)
+    );
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     friends_at_the_limit(&mut server, &mut seldom);
