@@ -1,0 +1,39 @@
+Keep a broken item with its owner until a pile of scraps can take its place.
+
+diff --git a/src/scrap.c b/src/scrap.c
+--- a/src/scrap.c
++++ b/src/scrap.c
+@@ -113,6 +113,14 @@
+      
+   }
+ */  
++  /* Give back what just came off before spilling its contents.
++     Anything that cannot be replaced by scraps stays in that order. */
++  if (!obj->carried_by && !obj->equipped_by && !obj->in_obj && obj->in_room == NOWHERE) {
++    obj_to_char(obj, ch);
++    if (!obj->carried_by)
++      return;
++  }
++
+   if (GET_ITEM_TYPE(obj)==ITEM_CONTAINER) {
+     if (obj->contains) {
+       act("The contents of $p spill out.",TRUE,ch,obj,0,TO_CHAR);
+@@ -181,6 +189,9 @@
+   /* this procedure takes all of the items in equipment and inventory
+      and damages the ones that should be damaged */
+   
++  /* What was worn is never struck a second time in the inventory. */
++  struct obj_data *carried = ch->carrying;
++
+   /* equipment */
+   for (j = 0; j < MAX_WEAR; j++) {
+     if (ch->equipment[j] && ch->equipment[j]->item_number>=0) {
+@@ -196,7 +207,7 @@
+   }
+   
+   /* inventory */
+-  obj=ch->carrying;
++  obj = carried;
+   while (obj) {
+     next=obj->next_content;
+     if (obj->item_number >= 0) {
