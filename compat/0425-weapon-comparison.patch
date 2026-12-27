@@ -1,0 +1,27 @@
+Compare both dice fields without losing the sum.
+
+diff --git a/src/act.obj1.c b/src/act.obj1.c
+--- a/src/act.obj1.c
++++ b/src/act.obj1.c
+@@ -1906,8 +1906,8 @@
+     char arg2[MAX_STRING_LENGTH];
+     struct obj_data *obj1;
+     struct obj_data *obj2;
+-    int value1;
+-    int value2;
++    long long value1;
++    long long value2;
+     char *msg;
+ 
+     argument = one_argument( argument, arg1 );
+@@ -1979,8 +1979,8 @@
+             break;
+ 
+         case ITEM_WEAPON:
+-            value1 = obj1->obj_flags.value[1] + obj1->obj_flags.value[2];
+-            value2 = obj2->obj_flags.value[1] + obj2->obj_flags.value[2];
++            value1 = (long long)obj1->obj_flags.value[1] + obj1->obj_flags.value[2];
++            value2 = (long long)obj2->obj_flags.value[1] + obj2->obj_flags.value[2];
+             break;
+         }
+     }
