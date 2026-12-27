@@ -1522,7 +1522,19 @@ static void types(int who)
     drawn = 0;
     goes_off = true;
     who_is_behind(&person[who]);
-    typed_line(person[who].ch, rest + 1);
+    if (!strcmp(rest + 1, "look gate")) {
+        /* Like a gate summoned on its own. Room zero really exists. */
+        int nr = real_mobile(VMOB_GATE_MOB);
+        if (nr < 0) exit(6);
+        spec_proc_func saved = mob_index[nr].func;
+        mob_index[nr].func = gate_proc;
+        char_data *gate = make_mobile(VMOB_GATE_MOB, VIRTUAL);
+        if (!gate || gate->other_gate) exit(6);
+        char_to_room(gate, HERE);
+        real_roomp(0)->description = (char *)"The empty room.\n\r";
+        typed_line(person[who].ch, rest + 1);
+        mob_index[nr].func = saved;
+    } else typed_line(person[who].ch, rest + 1);
     check_bottle();
     comes_home(&person[who]);
     goes_off = false;

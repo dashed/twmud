@@ -1788,6 +1788,15 @@ fn skills_do_what_they_do_in_the_server() {
     assert_eq!(seen.people[0].hit_points, 800_000_005);
     assert_eq!(scene.ours_reads(line, 0), seen);
 
+    let scene = in_a_field(vec![Person {
+        is_god: true,
+        ..somebody()
+    }]);
+    let (seen, _) = scene.server_reads(&mut server, "look gate", 4);
+    assert_eq!(seen.built[0].kind, 29900);
+    let read = seen.read_by(0);
+    assert!(read.contains("An unseen force keeps you out of the gateway."));
+    assert!(!read.contains("The empty room."));
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     friends_at_the_limit(&mut server, &mut seldom);
