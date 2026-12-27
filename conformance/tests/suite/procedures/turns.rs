@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 84;
+const HERE: usize = 85;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1746,9 +1746,97 @@ fn cook() {
     }
 }
 
+/// An occupied place takes the turn, even when what is worn there is safe.
+fn rust_monster() {
+    use game::slot::Slot;
+    use game::world::code::ItemKind;
+    use game::world::flags::ItemFlags;
+
+    let mut server = rig();
+    let kind = all()[&Compiled::RustMonster];
+    let other = crate::spells::somebody;
+    let rust = Person {
+        is_away: true,
+        ..other().of_kind(DEVIL)
+    };
+    let mut prey = other();
+    has_a_level(&mut prey, 25);
+    let mut room = crate::spells::in_a_field(vec![rust, prey]);
+    let mut act = |scene: &Scene, all| {
+        let (seen, did) = scene.server_turns(&mut server, kind, 31);
+        assert_eq!(did, all);
+        assert_eq!(scene.ours_turns(kind, 31), Some((seen.clone(), did)));
+        seen
+    };
+    let worn = |slot, n, flags| Thing {
+        flags,
+        ..Thing::new(At::Worn(1, slot), n)
+    };
+    let damaged = |seen: &Seen| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:1,text} if text.contains(" is corroded.")))
+    };
+    let brittle = ItemFlags::BRITTLE;
+    let hard = ItemFlags::HARDEN;
+    room.things.push(worn(Slot::Held, CORPSE, brittle));
+    act(&room, false);
+    room.things.push(worn(Slot::Shield, CORPSE, brittle));
+    room.things.push(Thing {
+        flags: hard,
+        ..Thing::new(At::Inside(1), ItemNumber::NONE)
+    });
+    room.people[0].position = Position::Sleeping;
+    act(&room, false);
+    room.people[0].position = Position::Standing;
+    let seen = act(&room, true);
+    assert!(damaged(&seen));
+    assert!(seen.things.iter().any(|thing| thing.at == [-2, 1]
+        && thing.number < 0
+        && thing.values[3] == 5
+        && thing.hours == 15));
+    assert!(
+        seen.things
+            .iter()
+            .any(|thing| thing.at == [-2, 1] && thing.number < 0 && thing.flags.has(hard))
+    );
+    room.people[0].fights = Some(1);
+    room.flags = RoomFlags::ARENA;
+    assert!(!damaged(&act(&room, true)));
+    room.flags = RoomFlags::default();
+    let number = |kind: ItemKind| {
+        Kinds::Some
+            .known()
+            .items
+            .iter()
+            .find(|it| it.kind == kind.into())
+            .unwrap()
+            .number
+    };
+    for (item, flags, hurt) in [
+        (ItemNumber::NONE, hard, false),
+        (number(ItemKind::SpellBook), brittle, false),
+        (number(ItemKind::Weapon), brittle, true),
+        (number(ItemKind::Armor), brittle, true),
+    ] {
+        let mut scene = room.clone();
+        scene.things.push(worn(Slot::Wielded, item, flags));
+        let seen = act(&scene, true);
+        assert_eq!(damaged(&seen), hurt);
+        assert_eq!(seen.things[1].at, [11, 1]);
+        assert_eq!(seen.things[3].at, [16, 1]);
+    }
+    room.people[1].affected = AffectFlags::SNEAK;
+    room.things = vec![worn(Slot::Head, ItemNumber::NONE, brittle)];
+    assert!(damaged(&act(&room, true)));
+    room.people[0].fights = None;
+    act(&room, false);
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    rust_monster();
     cook();
     let expected = [
         "it eats a corpse",

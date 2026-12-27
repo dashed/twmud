@@ -1427,6 +1427,7 @@ abilities	proof	kani	equal::ability::another_function_for_vines_there_is_noticed
 abilities	proof	kani	equal::ability::a_saving_throw_of_nineteen_there_is_noticed	refuted	linux
 abilities	proof	kani	game::monsters::guards::proofs::only_a_city_guard_tries_the_rescue	proved	linux
 abilities	proof	kani	game::monsters::habits::proofs::nothing_better_is_left_for_its_level	proved	linux
+abilities	proof	kani	game::monsters::scavengers::proofs::only_the_first_exposed_thing	proved	linux
 abilities	proof	kani	game::monsters::trogs::proofs::first_animal_the_cook_can_see	proved	linux
 abilities	proof	kani	game::monsters::trogs::proofs::the_priest_first_then_the_first_ally_in_a_fight	proved	linux
 abilities	proof	kani	game::monsters::trogs::proofs::a_single_visible_player_above_twenty_suffices	proved	linux

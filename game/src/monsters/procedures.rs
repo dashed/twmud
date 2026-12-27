@@ -132,6 +132,7 @@ where
         BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
+        RustMonster => return Some(scavengers::rusts(scene, who)),
         MagicUser => return Some(super::mage::turn(scene)),
         Troguard => return guards::cave(scene),
         Trogcook => return Some(super::trogs::cooks(scene, who)),

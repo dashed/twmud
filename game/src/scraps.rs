@@ -218,9 +218,7 @@ pub fn harms(
 pub fn falls_on(scene: &mut impl Making, who: CharacterId, with: Means, damage: i32) {
     match suffers(with, damage, scene.random()) {
         Some(Suffers::At(slot)) => {
-            if let Some(item) = scene.world().worn(who, slot) {
-                tries(scene, who, item, Harm::Blow);
-            }
+            at(scene, who, slot, Harm::Blow);
         }
         Some(Suffers::All(by)) => {
             for item in scene.world().belongings(who) {
@@ -233,6 +231,16 @@ pub fn falls_on(scene: &mut impl Making, who: CharacterId, with: Means, damage: 
         }
         None => {}
     }
+}
+
+/// A blow or a rust monster reaches this part of the body. Whether anything
+/// was there, even if it withstood the damage.
+pub(crate) fn at(scene: &mut impl Making, who: CharacterId, slot: Slot, by: Harm) -> bool {
+    let Some(item) = scene.world().worn(who, slot) else {
+        return false;
+    };
+    tries(scene, who, item, by);
+    true
 }
 
 /// A thing that somebody has may break now, and then it does: `DamageOneItem` and `MakeScrap`. Whether it

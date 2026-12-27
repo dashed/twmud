@@ -1,10 +1,12 @@
-//! Monsters that eat the dead or clean up after the living: `fido`, `lone_troll` and `janitor` in spec_mobs.c.
+//! Monsters that take things from the dead or the living.
 
 use crate::carrying::Handling;
 use crate::decay;
 use crate::find::{Asked, Each};
+use crate::scraps::{self, Harm};
 use crate::sight::View;
 use crate::sight::can_see;
+use crate::slot::Slot;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::wearing;
 use crate::world::code::{Coded, ItemKind};
@@ -12,7 +14,39 @@ use crate::world::flags::WearFlags;
 use crate::world::live::{CharacterId, Gone, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::MonsterNumber;
 
-use super::Procedure;
+use super::{Procedure, abilities};
+
+/// RustMonster, in peace and in a fight. An occupied place takes the
+/// whole turn, whatever is there and whether or not it breaks.
+pub(super) fn rusts(
+    scene: &mut impl abilities::Scene,
+    who: CharacterId,
+) -> Result<Procedure, Gone> {
+    let here = scene.world().still_there(who)?;
+    if scene.world().is_awake(who)
+        && let Some(victim) = abilities::enemy_of(scene, who)
+        && reaches_something(|slot| scraps::at(scene, victim, slot, Harm::Acid))
+    {
+        return Ok(Procedure::Everything(here));
+    }
+    Ok(Procedure::GoesOn(here))
+}
+
+fn reaches_something(mut at: impl FnMut(Slot) -> bool) -> bool {
+    for slot in [
+        Slot::Wielded,
+        Slot::Shield,
+        Slot::Body,
+        Slot::Legs,
+        Slot::Arms,
+        Slot::Head,
+    ] {
+        if at(slot) {
+            return true;
+        }
+    }
+    false
+}
 
 /// Whoever casts "animate dead" makes one of these: `VMOB_ZOM_PET`.
 const ZOMBIE: MonsterNumber = MonsterNumber(109);
@@ -127,6 +161,38 @@ fn takes(scene: &mut impl Handling, who: CharacterId, item: ItemId) {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn only_the_first_exposed_thing() {
+        let worn: u32 = kani::any();
+        let mut reached = None;
+        let tried = reaches_something(|slot| {
+            assert!(reached.is_none());
+            let n = slot.number();
+            if worn & (1 << n) == 0 {
+                return false;
+            }
+            reached = Some(n);
+            true
+        });
+        // WIELD and the WEAR positions in structs.h, in the order of spec_mobs.c.
+        let first = [16usize, 11, 5, 7, 10, 6]
+            .into_iter()
+            .find(|&n| worn & (1 << n) != 0);
+        assert!(tried == first.is_some() && reached == first);
+        kani::cover!(
+            worn == u32::MAX && reached == Some(16),
+            "wielding something"
+        );
+        kani::cover!(reached == Some(11), "a shield");
+        kani::cover!(reached == Some(5), "something on their body");
+        kani::cover!(reached == Some(7), "leggings");
+        kani::cover!(reached == Some(10), "sleeves");
+        kani::cover!(reached == Some(6), "a helmet");
+        kani::cover!(!tried && worn == (1 << 17), "what is held stays safe");
+    }
+
     /// Against the bits and kind number of structs.h, also for unknown kinds.
     #[kani::proof]
     fn what_the_janitor_picks_up() {
