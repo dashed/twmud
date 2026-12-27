@@ -2,8 +2,9 @@
 //! hands on somebody, to cry out, and to call a phantasm. They are entries of the same table as all
 //! [`feats`](super::feats).
 
-use super::feats::{BY_THE_STEPS, FEAT, Feat, Whom, between, openly, usual};
+use super::feats::{BY_ONE_DRAW, BY_THE_STEPS, FEAT, Feat, Whom, between, openly, own, usual};
 use super::table::Skill;
+use super::using::Drawn;
 use crate::class::Class;
 use crate::spells::gives::Who::{Actor, Target};
 use crate::spells::gives::{Dice, HURT, Hurt, If, Points, Step, tell};
@@ -34,6 +35,53 @@ pub(super) const DRAIN: Feat = Feat {
         },
         Step::Attacks(Target),
         Step::Waits(Actor, 2),
+    ],
+    ..FEAT
+};
+
+/// The paladin's command has its own cost. The spell with the same number is a potion.
+pub(super) const BLESSING: Feat = Feat {
+    whom: Whom::Named,
+    before: &[
+        Step::Stop(
+            If::Worse(Actor, 350),
+            &[tell(
+                Actor,
+                "Your diety doesn't like the way you've behaved.\n\r",
+            )],
+        ),
+        Step::Stop(
+            If::Worse(Target, 0),
+            &[tell(
+                Actor,
+                "That person is too evil to deserve blessing.\n\r",
+            )],
+        ),
+        Step::Stop(
+            If::ManaBelowLevel,
+            &[tell(
+                Actor,
+                "You haven't the spiritual resources to do that now.\n\r",
+            )],
+        ),
+    ],
+    trial: BY_ONE_DRAW,
+    well: &[
+        Step::PaysByLevel(Drawn::Well),
+        Step::Blesses {
+            some: &[
+                between("$n blesses $N!", To::Room),
+                own("You bless $N!"),
+                between("$n blesses you!", To::Other),
+            ],
+            nothing: &[tell(Actor, "There's no one in your group to bless\n\r")],
+        },
+        Step::Waits(Actor, 1),
+    ],
+    badly: &[
+        tell(Actor, "You fail in the bestowal of your blessing\n\r"),
+        Step::PaysByLevel(Drawn::Badly),
+        Step::Waits(Actor, 1),
     ],
     ..FEAT
 };

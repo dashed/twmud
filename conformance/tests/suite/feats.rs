@@ -108,9 +108,10 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     if skill == Skill::Limb && g.bool() {
         user.classes.levels.0[Class::Shifter as usize] = g.int(48..=51);
     }
-    // Of these two the code asks for something, and not the table.
+    // Some skills ask for more than their table price.
     let price = match skill {
         Skill::Taunt => 20,
+        Skill::Blessing => i16::from(user.level()),
         _ => i16::try_from(terms.mana).unwrap(),
     };
     if skill == Skill::Explode && rarely(g, 3) {
@@ -168,7 +169,11 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
     if rarely(g, 6) {
         user.more = user.more.with(MoreAffectFlags::TOLERANCE);
     }
-    if rarely(g, 5) {
+    if skill == Skill::Blessing && rarely(g, 6) {
+        // The file kinds are not good enough. A monster can know it without a paladin level.
+        user = user.into_monster();
+        user.is_god = false;
+    } else if rarely(g, 5) {
         let (kind, ..) = *g.pick(&KINDS);
         user = user.of_kind(kind);
         if rarely(g, 3) {
@@ -183,7 +188,7 @@ pub(super) fn user(g: &mut Source, skill: Skill) -> Person {
         user = user.in_shape_of(kind);
     }
     // The kind of a monster gives it a new alignment.
-    if skill == Skill::LayHands && !rarely(g, 4) {
+    if matches!(skill, Skill::LayHands | Skill::Blessing) && !rarely(g, 4) {
         user.alignment = *g.pick(&[350, 351, 1000]);
         if user.is_monster() {
             user.takes_up(Class::Paladin);
@@ -355,6 +360,56 @@ fn grapple(g: &mut Source, people: &mut [Person], skill: Skill) {
     }
 }
 
+/// Near the successive gifts, including a party too big to count in full. An undead monster
+/// may die of the first cure or of any of the three after it, and take the paladin along.
+fn blessing(g: &mut Source, command: &str) -> (Scene, String, u64) {
+    let mut paladin = person(g, &[]);
+    paladin.classes = Default::default();
+    paladin.is_also(Class::Paladin, *g.pick(&[30, 31, 39, 43, 51, 52, 55, 60]));
+    paladin.is_also(Class::Warrior, 75);
+    paladin.knows.push((Skill::Blessing, 100));
+    paladin.alignment = 1_000;
+    paladin.is_god = false;
+    paladin.under.clear();
+    paladin.affected = AffectFlags::GROUP;
+    paladin.mana = 75;
+    let mut other = person(g, &[]).into_monster();
+    other.under.clear();
+    other.is_god = false;
+    other.affected = AffectFlags::default();
+    other.alignment = *g.pick(&[0, 350, 351, 1_000]);
+    other.race = conformance::spells::UNDEAD;
+    other.hit_points = *g.pick(&[1, 300, 700, 1_100, 2_000]);
+    other.avenged = g.bool();
+    let mut people = vec![paladin, other];
+    let many = *g.pick(&[0, 1, 2, 3, 5]);
+    for _ in 0..many {
+        let mut next = person(g, &people);
+        next.affected = AffectFlags::GROUP;
+        next.follows = Some(0);
+        next.place = Place::Here;
+        next.hit_points = 100;
+        next.under.clear();
+        next.is_god = false;
+        people.push(next);
+    }
+    let scene = Scene {
+        sector: Sector::Field,
+        flags: RoomFlags::default(),
+        rooms: Vec::new(),
+        without: None,
+        doors: Vec::new(),
+        sky: 0,
+        sun: 1,
+        is_dark: false,
+        snows: false,
+        people,
+        things: Vec::new(),
+        kinds: Kinds::Some,
+    };
+    (scene, format!("{command} person1"), g.int(0..u64::MAX))
+}
+
 /// Whoever uses the skill, who else is there, and what they type.
 pub(super) fn scene(
     g: &mut Source,
@@ -362,6 +417,9 @@ pub(super) fn scene(
     feat: &Feat,
     command: &str,
 ) -> (Scene, String, u64) {
+    if skill == Skill::Blessing && rarely(g, 4) {
+        return blessing(g, command);
+    }
     let mut people = vec![user(g, skill)];
     let wins_over = matches!(skill, Skill::Hypnosis | Skill::Befriend);
     let is_a_brawl = IN_A_BRAWL.contains(&skill);
@@ -1326,6 +1384,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Fury,
                 Skill::ShieldPunch,
                 Skill::DrainMana,
+                Skill::Blessing,
                 Skill::LayHands,
                 Skill::WarCry,
             ],
@@ -1383,6 +1442,7 @@ fn skills_do_what_they_do_in_the_server() {
                 Skill::Contract,
                 Skill::Ego,
                 Skill::Explode,
+                Skill::Blessing,
                 Skill::LayHands,
                 Skill::PhantasmalKiller,
                 Skill::WarCry,
@@ -1624,6 +1684,16 @@ fn skills_do_what_they_do_in_the_server() {
             &["heals somebody", "heals somebody good", "heals all wounds"],
         ),
         Brings::These(
+            &[Skill::Blessing],
+            &[
+                "a blessing costs half",
+                "the blessing costs a life",
+                "the blessing costs both lives",
+                "the last gift",
+                "no gift or wait",
+            ],
+        ),
+        Brings::These(
             &[Skill::PhantasmalKiller],
             &[
                 "a phantasm follows them",
@@ -1647,33 +1717,10 @@ fn skills_do_what_they_do_in_the_server() {
         }
     };
     let mut server = rig();
-    // The full level times alignment is 2 to the 32nd power. Both blessings
-    // should include the last gift. Neither character is undead.
-    let mut giver = somebody();
-    giver.is_also(Class::Paladin, 64);
-    giver.knows.push((Skill::Blessing, 100));
-    giver.alignment = 67_108_864;
-    let scene = in_a_field(vec![giver, somebody()]);
-    let (given, _) = scene.server_reads(&mut server, "bless person1", 4);
-    let potion = conformance::spells::Cast {
-        spell: Skill::Blessing,
-        level: 64,
-        source: game::spells::working::Source::Potion,
-        on: Some(conformance::spells::On::Person(0)),
-        seed: 4,
-    };
-    let (drunk, _) = scene.server(&mut server, &potion);
-    let holy = "An awesome feeling of holy power";
-    assert_eq!(
-        (
-            given.read_by(1).contains(holy),
-            drunk.read_by(0).contains(holy)
-        ),
-        (true, true)
-    );
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     friends_at_the_limit(&mut server, &mut seldom);
+    blessings_at_the_limits(&mut server, &mut seldom);
     phantasms_at_the_limit(&mut server, &mut seldom);
     drain_against_immunity(&mut server);
     seldom.compare("skills", &all, cases, |seldom, (skill, case)| {
@@ -1683,6 +1730,149 @@ fn skills_do_what_they_do_in_the_server() {
         scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
+}
+
+/// The paladin level sets the gifts. The highest level sets the price and how
+/// many saving throws are blessed. On a fatal cure the cost is visible at impact.
+fn blessings_at_the_limits(server: &mut Program, seldom: &mut Seldom) {
+    let skill = Skill::Blessing;
+    let mut paladin = somebody();
+    paladin.is_also(Class::Paladin, 52);
+    paladin.is_also(Class::Warrior, 75);
+    paladin.knows.push((skill, 100));
+    paladin.alignment = 1_000;
+    paladin.mana = 91;
+    let seed = |roll| {
+        (0..10_000)
+            .find(|&n| Seeded::new(n).number(1, 101) == roll)
+            .unwrap()
+    };
+    let (good, bad) = (seed(100), seed(101));
+    let line = "bless person1";
+    // The full level times alignment is 2 to the 32nd power. Both blessings
+    // should include the last gift. Neither character is undead.
+    let mut giver = somebody();
+    giver.is_also(Class::Paladin, 64);
+    giver.knows.push((Skill::Blessing, 100));
+    giver.alignment = 67_108_864;
+    let scene = in_a_field(vec![giver, somebody()]);
+    let (given, _) = scene.server_reads(server, line, good);
+    let potion = conformance::spells::Cast {
+        spell: Skill::Blessing,
+        level: 64,
+        source: game::spells::working::Source::Potion,
+        on: Some(conformance::spells::On::Person(0)),
+        seed: good,
+    };
+    let (drunk, _) = scene.server(server, &potion);
+    let holy = "An awesome feeling of holy power";
+    assert_eq!(
+        (
+            given.read_by(1).contains(holy),
+            drunk.read_by(0).contains(holy)
+        ),
+        (true, true)
+    );
+    assert_eq!(scene.ours_reads(line, good), given);
+    assert_eq!(scene.ours(&potion), drunk);
+
+    let mut give = |people, roll| {
+        let scene = in_a_field(people);
+        let (seen, said) = scene.server_reads(server, line, roll);
+        assert_eq!(scene.ours_reads(line, roll), seen);
+        seldom.notes(skill, &said, what_came(&scene, skill, &seen, &said));
+        seen
+    };
+    let cost = |seen: &Seen| (seen.people[0].mana, seen.people[0].waits);
+    let mut short = paladin.clone();
+    short.mana = 74;
+    let refusal = give(vec![short, somebody()], good);
+    assert_eq!(cost(&refusal), (74, 0));
+    assert_eq!(refusal.drawn, 0);
+    assert!(refusal.read_by(0).contains("spiritual resources"));
+    let failure = give(vec![paladin.clone(), somebody()], bad);
+    assert_eq!(cost(&failure), (54, 12));
+    assert!(failure.people[1].effects.is_empty());
+    assert!(failure.read_by(0).contains("fail in the bestowal"));
+    let without_a_class = give(vec![paladin.clone().into_monster(), somebody()], good);
+    assert_eq!(cost(&without_a_class), (16, 0));
+    assert!(without_a_class.people[1].effects.is_empty());
+    assert!(without_a_class.read_by(0).contains("no one in your group"));
+
+    // Two companions present give 54. The third gives the last cure and the holy message.
+    paladin.affected = AffectFlags::GROUP;
+    let follower = Person {
+        follows: Some(0),
+        affected: AffectFlags::GROUP,
+        ..somebody()
+    };
+    let mut group = vec![
+        paladin,
+        somebody(),
+        follower.clone(),
+        follower.clone(),
+        follower,
+    ];
+    group[1].hit_points = 1;
+    group[1].conditions = Conditions::new(0, -1, 4);
+    for here in [false, true] {
+        group[4].place = if here { Place::Here } else { Place::Near };
+        let seen = give(group.clone(), good);
+        assert_eq!(cost(&seen), (16, 12));
+        let other = &seen.people[1];
+        assert_eq!(other.hit_points, if here { 351 } else { 251 });
+        assert_eq!(other.conditions, [0, -1, 24]);
+        let saves = other
+            .effects
+            .iter()
+            .filter(|one| one[0] == 3 && one[2] == -5 && one[6] == 0);
+        assert_eq!(saves.count(), 3);
+        assert!(seen.read_by(0).contains("You bless "));
+        assert!(seen.read_by(1).contains("blesses you!"));
+        assert!(seen.read_by(2).contains("blesses "));
+        assert_eq!(
+            seen.read_by(1).contains("awesome feeling of holy power"),
+            here
+        );
+    }
+
+    // The four cures remove 200, 400, 400 and 400 hit points from the undead.
+    let mut enemy = somebody().into_monster();
+    enemy.is_away = true;
+    enemy.race = conformance::spells::UNDEAD;
+    for (points, hits, avenged) in [
+        (1, 1, false),
+        (300, 2, false),
+        (700, 3, true),
+        (1100, 4, false),
+    ] {
+        enemy.hit_points = points;
+        enemy.avenged = avenged;
+        group[1] = enemy.clone();
+        let seen = give(group.clone(), good);
+        let harm = seen.events.iter().filter_map(|event| match event {
+            Event::Hurt {
+                by: 0,
+                who: 1,
+                points,
+                mana,
+                ..
+            } => Some((*points, *mana)),
+            _ => None,
+        });
+        assert!(
+            harm.eq([(200, 16), (400, 16), (400, 16), (400, 16)]
+                .into_iter()
+                .take(hits))
+        );
+        assert!(seen.people[1].room.is_none());
+        assert_eq!(seen.people[0].room.is_none(), avenged);
+        if !avenged {
+            assert_eq!(cost(&seen), (16, 12));
+        }
+        assert!(!seen.read_by(0).contains("You bless "));
+        assert!(!seen.read_by(2).contains("blesses "));
+    }
 }
 
 /// `do_drain_mana` still draws the two dice for strength, but no skill roll against
@@ -2055,6 +2245,12 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         is > was.hit_points.into() && is >= was.most.hit_points.into()
     });
     [
+        ("a blessing costs half", says("You fail in the bestowal") &&
+            before.mana - i16::from(before.level() / 2) == after.mana as i16),
+        ("the blessing costs a life", hit.len() == 1 && seen.people.get(1).is_some_and(|one| one.room.is_none()) && after.room.is_some()),
+        ("the blessing costs both lives", !hit.is_empty() && seen.people.get(1).is_some_and(|one| one.room.is_none()) && after.room.is_none()),
+        ("the last gift", hit.len() == 4 && says("An awesome feeling of holy power")),
+        ("no gift or wait", says("There's no one in your group to bless") && after.waits == 0),
         ("gets mana", after.mana > before.mana.into()),
         (
             "somebody resists, and loses some of it",

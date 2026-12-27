@@ -592,6 +592,12 @@ const SKILLS: &[Uses] = &[
         "tan boots",
         &["You ply your trade", "You botch the effort"],
     )],
+    &[(
+        EVE,
+        "bless propdee",
+        &["You bless ", "You fail in the bestowal"],
+    )],
+    &[(DEE, "affects", &[])],
     // Eve helps Bob, who has begun a fight. That goes on to the end of the story. Whoever is rescued has to
     // begin it again, and can come from behind then.
     &[
@@ -2845,6 +2851,7 @@ fn skills(seed: u64) -> History {
         Skill::Aura,
         Skill::Brew,
         Skill::HeroicRescue,
+        Skill::Blessing,
         Skill::LayHands,
         Skill::Probe,
         Skill::Rescue,

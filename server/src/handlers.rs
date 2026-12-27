@@ -106,6 +106,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Bet => |play, given| casino::bet(play, given.who, given.argument),
         Handler::Brew => uses_a_skill,
         Handler::Bind => uses_a_skill,
+        Handler::Blessing => uses_a_skill,
         Handler::Brainstorm => uses_a_skill,
         Handler::Breath => lets_out_magic,
         Handler::Bug => |play, given| notes::note(play, given.who, given.argument, Note::Bug),
@@ -533,8 +534,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::Blessing
-        | Handler::Calculate
+        Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements
         | Handler::Create

@@ -28,7 +28,7 @@ use crate::following::{by_magic, charm as charms, has_place, has_place_for_more}
 use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::shapes::Guise;
-use crate::skills::{Ability, Contest, Mana, Race, Skill, Stun, outdoes};
+use crate::skills::{Ability, Contest, Drawn, Mana, Race, Skill, Stun, outdoes};
 use crate::slot::Slot;
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags};
@@ -151,6 +151,8 @@ pub enum If {
     LevelIn(Who, Class, u8),
     /// They have less mana left than this.
     Drained(Who, i16),
+    /// The actor has less mana than their highest level.
+    ManaBelowLevel,
     /// They have learned this, and one draw says that it helps them now. For who has not, nothing is drawn.
     Masters(Who, Skill),
     /// One draw says that the actor does not know well enough what they do.
@@ -238,6 +240,8 @@ pub enum Step {
     Names(&'static str, &'static str),
     /// It takes so much of the mana that the skill asks for.
     Pays(Mana),
+    /// One point of mana per level, half if the skill failed.
+    PaysByLevel(Drawn),
     /// They cannot do anything else for so many rounds. That is the last word on it: a wait that
     /// something before this step gave them is over. Whoever has died of that does not wait.
     Waits(Who, u8),
@@ -334,6 +338,11 @@ pub enum Step {
     /// The actor takes mana from whoever it is for: [`takes_mana`](heals::takes_mana). The first happen if
     /// there was some to take, and otherwise the second.
     TakesMana {
+        some: &'static [Step],
+        nothing: &'static [Step],
+    },
+    /// The gifts of a paladin precede the first steps. The other steps end the skill without a wait.
+    Blesses {
         some: &'static [Step],
         nothing: &'static [Step],
     },
@@ -1803,7 +1812,9 @@ impl Step {
             | Step::Shows { then: steps, .. }
             | Step::Strikes { then: steps, .. } => [steps, &[], &[]],
             Step::Either(_, first, second) => [first, second, &[]],
-            Step::TakesMana { some, nothing } => [some, nothing, &[]],
+            Step::TakesMana { some, nothing } | Step::Blesses { some, nothing } => {
+                [some, nothing, &[]]
+            }
             Step::Hurts(hurt) => [hurt.meanwhile, hurt.unsaved, hurt.then],
             Step::Bursts(burst) => [burst.each, &[], &[]],
             Step::Gift(_)
@@ -1812,6 +1823,7 @@ impl Step {
             | Step::Disarms { .. }
             | Step::Names(..)
             | Step::Pays(_)
+            | Step::PaysByLevel(_)
             | Step::Waits(..)
             | Step::Free(..)
             | Step::Tell(..)
@@ -2054,6 +2066,11 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             let one = world.character(both.who(who));
             one.is_none_or(|one| one.energy().mana() < least)
         }
+        If::ManaBelowLevel => is_so(
+            stage,
+            both,
+            If::Drained(Who::Actor, both.working.level.into()),
+        ),
         If::Faces(who) => world.opponent(both.who(who)) == Some(both.other(who)),
         If::Holds(who) => world.captive(both.who(who)).is_some(),
         If::Held(who) => world.captor(both.who(who)).is_some(),
@@ -2183,6 +2200,13 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             let mana = mana.of(both.working.spell.terms());
             stage.world_mut().pay_mana(caster, mana);
         }
+        Step::PaysByLevel(outcome) => {
+            let cost = match outcome {
+                Drawn::Well => i32::from(level),
+                Drawn::Badly => i32::from(level) / 2,
+            };
+            stage.world_mut().pay_mana(caster, cost);
+        }
         Step::Disarms { seen, mine, theirs } => {
             let Some(weapon) = falls_from(stage, both.target, Slot::Wielded) else {
                 return Goes::On;
@@ -2296,6 +2320,39 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
         }
         Step::Diverts => diverts(stage, caster, both.target),
         Step::Stabs { circles } => stabs(stage, caster, both.target, circles),
+        Step::Blesses { some, nothing } => {
+            let world = stage.world();
+            let target = both.target;
+            let level = classes_of(world, caster).levels.of(Class::Paladin);
+            let others = people_around(world, caster)
+                .filter(|&one| one != caster && world.are_grouped(caster, one))
+                .count();
+            let rating = heals::blessing(
+                level,
+                alignment(world, caster),
+                caster == target,
+                alignment(world, target),
+                others,
+            );
+            if rating == 0 {
+                let _ = go_through(stage, both, potion, nothing);
+                return Goes::NoFurther;
+            }
+            heals::bestow(
+                stage,
+                Working {
+                    level,
+                    ..both.working
+                },
+                target,
+                rating,
+            );
+            if are_there(stage, both) {
+                let _ = go_through(stage, both, potion, some);
+                // update_pos after the messages, even when no spell healed them.
+                stage.world_mut().heal(target, 0, i32::MAX);
+            }
+        }
         Step::Heals { by, times } => {
             let level = classes_of(stage.world(), caster).levels.of(by);
             heals::heal(stage, both.target, i32::from(level) * times);

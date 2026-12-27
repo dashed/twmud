@@ -50,6 +50,73 @@ fn nobody_pays_more_than_the_price() {
     kani::cover!(art == Art::Song && is_lost);
 }
 
+/// A mortal casting 'bless' without a page. Either class permits the spell,
+/// but a level left on its own does not. Assume a living target in the room.
+#[kani::proof]
+#[kani::unwind(16)]
+fn a_cleric_casts_bless_at_thirteen() {
+    use super::{Caster, Refusal, Wish};
+    use crate::class::{Class, ClassSet, Classes, Levels};
+    use crate::skills::{Known, Learner};
+    use rules::abilities::{CutAbilities, Limit};
+    use rules::effects::numbers::Numbers;
+    use rules::position::Position;
+
+    let set = ClassSet(kani::any());
+    let (cleric, paladin): (u8, u8) = kani::any();
+    let mut levels = Levels::one(Class::Cleric, cleric);
+    levels.0[Class::Paladin as usize] = paladin;
+    let numbers = Numbers {
+        intelligence: 10,
+        ..Numbers::default()
+    };
+    let learner = Learner {
+        classes: Classes { set, levels },
+        abilities: CutAbilities::of(&numbers, Limit::Mortal { race: 0 }),
+        alignment: 0,
+        is_woman: false,
+        race: 0,
+    };
+    let caster = Caster {
+        is_god: false,
+        learner,
+        has_skills: true,
+        position: Position::Standing,
+        mana: kani::any(),
+        is_charmed: false,
+        is_a_gods: false,
+        is_humanoid: true,
+        hands_are_full: false,
+        pages: Vec::new(),
+        silence: None,
+        in_peace: kani::any(),
+    };
+    let knows = set.has(Class::Cleric) && cleric >= 13 || set.has(Class::Paladin) && paladin >= 14;
+    let cast =
+        Wish::new(Art::Magic, &caster, b"'bless'", &mut Any).and_then(|wish| wish.say(&caster));
+    if !knows {
+        assert!(cast == Err(Refusal::NotLearned));
+        kani::cover!(cleric == 13 && paladin == 0);
+        return;
+    }
+    if caster.mana < 2 {
+        assert!(cast == Err(Refusal::NoMana));
+        kani::cover!(caster.mana == 1);
+        return;
+    }
+    let cast = cast.unwrap();
+    assert!(cast.spell == Skill::Bless && cast.wait() == Some(12));
+    let chance = cast.spell.chance(Known(95), &learner);
+    assert!(chance == 95);
+    let (price, expected) = match cast.concentrate(chance, false, &mut Any) {
+        Ok(focused) => (focused.end(End::Done, false), 2),
+        Err(price) => (price, 1),
+    };
+    assert!(price.mana == expected && price.teaches == Some(Skill::Bless) && price.page.is_none());
+    kani::cover!(cleric == 13 && paladin == 0 && expected == 2 && caster.mana == 2);
+    kani::cover!(cleric == 0 && paladin == 14 && expected == 1);
+}
+
 /// A page is read once more each time until it is blank, and one with 1,000 or more forever.
 #[kani::proof]
 fn a_page_is_used_up_or_lasts() {

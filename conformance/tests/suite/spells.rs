@@ -661,6 +661,8 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             Step::When(..)
             | Step::TakesMana { .. }
             | Step::Heals { .. }
+            | Step::Blesses { .. }
+            | Step::PaysByLevel(_)
             | Step::Also(_)
             | Step::CallsAPhantasm
             | Step::Stop(..)

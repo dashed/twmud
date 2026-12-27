@@ -2165,6 +2165,7 @@ spells	model	spec/casting.spock	bug_page_lasts	step_property(Caster::a_page_is_r
 spells	proof	kani	game::spells::breaths::proofs::the_strongest_affordable_breath_is_used	proved	linux
 spells	proof	kani	game::spells::breaths::proofs::refusing_the_exact_price_is_noticed	refuted	linux
 spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price	proved	linux
+spells	proof	kani	game::spells::casting::proofs::a_cleric_casts_bless_at_thirteen	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
@@ -2204,6 +2205,8 @@ spells	proof	kani	game::skills::using::proofs::a_skill_that_draws_first_is_paid_
 spells	proof	kani	game::skills::using::proofs::a_skill_that_is_paid_twice_is_noticed	refuted	linux
 spells	proof	kani	game::spells::saving::proofs::a_one_saves_nobody	proved	linux
 spells	proof	kani	game::spells::heals::proofs::every_healing_is_a_number	proved	linux
+spells	proof	kani	game::spells::heals::proofs::only_three_companions_count	proved	linux
+spells	proof	kani	game::spells::heals::proofs::a_blessing_goes_only_as_far_as_it_can	proved	linux
 spells	proof	kani	game::spells::heals::proofs::only_immunity_spares_the_roll	proved	linux
 spells	proof	kani	game::spells::heals::proofs::rolling_before_immunity_is_noticed	refuted	linux
 spells	proof	kani	game::spells::copies::proofs::every_chance_is_one_in_a_hundred	proved	linux

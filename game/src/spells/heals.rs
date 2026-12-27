@@ -392,47 +392,87 @@ pub(super) fn bless(stage: &mut impl Magic, working: Working) {
         1000 => 3,
         _ => 2,
     };
-    let rating = i32::from(level) * alignment / 1000 + 2 * factor;
+    let rating = i64::from(level) * i64::from(alignment) / 1000 + 2 * factor;
     let rating = (rating - 35).max(34);
 
     let working = Working {
         source: Source::Spell,
         ..working
     };
-    // More than so much is needed for each, and some are not given twice.
-    let gifts = [
-        (0, Skill::Bless, true),
-        (1, Skill::Armor, true),
-        (4, Skill::Strength, true),
-        (6, Skill::Refresh, false),
-        (9, Skill::SenseLife, true),
-        (14, Skill::TrueSight, true),
-        (19, Skill::CureCritic, false),
-        (24, Skill::Sanctuary, true),
-        (29, Skill::Heal, false),
-        (34, Skill::RemovePoison, false),
-        (34, Skill::RemoveParalysis, false),
-        (39, Skill::Heal, false),
-    ];
-    for (above, spell, is_once) in gifts {
-        if rating > above && !(is_once && is_under(stage.world(), caster, spell)) {
-            also(stage, working, spell, caster);
-        }
-    }
-    if rating > 44 {
-        for condition in [Condition::Quenched, Condition::Full] {
-            let _ = stage.world_mut().gain_condition(caster, condition, 24);
-        }
-    }
-    if rating > 54 {
-        also(stage, working, Skill::Heal, caster);
-        let text = "An awesome feeling of holy power overcomes you!\n\r";
-        reads(stage, caster, text);
-    }
+    bestow(stage, working, caster, rating);
     show(stage, "$n has just been blessed by the gods!", caster, true);
     let own = Act::new("You have been truly blessed!", caster);
     stage.act(&own.hidden(), To::Actor);
     stage.world_mut().holds_back(caster, ROUND);
+}
+
+/// A paladin's alignment and level count together. A party adds at most three points.
+pub(super) fn blessing(level: u8, alignment: i32, own: bool, theirs: i32, others: usize) -> i64 {
+    i64::from(level) * i64::from(alignment) / 1000
+        + i64::from(own)
+        + i64::from(theirs > 350)
+        + i64::from(theirs == 1000)
+        + others.min(3) as i64
+}
+
+/// What a blessing gives, whether from a potion or a paladin.
+#[derive(Clone, Copy)]
+enum Blessing {
+    Ward(Skill),
+    Spell(Skill),
+    Food,
+    HolyPower,
+}
+
+/// Each gift has its own minimum. Once either person is gone, even the final
+/// message and the food must be left out.
+fn gifts(rating: i64, mut give: impl FnMut(Blessing) -> bool) {
+    use Blessing::*;
+    for (least, gift) in [
+        (1, Ward(Skill::Bless)),
+        (2, Ward(Skill::Armor)),
+        (5, Ward(Skill::Strength)),
+        (7, Spell(Skill::Refresh)),
+        (10, Ward(Skill::SenseLife)),
+        (15, Ward(Skill::TrueSight)),
+        (20, Spell(Skill::CureCritic)),
+        (25, Ward(Skill::Sanctuary)),
+        (30, Spell(Skill::Heal)),
+        (35, Spell(Skill::RemovePoison)),
+        (35, Spell(Skill::RemoveParalysis)),
+        (40, Spell(Skill::Heal)),
+        (45, Food),
+        (55, Spell(Skill::Heal)),
+        (55, HolyPower),
+    ] {
+        if rating < least || !give(gift) {
+            break;
+        }
+    }
+}
+
+pub(super) fn bestow(stage: &mut impl Magic, working: Working, target: CharacterId, rating: i64) {
+    gifts(rating, |gift| {
+        match gift {
+            Blessing::Ward(spell) if is_under(stage.world(), target, spell) => return true,
+            Blessing::Ward(spell) | Blessing::Spell(spell) => also(stage, working, spell, target),
+            Blessing::Food => {
+                for condition in [Condition::Quenched, Condition::Full] {
+                    if let Some(person) = stage.world().character(target) {
+                        let by = 24 - i32::from(person.conditions().of(condition));
+                        let _ = stage.world_mut().gain_condition(target, condition, by);
+                    }
+                }
+            }
+            Blessing::HolyPower => reads(
+                stage,
+                target,
+                "An awesome feeling of holy power overcomes you!\n\r",
+            ),
+        }
+        // A cure can kill an undead monster or, through it, the caster.
+        !has_gone(stage, target) && !has_gone(stage, working.caster)
+    });
 }
 
 #[cfg(kani)]
@@ -485,6 +525,84 @@ mod proofs {
     }
 
     const ALL: [&Heals; 4] = [&CURE_LIGHT, &CURE_SERIOUS, &CURE_CRITIC, &HEAL];
+
+    /// What counts above the paladin's own merit, for every alignment a save can have.
+    #[kani::proof]
+    fn only_three_companions_count() {
+        let level: u8 = kani::any();
+        let own: bool = kani::any();
+        let alignment: i32 = kani::any_where(|a| *a >= 350);
+        let theirs: i32 = kani::any_where(|a| *a >= 0);
+        let companions: usize = kani::any();
+        let rating = super::blessing(level, alignment, own, theirs, companions);
+        let base = i64::from(level) * i64::from(alignment) / 1000;
+        let merit = match theirs {
+            0..=350 => 0,
+            1_000 => 2,
+            _ => 1,
+        };
+        let company = if companions >= 3 {
+            3
+        } else {
+            companions as i64
+        };
+        assert_eq!(rating, base + i64::from(own) + merit + company);
+        assert!(rating >= 0);
+        assert!(rating > 0 || level <= 2 && !own && companions == 0 && theirs <= 350);
+        kani::cover!(rating == 0);
+        kani::cover!(rating > 54 && companions > 3);
+    }
+
+    /// Every possible strength and every point where a gift ends the blessing.
+    #[kani::proof]
+    #[kani::unwind(17)]
+    fn a_blessing_goes_only_as_far_as_it_can() {
+        use super::{Blessing::*, Skill, gifts};
+        let rating: i64 = kani::any();
+        let ends: u8 = kani::any_where(|n| *n > 0);
+        let offered = match rating {
+            ..=0 => 0,
+            1 => 1,
+            2..=4 => 2,
+            5..=6 => 3,
+            7..=9 => 4,
+            10..=14 => 5,
+            15..=19 => 6,
+            20..=24 => 7,
+            25..=29 => 8,
+            30..=34 => 9,
+            35..=39 => 11,
+            40..=44 => 12,
+            45..=54 => 13,
+            _ => 15,
+        };
+        let mut count = 0u8;
+        gifts(rating, |gift| {
+            count += 1;
+            assert!(count <= ends && count <= offered);
+            assert!(matches!(
+                (count, gift),
+                (1, Ward(Skill::Bless))
+                    | (2, Ward(Skill::Armor))
+                    | (3, Ward(Skill::Strength))
+                    | (4, Spell(Skill::Refresh))
+                    | (5, Ward(Skill::SenseLife))
+                    | (6, Ward(Skill::TrueSight))
+                    | (7, Spell(Skill::CureCritic))
+                    | (8, Ward(Skill::Sanctuary))
+                    | (9 | 12 | 14, Spell(Skill::Heal))
+                    | (10, Spell(Skill::RemovePoison))
+                    | (11, Spell(Skill::RemoveParalysis))
+                    | (13, Food)
+                    | (15, HolyPower)
+            ));
+            count != ends
+        });
+        assert!(count == offered.min(ends));
+        kani::cover!(offered == 15 && count == 7);
+        kani::cover!(offered == 15 && count == 14);
+        kani::cover!(count == 15);
+    }
 
     /// Any sum that these dice can have, without throwing each of them.
     struct Any;
