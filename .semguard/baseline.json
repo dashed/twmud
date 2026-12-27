@@ -92,13 +92,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::world::live::World::lay_out"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::world::live::money::Gold::close"
       },
       "count": 2

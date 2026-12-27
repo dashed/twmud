@@ -1,3 +1,12 @@
+fn planted_unfinished_meal(
+    world: &mut World,
+    who: crate::world::live::CharacterId,
+    body: Item,
+    random: &mut impl crate::random::Random,
+) {
+    let _ = world.leaves_remains(who, body, 5, random); //~ world-through-its-owner
+}
+
 fn planted_early_goodbye(world: &mut World, who: crate::world::live::CharacterId) {
     world.nudges(who, None); //~ world-through-its-owner
 }

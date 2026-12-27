@@ -2,17 +2,18 @@
 
 use crate::carrying::Handling;
 use crate::decay;
+use crate::fight;
 use crate::find::{Asked, Each};
+use crate::newcomers::Making;
 use crate::scraps::{self, Harm};
-use crate::sight::View;
 use crate::sight::can_see;
 use crate::slot::Slot;
-use crate::telling::{Act, Stage, Telling, To};
+use crate::spells::company::ZOMBIE;
+use crate::telling::{Act, Telling, To};
 use crate::wearing;
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::WearFlags;
 use crate::world::live::{CharacterId, Gone, ItemId, Kind, Place, RoomId, World};
-use crate::world::number::MonsterNumber;
 
 use super::{Procedure, abilities};
 
@@ -48,37 +49,34 @@ fn reaches_something(mut at: impl FnMut(Slot) -> bool) -> bool {
     false
 }
 
-/// Whoever casts "animate dead" makes one of these: `VMOB_ZOM_PET`.
-const ZOMBIE: MonsterNumber = MonsterNumber(109);
-
-/// It has a turn, or a round of its fight, and eats the first corpse that lies there. What was in that stays.
-/// None if it sees a zombie, which it makes a corpse again: nothing here can do that yet.
-pub(super) fn turn(
-    scene: &mut (impl Stage + View),
-    who: CharacterId,
-) -> Option<Result<Procedure, Gone>> {
+/// The first visible zombie becomes what a dead monster
+/// leaves. An animated corpse has become undead, so it leaves dust.
+/// Then the dog can eat a corpse, which might be somebody else's.
+pub(super) fn turn(scene: &mut impl Making, who: CharacterId) -> Result<Procedure, Gone> {
     let world = scene.world();
-    let here = match world.still_there(who) {
-        Ok(here) => here,
-        Err(gone) => return Some(Err(gone)),
-    };
-    let goes_on = Some(Ok(Procedure::GoesOn(here)));
+    let here = world.still_there(who)?;
     let Some(room) = world.room_of(who).filter(|_| world.is_awake(who)) else {
-        return goes_on;
+        return Ok(Procedure::GoesOn(here));
     };
-    let is_zombie = |other: CharacterId| {
-        let kind = world.character(other).map(|is| is.kind());
-        kind == Some(Kind::Monster(ZOMBIE)) && can_see(scene, who, other)
-    };
-    if world.people(room).any(is_zombie) {
-        return None;
+    let kind = |id| world.character(id).map(|is| is.kind());
+    if let Some(other) = first_zombie(world.people(room), kind, |id| can_see(scene, who, id)) {
+        fight::extract_with_remains(scene, other);
     }
-    let Some(corpse) = first_corpse(world, room) else {
-        return goes_on;
+    let here = scene.world().still_there(who)?;
+    let Some(corpse) = first_corpse(scene.world(), room) else {
+        return Ok(Procedure::GoesOn(here));
     };
     scene.act(&Act::new("$n savagely devours a corpse.", who), To::Room);
     decay::leaves_what_is_inside(scene.world_mut(), corpse);
-    Some(Ok(Procedure::Everything(here)))
+    Ok(Procedure::Everything(here))
+}
+
+fn first_zombie<T: Copy>(
+    mut people: impl Iterator<Item = T>,
+    kind: impl Fn(T) -> Option<Kind>,
+    mut seen: impl FnMut(T) -> bool,
+) -> Option<T> {
+    people.find(|&id| kind(id) == Some(Kind::Monster(ZOMBIE)) && seen(id))
 }
 
 fn first_corpse(world: &World, room: RoomId) -> Option<ItemId> {
@@ -161,6 +159,53 @@ fn takes(scene: &mut impl Handling, who: CharacterId, item: ItemId) {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn only_the_first_visible_zombie() {
+        use crate::world::number::MonsterNumber;
+        let number: [i32; 3] = kani::any();
+        let plays: [bool; 3] = kani::any();
+        let sees: [bool; 3] = kani::any();
+        let kind = |index: usize| {
+            Some(if plays[index] {
+                Kind::Player
+            } else {
+                Kind::Monster(MonsterNumber(number[index]))
+            })
+        };
+        let mut asked = [false; 3];
+        let first = first_zombie(0..3, kind, |i| {
+            assert!(!asked[i]);
+            asked[i] = true;
+            sees[i]
+        });
+        let mut found = None;
+        for i in 0..3 {
+            let pet = !plays[i] && number[i] == 109;
+            assert!(asked[i] == (found.is_none() && pet));
+            if found.is_none() && pet && sees[i] {
+                found = Some(i);
+            }
+        }
+        assert!(first == found);
+        kani::cover!(
+            first == Some(0) && number[1] == 109 && sees[1] && !plays[1],
+            "only one"
+        );
+        kani::cover!(
+            first == Some(2) && asked[0] && !sees[0],
+            "another one behind"
+        );
+        kani::cover!(
+            first.is_none() && number[0] == 109 && plays[0] && sees[0],
+            "a player"
+        );
+        kani::cover!(
+            first.is_none() && asked[0] && asked[1] && asked[2],
+            "all unseen"
+        );
+    }
 
     #[kani::proof]
     #[kani::unwind(8)]

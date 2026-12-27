@@ -1445,6 +1445,8 @@ static void put_line_of(const char *text)
 static void state(void)
 {
     struct char_data *ch;
+    /* A turn after a spell can have taken away somebody the spell called. */
+    comers = 0;
     AITER_F(each, ch, struct char_data *, &character_list)
         if (number_of(ch) < 0) {
             if (comers >= MOST + END_ROOM - START_ROOM) exit(5);

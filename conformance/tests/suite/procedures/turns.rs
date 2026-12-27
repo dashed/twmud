@@ -3724,9 +3724,137 @@ fn nudges() {
     }
 }
 
+/// A real animation and the very next turn. Dust stays with what is in it.
+/// A plain monster of the same kind still has the race of its file.
+fn the_dog_and_the_dead() {
+    use conformance::spells::{Cast, On, Turns};
+    use game::slot::Slot;
+    use game::spells::working::Source as MagicSource;
+
+    let kinds = all();
+    let kind = kinds[&Compiled::Fido];
+    let other = crate::spells::somebody;
+    let mut caster = other();
+    has_a_level(&mut caster, 40);
+    let dog = Person {
+        is_away: true,
+        ..caster.clone().into_monster()
+    };
+    let floor = At::OnTheFloor(Place::Here);
+    let cast = Cast {
+        spell: Skill::AnimateDead,
+        level: 40,
+        source: MagicSource::Spell,
+        on: Some(On::Thing(0)),
+        seed: 17,
+    };
+    for another in [false, true] {
+        let mut scene = crate::spells::in_a_field(vec![caster.clone(), dog.clone()]);
+        scene.kinds = Kinds::All;
+        scene.things = vec![
+            Thing::new(floor, CORPSE),
+            Thing::new(At::Inside(0), ItemNumber(62)),
+        ];
+        if another {
+            scene.things.push(Thing::new(floor, CORPSE));
+        }
+        let (mut both, raised) = Turns::after_spell(&scene, rig(), &cast);
+        assert!(matches!(raised.built.as_slice(), [new] if new.kind==109 && new.race==25));
+        assert!(
+            raised
+                .things
+                .iter()
+                .any(|thing| thing.number == 62 && thing.at == [-1, 2])
+        );
+        let (seen, did) = both.acts(1, kind, 19);
+        assert_eq!(did, another);
+        assert!(seen.built.is_empty());
+        assert_eq!(seen.things.len(), 2);
+        assert!(
+            seen.things
+                .iter()
+                .any(|thing| thing.number == 62 && thing.at == [-3, -1])
+        );
+        assert!(seen.things.iter().any(|thing| thing.at == [-2, 1]
+            && thing.texts[0] == "dust pile"
+            && thing.hours == 5
+            && thing.rots == 0));
+        assert_eq!(
+            seen.events
+                .iter()
+                .any(|e| matches!(e,Event::Reads{who:0,text} if text.contains("savagely devours"))),
+            another
+        );
+    }
+
+    // Both things are cheap enough. The janitor takes the one that
+    // came out of the corpse last, at the head of the heap.
+    let mut hall = crate::spells::in_a_field(vec![dog.clone(), dog.clone(), caster.clone()]);
+    hall.things = vec![
+        Thing::new(floor, CORPSE),
+        Thing::new(At::Inside(0), ItemNumber(3)),
+        Thing::new(At::Inside(0), ItemNumber(544)),
+    ];
+    let mut both = Turns::new(&hall, rig());
+    assert!(both.acts(0, kind, 19).1);
+    let (seen, took) = both.acts(1, kinds[&Compiled::Janitor], 20);
+    assert!(took && seen.things.len() == 2);
+    assert!(seen.things.iter().any(|t| t.number == 3 && t.at == [-1, 1]));
+    assert!(
+        seen.things
+            .iter()
+            .any(|t| t.number == 544 && t.at == [-2, 1])
+    );
+
+    // One of three, the first it sees. The fight ends. What the pet
+    // wore, carried and had in gold comes out on the floor, and an
+    // older corpse is left alone.
+    let pet = Person {
+        is_away: true,
+        ..other().of_kind(MonsterNumber(109))
+    };
+    let mut room = crate::spells::in_a_field(vec![
+        dog,
+        caster,
+        pet.clone(),
+        Person {
+            gold: 1073,
+            fights: Some(0),
+            ..pet.clone()
+        },
+        Person {
+            affected: AffectFlags::INVISIBLE,
+            ..pet
+        },
+    ]);
+    room.people[0].fights = Some(3);
+    room.kinds = Kinds::All;
+    room.things = vec![
+        Thing::new(floor, CORPSE),
+        Thing::new(At::Worn(3, Slot::Held), ItemNumber(62)),
+        Thing::new(At::Carried(3), ItemNumber::NONE),
+    ];
+    let (seen, did) = Turns::new(&room, rig()).acts(0, kind, 29);
+    assert!(did && seen.fights.is_empty());
+    assert!(
+        seen.people[2].room.is_some()
+            && seen.people[3].room.is_none()
+            && seen.people[4].room.is_some()
+    );
+    assert_eq!(seen.things.len(), 4);
+    assert!(seen.things.iter().all(|thing| thing.at == [-2, 1]));
+    assert!(
+        seen.things
+            .iter()
+            .any(|thing| thing.number == i64::from(CORPSE.0))
+    );
+    assert!(seen.things.iter().any(|thing| thing.values[0] == 1073));
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    the_dog_and_the_dead();
     nudges();
     lattimore();
     deliveries();

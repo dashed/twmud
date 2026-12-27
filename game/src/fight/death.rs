@@ -200,6 +200,35 @@ pub fn is_slain(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
     leaves_all(scene, lost)
 }
 
+/// Fido finds a zombie. It is taken out together with the spells and
+/// fights that end with it. All that it had goes in what remains of it,
+/// also what a player could never rent with. No death cry or reward.
+pub(crate) fn extract_with_remains(scene: &mut impl Making, who: CharacterId) {
+    if scene.world().may_be_taken(who).is_err() {
+        return;
+    }
+    if scene.world().opponent(who).is_some() {
+        stop(scene, who);
+    }
+    let Parts { world, random, .. } = scene.parts();
+    let Some(remains) = corpse_of(world, who, None, random) else {
+        return;
+    };
+    let hours = HOURS_OF_A_MONSTER;
+    let Ok(corpse) = world.leaves_remains(who, remains, hours, random) else {
+        return;
+    };
+    if let Some(corpse) = corpse {
+        let begins = crate::decay::begin(corpse, How::Rots, hours, world);
+        debug_assert!(begins, "the remains are new");
+    }
+    let left = leaving::leaves(scene, Leaver::Monster(who));
+    debug_assert!(
+        left.is_ok(),
+        "it could leave and nobody has acted in between"
+    );
+}
+
 /// All that they had is in their corpse, and they are out of the game: `raw_kill`.
 fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
     let who = lost.who();

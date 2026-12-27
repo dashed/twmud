@@ -48,7 +48,7 @@ pub use consider::consider;
 pub use damage::{Cursed, FeelsAura, damage, hurts_oneself, shot, shows, strikes_back};
 pub(crate) use damage::{name_of, runs_when_hurt};
 pub use death::{Dying, cries, dies, dies_in_a_trap, is_slain};
-pub(crate) use death::{HEAD, OF_A_PLAYER, is_open};
+pub(crate) use death::{HEAD, OF_A_PLAYER, extract_with_remains, is_open};
 pub use killed::{Killing, Moment};
 pub use means::{Breath, Means, Strike, backstabs, damage_of_strength};
 pub use poison::poison;

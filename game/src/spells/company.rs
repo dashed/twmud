@@ -49,9 +49,12 @@ pub struct Raises {
     strikes: bool,
 }
 
+/// What animate dead calls up: `VMOB_ZOM_PET`.
+pub(crate) const ZOMBIE: MonsterNumber = MonsterNumber(109);
+
 pub const ANIMATE: Raises = Raises {
     called: "animate dead",
-    kind: MonsterNumber(109),
+    kind: ZOMBIE,
     begins: "With mystic power, $n animates a corpse.",
     rises: "$N slowly rises from the ground.",
     is_hidden: true,

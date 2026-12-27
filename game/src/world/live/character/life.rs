@@ -782,7 +782,7 @@ impl World {
     pub fn lay_out(
         &mut self,
         Lost(death): Lost,
-        mut corpse: Item,
+        corpse: Item,
         hours: i32,
         random: &mut impl Random,
     ) -> Option<LaidOut> {
@@ -790,6 +790,35 @@ impl World {
         self.character(who)?;
         self.revive(death);
         let taken_to = self.is_taken_to(who, for_the_morgue);
+        let corpse = self.places_remains(who, corpse, hours, taken_to, random);
+        Some(LaidOut {
+            who,
+            corpse,
+            taken_to,
+        })
+    }
+
+    /// A living monster about to be extracted. Neither a death nor a
+    /// player, even in a shape, can take this way out.
+    pub(crate) fn leaves_remains(
+        &mut self,
+        who: CharacterId,
+        corpse: Item,
+        hours: i32,
+        random: &mut impl Random,
+    ) -> Result<Option<ItemId>, CannotLeave> {
+        self.may_be_taken(who)?;
+        Ok(self.places_remains(who, corpse, hours, None, random))
+    }
+
+    fn places_remains(
+        &mut self,
+        who: CharacterId,
+        mut corpse: Item,
+        hours: i32,
+        taken_to: Option<RoomId>,
+        random: &mut impl Random,
+    ) -> Option<ItemId> {
         corpse.has_hours(hours);
         let lies = taken_to.or(self.room_of(who)).map(Place::Room);
         let corpse = lies.and_then(|floor| self.add_item(corpse, floor).ok());
@@ -806,13 +835,12 @@ impl World {
         }
         if let Some(into) = into {
             let given = self.hand_over(&[who], into);
-            given.expect("the corpse is new, and in nothing that they have");
+            debug_assert!(
+                given.is_ok(),
+                "the corpse is new, and in nothing that they have"
+            );
         }
-        Some(LaidOut {
-            who,
-            corpse,
-            taken_to,
-        })
+        corpse
     }
 
     /// All that somebody had lies where they are, and they are about to leave the game as they are:

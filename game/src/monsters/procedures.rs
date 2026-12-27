@@ -181,7 +181,7 @@ where
         Mayor => return Some(super::mayor::turn(scene, who)),
         DeliveryElf => return Some(super::delivery::elf(scene, who)),
         DeliveryBeast => return Some(super::delivery::beast(scene, who)),
-        Fido => return scavengers::turn(scene, who),
+        Fido => return Some(scavengers::turn(scene, who)),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         RustMonster => return Some(scavengers::rusts(scene, who)),
         MagicUser => return Some(super::mage::turn(scene)),

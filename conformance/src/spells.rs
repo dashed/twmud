@@ -1139,7 +1139,11 @@ fn abilities(numbers: &Numbers) -> [i8; 5] {
 impl Person {
     /// The same, but as a monster of this kind.
     pub fn of_kind(self, kind: MonsterNumber) -> Person {
-        let mut world = World::new(Kinds::None.known().clone());
+        let mut kinds = Kinds::None.known();
+        if kinds.monsters.find(kind).is_none() {
+            kinds = Kinds::Some.known();
+        }
+        let mut world = World::new(kinds.clone());
         let one = world.new_monster(kind, NOW, &mut Lowest).unwrap();
         let numbers = world.numbers_of(one).unwrap();
         let flags = world.flags_of(one).unwrap();
@@ -1353,7 +1357,11 @@ impl Scene {
             }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body {
                 let named = person.is_monster() && named_in_file(kind);
-                if REPLICANTS.contains(&kind) || OUTPOST.contains(&kind) || named {
+                if REPLICANTS.contains(&kind)
+                    || OUTPOST.contains(&kind)
+                    || named
+                    || kind == MonsterNumber(109)
+                {
                     write!(line, " present {} {}", kind.0, u8::from(named)).unwrap();
                 }
                 let kind = self.kinds.known().monsters.find(kind).unwrap();
@@ -1872,7 +1880,13 @@ impl Scene {
 
     /// The same with `game::spells`.
     pub fn ours(&self, spell: &Cast) -> Seen {
-        let mut ours = Ours::new(self, spell.seed);
+        Ours::new(self, spell.seed).casts(spell)
+    }
+}
+
+impl Ours<'_> {
+    fn casts(&mut self, spell: &Cast) -> Seen {
+        let ours = self;
         let working = Working {
             spell: spell.spell,
             level: spell.level,
@@ -1884,7 +1898,7 @@ impl Scene {
                 On::Words(words) => Goal::Words(words.as_bytes()),
             }),
         };
-        let fate = work(&mut ours, working);
+        let fate = work(ours, working);
         let is_there = match working.on {
             Some(Goal::Somebody(who)) => ours.world.character(who).is_some(),
             Some(Goal::Something(_) | Goal::Words(_)) | None => true,
@@ -2448,6 +2462,15 @@ impl<'a> Turns<'a> {
         });
         assert_eq!(ours, (answer >= 0).then_some(answer));
         ours.map(|n| usize::try_from(n).expect("a person in this scene"))
+    }
+
+    /// The spell and the next turn share the same world, including every
+    /// new monster and everything it took.
+    pub fn after_spell(scene: &'a Scene, mut server: Program, spell: &Cast) -> (Self, Seen) {
+        let (seen, _) = scene.server(&mut server, spell);
+        let mut ours = Ours::new(scene, spell.seed);
+        assert!(seen == ours.casts(spell), "the spell before the first turn");
+        (Self { server, ours }, seen)
     }
 
     pub fn new(scene: &'a Scene, mut server: Program) -> Self {
@@ -3309,7 +3332,13 @@ impl<'a> Ours<'a> {
                 Some(ItemPlace::Room(room)) => [-2, self.world.room(room).unwrap().number().0],
                 Some(ItemPlace::Inside(other)) => {
                     let place = self.things.iter().position(|id| *id == other);
-                    place.map_or(LOST, |place| [-3, place as i64])
+                    // An unnumbered container can have come into the world
+                    // in this turn. Only burial itself is outside this scene.
+                    match place {
+                        Some(place) => [-3, place as i64],
+                        None if self.corpses.contains(&other) => LOST,
+                        None => [-3, -1],
+                    }
                 }
                 Some(ItemPlace::Lot(_)) | None => LOST,
             },
