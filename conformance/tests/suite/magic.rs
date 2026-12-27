@@ -344,7 +344,6 @@ fn agree(
         for outcome in came(&scene, &theirs) {
             cover(true, outcome);
         }
-        scene.enter(&mut server);
         let ours = scene.ours_reads(&line, seed);
         assert_eq!(ours, theirs, "{line}");
     });
@@ -408,7 +407,6 @@ fn whoever_casts_learns_as_in_the_server() {
     let improves = |seed: &u64| {
         let line = "cast 'fireball' person1";
         let (theirs, _) = scene.server_reads(&mut server, line, *seed);
-        scene.enter(&mut server);
         assert_eq!(scene.ours_reads(line, *seed), theirs, "{seed}");
         let learned = theirs
             .known
@@ -503,7 +501,6 @@ fn every_shipped_thing_works_as_in_the_server() {
             let line = format!("{command} {name} {target}");
             let line = line.trim_end();
             let (theirs, _) = scene.server_reads(&mut server, line, seed);
-            scene.enter(&mut server);
             let ours = scene.ours_reads(line, seed);
             assert_eq!(ours, theirs, "{line}: {}", kind.number);
         }

@@ -816,7 +816,6 @@ fn a_weapon_hardens_as_in_the_server() {
                 on: Some(On::Thing(0)),
                 seed: (0..).find(|seed| thrown(seed) == throw).unwrap(),
             };
-            scene.enter(&mut server);
             let (seen, _) = scene.server(&mut server, &cast);
             let ours = scene.ours(&cast);
             assert_eq!(ours, seen, "level {level}, thrown {throw}");
@@ -911,7 +910,6 @@ fn everything_is_identified_as_in_the_server() {
             on: Some(On::Thing(0)),
             seed: 7,
         };
-        scene.enter(&mut server);
         let (seen, _) = scene.server(&mut server, &cast);
         assert_eq!(scene.ours(&cast), seen, "{}", kind.number);
     }
@@ -1064,7 +1062,6 @@ fn every_instrument_can_be_played() {
                 on: Some(On::Person(1)),
                 seed: 7,
             };
-            scene.enter(&mut server);
             let (seen, said) = scene.server(&mut server, &cast);
             let refused = said.iter().any(|text| text.contains("cannot play"));
             assert!(!refused, "{number}: {said:?}");

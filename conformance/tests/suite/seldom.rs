@@ -80,8 +80,13 @@ impl Seldom {
     /// Of one case of this skill: what somebody read, and what came of it. Whatever nobody waits for,
     /// or not of this skill, does not count.
     pub fn notes(&mut self, skill: Skill, read: &[String], came: Vec<&str>) {
-        for ((of, text), times) in &mut self.texts {
-            if *of == skill && read.iter().any(|read| read == text) {
+        // The keys are ordered by skill, then by text. Even if several
+        // people read the same words, count them once for this case.
+        for ((of, text), times) in self.texts.range_mut((skill, "")..) {
+            if *of != skill {
+                break;
+            }
+            if read.iter().any(|read| read == text) {
                 *times += 1;
             }
         }

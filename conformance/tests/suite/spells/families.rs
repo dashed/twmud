@@ -583,7 +583,6 @@ fn compare(name: &str) {
         came.extend(moves::of_riders(&theirs, &scene.people));
         came.extend(copies::noted(&theirs, &scene, &cast));
         seldom.notes(cast.spell, &said, came);
-        scene.enter(&mut server);
         assert_eq!(scene.ours(&cast), theirs);
         let before = fullest.get(&cast.spell).map_or(0, |(came, ..)| *came);
         if own.contains(&cast.spell) && theirs.events.len() > before {

@@ -1798,7 +1798,6 @@ fn skills_do_what_they_do_in_the_server() {
         let (scene, line, seed) = case;
         let (theirs, said) = scene.server_reads(&mut server, &line, seed);
         seldom.notes(skill, &said, what_came(&scene, skill, &theirs, &said));
-        scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
 }

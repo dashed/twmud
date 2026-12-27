@@ -243,7 +243,6 @@ fn a_mount_lets_them_on_as_in_the_server() {
     reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);
         notes(&scene, &theirs);
-        scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
 }

@@ -533,7 +533,6 @@ fn a_door_gives_way_as_in_the_server() {
     reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);
         notes(&scene, &line, &theirs);
-        scene.enter(&mut server);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
     });
     reaches(&PICKS, 600, picking, |(scene, line, seed)| {
