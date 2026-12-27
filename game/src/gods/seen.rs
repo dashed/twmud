@@ -3,7 +3,7 @@
 
 use super::whom::{Right, Stealth, right, trust};
 use crate::commands::{number, whole};
-use crate::find::{self, Found, People};
+use crate::find::named_person;
 use crate::save::ShortText;
 use crate::sight::is_immortal;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
@@ -125,11 +125,7 @@ pub fn stealth(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         game.world_mut().choose(who, PlayerFlags::STEALTH, true);
         return;
     }
-    let among = find::Among {
-        people: Some(People::World),
-        ..find::Among::default()
-    };
-    let Some(Found::Person(other)) = find::person_or_item(game, who, argument, among) else {
+    let Some(other) = named_person(game, who, argument) else {
         return game.tell(who, "Couldn't find any such creature.\n\r");
     };
     let Ok(right) = right::<Stealth>(game.world(), who, other) else {

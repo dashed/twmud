@@ -9007,34 +9007,34 @@ fn names_are_read_the_same() {
     ]);
 }
 
+fn gods_try(name: &'static str, pair: [OtherName; 2]) {
+    let told = tell_all(|s| named_otherwise(name, gods(s), pair), &NOT_YET_IN_GODS);
+    // Trying a name early on must leave both gods around to try the late ones.
+    told.are_read_in(
+        &[
+            ("wizset", EVE, "Pft!"),
+            ("they are no monsters", GOD, "Huh?!?"),
+        ],
+        &[],
+    );
+}
+
 #[test]
 fn gods_read_names_the_same() {
-    use OtherName::*;
-    let parts: &[&str] = &NOT_YET_IN_GODS;
-    let stories = tell_each([
-        (
-            |s| named_otherwise("names-of-gods", gods(s), [The, More]),
-            parts,
-        ),
-        (
-            |s| named_otherwise("who for gods", gods(s), [Nobody, Oneself]),
-            parts,
-        ),
-        (
-            |s| named_otherwise("counted names for gods", gods(s), [Second, TooLarge]),
-            parts,
-        ),
-    ]);
-    // Trying a name early on must leave both gods around to try the late ones.
-    for told in stories {
-        told.are_read_in(
-            &[
-                ("wizset", EVE, "Pft!"),
-                ("they are no monsters", GOD, "Huh?!?"),
-            ],
-            &[],
-        );
-    }
+    gods_try("names-of-gods", [OtherName::The, OtherName::More]);
+}
+
+#[test]
+fn gods_find_nobody_or_themselves() {
+    gods_try("who for gods", [OtherName::Nobody, OtherName::Oneself]);
+}
+
+#[test]
+fn gods_count_names_the_same() {
+    gods_try(
+        "counted names for gods",
+        [OtherName::Second, OtherName::TooLarge],
+    );
 }
 
 /// What has an entry in [`OF_GODS`].

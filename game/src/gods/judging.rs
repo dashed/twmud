@@ -3,7 +3,7 @@
 
 use super::whom::{Judge, NoHassle, NoShout, right};
 use crate::commands::{begins, first_that_counts, whole};
-use crate::find::{Among, Found, People, Wanted, person_or_item, unseen};
+use crate::find::{Wanted, named_person, unseen};
 use crate::sight::can_see;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::PlayerFlags;
@@ -77,18 +77,6 @@ pub fn judge(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     }
 }
 
-/// Whom these words mean, wherever they are.
-fn meant(game: &impl Stage, who: CharacterId, argument: &[u8]) -> Option<CharacterId> {
-    let among = Among {
-        people: Some(People::HereOrInTheWorld),
-        ..Among::default()
-    };
-    match person_or_item(game, who, argument, among)? {
-        Found::Person(other) => Some(other),
-        Found::Item(_) => None,
-    }
-}
-
 const NOBODY: &str = "Couldn't find any such creature.\n\r";
 
 fn objects(game: &mut impl Stage, who: CharacterId, other: CharacterId) {
@@ -98,7 +86,7 @@ fn objects(game: &mut impl Stage, who: CharacterId, other: CharacterId) {
 
 /// Somebody cannot shout any more, or can again: `do_noshout`.
 pub fn noshout(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
-    let found = meant(game, who, argument).filter(|other| can_see(game, who, *other));
+    let found = named_person(game, who, argument).filter(|other| can_see(game, who, *other));
     let Some(other) = found else {
         return game.tell(who, NOBODY);
     };
@@ -125,7 +113,7 @@ pub fn nohassle(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     let is_own = whole(argument).is_empty();
     let found = match is_own {
         true => Some(who),
-        false => meant(game, who, argument),
+        false => named_person(game, who, argument),
     };
     let Some(other) = found else {
         return game.tell(who, NOBODY);

@@ -154,6 +154,23 @@ pub enum Found {
     Item(ItemId),
 }
 
+/// The three commands that use `generic_find` with only `FIND_CHAR_WORLD`.
+/// It tries the room first, including `me` and `self`, before the world.
+pub(crate) fn named_person(
+    game: &impl View,
+    who: CharacterId,
+    argument: &[u8],
+) -> Option<CharacterId> {
+    let among = Among {
+        people: Some(People::HereOrInTheWorld),
+        ..Among::default()
+    };
+    match person_or_item(game, who, argument, among)? {
+        Found::Person(other) => Some(other),
+        Found::Item(_) => None,
+    }
+}
+
 /// Somebody or something that a text means: `generic_find`.
 ///
 /// Of a text with more than one word only the last counts, but for `the`, `in`, `on` and `at`. So `open
