@@ -10074,25 +10074,27 @@ fn named_otherwise(name: &'static str, story: History, pair: [OtherName; 2]) -> 
     story
 }
 
-/// How each command reads whom or what it is for: see [`named_otherwise`].
+/// Each pair has its own world for both seeds. See [`named_otherwise`].
+fn commands_try(name: &'static str, pair: [OtherName; 2]) {
+    tell_all(
+        |s| named_otherwise(name, commands(s), pair),
+        &NOT_YET_IN_COMMANDS,
+    );
+}
+
 #[test]
 fn names_are_read_the_same() {
-    use OtherName::*;
-    let parts: &[&str] = &NOT_YET_IN_COMMANDS;
-    tell_each([
-        (
-            |s| named_otherwise("names", commands(s), [The, More]),
-            parts,
-        ),
-        (
-            |s| named_otherwise("other names", commands(s), [Nobody, Oneself]),
-            parts,
-        ),
-        (
-            |s| named_otherwise("counted names", commands(s), [Second, TooLarge]),
-            parts,
-        ),
-    ]);
+    commands_try("names", [OtherName::The, OtherName::More]);
+}
+
+#[test]
+fn commands_find_nobody_or_oneself() {
+    commands_try("other names", [OtherName::Nobody, OtherName::Oneself]);
+}
+
+#[test]
+fn commands_count_names_the_same() {
+    commands_try("counted names", [OtherName::Second, OtherName::TooLarge]);
 }
 
 fn gods_try(name: &'static str, pair: [OtherName; 2]) {
