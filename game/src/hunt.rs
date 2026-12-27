@@ -3,8 +3,8 @@
 //! mobact.c, track.c.
 
 mod named;
-pub use named::Tracking;
 pub(crate) use named::seek;
+pub use named::{Tracking, path};
 
 use crate::commands::whole;
 use crate::doors;

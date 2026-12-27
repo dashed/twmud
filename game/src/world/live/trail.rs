@@ -90,6 +90,12 @@ impl Trail {
         self.steps.iter().map(|step| (step.at, step.go))
     }
 
+    /// The directions one walks, in order. The end itself describes the way
+    /// into it once more, so it is left out.
+    pub(crate) fn directions(&self) -> impl Iterator<Item = Direction> + '_ {
+        crossings(self.steps.iter().map(|step| step.go))
+    }
+
     /// Where to go from here: `path_dir`. If the quarry has left the trail it is looked for again, from
     /// here. Nothing if they are here, if they are not found, or if this room is not on the trail.
     ///
@@ -217,4 +223,40 @@ fn back(reached: &[Reached], end: RoomId, last: (usize, Direction)) -> Vec<Step>
         came = room.from;
     }
     steps
+}
+
+/// The first entry in the backwards list is the destination. It
+/// repeats the arrival, so it contributes no crossing of its own.
+fn crossings(
+    backwards: impl DoubleEndedIterator<Item = Direction> + ExactSizeIterator,
+) -> impl Iterator<Item = Direction> {
+    backwards.skip(1).rev()
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// Every choice of up to four directions, with the last way in twice,
+    /// as `back` keeps it for the hunts that can follow a room.
+    #[kani::proof]
+    #[kani::unwind(7)]
+    fn a_route_has_one_direction_for_each_crossing() {
+        let mut steps = [Direction::North; 5];
+        let length: usize = kani::any();
+        kani::assume((2..=steps.len()).contains(&length));
+        for step in &mut steps[1..length] {
+            let at: usize = kani::any();
+            kani::assume(at < Direction::ALL.len());
+            *step = Direction::ALL[at];
+        }
+        steps[0] = steps[1];
+        kani::cover!(length == 2, "one crossing");
+        kani::cover!(length == 5 && steps[1] != steps[4], "a bend in the road");
+        let mut route = crossings(steps[..length].iter().copied());
+        for n in 0..length - 1 {
+            assert_eq!(route.next(), Some(steps[length - 1 - n]));
+        }
+        assert_eq!(route.next(), None);
+    }
 }

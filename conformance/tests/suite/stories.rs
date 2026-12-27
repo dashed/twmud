@@ -147,7 +147,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
 ];
 
 /// A line that begins with one of these finds somebody in its own way. Its story says who reads what of it.
-const FIND_BY_THEMSELVES: [&str; 3] = ["nominate ", "page ", "vote "];
+const FIND_BY_THEMSELVES: [&str; 4] = ["nominate ", "page ", "path ", "vote "];
 
 /// Here the C++ server takes a number without `number` or `dice`, and nothing knows its bounds.
 const BARE: [&str; 2] = ["bj_shuffle", "do_insult"];
@@ -1169,6 +1169,25 @@ const OF_GODS: &[(&str, Lines)] = &[
     (
         "page",
         &[(GOD, "page"), (GOD, "page list"), (ANN, "page help")],
+    ),
+    (
+        "path",
+        &[
+            (GOD, "path"),
+            (GOD, "goto 3111"),
+            (GOD, "path propbob"),
+            (GOD, "path propbob again"),
+            (GOD, "path .Propbob"),
+            (GOD, "path .propbob"),
+            // One digit for each crossing, with colors off and on.
+            (GOD, "path grocer"),
+            (GOD, "path .grocer"),
+            (GOD, "color"),
+            (GOD, "path .grocer"),
+            (GOD, "color"),
+            (GOD, "path .Grocer"),
+            (GOD, "goto home"),
+        ],
     ),
     (
         "player",
@@ -6864,7 +6883,11 @@ fn gods(seed: u64) -> History {
         god_info: [1, !(1 << 12 | 1 << 11)],
         ..god(EVE, 3, PARK)
     };
-    let story = History::new("gods", seed, city_of_gods);
+    let story = History::new("gods", seed, |label| {
+        let world = city_of_gods(label);
+        watch_for_hunters(&world);
+        world
+    });
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, lesser, false)
@@ -8848,34 +8871,6 @@ fn a_god_sets_everything_by_hand() {
 /// And a command of gods to this one.
 #[test]
 fn commands_of_gods_do_the_same() {
-    // At Park Road north comes first, but the only way to Bob is one step east.
-    let [_, bob, _, mut god] = people([GUARDS, PARK, GONE, ROAD]);
-    god.flags &= !(PlayerFlags::COLOR.0 as i32);
-    let history = History::new("one-way", 1, empty_world)
-        .player(GOD, god, false)
-        .player(BOB, bob, false)
-        .log_in(GOD)
-        .log_in(BOB)
-        .step("path", &[(GOD, "path propbob")], 4)
-        .stop();
-    let there = record(&history, &Side::of(Build::Normal));
-    let text: String = (0..history.steps.len())
-        .map(|step| there.text_of(GOD, step))
-        .collect();
-    there.world.delete();
-    let text = text.replace('\r', "");
-    let (digits, directions) = text
-        .split_once("shortest route to Propbob\n")
-        .expect("one path to Bob");
-    let numbers = digits
-        .trim_end()
-        .bytes()
-        .rev()
-        .take_while(u8::is_ascii_digit)
-        .collect::<Vec<_>>();
-    assert_eq!(numbers.as_slice(), b"1");
-    assert!(directions.starts_with("e\n"));
-
     let [_, _, _, mut god] = people([GUARDS; 4]);
     god.trust = 10;
     god.log_flags = 0;
@@ -8903,6 +8898,16 @@ fn commands_of_gods_do_the_same() {
         &[("player", FAY, "a multiclass player.")],
     );
     // The steps on which more depends than that both servers say the same.
+    for one in &told.tellings {
+        let text = one.read[&("path".to_owned(), GOD.to_owned())].replace('\r', "");
+        let route = "shortest route to the sanctuary grocer\ned\n";
+        assert_eq!(text.matches(route).count(), 2);
+        assert!(text.contains(&format!("15\n{route}")));
+        assert_eq!(text.matches("shortest route to Propbob\ne\n").count(), 2);
+        // Only the ordinary name asks the zone. The exact one is case-sensitive.
+        let bob = &one.read[&("path".to_owned(), BOB.to_owned())];
+        assert_eq!(bob.matches("Somebody is looking for you.").count(), 1);
+    }
     let finds_dee = "a lesser god finds dee in the drunk";
     let reads = [
         // Each command finds her there, or it would not have asked whom it may touch.
@@ -8919,6 +8924,10 @@ fn commands_of_gods_do_the_same() {
         ("a drunk is above bob", DEE, "Unfrozen."),
         ("they are no monsters", ANN, "Huh?!?"),
         ("they are no monsters", GOD, "Huh?!?"),
+        ("path", GOD, "find path to who?"),
+        ("path", GOD, "can't find 'em"),
+        ("path", GOD, "shortest route to Propbob"),
+        ("path", GOD, "shortest route to the sanctuary grocer"),
         ("meteor", GOD, "kills and deletes a PLAYER!"),
         ("meteor", GOD, "ow fishy fish fish!"),
         ("meteor", DEE, "Propgod tried to delete you."),

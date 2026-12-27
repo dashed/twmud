@@ -321,6 +321,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Palm => uses_a_skill,
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
+        Handler::Path => |play, given| game::hunt::path(play, given.who, given.argument),
         Handler::Peek => |play, given| casino::peek(play, given.who),
         Handler::PhantasmalKiller => uses_a_skill,
         Handler::Pick => uses_a_skill,
@@ -548,7 +549,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Ident
         | Handler::Instazone
         | Handler::Laston
-        | Handler::Path
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave

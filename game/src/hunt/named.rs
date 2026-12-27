@@ -5,7 +5,7 @@ use crate::class::Class;
 use crate::commands::whole;
 use crate::effects::race;
 use crate::find::{Wanted, is_named, unseen};
-use crate::telling::{Stage, Telling};
+use crate::telling::{Line, Stage, Telling};
 use crate::world::live::trail::{self, Quarry, Range, Ways};
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::Direction;
@@ -123,6 +123,66 @@ pub(crate) fn seek(game: &mut impl Tracking, who: CharacterId, argument: &[u8]) 
     game.world().room_of(who)?;
     let way = game.world_mut().follows_trail(who, trail);
     Some(Traces { who, way })
+}
+
+/// The shortest route a god asks for. Only an initial dot looks outside the
+/// zone. Then the entire name has to match, even in the case of each letter.
+pub fn path(game: &mut impl Tracking, who: CharacterId, argument: &[u8]) {
+    const NO_PATH: &str = "can't find 'em\n\r";
+    let name = typed(argument);
+    if name.is_empty() {
+        return game.tell(who, "find path to who?\n\r");
+    }
+    let Some(here) = game.world().room_of(who) else {
+        return;
+    };
+    let exact = name.strip_prefix(b".");
+    let range = through_doors(200, exact.is_some());
+    let path = trail::search(
+        game,
+        |s| s.world(),
+        here,
+        range,
+        |s, room| {
+            let Some(full) = exact else {
+                return named(s, room, name);
+            };
+            // full_name_in_room checks only the name, even for one the zone conceals.
+            let world = s.world();
+            world
+                .people(room)
+                .find(|whom| world.name_of(*whom) == Some(full))
+                .map(Quarry::Somebody)
+        },
+    );
+    if game.world().room_of(who).is_none() {
+        return;
+    }
+    let Some(path) = path else {
+        return game.tell(who, NO_PATH);
+    };
+    let Quarry::Somebody(whom) = path.goal().quarry else {
+        return;
+    };
+    let Some(one) = game.world().character(whom) else {
+        return game.tell(who, NO_PATH);
+    };
+    let title = [
+        b"shortest route to " as &[u8],
+        one.about().short_description.as_bytes(),
+        b"\n\r",
+    ]
+    .concat();
+    let mut letters = Vec::new();
+    for go in path.directions() {
+        // Each digit and the line end are formatted separately by cprintf.
+        game.tell(who, Line::Colored(&[b'0' + go.number()]));
+        letters.push(go.name().as_bytes()[0]);
+    }
+    letters.extend_from_slice(b"\n\r");
+    game.tell(who, Line::Colored(b"\n"));
+    game.tell(who, title.get(..255).unwrap_or(&title));
+    game.tell(who, &letters);
 }
 
 #[cfg(kani)]
