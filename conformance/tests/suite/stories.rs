@@ -8295,7 +8295,11 @@ fn whoever_listens(story: History) -> History {
         &[(ANN, "say to others"), (GOD, "snoop propdee")],
         &[(FAY, "snoop propfay")],
         &[(DEE, "snoop propfay"), (DEE, "snoop")],
-        &[(FAY, "string c propbob description")],
+        // A quit keeps Bob at the menu. Both editors must end when he leaves the world.
+        &[
+            (FAY, "string c propbob description"),
+            (DEE, "string c propbob title"),
+        ],
         &[(BOB, "say goodbye"), (BOB, "quit")],
         &[(GOD, "snoop"), (FAY, "look")],
     ];
@@ -10107,6 +10111,7 @@ fn check_gods(seed: u64) {
         ("what is there", GOD, "The other hand"),
         ("what is there", GOD, "finishes it."),
         ("whoever listens", FAY, "You have nothing left to write on."),
+        ("whoever listens", DEE, "You have nothing left to write on."),
         (
             "choosing a property",
             EVE,

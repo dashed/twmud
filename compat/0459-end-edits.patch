@@ -1,0 +1,23 @@
+End edits when a player leaves the world
+
+At the menu the player still has a body, but the next login reads the
+saved text again. A god editing the player could see lines added after
+quit and lose them on that login. End the edit when the player leaves
+the world, just as for an item that goes away.
+
+diff --git a/src/handler.c b/src/handler.c
+--- a/src/handler.c
++++ b/src/handler.c
+@@ -929,5 +929,4 @@
+ {
+     forget_char(ch);
+-    stop_writing_in(ch, sizeof(*ch));
+     keep_gone(ch, 0);
+ }
+@@ -968,4 +967,6 @@
+     ch->gone = TRUE;
+     Held::LetGo(ch);
++    /* At the menu their save already counts. New lines would be lost. */
++    stop_writing_in(ch, sizeof(*ch));
+ }
+ 
