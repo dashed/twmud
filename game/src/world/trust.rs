@@ -1,5 +1,11 @@
 //! How much a god is trusted: `TRUST_*` in structs.h. The order counts, and whoever has 0 is no god.
 
+pub(crate) mod whom;
+
+use super::live::{CharacterId, World};
+
+/// The greatest trust a player can have.
+pub(crate) const MOST_TRUST: i8 = 10;
 /// The least of them.
 pub(crate) const GRUNT: i32 = 1;
 pub(crate) const CREATOR: i32 = 2;
@@ -48,5 +54,25 @@ impl PartialEq<i32> for Trust {
 impl PartialOrd<i32> for Trust {
     fn partial_cmp(&self, number: &i32) -> Option<Ordering> {
         i32::from(self.0).partial_cmp(number)
+    }
+}
+
+/// The writer and the owner of the title must both still be there.
+#[derive(Debug)]
+pub(crate) struct Title {
+    by: CharacterId,
+    of: CharacterId,
+}
+
+impl Title {
+    pub(crate) fn begin(world: &World, by: CharacterId, of: CharacterId) -> Option<Self> {
+        let title = Self { by, of };
+        title.holder(world)?;
+        Some(title)
+    }
+
+    pub(crate) fn holder(&self, world: &World) -> Option<CharacterId> {
+        let may = whom::right::<whom::Title>(world, self.by, self.of).ok()?;
+        (may.by() != may.to()).then_some(may.to())
     }
 }

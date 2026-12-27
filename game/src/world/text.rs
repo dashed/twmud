@@ -15,6 +15,12 @@ impl Text {
         &self.0
     }
 
+    /// The same text by identity, not merely the same words. An editor holds a
+    /// copy of a keyword until it is done with that field.
+    pub(crate) fn same_allocation(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

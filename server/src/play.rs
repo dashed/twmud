@@ -20,6 +20,7 @@ use game::gods::admission::Doorkeeping;
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
+use game::gods::strings;
 use game::idle::{self, Absent};
 use game::leaving::Leaver;
 use game::looking::{self, Eyes};
@@ -38,7 +39,9 @@ use game::program::Handled;
 use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
-use game::session::{Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing};
+use game::session::{
+    Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing, Surface,
+};
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::working::Magic;
@@ -413,10 +416,20 @@ impl<P> speech::Speaking for Play<'_, P> {
     }
 
     fn write_on(&mut self, who: CharacterId, paper: ItemId) {
-        let on = game::session::Surface::paper(paper);
+        strings::Scene::begins(self, who, Surface::paper(paper), speech::LONGEST_NOTE);
+    }
+}
+
+impl<P> strings::Scene for Play<'_, P> {
+    fn begins(&mut self, who: CharacterId, on: Surface, most: usize) {
         self.asks_session_of(who, |sessions, name, game| {
-            sessions.write(name, on, speech::LONGEST_NOTE, game)
+            sessions.write(name, on, most, game)
         });
+    }
+
+    fn renaming(&mut self, who: CharacterId) {
+        self.is_missing(Part::Renaming);
+        self.tell(who, crate::handlers::MISSING);
     }
 }
 

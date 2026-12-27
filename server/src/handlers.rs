@@ -9,7 +9,7 @@ use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
     admission, events, favors, gaps, judging, links, listings, messages, meteor, places, powers,
-    raising, seen, setting, show, shutdown, snoop, stat, system, through, tinkering,
+    raising, seen, setting, show, shutdown, snoop, stat, strings, system, through, tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::{guard, procedures};
@@ -492,6 +492,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Stay => |play, given| casino::stay(play, given.who),
         Handler::Steal => uses_a_skill,
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
+        Handler::String => |play, given| strings::string(play, given.who, given.argument),
         Handler::Stun => uses_a_skill,
         Handler::Suggestion => |play, given| mind::suggest(play, given.call),
         Handler::Switch => |play, given| through::switch(play, given.who, given.argument),
@@ -586,7 +587,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Instazone
         | Handler::Rload
         | Handler::Rsave
-        | Handler::String
         | Handler::Swapzone
         | Handler::Zexit
         | Handler::Zreset => return None,

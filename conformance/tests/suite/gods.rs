@@ -893,5 +893,5 @@ fn a_thing_with_other_numbers_can_go() {
 fn only_these_are_done_to_everybody() {
     let everybody = DEEDS.iter().filter(|(_, whom)| *whom == Whom::Everybody);
     let names: Vec<&str> = everybody.map(|(name, _)| *name).collect();
-    assert_eq!(names, ["Scatter", "LogAll", "Allow"]);
+    assert_eq!(names, ["Scatter", "LogAll", "Allow", "Short", "Describe"]);
 }

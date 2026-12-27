@@ -1475,6 +1475,23 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "string",
+        &[
+            (GOD, "string"),
+            (GOD, "string char nobody"),
+            (GOD, "string obj nothing ??"),
+            (GOD, "string char nobody title"),
+            (GOD, "string c self title This is me"),
+            (GOD, "string c propdee title Above me"),
+            (GOD, "string c dummy t"),
+            (GOD, "string c dummy name"),
+            (GOD, "string c dummy delete"),
+            (GOD, "string c propann long No"),
+            (EVE, "string c propann name Notallowed"),
+            (EVE, "string c propann short Notallowed"),
+        ],
+    ),
+    (
         "switch",
         &[
             (GOD, "switch"),
@@ -7466,6 +7483,7 @@ fn gods(seed: u64) -> History {
     // The warning has already been written when the command asks for the totals.
     let long = format!("stats {}", " ".repeat(game::commands::LONGEST_LINE));
     let story = story.step("a long line", &[(GOD, &long)], 2);
+    let story = one_text(story);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
     // Each takes up the story where the one before it has left everybody.
@@ -7483,6 +7501,93 @@ fn gods(seed: u64) -> History {
     // `rewiz` has emptied the files that say what everybody brings.
     let story = story.log_in(HAL);
     story.step("time passes", &[], 20).stop()
+}
+
+/// A field belongs to its item or body. Whichever hand writes the next line, it begins
+/// with the text the last one left.
+fn one_text(story: History) -> History {
+    let steps: &[(&str, Lines)] = &[
+        (
+            "a needle",
+            &[
+                (GOD, "load o full 3022"),
+                (GOD, "string obj sword name skyneedle"),
+                (GOD, "string obj skyneedle short a golden needle"),
+                (GOD, "string obj skyneedle long A needle is here."),
+                (GOD, "inventory"),
+            ],
+        ),
+        (
+            "the first hand",
+            &[
+                (GOD, "string obj skyneedle description Gold seal"),
+                (GOD, "Before"),
+            ],
+        ),
+        (
+            "the next hand",
+            &[
+                (DEE, "tell propgod wait"),
+                (DEE, "string o skyneedle de GOLD SEAL"),
+                (DEE, "A phoenix"),
+            ],
+        ),
+        (
+            "both hands",
+            &[(GOD, "in flight"), (GOD, ".v"), (DEE, ".v"), (DEE, ".v")],
+        ),
+        // Fay came in after Eve. The replacement under the same words comes in the same pulse.
+        (
+            "the field goes",
+            &[
+                (FAY, "string obj skyneedle del gold seal"),
+                (EVE, "string obj skyneedle d Gold seal"),
+                (EVE, "A lily.@"),
+            ],
+        ),
+        (
+            "the new field",
+            &[
+                (GOD, "look at seal"),
+                (DEE, "look"),
+                (GOD, "string obj skyneedle delete-description gold"),
+                (GOD, "string obj skyneedle delete-description Gold seal"),
+                (GOD, "drop skyneedle"),
+                (GOD, "look"),
+                (GOD, "chomp skyneedle"),
+            ],
+        ),
+        ("a title", &[(GOD, "string char propann title")]),
+        (
+            "ann chooses",
+            &[
+                (ANN, "title A fine student"),
+                (DEE, "tell propgod the news"),
+            ],
+        ),
+        (
+            "one more line",
+            &[
+                (
+                    GOD,
+                    " is ready for another day in the Arena and the old park@",
+                ),
+                (GOD, "string char propann description"),
+                (GOD, "First draft"),
+            ],
+        ),
+        (
+            "changed in passing",
+            &[(DEE, "string c propann desc The other hand")],
+        ),
+        (
+            "what is there",
+            &[(GOD, " finishes it.@"), (GOD, "look at propann")],
+        ),
+    ];
+    steps
+        .iter()
+        .fold(story, |story, (name, lines)| told(story, name, lines))
 }
 
 /// A god lends the rights that they have to a body for what they type, and for nothing that others have
@@ -8165,6 +8270,7 @@ fn whoever_listens(story: History) -> History {
         &[(ANN, "say to others"), (GOD, "snoop propdee")],
         &[(FAY, "snoop propfay")],
         &[(DEE, "snoop propfay"), (DEE, "snoop")],
+        &[(FAY, "string c propbob description")],
         &[(BOB, "say goodbye"), (BOB, "quit")],
         &[(GOD, "snoop"), (FAY, "look")],
     ];
@@ -9950,6 +10056,28 @@ fn check_gods(seed: u64) {
     }
     let finds_dee = "a lesser god finds dee in the drunk";
     let reads = [
+        ("string", GOD, "You have to supply a name!"),
+        ("string", GOD, "That field is undefined for monsters."),
+        ("string", EVE, "You can't change that field for players."),
+        ("string", EVE, "That field is for monsters only."),
+        ("a needle", GOD, "a golden needle"),
+        ("the first hand", GOD, "New field."),
+        ("the next hand", DEE, "That person is writing a message"),
+        ("the next hand", DEE, "Modifying description."),
+        ("both hands", GOD, "A phoenix"),
+        ("both hands", DEE, "in flight"),
+        ("the field goes", FAY, "Field deleted."),
+        ("the field goes", EVE, "New field."),
+        ("the field goes", GOD, "You have nothing left to write on."),
+        ("the field goes", DEE, "You have nothing left to write on."),
+        ("the new field", GOD, "A lily."),
+        ("the new field", GOD, "No field with that keyword."),
+        ("the new field", GOD, "A needle is here."),
+        ("ann chooses", GOD, "the news"),
+        ("one more line", GOD, "String too long - Truncated."),
+        ("what is there", GOD, "The other hand"),
+        ("what is there", GOD, "finishes it."),
+        ("whoever listens", FAY, "You have nothing left to write on."),
         (
             "choosing a property",
             EVE,
@@ -10073,7 +10201,14 @@ fn check_gods(seed: u64) {
         ("events", GOD, "Real Events: ("),
         ("shutdown", GOD, " auto shutdown"),
     ];
-    told.are_read_in(&reads, &[("dee is a drunk", DEE, "find !disconnect")]);
+    told.are_read_in(
+        &reads,
+        &[
+            ("dee is a drunk", DEE, "find !disconnect"),
+            ("both hands", GOD, "Before"),
+            ("what is there", GOD, "First draft"),
+        ],
+    );
     told.are_logged(&[
         "Propgod loaded random item.",
         "Rand. Obj: (816) (Timus).",
@@ -10379,7 +10514,7 @@ fn a_ban_that_cannot_be_written_is_none() {
 }
 
 /// What the lines of [`commands`] and [`gods`] mean somebody or something by, besides the players.
-const NAMES: [&str; 22] = [
+const NAMES: [&str; 25] = [
     "all",
     "bag",
     "board",
@@ -10396,8 +10531,11 @@ const NAMES: [&str; 22] = [
     "potion",
     "room",
     "scroll",
+    "seal",
     "self",
+    "skyneedle",
     "stat",
+    "sword",
     "thing",
     "torch",
     "wand",

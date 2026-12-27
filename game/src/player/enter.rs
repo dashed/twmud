@@ -127,7 +127,6 @@ impl Adjustment {
     }
 }
 
-pub(crate) const MOST_TRUST: i8 = 10;
 const GOLD_OF_A_GOD: i32 = 100_000;
 /// `CLASS_MONK` and `CLASS_BARD`, who can have what is not for their classes.
 const ANY_SKILL: u16 = 512 | 1024;
@@ -325,7 +324,7 @@ fn read_player(
         adjusted.push(Adjustment::HitPointRule);
     }
 
-    if player.rank.trust > MOST_TRUST {
+    if player.rank.trust > super::MOST_TRUST {
         player.rank.trust = 0;
         adjusted.push(Adjustment::Trust);
     }

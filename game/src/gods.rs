@@ -40,6 +40,7 @@ pub mod shutdown;
 pub mod snoop;
 pub mod stat;
 pub mod stats;
+pub mod strings;
 pub mod system;
 pub mod through;
 pub mod tinkering;
