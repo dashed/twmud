@@ -64,6 +64,7 @@ impl Arrival {
 
 pub struct Game {
     pub world: World,
+    pub(crate) rooms: crate::specials::Rooms,
     pub heart: Heart<Timer>,
     pub calendar: Calendar,
     pub zones: Zones,

@@ -7360,6 +7360,20 @@ fn whoever_is_purged(seed: u64) -> History {
                 (DEE, "qfunc rooms 10000"),
             ],
         ),
+        (
+            "the old bank",
+            &[(DEE, "goto 13521"), (DEE, "stat room"), (DEE, "balance")],
+        ),
+        (
+            "a new room with the same number",
+            &[
+                (DEE, "goto 2638"),
+                (DEE, "purge room 13521"),
+                (DEE, "goto 13521"),
+                (DEE, "stat room"),
+                (DEE, "balance"),
+            ],
+        ),
     ];
     let story = (rooms.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
     // And at last themselves.
@@ -9366,6 +9380,18 @@ fn whoever_is_purged_leaves_the_same() {
         ("a room goes", ANN, "fluid fountain"),
         ("a room goes", DEE, "The secretary tumbles into the Void."),
         ("many rooms go", DEE, "36227 - 49998 (13772)"),
+        ("the old bank", DEE, "Special procedure : Exists"),
+        ("the old bank", DEE, "Your balance is "),
+        (
+            "a new room with the same number",
+            DEE,
+            "Special procedure : No",
+        ),
+        (
+            "a new room with the same number",
+            DEE,
+            "Sorry, but you cannot do that here!",
+        ),
     ];
     told.are_read_in(&reads, &[]);
 }

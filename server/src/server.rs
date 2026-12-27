@@ -126,6 +126,7 @@ impl<H: Host> Server<H> {
         let absent = loaded.notes.iter().filter(is_absent).count();
         let mut game = Game {
             zones: Zones::new(&world),
+            rooms: crate::specials::Rooms::assign(&world),
             world,
             heart: Heart::start(now),
             calendar,

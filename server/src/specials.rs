@@ -7,6 +7,8 @@
 //! Monsters take their turns in `game::monsters::procedures`. An unported turn counts as
 //! `Part::SpecialProcedures`. A missing procedure for a room or item takes no command.
 
+use std::collections::BTreeMap;
+
 use game::behind::{self, Sells};
 use game::berry::{self, BERRY};
 use game::boards::{self, BoardNumber};
@@ -23,7 +25,7 @@ use game::pets::PET_SHOPS;
 use game::player::saving::Kept;
 use game::shapes::Still;
 use game::world::flags::MonsterFlags;
-use game::world::live::{CharacterId, Item, World};
+use game::world::live::{CharacterId, Item, RoomId, World};
 use game::world::number::RoomNumber;
 use game::{
     bank, carrying, clans, drinking, dump, guilds, hero_ring, inn, lamp, masters, pawnshop,
@@ -169,7 +171,7 @@ impl Found {
 fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
     let world = &play.game.world;
     match owner {
-        Owner::Room(room) => of_room(world.room(room)?.number()).map(Found::Of),
+        Owner::Room(room) => play.game.rooms.get(world, room).map(Found::Of),
         // Without this flag a monster has no procedure, whatever its kind has.
         Owner::Character(who) if !play.has_flag(who, MonsterFlags::SPEC) => None,
         Owner::Character(who) => in_monster(world, who),
@@ -177,10 +179,33 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
     }
 }
 
-/// What the room with this number has.
+/// Only the rooms there at boot receive a procedure. A later one with the same
+/// number has its own handle. Nothing comes or goes from this table during play.
+pub(crate) struct Rooms(BTreeMap<RoomId, Procedure>);
+
+impl Rooms {
+    pub(crate) fn assign(world: &World) -> Self {
+        let placed =
+            assignments().filter_map(|(number, what)| Some((world.find_room(number)?, what)));
+        Self(placed.collect())
+    }
+
+    fn get(&self, world: &World, room: RoomId) -> Option<Procedure> {
+        world.room(room)?;
+        self.0.get(&room).copied()
+    }
+}
+
+/// What the table assigns to this number at boot. Used by the comparison with spec_assign.c.
 pub fn of_room(number: RoomNumber) -> Option<Procedure> {
-    let all = [
-        (Procedure::Altar, &ALTARS[..]),
+    assignments()
+        .rev()
+        .find_map(|(at, what)| (at == number).then_some(what))
+}
+
+fn assignments() -> impl DoubleEndedIterator<Item = (RoomNumber, Procedure)> {
+    const ALL: &[(Procedure, &[RoomNumber])] = &[
+        (Procedure::Altar, &ALTARS),
         (Procedure::Bank, &BANKS),
         (Procedure::Chests, &[carrying::DONATIONS]),
         (Procedure::Copier, &COPIERS),
@@ -194,10 +219,8 @@ pub fn of_room(number: RoomNumber) -> Option<Procedure> {
         (Procedure::Prayers, &[prayers::ALTAR]),
         (Procedure::Renamer, &RENAMERS),
     ];
-    let is_here = |(_, rooms): &(_, &[RoomNumber])| rooms.contains(&number);
-    all.into_iter()
-        .find(is_here)
-        .map(|(procedure, _)| procedure)
+    ALL.iter()
+        .flat_map(|&(what, numbers)| numbers.iter().map(move |&number| (number, what)))
 }
 
 /// What a monster has by its kind.
@@ -330,10 +353,7 @@ impl<P> stat::Scene for Play<'_, P> {
         match of {
             Owner::Character(who) => procedures::of(world, who).is_some(),
             Owner::Item(item) => world.item(item).and_then(of_item).is_some(),
-            Owner::Room(room) => {
-                let room = world.room(room);
-                room.and_then(|room| of_room(room.number())).is_some()
-            }
+            Owner::Room(room) => self.game.rooms.get(world, room).is_some(),
         }
     }
 }

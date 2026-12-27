@@ -1,0 +1,8 @@
+% A room has its command by the handle that it had at startup. Its number alone is
+% enough only for the comparison with the table of the C++ server.
+early(From, File, Line) :- ref(From, "server::specials::of_room", Kind, File, Line), Kind != "use".
+early(From, File, Line) :- ref(From, "server::specials::assignments", Kind, File, Line), Kind != "use",
+  !within(From, "server::specials::of_room"), !within(From, "server::specials::Rooms::assign").
+early(From, File, Line) :- ref(From, "server::specials::Rooms::assign", Kind, File, Line), Kind != "use",
+  !within(From, "server::server::Server::start").
+early(From, File, Line), runs(From, _)
