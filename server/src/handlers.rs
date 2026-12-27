@@ -312,6 +312,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Page => |play, given| {
             messages::page(play, given.who, given.argument, given.call.whose());
         },
+        Handler::Palm => uses_a_skill,
         Handler::Passwd => |play, given| admission::chpwd(play, given.who, given.argument),
         Handler::Peek => |play, given| casino::peek(play, given.who),
         Handler::PhantasmalKiller => uses_a_skill,
@@ -542,7 +543,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Ident
         | Handler::Instazone
         | Handler::Laston
-        | Handler::Palm
         | Handler::Path
         | Handler::PulseSkill
         | Handler::Push

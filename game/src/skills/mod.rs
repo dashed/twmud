@@ -17,6 +17,7 @@ mod fighters;
 mod gattack;
 mod lessons;
 pub mod mind;
+mod palming;
 mod probing;
 pub(crate) mod shifter;
 mod shifting;

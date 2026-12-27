@@ -488,6 +488,7 @@ const SKILLS: &[Uses] = &[
                 "A psi particle shield of tolerance appears, but collapses.",
             ],
         ),
+        (BOB, "palm 2.bag", &["You do not see that item here."]),
         (
             CID,
             "form",
@@ -2811,6 +2812,7 @@ fn skills(seed: u64) -> History {
         Skill::Circle,
         Skill::Divert,
         Skill::Hide,
+        Skill::Palm,
         Skill::Sneak,
     ];
     let eve = [

@@ -230,7 +230,7 @@ fn a_corpse_gives_the_same_shape_as_in_the_server() {
     });
 }
 
-/// Of two bags that lie there a thief grabs each by its number. TODO(#20): `palm` is not in `game` yet.
+/// Of two bags that lie there a thief grabs each by its number. It is the same hand for every observer.
 #[test]
 fn the_second_one_can_be_palmed() {
     let scenes = |g: &mut Source| {
@@ -240,6 +240,11 @@ fn the_second_one_can_be_palmed() {
             classes: Classes::default(),
             abilities: [18; 5],
             knows: vec![(Skill::Palm, 100)],
+            is_away: false,
+            writes: false,
+            is_god: false,
+            is_lord: false,
+            gold: 0,
             hit_points: 100,
             affected: AffectFlags::default(),
             position: Position::Standing,
@@ -253,20 +258,74 @@ fn the_second_one_can_be_palmed() {
         };
         thief.is_also(Class::Thief, 50);
         let bag = Thing::new(At::OnTheFloor(Place::Here), BAG);
-        (scene.people, scene.things) = (vec![thief], vec![bag.clone(), bag]);
+        let watcher = |level, god| {
+            let mut who = somebody();
+            who.is_also(Class::Warrior, level);
+            who.is_god = god;
+            who
+        };
+        let mut other = watcher(60, false);
+        other.abilities[2] = 4 + (seed % 15) as i8;
+        scene.people = vec![
+            thief,
+            watcher(110, false),
+            watcher(1, false),
+            watcher(50, true),
+            other,
+        ];
+        scene.things = vec![bag.clone(), bag];
         scene.is_dark = false;
         (scene, seed)
     };
     let mut server = rig();
-    reaches(&["grabbed"], 200, scenes, |(scene, seed)| {
+    let outcomes = [
+        "grabbed",
+        "one sees it and one does not",
+        "a god sees an equal",
+        "the watcher sees it",
+        "it escapes the watcher",
+        "a pile remains a pile",
+    ];
+    reaches(&outcomes, 200, scenes, |(mut scene, seed)| {
         const CARRIED: [i64; 2] = [-1, 0];
         let mut grabs = |line: &str| {
             let (theirs, _) = scene.server_reads(&mut server, line, seed);
+            assert_eq!(scene.ours_reads(line, seed), theirs, "{line}");
+            let saw = |who| {
+                theirs.events.iter().any(|event| matches!(event, Event::Reads { who: reader, text } if *reader == who && text.contains("trying to secretly grab")))
+            };
+            cover(saw(1) && !saw(2), "one sees it and one does not");
+            cover(saw(3), "a god sees an equal");
+            cover(saw(4), "the watcher sees it");
+            cover(!saw(4), "it escapes the watcher");
             let things = theirs.things.iter().map(|thing| thing.at == CARRIED);
             things.collect::<Vec<_>>()
         };
         let [first, second] = ["palm bag", "palm 2.bag"].map(&mut grabs);
         assert_eq!((first, second), (vec![false, true], vec![true, false]));
         cover(true, "grabbed");
+
+        let floor = At::OnTheFloor(Place::Here);
+        let mut treasure = Thing::new(floor, ItemNumber(529));
+        treasure.values[0] = 17;
+        scene.things = vec![treasure, Thing::new(floor, ItemNumber(1801))];
+        let (line, reply) = match seed % 4 {
+            0 => ("palm", "Yes, but palm what?"),
+            1 => ("palm the treasure", "You do not see that item here."),
+            2 => ("palm chest", "You can't take that!"),
+            _ => ("palm treasure", "You grab "),
+        };
+        let (theirs, _) = scene.server_reads(&mut server, line, seed);
+        assert!(
+            theirs
+                .events
+                .iter()
+                .any(|event| matches!(event, Event::Reads {who: 0, text} if text.contains(reply)))
+        );
+        assert_eq!(scene.ours_reads(line, seed), theirs, "{line}");
+        let pile = &theirs.things[0];
+        let kept = pile.at == CARRIED && pile.values[0] == 17 && theirs.people[0].gold == 0;
+        assert_eq!(kept, line == "palm treasure");
+        cover(kept, "a pile remains a pile");
     });
 }

@@ -35,13 +35,13 @@ pub trait Handling: Stage {
     /// Runs the programs that a thing has for this. After it anybody and anything can be gone. If one of
     /// the two is gone already, nothing runs.
     fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled);
-}
 
-/// What else happens when somebody takes a thing.
-pub trait Scene: Making + Saving + Eyes + Handling {
     /// If this is a trap it may go off. Whether it has, whatever that did: `CheckForAnyTrap`.
     fn springs(&mut self, who: CharacterId, item: ItemId) -> bool;
 }
+
+/// What else happens when somebody takes a thing.
+pub trait Scene: Making + Saving + Eyes + Handling {}
 
 /// What somebody takes out of a corpse without asking for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,15 +190,7 @@ fn gets(game: &mut impl Scene, who: CharacterId, item: ItemId, holder: Option<It
         game.tell(who, &text);
         return false;
     }
-    if !may_use(game, who, item) || game.springs(who, item) {
-        return false;
-    }
-    if let Some(text) = why_not(game, who, item) {
-        game.tell(who, &text);
-        return false;
-    }
-    let put = game.world_mut().put(item, Place::Carried(who));
-    if put.is_err() {
+    if !take(game, who, item) {
         return false;
     }
     let (theirs, others) = match holder {
@@ -258,8 +250,21 @@ pub fn may_use(game: &mut impl Stage, who: CharacterId, item: ItemId) -> bool {
     may
 }
 
+/// `get` and `palm` ask the same questions in this order before taking the item.
+/// What happens once they have it belongs to the command.
+pub(crate) fn take(game: &mut impl Handling, who: CharacterId, item: ItemId) -> bool {
+    if !may_use(game, who, item) || game.springs(who, item) {
+        return false;
+    }
+    if let Some(text) = why_not(game, who, item) {
+        game.tell(who, &text);
+        return false;
+    }
+    game.world_mut().put(item, Place::Carried(who)).is_ok()
+}
+
 /// What keeps somebody from having this with them, if anything does: `try_to_get_object`.
-fn why_not(game: &impl Scene, who: CharacterId, item: ItemId) -> Option<Vec<u8>> {
+fn why_not(game: &impl Handling, who: CharacterId, item: ItemId) -> Option<Vec<u8>> {
     let world = game.world();
     let thing = world.item(item)?;
     let of_it = |text: &[u8]| Some([thing.short_description.as_bytes(), text].concat());

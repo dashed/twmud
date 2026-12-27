@@ -584,7 +584,9 @@ impl<P> movement::Scene for Play<'_, P> {
 
 // ---- Things ----
 
-impl<P> carrying::Scene for Play<'_, P> {
+impl<P> carrying::Scene for Play<'_, P> {}
+
+impl<P> Handling for Play<'_, P> {
     fn springs(&mut self, _: CharacterId, item: ItemId) -> bool {
         let is = self.game.world.item(item);
         let is_set = |is: &Item| is.kind.known() == Some(ItemKind::Trap) && is.values[3] > 0;
@@ -593,9 +595,7 @@ impl<P> carrying::Scene for Play<'_, P> {
         }
         false
     }
-}
 
-impl<P> Handling for Play<'_, P> {
     fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled) {
         let programs = self.programs();
         programs.handled(self, &mut Moment::begins(), how, item, who);

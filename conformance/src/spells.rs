@@ -3021,6 +3021,15 @@ impl Stage for Ours<'_> {
 }
 
 impl Handling for Ours<'_> {
+    fn springs(&mut self, _: CharacterId, item: ItemId) -> bool {
+        let thing = self.world.item(item).unwrap();
+        assert!(
+            thing.kind.known() != Some(ItemKind::Trap) || thing.values[3] <= 0,
+            "an armed trap"
+        );
+        false
+    }
+
     fn handled(&mut self, by: CharacterId, item: ItemId, how: Handled) {
         if self.world.item(item).is_none() || self.world.character(by).is_none() {
             return;

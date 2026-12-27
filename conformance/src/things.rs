@@ -111,17 +111,17 @@ impl Making for Ours<'_> {
 }
 
 /// There are no traps in a land, and no programs of things.
-impl carrying::Scene for Ours<'_> {
-    fn springs(&mut self, _: CharacterId, _: ItemId) -> bool {
-        false
-    }
-}
+impl carrying::Scene for Ours<'_> {}
 
 impl giving::Scene for Ours<'_> {
     fn has_got(&mut self, _: CharacterId, _: CharacterId, _: Gift) {}
 }
 
 impl Handling for Ours<'_> {
+    fn springs(&mut self, _: CharacterId, _: ItemId) -> bool {
+        false
+    }
+
     fn handled(&mut self, _: CharacterId, _: ItemId, _: Handled) {}
 }
 

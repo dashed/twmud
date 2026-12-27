@@ -1,0 +1,9 @@
+% Get and Palm ask the same owner to transfer an item to inventory, after it has checked
+% level, traps, capacity and permission. Dropping, packing and donating move it away instead.
+picks(F) :- within(F, "game::carrying").
+picks(F) :- within(F, "game::skills::palming").
+moves("game::carrying::take").
+moves("game::carrying::lets_go").
+moves("game::carrying::puts").
+moves("game::carrying::donate").
+asks_world(F, "put", File, Line), runs(F, _), picks(F), !moves(F)
