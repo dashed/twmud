@@ -1,0 +1,171 @@
+// A wraith finds the One Ring on the ground, or the one a player has.
+// Both are visible in this room and the player never gives theirs up.
+// The driver records the attack at hit(), as in the other monster turns.
+// A new choice of number is possible only when the old search has ended.
+
+type Deed =
+    | Ready
+    | Missed
+    | PickedUp
+    | Destroyed
+    | Asked
+    | Warned
+    | Hit
+
+const FORGETS: Bool;
+const IMPATIENT: Bool;
+
+struct Hunt {
+    loose: Bool,
+    taken: Bool,
+    asked: Nat,
+    deed: Deed,
+    drew: Bool,
+    served: Bool,
+}
+
+impl Hunt {
+    action init() -> Hunt {
+        Hunt { loose: true, taken: false, asked: 0, deed: Ready, drew: false, served: false, }
+    }
+
+    fn searches(self) -> Bool {
+        !self.taken && self.asked == 0
+    }
+
+    action misses(self) -> Hunt {
+        require self.searches();
+        Self {
+            ..self,
+            deed: Missed,
+            drew: true,
+            served: false,
+        }
+    }
+
+    action takes(self) -> Hunt {
+        require self.searches() && self.loose;
+        Self {
+            ..self,
+            loose: false,
+            taken: true,
+            deed: PickedUp,
+            drew: true,
+            served: true,
+        }
+    }
+
+    action destroys(self) -> Hunt {
+        require self.taken;
+        Self {
+            ..self,
+            taken: false,
+            deed: Destroyed,
+            drew: FORGETS,
+            served: false,
+        }
+    }
+
+    action asks(self) -> Hunt {
+        require self.searches();
+        Self {
+            ..self,
+            asked: 1,
+            deed: Asked,
+            drew: true,
+            served: true,
+        }
+    }
+
+    action warns(self) -> Hunt {
+        require self.asked == 1;
+        Self {
+            ..self,
+            asked: 2,
+            deed: if IMPATIENT { Hit } else { Warned },
+            drew: false,
+            served: !IMPATIENT,
+        }
+    }
+
+    action strikes(self) -> Hunt {
+        require self.asked == 2;
+        Self {
+            ..self,
+            deed: Hit,
+            drew: false,
+            served: false,
+        }
+    }
+
+    action next(self) -> Hunt {
+        any {
+            self.misses(),
+            self.takes(),
+            self.destroys(),
+            self.asks(),
+            self.warns(),
+            self.strikes(),
+        }
+    }
+
+    fn one_search(self, after: Hunt) -> Bool {
+        after.drew == self.searches()
+    }
+
+    fn warns_first(self, after: Hunt) -> Bool {
+        after.deed != Hit || self.asked == 2
+    }
+
+    // A miss may repeat forever by chance. If it eventually chooses the
+    // ring on the player and gets the necessary turns, it strikes.
+    fn faces_the_holder() -> Temporal {
+        leads_to(fn(s: Hunt) { s.deed == Ready }, fn(s: Hunt) { s.deed == Hit })
+    }
+}
+
+model nine {
+    const FORGETS = false;
+    const IMPATIENT = false;
+    init = Hunt::init;
+    next = Hunt::next;
+    step_properties = [
+        Hunt::one_search,
+        Hunt::warns_first,
+    ];
+    fairness = [
+        weakly_fair(fn(s: Hunt) { s.destroys() }),
+        weakly_fair(fn(s: Hunt) { s.asks() }),
+        weakly_fair(fn(s: Hunt) { s.warns() }),
+        weakly_fair(fn(s: Hunt) { s.strikes() }),
+    ];
+    properties = [Hunt::faces_the_holder];
+    deadlock = false;
+}
+
+model bug_forgets_its_ring {
+    ..nine;
+    const FORGETS = true;
+    fairness = [];
+    properties = [];
+    expect = step_property(Hunt::one_search);
+}
+
+model bug_strikes_too_soon {
+    ..nine;
+    const IMPATIENT = true;
+    fairness = [];
+    properties = [];
+    expect = step_property(Hunt::warns_first);
+}
+
+test one_ring_both {
+    model = nine;
+    mode = drive;
+    runtime = exec;
+    entry = "abilities-driver";
+    args = ["--wraith"];
+    seeds = 60;
+    steps = 12;
+    disabled_every = 4;
+}

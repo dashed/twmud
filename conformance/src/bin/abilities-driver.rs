@@ -304,8 +304,15 @@ impl Driver {
     }
 }
 
+#[path = "abilities-driver/wraith.rs"]
+mod wraith;
+
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args[0] == "--wraith" {
+        return wraith::serve();
+    }
+
     let empty: &'static Scene = Box::leak(Box::default());
     let mut driver = Driver {
         driven: match args[0].as_str() {

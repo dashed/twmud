@@ -133,6 +133,8 @@ pub struct World {
     /// The magic that goes on by itself.
     rites: Arena<Rite>,
     forests: Forests,
+    /// The estimate that all who seek the One Ring share.
+    one_rings: Option<i32>,
     lots: Arena<Lot>,
     election: Election,
 }
@@ -286,6 +288,7 @@ impl World {
             listeners: Listeners::default(),
             rites: Arena::default(),
             forests: Forests::default(),
+            one_rings: None,
             lots: Arena::default(),
             election: Election::default(),
         };

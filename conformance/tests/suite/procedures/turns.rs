@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 86;
+const HERE: usize = 87;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -961,6 +961,7 @@ fn cave_guard() {
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    one_ring();
     ambush();
     golgar();
     cave_guard();
@@ -1895,6 +1896,170 @@ fn ambush() {
     room.people[1].shield = Shield::Kills;
     strikes(&room, Some(1));
     strikes(&crate::spells::in_a_field(vec![shape]), None);
+}
+
+/// The Nine share a count, but remember separately which ring they seek.
+fn one_ring() {
+    use conformance::spells::{Door, Elsewhere, Turns};
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::slot::Slot;
+    use game::world::flags::{DoorFlags, ItemFlags, MonsterFlags};
+    use game::world::number::Direction;
+
+    let kind = all()[&Compiled::Ringwraith];
+    let other = crate::spells::somebody;
+    let mut hunter = other();
+    has_a_level(&mut hunter, 75);
+    let hunter = Person {
+        is_away: true,
+        ..hunter.into_monster()
+    };
+    let ring = |at| Thing::new(at, ItemNumber(1105));
+    let heard = |seen: &Seen, who: i64, words: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:i,text} if *i==who && text.contains(words)))
+    };
+    let blows = |seen: &Seen| {
+        seen.events.iter().any(|e| {
+            matches!(
+                e,
+                Event::Struck {
+                    by: 0,
+                    who: 1,
+                    with: -1
+                }
+            )
+        })
+    };
+    // One visible ring gives two choices. After a successful choice
+    // there are three until another wraith misses and counts again.
+    let seed = (0..256)
+        .find(|seed| Seeded::new(*seed).number(1, 2) == 1 && Seeded::new(*seed).number(1, 3) == 3)
+        .unwrap();
+    let sleeper = Person {
+        position: Position::Sleeping,
+        ..other()
+    };
+    let mut field = crate::spells::in_a_field(vec![hunter.clone(), sleeper, hunter, other()]);
+    for flags in [
+        RoomFlags::default(),
+        RoomFlags::SILENCE,
+        RoomFlags::PEACEFUL,
+        RoomFlags::PEACEFUL.with(RoomFlags::SILENCE),
+    ] {
+        let silent = flags.has(RoomFlags::SILENCE);
+        let safe = flags.has(RoomFlags::PEACEFUL);
+        let mut room = field.clone();
+        room.flags = flags;
+        room.things = vec![Thing::new(At::Carried(1), CORPSE), ring(At::Inside(0))];
+        let mut both = Turns::new(&room, rig());
+        let (first, over) = both.acts(0, kind, seed);
+        assert!(over && first.drawn == 1);
+        assert_eq!(first.people[1].position, Position::Sitting as i64);
+        for who in [1, 3] {
+            assert!(heard(
+                &first,
+                who,
+                if silent {
+                    "pokes you in the ribs."
+                } else {
+                    "give me The Ring"
+                }
+            ));
+        }
+        let (miss, over) = both.acts(2, kind, seed);
+        assert!(!over && miss.drawn == 1 && miss.events.is_empty());
+        let (retry, over) = both.acts(2, kind, seed);
+        assert!(over && retry.drawn == 1 && !blows(&retry));
+        let (next, over) = both.acts(0, kind, seed);
+        assert!(over && next.drawn == 0);
+        let warning = if silent {
+            "very painfully."
+        } else {
+            "The Ring *NOW*"
+        };
+        assert!(heard(&next, 1, warning) && heard(&next, 3, warning));
+        let (last, over) = both.acts(0, kind, seed);
+        assert!(!over && last.drawn == 0);
+        assert_eq!(blows(&last), !safe);
+        let answer = if safe {
+            "stay here forever"
+        } else {
+            "have to get it myself"
+        };
+        assert_eq!(heard(&last, 1, answer), !silent);
+    }
+    field.people[1].position = Position::Standing;
+    for at in [At::Inside(0), At::Worn(0, Slot::LeftFinger)] {
+        let mut room = field.clone();
+        room.things = vec![Thing::new(At::OnTheFloor(Place::Here), CORPSE), ring(at)];
+        let mut both = Turns::new(&room, rig());
+        if at == At::Inside(0) {
+            let (seen, over) = both.acts(0, kind, seed);
+            assert!(over && heard(&seen, 1, "gets the One Ring."));
+            assert_eq!(seen.things[1].at, [-1, 0]);
+        }
+        let (gone, over) = both.acts(0, kind, seed);
+        assert!(!over && heard(&gone, 1, "grimaces happily."));
+        assert_eq!(gone.things.len(), 1);
+    }
+    let mut hidden = field.clone();
+    hidden.things = vec![Thing {
+        flags: ItemFlags::INVISIBLE,
+        ..ring(At::Carried(1))
+    }];
+    let (miss, over) = Turns::new(&hidden, rig()).acts(0, kind, seed);
+    assert!(!over && miss.events.is_empty() && miss.drawn == 1);
+    let there = Place::Far.room();
+    field.things = vec![ring(At::OnTheFloor(Place::Far))];
+    for (flags, closed, stays, track, walks) in [
+        (RoomFlags::default(), false, false, true, true),
+        (RoomFlags::NO_MOB, false, false, true, false),
+        (RoomFlags::default(), false, true, true, false),
+        (RoomFlags::DEATH, false, false, false, false),
+        (RoomFlags::default(), true, false, false, false),
+    ] {
+        let mut room = field.clone();
+        if stays {
+            room.people[0].nature = MonsterFlags::STAY_ZONE;
+        }
+        room.rooms = vec![Elsewhere {
+            number: there,
+            sector: Sector::Field,
+            flags,
+            most: 0,
+        }];
+        room.doors = vec![Door {
+            from: Place::Here,
+            way: Direction::East,
+            to: there,
+            names: "passage",
+            flags: if closed {
+                DoorFlags::CLOSED
+            } else {
+                DoorFlags::default()
+            },
+            key: ItemNumber::NONE,
+        }];
+        let mut both = Turns::new(&room, rig());
+        // They are in the same room. The search ends at once, but the
+        // patience left can still carry the hunter along a new path.
+        both.hunts(0, 1);
+        assert!(both.left_on_trail(0).is_none());
+        for attempt in 0..2 {
+            let (seen, over) = both.acts(0, kind, seed);
+            assert_eq!(over, track);
+            assert_eq!(both.left_on_trail(0), track.then_some(75));
+            assert_eq!(seen.drawn == 1, attempt == 0 || !track);
+            let went = seen
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Walks { who: 0, way: 1 }));
+            assert_eq!(went, walks);
+        }
+    }
 }
 
 /// The others seldom find a corpse.

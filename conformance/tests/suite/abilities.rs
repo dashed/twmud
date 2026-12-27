@@ -37,6 +37,15 @@ fn numbers(sets: &[&[Skill]]) -> Vec<Vec<i64>> {
 
 #[test]
 fn both_take_their_turns_as_the_model_does() {
+    use conformance::compile::{Build, driver};
+    let walks = spock_test("spec/wraith.spock")
+        .driver("abilities-driver", env!("CARGO_BIN_EXE_abilities-driver"))
+        .env("SPELLS", driver("spells", Build::Normal))
+        .gives(&[agrees("one_ring_both")]);
+    assert_eq!(walks.count("--wraith"), 60);
+    walks.assert_often("--wraith", 20, &["misses", "takes", "destroys"]);
+    walks.assert_often("--wraith", 70, &["asks", "warns", "strikes"]);
+
     spock_test("spec/abilities.spock")
         .driver("abilities-driver", env!("CARGO_BIN_EXE_abilities-driver"))
         .env("MONSTERS", program())

@@ -9496,6 +9496,30 @@ fn visiting_mallune(seed: u64) -> History {
     .stop()
 }
 
+/// A Nazgul comes in from the next room to collect the One Ring.
+/// It cannot wander back. Ann sees what becomes of it.
+fn the_one_ring(seed: u64) -> History {
+    let area = |label: &str| {
+        let world = world_with(label, &["M 0 2 1 3110", "O 0 1105 1 3111"]);
+        edit(&world, "tinyworld.wld", GUARDS, |room| {
+            with_ways(room, "012345", &[('1', ROAD)])
+        });
+        edit(&world, "tinyworld.wld", ROAD, |room| {
+            with_ways(room, "012345", &[])
+        });
+        world
+    };
+    let mut ann = in_room(ROAD, ANN);
+    // Her key puts an item in each log of belongings, as required by KNOWN.
+    ann.objects = vec![key()];
+    History::new("one-ring", seed, area)
+        .player(ANN, ann, false)
+        .log_in(ANN)
+        .step("Ann waits for the wraith", &[(ANN, "look")], 990)
+        .step("what is left", &[(ANN, "look")], 2)
+        .stop()
+}
+
 /// Every procedure that takes a command must be called in its own group of stories. A call
 /// that happens to be made in some other story does not count.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -9719,7 +9743,9 @@ fn gateways_pets_and_wishes_do_the_same() {
 
 #[test]
 fn monsters_and_other_bodies_do_the_same() {
-    let [bodies, monsters] = Witnesses::Visitors.tell([in_other_bodies, turns_of_monsters]);
+    let [bodies, monsters, wraith] =
+        Witnesses::Visitors.tell([in_other_bodies, turns_of_monsters, the_one_ring]);
+    wraith.are_read(&["gets the Ring.", "grimaces happily."]);
     let fight = "the gardener fights";
     let spell = "Spell : 'faerie fire'";
     let glow = "You are briefly surrounded by a redish glow!";

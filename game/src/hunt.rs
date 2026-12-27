@@ -33,6 +33,42 @@ pub trait Scene: movement::Scene + Peace + Strikes {}
 
 impl<S: movement::Scene + Peace + Strikes> Scene for S {}
 
+/// do_move once the hunter has chosen a direction. The choice, the
+/// door and the room beyond it all belong to go_direction.
+pub trait Walks: Stage {
+    fn walks(&mut self, who: CharacterId, way: Direction);
+}
+
+impl<S: movement::Scene> Walks for S {
+    fn walks(&mut self, who: CharacterId, way: Direction) {
+        movement::walk(self, who, way);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    FollowsTrail,
+    ByItself,
+}
+
+/// Replace an earlier trail with the path to this room. The wraith
+/// keeps its patience, but takes an ordinary step as in Ringwraith.
+pub(crate) fn sets_out(
+    scene: &mut impl Walks,
+    who: CharacterId,
+    there: Option<RoomId>,
+    range: Range,
+) -> Result<Option<Here>, Gone> {
+    let world = scene.world_mut();
+    let trail = world.room_of(who).zip(there).and_then(|(from, to)| {
+        crate::world::live::trail::Trail::find(world, from, Quarry::Room(to), range)
+    });
+    let Some(way) = world.follows_trail(who, trail) else {
+        return Ok(None);
+    };
+    go(scene, who, way).map(Some)
+}
+
 /// `who` begins to hunt `whom`, if they hunt nobody yet: `SetHunting`. The more different the two are,
 /// the farther away it finds them, and twice as far if it hates them.
 pub fn begin(game: &mut impl Stage, who: CharacterId, whom: CharacterId) {
@@ -179,7 +215,7 @@ pub fn turn(scene: &mut impl Scene, who: CharacterId) -> Result<Here, Gone> {
     let Some((direction, goal)) = look_for_the_trail(scene, who) else {
         return scene.world().still_there(who);
     };
-    let here = go(scene, who, direction)?;
+    let here = go_direction(scene, who, direction, Step::FollowsTrail)?;
     let world = scene.world();
     let there = world.room_of(who).filter(|room| goal.is_in(world, *room));
     if there.is_none() {
@@ -212,19 +248,29 @@ pub fn look_for_the_trail(game: &mut impl Stage, who: CharacterId) -> Option<(Di
 /// does, and whoever fights stays where they are. Only a humanoid opens doors, and none that is locked.
 /// Whether they are still there.
 pub(crate) fn go(
-    scene: &mut impl Scene,
+    scene: &mut impl Walks,
     who: CharacterId,
     direction: Direction,
+) -> Result<Here, Gone> {
+    go_direction(scene, who, direction, Step::ByItself)
+}
+
+/// Only MobHunt can lead a monster into a room closed to monsters.
+fn go_direction(
+    scene: &mut impl Walks,
+    who: CharacterId,
+    direction: Direction,
+    step: Step,
 ) -> Result<Here, Gone> {
     let world = scene.world();
     let here = world.room_of(who).and_then(|room| world.room(room));
     let exit = here.and_then(|here| here.exits[direction].as_ref());
     if let (Some(is), Some(here), Some(exit)) = (world.character(who), here, exit)
         && world.opponent(who).is_none()
-        && (is.is_player() || stays_near(world, is, here, exit))
+        && (is.is_player() || stays_near(world, is, here, exit, step))
     {
         if !exit.flags.has(DoorFlags::CLOSED) {
-            movement::walk(scene, who, direction);
+            scene.walks(who, direction);
         } else if is.is_humanoid() && !exit.flags.has(DoorFlags::LOCKED) {
             doors::open(scene, who, direction);
         }
@@ -234,10 +280,13 @@ pub(crate) fn go(
 
 /// A monster goes only to a room that is there, and, if it has to stay in its zone, in no other one. The
 /// end of a trail may have a way out into a room that does not exist.
-fn stays_near(world: &World, is: &Character, here: &Room, exit: &Exit) -> bool {
+fn stays_near(world: &World, is: &Character, here: &Room, exit: &Exit, step: Step) -> bool {
     let there = world.find_room(exit.to).and_then(|room| world.room(room));
     let stays = is.traits().flags.has(MonsterFlags::STAY_ZONE);
-    there.is_some_and(|there| !stays || there.zone == here.zone)
+    there.is_some_and(|there| {
+        (step == Step::FollowsTrail || !there.flags.has(crate::world::flags::RoomFlags::NO_MOB))
+            && (!stays || there.zone == here.zone)
+    })
 }
 
 /// It sees whom it hates, and strikes, unless the room is peaceful: `FoundHated`. Whether it is still

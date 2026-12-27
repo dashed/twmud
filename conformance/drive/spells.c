@@ -127,7 +127,9 @@
  *                        level come back from the dead
  *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
  *                        once do_abilities() has chosen that. The answer is the same
- *   turns KIND           the first one has its turn, by the procedure that spec_assign.c has for this kind
+ *   start_hunt WHO WHOM  the first begins to look for the other
+ *   left_on_trail WHO   how much patience is left on their trail, or -1 for no trail
+ *   turns KIND [WHO]     the first, or WHO, has a turn by the procedure that spec_assign.c has for KIND
  *                        of monster, in a round if it fights and in peace if not. The answer is the same,
  *                        and then "all 1" if it says that this was all of its turn, or "all 0"
  *   lands WHO            how much a blow of theirs does that lands
@@ -724,9 +726,18 @@ static struct checked_items {
 /* What somebody is talked into can be any command. It is told, and not done. */
 #define command_interpreter(ch, line, expand) note_line(ch, line)
 #define MoveOne note_push
+/* go_direction has decided which exit, and whether to move at all. */
+static void note_walk(struct char_data *ch, int command)
+{
+    told();
+    printf("walk %d %d\n", number_of(ch), command - 1);
+}
+
+#define do_move(ch, argument, command) note_walk(ch, command)
 #define look_from_afar note_scry
 #include "skills.c"
 #undef look_from_afar
+#undef do_move
 #undef MoveOne
 #undef command_interpreter
 #undef make_object
@@ -1693,8 +1704,10 @@ static const int fighter_skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SK
 
 static void turns(void)
 {
-    struct char_data *ch = person[0].ch;
     int kind = word();
+    int actor = has_word() ? word() : 0;
+    if (actor < 0 || actor >= persons) exit(3);
+    struct char_data *ch = person[actor].ch;
     spec_proc_func procedure = 0;
 
     /* As assign_mobiles has it, the last one counts. */
@@ -1837,6 +1850,10 @@ int main(int argc, char **file)
         else if (is_next("learns")) learns();
         else if (is_next("goes")) goes();
         else if (is_next("turns")) turns();
+        else if (is_next("left_on_trail")) {
+            struct char_data *ch = person[word()].ch;
+            printf("%d", ch->hunt_info ? (int)ch->persist : -1);
+        }
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
         else if (is_next("altars")) altars();
@@ -1892,6 +1909,10 @@ int main(int argc, char **file)
             else if (is_next("hates")) {
                 struct char_data *ch = person[word()].ch;
                 if (!AddHated(ch, person[word()].ch)) exit(2);
+            }
+            else if (is_next("start_hunt")) {
+                struct char_data *ch = person[word()].ch;
+                SetHunting(ch, person[word()].ch);
             }
             else if (is_next("hunts")) {
                 struct char_data *ch = person[word()].ch;

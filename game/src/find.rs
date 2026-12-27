@@ -104,7 +104,7 @@ pub fn person(
     }
 }
 
-fn means_item(view: &impl View, finder: CharacterId, name: &[u8], item: ItemId) -> bool {
+pub(crate) fn means_item(view: &impl View, finder: CharacterId, name: &[u8], item: ItemId) -> bool {
     let names = view.world().item(item).map(|item| item.name.as_bytes());
     names.is_some_and(|names| is_named(name, names)) && can_see_item(view, finder, item)
 }

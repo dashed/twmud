@@ -1,14 +1,17 @@
-//! The wraith who fetches the rings of the hero from everybody but the hero, and destroys them: `herohunter`
-//! in spec_mobs.c.
+//! The hunters of the hero ring and the One Ring in spec_mobs.c.
 
 use crate::calendar::Clock;
 use crate::fame;
+use crate::fight::Blow;
+use crate::find::{self, Things, Wanted};
 use crate::hero_ring;
+use crate::hunt;
 use crate::movement::come_into;
 use crate::posture::{self, Posture};
 use crate::sounds::is_deaf;
 use crate::telling::{Act, Other, Stage, Telling, To};
 use crate::world::flags::{MonsterFlags, RoomFlags};
+use crate::world::live::trail::{Range, Ways};
 use crate::world::live::{Asked, CharacterId, Gone, ItemId, Place, RoomId, Search, World};
 use crate::world::number::RoomNumber;
 use crate::zones::Sweeps;
@@ -91,10 +94,7 @@ fn hunts(scene: &mut (impl Stage + Sweeps + Clock), who: CharacterId) -> bool {
     }
     match holder {
         Some(own) if own == who => {
-            let world = scene.world_mut();
-            world.remove_item(ring);
-            world.searches(who, None);
-            scene.act(&Act::new("$n grimaces happily.", who), To::Room);
+            destroys(scene, who, ring);
             false
         }
         Some(holder) => {
@@ -194,9 +194,7 @@ fn asks(
     use To::{Other as Theirs, Room};
     let (reads, asked) = match search.asked {
         Asked::Never => {
-            let name = is.about().short_description.clone();
-            // semguard: -commands-through-interpret -- nobody typed it: the server calls `do_wake` here as well
-            posture::wake(scene, who, name.as_bytes());
+            wake_holder(scene, who, holder);
             let ask = "$n says '$N, give me the $p'.";
             let reads = match is_silent {
                 false => vec![(Theirs, ask), (Room, ask)],
@@ -222,7 +220,14 @@ fn asks(
         Asked::Twice => (vec![(Theirs, OVERWHELMS), (Room, SURRENDERS)], None),
     };
     for (to, text) in reads {
-        scene.act(&Act::new(text, who).with(ring).towards(holder), to);
+        // The pokes have a target but no item for watching programs.
+        let act = Act::new(text, who).towards(holder);
+        let act = if is_silent && asked.is_some() {
+            act
+        } else {
+            act.with(ring)
+        };
+        scene.act(&act, to);
     }
     match asked {
         Some(asked) => {
@@ -231,4 +236,167 @@ fn asks(
         }
         None => seizes(scene, who, ring),
     }
+}
+
+fn wake_holder(scene: &mut impl Stage, who: CharacterId, holder: CharacterId) {
+    if let Some(is) = scene.world().character(holder) {
+        let name = is.about().short_description.clone();
+        // semguard: -commands-through-interpret -- both wraiths call do_wake directly
+        posture::wake(scene, who, name.as_bytes());
+    }
+}
+
+fn destroys(scene: &mut impl Stage, who: CharacterId, ring: ItemId) {
+    let world = scene.world_mut();
+    world.remove_item(ring);
+    world.searches(who, None);
+    scene.act(
+        &Act::new("$n grimaces happily.", who).towards(who),
+        To::Room,
+    );
+}
+
+/// Ringwraith, one of the nine. In a fight it is a warrior.
+pub(super) fn one_ring(
+    scene: &mut (impl abilities::Scene + hunt::Walks),
+    who: CharacterId,
+) -> Result<Procedure, Gone> {
+    let world = scene.world();
+    let here = world.still_there(who)?;
+    if world.opponent(who).is_some()
+        && let Some(warrior) = table::of(Compiled::GenericWarrior)
+    {
+        return abilities::turn(scene, who, warrior);
+    }
+    if !world.is_awake(who) {
+        return Ok(Procedure::GoesOn(here));
+    }
+    if !world.has_counted_rings() {
+        counts(scene, who);
+    }
+    let parts = scene.parts();
+    let Some(search) = parts.world.seeks_one_ring(who, parts.random) else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    let name = format!("{}.one ring.", search.nth);
+    let Some(ring) = find::item(scene, who, Wanted::read(name.as_bytes()), Things::World) else {
+        counts(scene, who);
+        scene.world_mut().searches(who, None);
+        return Ok(Procedure::GoesOn(here));
+    };
+    let world = scene.world();
+    let there = world.room_around(ring);
+    if there != world.room_of(who) {
+        return goes_after(scene, who, there);
+    }
+    match world.holder(ring) {
+        Some(holder) if holder == who => {
+            if world.place(ring) != Some(Place::Carried(who)) {
+                crate::channels::log::all_gods_read(scene, "this object is not carried by anyone");
+            }
+            destroys(scene, who, ring);
+            Ok(Procedure::GoesOn(here))
+        }
+        Some(holder) => demands(scene, who, holder, search),
+        None => {
+            let inside = matches!(world.place(ring), Some(Place::Inside(_)));
+            seizes(scene, who, ring);
+            let text = if inside {
+                "$n gets the One Ring."
+            } else {
+                "$n gets the Ring."
+            };
+            scene.act(&Act::new(text, who), To::Room);
+            Ok(Procedure::Everything(here))
+        }
+    }
+}
+
+/// More names count here than when actually looking for it. With an
+/// extra word it counts, but the dot at the end of the search excludes it.
+fn counts(scene: &mut impl Stage, who: CharacterId) {
+    let rings = scene
+        .world()
+        .items()
+        .filter(|(id, _)| find::means_item(scene, who, b"one ring", *id));
+    let visible = rings.take(999).count();
+    scene.world_mut().counts_rings(visible);
+}
+
+fn goes_after(
+    scene: &mut impl hunt::Walks,
+    who: CharacterId,
+    there: Option<RoomId>,
+) -> Result<Procedure, Gone> {
+    let range = Range {
+        ways: Ways {
+            closed_doors: false,
+            other_zones: true,
+        },
+        rooms: 5000,
+    };
+    if let Some(here) = hunt::sets_out(scene, who, there, range)? {
+        return Ok(Procedure::Everything(here));
+    }
+    let world = scene.world_mut();
+    world.searches(who, None);
+    world.still_there(who).map(Procedure::GoesOn)
+}
+
+fn demands(
+    scene: &mut impl abilities::Scene,
+    who: CharacterId,
+    holder: CharacterId,
+    search: Search,
+) -> Result<Procedure, Gone> {
+    let here = scene.world().still_there(who)?;
+    let silent = is_deaf(scene.world(), who);
+    let speak = |scene: &mut _, text: &'static str| {
+        let act = Act::new(text, who).towards(holder);
+        for to in [To::Other, To::Room] {
+            Telling::act(scene, &act, to);
+        }
+    };
+    let asked = match search.asked {
+        Asked::Never => {
+            wake_holder(scene, who, holder);
+            let text = if silent {
+                "$n pokes you in the ribs."
+            } else {
+                "$n says '$N, give me The Ring'."
+            };
+            speak(scene, text);
+            Asked::Once
+        }
+        Asked::Once => {
+            let text = if silent {
+                "$n pokes you in the ribs very painfully."
+            } else {
+                "$n says '$N, give me The Ring *NOW*'."
+            };
+            speak(scene, text);
+            Asked::Twice
+        }
+        Asked::Twice => {
+            if scene.is_peaceful_around(who) {
+                scene.tell(who, "Damn, he's in a safe spot.\n\r");
+                if !silent {
+                    speak(scene, "$n says 'You can't stay here forever, $N'.");
+                }
+            } else {
+                if !silent {
+                    speak(scene, "$n says 'I guess I'll just have to get it myself'.");
+                }
+                // It can take the rest of its turn even after this blow.
+                return scene
+                    .strikes(who, holder, Blow::Plain)
+                    .map(Procedure::GoesOn);
+            }
+            return Ok(Procedure::GoesOn(here));
+        }
+    };
+    scene
+        .world_mut()
+        .searches(who, Some(Search { asked, ..search }));
+    Ok(Procedure::Everything(here))
 }

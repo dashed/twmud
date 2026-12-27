@@ -512,6 +512,41 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
             cover(is_kept(&ours), "the hero keeps it");
         },
     );
+
+    // The target and item of a silent act still matter to a monster's program.
+    let monster = |name| Character {
+        body: ACT_ISNPC,
+        ..somebody(name)
+    };
+    let mut here = super::scene(vec![somebody("ann"), monster("wraith"), monster("wolf")]);
+    here.connections = vec![Some(0)];
+    here.watching = vec![2];
+    here.land.rooms_before = HOME - 1;
+    here.land.rooms[0].flags = SILENCE;
+    here.land.items = vec![Thing {
+        of: Some(RING),
+        place: Carried(0),
+        ..thing("ring hero", "the ring hero")
+    }];
+    here.land.ask_monsters();
+    lay_out(&lib, &[]);
+    server.lay_out(&here);
+    server.knows_everybody_in(&lib);
+    server.stocks(&goods, &dir);
+    server.knows_kinds(&here);
+    let mut ours = Ours::with_goods(&here, &goods);
+    ours.knows_everybody(&[]);
+    // It chooses, pokes twice, takes the ring and destroys it.
+    assert_eq!(ours.lets_hunt(1), server.lets_hunt(1));
+    for (item, target) in [(None, 0), (None, 0), (Some(0), 0), (None, 1)] {
+        let theirs = server.lets_hunt(1);
+        let saw = theirs.0.iter().find_map(|event| match event {
+            Event::Saw(2, seen) => Some((seen.actor, seen.item, &seen.other)),
+            _ => None,
+        });
+        assert_eq!(saw, Some((1, item, &Other::Character(target))));
+        assert_eq!(ours.lets_hunt(1), theirs);
+    }
 }
 
 /// The guard that hears the command is the githezai. The one that answers is the one at this post.

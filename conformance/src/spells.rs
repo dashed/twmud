@@ -715,6 +715,11 @@ pub enum Event {
         who: i64,
         way: i64,
     },
+    /// The direction chosen by go_direction for do_move.
+    Walks {
+        who: i64,
+        way: i64,
+    },
     /// Around themselves.
     Looks {
         who: i64,
@@ -1803,47 +1808,13 @@ impl Scene {
         seed: u64,
     ) -> (Seen, bool) {
         self.enter(server);
-        server.tell(&format!("seed {seed}"));
-        let lines = server.lines(&format!("turns {kind}"));
-        let (last, lines) = lines.split_last().expect("an answer");
-        let is_all = match last.as_str() {
-            "all 1" => true,
-            "all 0" => false,
-            _ => panic!("what is {last}?"),
-        };
-        (Seen::read(lines).0, is_all)
+        server_turn(server, 0, MonsterNumber(kind), seed)
     }
 
     /// The same with `game::monsters`. None if nothing there can do yet what this procedure does, or what
     /// comes of it.
     pub fn ours_turns(&self, kind: MonsterNumber, seed: u64) -> Option<(Seen, bool)> {
-        let mut ours = Ours::new(self, seed);
-        // Whoever is gone by then had a turn.
-        let is_all = match procedures::turn(&mut ours, kind)? {
-            Ok(Procedure::Everything(_)) | Err(Gone) => true,
-            Ok(Procedure::GoesOn(_)) => false,
-            Ok(Procedure::Missing) => unreachable!("it has one"),
-        };
-        ours.can_all.then(|| {
-            let who = ours.player();
-            let mut seen = ours.seen();
-            use procedures::Compiled::{Cityguard, Flame, Jabberwocky};
-            let lessons: &[Skill] = match procedures::listed(kind) {
-                Some(Cityguard) => &[Skill::Rescue],
-                Some(Flame | Jabberwocky) => {
-                    &[Skill::Berserk, Skill::Bash, Skill::Disarm, Skill::Kick]
-                }
-                _ => &[],
-            };
-            if ours.world.character(who).is_some() {
-                for &skill in lessons {
-                    let learned = ours.world.learned_of(who, skill);
-                    seen.known
-                        .push([ours.number(who), skill.number().into(), learned.0.into()]);
-                }
-            }
-            (seen, is_all)
-        })
+        Ours::new(self, seed).turn(kind)
     }
 
     /// How much a blow of the first one does that lands, with `game::fight`. The driver says the same
@@ -2059,6 +2030,10 @@ impl Seen {
                     who: number(0),
                     room: number(1),
                 }),
+                "walk" => seen.events.push(Event::Walks {
+                    who: number(0),
+                    way: number(1),
+                }),
                 "looks" => seen.events.push(Event::Looks { who: number(0) }),
                 "trapped" => seen.events.push(Event::Trapped { who: number(0) }),
                 "flees" => seen.events.push(Event::Flees { who: number(0) }),
@@ -2153,6 +2128,102 @@ impl Seen {
         }
         seen.rites.sort_unstable();
         (seen, said)
+    }
+}
+
+fn server_turn(
+    server: &mut Program,
+    actor: usize,
+    MonsterNumber(kind): MonsterNumber,
+    seed: u64,
+) -> (Seen, bool) {
+    server.tell(&format!("seed {seed}"));
+    let lines = server.lines(&format!("turns {kind} {actor}"));
+    let (last, lines) = lines.split_last().expect("an answer");
+    let is_all = match last.as_str() {
+        "all 1" => true,
+        "all 0" => false,
+        _ => panic!("what is {last}?"),
+    };
+    (Seen::read(lines).0, is_all)
+}
+
+impl Ours<'_> {
+    fn turn(&mut self, kind: MonsterNumber) -> Option<(Seen, bool)> {
+        // Whoever is gone by then had a turn.
+        let is_all = match procedures::turn(self, kind)? {
+            Ok(Procedure::Everything(_)) | Err(Gone) => true,
+            Ok(Procedure::GoesOn(_)) => false,
+            Ok(Procedure::Missing) => unreachable!("it has one"),
+        };
+        self.can_all.then(|| {
+            let who = self.player();
+            let mut seen = self.seen();
+            use procedures::Compiled::{Cityguard, Flame, Jabberwocky};
+            let lessons: &[Skill] = match procedures::listed(kind) {
+                Some(Cityguard) => &[Skill::Rescue],
+                Some(Flame | Jabberwocky) => {
+                    &[Skill::Berserk, Skill::Bash, Skill::Disarm, Skill::Kick]
+                }
+                _ => &[],
+            };
+            if self.world.character(who).is_some() {
+                for &skill in lessons {
+                    let learned = self.world.learned_of(who, skill);
+                    seen.known
+                        .push([self.number(who), skill.number().into(), learned.0.into()]);
+                }
+            }
+            (seen, is_all)
+        })
+    }
+}
+
+/// A sequence of turns on both sides, with the same people and things
+/// throughout. The random stream alone starts afresh on each turn.
+pub struct Turns<'a> {
+    server: Program,
+    ours: Ours<'a>,
+}
+
+impl<'a> Turns<'a> {
+    pub fn new(scene: &'a Scene, mut server: Program) -> Self {
+        scene.enter(&mut server);
+        Self {
+            server,
+            ours: Ours::new(scene, 0),
+        }
+    }
+
+    /// Somebody begins a hunt. Even where there is no trail, this
+    /// leaves them with an idea of how long they would follow one.
+    pub fn hunts(&mut self, who: usize, whom: usize) {
+        self.server.tell(&format!("start_hunt {who} {whom}"));
+        let [one, other] = [who, whom].map(|i| self.ours.ids[i]);
+        game::hunt::begin(&mut self.ours, one, other);
+    }
+    pub fn left_on_trail(&mut self, who: usize) -> Option<i16> {
+        let reply = self.server.ask(&format!("left_on_trail {who}"));
+        let left = reply.parse::<i16>().unwrap();
+        let our = self
+            .ours
+            .world
+            .hunt_of(self.ours.ids[who])
+            .map(|hunt| hunt.patience());
+        assert_eq!(our, (left >= 0).then_some(left));
+        our
+    }
+
+    pub fn acts(&mut self, actor: usize, kind: MonsterNumber, seed: u64) -> (Seen, bool) {
+        let theirs = server_turn(&mut self.server, actor, kind, seed);
+        self.ours.typing = actor;
+        self.ours.random = Seeded::new(seed);
+        let ours = self.ours.turn(kind).expect("a known procedure");
+        assert!(
+            theirs == ours,
+            "different turns for monster {kind} at {actor} with seed {seed}"
+        );
+        theirs
     }
 }
 
@@ -3433,6 +3504,15 @@ impl Saving for Ours<'_> {
 impl Sweeps for Ours<'_> {
     /// No zone sleeps here.
     fn wake(&mut self, _: ZoneNumber) {}
+}
+
+impl game::hunt::Walks for Ours<'_> {
+    fn walks(&mut self, who: CharacterId, way: Direction) {
+        self.happens(Some(Event::Walks {
+            who: self.number(who),
+            way: way.number() as i64,
+        }));
+    }
 }
 
 impl Arrives for Ours<'_> {
