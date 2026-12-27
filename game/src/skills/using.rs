@@ -315,6 +315,13 @@ impl<'a> Able<'a> {
         None
     }
 
+    /// Keep a single word for the usual choice of target, and return what follows it.
+    pub(super) fn take_rest(&mut self) -> &'a [u8] {
+        let (word, rest) = crate::commands::halves(self.argument);
+        self.argument = word;
+        rest
+    }
+
     /// Whether it goes well. They pay for it either way, and wait.
     pub fn draw<S: Scene>(self, scene: &mut S, trial: &Trial) -> Drawn {
         self.before_cost(scene, trial, |_, drawn| drawn)

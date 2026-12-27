@@ -1,9 +1,9 @@
 //! What a thief takes out of a purse or off somebody, and what they do when they notice it.
 
 use super::Skill;
-use super::feats::{BY_THE_STEPS, cost};
+use super::feats::TWO_ROUNDS_ON_FAILURE;
 use super::user::Played;
-use super::using::{Able, Drawn, Mana, Scene, Trial};
+use super::using::{Able, Drawn, Scene};
 use crate::channels::{self, Channel, Listening};
 use crate::fight::Blow;
 use crate::find::{Things, Wanted, item};
@@ -15,11 +15,6 @@ use crate::telling::{Act, Attention, Telling, To};
 use crate::world::flags::{AffectFlags, ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
 use crate::world::live::{CharacterId, Down, ItemId, Place, Slot};
 use rules::position::Position;
-
-const TRIAL: Trial = Trial {
-    badly: cost(Mana::Nothing, 2),
-    ..BY_THE_STEPS
-};
 
 /// The first column of dex_app_skill in constants.c.
 const POCKET: [i32; 26] = [
@@ -123,7 +118,7 @@ pub(super) fn steal(stage: &mut (impl Played + Listening), mut able: Able<'_>) {
     } else {
         Drawn::Well
     };
-    match able.draw_first(stage, &TRIAL, |_| Some(drawn)) {
+    match able.draw_first(stage, &TWO_ROUNDS_ON_FAILURE, |_| Some(drawn)) {
         Some(Drawn::Badly) => noticed(stage, me, other, score - known, prize),
         Some(Drawn::Well) => match prize {
             Prize::Coins => coins(stage, me, other),

@@ -700,6 +700,11 @@ pub enum Event {
         who: i64,
         is_off: bool,
     },
+    /// They are to take a step without followers.
+    Pushed {
+        who: i64,
+        way: i64,
+    },
     /// Around themselves.
     Looks {
         who: i64,
@@ -1919,6 +1924,10 @@ impl Seen {
                     who: number(1),
                     is_off: number(2) != 0,
                 }),
+                "pushed" => seen.events.push(Event::Pushed {
+                    who: number(0),
+                    way: number(1),
+                }),
                 "looks" => seen.events.push(Event::Looks { who: number(0) }),
                 "trapped" => seen.events.push(Event::Trapped { who: number(0) }),
                 "flees" => seen.events.push(Event::Flees { who: number(0) }),
@@ -3019,6 +3028,13 @@ impl Pages for Ours<'_> {
 }
 
 impl Played for Ours<'_> {
+    fn pushed(&mut self, who: CharacterId, way: Direction) {
+        self.happens(Some(Event::Pushed {
+            who: self.number(who),
+            way: way.number().into(),
+        }));
+    }
+
     fn player(&self) -> CharacterId {
         self.ids[self.typing]
     }

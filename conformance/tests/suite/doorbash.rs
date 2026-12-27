@@ -401,12 +401,134 @@ fn searching(server: &mut conformance::drive::Program) {
     assert!(room.ours_reads(line, tie) == theirs, "a roll of 100");
 }
 
+/// A single open way. For now the step itself is recorded like a blow, and
+/// stories::throws_and_holds_do_the_same follows the player through the hatch.
+fn pushes(server: &mut conformance::drive::Program) {
+    use crate::spells::{in_a_field, somebody};
+    use conformance::world::Seeded;
+    use game::class::Class;
+    use game::random::Random;
+    use game::world::number::ItemNumber;
+
+    let mut warrior = somebody();
+    warrior.is_also(Class::Warrior, 7);
+    warrior.knows = vec![(Skill::Push, 70)];
+    warrior.moves = 10;
+    let mut other = somebody();
+    other.is_also(Class::Warrior, 9);
+    let mut room = in_a_field(vec![warrior, other, somebody()]);
+    room.flags = RoomFlags::ARENA;
+    room.rooms.push(Elsewhere {
+        number: Place::Near.room(),
+        sector: Sector::Field,
+        flags: RoomFlags::default(),
+        most: 0,
+    });
+    room.doors.push(Door {
+        from: Place::Here,
+        way: Direction::East,
+        to: Place::Near.room(),
+        names: "hatch",
+        flags: DoorFlags::ISDOOR,
+        key: ItemNumber(-1),
+    });
+    let mut check = |room: &Scene, line: &str, seed: u64| {
+        let (theirs, _) = room.server_reads(server, line, seed);
+        assert!(room.ours_reads(line, seed) == theirs, "{line}, case {seed}");
+        theirs
+    };
+    let east = "push person1 E";
+    for line in [
+        "push",
+        "push the person1 east",
+        "push person1",
+        "push person1 e now",
+        "push person1 north",
+    ] {
+        assert_eq!(check(&room, line, 1).people[0].moves, 10);
+    }
+    for case in 0..7 {
+        let mut denied = room.clone();
+        match case {
+            0 => denied.people[2].fights = Some(1),
+            1 => denied.people[0].rides = Some(2),
+            2 => denied.people[0].moves = 9,
+            3 => denied.flags = denied.flags.with(RoomFlags::NO_PUSH),
+            4 => denied.people[1].position = Position::Sitting,
+            5 => denied.people[2].rides = Some(1),
+            _ => denied.doors[0].flags = DoorFlags::ISDOOR.with(DoorFlags::CLOSED),
+        }
+        let seen = check(&denied, east, 1);
+        assert_eq!(seen.people[0].moves, i64::from(denied.people[0].moves));
+        assert_eq!((seen.drawn, seen.people[0].waits), (0, 0));
+    }
+    // Both weigh 200 and strength is 10. The throw has to be below 19.
+    let seed = |wanted: fn(&mut Seeded) -> bool| {
+        (0..65_536).find(|n| wanted(&mut Seeded::new(*n))).unwrap()
+    };
+    let mut push = |room: &Scene, seed, drawn, waits, angry, moved| {
+        let seen = check(room, east, seed);
+        assert_eq!(
+            (seen.people[0].moves, seen.drawn, seen.people[0].waits),
+            (0, drawn, waits)
+        );
+        assert_eq!(seen.fights.contains(&(1, 0)), angry);
+        let step = Event::Pushed {
+            who: 1,
+            way: Direction::East.number().into(),
+        };
+        assert_eq!(seen.events.last() == Some(&step), moved);
+    };
+    push(&room, seed(|r| r.number(1, 30) == 19), 1, 24, false, false);
+    push(
+        &room,
+        seed(|r| r.number(1, 30) == 18 && r.number(1, 9) < 4),
+        2,
+        0,
+        false,
+        true,
+    );
+    let mut heavy = room.clone();
+    heavy.people[0].constitution = 25;
+    push(&heavy, seed(|r| r.number(1, 30) == 24), 2, 0, false, true);
+    room.people[1] = room.people[1].clone().into_monster();
+    push(&room, 1, 0, 0, true, false);
+    room.people[1].is_also(Class::Warrior, 7);
+    room.people[1] = room.people[1].clone().into_monster();
+    push(&room, seed(|r| r.number(1, 101) == 71), 1, 0, true, false);
+    push(
+        &room,
+        seed(|r| r.number(1, 101) == 70 && r.number(1, 30) == 19),
+        2,
+        24,
+        false,
+        false,
+    );
+    push(
+        &room,
+        seed(|r| r.number(1, 101) <= 70 && r.number(1, 30) < 19 && r.number(1, 9) == 3),
+        3,
+        0,
+        true,
+        false,
+    );
+    push(
+        &room,
+        seed(|r| r.number(1, 101) <= 70 && r.number(1, 30) < 19 && r.number(1, 9) == 4),
+        3,
+        0,
+        false,
+        true,
+    );
+}
+
 /// Who may run, against which door, what is behind it and whom it lets in, what everybody reads, how much it
 /// hurts, where they are then, for how long they wait, and what a mistake has taught them.
 #[test]
 fn a_door_gives_way_as_in_the_server() {
     let outcomes = [&READ[..], &HAPPENS].concat();
     let mut server = rig();
+    pushes(&mut server);
     searching(&mut server);
     reaches(&outcomes, 5_000, scene, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);

@@ -741,6 +741,7 @@ spells	live	suite	shifting::the_second_one_can_be_palmed	ok	any
 spells	proof	kani	game::skills::palming::proofs::who_notices_a_hand	proved	linux
 spells	live	suite	doorbash::a_door_gives_way_as_in_the_server	ok	any
 spells	live	suite	auras::an_aura_does_the_same_as_in_the_server	ok	any
+spells	proof	kani	game::skills::pushing::proofs::only_a_monster_can_take_offence	proved	linux
 spells	proof	kani	game::skills::searching::proofs::only_a_way_in_sight_shows_what_lies_beyond	proved	linux
 spells	live	suite	carving::a_shifter_takes_the_same_samples_as_in_the_server	ok	any
 spells	live	suite	carving::a_ranger_carves_the_same_rations_as_in_the_server	ok	any

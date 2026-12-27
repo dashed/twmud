@@ -77,6 +77,7 @@
  *                          peace WHO, whom nobody in the room fights any more
  *                          saves WHO, whose file would be written now
  *                          keeps LEVEL EXPERIENCE CLASS, of who is away: CLASS is as in away
+ *                          pushed WHO WAY, who tries to step through the exit
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
  *                          flees WHO
@@ -468,6 +469,13 @@ void note_hit(struct char_data *ch, struct char_data *victim, int type)
     else wounds(victim, GET_HIT(victim) + 11);
 }
 
+int note_push(struct char_data *ch, int way)
+{
+    told();
+    printf("pushed %d %d\n", number_of(ch), way);
+    return 1;
+}
+
 void note_look(struct char_data *ch)
 {
     told();
@@ -676,7 +684,9 @@ static struct checked_items {
 #define obj_index checked_items
 /* What somebody is talked into can be any command. It is told, and not done. */
 #define command_interpreter(ch, line, expand) note_line(ch, line)
+#define MoveOne note_push
 #include "skills.c"
+#undef MoveOne
 #undef command_interpreter
 #undef make_object
 #undef obj_index

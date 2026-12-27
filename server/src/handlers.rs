@@ -341,6 +341,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             };
             purging::purge(play, given.who, given.argument, how);
         },
+        Handler::Push => uses_a_skill,
         Handler::Put => |play, given| carrying::put(play, given.who, given.argument),
         Handler::Qcontrol => {
             |play, given| channels::control_quests(play, given.who, given.argument)
@@ -547,7 +548,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Laston
         | Handler::Path
         | Handler::PulseSkill
-        | Handler::Push
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave

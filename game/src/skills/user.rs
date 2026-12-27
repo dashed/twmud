@@ -40,6 +40,9 @@ pub trait Played: Magic {
     /// Whose line it is.
     fn whose(&self) -> Whose;
 
+    /// One step for whoever was pushed, without followers. The way can still be barred.
+    fn pushed(&mut self, who: CharacterId, way: crate::world::number::Direction);
+
     /// What they do shows where they hide: they do not any more, whatever helped them to it.
     /// `game::commands` says when, for [`Scene::betray`](crate::commands::Scene::betray).
     fn come_out(&mut self)

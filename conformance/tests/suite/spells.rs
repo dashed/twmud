@@ -1313,6 +1313,8 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             Event::Says(_) | Event::Kept { .. } | Event::Obeys { .. } => None,
             // See `moves`.
             Event::Looks { .. } | Event::Trapped { .. } | Event::Struck { .. } => None,
+            // See doorbash.
+            Event::Pushed { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,
             Event::Aura { .. } => None,
             Event::Attacked { .. } | Event::Handled { .. } | Event::Shown { .. } => None,

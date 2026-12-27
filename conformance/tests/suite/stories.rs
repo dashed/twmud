@@ -2455,9 +2455,11 @@ const FAILS: &str = "You try to execute an ambush, but fail utterly.";
 /// The same for what throws somebody down. Dee is a warrior, Eve a monk, and both have a sword. Whoever fails
 /// may sit there themselves then, and is not asked for anything more.
 const THROWS: &[Uses] = &[
+    &[(DEE, "push propann east", &["You throw yourself against "])],
     &[
         (EVE, "gattack", READY),
         (EVE, "disarm dummy", UNTRAINED),
+        (ANN, "look", &["Old Tower General Store"]),
         (DEE, "bash nobody", &["Nobody here"]),
         (DEE, "trip dummy", UNTRAINED),
         (DEE, "bash", &["What should this be done to?"]),
@@ -2620,9 +2622,13 @@ fn throws(seed: u64) -> History {
         CAFE,
         DEE,
         Class::Warrior,
-        &[Skill::Bash, Skill::Disarm, Skill::Kick],
+        &[Skill::Bash, Skill::Disarm, Skill::Kick, Skill::Push],
     );
     dee.objects = vec![sword()];
+    // Even the largest roll sends Ann through the open hatch.
+    dee.abilities[0] = 18;
+    let mut ann = expert(CAFE, ANN, Class::Warrior, &[]);
+    ann.weight = 20;
     let mut eve = expert(
         CAFE,
         EVE,
@@ -2638,10 +2644,12 @@ fn throws(seed: u64) -> History {
     let cid = expert(CAFE, CID, Class::Warrior, &[Skill::Bash]);
     let fay = expert(CAFE, FAY, Class::Warrior, &[Skill::DoorBash]);
     let story = History::new("throws", seed, city_with_an_arena)
+        .player(ANN, ann, false)
         .player(FAY, fay, false)
         .player(CID, cid, false)
         .player(DEE, dee, false)
         .player(EVE, eve, false)
+        .log_in(ANN)
         .log_in(FAY)
         .log_in(CID)
         .log_in(DEE)

@@ -114,6 +114,12 @@ pub(super) const BY_THE_STEPS: Trial = Trial {
     ..BY_ONE_DRAW
 };
 
+/// Steal and Push cost two rounds only on failure. Each makes its own draws.
+pub(super) const TWO_ROUNDS_ON_FAILURE: Trial = Trial {
+    badly: cost(Mana::Nothing, 2),
+    ..BY_THE_STEPS
+};
+
 /// One draw decides, and the steps say what it costs.
 pub(super) const BY_ONE_DRAW: Trial = Trial {
     draw: Draw::Known,
@@ -781,6 +787,7 @@ pub fn use_skill<
         Skill::Palm => with_skill(stage, call, super::palming::palm),
         Skill::PickLock => with_skill(stage, call, pick),
         Skill::Probe => with_skill(stage, call, probing::probe),
+        Skill::Push => with_skill(stage, call, super::pushing::push),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),
         Skill::Search => with_skill(stage, call, super::searching::search),
