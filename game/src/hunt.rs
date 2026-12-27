@@ -151,9 +151,12 @@ pub fn track(game: &mut impl Stage, who: CharacterId, tracked: Tracked, argument
         },
         rooms: AS_FAR_AS_IT_GETS,
     };
+    let world = game.world_mut();
     if let Some(quarry) = quarry {
-        let world = game.world_mut();
         world.begins_to_hunt(who, quarry, range, PATIENCE_OF_TRACKERS);
+    } else {
+        // Even a thing in no room, such as a lot at auction, was found by name.
+        world.is_patient(who, PATIENCE_OF_TRACKERS);
     }
 }
 
