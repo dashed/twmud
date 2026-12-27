@@ -128,10 +128,13 @@
  *   goes NUMBER WHOM     the first one is a monster, and does this for somebody as its procedure has it
  *                        once do_abilities() has chosen that. The answer is the same
  *   start_hunt WHO WHOM  the first begins to look for the other
+ *   marks WHO ...        one digit per player, 1 for a marked killer and 0 otherwise
  *   left_on_trail WHO   how much patience is left on their trail, or -1 for no trail
  *   turns KIND [WHO]     the first, or WHO, has a turn by the procedure that spec_assign.c has for KIND
  *                        of monster, in a round if it fights and in peace if not. The answer is the same,
  *                        and then "all 1" if it says that this was all of its turn, or "all 0"
+ *   marked WHO YES       whether the player is marked as a killer from now on
+ *   sought WHO           the person at the end of their trail, or -1 for no trail
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
  *                        what NewSkillSave says: 1 if WHOM is safe, and how many numbers it drew
@@ -1873,17 +1876,34 @@ int main(int argc, char **file)
         else if (is_next("learns")) learns();
         else if (is_next("goes")) goes();
         else if (is_next("turns")) turns();
+        else if (is_next("marks")) {
+            while (has_word()) {
+                int i = word();
+                if (i < 0 || i >= persons) exit(3);
+                putchar(IS_SET(person[i].ch->specials.flags, PLR_PKILLER) ? '1' : '0');
+            }
+        }
         else if (is_next("left_on_trail")) {
             struct char_data *ch = person[word()].ch;
             printf("%d", ch->hunt_info ? (int)ch->persist : -1);
         }
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
+        else if (is_next("sought")) {
+            struct char_data *ch = person[word()].ch;
+            if (ch->hunt_info && !ch->hunt_info->victim) exit(3);
+            printf("%d", ch->hunt_info ? number_of(ch->hunt_info->victim) : -1);
+        }
         else if (is_next("altars")) altars();
         else {
             if (is_next("scene")) scene();
             else if (is_next("miss_second_gate")) miss_gate = 2;
             else if (is_next("replaces_target")) replaces_target();
+            else if (is_next("marked")) {
+                struct char_data *ch = person[word()].ch;
+                if (word()) SET_BIT(ch->specials.flags, PLR_PKILLER);
+                else REMOVE_BIT(ch->specials.flags, PLR_PKILLER);
+            }
             else if (is_next("room")) set_room();
             else if (is_next("gone")) room_db[word()] = 0;
             else if (is_next("goes_to")) goes_to();

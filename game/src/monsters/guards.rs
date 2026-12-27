@@ -13,6 +13,7 @@ use crate::sounds::is_deaf;
 use crate::spells::working::is_god;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
+use crate::world::live::trail::Quarry;
 use crate::world::live::{CharacterId, Gone, Kind};
 use crate::world::number::MonsterNumber;
 use rules::position::Position;
@@ -20,6 +21,63 @@ use rules::position::Position;
 use super::Procedure;
 use super::abilities::{self, Scene, table};
 use super::procedures::Compiled;
+
+/// A bounty hunter's idle turn, before the usual Alkian abilities.
+/// The first killer in the room takes precedence over any trail. A hunt
+/// at a distance has a level limit, but the strike in the room has none.
+pub(super) fn bounty(scene: &mut impl Scene, who: CharacterId) -> Option<Result<Procedure, Gone>> {
+    let world = scene.world();
+    let room = world.room_of(who)?;
+    let marked = |other: &CharacterId| world.has_chosen(*other, PlayerFlags::PKILLER);
+    let convict = world.people(room).find(marked);
+    if let Some(whom) = convict {
+        let words = "$n screams 'Murder! Scum of the earth!'";
+        scene.act(&Act::new(words, who).towards(whom), To::Room);
+        let hit = scene.strikes(who, whom, Blow::Plain);
+        hunt::end(scene.world_mut(), who, hunt::End::Trail);
+        return Some(hit.map(Procedure::Everything));
+    }
+
+    if let Some(hunt) = world.hunt_of(who) {
+        // A program can send a monster to a room, with no person to check.
+        if let Quarry::Somebody(whom) = hunt.trail().goal().quarry
+            && !marked(&whom)
+        {
+            let words = "You sense $N has changed their evil ways";
+            scene.act(&Act::new(words, who).towards(whom).hidden(), To::Actor);
+            scene.act(&Act::new("$n spits in disgust.", who).hidden(), To::Room);
+            hunt::end(scene.world_mut(), who, hunt::End::Trail);
+        }
+        // Even if the trail ended just now, do not start a new one yet.
+        return None;
+    }
+
+    let level = world.character(who)?.life().level();
+    // EACH_CHARACTER, newest first. Even a failed search sets ROAM.
+    let mut next = world.characters().next().map(|(id, _)| id);
+    while let Some(whom) = next {
+        let world = scene.world();
+        next = world.character_before(whom);
+        let within_reach = world
+            .character(whom)
+            .is_some_and(|is| is.is_player() && is.life().level() <= level);
+        if within_reach && world.has_chosen(whom, PlayerFlags::PKILLER) {
+            hunt::begin(scene, who, whom);
+            if scene.world().hunt_of(who).is_some() {
+                let own = Act::new("You go in search of $N", who)
+                    .towards(whom)
+                    .hidden();
+                scene.act(&own, To::Actor);
+                let look = Act::new("$n gets a determined look on his face", who)
+                    .towards(whom)
+                    .hidden();
+                scene.act(&look, To::Room);
+                return Some(scene.world().still_there(who).map(Procedure::Everything));
+            }
+        }
+    }
+    None
+}
 
 /// What one of these does before it fights, and while nobody fights it.
 pub(super) struct Guard {

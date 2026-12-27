@@ -1,0 +1,173 @@
+// One hunter, two reachable players in the next room and a much
+// stronger one here. The next room is through a closed door. Player 2
+// joined after player 1. Nobody moves. A blow stops at hit().
+
+type Answer =
+    | Ready
+    | Mark
+    | Search
+    | Disgust
+    | Strike
+    | Wait
+
+const KEEPS_THE_TRAIL: Bool;
+const IGNORES_PARDON: Bool;
+
+struct Bounty {
+    first: Bool,
+    second: Bool,
+    local: Bool,
+    sought: Nat,
+    answer: Answer,
+    served: Bool,
+}
+
+impl Bounty {
+    action init() -> Bounty {
+        Bounty {
+            first: true,
+            second: false,
+            local: false,
+            sought: 0,
+            answer: Ready,
+            served: false,
+        }
+    }
+
+    fn pardoned(self) -> Bool {
+        (self.sought == 1 && !self.first) || (self.sought == 2 && !self.second)
+    }
+
+    action charge_first(self) -> Bounty {
+        require !self.first && self.sought != 1;
+        Self {
+            ..self,
+            first: true,
+            answer: Mark,
+            served: false,
+        }
+    }
+
+    action charge_second(self) -> Bounty {
+        require !self.second && self.sought != 2;
+        Self {
+            ..self,
+            second: true,
+            answer: Mark,
+            served: false,
+        }
+    }
+
+    action change_here(self) -> Bounty {
+        Self {
+            ..self,
+            local: !self.local,
+            answer: Mark,
+            served: false,
+        }
+    }
+
+    action pardon(self) -> Bounty {
+        require self.sought != 0 && !self.pardoned();
+        Self {
+            ..self,
+            first: self.first && self.sought != 1,
+            second: self.second && self.sought != 2,
+            answer: Mark,
+            served: false,
+        }
+    }
+
+    action turn(self) -> Bounty {
+        if self.local {
+            Self {
+                ..self,
+                sought: if KEEPS_THE_TRAIL { self.sought } else { 0 },
+                answer: Strike,
+                served: true,
+            }
+        } else if self.sought == 0 && (self.first || self.second) {
+            Self {
+                ..self,
+                sought: if self.second { 2 } else { 1 },
+                answer: Search,
+                served: true,
+            }
+        } else if self.pardoned() && !IGNORES_PARDON {
+            Self {
+                ..self,
+                sought: 0,
+                answer: Disgust,
+                served: false,
+            }
+        } else {
+            Self {
+                ..self,
+                answer: Wait,
+                served: false,
+            }
+        }
+    }
+
+    action next(self) -> Bounty {
+        any {
+            self.turn(),
+            self.charge_first(),
+            self.charge_second(),
+            self.change_here(),
+            self.pardon(),
+        }
+    }
+
+    fn one_job_at_a_time(self) -> Bool {
+        (self.answer != Strike || self.sought == 0) && (self.answer != Search || self.sought != 0)
+    }
+
+    fn leaves_the_pardoned_alone(self, after: Bounty) -> Bool {
+        !self.pardoned() || after.answer == Mark || after.sought == 0
+    }
+
+    fn a_pardon_ends_the_hunt() -> Temporal {
+        leads_to(fn(s: Bounty) { s.pardoned() }, fn(s: Bounty) { s.sought == 0 })
+    }
+}
+
+model hunters {
+    const KEEPS_THE_TRAIL = false;
+    const IGNORES_PARDON = false;
+    init = Bounty::init;
+    next = Bounty::next;
+    invariants = [Bounty::one_job_at_a_time];
+    step_properties = [Bounty::leaves_the_pardoned_alone];
+    fairness = [weakly_fair(fn(s: Bounty) { s.turn() })];
+    properties = [Bounty::a_pardon_ends_the_hunt];
+    deadlock = false;
+}
+
+model bug_strikes_and_hunts {
+    ..hunters;
+    const KEEPS_THE_TRAIL = true;
+    step_properties = [];
+    fairness = [];
+    properties = [];
+    expect = invariant(Bounty::one_job_at_a_time);
+}
+
+model bug_ignores_pardon {
+    ..hunters;
+    const IGNORES_PARDON = true;
+    fairness = [];
+    properties = [];
+    expect = step_property(Bounty::leaves_the_pardoned_alone);
+}
+
+test bounty_both {
+    model = hunters;
+    mode = drive;
+    runtime = exec;
+    entry = "abilities-driver";
+    args = ["--bounty"];
+    seeds = 60;
+    steps = 24;
+    disabled_every = 4;
+}

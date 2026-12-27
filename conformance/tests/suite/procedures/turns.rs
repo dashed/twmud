@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 88;
+const HERE: usize = 89;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -961,6 +961,7 @@ fn cave_guard() {
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    bounty_hunters();
     one_ring();
     ambush();
     golgar();
@@ -2060,6 +2061,108 @@ fn one_ring() {
             assert_eq!(went, walks);
         }
     }
+}
+
+/// The extra conditions for a search do not apply to a strike in
+/// the same room. The closed door lets a hunt begin.
+fn bounty_hunters() {
+    use conformance::spells::{Door, Turns};
+    use game::world::flags::DoorFlags;
+    use game::world::number::Direction;
+
+    // A name gives a new trail without changing the patience left on the old one.
+    fn again(both: &mut Turns<'_>, left: Option<i16>) {
+        assert_eq!(both.sought(0), None);
+        assert!(left.is_some_and(|turns| turns > 0));
+        both.reads("track person1");
+        assert_eq!(both.sought(0), Some(1));
+        assert_eq!(both.left_on_trail(0), left);
+    }
+
+    let hunter = all()[&Compiled::BountyHunter];
+    let other = crate::spells::somebody;
+    let player = |level, place| {
+        let mut p = other();
+        has_a_level(&mut p, level);
+        Person {
+            place,
+            kills: true,
+            ..p
+        }
+    };
+    let own = Person {
+        kills: false,
+        is_away: true,
+        ..player(20, Place::Here).into_monster()
+    };
+    let exact = player(20, Place::Near);
+    let far = player(8, Place::Far);
+    let high = player(21, Place::Near);
+    let animal = Person {
+        is_away: true,
+        ..player(10, Place::Near).into_monster()
+    };
+    let mut field = crate::spells::in_a_field(vec![own, exact, far, high, animal, other()]);
+    field.doors = vec![Door {
+        from: Place::Here,
+        way: Direction::East,
+        to: Place::Near.room(),
+        names: "gate",
+        flags: DoorFlags::CLOSED,
+        key: ItemNumber::NONE,
+    }];
+    for in_shape in [false, true] {
+        let mut room = field.clone();
+        if in_shape {
+            room.people[1] = room.people[1].clone().in_shape_of(KINDS[0].0);
+        }
+        let mut both = Turns::new(&room, rig());
+        let (seen, done) = both.acts(0, hunter, 1);
+        assert!(done && seen.people[0].roams);
+        assert_eq!(both.sought(0), Some(1));
+        let left = both.left_on_trail(0);
+        both.marked(1, false);
+        let (seen, _) = both.acts(0, hunter, 2);
+        assert!(
+            seen.events.iter().any(
+                |e| matches!(e,Event::Reads{who:5,text} if text.contains("spits in disgust."))
+            )
+        );
+        again(&mut both, left);
+    }
+    let mut nowhere = field.clone();
+    nowhere.doors.clear();
+    let mut both = Turns::new(&nowhere, rig());
+    let (seen, _) = both.acts(0, hunter, 3);
+    assert!(seen.people[0].roams);
+    assert_eq!(both.sought(0), None);
+    // Two killers arrive. The newest one in the room is invisible,
+    // a level higher and already there when the old trail is checked.
+    field.people[2].place = Place::Here;
+    field.people[3].place = Place::Here;
+    field.people[3].affected = AffectFlags::INVISIBLE;
+    field.flags = RoomFlags::SILENCE.with(RoomFlags::PEACEFUL);
+    let mut both = Turns::new(&field, rig());
+    both.hunts(0, 1);
+    assert_eq!(both.sought(0), Some(1));
+    let left = both.left_on_trail(0);
+    let (seen, done) = both.acts(0, hunter, 4);
+    assert!(
+        done && seen.events.iter().any(|e| matches!(
+            e,
+            Event::Struck {
+                by: 0,
+                who: 3,
+                with: -1
+            }
+        ))
+    );
+    assert!(
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:5,text} if text.contains("Scum of the earth!")))
+    );
+    again(&mut both, left);
 }
 
 /// The others seldom find a corpse.

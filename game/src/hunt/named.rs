@@ -184,7 +184,7 @@ fn traces(
     if !game.light(here).shows_items() {
         match command {
             Pursuit::Hunt => {
-                game.world_mut().stops_hunting(who);
+                super::end(game.world_mut(), who, super::End::Trail);
                 game.tell(who, "It's too dark in here to track...\n\r");
             }
             Pursuit::Track => game.tell(who, "It's much too dark in here to track...\n\r"),

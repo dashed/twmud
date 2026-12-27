@@ -399,7 +399,7 @@ impl<'a> Ours<'a> {
 
     pub fn stops(&mut self, who: usize) {
         let hunter = self.inner.land.characters[who];
-        hunt::stop_tracking(self.world_mut(), hunter);
+        hunt::end(self.world_mut(), hunter, hunt::End::Tracking);
     }
 
     pub fn happens(&mut self, what: Happens) {

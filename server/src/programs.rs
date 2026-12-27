@@ -612,7 +612,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn stop_hunting(&mut self, who: Here<CharacterId>) {
-        hunt::stop_tracking(self.world_mut(), who.id());
+        hunt::end(self.world_mut(), who.id(), hunt::End::Tracking);
     }
 
     fn forgive(&mut self, who: Here<CharacterId>) {

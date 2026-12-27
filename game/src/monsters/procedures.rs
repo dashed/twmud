@@ -118,7 +118,15 @@ where
             }
             GenericCleric
         }
-        Some(procedure) => acts_as(procedure, kind),
+        Some(procedure) => {
+            if procedure == BountyHunter
+                && scene.world().opponent(who).is_none()
+                && let Some(result) = guards::bounty(scene, who)
+            {
+                return Some(result);
+            }
+            acts_as(procedure, kind)
+        }
         None => return Some(Ok(Procedure::Missing)),
     };
     if let Some(table) = table::of(procedure) {
@@ -197,6 +205,7 @@ const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> P
 fn acts_as(procedure: Compiled, kind: MonsterNumber) -> Compiled {
     match procedure {
         RepairGuy => GenericWarrior,
+        BountyHunter => AlkianWarrior,
         Blocker => super::blockers::fights_as(kind),
         _ => procedure,
     }
@@ -210,7 +219,6 @@ fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
             GenericWarrior
         }
         RivendellGuard => GenericPaladin,
-        BountyHunter => AlkianWarrior,
         _ => acts_as(procedure, kind),
     };
     let all = &[

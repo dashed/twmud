@@ -2187,6 +2187,53 @@ pub struct Turns<'a> {
 }
 
 impl<'a> Turns<'a> {
+    /// Lay out the same scene again. As with Scene::enter, this
+    /// leaves any static memory of the procedure itself in place.
+    pub fn reset(&mut self) {
+        let scene = self.ours.scene;
+        scene.enter(&mut self.server);
+        self.ours = Ours::new(scene, 0);
+    }
+
+    /// The marks the hunter can see after this turn, also after a pardon.
+    pub fn marks<const N: usize>(&mut self, players: [usize; N]) -> [bool; N] {
+        let mut line = String::from("marks");
+        let marked = players.map(|i| {
+            write!(line, " {i}").unwrap();
+            let id = self.ours.ids[i];
+            self.ours.world.has_chosen(id, PlayerFlags::PKILLER)
+        });
+        let digits = marked.map(|yes| if yes { b'1' } else { b'0' });
+        assert_eq!(self.server.ask(&line).as_bytes(), digits.as_slice());
+        marked
+    }
+
+    /// The player gets, or loses, the mark of a killer.
+    pub fn marked(&mut self, who: usize, yes: bool) {
+        self.server
+            .tell(&format!("marked {who} {}", i32::from(yes)));
+        let id = self.ours.ids[who];
+        assert!(self.ours.world.choose(id, PlayerFlags::PKILLER, yes));
+    }
+
+    /// The bounty hunter is on somebody's trail, or none.
+    pub fn sought(&mut self, who: usize) -> Option<usize> {
+        let answer = self
+            .server
+            .ask(&format!("sought {who}"))
+            .parse::<i64>()
+            .unwrap();
+        let hunter = self.ours.ids[who];
+        let ours = self.ours.world.hunt_of(hunter).map(|hunt| {
+            let Quarry::Somebody(whom) = hunt.trail().goal().quarry else {
+                panic!("no person on the trail")
+            };
+            self.ours.number(whom)
+        });
+        assert_eq!(ours, (answer >= 0).then_some(answer));
+        ours.map(|n| usize::try_from(n).expect("a person in this scene"))
+    }
+
     pub fn new(scene: &'a Scene, mut server: Program) -> Self {
         scene.enter(&mut server);
         Self {
@@ -2202,6 +2249,14 @@ impl<'a> Turns<'a> {
         let [one, other] = [who, whom].map(|i| self.ours.ids[i]);
         game::hunt::begin(&mut self.ours, one, other);
     }
+
+    /// The first person types in the scene as the previous turn left it.
+    pub fn reads(&mut self, line: &str) {
+        let (seen, _) = Seen::read(&self.server.lines(&format!("types {line}")));
+        self.ours.reads(line);
+        assert!(self.ours.seen() == seen, "different replies after a turn");
+    }
+
     pub fn left_on_trail(&mut self, who: usize) -> Option<i16> {
         let reply = self.server.ask(&format!("left_on_trail {who}"));
         let left = reply.parse::<i16>().unwrap();

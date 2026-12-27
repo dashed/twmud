@@ -1407,6 +1407,9 @@ abilities	model	spec/wraith.spock	nine	ok	any
 abilities	model	spec/wraith.spock	bug_forgets_its_ring	step_property(Hunt::one_search)	any
 abilities	model	spec/wraith.spock	bug_strikes_too_soon	step_property(Hunt::warns_first)	any
 abilities	proof	kani	game::world::live::character::search::proofs::one_beyond_the_visible_rings	proved	linux
+abilities	model	spec/bounty.spock	hunters	ok	any
+abilities	model	spec/bounty.spock	bug_strikes_and_hunts	invariant(Bounty::one_job_at_a_time)	any
+abilities	model	spec/bounty.spock	bug_ignores_pardon	step_property(Bounty::leaves_the_pardoned_alone)	any
 abilities	model	spec/abilities.spock	any_table	proved	any
 abilities	model	spec/abilities.spock	paladin	ok	any
 abilities	model	spec/abilities.spock	paladin_in_a_fight	ok	any

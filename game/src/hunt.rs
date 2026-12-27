@@ -144,9 +144,16 @@ pub fn is_sent_to(world: &mut World, who: CharacterId, to: Destination) {
 }
 
 /// StopTracking is the one end which takes away the remaining turns as well.
-pub fn stop_tracking(world: &mut World, who: CharacterId) {
+pub enum End {
+    Trail,
+    Tracking,
+}
+
+pub fn end(world: &mut World, who: CharacterId, what: End) {
     world.stops_hunting(who);
-    world.is_patient(who, 0);
+    if let End::Tracking = what {
+        world.is_patient(who, 0);
+    }
 }
 
 /// What the program of a tracker names.
@@ -226,7 +233,7 @@ pub fn turn(scene: &mut impl Scene, who: CharacterId) -> Result<Here, Gone> {
     {
         attack(scene, who, whom)?;
     }
-    scene.world_mut().stops_hunting(who);
+    end(scene.world_mut(), who, End::Trail);
     Ok(here)
 }
 

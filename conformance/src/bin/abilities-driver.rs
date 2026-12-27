@@ -307,8 +307,15 @@ impl Driver {
 #[path = "abilities-driver/wraith.rs"]
 mod wraith;
 
+#[path = "abilities-driver/bounty.rs"]
+mod bounty;
+
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args[0] == "--bounty" {
+        return bounty::serve();
+    }
+
     if args[0] == "--wraith" {
         return wraith::serve();
     }
