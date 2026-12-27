@@ -17,7 +17,7 @@ use game::carrying::Handling;
 use game::channels::Listening;
 use game::channels::log::LogLine;
 use game::class::{Class, Classes, Levels};
-use game::commands::{Actor, CommandNumber, Handler, Whose};
+use game::commands::{Actor, Call, CommandNumber, Handler, Whose};
 use game::decay::{self, How};
 use game::effects::Effects;
 use game::effects::change::{Change, Flags};
@@ -3647,15 +3647,16 @@ impl Obeying for Ours<'_> {
     }
 }
 
-/// A guard order, a charmed monster or the troglodyte cook.
+/// A guard order, a charmed monster, the cook or a magician using a ball.
 impl following::Commands for Ours<'_> {
-    fn carries_out(
-        &mut self,
-        who: CharacterId,
-        handler: Handler,
-        _: CommandNumber,
-        argument: &[u8],
-    ) -> bool {
+    fn carries_out(&mut self, who: CharacterId, call: &Call) -> bool {
+        let handler = call.command().handler();
+        let argument = call.argument();
+        if handler == Handler::Use {
+            assert_eq!(self.player(), who);
+            self.whose = call.whose();
+            return use_magic(self, call);
+        }
         match handler {
             Handler::Guard => guard::guard(self, who, argument),
             Handler::Put => game::carrying::put(self, who, argument),

@@ -58,27 +58,22 @@ impl Obeying for Ours<'_> {
 }
 
 impl Commands for Ours<'_> {
-    fn carries_out(
-        &mut self,
-        who: CharacterId,
-        handler: Handler,
-        number: CommandNumber,
-        argument: &[u8],
-    ) -> bool {
-        obey(self, who, handler, number, argument)
+    fn carries_out(&mut self, who: CharacterId, call: &Call) -> bool {
+        let command = call.command();
+        obey(
+            self,
+            who,
+            command.handler(),
+            command.number(),
+            call.argument(),
+        )
     }
 }
 
 /// The commands that a scene has for those who get an order there.
 pub(crate) trait Commands: Stage {
     /// False if it is none of them.
-    fn carries_out(
-        &mut self,
-        who: CharacterId,
-        handler: Handler,
-        number: CommandNumber,
-        argument: &[u8],
-    ) -> bool;
+    fn carries_out(&mut self, who: CharacterId, call: &Call) -> bool;
 }
 
 /// [`Obeying::does`] in such a scene.
@@ -198,13 +193,13 @@ impl<S: Commands> commands::Scene for Body<'_, S> {
 
     fn run(&mut self, call: Call) {
         let command = call.command();
-        let (handler, number) = (command.handler(), command.number());
+        let handler = command.handler();
         // For a monster it does nothing: `do_quit`.
         if handler == Handler::Quit {
             return;
         }
         let ours = &mut *self.ours;
-        let is_known = ours.carries_out(self.who, handler, number, call.argument());
+        let is_known = ours.carries_out(self.who, &call);
         assert!(is_known, "nobody is told to {} here", command.name());
     }
 }

@@ -5,6 +5,8 @@
 //! a shop, for kinds whose files do not say that they have a procedure, and for one that there is not.
 
 use crate::class::Class;
+use crate::commands::Whose;
+use crate::random::Random;
 use crate::spells::working::Magic;
 use crate::world::live::{CharacterId, Gone, Here, Kind, World};
 use crate::world::number::MonsterNumber;
@@ -96,6 +98,15 @@ where
 {
     let who = scene.player();
     let procedure = match of_kind(scene.world(), who, kind) {
+        Some(TyrsisMagician) => {
+            // Before checking whether it can cast. The ordinary command
+            // can still fail, or there can be no ball. Either takes the turn.
+            if scene.world().opponent(who).is_some() && scene.random().number(0, 1) != 0 {
+                scene.does(who, b"use ball", Whose::HANDED_ON);
+                return Some(scene.world().still_there(who).map(Procedure::Everything));
+            }
+            MagicUser2
+        }
         Some(RivendellGuard) => {
             if scene.world().opponent(who).is_none()
                 && let Some(result) = guards::attacks_evil(scene, who)

@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 90;
+const HERE: usize = 91;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1321,9 +1321,85 @@ fn old_mage() {
     }
 }
 
+/// In Tyrsis two magicians are put in the streets. Only one gets
+/// the ball, a staff of fear. The other tries the command too.
+fn crystal_ball() {
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::slot::Slot;
+
+    let kind = all()[&Compiled::TyrsisMagician];
+    let other = crate::spells::somebody;
+    let mut mage = other();
+    has_a_level(&mut mage, 15);
+    let awake = Person {
+        fights: Some(1),
+        is_away: true,
+        ..mage.into_monster()
+    };
+    let field = crate::spells::in_a_field(vec![awake, other(), other()]);
+    let mut server = rig();
+    let mut both = |scene: &Scene, seed| {
+        let (seen, done) = scene.server_turns(&mut server, kind, seed);
+        assert!(
+            scene.ours_turns(kind, seed) == Some((seen.clone(), done)),
+            "the street magician, seed {seed}"
+        );
+        (seen, done)
+    };
+    let choose = |n| {
+        (0..256)
+            .find(|seed| Seeded::new(*seed).number(0, 1) == n)
+            .unwrap()
+    };
+    let (casts, uses) = (choose(0), choose(1));
+    let tapped = |seen: &Seen| {
+        seen.events.iter().any(|e|matches!(e,Event::Reads{who:2,text} if text.contains("taps ")&&text.contains("crystal ball")))
+    };
+    let mut empty = field.clone();
+    empty.people[0].is_away = false;
+    let (seen, done) = both(&empty, uses);
+    assert!(
+        done && seen.drawn == 1
+            && seen
+                .events
+                .iter()
+                .any(|e| matches!(e,Event::Reads{who:0,text} if text.contains("do not hold")))
+    );
+    let mut room = field;
+    room.kinds = Kinds::All;
+    room.things = vec![Thing {
+        values: [50, 20, 20, 66],
+        ..Thing::new(At::Worn(0, Slot::Held), ItemNumber(2706))
+    }];
+    let (seen, done) = both(&room, casts);
+    assert!(done && !tapped(&seen) && seen.things[0].values[2] == 20 && seen.drawn >= 2);
+    for (flags, charges, left) in [
+        (RoomFlags::default(), 20, 19),
+        (RoomFlags::default(), 0, 0),
+        (RoomFlags::NO_MAGIC, 1, 1),
+        (RoomFlags::PEACEFUL, 2, 2),
+    ] {
+        let mut street = room.clone();
+        street.flags = flags;
+        street.things[0].values[2] = charges;
+        let (seen, done) = both(&street, uses);
+        assert!(done && tapped(&seen) && seen.things[0].values[2] == left);
+    }
+    room.people[0].falls = Some(Position::Resting);
+    let (rest, done) = both(&room, uses);
+    assert!(done && !tapped(&rest) && rest.things[0].values[2] == 20);
+    assert_eq!(rest.people[0].position, Position::Resting as i64);
+    room.people[0].fights = None;
+    room.people[0].falls = None;
+    let (idle, done) = both(&room, uses);
+    assert!(!done && idle.drawn == 0 && !tapped(&idle));
+}
+
 /// Among all the others nearly every mage has a level at which it draws the same.
 #[test]
 fn a_mage_casts_what_it_casts_in_the_server() {
+    crystal_ball();
     old_mage();
     let mage = (Compiled::MagicUser2, all()[&Compiled::MagicUser2]);
     agree(&CAST, 2000, move |g| {
