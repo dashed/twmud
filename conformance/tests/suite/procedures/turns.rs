@@ -3769,7 +3769,12 @@ fn the_dog_and_the_dead() {
         let (seen, did) = both.acts(1, kind, 19);
         assert_eq!(did, another);
         assert!(seen.built.is_empty());
-        assert_eq!(seen.things.len(), 2);
+        // With this seed the zombie starts with 46 gold. The coins
+        // stay in the dust alongside the key it took from the corpse.
+        assert_eq!(seen.things.len(), 3);
+        assert!(seen.things.iter().any(|thing| thing.at == [-3, -1]
+            && thing.texts[0] == "coins gold"
+            && thing.values[0] == 46));
         assert!(
             seen.things
                 .iter()
