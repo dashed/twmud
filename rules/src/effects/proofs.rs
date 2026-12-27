@@ -204,6 +204,22 @@ fn only_the_caster_can_stop_paying() {
     assert!(all_of(list[0].1) == all_of(after(a)));
     assert!(all_of(list[1].1) == all_of(after(b)));
 
+    // A scheduled lookup must still find its own effect, even when
+    // both entries have the same spell number.
+    let id = super::EffectId(kani::any());
+    let expected = if id == newer {
+        Some(after(a))
+    } else if id == older {
+        Some(after(b))
+    } else {
+        None
+    };
+    assert!(effects.get(id).copied().map(all_of) == expected.map(all_of));
+    let in_a_round = matches!(a.lasts, Lasts::Rounds);
+    assert!((list[0].1.due() == super::lasting::Due::InARound) == in_a_round);
+    kani::cover!(a.of == b.of && id == older && a.caster != b.caster);
+    kani::cover!(id != newer && id != older);
+
     let first = changes(a) && a.of != 0;
     let second = changes(b) && a.of != b.of;
     assert!(messages.len() == usize::from(first) + usize::from(second));
@@ -225,7 +241,7 @@ fn only_the_caster_can_stop_paying() {
 #[kani::proof]
 #[kani::unwind(6)]
 fn a_released_spell_lasts_to_its_next_hour() {
-    use super::lasting::Form;
+    use super::lasting::{Due, Form};
     let cost: i32 = kani::any_where(|cost| *cost > 0);
     let form: Form = kani::any();
     let owner: u8 = kani::any();
@@ -241,7 +257,7 @@ fn a_released_spell_lasts_to_its_next_hour() {
     let now = effects.get(id).unwrap();
     let released = who == owner && form == Form::Unchanged;
     assert!(now.caster == if released { None } else { Some(owner) });
-    assert!(now.left == 0 && now.due() == effect.due());
+    assert!(now.left == 0 && now.due() == Due::InAnHour);
 
     let mana: i16 = kani::any();
     let is_near: bool = kani::any();
