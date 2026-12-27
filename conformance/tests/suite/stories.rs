@@ -9425,7 +9425,7 @@ fn of_gods() -> Vec<Called> {
 
 #[test]
 fn pupils_learn_the_same() {
-    let told = tell_all(pupils, &NOT_YET_IN_COMMANDS);
+    let [told] = Witnesses::Pupils.tell([pupils]);
     told.are_read_in(
         &[
             ("still a beginner", ANN, "You raise a level"),
@@ -9496,57 +9496,53 @@ fn visiting_mallune(seed: u64) -> History {
     .stop()
 }
 
-/// And whoever connects a procedure to this one.
+/// Every procedure that takes a command must be called in its own group of stories. A call
+/// that happens to be made in some other story does not count.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Witnesses {
+    Pupils,
+    Trade,
+    Magic,
+    Visitors,
+}
+
+impl Witnesses {
+    fn for_procedure(which: Procedure) -> Self {
+        use Procedure::*;
+        match which {
+            GuildMaster => Self::Pupils,
+            Avatar | Altar | Bank | Board | Chests | Copier | Dump | Emperor | Fountain
+            | Forger | GuildBank | HeroRing | Keeper | Morgue | Pawnshop | Receptionist
+            | Renamer => Self::Trade,
+            Berry | Blocker | Gateway | Lamp | PetShop | Prayers | Tormentor => Self::Magic,
+            Mender | PalmReader | Still => Self::Visitors,
+        }
+    }
+
+    fn tell<const N: usize>(self, stories: [Story; N]) -> [Told; N] {
+        let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+        let told = tell_each(stories.map(|story| (story, not_yet)));
+        let mut seen = Seen::default();
+        for story in &told {
+            seen.called.extend(story.seen.called.iter().cloned());
+        }
+        let here = Procedure::ALL
+            .iter()
+            .copied()
+            .filter(|&which| Self::for_procedure(which) == self)
+            .map(Called::Procedure);
+        let never = never_done(&seen, here);
+        assert!(
+            never.is_empty(),
+            "No story in this group compares these procedures with C++: {never:?}"
+        );
+        told
+    }
+}
+
 #[test]
 fn procedures_do_the_same() {
-    let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
-    let [told, gateways, bought, wished, bodies, monsters] = tell_each([
-        (trade, not_yet),
-        (ways_to_other_rooms, not_yet),
-        (pets, not_yet),
-        (wishes, not_yet),
-        (in_other_bodies, not_yet),
-        (turns_of_monsters, not_yet),
-    ]);
-    let fight = "the gardener fights";
-    let spell = "Spell : 'faerie fire'";
-    let glow = "You are briefly surrounded by a redish glow!";
-    monsters.are_read_in(
-        &[
-            ("what is left", ANN, "This mobile has special powers"),
-            (fight, BOB, "calls upon magical faeries for aid"),
-            (fight, ANN, glow),
-            (fight, BOB, "is briefly surrounded by a redish glow!"),
-            ("who glows", ANN, spell),
-        ],
-        &[(fight, BOB, glow), ("who glows", BOB, spell)],
-    );
-    for telling in &bodies.tellings {
-        assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));
-        assert!(
-            telling
-                .drawn
-                .contains(&("melt".to_owned(), (7_200, 28_800)))
-        );
-        let floor = &telling.read[&("in a pool".to_owned(), BOB.to_owned())];
-        let (_, after_coins) = floor
-            .split_once("A pile of gold coins.")
-            .expect("the coins");
-        let (_, after_token) = after_coins
-            .split_once("A copper token lies here.")
-            .expect("the token");
-        assert!(after_token.contains("A thing lies here."), "{floor}");
-    }
-    assert!(
-        gateways.tellings.iter().any(|one| {
-            let there = &one.read[&("still here".to_owned(), GOD.to_owned())];
-            let alone = &one.read[&("the far end is alone".to_owned(), DEE.to_owned())];
-            there.matches("You feel a violent lurch").count() == 2
-                && alone.matches("An unseen force keeps you out").count() == 2
-                && alone.contains("The gateway flares suddenly")
-        }),
-        "no lasting pair was crossed both ways before one end was removed"
-    );
+    let [told, visit] = Witnesses::Trade.tell([trade, visiting_mallune]);
     for telling in &told.tellings {
         let sale = &telling.read[&("the pawnshop".to_owned(), ANN.to_owned())];
         let paid = sale.split_once("Slick Willy gives you ").expect("a sale").1;
@@ -9572,7 +9568,6 @@ fn procedures_do_the_same() {
             coins
         );
     }
-    let visit = tell_all(visiting_mallune, not_yet);
     visit.are_read_in(
         &[
             ("nothing to give", GOD, "You do not have that item."),
@@ -9590,8 +9585,58 @@ fn procedures_do_the_same() {
         ],
         &[("no second book", GOD, "as a thank you for your services")],
     );
-    let mut seen = told.seen.clone();
-    seen.called.extend(visit.seen.called);
+    // The bank sends them now and then, and 80 times in a telling somebody is wanted there.
+    told.are_logged(&[
+        "Launching bounty hunter 12010",
+        "Problem loading bounty hunter: 10760",
+    ]);
+    let is_over = "The room suddenly returns back to it's original form.";
+    told.are_read_in(
+        &[
+            ("the hero of the land", IVY, "bestows upon you the Hero's"),
+            ("the hero of the land", IVY, "Have you seen such a one?"),
+            ("the hero of the land", IVY, "a rush of power"),
+            ("the hero of the land", IVY, "nothing happens"),
+            ("the hero of the land", IVY, "disintegrates"),
+            (
+                "the wraith takes the ring",
+                IVY,
+                "Someone materializes in the room.",
+            ),
+            (
+                "the wraith takes the ring",
+                IVY,
+                "Someone gets the Hero's ring.",
+            ),
+            (
+                "the wraith takes the ring",
+                IVY,
+                "Someone grimaces happily.",
+            ),
+            ("the druids make a forest", IDA, "You now will convert"),
+            ("the druids make a forest", JAN, "You now will convert"),
+            ("there is a forest", HAL, "outdoor area is forest"),
+            ("the druids go", HAL, is_over),
+            ("the druids go", JAN, is_over),
+            ("the forest is gone", HAL, "indoor area is inside"),
+        ],
+        &[("the forest is gone", HAL, is_over)],
+    );
+}
+
+#[test]
+fn gateways_pets_and_wishes_do_the_same() {
+    let [gateways, bought, wished] = Witnesses::Magic.tell([ways_to_other_rooms, pets, wishes]);
+    assert!(
+        gateways.tellings.iter().any(|one| {
+            let there = &one.read[&("still here".to_owned(), GOD.to_owned())];
+            let alone = &one.read[&("the far end is alone".to_owned(), DEE.to_owned())];
+            there.matches("You feel a violent lurch").count() == 2
+                && alone.matches("An unseen force keeps you out").count() == 2
+                && alone.contains("The gateway flares suddenly")
+        }),
+        "no lasting pair was crossed both ways before one end was removed"
+    );
     gateways.are_read_in(
         &[
             ("on the street", EVE, "tosses you onto the street."),
@@ -9632,79 +9677,6 @@ fn procedures_do_the_same() {
             one.read[&("a window".to_owned(), FAY.to_owned())].contains("Park Cafe")
         })
     );
-    seen.called.extend(gateways.seen.called);
-    let too_little = "You do not have the money to pay me.";
-    bodies.are_read_in(
-        &[
-            ("one coin short", ANN, too_little),
-            ("the readings", BOB, "STR: 9, WIS: 11, DEX: 12"),
-            ("the readings", BOB, "INT: 10, DEX:  12, CON: 13 "),
-            ("the readings", BOB, "CON: 13, INT: 10 , WIS: 11 "),
-            ("all spent", BOB, too_little),
-        ],
-        &[
-            ("the readings", BOB, too_little),
-            ("one coin short", GOD, too_little),
-            ("the readings", CID, "DEX:"),
-        ],
-    );
-    bodies.are_read_in(
-        &[
-            ("repair", GOD, " 10 coins."),
-            ("repair", GOD, "All fixed."),
-            ("repair", BOB, "All fixed."),
-            ("as new", GOD, "Your armor looks fine to me."),
-        ],
-        &[("as new", BOB, "All fixed.")],
-    );
-    seen.called.extend(bodies.seen.called);
-    seen.called.extend(bought.seen.called.clone());
-    seen.called.extend(wished.seen.called.clone());
-    // Guild masters have a test of their own: `pupils_learn_the_same`.
-    let is_procedure = |what: &Called| matches!(what, Called::Procedure(which) if *which != Procedure::GuildMaster);
-    let never = never_done(&seen, Called::all().filter(is_procedure));
-    assert!(
-        never.is_empty(),
-        "The server in Rust does these procedures, and nothing compares them with C++: {never:?}. Give \
-         each a step in a story in conformance/tests/suite/stories.rs."
-    );
-    // The bank sends them now and then, and 80 times in a telling somebody is wanted there.
-    told.are_logged(&[
-        "Launching bounty hunter 12010",
-        "Problem loading bounty hunter: 10760",
-    ]);
-    let is_over = "The room suddenly returns back to it's original form.";
-    told.are_read_in(
-        &[
-            ("the hero of the land", IVY, "bestows upon you the Hero's"),
-            ("the hero of the land", IVY, "Have you seen such a one?"),
-            ("the hero of the land", IVY, "a rush of power"),
-            ("the hero of the land", IVY, "nothing happens"),
-            ("the hero of the land", IVY, "disintegrates"),
-            (
-                "the wraith takes the ring",
-                IVY,
-                "Someone materializes in the room.",
-            ),
-            (
-                "the wraith takes the ring",
-                IVY,
-                "Someone gets the Hero's ring.",
-            ),
-            (
-                "the wraith takes the ring",
-                IVY,
-                "Someone grimaces happily.",
-            ),
-            ("the druids make a forest", IDA, "You now will convert"),
-            ("the druids make a forest", JAN, "You now will convert"),
-            ("there is a forest", HAL, "outdoor area is forest"),
-            ("the druids go", HAL, is_over),
-            ("the druids go", JAN, is_over),
-            ("the forest is gone", HAL, "indoor area is inside"),
-        ],
-        &[("the forest is gone", HAL, is_over)],
-    );
     bought.are_read(&[
         " - a beagle",
         " - a mercenary",
@@ -9743,4 +9715,62 @@ fn procedures_do_the_same() {
         "polishes thing 1 to a bright shine.",
     ]);
     wished.are_logged(&["Mobile (V) 32767 does not exist in database."]);
+}
+
+#[test]
+fn monsters_and_other_bodies_do_the_same() {
+    let [bodies, monsters] = Witnesses::Visitors.tell([in_other_bodies, turns_of_monsters]);
+    let fight = "the gardener fights";
+    let spell = "Spell : 'faerie fire'";
+    let glow = "You are briefly surrounded by a redish glow!";
+    monsters.are_read_in(
+        &[
+            ("what is left", ANN, "This mobile has special powers"),
+            (fight, BOB, "calls upon magical faeries for aid"),
+            (fight, ANN, glow),
+            (fight, BOB, "is briefly surrounded by a redish glow!"),
+            ("who glows", ANN, spell),
+        ],
+        &[(fight, BOB, glow), ("who glows", BOB, spell)],
+    );
+    for telling in &bodies.tellings {
+        assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));
+        assert!(
+            telling
+                .drawn
+                .contains(&("melt".to_owned(), (7_200, 28_800)))
+        );
+        let floor = &telling.read[&("in a pool".to_owned(), BOB.to_owned())];
+        let (_, after_coins) = floor
+            .split_once("A pile of gold coins.")
+            .expect("the coins");
+        let (_, after_token) = after_coins
+            .split_once("A copper token lies here.")
+            .expect("the token");
+        assert!(after_token.contains("A thing lies here."), "{floor}");
+    }
+    let too_little = "You do not have the money to pay me.";
+    bodies.are_read_in(
+        &[
+            ("one coin short", ANN, too_little),
+            ("the readings", BOB, "STR: 9, WIS: 11, DEX: 12"),
+            ("the readings", BOB, "INT: 10, DEX:  12, CON: 13 "),
+            ("the readings", BOB, "CON: 13, INT: 10 , WIS: 11 "),
+            ("all spent", BOB, too_little),
+        ],
+        &[
+            ("the readings", BOB, too_little),
+            ("one coin short", GOD, too_little),
+            ("the readings", CID, "DEX:"),
+        ],
+    );
+    bodies.are_read_in(
+        &[
+            ("repair", GOD, " 10 coins."),
+            ("repair", GOD, "All fixed."),
+            ("repair", BOB, "All fixed."),
+            ("as new", GOD, "Your armor looks fine to me."),
+        ],
+        &[("as new", BOB, "All fixed.")],
+    );
 }

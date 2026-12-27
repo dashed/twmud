@@ -1759,6 +1759,8 @@ shops	live	suite	shops::what_is_used_has_its_own_price	ok	any
 shops	live	suite	shops::a_count_goes_with_the_whole_name	ok	any
 shops	live	suite	telling::shops::a_shop_trades_as_the_servers_does	ok	any
 shops	live	suite	stories::procedures_do_the_same	ok	any
+shops	live	suite	stories::gateways_pets_and_wishes_do_the_same	ok	any
+shops	live	suite	stories::monsters_and_other_bodies_do_the_same	ok	any
 experience	live	suite	stories::pupils_learn_the_same	ok	any
 shops	live	suite	pets::nobody_buys_somebody_who_plays	ok	any
 shops	live	suite	repairs::nobody_is_paid_for_a_repair	ok	any
