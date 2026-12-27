@@ -2093,6 +2093,8 @@ fn bounty_hunters() {
     let own = Person {
         kills: false,
         is_away: true,
+        // The driver starts after the hunter has had its warrior lessons.
+        knows: vec![(Skill::Bash, 95)],
         ..player(20, Place::Here).into_monster()
     };
     let exact = player(20, Place::Near);
