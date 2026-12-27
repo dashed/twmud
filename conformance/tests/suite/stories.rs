@@ -9711,12 +9711,14 @@ fn gods_do_players_a_favor() {
 fn a_god_sets_everything_by_hand() {
     // At 3 in the morning, with about half a minute before the ship comes.
     let landing = |seed| {
-        let god = Save {
+        let mut god = Save {
             trust: 9,
             god_info: [1, -1],
             log_flags: 0,
             ..in_room(3144, GOD)
         };
+        // A pirate can attack before the observer tries the new exit.
+        god.flags |= PlayerFlags::NOHASSLE.0 as i32;
         History::new("gangway", seed + 184, empty_world)
             .player(GOD, god, false)
             .log_in(GOD)
