@@ -1,0 +1,16 @@
+Close the previous way before the gangway replaces it
+
+As at departure, stop writing on the old exit and release it.
+
+diff --git a/src/weather.c b/src/weather.c
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -272,6 +272,8 @@
+ 		if(real_roomp(pirateroom) != NULL &&
+ 		   (real_roomp(3144) != NULL) && (PIRATE==0)) {
+ 		    slog("Making pirate ship city entrance.");
++		    if (real_roomp(3144)->dir_option[1])
++			free_exit(real_roomp(3144)->dir_option[1]);
+ 		    CREATE(real_roomp(3144)->dir_option[1],
+ 			   struct room_direction_data, 1);
+ 		    real_roomp(3144)->dir_option[1]->exit_info=0;

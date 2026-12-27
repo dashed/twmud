@@ -519,6 +519,7 @@ Each of these made the server grow a little for as long as it ran.
 | Extra references to a monster’s name and descriptions each time a god duplicated it. Each copy now holds and releases each text once. | [0407](compat/0407-texts-of-a-duplicate.patch) |
 | Each corpse left references to its template’s name and two descriptions and, except for dust, an extra reference to the name of the dead. | [0410](compat/0410-the-names-of-a-corpse.patch) |
 | Each brew kept a reference to the bottle’s old name and both descriptions. | [0415](compat/0415-labels-of-a-bottle.patch) |
+| The pier could lose track of an older exit when a ship docked. | Replacing the exit ends work on its old description and releases it. | [0449](compat/0449-pier-exit.patch) |
 
 ## Changes only to run on a modern machine
 
