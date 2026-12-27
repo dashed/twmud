@@ -58,6 +58,7 @@ fn each_kind_has_the_procedure_of_the_server() {
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
             Some("astralpool" | "gateproc") => Some(Procedure::Gateway),
+            Some("blocker") => Some(Procedure::Blocker),
             Some("liquidproc" | "cocoonproc") => Some(Procedure::Still),
             Some("mobheroring") => Some(Procedure::Emperor),
             Some("repairguy") => Some(Procedure::Mender),

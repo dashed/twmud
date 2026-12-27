@@ -24,6 +24,7 @@ use prey::Prey;
 use procedures::Compiled;
 
 pub mod abilities;
+pub mod blockers;
 pub mod guard;
 mod guards;
 mod habits;

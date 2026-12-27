@@ -127,6 +127,9 @@ pub struct Character {
     /// This is a monster of the same kind as an earlier one, and has the same level, body, sex,
     /// alignment, hit points and positions. All others are of a kind of their own.
     pub like: Option<usize>,
+    /// A particular number for a monster of its own kind, for a procedure that asks about it.
+    /// Keep these in ascending order like the file.
+    pub kind_number: Option<MonsterNumber>,
     /// What others hear of a monster in its room, and next door.
     pub sounds: Option<[Text; 2]>,
     /// The race of a monster that has no [`Vitals`], which say it for all others.
@@ -174,6 +177,10 @@ pub struct Character {
 }
 
 impl Character {
+    fn number_of_kind(&self, n: usize) -> MonsterNumber {
+        self.kind_number.unwrap_or(MonsterNumber(n as i32 + 1))
+    }
+
     fn hit_points(&self) -> i32 {
         let some = self.hit_points.unwrap_or(5);
         self.vitals.map_or(some, |vitals| vitals.hit_points)
@@ -215,6 +222,9 @@ impl Character {
         if self.is_monster() {
             let kind = FIRST_KIND + self.like.unwrap_or(n);
             requests.push(format!("be {n} kind {kind}"));
+            if let Some(MonsterNumber(number)) = self.kind_number {
+                requests.push(format!("be {n} kind_number {number}"));
+            }
         }
         requests.extend(self.vitals.map(|vitals| vitals.request(n)));
         if let Some(own) = &self.own {
@@ -831,7 +841,7 @@ impl<'a> Ours<'a> {
             format!(
                 "#{}\nbody~\na body~\nA body.\n~\n~\n{flags} 0 {alignment} N\n\
                  {level} 20 10 {hit_points} 1d2+0\n-1 10 50 {race}\n{position} {at_rest} {sex}\n",
-                n + 1
+                is.number_of_kind(n).0
             )
         };
         let kinds: String = land.characters.iter().enumerate().map(kind).collect();
@@ -907,7 +917,8 @@ impl<'a> Ours<'a> {
 
     fn enter_character(&mut self, n: usize, is: &Character) -> CharacterId {
         let world = &mut self.world;
-        let kind = MonsterNumber(is.like.unwrap_or(n) as i32 + 1);
+        let owner = is.like.unwrap_or(n);
+        let kind = self.land.characters[owner].number_of_kind(owner);
         let mut id = world.new_monster(kind, NOW, &mut Beat(is.beat)).unwrap();
         if !is.is_monster() {
             let things = Things::Go;

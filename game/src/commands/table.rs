@@ -23,6 +23,12 @@ pub struct Command(u16);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CommandNumber(pub u16);
 
+impl From<crate::world::number::Direction> for CommandNumber {
+    fn from(way: crate::world::number::Direction) -> CommandNumber {
+        CommandNumber(u16::from(way.number()) + 1)
+    }
+}
+
 impl CommandNumber {
     /// That of the command with this whole name. Whoever means a certain command says so in a constant,
     /// and if the table has no such command, nothing is built:

@@ -40,7 +40,7 @@ mod fame;
 mod far;
 mod guildhall;
 mod guilds;
-mod hero;
+pub(crate) mod hero;
 mod known;
 mod lent;
 mod looking;

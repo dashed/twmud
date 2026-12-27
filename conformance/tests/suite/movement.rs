@@ -431,6 +431,7 @@ fn a_rider_and_the_mount_are_taken_along_together() {
 /// mount kept it, and could not dismount any more, sitting or standing (patch 0327).
 #[test]
 fn whoever_is_thrown_out_is_on_no_mount() {
+    crate::telling::hero::at_every_post();
     const GUARDIAN: i64 = 32200;
     const BEFORE_THE_GUARDIAN: i64 = 1011;
     let mut stable = Stable::new(BEFORE_THE_GUARDIAN);

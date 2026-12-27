@@ -5943,6 +5943,13 @@ fn gateways(label: &str) -> World {
 /// comes to the pools and eats a berry there.
 fn ways_to_other_rooms(seed: u64) -> History {
     const THROUGH: [&str; 3] = ["mirror", "pool", "portal"];
+    const GUARDIAN: i32 = 1011;
+    let observer = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: ALL_OF_THE_LOG,
+        ..in_room(GUARDIAN, HAL)
+    };
     let mut ann = in_room(MIRROR, ANN);
     // So that it is in the logs of what everybody has: see `KNOWN`.
     ann.objects = vec![key()];
@@ -6091,6 +6098,12 @@ fn ways_to_other_rooms(seed: u64) -> History {
             &[(DEE, "look gate"), (DEE, "enter gate")],
             34,
         )
+        .player(HAL, observer, false)
+        .player(EVE, in_room(GUARDIAN, EVE), false)
+        .log_in(HAL)
+        .log_in(EVE)
+        .step("the guardian", &[(HAL, "load m 32200")], 2)
+        .step("on the street", &[(EVE, "up"), (EVE, "stand")], 5)
         .stop()
 }
 
@@ -9505,6 +9518,14 @@ fn procedures_do_the_same() {
         );
     }
     let mut seen = told.seen.clone();
+    gateways.are_read_in(
+        &[
+            ("on the street", EVE, "tosses you onto the street."),
+            ("on the street", EVE, "You stand up"),
+            ("on the street", HAL, "onto the street."),
+        ],
+        &[],
+    );
     gateways.are_read_in(
         &[
             (

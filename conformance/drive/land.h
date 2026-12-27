@@ -375,6 +375,7 @@ static void be(void)
     else if (!strcmp(what, "shape_of")) goes_into(who[value], ch);
     /* Which kind of monster. A driver may give 0 or 1 something of its own. */
     else if (!strcmp(what, "kind")) ch->nr = value;
+    else if (!strcmp(what, "kind_number")) mob_index[ch->nr].virt = value;
     else {
         fprintf(stderr, "nobody can be %s\n", what);
         exit(2);

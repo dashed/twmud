@@ -513,3 +513,84 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
         },
     );
 }
+
+/// The guard that hears the command is the githezai. The one that answers is the one at this post.
+/// The pony and whoever is on it must agree about the rider after every refusal.
+pub(crate) fn at_every_post() {
+    use game::class::{Class, ClassSet};
+    use game::monsters::blockers::POSTS;
+    use game::world::number::MonsterNumber;
+    let mut server = Server::new(program());
+    let mut seen = std::collections::BTreeSet::new();
+    for post in POSTS {
+        assert!(seen.insert(post.room));
+        let gate = Character {
+            kind_number: Some(post.monster),
+            body: ACT_ISNPC,
+            ..somebody("a guard")
+        };
+        let other = Character {
+            kind_number: Some(MonsterNumber(1172)),
+            body: ACT_ISNPC,
+            ..somebody("a githezai")
+        };
+        let pony = Character {
+            body: ACT_ISNPC,
+            ..somebody("a pony")
+        };
+        let rider = Character {
+            level: 10,
+            mount: Some(2),
+            position: 9,
+            ..somebody("Ann")
+        };
+        let mut here = scene(vec![rider, somebody("Ben"), pony, other, gate]);
+        here.land.items.clear();
+        here.connections = vec![Some(0), Some(1)];
+        here.land.rooms_before = post.room.0 - 1;
+        let command = u16::from(post.way.number()) + 1;
+        let mut asks = |here: &Scene, who, number| {
+            let mut ours = super::looking::both(&mut server, here, 4);
+            let theirs = server.may_bar(who, 3, number);
+            assert_eq!(ours.may_bar(who, number), theirs, "{post:?}");
+            assert_eq!(ours.whereabouts(), server.whereabouts(), "{post:?}");
+            assert_eq!(ours.in_the_saddle(), server.in_the_saddle(), "{post:?}");
+            assert!(ours.land.world.check().is_empty());
+            theirs.1
+        };
+        let mut barred = false;
+        for class in Class::ALL {
+            here.land.characters[0].classes = ClassSet::of(class).0.into();
+            barred |= asks(&here, 0, command);
+        }
+        assert!(barred, "{post:?}");
+        here.land.characters[0].classes = 0;
+        for level in [9, 10, 74, 75] {
+            here.land.characters[0].level = level;
+            asks(&here, 0, command);
+        }
+        here.land.characters[0].level = 10;
+        assert!(!asks(&here, 0, command % 6 + 1));
+        assert!(asks(&here, 0, command));
+        // A pony can go. In the very same body a player is refused.
+        let mut shape = here.clone();
+        shape.land.characters[0].mount = None;
+        shape.land.characters[0].position = STANDING;
+        assert!(!asks(&shape, 2, command));
+        takes_shape(&mut shape.land.characters, 0, 2, None);
+        shape.connections = vec![Some(2), Some(1)];
+        assert!(asks(&shape, 2, command));
+        here.land.characters[0].trust = 9;
+        assert!(!asks(&here, 0, command));
+        here.land.characters[0].trust = 0;
+        here.land.characters[4].affected = AFF_BLIND;
+        assert!(!asks(&here, 0, command));
+        here.land.characters[4].affected = 0;
+        here.land.characters[4].position = SLEEPING;
+        assert!(!asks(&here, 0, command));
+        here.land.characters[4].position = 7;
+        here.land.characters[4].opponent = Some(1);
+        assert!(!asks(&here, 0, command));
+    }
+    assert_eq!(seen.len(), 29);
+}

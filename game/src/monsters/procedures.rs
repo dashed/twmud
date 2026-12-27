@@ -142,15 +142,15 @@ const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> P
 }
 
 /// The same procedure on being made and in every turn, besides what they do for a command.
-const fn acts_as(procedure: Compiled, kind: MonsterNumber) -> Compiled {
+fn acts_as(procedure: Compiled, kind: MonsterNumber) -> Compiled {
     match procedure {
         RepairGuy => GenericWarrior,
-        Blocker => blocks_as(kind),
+        Blocker => super::blockers::fights_as(kind),
         _ => procedure,
     }
 }
 
-const fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
+fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
     use Class::*;
     let begins_as = match procedure {
         // These have something else to do, and besides that they are as those.
@@ -179,22 +179,6 @@ const fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
         None if matches!(procedure, GenericShifter) => Some(Start::new(500, 500, &[Shifter])),
         None if matches!(procedure, AllClasses) => Some(Start::new(100, 100, all)),
         None => None,
-    }
-}
-
-/// Those who bar a way are of the class that may pass them, and do in their turns what that does:
-/// `blockers` in block.c. One of them does nothing.
-const fn blocks_as(MonsterNumber(kind): MonsterNumber) -> Compiled {
-    match kind {
-        3024 | 18210 | 25139 => GenericMage,
-        3025 | 18211 | 25142 => GenericCleric,
-        3026 | 18212 | 25141 => GenericThief,
-        3028 | 18206 | 25143 => GenericPaladin,
-        3029 | 18207 | 25144 => GenericRanger,
-        3030 | 18208 | 25145 => GenericDruid,
-        3031 | 18209 | 25146 => GenericPsi,
-        3027 | 3032 | 18213 | 25017 | 25140 | 32200 => GenericWarrior,
-        _ => Blocker,
     }
 }
 

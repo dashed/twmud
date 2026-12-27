@@ -27,6 +27,15 @@ pub type Powers = Vec<[i64; 4]>;
 pub type Whereabouts = Vec<[i32; 2]>;
 
 impl Server {
+    pub fn may_bar(&mut self, who: usize, guard: usize, number: u16) -> (Vec<Event>, bool) {
+        let events = self.events(&format!("bar {who} {guard} {number}"));
+        (events, self.0.ask("served") == "1")
+    }
+
+    pub fn in_the_saddle(&mut self) -> Vec<[i32; 2]> {
+        serde_json::from_str(&self.0.ask("saddle")).expect("mounts and riders")
+    }
+
     /// After [`Server::stocks`], which forgets all things: each is there, and of the kind that the scene
     /// says.
     pub fn knows_kinds(&mut self, scene: &Scene) {
@@ -61,6 +70,21 @@ impl Server {
 }
 
 impl Ours<'_> {
+    pub fn may_bar(&mut self, who: usize, number: u16) -> (Vec<Event>, bool) {
+        let who = self.land.characters[who];
+        let took = game::monsters::blockers::command(self, who, CommandNumber(number));
+        (self.happened(), took)
+    }
+
+    pub fn in_the_saddle(&self) -> Vec<[i32; 2]> {
+        let number = |who| self.land.number(who) as i32;
+        let world = self.world();
+        let about = |who: &CharacterId| {
+            [world.mount(*who), world.rider(*who)].map(|id| id.map_or(-1, number))
+        };
+        self.land.characters.iter().map(about).collect()
+    }
+
     pub fn asks_for_the_ring(&mut self, visit: &Visit) -> (Vec<Event>, bool) {
         let who = self.land.characters[visit.who];
         let command = CommandNumber(visit.command);

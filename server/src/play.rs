@@ -562,7 +562,7 @@ impl<P> movement::Arrives for Play<'_, P> {
 
 impl<P> movement::Scene for Play<'_, P> {
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
-        let number = CommandNumber(u16::from(direction.number()) + 1);
+        let number = CommandNumber::from(direction);
         ask_specials(&mut Acting::of(self, who, Whose::HANDED_ON), number, b"").is_some()
     }
 

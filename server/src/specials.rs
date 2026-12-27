@@ -70,6 +70,8 @@ procedures! {
     Bank,
     /// Whoever eats the item is somewhere else.
     Berry,
+    /// A monster may bar the way.
+    Blocker,
     /// The item is a board.
     Board,
     /// The room has the chests for what somebody donates.
@@ -196,6 +198,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
         Compiled::ShopKeeper => Some(Found::Keeper(who)),
         Compiled::Receptionist => Some(Found::Receptionist(who)),
         Compiled::GateProc => Some(Found::Gate(who)),
+        Compiled::Blocker => Some(Found::Of(Procedure::Blocker)),
         Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
         Compiled::RepairGuy => Some(Found::Mender(who)),
@@ -245,6 +248,7 @@ pub fn takes<P>(
             Procedure::Altar => clans::altar(play, who, command, argument),
             Procedure::Bank => bank::command(play, who, command, argument),
             Procedure::Berry => berry::hears(play, who, command, argument),
+            Procedure::Blocker => game::monsters::blockers::command(play, who, command),
             Procedure::Board => boards::hears(play, who, command, argument),
             Procedure::Chests => carrying::is_too_much(play, who, command, argument),
             Procedure::Copier => clans::copies::command(play, who, command, argument),

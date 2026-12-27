@@ -8,6 +8,8 @@
  *                         character, or with -1 where a ring is: what happens. "served" says whether it was taken
  *   wraith C              a turn of the wraith, who is this character: what happens, and "served" says whether that was
  *                         all of its turn
+ *   bar C G COMMAND       G hears C walk, "served" says whether the guard stopped them
+ *   saddle                [for each character [mount, rider]], -1 if there is none
  *   whereabouts           [for each character [room, position]]. The first room is 0, and in none is somebody at -1
  *   powers                [for each character [hit points, mana, movement, experience]] */
 
@@ -49,6 +51,16 @@ static bool hero_obey(char *kind, void (*tell)(void))
         struct char_data *wraith = who[number()];
         served = herohunter(wraith, wraith, 0, no_text, SPEC_IDLE) != 0;
         tell();
+    } else if (!strcmp(kind, "bar")) {
+        struct char_data *ch = who[number()];
+        struct char_data *guard = who[number()];
+        served = blocker(guard, ch, number(), no_text, SPEC_CMD) != 0;
+        tell();
+    } else if (!strcmp(kind, "saddle")) {
+        putchar('[');
+        for (int c = 0; c < characters; c++)
+            printf(c ? ",[%d,%d]" : "[%d,%d]", character(MOUNTED(who[c])), character(RIDDEN(who[c])));
+        puts("]");
     } else if (!strcmp(kind, "whereabouts")) {
         putchar('[');
         for (int c = 0; c < characters; c++) {

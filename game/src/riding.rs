@@ -146,7 +146,14 @@ pub(crate) fn falls_off(stage: &mut impl Stage, rider: CharacterId) {
     stage.act(&act("$n loses control and falls off of $N"), To::Room);
     stage.act(&act("$n loses control and falls off of you"), To::Other);
     stage.act(&act("You lose control and fall off of $N"), To::Actor);
-    stage.world_mut().dismount(rider, Position::Sitting);
+    knocked_down(stage.world_mut(), rider);
+}
+
+/// A fall or a blow to the ground ends a ride as well.
+pub(crate) fn knocked_down(world: &mut World, who: CharacterId) {
+    if world.dismount(who, Position::Sitting).is_none() {
+        world.goes_down(who, Down::Sitting);
+    }
 }
 
 /// What a mount does with somebody who comes to get on it.
