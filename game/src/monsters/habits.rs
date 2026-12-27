@@ -5,14 +5,14 @@ use crate::fight::gets_up;
 use crate::random::Random;
 use crate::skills::Skill;
 use crate::spells::monster_casts;
-use crate::spells::working::{Fate, Magic};
+use crate::spells::working::Fate;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Gone};
 use rules::position::Position;
 
 use super::Procedure;
-use super::abilities::{enemy_of, least_level};
+use super::abilities::{Scene, enemy_of, least_level};
 use super::procedures::Compiled;
 
 /// What one of these does in each round.
@@ -28,6 +28,8 @@ enum Against {
     Opponent,
     /// Whom it would attack, too.
     Anybody,
+    /// Itself when badly wounded, even in peace.
+    Hurt,
 }
 
 enum GetsUp {
@@ -129,6 +131,11 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
             against: Against::Anybody,
             ..Habit::new(Does::Touches(TOUCH, Skill::Paralyze))
         },
+        Compiled::Blink => Habit {
+            against: Against::Hurt,
+            gets_up: GetsUp::MonstersInPeace,
+            does: Does::Best("$n blinks!", Spells(Skill::Teleport, &[]), None),
+        },
         Compiled::Snake => Habit {
             gets_up: GetsUp::MonstersInPeace,
             ..Habit::new(Does::Touches(
@@ -180,7 +187,7 @@ fn best_of(Spells(first, others): &Spells, level: u8) -> Skill {
 
 /// It has a turn, or a round of its fight.
 pub(super) fn turn(
-    scene: &mut impl Magic,
+    scene: &mut impl Scene,
     who: CharacterId,
     habit: Habit,
 ) -> Result<Procedure, Gone> {
@@ -192,13 +199,19 @@ pub(super) fn turn(
     scene.world().still_there(who).map(Procedure::Everything)
 }
 
+/// In spec_mobs.c the dog compares its hit points with the whole number
+/// left after division. With 100 as its limit it stays at 33.
+fn blinks(hit: i32, most: i32) -> bool {
+    hit < most / 3
+}
+
 enum Prepared {
     /// This at that one, and it has been seen to.
     Casts(Skill, CharacterId),
     Ends(Procedure),
 }
 
-fn prepares(scene: &mut impl Magic, who: CharacterId, habit: Habit) -> Result<Prepared, Gone> {
+fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Prepared, Gone> {
     let world = scene.world();
     let here = world.still_there(who)?;
     if !world.is_awake(who) {
@@ -207,6 +220,10 @@ fn prepares(scene: &mut impl Magic, who: CharacterId, habit: Habit) -> Result<Pr
     let enemy = match habit.against {
         Against::Opponent => world.opponent(who),
         Against::Anybody => enemy_of(scene, who),
+        Against::Hurt => {
+            let hit = world.character(who).ok_or(Gone)?.life().hit_points();
+            blinks(hit, scene.most(who).hit_points).then_some(who)
+        }
     };
     if enemy.is_none() && !matches!(habit.gets_up, GetsUp::MonstersInPeace) {
         return Ok(Prepared::Ends(Procedure::GoesOn(here)));
@@ -252,6 +269,19 @@ fn prepares(scene: &mut impl Magic, who: CharacterId, habit: Habit) -> Result<Pr
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn blinks_below_the_last_whole_third() {
+        let hit: i32 = kani::any();
+        let most: i32 = kani::any();
+        kani::assume(most >= 1);
+        let away = blinks(hit, most);
+        assert!(away == ((i64::from(hit) + 1) * 3 <= i64::from(most)));
+        kani::cover!(hit == 32 && most == 100 && away, "just below");
+        kani::cover!(hit == 33 && most == 100 && !away, "a remainder of one");
+        kani::cover!(hit == 33 && most == 101 && !away, "a remainder of two");
+        kani::cover!(hit == 33 && most == 99 && !away, "exactly one third");
+    }
 
     /// Whatever its level is: only the first spell of a table is cast without the level for it, and nothing
     /// that it may cast is harder to learn than what it casts.

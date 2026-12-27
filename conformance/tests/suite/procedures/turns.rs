@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 70;
+const HERE: usize = 71;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -167,6 +167,35 @@ fn can_only_call(scene: &mut Scene) -> bool {
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
+    // A monster of a kind in the usual generator begins with all its hit points.
+    // A wounded one can blink before it fights or during a fight, even if magic cannot take it away.
+    let mut server = rig();
+    let kind = all[&Compiled::Blink];
+    for (hit, fights, held, blinks) in [
+        (32, None, false, true),
+        (33, None, false, false),
+        (32, Some(1), true, true),
+        (32, Some(1), false, true),
+    ] {
+        let mut dog = crate::spells::somebody();
+        dog.body = Body::Monster;
+        dog.hit_points = hit;
+        dog.most.hit_points = 100;
+        dog.fights = fights;
+        let mut scene = crate::spells::in_a_field(vec![dog, crate::spells::somebody()]);
+        if held {
+            scene.flags = RoomFlags::NO_TRAVEL_OUT;
+        }
+        let (seen, took) = scene.server_turns(&mut server, kind, 12);
+        let told = seen
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::Reads { who: 1, text } if text.contains(" blinks!")));
+        assert_eq!((told, took), (blinks, blinks));
+        assert_eq!(scene.ours_turns(kind, 12), Some((seen, took)));
+    }
+    drop(server);
+
     let mut here = BTreeMap::new();
     reaches(&[], 20, occasion, |(scene, seed)| {
         for (procedure, kind) in &all {
