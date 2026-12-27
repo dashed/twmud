@@ -495,6 +495,7 @@ Each of these made the server grow a little for as long as it ran.
 | Actions that a monster saw and did not react to | [0025](compat/0025-mob-act-list-leak.patch) |
 | A label for every spell effect that ended | [0026](compat/0026-affect-timer-tags.patch) |
 | Paths of hunting and tracking | [0027](compat/0027-track-path-leaks.patch) |
+| An earlier trail when the hunter started another search, and a trail that had no usable first step | [0434](compat/0434-replacing-a-trail.patch) |
 | Characters loaded by `laston` and `chpwd` when the command stopped early | [0033](compat/0033-offline-player-leaks.patch) |
 | A list made each time a dungeon master picked an item | [0052](compat/0052-dm-pick-bitmap.patch) |
 | A label each time that an inferno, a probe, an enforested room and other spells and skills with a timer went on, for some of them four times in a second | [0092](compat/0092-spell-timer-labels.patch) |

@@ -1,0 +1,182 @@
+Give up an old trail when a new one takes its place. Check the trail again after a zone program runs.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -3194,9 +3194,39 @@
+ */
+ /*** ranger skills ***/
+ 
++/* A zone program can act while a name is being sought. Replace the old
++ * trail only after it has had its say, and keep only a usable one. */
++static int start_trail(struct char_data *ch, char *name, int dist, int flags)
++{
++  track_path *trail = path_to_name(ch->in_room, name, dist, flags | HUNT_THRU_DOORS);
++  if (ch->gone || ch->in_room == NOWHERE) {
++    path_kill(trail);
++    return -1;
++  }
++  path_kill(ch->hunt_info);
++  ch->hunt_info = trail;
++  int dir = trail ? path_dir(ch->in_room, trail) : -1;
++  if (dir < 0) {
++    path_kill(trail);
++    ch->hunt_info = NULL;
++  }
++  return dir;
++}
++
++static void show_traces(struct char_data *ch, int dir)
++{
++  char buf[256];
++  if (dir < 0)
++    send_to_char("You are unable to find traces of one.\n\r", ch);
++  else {
++    sprintf(buf, "You see traces of your quarry to the %s\n\r", dirs[dir]);
++    send_to_char(buf, ch);
++  }
++}
++
+ void do_hunt (struct char_data *ch, char *argument, int command)
+ {
+-  char name[256], buf[256];
++  char name[256];
+   int dist;
+ 
+ #if NOTRACK
+@@ -3244,21 +3274,10 @@
+ 	}
+     }
+ 
+-  ch->hunt_info =
+-    path_to_name(ch->in_room, name, dist, HUNT_THRU_DOORS | HUNT_GLOBAL);
+-
++  int dir = start_trail(ch, name, dist, HUNT_GLOBAL);
++  if (ch->gone || ch->in_room == NOWHERE) return;
+   WAIT_STATE(ch, PULSE_VIOLENCE*1);
+-
+-  if(!ch->hunt_info)
+-    {
+-      send_to_char("You are unable to find traces of one.\n\r", ch);
+-    }
+-  else
+-    {
+-      sprintf(buf, "You see traces of your quarry to the %s\n\r",
+-	      dirs[path_dir(ch->in_room, ch->hunt_info)]);
+-      send_to_char(buf,ch);
+-    }
++  show_traces(ch, dir);
+ }
+ 
+ void do_thrust (struct char_data *ch, char *argument, int command)
+@@ -4357,7 +4376,7 @@
+ 
+ void do_track(struct char_data *ch, char *argument, int cmd)
+ {
+-  char name[256], buf[256];
++  char name[256];
+   int dist;
+   int flags;
+ 
+@@ -4428,20 +4447,9 @@
+ 	   affected_by_spell(ch, SPELL_MINOR_TRACK) ||
+ 	   affected_by_spell(ch, SPELL_MAJOR_TRACK)) & HUNT_GLOBAL;
+ 
+-  ch->hunt_info =
+-    path_to_name(ch->in_room, name, dist, flags | HUNT_THRU_DOORS);
+-
+-  if(!ch->hunt_info)
+-    {
+-      send_to_char("You are unable to find traces of one.\n\r", ch);
+-    }
+-  else
+-    {
+-      sprintf(buf, "You see traces of your quarry to the %s\n\r",
+-	      dirs[path_dir(ch->in_room, ch->hunt_info)]);
+-      send_to_char(buf,ch);
+-    }
+-
++  int dir = start_trail(ch, name, dist, flags);
++  if (ch->gone || ch->in_room == NOWHERE) return;
++  show_traces(ch, dir);
+   WAIT_STATE(ch, PULSE_VIOLENCE*.6);
+ }
+ 
+diff --git a/src/track.c b/src/track.c
+--- a/src/track.c
++++ b/src/track.c
+@@ -15,6 +15,7 @@
+ #include "util_str.h"
+ #include "comm.h"
+ #include "mobprog2.h"
++#include "varfunc.h"
+ 
+ /* build a path to the nearest character answering to name */
+ typedef struct
+@@ -31,10 +32,12 @@
+ 
+     if((roomp = real_roomp(room_nr)))
+     {
+-	for(ch = roomp->people ; ch ; ch = ch->next_in_room)
++	/* A program may move or take away one of the people in this room. */
++	People present(roomp);
++	while((ch = present.Next()))
+ 	{
+ 	    if(isname(ncir->name, GET_IDENT(ch)) &&
+-	       !zprog_track_trigger(ch) &&
++	       !zprog_track_trigger(ch) && !ch->gone && ch->in_room != NOWHERE &&
+ 	       !IS_SET(ch->specials.mob_act, ACT_NOTRACK))
+ 	    {
+ 		ncir->victim = ch;
+@@ -236,6 +239,13 @@
+ {
+   if(elem != (void*) -1)
+     FREE(elem);
++}
++
++static void finish_search(list_head *queue, room_q *head)
++{
++    do {
++        FREE(head);
++    } while((head = (room_q*) list_pop(queue)));
+ }
+ 
+ track_path* path_build(room_num in_room, build_path_func predicate,
+@@ -258,8 +268,6 @@
+     if ((predicate)(in_room, c_data))
+ 	return NULL;
+ 
+-    startp = real_roomp(in_room);
+-
+     init_hash_table(&x_room, sizeof(int), 2047);
+     hash_enter(&x_room, in_room, (void*)-1);
+ 
+@@ -272,9 +280,16 @@
+ 
+     while((q_head = (room_q*) list_pop(&queue)))
+     {
+-	herep = real_roomp(q_head->room_nr);
+ 	for(dir = 0 ; dir <= 5 ; ++dir)
+ 	{
++	    /* Look again after the previous predicate ran a program. */
++	    startp = real_roomp(in_room);
++	    herep = real_roomp(q_head->room_nr);
++	    if(!startp || !herep) {
++		finish_search(&queue, q_head);
++		destroy_hash_table(&x_room, (destroy_hash_func) kill_bp_elem);
++		return NULL;
++	    }
+ 	    exitp = herep->dir_option[dir];
+ 	    if (exit_ok(exitp, &therep) &&
+ 		!IS_SET(therep->room_flags, DEATH) &&
+@@ -305,9 +320,7 @@
+ 		    
+ 		    /* have reached our goal so free queue */
+ /* commented out by PAC */    /*tmp_room = q_head->room_nr;*/
+-		    FREE(q_head);	/* the room being searched */
+-		    while((q_head = (room_q*) list_pop(&queue)))
+-			FREE(q_head);
++		    finish_search(&queue, q_head);
+ 
+ 		    /* create the path itself */
+ 		    CREATE(path, track_path, 1);
