@@ -243,6 +243,22 @@ const OUTCOMES: [&str; 4] = [DIES, ABROAD, STAYS, SPARED];
 fn an_aura_does_the_same_as_in_the_server() {
     let outcomes = [&TEXTS[..], &OUTCOMES].concat();
     let mut server = rig();
+    let mut monk = somebody();
+    monk.is_also(Class::Monk, 138);
+    monk.knows.push((Skill::ChargeElements, 100));
+    let scene = in_a_field(vec![monk, somebody()]);
+    let mut steps = vec![Next::Types("charge on".to_owned())];
+    // Exactly ten. The tenth must already say there is no more room.
+    for _ in 0..10 {
+        steps.push(Next::AlsoTypes(1, "leave a charge".to_owned()));
+        steps.push(Next::Pulses(1));
+    }
+    let seen = scene.server_goes_on(&mut server, &steps, 0);
+    for n in 1..=10 {
+        let reply = seen[2 * n].read_by(0);
+        assert!(reply.contains("You absorb the full brunt"));
+        assert_eq!(reply.contains("You can't absorb any more"), n == 10);
+    }
     energy(&mut server);
     reaches(&outcomes, 2_000, encounters, |both| {
         for (scene, all, seed) in both {

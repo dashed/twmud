@@ -1486,7 +1486,10 @@ static void types(int who)
     drawn = 0;
     goes_off = true;
     who_is_behind(&person[who]);
-    typed_line(person[who].ch, rest + 1);
+    if (who == 1 && !strcmp(rest + 1, "leave a charge"))
+        add_charge_spell(person[who].ch, person[0].ch, SPELL_ACID_BLAST);
+    else
+        typed_line(person[who].ch, rest + 1);
     check_bottle();
     comes_home(&person[who]);
     goes_off = false;
