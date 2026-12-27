@@ -1,0 +1,13 @@
+A refusal to give up an item ends the attempt.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -1348,6 +1348,7 @@
+ 		    obj_to_char(obj, ch);
+ 		  } else {
+ 		    send_to_char("You can't steal an item from there!\n\r",ch);
++		    return;
+ 		  }
+ 		  break;
+ 		}
