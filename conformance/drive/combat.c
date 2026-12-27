@@ -973,7 +973,7 @@ void stop_fighting(struct char_data *ch)
 
 /* ---- What there is ---- */
 
-static void put_people(const char *name, struct char_data *first, struct char_data *char_data::*next)
+static int put_people(const char *name, struct char_data *first, struct char_data *char_data::*next)
 {
     /* A list that leads back into itself is a fault, and must not go on for ever. */
     int length = 0;
@@ -981,6 +981,7 @@ static void put_people(const char *name, struct char_data *first, struct char_da
     for (struct char_data *ch = first; ch && length < MOST; ch = ch->*next)
         printf(length++ ? ",%d" : "%d", character(ch));
     printf("]");
+    return length;
 }
 
 static void put_items(const char *name, struct obj_data *first)
@@ -1000,7 +1001,10 @@ static int turn = -1;
 
 static void everything(void)
 {
-    put_people("combat", combat_list, &char_data::next_fighting);
+    if (put_people("combat", combat_list, &char_data::next_fighting) != combatants) {
+        fprintf(stderr, "stats disagrees with the list of combatants\n");
+        exit(2);
+    }
     putchar(',');
     put_people("charging", charging_list, &char_data::next_charging);
     putchar(',');
@@ -1142,6 +1146,7 @@ static void start_again(void)
     character_list.first = character_list.last = 0;
     object_list.first = object_list.last = 0;
     combat_list = charging_list = combat_next_dude = charging_next_dude = 0;
+    combatants = 0;
     for (int r = 0; r < rooms; r++) room_db[numbered(r)] = 0;
     field = -1;
     memset(&store, 0, sizeof store);

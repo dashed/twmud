@@ -1,0 +1,17 @@
+Count only those still fighting in stats
+
+The count goes up once for each addition to the list of combatants.
+Take one off at the matching removal, including for a character who
+leaves the game. A second stop no longer finds them and changes nothing.
+
+diff --git a/src/fight.c b/src/fight.c
+--- a/src/fight.c
++++ b/src/fight.c
+@@ -511,6 +511,7 @@
+ 	if(*tmp == ch)
+ 	{
+ 	    *tmp = ch->next_fighting;
++	    combatants--;
+ 	    break;
+ 	}
+     }
