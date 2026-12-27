@@ -293,10 +293,6 @@ impl Magic for Ours<'_> {
         unreachable!("nothing goes off");
     }
 
-    fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
-        unreachable!("nothing goes off");
-    }
-
     fn says(&mut self, _: CharacterId, _: &'static str) {
         unreachable!("nothing goes off");
     }

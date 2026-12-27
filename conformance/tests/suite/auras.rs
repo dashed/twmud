@@ -244,6 +244,7 @@ fn an_aura_does_the_same_as_in_the_server() {
     let outcomes = [&TEXTS[..], &OUTCOMES].concat();
     let mut server = rig();
     energy(&mut server);
+    charges(&mut server);
     server.tell("replaces_target");
     reaches(&outcomes, 2_000, encounters, |both| {
         for (scene, all, seed) in both {
@@ -314,6 +315,160 @@ fn an_aura_does_the_same_as_in_the_server() {
     assert_eq!(theirs[1].things.len(), 1);
     assert_eq!(theirs[1].things[0].number, -1);
     assert_eq!(scene.ours_goes_on(&all, 4), theirs);
+}
+
+/// What remains after a spell, who may claim it, and how the charges leave in a kick.
+fn charges(server: &mut conformance::drive::Program) {
+    use crate::spells::{in_a_field, somebody};
+    use Skill::{AcidBlast, CallLightning, EnergyDrain, FrostCloud};
+    use conformance::spells::Shield;
+
+    let mut monk = somebody();
+    monk.is_also(Class::Monk, 125);
+    monk.knows = vec![(Skill::ChargeElements, 100), (Skill::MonkKick, 100)];
+    monk.sees_colors = true;
+    monk.affected = AffectFlags::GROUP;
+    let friend = Person {
+        follows: Some(0),
+        affected: AffectFlags::GROUP,
+        ..somebody()
+    };
+    let mut target = somebody().into_monster();
+    target.saving_throws = [20; 5];
+    let mut scene = in_a_field(vec![monk, friend, somebody(), target]);
+    scene.sky = 2;
+    let mut compare = |scene: &Scene, steps: &[Next], seed| {
+        let theirs = scene.server_goes_on(server, steps, seed);
+        assert_eq!(
+            scene.ours_goes_on(steps, seed),
+            theirs,
+            "{steps:?}, seed {seed}"
+        );
+        theirs
+    };
+    let line = |text: &str| Next::Types(text.to_owned());
+    let on = || line("charge on");
+    let off = || line("charge off");
+    let rep = || line("charge rep");
+    let cast = |by, spell, on| Next::Cast { by, spell, on };
+    let number = |skill: Skill| i64::from(skill.number());
+
+    let failed = compare(&scene, &[on()], 177);
+    assert_eq!(
+        (failed[0].people[0].mana, failed[0].people[0].waits),
+        (98, 0)
+    );
+    assert!(failed[0].absorbing.is_none());
+    compare(
+        &scene,
+        &[
+            line("charge"),
+            line("charge help"),
+            line("charge ON"),
+            off(),
+            rep(),
+            on(),
+            line("charge"),
+            on(),
+            rep(),
+        ],
+        0,
+    );
+
+    // Spell order first. For the same spell, the last caster in the room comes first.
+    // The second acid blast does not replace the first target. Nobody gathers their own spells.
+    let before = [
+        on(),
+        cast(1, AcidBlast, 3),
+        cast(1, AcidBlast, 0),
+        cast(2, AcidBlast, 0),
+        cast(2, FrostCloud, 0),
+        cast(2, EnergyDrain, 0),
+        cast(0, AcidBlast, 3),
+        cast(2, CallLightning, 3),
+        Next::Pulses(1),
+        off(),
+        rep(),
+    ];
+    let mut steps = before.to_vec();
+    steps.extend([
+        line("mkick person3"),
+        rep(),
+        line("mkick all person3"),
+        rep(),
+    ]);
+    let seen = compare(&scene, &steps, 0);
+    let held = [
+        (number(FrostCloud), true),
+        (number(AcidBlast), true),
+        (number(AcidBlast), false),
+    ];
+    assert_eq!(seen[8].held, held);
+    assert_eq!(seen[8].charges.len(), 3);
+    assert_eq!(seen[10].absorbing, Some((false, 1)));
+    assert_eq!(seen[11].held, held[1..]);
+    assert!(seen[13].held.is_empty());
+
+    // The first blow kills the monk. None of the charge dice can follow it.
+    let mut returned = scene.clone();
+    returned.people[3].shield = Shield::Kills;
+    let mut steps = vec![on(), cast(2, AcidBlast, 0), Next::Pulses(1)];
+    steps.push(line("mkick all person3"));
+    let seen = compare(&returned, &steps, 0);
+    assert_eq!(seen[2].held.len(), 1);
+    assert!(seen[3].people[0].room.is_none() && seen[3].held.is_empty());
+    assert_eq!(seen[3].drawn, 125);
+
+    // Off stops the hour's clock. Resuming costs the same as starting.
+    let mut poor = scene.clone();
+    poor.people[0].mana = 15;
+    let seen = compare(
+        &poor,
+        &[
+            on(),
+            cast(2, AcidBlast, 0),
+            Next::Pulses(299),
+            off(),
+            Next::Pulses(100),
+            on(),
+            Next::Pulses(1),
+        ],
+        0,
+    );
+    assert_eq!(seen[4].absorbing, Some((false, 299)));
+    assert_eq!(seen[5].absorbing, Some((true, 299)));
+    assert!(seen[6].absorbing.is_none() && seen[6].held.is_empty());
+    assert_eq!(seen[6].people[0].mana, 0);
+
+    // Recasting does not restart the five seconds. At the fifth one the game pulse comes first.
+    let steps = [
+        cast(2, AcidBlast, 0),
+        Next::Second,
+        cast(2, AcidBlast, 0),
+        Next::Second,
+        Next::Second,
+        Next::Second,
+        Next::Second,
+    ];
+    let expired = compare(&scene, &steps, 0);
+    assert_eq!(expired[5].charges.len(), 1);
+    assert!(expired[6].charges.is_empty());
+    let mut just_in_time = steps.to_vec();
+    just_in_time.insert(6, on());
+    assert_eq!(compare(&scene, &just_in_time, 0)[7].held.len(), 1);
+
+    // Even an unusually high level cannot give an eleventh place.
+    let mut steps = vec![on()];
+    for _ in 0..11 {
+        steps.extend([cast(1, AcidBlast, 3), Next::Pulses(1)]);
+    }
+    for (level, limit) in [(31, 2), (125, 10), (138, 10)] {
+        scene.people[0].is_also(Class::Monk, level);
+        let seen = compare(&scene, &steps, 0);
+        let full = seen.last().unwrap();
+        assert_eq!(full.held.len(), limit);
+        assert_eq!(full.charges.len(), 1);
+    }
 }
 
 /// A pulse stays in the room where it began. Regular game pulses do not advance its clock.

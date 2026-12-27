@@ -57,6 +57,8 @@
  *   arms WHO SLOT        a monster gets as strong as it has to be, if this is a weapon
  *   unknown N            0 for all kinds, 1 for none, 2 to omit only the bottle of a druid
  *   seed N               the random numbers start again from here
+ *   other_spell BY NUMBER LEVEL TYPE WHO WHAT WORDS
+ *                        like spell, but somebody else casts it
  *   spell NUMBER LEVEL TYPE WHO WHAT WORDS
  *                        the first one lets out this spell, as SPELL_TYPE_* says. WHO is -1 for
  *                        nobody, and WHAT for nothing. If it is -2, it is for the WORDS that somebody
@@ -98,7 +100,9 @@
  *                          fights WHO WHOM, of all who fight, new monsters aside
  *                          blows WHO MORE, of all who have more or fewer in their next turn
  *                          sky SKY
- *                          charge SPELL WHOM
+ *                          charge CASTER SPELL WHOM
+ *                          absorbing ON TICKS, for the first person
+ *                          held SPELL DOUBLE, for each charge in order
  *                          player WHO LEVELx11 CLASS LEVEL EXPERIENCE THIEF, including what their last death took
  *                          knows WHO SKILL PERCENT, of every player who is still there
  *                          drawn N
@@ -1408,15 +1412,27 @@ static void state(void)
             if (exit) printf("door %d %d %d\n", places[i], way, exit->exit_info);
         }
     printf("sky %d\n", weather_info.sky);
-    /* All of it has ended with whoever is dead. A spell can leave them another charge after that. */
-    struct spevent_list *all = person[0].ch->in_room == NOWHERE ? 0 : person[0].ch->sp_list;
-    for (; all; all = all->next) {
-        int spell = all->sp_event->type;
-        if (spell == SKILL_PROBE) continue; /* on both of them, counted below */
-        if (spell == SKILL_GROUP_ATTACK) continue; /* for everybody below */
-        /* Energy in a room waits for the real clock. It is not a spell charge. */
-        if (all->sp_event->is_pulse || spell == SKILL_PULSE) printf("rite %d\n", spell);
-        else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
+    for (int i = 0; i < persons; i++) {
+        struct char_data *caster = person[i].ch;
+        if (caster->gone && caster->sp_list) exit(6);
+        if (caster->in_room == NOWHERE) continue;
+        for (spevent_list *all = caster->sp_list; all; all = all->next) {
+            spevent_type *event = all->sp_event;
+            int spell = event->type;
+            if (spell == SKILL_GROUP_ATTACK || spell == SKILL_PROBE) continue;
+            if (!event->is_pulse && spell != SKILL_PULSE) {
+                printf("charge %d %d %d\n", i, spell, number_of(event->victim));
+                continue;
+            }
+            if (i) continue;
+            printf("rite %d\n", spell);
+            if (spell == SKILL_CHARGE_ELEMENTS) {
+                charge_elements_extra *monk = (charge_elements_extra *)event->extra;
+                printf("absorbing %d %d\n", monk->on, monk->tics);
+                for (int n = 0; n < monk->num_charges; n++)
+                    printf("held %d %d\n", monk->charge[n].num, monk->charge[n].str == 2);
+            }
+        }
     }
     for (int i = 0; i < persons; i++) {
         if (person[i].ch->in_room != NOWHERE && spevent_on_char(person[i].ch, SKILL_GROUP_ATTACK))
@@ -1463,7 +1479,7 @@ static void replaces_target(void)
     spevent_remove_all_char(&second);
 }
 
-static void spell(void)
+static void spell(int by = 0)
 {
     int number = word(), level = word(), type = word(), who = word(), what = word();
     struct obj_data *obj = what < 0 ? 0 : thing[what];
@@ -1478,7 +1494,7 @@ static void spell(void)
     for (int i = 0; i < persons; i++)
         if (person[i].ch->desc) list_insert(&descriptor_list, &person[i].line.link);
     goes_off = true;
-    spell_list[number].spell_pointer(level, person[0].ch, what == -2 ? rest : (char *)"", type,
+    spell_list[number].spell_pointer(level, person[by].ch, what == -2 ? rest : (char *)"", type,
                                      who < 0 ? 0 : person[who].ch, obj);
     goes_off = false;
     told();
@@ -1703,6 +1719,7 @@ int main(int argc, char **file)
         request[strcspn(request, "\n")] = 0;
         rest = request;
         if (is_next("spell")) spell();
+        else if (is_next("other_spell")) spell(word());
         else if (is_next("types")) types(0);
         else if (is_next("also_types")) types(word());
         else if (is_next("dies")) {

@@ -215,6 +215,8 @@ pub enum Step {
     /// One of the two turns on the other. If they fight already, they go on with that.
     Attacks(Who),
     Hurts(&'static Hurt),
+    /// One or all charges after a successful kick.
+    Releases,
     /// Everybody around whom the actor may hurt is hurt: [`bursts`].
     Bursts(&'static Burst),
     /// One of the two strikes the other, if they can, and may miss. These follow if neither is gone.
@@ -1727,6 +1729,8 @@ pub(crate) struct Both<'a> {
     level: i32,
     /// See [`Points::Drawn`].
     drawn: i32,
+    /// The monk asked to spend every charge.
+    all: bool,
 }
 
 impl<'a> Both<'a> {
@@ -1741,14 +1745,21 @@ impl<'a> Both<'a> {
             target,
             level,
             drawn: 0,
+            all: false,
         }
     }
 
     /// Somebody who uses a skill. `drawn` is what was drawn before anything was asked, if this skill
     /// does so.
-    pub(crate) fn of_skill(working: Working<'a>, target: CharacterId, drawn: i32) -> Both<'a> {
+    pub(crate) fn of_skill(
+        working: Working<'a>,
+        target: CharacterId,
+        drawn: i32,
+        all: bool,
+    ) -> Both<'a> {
         Both {
             drawn,
+            all,
             ..Both::new(working, target, Potion::Same)
         }
     }
@@ -1824,6 +1835,7 @@ impl Step {
             | Step::Names(..)
             | Step::Pays(_)
             | Step::PaysByLevel(_)
+            | Step::Releases
             | Step::Waits(..)
             | Step::Free(..)
             | Step::Tell(..)
@@ -2158,6 +2170,9 @@ fn take(stage: &mut impl Magic, both: &Both, potion: Potion, step: &Step) -> Goe
             return go_through(stage, both, potion, steps);
         }
         Step::Hurts(hurt) => return hurts(stage, both, potion, hurt),
+        Step::Releases => {
+            crate::skills::charging::release(stage, both.working, both.target, both.all)
+        }
         Step::TakesMana { some, nothing } => {
             let steps = match heals::takes_mana(stage, both.working, both.target) {
                 true => some,

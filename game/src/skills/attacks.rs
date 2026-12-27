@@ -395,10 +395,7 @@ pub(super) const KICK: Feat = Feat {
     ..FEAT
 };
 
-/// `do_mkick`.
-///
-/// TODO(#20): what a monk has gathered with `charge` goes off with the kick, and all of it at once if they
-/// type `all`. Nobody can gather anything yet.
+/// A kick releases one charge unless the monk asks for all of them.
 pub(super) const MONK_KICK: Feat = Feat {
     whom: Whom::Seen("Nobody here by that name.\n\r"),
     before: &[
@@ -430,6 +427,7 @@ pub(super) const MONK_KICK: Feat = Feat {
             Step::Pays(Mana::All),
             Step::Hurts(&Hurt {
                 points: Points::Dice(Dice(|level| (level, 15 * level / 125 + 1))),
+                then: &[Step::Releases],
                 ..HURT
             }),
             Step::Waits(Actor, 2),

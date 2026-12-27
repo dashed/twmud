@@ -20,6 +20,9 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     let _ = world.start_fight(who, whom); //~ world-through-its-owner
     world.stop_fight(who); //~ world-through-its-owner
     world.sends_pulse(who); //~ world-through-its-owner
+    world.leaves_energy(who, who, planted()); //~ world-through-its-owner
+    world.takes_charges(who, true); //~ world-through-its-owner
+    world.spends_charge(who); //~ world-through-its-owner
     world.after_wave(planted()); //~ world-through-its-owner
     world.accuse(who, whom); //~ world-through-its-owner
     world.builds(who, planted()); //~ world-through-its-owner

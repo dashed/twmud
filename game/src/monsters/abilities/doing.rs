@@ -356,7 +356,7 @@ fn tries(stage: &mut impl Played, what: Skill, attempt: &Attempt) {
     let goes_well = stage.random().number(1, 101) <= known.into();
     if goes_well {
         stage.world_mut().pay_mana(who, attempt.well);
-        let both = Both::of_skill(of_a_monster(stage.world(), who, what, who), who, 0);
+        let both = Both::of_skill(of_a_monster(stage.world(), who, what, who), who, 0, false);
         both.go_on(stage, attempt.steps);
     } else {
         stage.world_mut().pay_mana(who, attempt.badly);

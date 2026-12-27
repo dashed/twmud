@@ -114,6 +114,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Cast => lets_out_magic,
         Handler::Chameleon => uses_a_skill,
         Handler::Channels => |play, given| channels::channels(play, given.who),
+        Handler::ChargeElements => uses_a_skill,
         Handler::Close => {
             |play, given| doors::command(play, given.who, given.argument, Work::Close)
         }
@@ -536,7 +537,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
         Handler::Calculate
-        | Handler::ChargeElements
         | Handler::Create
         | Handler::Debug
         | Handler::Dispel

@@ -670,6 +670,7 @@ pub(super) fn read_in(steps: &'static [Step], texts: &mut Vec<&'static str>) {
             | Step::All(_)
             | Step::Hurts(_)
             | Step::Strikes { .. }
+            | Step::Releases
             | Step::Waits(..)
             | Step::Gift(_)
             | Step::Attacks(_)

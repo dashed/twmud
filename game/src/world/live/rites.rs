@@ -9,6 +9,8 @@
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
 //! | a room is a forest | one of those is in it | its time is over, or the room goes |
 //! | energy goes through a room | they let it off | after three waves, or when they or the room are gone |
+//! | a spell leaves energy on the caster | it strikes or ends | a monk takes it, or five seconds pass |
+//! | a monk is absorbing charges | they start | they cannot pay the next hour, or leave |
 //! | an aura is around somebody | they want it | they want it no longer, or whoever has the [`Beat`] says so |
 //!
 //! All that is somebody's ends with them, whichever way they go: [`Left`](super::Left) has the rooms.
@@ -21,6 +23,9 @@ use super::{CharacterId, RoomId, Timer, World};
 use crate::skills::{Aura, Known, Skill};
 use crate::world::code::{Coded, Sector};
 use crate::world::flags::RoomFlags;
+
+mod elements;
+pub use elements::{Absorbing, Collected};
 
 #[cfg(kani)]
 mod proofs;
@@ -53,6 +58,11 @@ impl Rite {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Does {
+    Remains {
+        spell: Skill,
+        on: CharacterId,
+    },
+    Absorbs(Absorbing),
     Waits {
         spell: Skill,
         room: RoomId,
@@ -145,6 +155,8 @@ pub enum Over {
     For(CharacterId),
     /// This room is what it was.
     In(RoomId),
+    /// A monk has taken one or more charges, or has run out of mana.
+    Charged(Collected),
     /// Only until the next time, if whoever has this wants that.
     Until(Acting),
 }
@@ -261,6 +273,8 @@ impl World {
             Does::Grows { .. }
             | Does::Surrounds { .. }
             | Does::Probes { .. }
+            | Does::Remains { .. }
+            | Does::Absorbs(_)
             | Does::Pulses { .. } => None,
         });
         parts.next()
@@ -344,6 +358,9 @@ impl World {
                 spell: Skill::GroupAttack,
                 ..
             } => self.waits_seconds(NonZeroU32::MIN, timer),
+            Does::Remains { .. } => {
+                self.waits_seconds(NonZeroU32::new(5).unwrap_or(NonZeroU32::MIN), timer)
+            }
             Does::Pulses { wave, .. } => self.waits_seconds(wave.delay(), timer),
             _ => self.waits(pulses, Timer::Rite(timer)),
         }
@@ -456,6 +473,8 @@ impl World {
         let (of, does) = (rite.of, rite.does);
         let here = self.room_of(of);
         let (next, over) = match does {
+            Does::Remains { .. } => (None, None),
+            Does::Absorbs(charges) => self.absorbs(of, charges),
             Does::Waits { room, .. } => ((here == Some(room)).then_some(does), None),
             Does::Probes { whom, room } => {
                 let goes_on = here == Some(room) && self.character(whom).is_some();

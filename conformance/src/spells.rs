@@ -435,6 +435,8 @@ impl Thing {
 /// What happens in a scene after all that was before.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Next {
+    /// Somebody casts a level one spell on another person.
+    Cast { by: usize, spell: Skill, on: usize },
     /// The first one types this.
     Types(String),
     /// Somebody else types this.
@@ -733,8 +735,12 @@ pub struct Seen {
     /// Each exit of the three rooms: where it is, on which way, and its flags.
     pub doors: Vec<[i64; 3]>,
     pub sky: i64,
-    /// What is left around the caster, the newest first: of which spell, and on whom it was cast.
-    pub charges: Vec<(i64, i64)>,
+    /// Each caster's unclaimed energy, newest first. Caster, spell and original target.
+    pub charges: Vec<(i64, i64, i64)>,
+    /// Whether the first one gathers charges, and how long since they paid.
+    pub absorbing: Option<(bool, i64)>,
+    /// The spell of each kick and whether it is twice as strong, oldest first.
+    pub held: Vec<(i64, bool)>,
     /// Active rites of the caster, including each pulse of energy separately.
     pub rites: Vec<i64>,
     /// Who is still ready for an ambush.
@@ -1605,6 +1611,11 @@ impl Scene {
         let mut seen = Vec::new();
         for next in all {
             let request = match next {
+                Next::Cast { by, spell, on } => format!(
+                    "other_spell {by} {} 1 {} {on} -1",
+                    spell.number(),
+                    Source::Spell as i32
+                ),
                 Next::Types(line) => format!("types {line}"),
                 Next::AlsoTypes(who, line) => format!("also_types {who} {line}"),
                 Next::Dies(who) => format!("dies {who}"),
@@ -1639,6 +1650,16 @@ impl Scene {
         let mut seen = Vec::new();
         for next in all {
             match next {
+                Next::Cast { by, spell, on } => {
+                    let working = Working {
+                        caster: ours.ids[*by],
+                        on: Some(Goal::Somebody(ours.ids[*on])),
+                        spell: *spell,
+                        level: 1,
+                        source: Source::Spell,
+                    };
+                    let _ = work(&mut ours, working);
+                }
                 Next::Types(line) => ours.reads(line),
                 Next::AlsoTypes(who, line) => ours.reads_as(*who, line),
                 Next::Dies(who) => {
@@ -1843,6 +1864,8 @@ impl Seen {
             doors: Vec::new(),
             sky: 0,
             charges: Vec::new(),
+            absorbing: None,
+            held: Vec::new(),
             rites: Vec::new(),
             ready: Vec::new(),
             probes: Vec::new(),
@@ -2000,7 +2023,9 @@ impl Seen {
                         .map(|effect| effect.try_into().unwrap())
                         .collect(),
                 }),
-                "charge" => seen.charges.push((number(0), number(1))),
+                "charge" => seen.charges.push((number(0), number(1), number(2))),
+                "absorbing" => seen.absorbing = Some((number(0) != 0, number(1))),
+                "held" => seen.held.push((number(0), number(1) != 0)),
                 "rite" => seen.rites.push(number(0)),
                 "ready" => seen.ready.push(number(0).try_into().unwrap()),
                 "probe" => seen.probes.push((number(0), number(1))),
@@ -2059,7 +2084,6 @@ struct Ours<'a> {
     shields: Vec<Shield>,
     random: Seeded,
     events: Vec<Event>,
-    charges: Vec<(i64, i64)>,
     waits: Waits,
     sky: Sky,
     /// Nothing has been missing so far of what a monster has chosen.
@@ -2547,7 +2571,6 @@ impl<'a> Ours<'a> {
             shields: scene.people.iter().map(|person| person.shield).collect(),
             random: Seeded::new(seed),
             events: Vec::new(),
-            charges: Vec::new(),
             waits: Waits::default(),
             sky: SKIES[usize::from(scene.sky)],
             can_all: true,
@@ -2598,9 +2621,6 @@ impl<'a> Ours<'a> {
     }
 
     fn bury(&mut self, death: Death) {
-        if death.who() == self.ids[0] {
-            self.charges.clear();
-        }
         let corpse = blank(ItemNumber::NONE);
         let buried = self.world.bury(death.unrewarded(), corpse, &mut Lowest);
         // The server makes no corpse here, and so no pile of their gold.
@@ -2903,6 +2923,22 @@ impl<'a> Ours<'a> {
         let pulses = self.world.pulses_of(self.ids[0]);
         let pulses = std::iter::repeat_n(i64::from(Skill::Pulse.number()), pulses);
         let mut rites: Vec<_> = rites.chain(pulses).collect();
+        let mut charges = Vec::new();
+        for &who in &self.ids {
+            for (spell, on) in self.world.energy_of(who) {
+                charges.push((self.number(who), i64::from(spell.number()), self.number(on)));
+            }
+        }
+        let monk = self.world.absorption(self.ids[0]);
+        if monk.is_some() {
+            rites.push(Skill::ChargeElements.number().into());
+        }
+        let absorbing = monk.map(|m| (m.on(), i64::from(m.unpaid())));
+        let held = monk
+            .into_iter()
+            .flat_map(|m| m.spells())
+            .map(|(spell, direct)| (spell.number().into(), direct))
+            .collect();
         rites.sort_unstable();
         let pairs = |whom: &dyn Fn(CharacterId) -> Option<CharacterId>| {
             let who = self.ids.iter().enumerate();
@@ -2936,7 +2972,9 @@ impl<'a> Ours<'a> {
                 .map(|id| built(&self.world, *id, self.now))
                 .collect(),
             events: std::mem::take(&mut self.events),
-            charges: self.charges.clone(),
+            charges,
+            absorbing,
+            held,
             rites,
             ready,
             probes,
@@ -3460,19 +3498,6 @@ impl Magic for Ours<'_> {
             with: skill.number().into(),
         }));
         self.runs(who);
-    }
-
-    fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill) {
-        if self.world.character(caster).is_none() {
-            return;
-        }
-        assert_eq!(caster, self.ids[0]);
-        let of = i64::from(spell.number());
-        // What is there already stays as it is.
-        if self.charges.iter().all(|(there, _)| *there != of) {
-            // The server puts each before those that it has.
-            self.charges.insert(0, (of, self.number(on)));
-        }
     }
 
     fn says(&mut self, _: CharacterId, words: &'static str) {

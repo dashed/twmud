@@ -785,6 +785,7 @@ pub fn use_skill<
         Skill::Aura => with_skill(stage, call, auras::aura),
         Skill::Brew => with_skill(stage, call, brewing::brew),
         Skill::Cannibalize => with_skill(stage, call, super::stamina::convert),
+        Skill::ChargeElements => with_skill(stage, call, super::charging::charge),
         Skill::DoorBash => doorbash::bash(stage, call),
         Skill::GroupAttack => with_skill(stage, call, gattack::attack),
         Skill::Palm => with_skill(stage, call, super::palming::palm),
@@ -841,7 +842,7 @@ fn goes<'a, S: Played>(
         caster: me,
         on: Some(Goal::Somebody(me)),
     };
-    let alone = Both::of_skill(working, me, drawn);
+    let alone = Both::of_skill(working, me, drawn, false);
     let word = whole(argument);
     if let Some(off) = feat.off.filter(|off| off.freely) {
         let has_no_word = feat.choice.is_some() && word.is_empty();
@@ -863,11 +864,13 @@ fn goes<'a, S: Played>(
     if let Some((_, other)) = instead.find(|(is_so, _)| alone.is_so(stage, *is_so)) {
         feat = other;
     }
+    let mut all = false;
     let target = match feat.whom {
         Whom::Oneself => me,
         Whom::Seen(nobody) => {
             let (first, rest) = first_that_counts(argument);
-            let name = if first == b"all" { whole(rest) } else { &first };
+            all = first == b"all";
+            let name = if all { whole(rest) } else { &first };
             let Some(target::Target::Character(target)) = stage.find(name, target::Where::Here)
             else {
                 stage.tell(me, Line::Colored(nobody.as_bytes()));
@@ -901,7 +904,7 @@ fn goes<'a, S: Played>(
         on: Some(Goal::Somebody(target)),
         ..working
     };
-    let both = Both::of_skill(working, target, drawn);
+    let both = Both::of_skill(working, target, drawn, all);
     let begins = |stage: &mut S| {
         both.go_on(stage, feat.before)
             && (feat.off).is_none_or(|off| both.go_on(stage, &[Step::Stop(off.is_on, off.steps)]))

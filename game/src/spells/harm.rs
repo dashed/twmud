@@ -706,14 +706,14 @@ impl Bolts {
                 misses.show(stage, caster, victim);
             }
             if self.charge == Charge::OfAll || (self.charge == Charge::OfHits && hits) {
-                stage.leaves_a_charge(caster, victim, spell);
+                stage.world_mut().leaves_energy(caster, victim, spell);
             }
             if fate == Fate::Died || has_gone(stage, caster) {
                 break;
             }
         }
         if self.charge == Charge::AtTheEnd {
-            stage.leaves_a_charge(caster, victim, spell);
+            stage.world_mut().leaves_energy(caster, victim, spell);
         }
     }
 }

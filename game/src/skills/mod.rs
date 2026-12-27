@@ -9,6 +9,7 @@ pub mod auras;
 mod brewing;
 mod carving;
 mod chance;
+pub(crate) mod charging;
 mod command;
 mod contest;
 mod doorbash;

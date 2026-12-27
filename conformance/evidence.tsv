@@ -2198,6 +2198,8 @@ spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_f
 spells	proof	kani	game::skills::using::proofs::either_class_can_befriend_an_animal	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_missile_flies_before_the_wait	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_spoiled_brew_costs_half_before_and_all_after	proved	linux
+spells	proof	kani	game::world::live::rites::elements::proofs::only_active_pulses_cost_mana	proved	linux
+spells	proof	kani	game::world::live::rites::elements::proofs::at_most_ten_charges_oldest_first	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::a_pulse_has_three_waves	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::each_third_beat_costs_one_upkeep	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::a_probe_depends_on_both_people	proved	linux

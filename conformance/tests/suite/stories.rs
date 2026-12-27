@@ -385,6 +385,7 @@ const TAKES_THEIR_PLACE: &[&str] = &[
 /// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
 /// `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
+    &[(EVE, "charge help", &["To start absorbing elemental spells"])],
     &[(
         ANN,
         "canibalize a5",
@@ -2856,6 +2857,7 @@ fn skills(seed: u64) -> History {
     let eve = [
         Skill::Aura,
         Skill::Brew,
+        Skill::ChargeElements,
         Skill::HeroicRescue,
         Skill::Blessing,
         Skill::LayHands,

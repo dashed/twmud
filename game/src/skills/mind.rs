@@ -327,7 +327,7 @@ pub fn suggest(stage: &mut (impl Played + Obeying), call: Call) {
         caster: me,
         on: Some(Goal::Somebody(other)),
     };
-    let both = Both::of_skill(working, other, 0);
+    let both = Both::of_skill(working, other, 0, false);
     if !both.go_on(stage, &[ASLEEP, IS_NOT_PERSUADED]) {
         return;
     }

@@ -708,10 +708,6 @@ impl<P> Magic for Play<'_, P> {
         fight::shows(self, by, who, points, Means::Skill(skill));
     }
 
-    fn leaves_a_charge(&mut self, _: CharacterId, _: CharacterId, _: Skill) {
-        self.is_missing(Part::Charges);
-    }
-
     fn last_save(&mut self, name: &Name) -> Option<Writable> {
         self.whole_save(name).ok().flatten()
     }

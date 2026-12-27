@@ -133,9 +133,6 @@ pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + St
     /// All read of somebody who strikes with this skill as of a blow that does so much, and it hurts
     /// nobody. Whoever is struck may run away from it: [`fight::shows`](crate::fight::shows).
     fn shows(&mut self, by: CharacterId, who: CharacterId, points: i32, skill: Skill);
-    /// Some of the power stays around the caster for a moment, for monks to take.
-    fn leaves_a_charge(&mut self, caster: CharacterId, on: CharacterId, spell: Skill);
-
     // The rest of the world.
 
     /// The save of a player who is not in the world. None if there is none that can be read: the log says

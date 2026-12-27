@@ -159,6 +159,7 @@ pub fn goes_on(stage: &mut impl Stage, timer: Performing) -> Option<Acting> {
             let text = "Your enforest spell has run out.\n\r";
             stage.tell(who, Line::Colored(text.as_bytes()));
         }
+        Some(Over::Charged(taken)) => crate::skills::charging::notice(stage, taken),
         Some(Over::In(room)) => is_itself_again(stage, room),
         Some(Over::Until(beat)) => return Some(beat),
         None => (),

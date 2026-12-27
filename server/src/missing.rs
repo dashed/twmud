@@ -27,7 +27,6 @@ macro_rules! parts {
 parts! {
     Arena "whoever comes in reads that the arena is open",
     Banished "players without a link go to the void when their zone is swept",
-    Charges "monks take what is left of the power of a spell",
     Disasters "a disaster strikes",
     Gmcp "the map and the health of the client (GMCP)",
     ListOfKillings "the file of who has killed whom",
