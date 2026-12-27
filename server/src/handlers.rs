@@ -367,6 +367,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::QuickDraw => |play, given| wearing::quick_draw(play, given.who, given.argument),
         Handler::Quit => |play, given| presence::quits(play, given.who),
         Handler::Ration => uses_a_skill,
+        Handler::Read => |play, given| looking::read(play, given.who, given.argument),
         Handler::ReadImotd => {
             |play, given| reading::read(play, given.who, &play.texts().writings.today_for_gods)
         }
@@ -552,7 +553,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Events
         | Handler::Ident
         | Handler::Instazone
-        | Handler::Read
         | Handler::Rload
         | Handler::Rsave
         | Handler::Slownames

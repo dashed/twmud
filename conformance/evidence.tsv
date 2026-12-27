@@ -2232,6 +2232,7 @@ spells	proof	kani	game::spells::breaths::proofs::refusing_the_exact_price_is_not
 spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_cleric_casts_bless_at_thirteen	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
+spells	proof	kani	game::spells::identify::proofs::the_whole_book_is_read_in_order	proved	linux
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux

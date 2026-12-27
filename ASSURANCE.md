@@ -761,6 +761,8 @@ player who goes on changing, and may promise this and no more:
   needs of the C++ server. Only read: what `server::acting` says of somebody in the world.
   For every pair of trust values Kani checks which reply `laston` gives and who can see an address.
   The stories exercise live and offline names, also while asking from another body.
+  Kani checks which pages `read` selects and in what order for any five item effects. The paired
+  stories compare the words for a book carried by the reader or by someone else.
 - **B7** Only `Zones` makes the timer of a zone, and it takes it back for one turn. It keeps a reset
   that has begun until it is over: nobody else can have one, and what somebody leaves halfway comes
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players

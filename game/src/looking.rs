@@ -7,8 +7,8 @@
 use crate::calendar::Clock;
 use crate::channels::log::the_file_has;
 use crate::class::Class;
-use crate::commands::{first_that_counts, whole};
-use crate::find::{self, Among, Found, People, Things, first_letters, is_named};
+use crate::commands::{first_that_counts, halves, whole};
+use crate::find::{self, Among, Found, People, Things, Wanted, first_letters, is_named};
 use crate::random::Chances;
 use crate::sight::{can_see_item, is_immortal};
 use crate::slot::Slot;
@@ -343,9 +343,28 @@ fn described_on_an_item<'a>(
         .find_map(|item| described(&world.item(item)?.extras, name))
 }
 
+fn at(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
+    look(game, who, &[b"at ", argument].concat());
+}
+
+/// The first word as typed can name a spell book anywhere. For everything else,
+/// they look at what they named, with all the words they typed.
+pub fn read(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
+    let (word, _) = halves(argument);
+    let item = find::item(game, who, Wanted::read(word), Things::Anywhere);
+    let book = item
+        .and_then(|id| game.world().item(id))
+        .filter(|it| it.kind == ItemKind::SpellBook.into());
+    let Some(book) = book else {
+        return at(game, who, argument);
+    };
+    let text = crate::spells::identify::book_text(book);
+    game.tell(who, &text);
+}
+
 /// They look at something, and if it can hold something, into it: `do_examine`.
 pub fn examine(game: &mut impl Eyes, who: CharacterId, argument: &[u8]) {
-    look(game, who, &[b"at ", argument].concat());
+    at(game, who, argument);
     let (name, _) = first_that_counts(argument);
     let name = &name[..];
     if name.is_empty() {

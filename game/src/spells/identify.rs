@@ -204,7 +204,11 @@ fn report(item: &ItemTraits, mut knows: Insight<'_>) -> Vec<u8> {
 
 /// Effects shown by both `identify` and `stat`, in the order on the item.
 pub(crate) fn changes(item: &ItemTraits) -> impl Iterator<Item = &Effect> {
-    item.effects
+    changes_in(&item.effects)
+}
+
+fn changes_in(effects: &[Effect]) -> impl Iterator<Item = &Effect> {
+    effects
         .iter()
         .filter(|effect| !effect.is_on(On::Nothing) && effect.by != 0)
 }
@@ -222,6 +226,23 @@ pub(crate) fn amount(effect: &Effect) -> String {
     }
 }
 
+/// The fifth place may have writing too, even though only four pages have a count
+/// of how many times the spell can be cast. A spell number may be unknown.
+fn writing(effects: &[Effect]) -> impl Iterator<Item = &Effect> {
+    changes_in(effects).filter(|effect| effect.is_on(On::Page))
+}
+
+pub(crate) fn book_text(book: &ItemTraits) -> Vec<u8> {
+    let mut text = book.short_description.as_bytes().to_vec();
+    text.extend(b" contains the text for:\n\r");
+    for effect in writing(&book.effects) {
+        text.extend(b"  ");
+        text.extend(amount(effect).as_bytes());
+        text.extend(b"\n\r");
+    }
+    text
+}
+
 /// How well a page of a book is written, by how often it can be read.
 fn written_by(left: i32) -> &'static str {
     match left {
@@ -231,5 +252,29 @@ fn written_by(left: i32) -> &'static str {
         501..=750 => "was inscribed by an journeyman. ",
         751..=1000 => "was inscribed by a true master. ",
         _ => "was inscribed by the Gods themselves.",
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+    use crate::world::template::MOST_EFFECTS;
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn the_whole_book_is_read_in_order() {
+        let effects = [(); MOST_EFFECTS].map(|()| Effect {
+            on: kani::any(),
+            by: kani::any(),
+        });
+        let mut read = writing(&effects);
+        kani::cover!(effects[4].on == 51 && effects[4].by < 0);
+        kani::cover!(effects[0].on == 51 && effects[0].by == 0 && effects[1].on != 51);
+        for effect in &effects {
+            if effect.on == 51 && effect.by != 0 {
+                assert!(read.next() == Some(effect));
+            }
+        }
+        assert!(read.next().is_none());
     }
 }

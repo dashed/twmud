@@ -286,6 +286,16 @@ const COMMANDS: &[(&str, Lines)] = &[
         "quickdraw",
         &[(ANN, "quickdraw thing"), (ANN, "quickdraw bread")],
     ),
+    (
+        "read",
+        &[
+            (ANN, "read"),
+            (ANN, "read the torch"),
+            (BOB, "read grimoire"),
+            (GOD, "read 1.grimoire again"),
+            (GOD, "read the grimoire"),
+        ],
+    ),
     ("receive", &[(BOB, "receive")]),
     ("recite", &[(ANN, "recite scroll propbob")]),
     (
@@ -2081,6 +2091,21 @@ fn commands(seed: u64) -> History {
     .concat();
     let mut bob = knows(bob, Class::Bard, &[Skill::Blur]);
     bob.objects = vec![
+        Object {
+            type_flag: ItemKind::SpellBook.number() as u8,
+            name: b"grimoire".to_vec(),
+            short: b"A worn book".to_vec(),
+            wear_flags: 1,
+            value: [0; 4],
+            affects: [
+                (51, Skill::Armor.number().into()),
+                (51, 0),
+                (12, Skill::Bless.number().into()),
+                (51, -7),
+                (51, Skill::Strength.number().into()),
+            ],
+            ..item(20, -1)
+        },
         saxophone(),
         bread(1),
         bread(2),
@@ -2326,7 +2351,12 @@ fn commands(seed: u64) -> History {
             8,
         );
     let each = COMMANDS.iter();
-    each.fold(story, |story, (name, lines)| told(story, name, lines))
+    let story = each.fold(story, |story, (name, lines)| match *name {
+        // Ann must finish drinking before her next two commands.
+        "quaff" => story.step(name, lines, game::pulse::ROUND as usize),
+        _ => told(story, name, lines),
+    });
+    story
         .step(
             "they stay or go",
             &[
@@ -4585,6 +4615,7 @@ fn trade(seed: u64) -> History {
                 (DEE, "balance"),
                 (DEE, "deposit gold 5"),
                 (DEE, "withdraw gold 5"),
+                (ANN, "read cup"),
                 (DEE, "look"),
             ],
             6,
@@ -4598,6 +4629,7 @@ fn trade(seed: u64) -> History {
                 (ANN, "withdraw 901"),
                 (ANN, "withdraw 100"),
                 (ANN, "list"),
+                (ANN, "read 1.cup"),
             ],
             8,
         )
@@ -8481,6 +8513,30 @@ fn commands_do_the_same() {
         ],
         &[("world", ANN, "Max Connected:")],
     );
+    told.are_read_in(
+        &[
+            ("quaff", ANN, "You quaff "),
+            ("quickdraw", ANN, "You don't seem to have the thing."),
+            ("quickdraw", ANN, "You don't seem to have the bread."),
+        ],
+        &[
+            ("read", ANN, "You don't seem to have"),
+            ("read", ANN, "contains the text for:"),
+            ("read", GOD, "Illegal Spell #0"),
+            ("read", GOD, "  bless"),
+        ],
+    );
+    let book =
+        "A worn book contains the text for:\n\r  armor\n\r  Illegal Spell #-7\n\r  strength\n\r";
+    told.are_read_in(
+        &[
+            ("read", ANN, "Look at what?"),
+            ("read", BOB, book),
+            ("read", GOD, book),
+            ("read", GOD, "You do not see that here."),
+        ],
+        &[("read", BOB, "Illegal Spell #0"), ("read", BOB, "  bless")],
+    );
     // From the berry of bob.
     told.are_read(&[
         "You make a face like a fish.",
@@ -9751,7 +9807,7 @@ fn a_ban_that_cannot_be_written_is_none() {
 }
 
 /// What the lines of [`commands`] and [`gods`] mean somebody or something by, besides the players.
-const NAMES: [&str; 21] = [
+const NAMES: [&str; 22] = [
     "all",
     "bag",
     "board",
@@ -9761,6 +9817,7 @@ const NAMES: [&str; 21] = [
     "door",
     "dummy",
     "followers",
+    "grimoire",
     "home",
     "jug",
     "key",
@@ -10163,13 +10220,22 @@ fn procedures_do_the_same() {
                 "Your clan keep is storing the following items:",
             ),
             ("the keep", GOD, missing),
+            ("the bank", ANN, "The board is empty!"),
+            (
+                "the bank of the guilds",
+                ANN,
+                "It looks like a drink container.",
+            ),
             ("deposit", GOD, "use withdraw or deposit instead"),
             ("deposit", GOD, "You drop a copper token."),
             ("deposit", GOD, "You drop a glass bead."),
             ("withdraw", GOD, "You get a copper token."),
             ("left behind", GOD, "a glass bead"),
         ],
-        &[("left behind", GOD, "a copper token")],
+        &[
+            ("left behind", GOD, "a copper token"),
+            ("the bank", ANN, "It looks like a drink container."),
+        ],
     );
     visit.are_read_in(
         &[
