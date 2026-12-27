@@ -33,6 +33,8 @@ struct Driver {
     scene: &'static Scene,
     driven: Driven,
     takes_two_turns: bool,
+    names: bool,
+    forgets: bool,
 }
 
 /// What a server says of the two.
@@ -40,6 +42,7 @@ struct Seen {
     hunter: usize,
     quarry: Option<usize>,
     hunt: Value,
+    left: usize,
     struck: bool,
     hates: bool,
 }
@@ -117,6 +120,9 @@ impl Driver {
             Driven::Cpp(server) => server.lay_out(self.scene),
             Driven::Rust(ours) => **ours = Ours::new(self.scene),
         }
+        if self.names {
+            self.happens(Happens::Moves(QUARRY, 1));
+        }
     }
 
     fn happens(&mut self, what: Happens) {
@@ -154,15 +160,69 @@ impl Driver {
         Seen {
             hunter: number(hunter[2]),
             quarry: line(QUARRY).map(|words| number(words[2])),
+            left: number(
+                after(&hunter, "for")
+                    .or_else(|| after(&hunter, "idle"))
+                    .unwrap()[0],
+            ),
             hunt: hunt.unwrap_or(Value::Null),
             struck: lines.iter().any(|line| line.starts_with("struck")),
             hates: feelings[HUNTER].starts_with("0 hateful 1"),
         }
     }
 
+    fn stops(&mut self) {
+        match &mut self.driven {
+            Driven::Cpp(server) => {
+                server.stops(HUNTER);
+                server.over();
+            }
+            Driven::Rust(ours) => ours.stops(HUNTER),
+        }
+    }
+
+    fn kneels(&mut self, name: &str) {
+        match &mut self.driven {
+            Driven::Cpp(server) => {
+                server.kneels(HUNTER, name);
+                server.over();
+            }
+            Driven::Rust(ours) => ours.kneels(HUNTER, name),
+        }
+    }
+
+    /// The two adjoining rooms and one trail of the names model.
+    fn named(&mut self, action: &str, seen: Seen) -> bool {
+        let (here, hunts) = (seen.quarry.is_some(), !seen.hunt.is_null());
+        match action {
+            "begins" if here && !hunts => self.happens(Happens::Hunts(HUNTER, QUARRY)),
+            "asks" => {
+                if self.forgets && !hunts && seen.quarry == Some(1 - seen.hunter) {
+                    self.stops();
+                }
+                self.kneels("ann");
+            }
+            "here" => self.kneels("troll"),
+            "nobody" if hunts => self.kneels("nobody"),
+            "turn" if hunts => self.happens(Happens::Turn(HUNTER)),
+            "stops" => self.stops(),
+            "quits" if here => self.happens(Happens::Leaves(QUARRY)),
+            "comes_back" if !here => {
+                self.happens(Happens::Returns(QUARRY));
+                self.happens(Happens::Moves(QUARRY, 1 - seen.hunter));
+            }
+            "begins" | "turn" | "nobody" | "quits" | "comes_back" => return false,
+            _ => panic!("no such step: {action}"),
+        }
+        true
+    }
+
     /// Whether the code takes this step now.
     fn step(&mut self, action: &str, args: &Value) -> bool {
         let seen = self.seen();
+        if self.names {
+            return self.named(action, seen);
+        }
         let (is_there, hunts) = (seen.quarry.is_some(), !seen.hunt.is_null());
         let to = || args[0].as_u64().unwrap() as usize;
         match action {
@@ -198,6 +258,18 @@ impl Driver {
 
     fn state(&mut self) -> Value {
         let seen = self.seen();
+        if self.names {
+            if !seen.hunt.is_null() {
+                assert_eq!(seen.hunt["from"], seen.hunter);
+                assert_eq!(seen.hunt["to"], 1 - seen.hunter);
+            }
+            return json!({
+                "hunter": seen.hunter,
+                "quarry": seen.quarry,
+                "turns": seen.hunt["left"],
+                "left": seen.left,
+            });
+        }
         json!({
             "hunter": seen.hunter,
             "quarry": seen.quarry,
@@ -218,10 +290,14 @@ fn main() {
                 let program = std::env::var_os("MONSTERS").expect("MONSTERS is not set");
                 Driven::Cpp(Server::new(program.as_ref()))
             }
-            "--rust" | "--takes-two-turns" => Driven::Rust(Box::new(Ours::new(scene))),
+            "--rust" | "--takes-two-turns" | "--forgets" => {
+                Driven::Rust(Box::new(Ours::new(scene)))
+            }
             mode => panic!("no such mode: {mode}"),
         },
         takes_two_turns: args[0] == "--takes-two-turns",
+        names: args.iter().any(|arg| arg == "--names"),
+        forgets: args[0] == "--forgets",
     };
     for request in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&request.unwrap()).expect("a JSON line");

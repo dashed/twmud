@@ -309,6 +309,7 @@ const COMMANDS: &[(&str, Lines)] = &[
         "title",
         &[(ANN, "title of the guards"), (BOB, "look propann")],
     ),
+    ("track", &[(ANN, "track nobody")]),
     ("typo", &[(GOD, "typo dore"), (ANN, "typo two words")]),
     ("use", &[(ANN, "use wand propbob"), (ANN, "affects")]),
     ("vote", &[(ANN, "vote"), (ANN, "vote propbob")]),
@@ -5725,6 +5726,7 @@ fn programs(seed: u64) -> History {
         .log_in(BOB)
         .step("north of here", &[(BOB, "north")], 4)
         .step("the zone refuses", &[(ANN, "hunt propbob")], 14)
+        .step("the tracker kneels", &[(ANN, "track propbob")], 9)
         .step("in the park", &[(BOB, "south"), (BOB, "east")], 6)
         .step("the zone lets her", &[(ANN, "hunt propbob")], 14)
         .step("still hunting", &[(ANN, "hunt nobody"), (ANN, "look")], 4)
@@ -8092,7 +8094,10 @@ fn commands_do_the_same() {
         &[("world", ANN, "Max Connected:")],
     );
     // From the berry of bob.
-    told.are_read(&["You make a face like a fish."]);
+    told.are_read(&[
+        "You make a face like a fish.",
+        "You kneel upon one knee and look for traces of your quarry.",
+    ]);
     told.are_read_in(
         &[
             ("wimpy", ANN, "your wimpy level is set to 20 hit points."),
@@ -8691,6 +8696,9 @@ fn programs_do_the_same() {
         &[
             ("the zone refuses", BOB, "Somebody is looking for you."),
             ("the zone refuses", ANN, "unable to find traces"),
+            ("the tracker kneels", BOB, "Somebody is looking for you."),
+            ("the tracker kneels", ANN, "kneel upon one knee"),
+            ("the tracker kneels", ANN, "unable to find traces"),
             ("the zone lets her", BOB, "Somebody is looking for you."),
             ("the zone lets her", ANN, "quarry to the east"),
             ("still hunting", ANN, "faint trail to the east"),

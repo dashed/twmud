@@ -602,15 +602,13 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn walk_to_item(&mut self, who: Here<CharacterId>, item: Here<ItemId>) {
-        if let Some(room) = self.game.world.room_around(item.id()) {
-            hunt::is_sent_to(self.world_mut(), who.id(), room);
-        }
+        let to = hunt::Destination::Item(item.id());
+        hunt::is_sent_to(self.world_mut(), who.id(), to);
     }
 
     fn walk_to_room(&mut self, who: Here<CharacterId>, room: i64) {
-        if let Some(room) = self.game.world.find_room(RoomNumber(room)) {
-            hunt::is_sent_to(self.world_mut(), who.id(), room);
-        }
+        let to = hunt::Destination::Room(RoomNumber(room));
+        hunt::is_sent_to(self.world_mut(), who.id(), to);
     }
 
     fn stop_hunting(&mut self, who: Here<CharacterId>) {

@@ -4,7 +4,7 @@
 
 mod named;
 pub(crate) use named::seek;
-pub use named::{Tracking, path};
+pub use named::{Tracking, kneel, path};
 
 use crate::commands::whole;
 use crate::doors;
@@ -15,8 +15,10 @@ use crate::peace::Peace;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::flags::{DoorFlags, MonsterFlags};
 use crate::world::live::trail::{Goal, Quarry, Range, Ways};
-use crate::world::live::{Character, CharacterId, Feeling, Gone, Here, RoomId, Trace, World};
-use crate::world::number::Direction;
+use crate::world::live::{
+    Character, CharacterId, Feeling, Gone, Here, ItemId, RoomId, Trace, World,
+};
+use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::{Exit, Room};
 
 /// For how many turns somebody follows a trail on which a program sends them.
@@ -79,8 +81,22 @@ pub fn is_sent_after(game: &mut impl Stage, who: CharacterId, whom: CharacterId)
     game.world_mut().is_patient(who, PATIENCE_OF_PROGRAMS);
 }
 
-/// A program sends somebody to a room, also through other zones.
-pub fn is_sent_to(world: &mut World, who: CharacterId, room: RoomId) {
+/// What a program sends a hunter to find, also through other zones.
+pub enum Destination {
+    Room(RoomNumber),
+    Item(ItemId),
+}
+
+/// SetHuntRoom and SetHuntObj give the same number of turns even when
+/// the room no longer exists or the item is in no room.
+pub fn is_sent_to(world: &mut World, who: CharacterId, to: Destination) {
+    let room: Option<RoomId> = match to {
+        Destination::Room(number) => world.find_room(number),
+        Destination::Item(item) => world.room_around(item),
+    };
+    let Some(room) = room else {
+        return world.is_patient(who, PATIENCE_OF_PROGRAMS);
+    };
     let range = Range {
         ways: Ways {
             closed_doors: true,

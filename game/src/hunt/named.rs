@@ -1,11 +1,14 @@
 //! Following a name. The first room reached decides which of several is meant.
 
 use super::AS_FAR_AS_IT_GETS;
-use crate::class::Class;
+use crate::class::{Class, Classes};
 use crate::commands::whole;
 use crate::effects::race;
 use crate::find::{Wanted, is_named, unseen};
-use crate::telling::{Line, Stage, Telling};
+use crate::pulse::ROUND;
+use crate::skills::Skill;
+use crate::spells::working::is_under;
+use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::live::trail::{self, Quarry, Range, Ways};
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::Direction;
@@ -52,6 +55,59 @@ fn hunting(level: u8, race: i16, god: bool) -> Range {
     through_doors(rooms, true)
 }
 
+/// The track command works even for somebody without the skill. A monster
+/// without a skill list gets ten instead of the zero a beginner has.
+struct Tracker {
+    classes: Classes,
+    known: Option<u8>,
+    level: u8,
+    race: i16,
+    god: bool,
+    minor: bool,
+    major: bool,
+}
+
+impl Tracker {
+    fn range(&self) -> Range {
+        // A spell replaces what class and race give. Minor comes first.
+        let level = i32::from(self.level);
+        let rooms = if self.god {
+            AS_FAR_AS_IT_GETS
+        } else if self.minor {
+            level * 50
+        } else if self.major {
+            level * 100
+        } else {
+            by_race(self.by_class(), self.race)
+        };
+        // MIN_GLOB_TRACK_LEV also applies to a young god.
+        through_doors(rooms, level >= 31 || self.minor || self.major)
+    }
+
+    fn by_class(&self) -> i32 {
+        let n = i32::from(self.known.unwrap_or(10));
+        let Classes { set, levels } = self.classes;
+        if set.has(Class::Thief) {
+            n * 3
+        } else if set.has(Class::Ranger) {
+            n * 10
+        } else if set.has(Class::Warrior) {
+            n * 2
+        } else if set.has(Class::Mage) {
+            n + i32::from(levels.of(Class::Mage))
+        } else if set.has(Class::Druid) {
+            n + i32::from(levels.of(Class::Druid))
+        } else {
+            n
+        }
+    }
+}
+
+enum Pursuit {
+    Hunt,
+    Track,
+}
+
 /// As in named_char_in_room, the program is asked before the flag. Keep no
 /// borrowed names or places across a program, and check where they are again.
 fn named(game: &mut impl Tracking, room: RoomId, name: &[u8]) -> Option<Quarry> {
@@ -92,8 +148,32 @@ impl Traces {
     }
 }
 
-/// do_hunt. A name that nobody has leaves an old trail alone. Darkness ends it.
+/// do_hunt. The skill has already been asked for.
 pub(crate) fn seek(game: &mut impl Tracking, who: CharacterId, argument: &[u8]) -> Option<Traces> {
+    traces(game, who, argument, Pursuit::Hunt)
+}
+
+/// do_track. Even when they name nobody they kneel, in sight of the room.
+pub fn kneel(game: &mut impl Tracking, who: CharacterId, argument: &[u8]) {
+    let said = "$n kneels upon one knee and looks for traces of $s quarry.";
+    game.act(&Act::new(said, who).hidden(), To::Room);
+    game.tell(
+        who,
+        "You kneel upon one knee and look for traces of your quarry.\n\r",
+    );
+    if let Some(traces) = traces(game, who, argument, Pursuit::Track) {
+        traces.report(game);
+        game.world_mut().holds_back(who, ROUND * 3 / 5);
+    }
+}
+
+/// A name that nobody has leaves an old trail alone. Darkness ends it only for Hunt.
+fn traces(
+    game: &mut impl Tracking,
+    who: CharacterId,
+    argument: &[u8],
+    command: Pursuit,
+) -> Option<Traces> {
     let name = typed(argument);
     let world = game.world();
     if unseen::person(world, Wanted::read(name)).is_none() {
@@ -102,17 +182,36 @@ pub(crate) fn seek(game: &mut impl Tracking, who: CharacterId, argument: &[u8]) 
     }
     let here = world.room_of(who)?;
     if !game.light(here).shows_items() {
-        game.world_mut().stops_hunting(who);
-        game.tell(who, "It's too dark in here to track...\n\r");
+        match command {
+            Pursuit::Hunt => {
+                game.world_mut().stops_hunting(who);
+                game.tell(who, "It's too dark in here to track...\n\r");
+            }
+            Pursuit::Track => game.tell(who, "It's much too dark in here to track...\n\r"),
+        }
         return None;
     }
     let classes = world.classes_of(who)?;
-    let race = world.character(who)?.traits().race;
-    let range = hunting(
-        classes.levels.of(Class::Ranger),
-        race,
-        world.rank(who).trust.is_god(),
-    );
+    let actor = world.character(who)?;
+    let race = actor.traits().race;
+    let god = world.rank(who).trust.is_god();
+    let range = match command {
+        Pursuit::Hunt => hunting(classes.levels.of(Class::Ranger), race, god),
+        Pursuit::Track => Tracker {
+            classes,
+            race,
+            god,
+            level: actor.life().level(),
+            known: if world.can_know(who) {
+                world.skill_of(who, Skill::Track)
+            } else {
+                None
+            },
+            minor: is_under(world, who, Skill::MinorTrack),
+            major: is_under(world, who, Skill::MajorTrack),
+        }
+        .range(),
+    };
     let trail = trail::search(
         game,
         |s| s.world(),
@@ -188,6 +287,64 @@ pub fn path(game: &mut impl Tracking, who: CharacterId, argument: &[u8]) {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    #[kani::proof]
+    fn tracking_obeys_the_first_class_and_the_first_spell() {
+        use crate::class::{ClassSet, Levels};
+        let set: u16 = kani::any();
+        let levels: [u8; 11] = kani::any();
+        let tracker = Tracker {
+            level: kani::any(),
+            known: kani::any(),
+            classes: Classes {
+                set: ClassSet(set),
+                levels: Levels(levels),
+            },
+            race: kani::any(),
+            god: kani::any(),
+            minor: kani::any(),
+            major: kani::any(),
+        };
+        let range = tracker.range();
+        let spell = tracker.minor || tracker.major;
+        assert!(range.ways.closed_doors);
+        assert!(range.ways.other_zones == (spell || tracker.level > 30));
+        let base = u16::from(tracker.known.unwrap_or(10));
+        // Original class bits and the precedence of the checks in skills.c.
+        let by_class = match set {
+            x if x & 8 != 0 => base * 3,
+            x if x & 128 != 0 => base * 10,
+            x if x & 4 != 0 => base * 2,
+            x if x & 1 != 0 => base + u16::from(levels[0]),
+            x if x & 32 != 0 => base + u16::from(levels[5]),
+            _ => base,
+        };
+        let rooms = match tracker.race {
+            _ if tracker.god => 10_000,
+            _ if spell => u16::from(tracker.level) * if tracker.minor { 50 } else { 100 },
+            1 => 2 * by_class,
+            6 | 7 => 2 * by_class + by_class / 2,
+            26 => 10_000,
+            _ => by_class,
+        };
+        assert_eq!(range.rooms, i32::from(rooms));
+        kani::cover!(
+            tracker.god && !range.ways.other_zones,
+            "a god below level 31"
+        );
+        kani::cover!(
+            tracker.minor && tracker.major && rooms == 1500,
+            "both spells"
+        );
+        kani::cover!(
+            set == 136 && tracker.race == 6 && rooms == 7,
+            "a Felis thief and ranger"
+        );
+        kani::cover!(
+            tracker.known.is_none() && set == 0 && !spell && rooms == 10,
+            "a monster without skills"
+        );
+    }
+
     #[kani::proof]
     fn hunting_counts_only_levels_as_a_ranger() {
         let (level, race, god) = (kani::any(), kani::any(), kani::any());

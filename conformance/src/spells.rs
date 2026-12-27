@@ -2705,6 +2705,7 @@ impl<'a> Ours<'a> {
             ours.whose = call.whose();
             let argument = call.argument();
             match call.command().handler() {
+                Handler::Track => game::hunt::kneel(ours, me, argument),
                 Handler::Compare => wearing::compare(ours, me, argument),
                 Handler::Wear => wearing::wear(ours, me, argument),
                 Handler::Wield => wearing::wield(ours, me, argument),

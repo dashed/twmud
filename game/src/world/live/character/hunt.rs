@@ -89,7 +89,8 @@ impl World {
         self.character(who)?.hunt.active()
     }
 
-    pub(crate) fn patience_left(&self, who: CharacterId) -> Option<i16> {
+    /// The turns still available, even after losing a trail.
+    pub fn patience_left(&self, who: CharacterId) -> Option<i16> {
         Some(self.character(who)?.hunt.left())
     }
 

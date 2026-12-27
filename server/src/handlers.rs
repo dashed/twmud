@@ -476,6 +476,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Title => |play, given| oneself::title(play, given.who, given.argument),
         Handler::Tolerance => uses_a_skill,
+        Handler::Track => |play, given| game::hunt::kneel(play, given.who, given.argument),
         Handler::Trans => |play, given| places::transfer(play, given.who, given.argument),
         Handler::Trip => uses_a_skill,
         Handler::Twstory => {
@@ -557,7 +558,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stats
         | Handler::String
         | Handler::Swapzone
-        | Handler::Track
         | Handler::Vprint
         | Handler::Zexit
         | Handler::Zreset => return None,

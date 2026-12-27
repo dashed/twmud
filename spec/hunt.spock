@@ -52,6 +52,7 @@ type Mistake =
     | StrikesAnybody
     // Whoever has no patience left follows the trail for no turn more, although a program says so.
     | StaysWeary
+    | ForgetsTheTurns
 
 const MISTAKE: Mistake;
 
@@ -480,6 +481,160 @@ test trackers_rust {
 test hunt_two_turns {
     ..hunt_cpp;
     args = ["--takes-two-turns"];
+    expect = diverges;
+}
+
+// ---- A monster that also looks for names by the ordinary command ----
+
+// Two adjoining rooms. Every trail leads to the other one, with no barrier.
+// A hunter can have turns to spare even while following nobody. That number
+// becomes visible again when a new track command picks up a trail.
+struct Named {
+    hunter: Int,
+    quarry: Option<Int>,
+    turns: Option<Int>,
+    left: Int,
+}
+
+impl Named {
+    action init() -> Named {
+        Self { hunter: 0, quarry: Some(1), turns: None, left: 0 }
+    }
+
+    // SetHunting assigns the turns even when they are already together.
+    action begins(self) -> Named {
+        require self.turns == None;
+        require let Some(there) = self.quarry;
+        Self {
+            ..self,
+            turns: if there == self.hunter { None } else { Some(PATIENCE) },
+            left: PATIENCE,
+        }
+    }
+
+    // The target may be gone. A name nobody answers to leaves the trail alone.
+    action asks(self) -> Named {
+        let turns = if MISTAKE == ForgetsTheTurns && self.turns == None { 0 } else { self.left };
+        Self {
+            ..self,
+            turns:
+                match self.quarry {
+                    None => self.turns,
+                    Some(there) => if there == self.hunter { None } else { Some(turns) },
+                },
+        }
+    }
+
+    action nobody(self) -> Named {
+        require self.turns != None;
+        self
+    }
+
+    // The hunter's own name leads nowhere and replaces an earlier trail.
+    action here(self) -> Named {
+        Self {
+            ..self,
+            turns: None,
+        }
+    }
+
+    // StopTracking in a program clears both.
+    action stops(self) -> Named {
+        Self {
+            ..self,
+            turns: None,
+            left: 0,
+        }
+    }
+
+    action turn(self) -> Named {
+        require let Some(left) = self.turns;
+        require let Some(there) = self.quarry;
+        Self {
+            ..self,
+            hunter: if left > 0 { there } else { self.hunter },
+            turns: None,
+            left: if left > 0 { left - 1 } else { left },
+        }
+    }
+
+    action quits(self) -> Named {
+        require self.quarry != None;
+        Self {
+            ..self,
+            quarry: None,
+            turns: None,
+        }
+    }
+
+    action comes_back(self) -> Named {
+        require self.quarry == None;
+        Self {
+            ..self,
+            quarry: Some(1 - self.hunter),
+        }
+    }
+
+    action next(self) -> Named {
+        any {
+            self.begins(),
+            self.asks(),
+            self.nobody(),
+            self.here(),
+            self.stops(),
+            self.turn(),
+            self.quits(),
+            self.comes_back(),
+        }
+    }
+
+    fn has_the_turns_left(self) -> Bool {
+        0 <= self.left
+        && self.left <= PATIENCE
+        && (
+            match self.turns {
+                None => true,
+                Some(left) => left == self.left && self.quarry == Some(1 - self.hunter),
+            }
+        )
+    }
+
+    fn one_turn_ends_it(self, after: Named) -> Bool {
+        self.hunter != after.hunter ==> after.turns == None && after.left == self.left - 1
+    }
+}
+
+model named_trails {
+    const ROOMS = 2;
+    const PATIENCE = 2;
+    const TRACKER = 10_000;
+    const MISTAKE = NoMistake;
+    init = Named::init;
+    next = Named::next;
+    invariants = [Named::has_the_turns_left];
+    step_properties = [Named::one_turn_ends_it];
+}
+
+model bug_lost_between_trails {
+    ..named_trails;
+    const MISTAKE = ForgetsTheTurns;
+    expect = invariant(Named::has_the_turns_left);
+}
+
+test named_cpp {
+    ..hunt_cpp;
+    model = named_trails;
+    args = ["--cpp", "--names"];
+}
+
+test named_rust {
+    ..named_cpp;
+    args = ["--rust", "--names"];
+}
+
+test named_forgets {
+    ..named_cpp;
+    args = ["--forgets", "--names"];
     expect = diverges;
 }
 

@@ -201,7 +201,7 @@ const WALKS: [&str; 6] = [
 /// The skill called track has to be learned for hunt. Each real attempt takes
 /// a round, including one blocked by a lock or by the quarry already being here.
 fn by_name() {
-    use crate::spells::{in_a_field, rig, somebody};
+    use crate::spells::{change, in_a_field, rig, somebody};
     use conformance::spells::{Door, Event, Place};
     use game::class::Class;
     use game::skills::Skill;
@@ -246,6 +246,9 @@ fn by_name() {
                 .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(says))),
             "{line}"
         );
+        if line == "track nobody" {
+            assert!(seen.events.iter().any(|event| matches!(event, Event::Reads { who:2,text } if text.contains("kneels upon one knee"))));
+        }
         assert_eq!(seen.people[0].waits, wait, "{line}");
         assert_eq!(scene.ours_reads(line, 0), seen, "{line}");
     };
@@ -265,6 +268,29 @@ fn by_name() {
     compare(&scene, "hunt person1", 12, none);
     scene.people[1].place = Place::Near;
     compare(&scene, "hunt person1", 12, "to the east");
+
+    // Track needs no training. Even without any range it sees an adjacent room.
+    let mut warrior = somebody();
+    warrior.is_also(Class::Warrior, 30);
+    scene.people[0] = warrior;
+    scene.flags = RoomFlags::default();
+    compare(&scene, "hunt person1", 0, "lack the training");
+    compare(&scene, "track nobody", 0, none);
+    compare(&scene, "track person1", 7, "to the east");
+    scene.people[1].place = Place::Far;
+    scene.people[0].knows.push((Skill::Track, 1));
+    compare(&scene, "track person1", 7, none);
+    scene.people[0].is_also(Class::Warrior, 31);
+    compare(&scene, "track person1", 7, "to the east");
+    scene.people[0].is_also(Class::Warrior, 30);
+    scene.people[0].knows.clear();
+    for spell in [Skill::MajorTrack, Skill::MinorTrack] {
+        scene.people[0].under = vec![(spell, 3, change(0, 0, 0))];
+        compare(&scene, "track person1", 7, "to the east");
+    }
+    scene.flags = RoomFlags::DARK;
+    scene.is_dark = true;
+    compare(&scene, "track person1", 0, "much too dark");
 }
 
 #[test]
@@ -646,6 +672,46 @@ const HUNTS: [&str; 14] = [
 #[test]
 fn a_hunt_goes_on_as_in_the_server() {
     let mut server = monsters::Server::new(program());
+    // A name can be found even if the thing is in no room. Only finding the name renews
+    // the patience the tracker had left after the last hunt.
+    let mut land = row(2);
+    land.characters = vec![
+        monster("a wolf", 0),
+        Character {
+            room: None,
+            ..monster("an orc", 1)
+        },
+    ];
+    land.items.push(Thing {
+        place: Place::Carried(1),
+        words: "a ring".into(),
+        name: "a ring".into(),
+        ..Thing::default()
+    });
+    let scene = Scene {
+        land,
+        ..Scene::default()
+    };
+    let story = [
+        Happens::Seeks(0, 0, 9),
+        Happens::Tracks(0, Tracked::Something, "cloak"),
+        Happens::Tracks(0, Tracked::Something, "ring"),
+        Happens::SentTo(0, NO_ROOM),
+        Happens::Seeks(0, 0, 9),
+        Happens::SentFor(0, 0, "ring"),
+        Happens::SentTo(0, scene.land.number_of(1)),
+    ];
+    let lines = both(&mut server, &scene, &story);
+    assert!(lines[0][0].ends_with(" idle 9"));
+    assert!(lines[1][0].ends_with(" idle 9"));
+    assert!(lines[2][0].ends_with(" idle 10000"));
+    // A program gives the turns even without a path. Only the last
+    // destination is reachable.
+    assert!(lines[3][0].ends_with(" idle 250"));
+    assert!(lines[4][0].ends_with(" idle 9"));
+    assert!(lines[5][0].ends_with(" idle 250"));
+    assert!(lines[6][0].contains(" hunts -1 to 1 for 250 by "));
+
     reaches(&HUNTS, 1_000, some_hunt, |hunt| {
         let after = both(&mut server, &hunt.scene, &hunt.story);
         // Nothing about whoever has died.
@@ -712,6 +778,9 @@ fn both_hunt_as_the_model_does() {
             agrees("hunt_rust"),
             agrees("trackers_cpp"),
             agrees("trackers_rust"),
+            agrees("named_cpp"),
+            agrees("named_rust"),
+            differs("named_forgets", "Named::asks", &["left", "turns"]),
             differs("hunt_two_turns", "Hunts::turn", &["hunter", "hunt"]),
         ]);
 }

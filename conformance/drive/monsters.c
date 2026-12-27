@@ -10,6 +10,9 @@
  *                             trail is no more
  *   peace 0|1                 whether there are peaceful rooms: PeacefulFlag
  *   fights C D                C fights D from now on, or nobody, with -1
+ *   kneels C NAME             do_track by an ordinary name
+ *   stops C                   a program tells C to stop tracking
+ *   sends C SCRIPT            a program sends C after an item or to a room
  *   hunts C D                 SetHunting
  *   seeks C ROOM TURNS        C follows a trail to this room, as programs have it
  *   tracks C COMMAND NAME     do_mptrackgo, by the number of the command and what is typed behind it
@@ -57,6 +60,8 @@
 #include "act.h"
 #include "fight.h"
 #include "skills.h"
+#include "mobprog2.h"
+#include "varfunc.h"
 #include "opinion.h"
 #include "spec.h"
 #include "track.h"
@@ -338,6 +343,34 @@ static void tracks(void)
     do_mptrackgo(ch, text(), command);
 }
 
+static void kneels(void)
+{
+    struct char_data *ch = who[number()];
+    do_track(ch, text(), 0);
+}
+
+/* Have the actual interpreter give the order. Only the test zone has
+ * this one function, for just this step. */
+static void orders(bool stop)
+{
+    struct char_data *ch = who[number()];
+    struct zone_data *zone = &zone_table[real_roomp(ch->in_room)->zone];
+    if (zone->zoneprogs2) abort();
+    Function call;
+    char name[] = "track_prog", arg[] = "hunter", value[] = "$t";
+    char words[] = "StopTracking(hunter)\nreturn 1";
+    call.SetName(name);
+    call.SetCode(stop ? words : text());
+    call.NumArgs = 1;
+    call.Arg[0].SetName(arg);
+    call.Arg[0].SetData(value);
+    call.InitArg[0] = 0;
+    zone->zoneprogs2 = &call;
+    int ran = zprog_track_trigger(ch);
+    zone->zoneprogs2 = 0;
+    if (!ran || (stop && (ch->hunt_info || ch->persist))) abort();
+}
+
 static void hunters(void)
 {
     for (int c = 0; c < characters; c++) {
@@ -350,6 +383,8 @@ static void hunters(void)
             printf(" hunts %d to %ld for %d by", character(ch->hunt_info->victim),
                    (long)ch->hunt_info->dest - first_room, ch->persist);
             print_steps(ch->hunt_info);
+        } else {
+            printf(" idle %d", ch->persist);
         }
         putchar('\n');
     }
@@ -507,6 +542,9 @@ static bool happens(char *kind)
     else if (!strcmp(kind, "hunts")) hunts();
     else if (!strcmp(kind, "seeks")) seeks();
     else if (!strcmp(kind, "tracks")) tracks();
+    else if (!strcmp(kind, "kneels")) kneels();
+    else if (!strcmp(kind, "stops")) orders(true);
+    else if (!strcmp(kind, "sends")) orders(false);
     else if (!strcmp(kind, "turn")) MobHunt(who[number()]);
     else if (!strcmp(kind, "kinds")) kinds();
     else if (!strcmp(kind, "connect")) listeners_connect();

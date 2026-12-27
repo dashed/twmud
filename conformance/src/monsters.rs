@@ -19,7 +19,7 @@ use game::telling::{Attention, Connections, Noticed, Stage};
 use game::world::flags::{AffectFlags, DoorFlags, MonsterFlags};
 use game::world::live::trail::{Goal, Quarry, Range, Ways};
 use game::world::live::{CharacterId, Feeling, Gone, Here, RoomId, Things, World};
-use game::world::number::{Direction, ZoneNumber};
+use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::zones::Sweeps;
 use game::{feelings, following, hunt, looking, monsters, movement, recovery};
 
@@ -50,6 +50,9 @@ pub enum Happens {
     Hunts(usize, usize),
     /// Follows a trail to this room, for so many turns.
     Seeks(usize, usize, i16),
+    /// The program names a room by number or an item by its word.
+    SentTo(usize, i64),
+    SentFor(usize, usize, &'static str),
     /// A program has it look for a trail to what has this name.
     Tracks(usize, Tracked, &'static str),
     /// Has a turn, in which it may hunt.
@@ -85,6 +88,8 @@ impl Happens {
             | Happens::Paralysed(who, _)
             | Happens::Leaves(who)
             | Happens::Seeks(who, ..)
+            | Happens::SentTo(who, ..)
+            | Happens::SentFor(who, ..)
             | Happens::Tracks(who, ..)
             | Happens::Turn(who)
             | Happens::Moves(who, _)
@@ -217,6 +222,15 @@ impl Server {
         self.0.ask("draw").parse().expect("a number")
     }
 
+    pub fn kneels(&mut self, who: usize, name: &str) {
+        self.0
+            .tell(&format!("kneels {who} {}", hex(name.as_bytes())));
+    }
+
+    pub fn stops(&mut self, who: usize) {
+        self.0.tell(&format!("stops {who}"));
+    }
+
     pub fn happens(&mut self, scene: &Scene, what: Happens) {
         self.0.tell_all(&requests(scene, what));
     }
@@ -246,6 +260,10 @@ impl Server {
 
 /// What the driver is asked for.
 fn requests(scene: &Scene, what: Happens) -> Vec<String> {
+    let order = |who, line: String| {
+        let words = format!("{line}\nreturn 1");
+        format!("sends {who} {}", hex(words.as_bytes()))
+    };
     vec![match what {
         Happens::Feels(who, feeling, whom) => format!("feels {who} {} {whom}", word(feeling)),
         Happens::Forgets(who, feeling, whom) => format!("forgets {who} {} {whom}", word(feeling)),
@@ -257,6 +275,10 @@ fn requests(scene: &Scene, what: Happens) -> Vec<String> {
         Happens::Leaves(who) => format!("leaves {who}"),
         Happens::Hunts(who, whom) => format!("hunts {who} {whom}"),
         Happens::Seeks(who, room, turns) => format!("seeks {who} {room} {turns}"),
+        Happens::SentTo(who, room) => order(who, format!("SetHuntRoom(hunter, {room})")),
+        Happens::SentFor(who, _, name) => {
+            order(who, format!("SetHuntObj(hunter, GetObj(\"{name}\"))"))
+        }
         Happens::Tracks(who, tracked, name) => {
             let command = match tracked {
                 Tracked::Somebody => "mptrack",
@@ -370,6 +392,16 @@ impl<'a> Ours<'a> {
         self.world().character(id).is_some()
     }
 
+    pub fn kneels(&mut self, who: usize, name: &str) {
+        let hunter = self.inner.land.characters[who];
+        hunt::kneel(self, hunter, name.as_bytes());
+    }
+
+    pub fn stops(&mut self, who: usize) {
+        let hunter = self.inner.land.characters[who];
+        hunt::stop_tracking(self.world_mut(), hunter);
+    }
+
     pub fn happens(&mut self, what: Happens) {
         let id = |who: usize| self.inner.land.characters[who];
         match what {
@@ -416,6 +448,15 @@ impl<'a> Ours<'a> {
                 };
                 let quarry = Quarry::Room(room);
                 self.world_mut().begins_to_hunt(who, quarry, range, turns);
+            }
+            Happens::SentTo(who, number) => {
+                let (who, to) = (id(who), hunt::Destination::Room(RoomNumber(number)));
+                hunt::is_sent_to(self.world_mut(), who, to);
+            }
+            Happens::SentFor(who, item, _) => {
+                let to = hunt::Destination::Item(self.inner.land.items[item]);
+                let who = id(who);
+                hunt::is_sent_to(self.world_mut(), who, to);
             }
             Happens::Tracks(who, tracked, name) => {
                 hunt::track(self, id(who), tracked, name.as_bytes());
@@ -549,6 +590,9 @@ impl<'a> Ours<'a> {
             for (room, go) in trail.steps() {
                 write!(line, " {} {}", number(room), go.number()).unwrap();
             }
+        } else {
+            let left = self.world().patience_left(id).expect("they are there");
+            write!(line, " idle {left}").unwrap();
         }
         line
     }
@@ -619,6 +663,13 @@ impl Connections for Ours<'_> {
 impl Chances for Ours<'_> {
     fn random(&mut self) -> &mut impl Random {
         &mut self.inner.random
+    }
+}
+
+// The ordinary names here all answer. A real zone refuses one in stories.
+impl hunt::Tracking for Ours<'_> {
+    fn keeps_from_hunters(&mut self, _: CharacterId) -> bool {
+        false
     }
 }
 
