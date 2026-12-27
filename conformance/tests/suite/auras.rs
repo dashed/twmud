@@ -243,6 +243,7 @@ const OUTCOMES: [&str; 4] = [DIES, ABROAD, STAYS, SPARED];
 fn an_aura_does_the_same_as_in_the_server() {
     let outcomes = [&TEXTS[..], &OUTCOMES].concat();
     let mut server = rig();
+    energy(&mut server);
     reaches(&outcomes, 2_000, encounters, |both| {
         for (scene, all, seed) in both {
             let theirs = scene.server_goes_on(&mut server, &all, seed);
@@ -312,6 +313,143 @@ fn an_aura_does_the_same_as_in_the_server() {
     assert_eq!(theirs[1].things.len(), 1);
     assert_eq!(theirs[1].things[0].number, -1);
     assert_eq!(scene.ours_goes_on(&all, 4), theirs);
+}
+
+/// A pulse stays in the room where it began. Regular game pulses do not advance its clock.
+fn energy(server: &mut conformance::drive::Program) {
+    use conformance::spells::Body;
+
+    let mut caster = somebody();
+    caster.is_also(Class::Psionicist, 75);
+    caster.knows = vec![(Skill::Pulse, 101)];
+    caster.mana = 300;
+    caster.chosen = caster.chosen.with(PlayerFlags::SHOW_DAM);
+    let enemy = Person {
+        body: Body::Monster,
+        is_away: true,
+        ..somebody()
+    };
+    let near = Person {
+        place: Place::Near,
+        ..somebody()
+    };
+    let far = Person {
+        place: Place::Far,
+        ..somebody()
+    };
+    let scene = in_a_field(vec![caster.clone(), enemy.clone(), near, far, somebody()]);
+    let mut compare = |scene: &Scene, steps: &[Next], seed| {
+        let theirs = scene.server_goes_on(server, steps, seed);
+        assert_eq!(
+            scene.ours_goes_on(steps, seed),
+            theirs,
+            "{steps:?}, seed {seed}"
+        );
+        theirs
+    };
+    let reads = |seen: &Seen, id, word: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e, Event::Reads { who, text } if *who == id && text.contains(word)))
+    };
+    let pulse = Next::Types("pulse".to_owned());
+    let mut steps = vec![pulse.clone(), Next::Pulses(80)];
+    steps.extend(std::iter::repeat_n(Next::Second, 3));
+    steps.push(Next::GoesTo(0, Place::Near));
+    steps.extend(std::iter::repeat_n(Next::Second, 2));
+    steps.push(Next::GoesTo(0, Place::Here));
+    steps.extend(std::iter::repeat_n(Next::Second, 5));
+    let seen = compare(&scene, &steps, 0);
+    assert_eq!((seen[0].people[0].mana, seen[0].people[0].waits), (180, 48));
+    let draws: Vec<_> = seen.iter().map(|one| one.drawn).collect();
+    assert_eq!(draws, [0, 0, 0, 0, 76, 0, 75, 0, 0, 0, 0, 76]);
+    // Nothing is due again at impact. Each wave hurts only the monster, and
+    // only the first makes it hate the caster.
+    for (at, sides) in [(4, 10), (6, 5), (11, 20)] {
+        let after = &seen[at];
+        let loss = seen[at - 1].people[1].hit_points - after.people[1].hit_points;
+        assert!((75..=75 * sides).contains(&loss));
+        assert!(after.events.contains(&Event::Hurt {
+            by: 0,
+            who: 1,
+            points: loss,
+            with: Skill::Pulse.number().into(),
+            mana: 180,
+        }));
+        let hates = Event::Hates { who: 1, whom: 0 };
+        assert_eq!(after.events.contains(&hates), at == 4);
+        for id in [0, 2, 3, 4] {
+            assert_eq!(after.people[id].hit_points, seen[0].people[id].hit_points);
+        }
+    }
+    assert!(reads(&seen[4], 0, "fills the room with radiance"));
+    assert!(reads(&seen[4], 2, "deafening boom"));
+    assert!(!reads(&seen[4], 3, "boom"));
+    assert!(reads(&seen[6], 0, "whooshing sound"));
+    assert!(reads(&seen[6], 4, "person1 is hit by the shockwave!"));
+    assert!(seen[10].rites.len() == 1 && seen[11].rites.is_empty());
+
+    // A roll of 100 fails even with the greatest chance.
+    let failed = compare(&scene, std::slice::from_ref(&pulse), 177);
+    assert_eq!(
+        (failed[0].people[0].mana, failed[0].people[0].waits),
+        (240, 48)
+    );
+    assert!(failed[0].rites.is_empty() && reads(&failed[0], 0, "fail to create"));
+
+    // A miss still provokes its target with a zero-point damage call.
+    let mut unpractised = scene.clone();
+    unpractised.people[0].knows = vec![(Skill::Pulse, 1)];
+    let misses = compare(&unpractised, &steps[..5], 0);
+    assert_eq!(misses[4].drawn, 1);
+    assert!(misses[4].events.iter().any(|e| matches!(
+        e,
+        Event::Hurt {
+            by: 0,
+            who: 1,
+            points: 0,
+            ..
+        }
+    )));
+
+    // The second pulse has its own timer, even in the same room.
+    let mut together = steps.clone();
+    together.insert(2, pulse.clone());
+    let both = compare(&scene, &together, 0);
+    assert_eq!(both[2].rites.len(), 2);
+    assert_eq!(both[5].drawn, 152);
+    assert!(both.last().unwrap().rites.is_empty());
+
+    // A shield ends this very wave. The older enemy is spared.
+    let shield = Person {
+        shield: Shield::Kills,
+        ..enemy.clone()
+    };
+    let ends = in_a_field(vec![caster.clone(), enemy.clone(), shield]);
+    let seen = compare(&ends, &steps, 0);
+    let last = seen.last().unwrap();
+    assert!(last.people[0].room.is_none() && last.rites.is_empty());
+    assert_eq!(last.people[1].hit_points, seen[0].people[1].hit_points);
+
+    // Reusing the number between waves cannot revive the timer.
+    let empty = in_a_field(vec![caster, enemy]);
+    let mut rebuilt = steps[..5].to_vec();
+    rebuilt.extend([
+        Next::GoesTo(0, Place::Near),
+        Next::GoesTo(1, Place::Near),
+        Next::Rebuild,
+        Next::GoesTo(1, Place::Here),
+        Next::Pulses(1),
+        Next::Second,
+        Next::Second,
+    ]);
+    let seen = compare(&empty, &rebuilt, 0);
+    assert_eq!(seen[4].rites.len(), 1);
+    assert!(
+        seen[5..]
+            .iter()
+            .all(|one| one.rites.is_empty() && one.events.is_empty())
+    );
 }
 
 fn notes(scene: &Scene, all: &[Next], seen: &[Seen]) {

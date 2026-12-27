@@ -735,7 +735,7 @@ pub struct Seen {
     pub sky: i64,
     /// What is left around the caster, the newest first: of which spell, and on whom it was cast.
     pub charges: Vec<(i64, i64)>,
-    /// The spells for several that the caster takes part in now.
+    /// Active rites of the caster, including each pulse of energy separately.
     pub rites: Vec<i64>,
     /// Who is still ready for an ambush.
     pub ready: Vec<usize>,
@@ -2186,7 +2186,12 @@ impl FireAura {
                 } = due
                 {
                     assert_eq!(pulse, 20);
-                    return together::goes_on(&mut self.stage, rite).unwrap();
+                    let Some(game::world::live::Acting::Aura(beat)) =
+                        together::goes_on(&mut self.stage, rite)
+                    else {
+                        panic!("expected the fire aura")
+                    };
+                    return beat;
                 }
             }
         }
@@ -2633,7 +2638,7 @@ impl<'a> Ours<'a> {
             } = due
                 && let Some(beat) = together::goes_on(self, rite)
             {
-                auras::goes_on(self, beat);
+                beat.goes_on(self);
             }
         }
     }
@@ -2868,6 +2873,10 @@ impl<'a> Ours<'a> {
         let auras =
             { Aura::ALL.into_iter() }.filter(|aura| self.world.has_aura(self.ids[0], *aura));
         let rites = rites.chain(auras.map(|aura| aura.number().into()));
+        let pulses = self.world.pulses_of(self.ids[0]);
+        let pulses = std::iter::repeat_n(i64::from(Skill::Pulse.number()), pulses);
+        let mut rites: Vec<_> = rites.chain(pulses).collect();
+        rites.sort_unstable();
         let pairs = |whom: &dyn Fn(CharacterId) -> Option<CharacterId>| {
             let who = self.ids.iter().enumerate();
             who.filter_map(|(who, id)| Some((who as i64, self.number(whom(*id)?))))
@@ -2901,7 +2910,7 @@ impl<'a> Ours<'a> {
                 .collect(),
             events: std::mem::take(&mut self.events),
             charges: self.charges.clone(),
-            rites: rites.collect(),
+            rites,
             ready,
             probes,
             players,

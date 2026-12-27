@@ -2337,6 +2337,15 @@ const ATTACKS: &[Uses] = &[
     &[(FAY, "flail about", &["You stretch out your arms"])],
     &[(FAY, "brainstorm", &["You close your eyes and muster"])],
     &[(FAY, "explode", &["You are hurt from the effort"])],
+    // Fay has four rounds to recover before the next fight.
+    &[(
+        FAY,
+        "pulse",
+        &[
+            "You let off a rather large pulse",
+            "You fail to create a pulse",
+        ],
+    )],
 ];
 
 /// The paladin joins the fight only after Fay has used the skills that hurt everybody.
@@ -2766,6 +2775,7 @@ fn attacks(seed: u64) -> History {
         Skill::Explode,
         Skill::Flail,
         Skill::WarCry,
+        Skill::Pulse,
     ];
     let mut fay = expert(CAFE, FAY, Class::Warrior, &around);
     // Nobody whirls around below level 75.

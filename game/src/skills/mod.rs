@@ -19,6 +19,7 @@ mod lessons;
 pub mod mind;
 mod palming;
 mod probing;
+mod pulsing;
 mod pushing;
 mod searching;
 pub(crate) mod shifter;
@@ -40,3 +41,16 @@ pub use user::Played;
 pub use using::Scene as UserScene;
 pub(crate) use using::learns_by_mistake;
 pub use using::{Able, Cost, Draw, Drawn, Mana, Refusal, Trial, User, ask};
+
+impl crate::world::live::Acting {
+    /// Each skill resumes with the timer the world gave it.
+    pub fn goes_on(
+        self,
+        stage: &mut (impl crate::spells::working::Magic + crate::peace::Peace + crate::fight::FeelsAura),
+    ) {
+        match self {
+            Self::Aura(beat) => auras::goes_on(stage, beat),
+            Self::Pulse(pulse) => pulsing::goes_on(stage, pulse),
+        }
+    }
+}

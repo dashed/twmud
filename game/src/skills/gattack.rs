@@ -1,7 +1,6 @@
 //! Several make ready, and one of them leads all who are ready against somebody: `do_group_attack` in
 //! skills.c. One command does both, so it is not in the table of feats.
 
-use super::contest::Contest;
 use super::feats::cost;
 use super::table::Skill;
 use super::user::Played;
@@ -12,7 +11,6 @@ use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::spells::target::{Around, Target, Where};
 use crate::telling::{Line, Telling};
-use crate::world::flags::Immunities;
 use crate::world::live::{CharacterId, World};
 
 const SKILL: Skill = Skill::GroupAttack;
@@ -24,14 +22,6 @@ const LEADS: Trial = Trial {
     badly: cost(Mana::Half, 0),
 };
 
-/// Whoever knows it well hardly ever fails.
-const ODDS: Contest = Contest {
-    between_equals: 100,
-    counts: &[],
-    armor: false,
-    against: Immunities(0),
-};
-
 /// No more than so many come with whoever leads.
 const MOST: usize = 99;
 
@@ -39,7 +29,7 @@ const MOST: usize = 99;
 pub(super) fn attack(stage: &mut impl Played, able: Able<'_>) {
     let me = stage.player();
     let ready = who_is_ready(stage.world(), me);
-    if !goes_well(stage, me) {
+    if !able.on_own(stage) {
         reads(
             stage,
             me,
@@ -84,13 +74,6 @@ fn who_is_ready(world: &World, me: CharacterId) -> Vec<CharacterId> {
         .filter(|one| world.are_grouped(me, *one) && is_ready(one))
         .take(MOST)
         .collect()
-}
-
-fn goes_well(stage: &mut impl Played, me: CharacterId) -> bool {
-    let world = stage.world();
-    let one = world.contender(me);
-    let chance = one.map(|one| ODDS.chance(world.chance_of(me, SKILL), &one, Some(&one)));
-    chance.is_some_and(|chance| chance.comes(stage.random()))
 }
 
 /// They wait for others, until they go elsewhere or somebody leads them.

@@ -7,7 +7,7 @@ use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::skills::Skill;
 use crate::telling::{Line, Stage, Telling, pronoun};
-use crate::world::live::{Beat, CharacterId, Over, Performing, RoomId};
+use crate::world::live::{Acting, CharacterId, Over, Performing, RoomId};
 
 /// `spell_enforest`
 pub fn enforest(stage: &mut impl Stage, caster: CharacterId) {
@@ -151,10 +151,9 @@ pub fn call_fire(stage: &mut impl Stage, caster: CharacterId) {
     all_gods_read(stage, &started);
 }
 
-/// The time is over that magic waited which goes on by itself. If it is an aura, what it does is for
-/// [`auras`](crate::skills::auras::goes_on).
-#[must_use = "an aura would neither go on nor end"]
-pub fn goes_on(stage: &mut impl Stage, timer: Performing) -> Option<Beat> {
+/// Magic has waited long enough. Forests end here. An active skill still has work to do.
+#[must_use = "the skill would neither go on nor end"]
+pub fn goes_on(stage: &mut impl Stage, timer: Performing) -> Option<Acting> {
     match stage.world_mut().rite_goes_on(timer) {
         Some(Over::For(who)) => {
             let text = "Your enforest spell has run out.\n\r";

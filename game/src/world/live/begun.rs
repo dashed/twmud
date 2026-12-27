@@ -111,8 +111,8 @@ impl From<Next> for Timer {
 enum News {
     /// This goes off after so many pulses.
     Begun(i32, Timer),
-    /// On the next second of the clock.
-    NextSecond(Performing),
+    /// After so many seconds of the clock.
+    AfterSeconds(NonZeroU32, Performing),
     /// Effects have other names, and their timers go on.
     Moved(Moved),
 }
@@ -146,8 +146,8 @@ impl World {
         self.begun.0.push(News::Begun(pulses, what.into()));
     }
 
-    pub(super) fn waits_one_second(&mut self, rite: Performing) {
-        self.begun.0.push(News::NextSecond(rite));
+    pub(super) fn waits_seconds(&mut self, seconds: NonZeroU32, rite: Performing) {
+        self.begun.0.push(News::AfterSeconds(seconds, rite));
     }
 }
 
@@ -166,12 +166,12 @@ impl Heart<Timer> {
                 News::Begun(pulses, what) => {
                     self.in_pulses(pulses, what);
                 }
-                News::NextSecond(rite) => {
+                News::AfterSeconds(seconds, rite) => {
                     // A renewed timer cannot already be due, even at the last time there is.
                     if self.now().0 == i64::MAX {
                         self.in_pulses(1, Timer::Rite(rite));
                     } else {
-                        self.in_seconds(NonZeroU32::MIN, Timer::Rite(rite));
+                        self.in_seconds(seconds, Timer::Rite(rite));
                     }
                 }
                 News::Moved(moved) => self.rename(|timer| {

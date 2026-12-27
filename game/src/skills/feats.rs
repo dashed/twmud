@@ -787,6 +787,7 @@ pub fn use_skill<
         Skill::Palm => with_skill(stage, call, super::palming::palm),
         Skill::PickLock => with_skill(stage, call, pick),
         Skill::Probe => with_skill(stage, call, probing::probe),
+        Skill::Pulse => with_skill(stage, call, super::pulsing::pulse),
         Skill::Push => with_skill(stage, call, super::pushing::push),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),

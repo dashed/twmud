@@ -2,8 +2,9 @@
 //! rules ask about them is worked out from the world, and nobody else has to say it.
 
 use super::chance::Known;
+use super::contest::Contest;
 use super::table::Skill;
-use super::using::{Scene, User};
+use super::using::{Able, Scene, User};
 use crate::commands::{BETRAYED, Whose};
 use crate::effects::change::Flags;
 use crate::find::{People, Things, Wanted, item, person};
@@ -11,8 +12,27 @@ use crate::sight::is_immortal;
 use crate::spells::target::{Aim, Around, Target, Where};
 use crate::spells::working::Magic;
 use crate::telling::{Act, Telling, To};
-use crate::world::flags::{AffectFlags, MonsterFlags};
+use crate::world::flags::{AffectFlags, Immunities, MonsterFlags};
 use crate::world::live::{CharacterId, World};
+
+impl Able<'_> {
+    /// A contest against oneself, with no modifiers: `SkillChance(ch, ch, 100, 0, 0, skill)`.
+    pub(super) fn on_own(&self, stage: &mut impl Played) -> bool {
+        const ODDS: Contest = Contest {
+            between_equals: 100,
+            counts: &[],
+            armor: false,
+            against: Immunities(0),
+        };
+        let me = stage.player();
+        let world = stage.world();
+        let Some(one) = world.contender(me) else {
+            return false;
+        };
+        let chance = ODDS.chance(world.chance_of(me, self.skill()), &one, Some(&one));
+        chance.comes(stage.random())
+    }
+}
 
 impl User {
     /// What the world knows of whoever wants to use a skill. `own` is the one whose rights count: a god

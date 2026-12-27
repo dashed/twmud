@@ -8,11 +8,13 @@
 //! | somebody waits for others to probe a monster | they begin it alone | the same, or the monster is gone |
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
 //! | a room is a forest | one of those is in it | its time is over, or the room goes |
+//! | energy goes through a room | they let it off | after three waves, or when they or the room are gone |
 //! | an aura is around somebody | they want it | they want it no longer, or whoever has the [`Beat`] says so |
 //!
 //! All that is somebody's ends with them, whichever way they go: [`Left`](super::Left) has the rooms.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 use super::arena::Id;
 use super::{CharacterId, RoomId, Timer, World};
@@ -30,6 +32,11 @@ pub struct Rite {
 }
 
 impl Rite {
+    /// A wave stays in its first room, even if the caster has gone elsewhere.
+    fn pulses_in(&self, here: RoomId) -> bool {
+        matches!(self.does, Does::Pulses { room, .. } if room == here)
+    }
+
     /// Only the caster has chosen somebody to probe.
     fn probe_by(&self, who: CharacterId) -> Option<CharacterId> {
         match self.does {
@@ -64,6 +71,10 @@ enum Does {
     Grows {
         room: RoomId,
         left: i32,
+    },
+    Pulses {
+        room: RoomId,
+        wave: Wave,
     },
     Surrounds {
         aura: Aura,
@@ -128,14 +139,65 @@ pub type RiteId = Id<Rite>;
 
 /// Its time is over.
 #[derive(Debug, PartialEq, Eq)]
-#[must_use = "somebody reads of it, or an aura does something"]
+#[must_use = "somebody reads of it, or a skill continues"]
 pub enum Over {
     /// They make no more forests.
     For(CharacterId),
     /// This room is what it was.
     In(RoomId),
     /// Only until the next time, if whoever has this wants that.
-    Until(Beat),
+    Until(Acting),
+}
+
+/// Only these need the rest of the game to decide how they continue.
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "the skill would neither go on nor end"]
+pub enum Acting {
+    Aura(Beat),
+    Pulse(Pulsing),
+}
+
+/// The energy stays in its original room even when whoever let it off moves away.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Pulsing {
+    timer: Performing,
+}
+
+impl Pulsing {
+    pub(crate) fn active(&self, world: &World) -> Option<(CharacterId, RoomId, Wave)> {
+        let rite = world.rites.get(self.timer.rite)?;
+        let Does::Pulses { room, wave } = rite.does else {
+            return None;
+        };
+        Some((rite.of, room, wave))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wave {
+    First,
+    Shock,
+    Last,
+}
+
+impl Wave {
+    /// Seconds since they let it off, or since the last wave actually happened.
+    fn delay(self) -> NonZeroU32 {
+        let seconds = match self {
+            Self::First => 3,
+            Self::Shock => 2,
+            Self::Last => 5,
+        };
+        NonZeroU32::new(seconds).unwrap_or(NonZeroU32::MIN)
+    }
+
+    fn next(self) -> Option<Self> {
+        match self {
+            Self::First => Some(Self::Shock),
+            Self::Shock => Some(Self::Last),
+            Self::Last => None,
+        }
+    }
 }
 
 /// An aura does something now. It goes on with [`World::aura_goes_on`] and is over with
@@ -196,7 +258,10 @@ impl World {
                 spell: of, place, ..
             } => (of == spell).then_some((id, place)),
             Does::Spreads { .. } => (spell == Skill::Enforest).then_some((id, 0)),
-            Does::Grows { .. } | Does::Surrounds { .. } | Does::Probes { .. } => None,
+            Does::Grows { .. }
+            | Does::Surrounds { .. }
+            | Does::Probes { .. }
+            | Does::Pulses { .. } => None,
         });
         parts.next()
     }
@@ -278,8 +343,56 @@ impl World {
             Does::Waits {
                 spell: Skill::GroupAttack,
                 ..
-            } => self.waits_one_second(timer),
+            } => self.waits_seconds(NonZeroU32::MIN, timer),
+            Does::Pulses { wave, .. } => self.waits_seconds(wave.delay(), timer),
             _ => self.waits(pulses, Timer::Rite(timer)),
+        }
+    }
+
+    /// Several pulses of energy may be on their way from the same person.
+    pub(crate) fn sends_pulse(&mut self, who: CharacterId) {
+        if let Some(room) = self.room_of(who) {
+            let does = Does::Pulses {
+                room,
+                wave: Wave::First,
+            };
+            let _ = self.rite_begins(Rite { of: who, does }, 1);
+        }
+    }
+
+    pub fn pulses_of(&self, who: CharacterId) -> usize {
+        self.rites
+            .iter()
+            .filter(|(_, rite)| rite.of == who && matches!(rite.does, Does::Pulses { .. }))
+            .count()
+    }
+
+    /// Use the same timer at most once. A blow can already have ended it.
+    pub(crate) fn after_wave(&mut self, pulse: Pulsing) {
+        let timer = pulse.timer;
+        let Some(rite) = self.rites.get_mut(timer.rite) else {
+            return;
+        };
+        let Does::Pulses { room, wave } = rite.does else {
+            return;
+        };
+        if let Some(wave) = wave.next() {
+            let next = Does::Pulses { room, wave };
+            rite.does = next;
+            self.next_part(timer, next, 1);
+        } else {
+            self.end_rite(timer.rite);
+        }
+    }
+
+    /// This room is gone. A new one with the same number has its own identity.
+    fn cancel_pulses_in(&mut self, gone: RoomId) {
+        let here = self
+            .rites
+            .iter()
+            .filter_map(|(id, rite)| rite.pulses_in(gone).then_some(id));
+        for id in here.collect::<Vec<_>>() {
+            self.end_rite(id);
         }
     }
 
@@ -361,7 +474,8 @@ impl World {
                 (Some(Does::Grows { room, left }), None)
             }
             Does::Grows { room, .. } => (None, Some(Over::In(room))),
-            Does::Surrounds { .. } => return Some(Over::Until(Beat { timer })),
+            Does::Surrounds { .. } => return Some(Over::Until(Acting::Aura(Beat { timer }))),
+            Does::Pulses { .. } => return Some(Over::Until(Acting::Pulse(Pulsing { timer }))),
         };
         match (next, self.rites.get_mut(timer.rite)) {
             (Some(next), Some(rite)) => {
@@ -401,6 +515,7 @@ impl World {
     /// The empty room can now leave. End its spell while it can still be found.
     /// The druid's own rite can go on in other rooms.
     pub(super) fn ends_in(&mut self, room: RoomId) {
+        self.cancel_pulses_in(room);
         if let Some(own) = self.forests.0.get(&room) {
             self.end_rite(own.rite);
         }
@@ -448,6 +563,11 @@ impl World {
                 && self.character(whom).is_none()
             {
                 wrong.push(format!("{id:?} waits to probe {whom:?}, who is gone"));
+            }
+            if let Does::Pulses { room, .. } = rite.does
+                && self.room(room).is_none()
+            {
+                wrong.push(format!("{id:?} pulses in {room:?}, which is gone"));
             }
             if let Does::Grows { room, .. } = rite.does {
                 if self.room(room).is_none() {

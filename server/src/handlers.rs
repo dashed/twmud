@@ -334,6 +334,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Probe => uses_a_skill,
         Handler::Practice => |play, given| masters::practice(play, given.who, given.argument),
         Handler::PsiAttack => uses_a_skill,
+        Handler::PulseSkill => uses_a_skill,
         Handler::Purge => |play, given| {
             let how = match given.number {
                 CHOMP => How::Chomp,
@@ -547,7 +548,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Instazone
         | Handler::Laston
         | Handler::Path
-        | Handler::PulseSkill
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave

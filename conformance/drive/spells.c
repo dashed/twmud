@@ -1406,8 +1406,8 @@ static void state(void)
         int spell = all->sp_event->type;
         if (spell == SKILL_PROBE) continue; /* on both of them, counted below */
         if (spell == SKILL_GROUP_ATTACK) continue; /* for everybody below */
-        /* What goes on by itself is an aura, or waits for others. */
-        if (all->sp_event->is_pulse) printf("rite %d\n", spell);
+        /* Energy in a room waits for the real clock. It is not a spell charge. */
+        if (all->sp_event->is_pulse || spell == SKILL_PULSE) printf("rite %d\n", spell);
         else printf("charge %d %d\n", spell, number_of(all->sp_event->victim));
     }
     for (int i = 0; i < persons; i++) {

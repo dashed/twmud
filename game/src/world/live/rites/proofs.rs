@@ -1,8 +1,8 @@
-//! What an aura costs and who belongs to a probe.
+//! What an aura costs, who belongs to a probe and how a pulse advances.
 
 use rules::handles::Handles;
 
-use super::{CharacterId, Does, Id, Rite, Unpaid};
+use super::{CharacterId, Does, Id, Rite, Unpaid, Wave};
 
 /// Every three consecutive beats cost exactly one upkeep, whatever the price or starting point.
 #[kani::proof]
@@ -56,4 +56,57 @@ fn a_probe_depends_on_both_people() {
     kani::cover!(probe.probe_by(who).is_some());
     kani::cover!(probe.probe_by(who).is_none() && probe.depends_on(who));
     kani::cover!(!probe.depends_on(who));
+}
+
+/// A complete pulse lasts ten seconds if the clock keeps up. Only two
+/// accuracy rolls are made per victim. A shockwave hits whoever is eligible.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_pulse_has_three_waves() {
+    let first = Wave::First;
+    let second = first.next().unwrap();
+    let last = second.next().unwrap();
+    assert!(first.delay().get() == 3);
+    assert!(second.delay().get() == 2);
+    assert!(last.delay().get() == 5 && last.next().is_none());
+
+    let known: u8 = kani::any();
+    let roll: u8 = kani::any();
+    kani::assume((1..=101).contains(&roll));
+    let mut draws = 0u8;
+    let mut draw = || {
+        draws += 1;
+        i32::from(roll)
+    };
+    assert!(first.sides(known, &mut draw) == (roll <= known).then_some(10));
+    assert!(second.sides(known, &mut draw) == Some(5));
+    assert!(last.sides(known, &mut draw) == (roll <= known).then_some(20));
+    assert!(draws == 2);
+    kani::cover!(known == roll);
+    kani::cover!(known == 100 && roll == 101);
+
+    // A pulse is tied to just one body and the first room, even if a new room
+    // has been built under the same number in the meantime.
+    let mut rooms = Handles::new();
+    let old = rooms.insert(42).unwrap();
+    let room = Id::new(old);
+    assert!(rooms.remove(old) == Some(42));
+    let rebuilt = Id::new(rooms.insert(42).unwrap());
+    assert!(room != rebuilt);
+    let mut people = Handles::new();
+    let of = Id::new(people.insert(()).unwrap());
+    let other = Id::new(people.insert(()).unwrap());
+    let wave = if kani::any() {
+        first
+    } else if kani::any() {
+        second
+    } else {
+        last
+    };
+    let pulse = Rite {
+        of,
+        does: Does::Pulses { room, wave },
+    };
+    assert!(pulse.depends_on(of) && !pulse.depends_on(other));
+    assert!(pulse.pulses_in(room) && !pulse.pulses_in(rebuilt));
 }
