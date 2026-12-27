@@ -820,6 +820,19 @@ fn blanks_may_stand_behind_a_line_that_includes() {
 /// it. It says what is wrong now, and goes on with the file.
 #[test]
 fn a_constant_may_be_wrong() {
+    // An empty definition before an include cannot claim the first name.
+    // The same thing after a good definition must leave its value alone.
+    let text =
+        "#define ONE \n#include ../include/more\n#define ONE 1\n#define ONE 7\n#define ONE\n";
+    let world = with_programs(&[("mobprogs/new", text), ("include/more", "#define MORE 8\n")]);
+    let fields = world
+        .lines()
+        .filter_map(|line| line.split_once("\tdefine.").map(|(_, field)| field));
+    assert_eq!(
+        fields.collect::<Vec<_>>(),
+        ["name\tONE", "number\t7", "name\tMORE", "number\t8"]
+    );
+
     // The server goes on with a value of which only the inside is wrong.
     let cases = [
         ("price", 0),

@@ -491,9 +491,15 @@ impl<'a> Splitter<'a, '_> {
                 file.note(Oddity::DirectiveLeftOut(why));
                 return Ok(Ok(end));
             }
+            // EvalValue returns before GetVarList for an empty expression.
+            // It neither introduces a name nor replaces an earlier value.
+            let expression = without_space(expression).trim_ascii_end();
+            if expression.is_empty() {
+                return Ok(Ok(end));
+            }
             let constant = Constant {
                 name: name.into(),
-                expression: without_space(expression).trim_ascii_end().into(),
+                expression: expression.into(),
                 at: file.place(),
             };
             let mut constants = self.script.constants.iter_mut();
