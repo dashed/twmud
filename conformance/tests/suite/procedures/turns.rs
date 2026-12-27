@@ -1651,10 +1651,35 @@ fn shaman() {
     }
 }
 
+/// The throw comes before the web or the escape. Somebody standing
+/// beside the spider sees it too, with the name of the one it targets.
+fn sticky_webs() {
+    let kind = all()[&Compiled::WebSlinger];
+    let other = crate::spells::somebody;
+    let mut spider = other();
+    has_a_level(&mut spider, 3);
+    let spider = Person {
+        fights: Some(1),
+        is_away: true,
+        ..spider.into_monster()
+    };
+    let field = crate::spells::in_a_field(vec![spider, other(), other()]);
+    let mut server = rig();
+    let (seen, done) = field.server_turns(&mut server, kind, 4);
+    assert!(done && seen.read_by(2).contains("throws sticky webs at "));
+    let victim = seen.read_by(1);
+    let result = victim.find("sticky webbing").expect("the spell");
+    assert!(
+        victim[..result].contains("throws sticky webs at you!"),
+        "the throw"
+    );
+}
+
 /// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    sticky_webs();
     shaman();
     cleric();
     let casters = [

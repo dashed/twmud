@@ -1,0 +1,14 @@
+Show the throw to the target of the web as well as to bystanders.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -4526,7 +4526,7 @@
+   }
+ 
+   act("$n throws sticky webs at $N!", TRUE, slinger, 0, vict, TO_NOTVICT);
+-  act("$n throws sticky webs at you!", TRUE, slinger, 0, 0, TO_VICT);
++  act("$n throws sticky webs at you!", TRUE, slinger, 0, vict, TO_VICT);
+   cast_web(GetMaxLevel(slinger), slinger, "", SPELL_TYPE_SPELL, vict, 0);
+ 
+   return (TRUE);
