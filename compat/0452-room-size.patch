@@ -1,0 +1,77 @@
+Keep the whole number for Create and Goto
+
+Create and Goto check the full number before making a room.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1976,7 +1976,8 @@
+ void do_goto(struct char_data *ch, char *argument, int cmd)
+ {
+     char buf[MAX_INPUT_LENGTH];
+-    int loc_nr, location;
++    room_num loc_nr;
++    int location;
+     struct char_data *target_mob, *v = NULL;
+     struct obj_data *target_obj;
+ 
+@@ -1992,7 +1993,7 @@
+ 
+     if (isdigit(*buf) && !strchr(buf, '.'))
+     {
+-	loc_nr = atoi(buf);
++	loc_nr = strtol(buf, NULL, 10);
+ 	if (NULL==real_roomp(loc_nr))
+ 	{
+ 	    if (TRUST(ch) < TRUST_CREATOR || loc_nr < 0)
+@@ -5570,9 +5571,20 @@
+    Last Area (rooms 36401-49899), has 13,499. */
+ #define CREATE_MAX_ROOMS 13500
+ 
++enum room_range { RANGE_OK, BACKWARDS, OUTSIDE_WORLD, TOO_MANY_ROOMS };
++
++static room_range checked_rooms(room_num first, room_num last)
++{
++    if (first > last) return BACKWARDS;
++    if (first < 0 || last >= WORLD_SIZE) return OUTSIDE_WORLD;
++    if (last - first >= CREATE_MAX_ROOMS) return TOO_MANY_ROOMS;
++    return RANGE_OK;
++}
++
+ void do_create( struct char_data *ch, char *argument, int cmd)
+ {
+-  int i, count, start, end;
++  room_num i, start, end;
++  const char *input = argument;
+   char buf[256];
+ 
+   if (!IS_IMMORTAL(ch) || IS_NPC(ch)) {
+@@ -5580,23 +5592,23 @@
+   }
+ 
+ 
+-  count = sscanf(argument, "%d %d", &start, &end);
+-  if (count < 2) {
++  if (!builder_number(input, start) || !builder_number(input, end)) {
+     send_to_char(" create <start> <end>\n\r", ch);
+     return;
+   }
+-  if (start > end) {
++  room_range range = checked_rooms(start, end);
++  if (range == BACKWARDS) {
+     send_to_char(" create <start> <end>\n\r", ch);
+     return;
+   }
+   /* room_enter takes no room outside these, so one made there was lost */
+-  if ((start < 0) || (end >= WORLD_SIZE)) {
++  if (range == OUTSIDE_WORLD) {
+     sprintf(buf, "Room numbers go from 0 to %d.\n\r", WORLD_SIZE - 1);
+     send_to_char(buf, ch);
+     return;
+   }
+   /* both are in 0..WORLD_SIZE-1, so end - start cannot overflow */
+-  if (end - start >= CREATE_MAX_ROOMS) {
++  if (range == TOO_MANY_ROOMS) {
+     sprintf(buf, "You can create at most %d rooms at a time.\n\r",
+ 	    CREATE_MAX_ROOMS);
+     send_to_char(buf, ch);

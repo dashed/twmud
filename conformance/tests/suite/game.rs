@@ -209,6 +209,10 @@ fn a_god_creates_rooms_only_inside_the_world() {
     });
     assert!(server.wait_until_ready(), "{}", world.log());
     let mut god = enter(&server, GOD);
+    let large = shown(&mut god, "goto 4295015296");
+    assert!(large.contains("that room # is too large"), "{large}");
+    let made = shown(&mut god, "goto 48000east");
+    assert!(made.contains("You form order out of chaos"), "{made}");
     let (made, outside, too_many) = (
         "You form much order out of Chaos",
         "Room numbers go from 0 to 49999.",
@@ -223,6 +227,10 @@ fn a_god_creates_rooms_only_inside_the_world() {
         ("50000 50000", outside),
         ("-1 0", outside),
         ("1999999999 1999999999", outside),
+        ("4294967297 4294967297", outside),
+        ("922337203685477580812 922337203685477580812", outside),
+        ("-922337203685477580899 1", outside),
+        ("-4294967295 -4294967295", outside),
     ] {
         let said = shown(&mut god, &format!("create {range}"));
         if !said.contains(answer) {

@@ -216,6 +216,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | Stats went on counting people who had stopped fighting. | Combatants counts only those who are fighting now. | [0447](compat/0447-count-combatants.patch) |
 | A partial world could put a zone to sleep without a place for its players. | If the Void is missing, an empty area resets in place. | [0450](compat/0450-no-void.patch) |
 | Zexit missed ways out from the last room of a zone. | It includes the last room and stays within the world. | [0451](compat/0451-last-door.patch) |
+| A room number outside the world could be taken for a different room. | Create and Goto check the full number before making a room. | [0452](compat/0452-room-size.patch) |
 
 ## Characters and items that could be lost
 
