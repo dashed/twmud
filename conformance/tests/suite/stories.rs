@@ -8972,6 +8972,11 @@ fn named_otherwise(name: &'static str, story: History, pair: [OtherName; 2]) -> 
             });
         }
         let changed = typed.join(" ");
+        // Keep the god in the game to try the rest. The original lines still
+        // run. A separate story ends with a god purging themselves.
+        if matches!(changed.as_str(), "chomp self" | "deny self" | "purge self") {
+            return None;
+        }
         (changed != line).then_some(changed)
     });
     assert!(
@@ -9006,7 +9011,7 @@ fn names_are_read_the_same() {
 fn gods_read_names_the_same() {
     use OtherName::*;
     let parts: &[&str] = &NOT_YET_IN_GODS;
-    tell_each([
+    let stories = tell_each([
         (
             |s| named_otherwise("names-of-gods", gods(s), [The, More]),
             parts,
@@ -9020,6 +9025,16 @@ fn gods_read_names_the_same() {
             parts,
         ),
     ]);
+    // Trying a name early on must leave both gods around to try the late ones.
+    for told in stories {
+        told.are_read_in(
+            &[
+                ("wizset", EVE, "Pft!"),
+                ("they are no monsters", GOD, "Huh?!?"),
+            ],
+            &[],
+        );
+    }
 }
 
 /// What has an entry in [`OF_GODS`].
