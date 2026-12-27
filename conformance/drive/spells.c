@@ -1701,7 +1701,11 @@ static void turns(void)
     if (!procedure) exit(5);
     drawn = 0;
     goes_off = true;
-    int is_all = procedure(ch, 0, 0, (char *)"", ch->specials.fighting ? SPEC_FIGHT : SPEC_IDLE);
+    bool fights = ch->specials.fighting != 0;
+    int is_all = procedure(ch, 0, 0, (char *)"", fights ? SPEC_FIGHT : SPEC_IDLE);
+    /* mobile_activity in mobact.c. An idle monster that leaves,
+       like Golgar fading away, has had its whole turn. */
+    if (!fights && ch->gone) is_all = TRUE;
     goes_off = false;
     told();
     state();

@@ -104,6 +104,12 @@ where
             // begins with the mana of an ordinary paladin, see start_of.
             PaladinGuildmasters
         }
+        Some(Golgar) => {
+            if let Some(done) = super::trogs::visits(scene, who) {
+                return Some(done);
+            }
+            MagicUser
+        }
         Some(Shaman) => {
             if super::trogs::calls(scene, who) {
                 return Some(scene.world().still_there(who).map(Procedure::Everything));

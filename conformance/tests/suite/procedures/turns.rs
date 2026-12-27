@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 82;
+const HERE: usize = 83;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -670,6 +670,15 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
             scene.people[0] = scene.people[0].clone().of_kind(KINDS[0].0);
             scene.people[0].is_away = true;
         }
+        if chosen.0 == Compiled::Golgar && scene.people[0].fights.is_none() {
+            // The idle caller never runs this for a player in a shape.
+            let god = conformance::spells::IN_THE_CAVE[1];
+            scene.people[0] = Person {
+                is_away: true,
+                ..scene.people[0].clone().of_kind(god)
+            };
+            gives_each_flag_once(&mut scene.people);
+        }
         if chosen.0 == Compiled::Shaman && matches!(scene.kinds, Kinds::None) {
             // The shaman's world, as shipped, has the kind it summons.
             scene.kinds = Kinds::Some;
@@ -952,6 +961,7 @@ fn cave_guard() {
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    golgar();
     cave_guard();
     // The guard of Rivendell has a different duty. People arrive at the
     // head of the list. A marked killer is first, a tie for evil goes last.
@@ -1419,6 +1429,74 @@ fn cleric() {
         }
         assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
     }
+}
+
+/// The interval between the god's arrival and its first ordinary fight.
+fn golgar() {
+    use conformance::spells::{IN_THE_CAVE, TROGS};
+    use conformance::world::Seeded;
+    use game::random::Random;
+
+    let [priest, god] = IN_THE_CAVE;
+    let other = crate::spells::somebody;
+    let monster = |n, fights| Person {
+        is_away: true,
+        fights,
+        ..other().of_kind(n)
+    };
+    let room = crate::spells::in_a_field(vec![
+        monster(god, None),
+        other(),
+        other(),
+        monster(TROGS[0], Some(1)),
+        monster(TROGS[1], Some(2)),
+    ]);
+    let seed_for = |draw| {
+        (0..256)
+            .find(|seed| Seeded::new(*seed).number(0, 5) == draw)
+            .unwrap()
+    };
+    let mut server = rig();
+    let mut take = |room: &Scene, seed, took| {
+        let (seen, done) = room.server_turns(&mut server, god, seed);
+        assert_eq!(done, took);
+        assert_eq!(room.ours_turns(god, seed), Some((seen.clone(), done)));
+        seen
+    };
+    let strikes = |seen: &Seen, target| {
+        assert!(
+            seen.events
+                .iter()
+                .any(|e| matches!(e,Event::Struck{by:0,who,with:-1} if *who==target))
+        );
+    };
+    let seed = seed_for(0);
+    for fights in [None, Some(1), Some(3)] {
+        let mut summoned = room.clone();
+        summoned.people.push(monster(priest, fights));
+        strikes(&take(&summoned, seed, true), fights.unwrap_or(5) as i64);
+    }
+    strikes(&take(&room, seed, true), 2);
+    let mut shape = room.clone();
+    shape.people[2] = other().in_shape_of(KINDS[0].0);
+    strikes(&take(&shape, seed, true), 1);
+    shape.people[1] = other().into_monster();
+    for draw in 0..=5 {
+        let seen = take(&shape, seed_for(draw), draw == 0);
+        assert_eq!(seen.people[0].room.is_none(), draw == 0);
+    }
+    let mut busy = room.clone();
+    busy.people[0].fights = Some(1);
+    busy.people[0].hit_points = busy.people[0].most.hit_points / 2;
+    let seed = (0..4096)
+        .find(|seed| Seeded::new(*seed).number(0, 40) == 2)
+        .unwrap();
+    let seen = take(&busy, seed, true);
+    assert!(
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{text,..} if text.contains("ZZZZzzzzzzTTTT")))
+    );
 }
 
 /// The player who calls down the god need not be the shaman's opponent.
