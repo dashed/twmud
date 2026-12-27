@@ -136,6 +136,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("fights", "assist the propcid"),
     ("favors", "restore the propcid"),
     ("skills", "ggate the propann"),
+    ("skills", "scry the propann"),
     // Whoever sleeps looks for nobody.
     ("positions", "wake propbob"),
     // It is for a corpse that is called after them.
