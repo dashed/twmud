@@ -555,6 +555,14 @@ structure install.Failed (E : Type _) where
   step : install.Step
   why : E
 
+/-- [rules::install::KeptError]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.KeptError (E : Type _) where
+| Previous : install.Failed E → install.KeptError E
+| Current : install.Failed E → install.KeptError E
+
 /-- Trait declaration: [rules::install::Removal]
 
     Visibility: public -/

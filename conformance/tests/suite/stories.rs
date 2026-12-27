@@ -1399,6 +1399,19 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "rsave",
+        &[
+            (ANN, "rsave 40000 40001"),
+            (GOD, "rsave"),
+            (GOD, "rsave 40000"),
+            (GOD, "rsave 40001 40000"),
+            (GOD, "rsave 40000 50000 area"),
+            (GOD, "rsave 40000 40001 watch"),
+            (GOD, "rsave 40000 40001 area"),
+            (GOD, "rsave 399 400"),
+        ],
+    ),
+    (
         "scatter",
         &[
             (GOD, "scatter nobody"),
@@ -4440,6 +4453,20 @@ fn tell(history: &History) -> (Seen, Telling) {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     if history.name == "gods" {
+        let folder = here.world.lib().join("world");
+        assert_eq!(fs::read(folder.join("watch")).unwrap(), b"keep this\n");
+        assert_eq!(fs::read(folder.join("area.bak")).unwrap(), b"earlier\n");
+        assert_eq!(
+            fs::read(folder.join("area.tmp")).unwrap(),
+            b"another area\n"
+        );
+        let text = fs::read_to_string(folder.join("area")).unwrap();
+        assert_eq!(
+            text,
+            "#40000\n40000~\nEmpty\n~\n148 0 0\nS\n#40001\n40001~\nEmpty\n~\n148 0 0\nS\n"
+        );
+        let named = fs::read_to_string(folder.join("Propgod")).unwrap();
+        assert!(named.contains("D1\n~\n~\n1 -1 3054\n") && named.contains("#400\n"));
         let folder = here.world.lib().join("zone");
         assert_eq!(
             fs::read(folder.join("sketch.zon.tmp")).unwrap(),
@@ -7537,6 +7564,11 @@ fn waiting(seed: u64) -> History {
 fn city_of_gods(label: &str) -> World {
     // There may be two pastries, and one lies where nobody comes.
     let world = city_with(label, &["C 1 3064 1 2", &format!("O 0 3011 2 {FOUNTAIN}")]);
+    let folder = world.lib().join("world");
+    fs::create_dir_all(folder.join("watch.bak")).unwrap();
+    fs::write(folder.join("watch"), b"keep this\n").unwrap();
+    fs::write(folder.join("area"), b"earlier\n").unwrap();
+    fs::write(folder.join("area.tmp"), b"another area\n").unwrap();
     fs::create_dir_all(world.lib().join("zone")).unwrap();
     let area = world.lib().join("zone");
     fs::write(area.join("sketch.zon.tmp"), b"neighbour\n").unwrap();
@@ -10369,6 +10401,10 @@ fn check_gods(seed: u64) {
         ("create", GOD, "You form much order out of Chaos"),
         ("create", GOD, "[40000] NONE"),
         ("create", GOD, "[40001] NONE"),
+        ("rsave", GOD, "Save? Fine!  Save we must, But what?"),
+        ("rsave", GOD, "I don't know those room #s."),
+        ("rsave", GOD, "Can't write to disk now..try later"),
+        ("rsave", GOD, "Done"),
         ("instazone", GOD, "Instazone <start_room> <end_room>"),
         ("swapzone", GOD, "Systax: swap [zone_num]"),
         ("swapzone", GOD, "Zone nubmer out of range"),

@@ -374,6 +374,15 @@ impl<P> Drawings for Play<'_, P> {
         }
         true
     }
+
+    fn writes_rooms(&mut self, file: &Leaf, bytes: &[u8]) -> bool {
+        if let Err(why) = self.game.files.write_rooms(file, bytes) {
+            self.game
+                .log(format!("Cannot write room file: {why}").as_bytes());
+            return false;
+        }
+        true
+    }
 }
 
 impl<P> Zoning for Play<'_, P> {

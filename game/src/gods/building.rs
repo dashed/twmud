@@ -11,7 +11,9 @@ use crate::world::number::{Direction, RoomNumber, ZoneNumber};
 use crate::world::template::LAST_ROOM;
 
 mod plans;
+mod rooms;
 pub use plans::instazone;
+pub use rooms::rsave;
 
 /// A name within the directory of a builder's files. The server supplies the directory.
 #[derive(Clone, Debug)]
@@ -38,6 +40,8 @@ impl Leaf {
 pub trait Drawings: Telling {
     #[must_use]
     fn writes_zone(&mut self, file: &Leaf, bytes: &[u8]) -> bool;
+    #[must_use]
+    fn writes_rooms(&mut self, file: &Leaf, bytes: &[u8]) -> bool;
 }
 
 /// A number where a room can be made. Both `goto` and `create` go through this.

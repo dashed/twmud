@@ -8,7 +8,7 @@ use crate::session::Surface;
 use crate::session::surface::At;
 use crate::telling::{Attention, Stage, Telling};
 use crate::world::live::{Character, CharacterId, ItemId};
-use crate::world::template::Extra;
+use crate::world::template::{Extra, ROOM_TEXT as MAX_TEXT_LENGTH};
 use crate::world::text::Text;
 use crate::world::trust::{IMPLEMENTOR, LORD, Title};
 
@@ -231,9 +231,6 @@ fn item(game: &mut impl Scene, who: CharacterId, thing: ItemId, field: Field, te
     }
     game.tell(who, "Ok.\n\r");
 }
-
-/// Space for a field in the line editor, as in structs.h.
-const MAX_TEXT_LENGTH: usize = 4096 - 4;
 
 fn extra(game: &mut impl Scene, who: CharacterId, thing: ItemId, text: &[u8], delete: bool) {
     let Some(item) = game.world_mut().item_mut(thing) else {

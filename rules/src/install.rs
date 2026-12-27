@@ -99,6 +99,30 @@ pub fn install<D: Disk>(disk: &mut D, save: &[u8]) -> Result<Installed, Failed<D
     Ok(Installed(()))
 }
 
+/// Which installation did not finish, and how far it got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptError<E> {
+    Previous(Failed<E>),
+    Current(Failed<E>),
+}
+
+/// A builder's previous file must still have a name after either operation.
+/// The caller has read the current file under the same lock, and keeps that lock.
+pub fn keeping_previous<D: Disk>(
+    current: &mut D,
+    bytes: &[u8],
+    previous: &mut D,
+    was: &[u8],
+) -> Result<Installed, KeptError<D::Error>> {
+    if let Err(why) = install(previous, was) {
+        return Err(KeptError::Previous(why));
+    }
+    match install(current, bytes) {
+        Ok(done) => Ok(done),
+        Err(why) => Err(KeptError::Current(why)),
+    }
+}
+
 /// A file that is to go, and what is in it with it.
 pub trait Removal {
     type Error;
@@ -295,6 +319,45 @@ mod proofs {
             self.name_is_sure |= says.is_ok();
             says
         }
+    }
+
+    #[kani::proof]
+    fn a_replacement_waits_for_the_previous_file_to_be_safe() {
+        let mut current = Machine::new(Save::Last);
+        let mut previous = Machine::new(Save::Last);
+        let result = keeping_previous(&mut current, b"now", &mut previous, b"then");
+        let kept = previous.name == Save::New && previous.name_is_sure && previous.new.flushed;
+        if current.name == Save::New {
+            assert!(kept && current.new.flushed);
+        }
+        match result {
+            Err(KeptError::Previous(_)) => {
+                assert!(current.name == Save::Last && current.name_is_sure);
+            }
+            Err(KeptError::Current(_)) => assert!(kept),
+            Ok(_) => assert!(kept && current.name == Save::New && current.name_is_sure),
+        }
+        kani::cover!(result.is_ok(), "both files complete");
+        kani::cover!(
+            current.name == Save::New && result.is_err(),
+            "a late failure"
+        );
+        kani::cover!(previous.name == Save::New && !kept, "uncertain backup");
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn replacing_before_the_previous_file_is_sure_is_noticed() {
+        let mut current = Machine::new(Save::Last);
+        let mut previous = Machine::new(Save::Last);
+        let _ = install(&mut current, b"now");
+        let _ = install(&mut previous, b"then");
+        let kept = previous.name == Save::New && previous.name_is_sure;
+        kani::cover!(
+            current.name == Save::New && !kept,
+            "the previous file was lost"
+        );
+        assert!(current.name != Save::New || kept);
     }
 
     impl Removal for Machine {

@@ -10257,6 +10257,159 @@ def install.install
   | core.result.Result.Err why =>
     ok (core.result.Result.Err { step := install.Step.Create, why }, disk1)
 
+/-- [rules::install::{impl core::clone::Clone for rules::install::KeptError<E>}::clone]:
+
+    Visibility: public -/
+def install.KeptError.Insts.CoreCloneClone.clone
+  {E : Type _} (corecloneCloneInst : core.clone.Clone E)
+  (self : install.KeptError E) :
+  Result (install.KeptError E)
+  := do
+  match self with
+  | install.KeptError.Previous __self_0 =>
+    let f ←
+      install.Failed.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
+    ok (install.KeptError.Previous f)
+  | install.KeptError.Current __self_0 =>
+    let f ←
+      install.Failed.Insts.CoreCloneClone.clone corecloneCloneInst __self_0
+    ok (install.KeptError.Current f)
+
+/-- Trait implementation: [rules::install::{impl core::clone::Clone for rules::install::KeptError<E>}]
+ -/
+@[reducible]
+def install.KeptError.Insts.CoreCloneClone {E : Type _} (corecloneCloneInst :
+  core.clone.Clone E) : core.clone.Clone (install.KeptError E) := {
+  clone := install.KeptError.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::Copy for rules::install::KeptError<E>}]
+ -/
+@[reducible]
+def install.KeptError.Insts.CoreMarkerCopy {E : Type _} (coremarkerCopyInst :
+  core.marker.Copy E) : core.marker.Copy (install.KeptError E) := {
+  cloneInst := install.KeptError.Insts.CoreCloneClone
+    coremarkerCopyInst.cloneInst
+}
+
+/-- [rules::install::{impl core::fmt::Debug for rules::install::KeptError<E>}::fmt]:
+
+    Visibility: public -/
+def install.KeptError.Insts.CoreFmtDebug.fmt
+  {E : Type _} (corefmtDebugInst : core.fmt.Debug E)
+  (self : install.KeptError E) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.KeptError.Previous __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared (install.Failed.Insts.CoreFmtDebug
+        corefmtDebugInst)) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Previous")
+      __self_01
+  | install.KeptError.Current __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared (install.Failed.Insts.CoreFmtDebug
+        corefmtDebugInst)) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Current") __self_01
+
+/-- Trait implementation: [rules::install::{impl core::fmt::Debug for rules::install::KeptError<E>}]
+ -/
+@[reducible]
+def install.KeptError.Insts.CoreFmtDebug {E : Type _} (corefmtDebugInst :
+  core.fmt.Debug E) : core.fmt.Debug (install.KeptError E) := {
+  fmt := install.KeptError.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::install::{impl core::cmp::PartialEq<rules::install::KeptError<E>> for rules::install::KeptError<E>}::eq]:
+
+    Visibility: public -/
+def install.KeptError.Insts.CoreCmpPartialEqKeptError.eq
+  {E : Type _} (corecmpPartialEqInst : core.cmp.PartialEq E E)
+  (self : install.KeptError E) (other : install.KeptError E) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | install.KeptError.Previous __self_0 =>
+      match other with
+      | install.KeptError.Previous __arg1_0 =>
+        install.Failed.Insts.CoreCmpPartialEqFailed.eq corecmpPartialEqInst
+          __self_0 __arg1_0
+      | install.KeptError.Current _ => fail panic
+    | install.KeptError.Current __self_0 =>
+      match other with
+      | install.KeptError.Previous _ => fail panic
+      | install.KeptError.Current __arg1_0 =>
+        install.Failed.Insts.CoreCmpPartialEqFailed.eq corecmpPartialEqInst
+          __self_0 __arg1_0
+  else ok false
+
+/-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::KeptError<E>> for rules::install::KeptError<E>}]
+ -/
+@[reducible]
+def install.KeptError.Insts.CoreCmpPartialEqKeptError {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
+  (install.KeptError E) (install.KeptError E) := {
+  eq := install.KeptError.Insts.CoreCmpPartialEqKeptError.eq
+    corecmpPartialEqInst
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::KeptError<E>}]
+ -/
+@[reducible]
+def install.KeptError.Insts.CoreMarkerStructuralPartialEq {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) :
+  core.marker.StructuralPartialEq (install.KeptError E) := {
+}
+
+/-- [rules::install::{impl core::cmp::Eq for rules::install::KeptError<E>}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def install.KeptError.Insts.CoreCmpEq.assert_fields_are_eq
+  {E : Type _} (corecmpEqInst : core.cmp.Eq E) (self : install.KeptError E) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [rules::install::{impl core::cmp::Eq for rules::install::KeptError<E>}]
+ -/
+@[reducible]
+def install.KeptError.Insts.CoreCmpEq {E : Type _} (corecmpEqInst : core.cmp.Eq
+  E) : core.cmp.Eq (install.KeptError E) := {
+  partialEqInst := install.KeptError.Insts.CoreCmpPartialEqKeptError
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq :=
+    install.KeptError.Insts.CoreCmpEq.assert_fields_are_eq corecmpEqInst
+}
+
+/-- [rules::install::keeping_previous]:
+
+    Visibility: public -/
+def install.keeping_previous
+  {D : Type _} {Clause0_Error : Type _} (DiskInst : install.Disk D
+  Clause0_Error) (current : D) (bytes : Slice Std.U8) (previous : D)
+  (was : Slice Std.U8) :
+  Result ((core.result.Result install.Installed (install.KeptError
+    Clause0_Error)) × D × D)
+  := do
+  let (r, previous1) ← install.install DiskInst previous was
+  match r with
+  | core.result.Result.Ok _ =>
+    let (r1, current1) ← install.install DiskInst current bytes
+    match r1 with
+    | core.result.Result.Ok done1 =>
+      ok (core.result.Result.Ok done1, current1, previous1)
+    | core.result.Result.Err why =>
+      ok (core.result.Result.Err (install.KeptError.Current why), current1,
+        previous1)
+  | core.result.Result.Err why =>
+    ok (core.result.Result.Err (install.KeptError.Previous why), current,
+      previous1)
+
 /-- [rules::install::remove]:
 
     Visibility: public -/

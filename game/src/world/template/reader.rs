@@ -15,7 +15,7 @@ pub(super) const LINE: usize = 256;
 pub(super) const INDEX_LINE: usize = 82;
 /// The one for most texts (`fread_string`, db.utility.c). Since patch 0157 a longer one is cut off:
 /// before, it ended the server.
-const TEXT: usize = 4096;
+pub(super) const TEXT: usize = 4096;
 /// The one for the texts of monsters and items (`ss_fread`, sstring.c).
 const LONG_TEXT: usize = 16384;
 /// The one for the lines of the older programs. A longer line comes in two pieces, which makes no

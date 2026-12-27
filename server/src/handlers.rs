@@ -414,6 +414,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Rpsay => {
             |play, given| speech::say(play, given.who, given.argument, Tone::InCharacter)
         }
+        Handler::Rsave => |play, given| building::rsave(play, given.who, given.argument),
         Handler::Rpstat => |play, given| lists(play, given, listings::Of::Room),
         Handler::Sample => uses_a_skill,
         Handler::Save => |play, given| save(play, given.who, true),
@@ -587,7 +588,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::Edit | Handler::Ident | Handler::Rload | Handler::Rsave => return None,
+        Handler::Edit | Handler::Ident | Handler::Rload => return None,
     };
     Some(does)
 }

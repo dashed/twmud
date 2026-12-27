@@ -40,6 +40,9 @@ pub use zone::{Action, Command, Zone};
 /// The size of one line of numbers, including its terminating zero.
 pub(crate) const RECORD_SIZE: usize = reader::LINE;
 
+/// Text followed by its tilde and newline, with room for a carriage return and a zero.
+pub(crate) const ROOM_TEXT: usize = reader::TEXT - 4;
+
 pub(crate) use reader::{is_space, number, without_space};
 
 use reader::{Findings, Reader};

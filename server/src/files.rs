@@ -24,7 +24,7 @@ use game::session::Name;
 use game::world::live::Stale;
 use game::world::template::{self, Notice};
 use machine::install::{Place, remove};
-use rules::install::{Failed, Step, install};
+use rules::install::{Failed, KeptError, Step, install, keeping_previous};
 
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
@@ -366,6 +366,24 @@ impl Files {
         install(&mut place, bytes)
             .map(drop)
             .map_err(|why| Self::failure(&place, why))
+    }
+
+    pub fn write_rooms(&self, leaf: &Leaf, bytes: &[u8]) -> io::Result<()> {
+        let name = self.builder_file("world", leaf, b"")?;
+        let mut place = Self::builder_place(name)?;
+        let Some(was) = there(fs::read(&place.name))? else {
+            return install(&mut place, bytes)
+                .map(drop)
+                .map_err(|why| Self::failure(&place, why));
+        };
+        let old = self.builder_file("world", leaf, b".bak")?;
+        let mut previous = Self::builder_place(old)?;
+        keeping_previous(&mut place, bytes, &mut previous, &was)
+            .map(drop)
+            .map_err(|failure| match failure {
+                KeptError::Previous(why) => Self::failure(&previous, why),
+                KeptError::Current(why) => Self::failure(&place, why),
+            })
     }
 
     /// Who may not come here, if there is such a list.
