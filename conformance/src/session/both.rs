@@ -16,10 +16,11 @@ use game::save::{self, InFile, Writable};
 use game::session::{
     Account, Addresses, At, Back, CannotLoad, Change, Door, Entry, Hash, Heard, Help, Id, Load,
     Name, Newcomer, Newcomers, NotRenamed, Outside, Password, Prompt, Reader, Returning, Room,
-    Salt, Seat, Sent, Sessions, Site, Standing, Unreadable, Verdict, Waiting,
+    Salt, Seat, Sent, Sessions, Site, Standing, Surface, Unreadable, Verdict, Waiting,
 };
 use game::world::flags::PlayerFlags;
 use game::world::live;
+use game::world::number::{ItemNumber, RoomNumber};
 use game::world::template::Notice;
 
 use super::{Client, Game, Seen, hex, unhex};
@@ -90,6 +91,9 @@ struct Body {
 /// What the C++ server knows, and what the saves should have.
 #[derive(Default)]
 struct Facts {
+    pages: Option<live::World>,
+    papers: BTreeMap<Id, live::ItemId>,
+    written: Option<Vec<u8>>,
     saves: BTreeMap<Name, Save>,
     bodies: BTreeMap<Name, Body>,
     /// How long it is since the server started.
@@ -168,6 +172,17 @@ impl Chances for World<'_> {
 }
 
 impl Outside for World<'_> {
+    fn current_text(&self, on: &Surface) -> Option<&[u8]> {
+        on.text(self.facts.pages.as_ref()?)
+    }
+
+    fn keeps_text(&mut self, on: &Surface, text: Vec<u8>) -> bool {
+        let pages = self.facts.pages.as_mut().expect("writing on paper");
+        assert!(on.put(pages, text));
+        self.facts.written = Some(on.text(pages).unwrap().to_vec());
+        true
+    }
+
     fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
         match self.facts.saves.get(name) {
             None => Load::Nobody,
@@ -868,8 +883,25 @@ impl Both {
         self.log
             .push(format!("{} writes up to {most} bytes", plain(name)));
         self.game.ask(&format!("write {} {most}", plain(name)));
+        let Some(to) = self.sessions.controller(name) else {
+            return;
+        };
+        let pages = self
+            .facts
+            .pages
+            .get_or_insert_with(|| live::World::new(world::small("")));
+        if let Some(old) = self.facts.papers.remove(&to) {
+            let _ = pages.remove_item(old);
+        }
+        let room = pages.find_room(RoomNumber(1)).unwrap();
+        let mut paper = crate::places::blank(ItemNumber::NONE);
+        paper.kind = game::world::code::ItemKind::Note.into();
+        let id = pages.add_item(paper, live::Place::Room(room)).unwrap();
+        self.facts.papers.insert(to, id);
         let mut world = World::new(&mut self.game, &mut self.facts);
-        let sent = self.sessions.write(name, Vec::new(), most, &mut world);
+        let sent = self
+            .sessions
+            .write(name, Surface::paper(id), most, &mut world);
         self.sent(sent);
     }
 
@@ -891,8 +923,24 @@ impl Both {
         self.log
             .push(format!("{} has no paper any more", plain(name)));
         self.game.ask(&format!("tear {}", plain(name)));
-        let sent = self.sessions.stop_writing(name);
+        let Some(to) = self.sessions.controller(name) else {
+            return;
+        };
+        let replacement = self.facts.papers.remove(&to).map(|id| {
+            let pages = self.facts.pages.as_mut().unwrap();
+            let sheet = pages.remove_item(id).unwrap();
+            let room = pages.find_room(RoomNumber(1)).unwrap();
+            // The very same words on another sheet do not keep the old editor open.
+            let new = pages.add_item(sheet, live::Place::Room(room)).unwrap();
+            assert!(Surface::paper(id).text(pages).is_none());
+            new
+        });
+        let world = World::new(&mut self.game, &mut self.facts);
+        let sent = self.sessions.nothing_left(to, &world);
         self.sent(sent);
+        if let Some(id) = replacement {
+            let _ = self.facts.pages.as_mut().unwrap().remove_item(id);
+        }
     }
 
     /// They are a god from now on, and that is in their save.
@@ -1220,16 +1268,21 @@ impl Both {
         let heard = self.sessions.line(id, &line, site, &mut world);
         self.wires.entry(number).or_default().typed = true;
         match heard {
-            Heard::Written {
-                body, text, sent, ..
-            } => {
-                assert_eq!(self.controller(&body), Some(number), "{}", self.story());
-                self.texts.push((number, text));
-                self.sent(sent);
-            }
             Heard::Done(sent) => {
-                // Others read that somebody comes or goes.
-                self.noise |= sent.len() > 1 || self.sessions.at(id) == Some(At::Playing);
+                if let Some(text) = self.facts.written.take() {
+                    let paper = self.facts.papers[&id];
+                    let pages = self.facts.pages.as_ref().unwrap();
+                    assert_eq!(
+                        Surface::paper(paper).text(pages),
+                        Some(text.as_slice()),
+                        "{}",
+                        self.story()
+                    );
+                    self.texts.push((number, text));
+                } else {
+                    // Others read that somebody comes or goes.
+                    self.noise |= sent.len() > 1 || self.sessions.at(id) == Some(At::Playing);
+                }
                 self.sent(sent);
             }
             Heard::Command(name, _) => {
@@ -1317,7 +1370,7 @@ impl Both {
                     None => (),
                 }
                 if prompted && !wire.waits.has_ended() {
-                    match self.sessions.prompt(id) {
+                    match self.sessions.prompt(id, &world) {
                         Prompt::Nothing => (),
                         Prompt::Text(text) => expected.extend(text),
                         Prompt::Game(_) => expected.extend(WORLD),
@@ -1336,7 +1389,7 @@ impl Both {
             }
             // The world may say anything, but whether somebody has pages left is not the world's.
             if !gone && !theirs.got.is_empty() {
-                let reads_on = self.sessions.prompt(id) == Prompt::Text(NEXT_PAGE.into());
+                let reads_on = self.sessions.prompt(id, &world) == Prompt::Text(NEXT_PAGE.into());
                 fine &= theirs.got.ends_with(NEXT_PAGE.as_bytes()) == reads_on;
             }
             assert!(

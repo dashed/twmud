@@ -292,6 +292,7 @@ const COMMANDS: &[(&str, Lines)] = &[
             (ANN, "read"),
             (ANN, "read the torch"),
             (BOB, "read grimoire"),
+            (BOB, "read parchment"),
             (GOD, "read 1.grimoire again"),
             (GOD, "read the grimoire"),
         ],
@@ -2112,6 +2113,20 @@ fn commands(seed: u64) -> History {
         berry(5),
         cup(3, "water cup", 9, 0),
         cup(4, "jug", 0, 0),
+        Object {
+            type_flag: ItemKind::Note.number() as u8,
+            name: b"parchment".to_vec(),
+            short: b"a sheet of parchment".to_vec(),
+            wear_flags: 1,
+            ..item(31, -1)
+        },
+        Object {
+            type_flag: ItemKind::Pen.number() as u8,
+            name: b"quill".to_vec(),
+            short: b"a quill".to_vec(),
+            wear_flags: 1,
+            ..item(32, -1)
+        },
     ];
     bob.conditions = [0, 5, 5];
     let story = History::new("commands", seed, city);
@@ -2259,12 +2274,41 @@ fn commands(seed: u64) -> History {
                 (BOB, "smile propann"),
                 (BOB, "insult propann"),
                 (BOB, "pose"),
-                // Without paper, which comes with the letters.
                 (GOD, "write"),
             ],
             14,
         )
         .step("bob answers", &[(BOB, "reply here")], 3)
+        .step(
+            "the first line",
+            &[
+                (BOB, "look at parchment"),
+                (BOB, "write on parchment with quill"),
+                (BOB, "look at the rain"),
+            ],
+            5,
+        )
+        .step(
+            "while writing",
+            &[
+                (ANN, "tell propbob keep dry"),
+                (GOD, "force propbob look at parchment"),
+                (GOD, "force propbob save"),
+            ],
+            4,
+        )
+        .step(
+            "the last line",
+            &[
+                (BOB, "take shelter.@"),
+                (BOB, "look at parchment"),
+                (BOB, "write parchment quill"),
+                (BOB, "save"),
+                (GOD, "look at parchment"),
+                (GOD, "read parchment"),
+            ],
+            6,
+        )
         .step(
             "the channels",
             &[
@@ -4224,6 +4268,32 @@ fn tell(history: &History) -> (Seen, Telling) {
     if SAYS_WHOM {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
+    }
+    if history.name == "commands" {
+        for record in [&there, &here] {
+            // read_saves reopened the file after each step.
+            let written = record.observed.iter().filter_map(|(at, result)| {
+                let step = at.step_name.as_str();
+                if at.who != BOB || !matches!(step, "while writing" | "the last line") {
+                    return None;
+                }
+                let Ok(Value::Save(save)) = result else {
+                    return None;
+                };
+                let note = save.objects.iter().find(|item| item.name == b"parchment")?;
+                Some((step, note.action.as_slice()))
+            });
+            assert_eq!(
+                written.collect::<Vec<_>>(),
+                [
+                    ("while writing", b"look at the rain\n\r".as_slice()),
+                    (
+                        "the last line",
+                        b"look at the rain\n\rtake shelter.".as_slice()
+                    ),
+                ]
+            );
+        }
     }
     // All that they read in the steps of one name.
     let mut read: BTreeMap<_, String> = BTreeMap::new();
@@ -8532,10 +8602,15 @@ fn commands_do_the_same() {
         &[
             ("read", ANN, "Look at what?"),
             ("read", BOB, book),
+            ("read", BOB, "look at the rain\n\rtake shelter."),
             ("read", GOD, book),
             ("read", GOD, "You do not see that here."),
         ],
-        &[("read", BOB, "Illegal Spell #0"), ("read", BOB, "  bless")],
+        &[
+            ("read", BOB, "Illegal Spell #0"),
+            ("read", BOB, "  bless"),
+            ("read", GOD, "take shelter."),
+        ],
     );
     // From the berry of bob.
     told.are_read(&[
@@ -8574,6 +8649,37 @@ fn commands_do_the_same() {
             ("wimpy", BOB, "your now in default wimpy mode."),
         ],
         &[],
+    );
+    told.are_read_in(
+        &[
+            ("the first line", BOB, "It's blank."),
+            ("the first line", BOB, "Ok.. go ahead and write.."),
+            ("the first line", ANN, "begins to jot down a note."),
+            ("while writing", BOB, "tells you 'keep dry'"),
+            ("while writing", BOB, "Saving."),
+            (
+                "while writing",
+                BOB,
+                "written upon it:\n\r\n\rlook at the rain",
+            ),
+            ("the last line", BOB, "look at the rain\n\rtake shelter."),
+            ("the last line", BOB, "Saving."),
+            ("the last line", GOD, "You do not see that here."),
+            (
+                "the last line",
+                BOB,
+                "There's something written on it already.",
+            ),
+        ],
+        &[
+            ("while writing", ANN, "can't hear you"),
+            ("while writing", BOB, "take shelter."),
+            ("while writing", BOB, "SAVE FAILED"),
+            ("the last line", BOB, "SAVE FAILED"),
+            ("the last line", BOB, "take shelter.@"),
+            ("the last line", GOD, "look at the rain"),
+            ("the last line", GOD, "take shelter."),
+        ],
     );
     let seen = &mut told.seen;
     shoots.are_read(&["roars angrily and charges!"]);

@@ -203,6 +203,14 @@ impl Chances for Saves {
 }
 
 impl Outside for Saves {
+    fn current_text(&self, _: &game::session::Surface) -> Option<&[u8]> {
+        unreachable!("no paper here")
+    }
+
+    fn keeps_text(&mut self, _: &game::session::Surface, _: Vec<u8>) -> bool {
+        unreachable!("no paper here")
+    }
+
     fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
         if self.0.contains_key(&key(name)) {
             Load::Found(account(name, Room::AUTO_SAVED))

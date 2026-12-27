@@ -44,8 +44,6 @@ pub trait Scene: movement::Scene + Eyes + Making + Saving {
     fn has_left(&mut self, account: Account);
     /// What `find` says of them from now on.
     fn is_now(&mut self, player: &Name, standing: Standing);
-    /// What they write on is gone: `stop_writing`.
-    fn stops_writing(&mut self, who: CharacterId);
 
     // The rest of the game.
 
@@ -239,7 +237,6 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     if why == Lost::Link {
         tells_of_the_link(game, who);
     }
-    game.stops_writing(who);
     following::part(game, who);
     // Nobody below a great god sees them without a link.
     let own = trust_of(game, who);

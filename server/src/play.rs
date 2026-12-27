@@ -271,7 +271,7 @@ impl<P> Connections for Play<'_, P> {
             return Attention::Away;
         }
         let name = self.player_in(who);
-        match name.is_some_and(|name| self.sessions.is_writing(name)) {
+        match name.is_some_and(|name| self.sessions.is_writing(name, self.game)) {
             true => Attention::Writes,
             false => Attention::Reads,
         }
@@ -298,10 +298,12 @@ impl<P> Connections for Play<'_, P> {
         {
             return read.extend_from_slice(text);
         }
-        let client = self
-            .connection(who)
-            .and_then(|id| self.game.clients.get_mut(&id));
-        if let Some(client) = client {
+        let Some(id) = self.connection(who) else {
+            return;
+        };
+        let stopped = self.sessions.nothing_left(id, self.game);
+        self.game.sends(stopped);
+        if let Some(client) = self.game.clients.get_mut(&id) {
             client.tell(text);
         }
     }
@@ -417,8 +419,11 @@ impl<P> speech::Speaking for Play<'_, P> {
         programs.speech_in_room(self, moment, speaker, words);
     }
 
-    fn write_on(&mut self, _: CharacterId, _: ItemId) {
-        self.is_missing(Part::WritingOnThings);
+    fn write_on(&mut self, who: CharacterId, paper: ItemId) {
+        let on = game::session::Surface::paper(paper);
+        self.asks_session_of(who, |sessions, name, game| {
+            sessions.write(name, on, speech::LONGEST_NOTE, game)
+        });
     }
 }
 
@@ -859,10 +864,6 @@ impl<P> presence::Scene for Play<'_, P> {
 
     fn is_now(&mut self, player: &Name, standing: Standing) {
         self.sessions.was_saved(player, standing);
-    }
-
-    fn stops_writing(&mut self, who: CharacterId) {
-        self.asks_session_of(who, |sessions, name, _| sessions.stop_writing(name));
     }
 
     fn is_in_the_auction(&self, who: CharacterId) -> bool {

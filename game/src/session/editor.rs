@@ -29,6 +29,34 @@ pub enum Edited {
     Done(Option<Vec<u8>>),
 }
 
+/// How much of this line fits, and whether to give the truncation warning.
+/// A second writer can have changed the field since the first one began.
+fn fits(used: usize, more: usize, most: usize) -> (usize, bool) {
+    match most.checked_sub(used) {
+        Some(room) if more <= room => (more, false),
+        Some(room) => (room, true),
+        None => (0, true),
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    #[kani::proof]
+    fn a_line_keeps_what_is_there_and_uses_only_free_space() {
+        let (used, more, most): (usize, usize, usize) = kani::any();
+        let (take, warns) = super::fits(used, more, most);
+        kani::cover!(used > most && more == 0);
+        kani::cover!(used < most && warns && take > 0);
+        kani::cover!(used < most && take > 0 && !warns);
+        assert!(take <= more);
+        assert!(take == 0 || used + take <= most);
+        assert!(warns == (used > most || take < more));
+        if take < more {
+            assert!(used + take >= most);
+        }
+    }
+}
+
 impl Editor {
     /// `text` is what is there already. The text can have so many bytes, with the ends of its
     /// lines.
@@ -46,7 +74,11 @@ impl Editor {
 
     /// The number of the line that is written next.
     pub fn next_line(&self) -> usize {
-        self.text.iter().filter(|b| **b == b'\n').count() + 1
+        Self::next_line_in(&self.text)
+    }
+
+    pub(super) fn next_line_in(text: &[u8]) -> usize {
+        text.iter().filter(|b| **b == b'\n').count() + 1
     }
 
     /// A line of the text, which an `@` at its end ends, or a command.
@@ -89,9 +121,9 @@ impl Editor {
             Some((b'@', line)) => (line.to_vec(), true),
             _ => ([line, b"\n\r"].concat(), false),
         };
-        let room = self.most.saturating_sub(self.text.len());
-        self.text.extend(more.iter().take(room));
-        if more.len() > room {
+        let (take, short) = fits(self.text.len(), more.len(), self.most);
+        self.text.extend_from_slice(&more[..take]);
+        if short {
             Edited::Done(Some(b"String too long - Truncated.\n\r".to_vec()))
         } else if ends {
             Edited::Done(None)

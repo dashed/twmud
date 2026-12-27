@@ -950,6 +950,9 @@ player who goes on changing, and may promise this and no more:
   if its bytes say so. Ways around it: `Draft` and `Ended` can be dropped, which only the model and a
   warning of the compiler notice, and so can a `Busy`. Whoever pulls somebody into the void has to call
   `Sessions::leaves_the_board`; nothing in Rust does that yet.
+  A line on paper goes on the live item at once. The existing session comparison checks the text
+  after each line. The command history includes a tell, a look and a save before the writer finishes.
+  Kani checks how many bytes the editor can append and when it warns of a truncated line.
 - **B18** In the C++ server `do_mail_receive` and `save_what_was_given` save whoever has it now
   first (0257), and `delete_mail` goes with the player (0258). Shown: `spec/letters.spock`, proved for
   any number of people and things, and the server driven by it, with either of two files failing and a

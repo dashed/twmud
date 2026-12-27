@@ -434,6 +434,14 @@ impl Chances for Game {
 }
 
 impl Outside for Game {
+    fn current_text(&self, on: &game::session::Surface) -> Option<&[u8]> {
+        on.text(&self.world)
+    }
+
+    fn keeps_text(&mut self, on: &game::session::Surface, text: Vec<u8>) -> bool {
+        on.put(&mut self.world, text)
+    }
+
     fn load(&mut self, sessions: &mut Sessions, name: &Name) -> Load {
         match self.play(sessions).save_of(name) {
             Ok(None) => Load::Nobody,

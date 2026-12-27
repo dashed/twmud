@@ -142,7 +142,7 @@ impl Rust {
     }
 
     fn prompt(&self, id: Id) -> Option<usize> {
-        match self.sessions.prompt(id) {
+        match self.sessions.prompt(id, &self.rest) {
             Prompt::Text(text) => {
                 let text = String::from_utf8(text).unwrap();
                 let number = text.strip_suffix("] ")?.trim();
@@ -265,7 +265,6 @@ impl Server for Rust {
                 let argument = format!(" {argument}");
                 assert!(boards::hears(self, body, number, argument.as_bytes()));
             }
-            heard @ Heard::Written { .. } => panic!("nobody has paper: {heard:?}"),
         }
         let read = self.rest.read.remove(&who).unwrap_or_default();
         String::from_utf8(read).unwrap()
@@ -347,6 +346,14 @@ impl Chances for Rest {
 
 /// Everybody who comes has a save, and all have the same password.
 impl Outside for Rest {
+    fn current_text(&self, on: &game::session::Surface) -> Option<&[u8]> {
+        on.text(&self.world)
+    }
+
+    fn keeps_text(&mut self, on: &game::session::Surface, text: Vec<u8>) -> bool {
+        on.put(&mut self.world, text)
+    }
+
     fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
         Load::Found(account(name))
     }

@@ -36,7 +36,6 @@ parts! {
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG",
     SpecialProcedures "what some monsters do in their turns",
     Whod "a second port says who plays (WHOD)",
-    WritingOnThings "writing on paper",
 }
 
 /// Something that is not ported yet.

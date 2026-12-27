@@ -252,7 +252,13 @@ impl<H: Host> Server<H> {
         loop {
             let Game { heart, world, .. } = &mut self.game;
             match heart.next(world) {
-                None => return,
+                None => {
+                    // After output, a fight, spell or item program may have removed a text.
+                    for id in self.newest_first() {
+                        self.nothing_left(id);
+                    }
+                    return;
+                }
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),
             }
@@ -437,15 +443,12 @@ impl<H: Host> Server<H> {
         if let Some(who) = body.and_then(|name| self.game.body(name)) {
             idle::types(&mut self.play(), who);
         }
+        self.nothing_left(id);
         let sent = match self.sessions.line(id, line, site, &mut self.game) {
             Heard::Done(sent) => sent,
             Heard::Command(name, _) => {
                 self.commands(&name, line);
                 Vec::new()
-            }
-            Heard::Written { sent, .. } => {
-                self.game.is_missing(Part::WritingOnThings);
-                sent
             }
         };
         self.game.sends(sent);
@@ -461,9 +464,15 @@ impl<H: Host> Server<H> {
         Acting::of(&mut self.play(), who, line.whose()).does(line);
     }
 
+    fn nothing_left(&mut self, id: Id) {
+        let stopped = self.sessions.nothing_left(id, &self.game);
+        self.game.sends(stopped);
+    }
+
     /// Everybody who has something to read gets as much of it as their client takes.
     fn sends(&mut self) {
         for id in self.newest_first() {
+            self.nothing_left(id);
             let connection = self.connections.get(&id).filter(|one| !one.is_new);
             let Some(connection) = connection else {
                 continue;
@@ -518,7 +527,7 @@ impl<H: Host> Server<H> {
                 continue;
             };
             connection.is_prompted = false;
-            let text = match self.sessions.prompt(id) {
+            let text = match self.sessions.prompt(id, &self.game) {
                 Prompt::Nothing => continue,
                 Prompt::Text(text) => text,
                 Prompt::Game(name) => {
