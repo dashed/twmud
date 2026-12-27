@@ -462,6 +462,7 @@ position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted(rules::
 position	proof	kani	equal::position::every_position_is_the_same	proved	linux
 position	proof	kani	equal::position::one_wrong_number_here_is_noticed	refuted	linux
 position	proof	kani	equal::position::one_wrong_number_there_is_noticed	refuted	linux
+life	proof	kani	game::world::live::character::life::proofs::a_player_from_a_save_stands_until_the_first_change	proved	linux
 life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	linux
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	linux
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	linux

@@ -9,9 +9,10 @@ use rules::position::Position;
 use crate::channels::Blocked;
 use crate::channels::entry::Wanted;
 use crate::class::{Class, Levels};
-use crate::effects::Effects;
+use crate::effects::change::Flags;
 use crate::effects::numbers::{Numbers, Strength};
 use crate::effects::saved::{self, Lost};
+use crate::effects::{Effects, race};
 use crate::gods::Field;
 use crate::newcomers::{self, Parts};
 use crate::random::Random;
@@ -173,9 +174,9 @@ enum Came {
 }
 
 impl Came {
-    fn energy(self, saved: i16) -> i16 {
+    fn energy<T: Ord + From<i8>>(self, saved: T) -> T {
         match self {
-            Self::ByLogin => saved.max(1),
+            Self::ByLogin => saved.max(T::from(1)),
             Self::ByLoad => saved,
         }
     }
@@ -334,21 +335,27 @@ fn read_player(
 /// The character by themselves, ready to enter the world.
 fn character(save: &Save, came: Came, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
     let c = &save.character;
-    let (player, levels, effects) = read_player(c, Aliases::of_save(&save.aliases), adjusted);
+    let (player, levels, mut effects) = read_player(c, Aliases::of_save(&save.aliases), adjusted);
+    if came == Came::ByLoad {
+        // The only reset_char was before the race was read. The effects from
+        // the save and the equipment that comes next still give their flags.
+        let given = Flags::NONE.with_all(&effects.changes(&[]));
+        effects.clear(race::flags(c.race).without(given));
+    }
     let is_god = player.is_god();
     let mut own = numbers(c, player.limit(c.race), came);
 
-    let mut hit = c.points.hit;
+    let mut hit = came.energy(c.points.hit);
     let mana = came.energy(c.points.mana);
     let movement = came.energy(c.points.movement);
+    let exhausted = hit != c.points.hit || mana != c.points.mana || movement != c.points.movement;
     let most = |field: Field| *field.bounds().end();
     if hit > most(Field::HitPoints) || own.most_hit_points > most(Field::MostHitPoints) {
         hit = hit.min(most(Field::HitPoints));
         own.most_hit_points = own.most_hit_points.min(most(Field::MostHitPoints));
         adjusted.push(Adjustment::HitPoints);
     }
-    if hit <= 0 || mana != c.points.mana || movement != c.points.movement {
-        hit = hit.max(1);
+    if exhausted {
         adjusted.push(Adjustment::Exhausted);
     }
     if c.points.gold < 0 || c.points.bank < 0 {
@@ -385,7 +392,7 @@ fn character(save: &Save, came: Came, adjusted: &mut Vec<Adjustment>) -> (Newcom
         conditions: Conditions::new(drunk, full, thirst),
         causes: Causes::new(own, OwnFlags::OfRace, effects),
         energy: Energy::new(mana, movement),
-        life: Life::new(hit, standing, c.points.experience.into(), levels),
+        life: Life::from_save(hit, c.points.experience.into(), levels),
         money,
         feelings: Feelings::default(),
     };
@@ -568,6 +575,9 @@ mod proofs {
     fn only_a_login_resets_energy_and_gods_gold() {
         let saved: [i32; 2] = kani::any();
         let energy: i16 = kani::any();
+        let hit: i32 = kani::any();
+        assert_eq!(Came::ByLoad.energy(hit), hit);
+        assert_eq!(Came::ByLogin.energy(hit), hit.max(1));
         let god = kani::any();
         assert_eq!(Came::ByLoad.coins(god, saved), saved);
         assert_eq!(Came::ByLoad.energy(energy), energy);

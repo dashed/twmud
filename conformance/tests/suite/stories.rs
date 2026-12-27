@@ -7705,6 +7705,14 @@ fn whoever_is_purged(seed: u64) -> History {
     let story = History::new("purged", seed, city_of_gods);
     // A god who was away. Only a login would give him a fresh purse.
     let mut hal = god(HAL, PARK);
+    // A dwarf. Only in one telling does an effect give him infravision too.
+    hal.race = 2;
+    if seed == SEEDS[0] {
+        hal.affects = vec![Affect {
+            bitvector: AffectFlags::INFRAVISION.0 as i32,
+            ..blessing_for(0, 0)
+        }];
+    }
     let mut ida = god(IDA, PARK);
     (ida.points.hit, ida.points.max_hit) = (21_474_837, 21_474_837);
     hal.points.gold = 1234;
@@ -7712,6 +7720,8 @@ fn whoever_is_purged(seed: u64) -> History {
     hal.points.armor = 146;
     hal.points.hitroll = 5;
     hal.points.damroll = -3;
+    // Only a second read at login would give him a hit point.
+    hal.points.hit = -3;
     hal.points.mana = 0;
     hal.points.moves = 0;
     hal.saving_throws = [3, 1, -2, 0, 7];
@@ -7842,6 +7852,12 @@ fn whoever_is_purged(seed: u64) -> History {
             (DEE, ""),
             (DEE, "0"),
         ],
+    );
+    // A return to that body leaves him on his feet until he asks to get up.
+    let story = told(
+        story.connects(HAL, &[HAL, PASSWORD]),
+        "hal sits and gets up",
+        &[(HAL, "sit"), (HAL, "sit"), (HAL, "stand"), (HAL, "sit")],
     );
     // And at last themselves.
     told(story, "dee goes", &[(DEE, "purge propdee")])
@@ -10197,6 +10213,13 @@ fn gods_read_of_the_log_what_they_want() {
 fn whoever_is_purged_leaves_the_same() {
     let not_yet = ["Part(Gmcp)"];
     let told = tell_all(whoever_is_purged, &not_yet);
+    for one in &told.tellings {
+        let read = &one.read[&("once from a save".to_owned(), DEE.to_owned())];
+        assert_eq!(
+            read.contains("Affected by:\n\r INFRAVISION"),
+            one.seed == SEEDS[0]
+        );
+    }
     let reads = [
         ("monsters and things", DEE, "The world is cleaner."),
         ("more like one", DEE, "There was "),
@@ -10226,6 +10249,7 @@ fn whoever_is_purged_leaves_the_same() {
         ("a room goes", ANN, "fluid fountain"),
         ("a room goes", DEE, "The secretary tumbles into the Void."),
         ("many rooms go", DEE, "36227 - 49998 (13772)"),
+        ("once from a save", DEE, "Hit p.:[-3/"),
         ("once from a save", DEE, "AC:[146/10]  Coins: [1234]"),
         ("once from a save", DEE, "Money in bank: 4321."),
         ("once from a save", DEE, "Hitroll: [5]  Damroll: [-3]"),
@@ -10235,6 +10259,8 @@ fn whoever_is_purged_leaves_the_same() {
             "Apply saving throws: [3] [1] [-2] [0] [7]",
         ),
         ("an old save", DEE, "Hit p.:[21474836/"),
+        ("hal sits and gets up", HAL, "You're sitting already."),
+        ("hal sits and gets up", HAL, "You are in a pretty bad shape"),
         ("the old bank", DEE, "Special procedure : Exists"),
         ("the old bank", DEE, "Your balance is "),
         (

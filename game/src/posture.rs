@@ -249,7 +249,7 @@ pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
     match change.leads {
         None => {}
         Some(Leads::Up) => world.get_up(who),
-        Some(Leads::To(down)) => _ = world.goes_down(who, down),
+        Some(Leads::To(down)) => _ = world.settles_down(who, down),
     }
 }
 
@@ -282,7 +282,7 @@ pub fn wake(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         return stage.act(&own("You can not wake $M up!"), To::Actor);
     }
     stage.act(&own("You wake $M up."), To::Actor);
-    stage.world_mut().goes_down(whom, Down::Sitting);
+    stage.world_mut().settles_down(whom, Down::Sitting);
     stage.act(&own("You are awakened by $n."), To::Other);
 }
 

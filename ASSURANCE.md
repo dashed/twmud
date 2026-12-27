@@ -533,6 +533,10 @@ player who goes on changing, and may promise this and no more:
   `@set hitpts` changes the position as a wound would, even to dead, and leaves no death to see to.
   Kani compares both paths in `rules::life`, including an earlier pending death. Both games show who
   lies there, refuse a command and let a god restore them in `stories::a_god_sets_everything_by_hand`.
+  A player brought by a god comes in standing even without hit points. Kani proves that the
+  saved wound stays, that the player cannot start a fight, and that recovery counts the wound.
+  In `stories::whoever_is_purged_leaves_the_same` the player returns, sits and tries to stand.
+  The wound then decides the position as usual.
 - **Traps** use the same `World::hurt` and give the death to `fight::dies` without a killer. In
   `stories::deaths_are_the_same` the first person caught dies. The others still feel it. The two
   Kani proofs of `spells::traps` cover which ways a trap guards and exactly when it spends one

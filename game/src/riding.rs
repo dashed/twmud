@@ -65,7 +65,7 @@ fn mounts(stage: &mut (impl Strikes + Clock), who: CharacterId, argument: &[u8])
             let text = "As $n tries to mount $N, but $N moves out of the way.";
             stage.act(&act(text), To::Room);
             stage.world_mut().holds_back(who, ROUND);
-            stage.world_mut().goes_down(who, Down::Sitting);
+            stage.world_mut().settles_down(who, Down::Sitting);
         }
         // Nothing that `ride` refuses is left by now.
         Temper::StandsStill
@@ -85,7 +85,7 @@ fn mounts(stage: &mut (impl Strikes + Clock), who: CharacterId, argument: &[u8])
             stage.act(&act(text), To::Room);
             let text = "$n tries to ride you, but falls on $s butt.";
             stage.act(&act(text), To::Other);
-            stage.world_mut().goes_down(who, Down::Sitting);
+            stage.world_mut().settles_down(who, Down::Sitting);
             stage.world_mut().holds_back(who, 2 * ROUND);
         }
     }

@@ -103,7 +103,8 @@ pub struct Life {
     now: life::Life,
     /// The position in which the file of a monster has it, if its hit points say otherwise: "An
     /// aunt" lies wounded with 4,300 of them, and three monsters are in position 10 of 0 to 9.
-    /// Others see that until something happens to the monster that makes it another one.
+    /// A player brought by a god is standing even when the save has no hit points left.
+    /// Others see the initial position until the next change.
     as_made: Option<Coded<Position>>,
     progress: Progress,
 }
@@ -255,6 +256,11 @@ impl LaidOut {
 }
 
 impl Life {
+    const FREE: Body = Body {
+        paralysed: false,
+        mounted: false,
+    };
+
     /// Of somebody who comes into the game. Nobody comes dead.
     pub fn new(
         hit_points: i32,
@@ -262,11 +268,7 @@ impl Life {
         experience: i64,
         levels: Levels,
     ) -> Life {
-        let free = Body {
-            paralysed: false,
-            mounted: false,
-        };
-        let new = life::Life::new(hit_points, free);
+        let new = life::Life::new(hit_points, Self::FREE);
         let chosen = position.known().and_then(|known| new.in_position(known));
         let now = chosen.unwrap_or(new);
         Life {
@@ -274,6 +276,16 @@ impl Life {
             as_made: (position != now.position().into()).then_some(position),
             progress: Progress::new(experience, levels.0),
         }
+    }
+
+    /// A player comes in standing. A single read can leave even a negative value.
+    /// The position of that wound is not itself a death.
+    pub(crate) fn from_save(hit_points: i32, experience: i64, levels: Levels) -> Life {
+        let mut saved = Life::new(hit_points, Position::Standing.into(), experience, levels);
+        if hit_points < 0 {
+            saved.now = saved.now.adjusted(hit_points, Self::FREE);
+        }
+        saved
     }
 
     /// What is left of them.
@@ -368,6 +380,52 @@ impl Life {
         }
     }
 
+    /// Sit, rest, sleep and wake set the visible position directly. They
+    /// leave the wound of somebody brought by a god for the next update.
+    fn rests(&mut self, to: Down) -> bool {
+        if self.hit_points() < 1
+            && !self.is_dead()
+            && self.as_made.is_some_and(|shown| !Life::is_down(shown))
+        {
+            self.as_made = Some(to.position().into());
+            true
+        } else {
+            self.takes(to.position())
+        }
+    }
+
+    /// bring_to, including gets_up, lets the wound decide. A failed
+    /// attempt to begin fighting leaves the position alone.
+    fn takes(&mut self, position: Position) -> bool {
+        let Some(now) = self.now.in_position(position) else {
+            if self.hit_points() < 1 && position != Position::Fighting {
+                self.as_made = None;
+            }
+            return false;
+        };
+        self.now = now;
+        self.as_made = None;
+        true
+    }
+
+    /// give_regens uses the position everybody sees. For somebody brought in
+    /// standing with fewer than zero hit points, pay the difference out of the
+    /// first gain before recovering from zero, with the same minimum of one.
+    fn recover(&mut self, body: Body, mut gain: u64, most: i32) -> bool {
+        if self.position().number() < Coded::from(Position::Stunned).number() {
+            return false;
+        }
+        let mut before = self.before(body);
+        if self.as_made.is_some() && before.hit_points() < 0 {
+            gain = gain.saturating_sub(u64::from(before.hit_points().unsigned_abs()));
+            before = before.adjusted(0, body);
+        }
+        before
+            .recovered(gain, most, body)
+            .map(|now| self.settle(now))
+            .is_some()
+    }
+
     /// The server works the position out whenever hit points change (`update_pos`), and leaves it
     /// alone if they are above 0 and it is better than stunned.
     fn settle(&mut self, now: life::Life) {
@@ -433,6 +491,16 @@ pub enum Down {
     Sitting,
     Resting,
     Sleeping,
+}
+
+impl Down {
+    fn position(self) -> Position {
+        match self {
+            Down::Sitting => Position::Sitting,
+            Down::Resting => Position::Resting,
+            Down::Sleeping => Position::Sleeping,
+        }
+    }
 }
 
 /// Whoever is gone is not hurt and does not die, and whoever is dead does not die again.
@@ -530,12 +598,7 @@ impl World {
         let Some(who) = self.characters.get_mut(who) else {
             return false;
         };
-        let stunned = Coded::from(Position::Stunned).number();
-        if who.life.position().number() < stunned {
-            return false;
-        }
-        let after = who.life.before(body).recovered(given, most, body);
-        after.map(|now| who.life.settle(now)).is_some()
+        who.life.recover(body, given, most)
     }
 
     /// An end that does not ask for hit points.
@@ -550,6 +613,9 @@ impl World {
             return false;
         };
         let Some(now) = who.life.now.stunned() else {
+            if who.life.hit_points() < 1 {
+                who.life.as_made = None;
+            }
             return false;
         };
         who.life.now = now;
@@ -560,27 +626,24 @@ impl World {
     /// Somebody is not on their feet any more, or was not. False if they cannot, for their wounds or
     /// because they are gone.
     pub fn goes_down(&mut self, who: CharacterId, to: Down) -> bool {
-        let to = match to {
-            Down::Sitting => Position::Sitting,
-            Down::Resting => Position::Resting,
-            Down::Sleeping => Position::Sleeping,
-        };
-        self.take_position(who, to)
+        self.take_position(who, to.position())
+    }
+
+    /// The posture commands in act.move.c set this position without asking
+    /// about wounds, unlike a blow, spell or fall.
+    pub(crate) fn settles_down(&mut self, who: CharacterId, to: Down) -> bool {
+        self.characters
+            .get_mut(who)
+            .is_some_and(|who| who.life.rests(to))
     }
 
     /// The same for any position, for whoever sets up a scene for a test. In the game a fight, a mount and
     /// [`World::get_up`] say when somebody fights, rides or stands, and nothing else can: whoever is said to
     /// stand and has a mount cannot get off it. A rule of semguard keeps everybody else from this.
     pub fn take_position(&mut self, who: CharacterId, position: Position) -> bool {
-        let Some(who) = self.characters.get_mut(who) else {
-            return false;
-        };
-        let Some(now) = who.life.now.in_position(position) else {
-            return false;
-        };
-        who.life.now = now;
-        who.life.as_made = None;
-        true
+        self.characters
+            .get_mut(who)
+            .is_some_and(|who| who.life.takes(position))
     }
 
     /// Somebody gains experience. None for monsters and gods, and for whoever is gone. A god has none of
@@ -984,6 +1047,33 @@ impl World {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn a_player_from_a_save_stands_until_the_first_change() {
+        let saved: i32 = kani::any();
+        let mut who = Life::from_save(saved, 0, Levels::default());
+        assert_eq!(who.hit_points(), saved);
+        assert!(who.position() == Position::Standing.into());
+        assert!(!who.is_dead());
+        if saved < 1 {
+            assert!(!who.takes(Position::Fighting));
+            assert!(who.position() == Position::Standing.into());
+            assert!(who.rests(Down::Sitting));
+            assert!(who.position() == Position::Sitting.into());
+            assert_eq!(who.hit_points(), saved);
+            let mut up = who;
+            assert!(!up.takes(Position::Standing));
+            assert!(Life::is_down(up.position()) && !up.is_dead());
+            assert_eq!(up.hit_points(), saved);
+        }
+        let gain: u64 = kani::any();
+        let most: i32 = kani::any();
+        kani::cover!(saved == 0 && gain == 0);
+        kani::cover!(saved < -10 && gain == 20 && most > 20);
+        assert!(who.recover(Life::FREE, gain, most));
+        assert_eq!(who.hit_points(), life::restored(saved, gain, most).max(1));
+        assert!(!who.is_dead());
+    }
 
     /// One place chosen freely tells it for every place of the save, also beyond the last class.
     fn restores_once(
