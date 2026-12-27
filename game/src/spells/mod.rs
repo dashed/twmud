@@ -3,7 +3,7 @@
 use crate::commands::Call;
 use crate::skills::Played;
 pub(crate) use breaths::breathe;
-pub(crate) use caster::{monster_casts, of_a_monster, writes_a_page};
+pub(crate) use caster::{monster_casts, monster_casts_at, of_a_monster, writes_a_page};
 use casting::{Art, cast};
 pub(crate) use ends::dispel_all;
 pub use harm::poison;

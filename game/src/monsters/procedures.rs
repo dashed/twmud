@@ -11,7 +11,7 @@ use crate::world::number::MonsterNumber;
 use crate::{shapes, shops};
 
 use super::abilities::{self, Start, begins, table};
-use super::{Procedure, guards, habits, scavengers, thieves, wraiths};
+use super::{Procedure, guards, habits, labyrinth, scavengers, thieves, wraiths};
 use Compiled::*;
 
 const GATE: i32 = MonsterNumber::GATE.0;
@@ -117,6 +117,8 @@ pub fn turn(
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         Herohunter => return Some(wraiths::turn(scene, who)),
         StatTeller => return Some(super::palm::turn(scene, who)),
+        TempleLabrynthLiar => return Some(labyrinth::liar(scene, who)),
+        TempleLabrynthSentry => return Some(labyrinth::sentry(scene, who)),
         Thief => return Some(thieves::turn(scene, who)),
         CocoonProc => {
             shapes::regenerates(scene, who);

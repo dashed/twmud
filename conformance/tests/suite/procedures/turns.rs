@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 72;
+const HERE: usize = 74;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -162,11 +162,131 @@ fn can_only_call(scene: &mut Scene) -> bool {
     true
 }
 
+/// Exactly one example for every possible draw of the liar, then the
+/// sentry at both sides of each cutoff and with someone else in the way.
+fn in_the_labyrinth(all: &BTreeMap<Compiled, MonsterNumber>) {
+    use conformance::world::Seeded;
+    use game::random::Random;
+    let mut server = rig();
+    let visitor = |level| {
+        let mut p = crate::spells::somebody();
+        has_a_level(&mut p, level);
+        // No saving throw can spare them here.
+        p.saving_throws = [30; 5];
+        p
+    };
+    let liar = all[&Compiled::TempleLabrynthLiar];
+    let room = crate::spells::in_a_field(vec![visitor(10).into_monster(), visitor(11)]);
+    for advice in 0..=15 {
+        let seed = (0..256)
+            .find(|seed| Seeded::new(*seed).number(0, 15) == advice)
+            .expect("a seed for every draw");
+        let (seen, took) = room.server_turns(&mut server, liar, seed);
+        let lines = seen
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Says(_)))
+            .count();
+        assert_eq!(
+            (took, lines, seen.drawn),
+            (true, if advice == 14 { 2 } else { 1 }, 1)
+        );
+        assert_eq!(room.ours_turns(liar, seed), Some((seen, took)));
+    }
+    let sentry = all[&Compiled::TempleLabrynthSentry];
+    let guard = Person {
+        fights: Some(1),
+        ..visitor(24).into_monster()
+    };
+    let seated = Person {
+        position: Position::Sitting,
+        ..visitor(11)
+    };
+    let hidden = Person {
+        affected: AffectFlags::INVISIBLE,
+        ..visitor(11)
+    };
+    let young = visitor(10);
+    let first = visitor(11);
+    for (who, people, hits, lines, taken) in [
+        (
+            guard.clone(),
+            vec![first.clone(), young.clone(), hidden],
+            vec![1; 4],
+            3,
+            true,
+        ),
+        (guard.clone(), vec![young], vec![0; 4], 2, true),
+        (guard.clone(), vec![first.clone(), seated], vec![], 1, true),
+        (
+            guard.clone(),
+            vec![Person {
+                hit_points: 1,
+                ..first.clone()
+            }],
+            vec![1],
+            1,
+            true,
+        ),
+        (
+            guard.clone(),
+            vec![Person {
+                shield: Shield::Kills,
+                ..first.clone()
+            }],
+            vec![1],
+            1,
+            true,
+        ),
+        (
+            Person {
+                falls: Some(Position::Sitting),
+                ..guard.clone()
+            },
+            vec![first.clone()],
+            vec![],
+            0,
+            false,
+        ),
+        (
+            Person {
+                affected: AffectFlags::SILENCE,
+                ..guard
+            },
+            vec![first],
+            vec![],
+            0,
+            false,
+        ),
+    ] {
+        let mut scene = crate::spells::in_a_field(vec![who]);
+        scene.people.extend(people);
+        let (seen, took) = scene.server_turns(&mut server, sentry, 0);
+        let shots: Vec<_> = seen
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Hurt { by: 0, who, .. } => Some(*who),
+                _ => None,
+            })
+            .collect();
+        let said = seen
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Says(_)))
+            .count();
+        assert_eq!((shots, said, took), (hits, lines, taken));
+        assert_eq!(scene.ours_turns(sentry, 0), Some((seen, took)));
+    }
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
+    in_the_labyrinth(&all);
+
     // A monster of a kind in the usual generator begins with all its hit points.
     // A wounded one can blink before it fights or during a fight, even if magic cannot take it away.
     let mut server = rig();

@@ -163,10 +163,13 @@ pub(crate) fn of_a_monster(
     spell: Skill,
     on: CharacterId,
 ) -> Working<'static> {
-    let is = world.character(monster);
+    at_level(monster, spell, on, world.level_of(monster))
+}
+
+fn at_level(monster: CharacterId, spell: Skill, on: CharacterId, level: u8) -> Working<'static> {
     Working {
         spell,
-        level: is.map_or(0, |is| is.life().level()),
+        level,
         source: Source::Spell,
         caster: monster,
         on: Some(Goal::Somebody(on)),
@@ -181,8 +184,20 @@ pub(crate) fn monster_casts(
     spell: Skill,
     on: CharacterId,
 ) -> Fate {
-    let working = of_a_monster(stage.world(), monster, spell, on);
-    work(stage, working)
+    let level = stage.world().level_of(monster);
+    monster_casts_at(stage, monster, spell, on, level)
+}
+
+/// Some procedures name a fixed strength, even for somebody in the
+/// shape of that monster with quite a different level.
+pub(crate) fn monster_casts_at(
+    stage: &mut impl Magic,
+    monster: CharacterId,
+    spell: Skill,
+    on: CharacterId,
+    level: u8,
+) -> Fate {
+    work(stage, at_level(monster, spell, on, level))
 }
 
 /// A spell comes out of whoever plays, or out of something that they use.
