@@ -34,6 +34,7 @@ mod reckoning;
 pub mod table;
 
 pub use doing::{NotHere, goes_off};
+pub(super) use doing::{calls, lets_out};
 pub use judging::worth;
 pub use reckoning::{Occasion, Side, Surroundings, Under, stuns_by_level};
 pub use table::{Abilities, Start};

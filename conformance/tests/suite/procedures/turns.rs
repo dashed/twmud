@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 80;
+const HERE: usize = 81;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1114,9 +1114,200 @@ const CAST: [&str; 12] = [
     "'Lava Storm'",
 ];
 
+/// The other mage, with its own spells and a turn even in peace.
+fn old_mage() {
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::world::flags::MonsterFlags;
+
+    // First a number up to its level. The rest select a branch by
+    // drawing zero or a nonzero number. Check the actual words as well.
+    let seed_for = |n, choices: &[(i32, bool)]| {
+        (0..16384)
+            .find(|seed| {
+                let mut rng = Seeded::new(*seed);
+                rng.number(0, 34) == n
+                    && choices
+                        .iter()
+                        .all(|&(max, zero)| (rng.number(0, max) == 0) == zero)
+            })
+            .expect("a seed for the mage")
+    };
+    let other = crate::spells::somebody;
+    let mut mage = other();
+    has_a_level(&mut mage, 34);
+    let mage = Person {
+        fights: Some(1),
+        hit_points: 50_000,
+        ..mage.into_monster()
+    };
+    let base = crate::spells::in_a_field(vec![mage, other(), other(), other()]);
+    let mut server = rig();
+    let kind = all()[&Compiled::MagicUser];
+    let heard = |seen: &Seen, words: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e, Event::Reads {text,..} if text.contains(words)))
+    };
+    let mut check = |room: &Scene, seed, takes| {
+        let (seen, took) = room.server_turns(&mut server, kind, seed);
+        assert_eq!(took, takes);
+        assert_eq!(room.ours_turns(kind, seed), Some((seen.clone(), took)));
+        seen
+    };
+    for count in [2, 3] {
+        let mut room = base.clone();
+        for enemy in &mut room.people[1..=count] {
+            enemy.fights = Some(0);
+        }
+        for n in 0..=34 {
+            let seed = seed_for(n, &[]);
+            check(&room, seed, true);
+            if n == 18 || n == 19 {
+                room.people[0].alignment = -350;
+                assert!(heard(&check(&room, seed, true), "slllrrrrrrpppp"));
+                room.people[0].alignment = 0;
+            }
+        }
+    }
+    let mut shape = base.clone();
+    let mut one = base.people[0].clone().in_shape_of(KINDS[0].0);
+    has_a_level(&mut one, 34);
+    one.hit_points = one.most.hit_points / 2;
+    shape.people[0] = one;
+    for next in 1..=3 {
+        let seed = (0..4096)
+            .find(|seed| {
+                let mut rng = Seeded::new(*seed);
+                rng.number(0, 34) == 34 && rng.number(1, 3) == next
+            })
+            .unwrap();
+        assert_eq!(heard(&check(&shape, seed, true), "disrupt"), next == 2);
+    }
+    let plain = AffectFlags::default();
+    let blind = AffectFlags::BLIND;
+    let fire = AffectFlags::FIRESHIELD;
+    for (mine, theirs, n, hit, angry, took, words) in [
+        (blind, fire, 10, 1, false, false, ""),
+        (blind, fire, 11, 1, false, true, "Let me see the light!"),
+        (plain, fire, 6, 1, false, true, "ZAP!"),
+        (plain, fire, 7, 1, false, false, "Use MagicAway"),
+        (
+            plain,
+            AffectFlags::SANCTUARY,
+            11,
+            1,
+            false,
+            false,
+            "Use MagicAway",
+        ),
+        (plain, plain, 11, 24_999, false, false, "outta here!"),
+        (plain, plain, 11, 24_999, true, true, "Im such a Pyro!"),
+        (plain, plain, 11, 25_000, false, true, "Im such a Pyro!"),
+    ] {
+        let mut room = base.clone();
+        room.flags = RoomFlags::NO_TRAVEL_OUT;
+        room.people[0].hit_points = hit;
+        room.people[0].affected = mine;
+        room.people[1].affected = theirs;
+        if angry {
+            room.people[0].nature = MonsterFlags::AGGRESSIVE;
+        }
+        let seen = check(&room, seed_for(n, &[]), took);
+        if !words.is_empty() {
+            assert!(heard(&seen, words));
+        }
+    }
+    let mut well = base.clone();
+    well.people[0].hit_points = 50_001;
+    let trick = |n, rolls: &[(i32, bool)]| seed_for(n, &[&[(1, false)][..], rolls].concat());
+    for (n, rolls, words) in [
+        (4, &[(6, true)][..], "Icky Sticky!"),
+        (6, &[(6, false), (6, true)], "You wimp"),
+        (
+            6,
+            &[(6, false), (6, false), (7, true)],
+            "Bippety boppity Boom",
+        ),
+        (13, &[(6, false), (7, true)], "&#%^^@%*#"),
+        (
+            8,
+            &[(6, false), (6, false), (7, false), (5, true)],
+            "yabba dabba do",
+        ),
+        (0, &[], "Here boy!"),
+    ] {
+        assert!(heard(&check(&well, trick(n, rolls), true), words));
+    }
+    let charm = trick(20, &[(6, false), (5, true)]);
+    for fights in [None, Some(0), Some(2)] {
+        let mut room = well.clone();
+        room.people[1] = Person {
+            fights,
+            follows: Some(0),
+            affected: AffectFlags::CHARM,
+            ..other().into_monster()
+        };
+        let seen = check(&room, charm, true);
+        assert!(heard(&seen, "Here boy!"));
+        assert_eq!(heard(&seen, "getting sleepy"), fights != Some(0));
+        assert_eq!(heard(&seen, "kill person1"), fights.is_none());
+        assert_eq!(heard(&seen, "remove all"), fights == Some(2));
+    }
+
+    // The target selected by hate stays here even when the walk succeeds.
+    for (level, hit, away, flags, acts) in [
+        (16, 100_000, true, RoomFlags::default(), false),
+        (17, 75_000, true, RoomFlags::default(), false),
+        (17, 75_001, false, RoomFlags::default(), false),
+        (17, 75_001, true, RoomFlags::SILENCE, false),
+        (17, 75_001, true, RoomFlags::default(), true),
+        (17, 75_001, true, RoomFlags::NO_TRAVEL_OUT, true),
+    ] {
+        let mut room = base.clone();
+        let mut own = other();
+        has_a_level(&mut own, level);
+        room.people[0] = Person {
+            hates: Some(1),
+            is_away: away,
+            hit_points: hit,
+            ..own.into_monster()
+        };
+        room.flags = flags;
+        let (mut seen, took) = room.server_turns(&mut server, kind, 31);
+        assert_eq!(took, acts);
+        if flags == RoomFlags::NO_TRAVEL_OUT {
+            // The server calls hit with zero here. Both zero and
+            // TYPE_UNDEFINED are ordinary blows in fight.c.
+            let blow = seen
+                .events
+                .iter_mut()
+                .find(|e| matches!(e, Event::Struck { .. }))
+                .unwrap();
+            assert_eq!(
+                *blow,
+                Event::Struck {
+                    by: 0,
+                    who: 1,
+                    with: 0
+                }
+            );
+            *blow = Event::Struck {
+                by: 0,
+                who: 1,
+                with: -1,
+            };
+        } else {
+            assert_eq!(seen.people[0].room != seen.people[1].room, acts);
+        }
+        assert_eq!(room.ours_turns(kind, 31), Some((seen, took)));
+    }
+}
+
 /// Among all the others nearly every mage has a level at which it draws the same.
 #[test]
 fn a_mage_casts_what_it_casts_in_the_server() {
+    old_mage();
     let mage = (Compiled::MagicUser2, all()[&Compiled::MagicUser2]);
     agree(&CAST, 2000, move |g| {
         let (mut scene, seed) = occasion(g);

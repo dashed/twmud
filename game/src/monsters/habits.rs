@@ -163,7 +163,7 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
     })
 }
 
-fn draw(scene: &mut impl Scene, level: u8) -> u8 {
+pub(super) fn draw(scene: &mut impl Scene, level: u8) -> u8 {
     u8::try_from(scene.random().number(0, level.into())).unwrap_or(level)
 }
 

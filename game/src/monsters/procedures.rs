@@ -89,7 +89,8 @@ where
         + crate::socials::Acting
         + crate::carrying::Handling
         + crate::fight::Cursed
-        + crate::skills::Played,
+        + crate::skills::Played
+        + crate::following::Obeying,
 {
     let who = scene.player();
     let procedure = match of_kind(scene.world(), who, kind) {
@@ -119,6 +120,7 @@ where
         BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
+        MagicUser => return Some(super::mage::turn(scene)),
         Troguard => return guards::cave(scene),
         Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
             use rules::position::Position;

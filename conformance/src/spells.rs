@@ -3480,7 +3480,7 @@ impl Obeying for Ours<'_> {
     }
 }
 
-/// Monsters order whoever obeys them to look after them, and nothing else.
+/// A guard order, or what the old mage orders a charmed monster to do.
 impl following::Commands for Ours<'_> {
     fn carries_out(
         &mut self,
@@ -3489,11 +3489,17 @@ impl following::Commands for Ours<'_> {
         _: CommandNumber,
         argument: &[u8],
     ) -> bool {
-        let is_guard = handler == Handler::Guard;
-        if is_guard {
-            guard::guard(self, who, argument);
+        match handler {
+            Handler::Guard => guard::guard(self, who, argument),
+            Handler::Remove => wearing::remove(self, who, argument),
+            // do_kill delegates to do_hit on monsters. A god's own
+            // command, with the power to kill outright, does not get here.
+            Handler::Kill if self.world.character(who).is_some_and(|is| !is.is_player()) => {
+                game::attacking::hit(self, who, argument);
+            }
+            _ => return false,
         }
-        is_guard
+        true
     }
 }
 

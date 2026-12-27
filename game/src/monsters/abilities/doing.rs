@@ -304,10 +304,7 @@ pub fn goes_off(
     match way(what).ok_or(NotHere(what))? {
         Way::Casts(says, On::Target) => lets_out(stage, what, says, target),
         Way::Casts(says, On::Itself) => lets_out(stage, what, says, who),
-        Way::Calls(says) => {
-            lets_out(stage, what, Some(says), target);
-            are_to_guard(stage, who);
-        }
+        Way::Calls(says) => calls(stage, what, says, target),
         Way::Has(says, flags) => {
             stage.act(&Act::new(says, who).hidden(), To::Room);
             // None of them takes a bond with somebody.
@@ -346,8 +343,25 @@ fn are_to_guard(stage: &mut (impl Played + Obeying), who: CharacterId) {
     order(stage, who, b"followers guard on");
 }
 
+/// All the followers get the order, including those just summoned.
+pub(in crate::monsters) fn calls(
+    stage: &mut (impl Played + Obeying),
+    what: Skill,
+    says: &'static str,
+    target: CharacterId,
+) {
+    let who = stage.player();
+    lets_out(stage, what, Some(says), target);
+    are_to_guard(stage, who);
+}
+
 /// The spell works on that one.
-fn lets_out(stage: &mut impl Played, what: Skill, says: Option<&'static str>, on: CharacterId) {
+pub(in crate::monsters) fn lets_out(
+    stage: &mut impl Played,
+    what: Skill,
+    says: Option<&'static str>,
+    on: CharacterId,
+) {
     let who = stage.player();
     if let Some(says) = says {
         stage.act(&Act::new(says, who).hidden(), To::Room);

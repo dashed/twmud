@@ -30,6 +30,7 @@ pub mod guard;
 mod guards;
 mod habits;
 mod labyrinth;
+mod mage;
 pub mod mallune;
 pub mod mending;
 pub mod palm;
