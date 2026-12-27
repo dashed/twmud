@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 78;
+const HERE: usize = 79;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -494,11 +494,43 @@ fn fighter_moves(all: &BTreeMap<Compiled, MonsterNumber>) {
     }
 }
 
+/// On either side of zero the slatherer gets a different amount back.
+/// The comparison includes position, silence when full and both readers.
+fn regeneration(all: &BTreeMap<Compiled, MonsterNumber>) {
+    let mut server = rig();
+    let kind = all[&Compiled::Regenerator];
+    let other = crate::spells::somebody;
+    for (has, most, after) in [
+        (-1, 100, 4),
+        (0, 100, 20),
+        (1, 100, 21),
+        (5, 100, 25),
+        (6, 100, 22),
+        (1, 24, 6),
+        (90, 100, 95),
+        (99, 100, 100),
+        (100, 100, 100),
+        (101, 100, 101),
+    ] {
+        let mut actor = other();
+        has_a_level(&mut actor, 40);
+        let mut actor = actor.into_monster();
+        actor.hit_points = has;
+        actor.most.hit_points = most;
+        actor.fights = (has == 6).then_some(1);
+        let scene = crate::spells::in_a_field(vec![actor, other()]);
+        let (seen, took) = scene.server_turns(&mut server, kind, 0);
+        assert_eq!((seen.people[0].hit_points, took), (after, has < most));
+        assert_eq!(scene.ours_turns(kind, 0), Some((seen, took)));
+    }
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
+    regeneration(&all);
     fighter_moves(&all);
     janitor(&all);
     troll(&all);

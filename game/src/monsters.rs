@@ -35,6 +35,7 @@ pub mod mending;
 pub mod palm;
 pub mod prey;
 pub mod procedures;
+mod recovering;
 mod scavengers;
 mod thieves;
 pub mod wraiths;
