@@ -1,0 +1,59 @@
+// PART area-door.part: act.wizard.c /if (room->dir_option\[j\]->exit_info) {$/,/Zwrite(fp, cmd, 0, arg1, arg2, arg3, room->name);$/
+// PART area-bits.part: utility.c /^            fprintf(fp, .*exit->exit_info /,/^                    exit->key, exit->to_room);$/
+// PART area-text.part: db.world.c /^     const char mark\[\] = /,/^       fwrite(desc, 1, keep, fp);$/
+// WRONG a_range_one_too_short_there_is_noticed both_ends_of_an_area_belong_to_it: s/first <= last/first < last/
+// WRONG a_lock_left_out_there_is_noticed the_state_and_the_saved_bits_of_each_door: s/arg3 = 2/arg3 = 1/
+// WRONG too_little_room_for_the_comment_there_is_noticed a_comment_fills_only_the_rest_of_the_line: s/prefix = n/prefix = 1 + n/
+#include "config.h"
+#include <stdio.h>
+#include <time.h>
+#include <stdlib.h>
+#include <string.h>
+#include "structs.h"
+#include "utils.h"
+#include "db.h"
+
+extern "C" bool cpp_area(long first, long last)
+{
+    return builder_range(first, last);
+}
+
+/* The exit and its room exist. Observe whether a D command is written
+   and which door state it contains. */
+#define Zwrite(fp, cmd, after, room, dir, state, name) return (state)
+extern "C" int cpp_planned_exit(short flags)
+{
+    extern struct room_data any_room;
+    extern struct room_direction_data any_exit;
+    struct room_data *room = &any_room;
+    int i = 0, j = 0, arg1, arg2, arg3;
+    char cmd;
+    any_exit.exit_info = flags;
+    room->dir_option[j] = &any_exit;
+#include "area-door.part"
+    }
+    return -1;
+}
+#undef Zwrite
+
+#define fprintf(file, fmt, flags, key, to) return (flags)
+extern "C" int cpp_written_exit(short flags)
+{
+    extern struct room_direction_data any_exit;
+    struct room_direction_data *exit = &any_exit;
+    exit->exit_info = flags;
+#include "area-bits.part"
+}
+#undef fprintf
+
+/* The two lengths that fprintf and strcspn have already measured.
+   Observe only the number of bytes given to fwrite. */
+#define strcspn(text, ends) length
+#define fputs(mark, fp) ((void)0)
+#define fwrite(desc, size, bytes, fp) return (bytes)
+extern "C" unsigned long cpp_comment(int n, unsigned long length)
+{
+#include "area-text.part"
+    }
+    return 0;
+}

@@ -13,28 +13,8 @@ use crate::world::template::LAST_ROOM;
 mod plans;
 mod rooms;
 pub use plans::instazone;
-pub use rooms::rsave;
-
-/// A name within the directory of a builder's files. The server supplies the directory.
-#[derive(Clone, Debug)]
-pub struct Leaf(Vec<u8>);
-
-impl Leaf {
-    fn new(name: &[u8]) -> Option<Leaf> {
-        if name.is_empty()
-            || matches!(name, b"." | b"..")
-            || name.contains(&b'/')
-            || name.contains(&0)
-        {
-            return None;
-        }
-        Some(Leaf(name.to_vec()))
-    }
-
-    pub fn bytes(&self) -> &[u8] {
-        &self.0
-    }
-}
+pub(super) use rooms::from_load;
+pub use rooms::{Leaf, Reading, Source, rload, rsave};
 
 /// A file is in place only after all of it was written and the folder flushed.
 pub trait Drawings: Telling {
@@ -279,6 +259,24 @@ pub fn zexit(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
 pub mod asked {
     use super::{Refused, RoomNumber, Sites, ZoneNumber, includes, resets};
     use std::ops::RangeInclusive;
+
+    use crate::world::flags::DoorFlags;
+
+    pub fn area(first: i64, last: i64) -> bool {
+        super::Span::between(first, last).is_ok()
+    }
+
+    pub fn comment(prefix: usize) -> usize {
+        super::plans::left(prefix)
+    }
+
+    pub fn planned(flags: i16) -> i64 {
+        super::plans::door(DoorFlags(flags)).unwrap_or(-1)
+    }
+
+    pub fn written(flags: i16) -> i16 {
+        super::rooms::saved(DoorFlags(flags))
+    }
 
     pub fn exit(before: Option<i64>, last: i64, here: i64) -> bool {
         includes(before.map(RoomNumber), RoomNumber(last), RoomNumber(here))

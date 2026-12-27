@@ -11,6 +11,8 @@ mod afar;
 #[cfg(kani)]
 mod alignment;
 #[cfg(all(kani, feature = "game"))]
+mod areas;
+#[cfg(all(kani, feature = "game"))]
 mod armor;
 #[cfg(all(kani, feature = "game"))]
 mod attacks;

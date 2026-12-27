@@ -6,6 +6,7 @@
 %
 % A room has a possible number, and an existing room stays as it is.
 owner("makes_a_room", "game::gods::building").
+owner("loads_room", "game::gods::building::rooms").
 owned("enter_room").
 % Coming into a room (B7): a zone that sleeps wakes first, or a mortal stays where they were, and what waits
 % for them there hears of it. A zone that is reset is awake, and `Play::is_reset` tells of it.

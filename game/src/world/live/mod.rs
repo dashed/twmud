@@ -422,6 +422,21 @@ impl World {
         self.enter_room(empty(number, &self.zones))
     }
 
+    /// The room keeps its identity. Everybody and everything there stays.
+    pub(crate) fn loads_room(&mut self, mut room: Room) {
+        let Some(id) = self.find_room(room.number()) else {
+            let added = self.enter_room(room);
+            debug_assert!(added.is_ok(), "an unused number");
+            return;
+        };
+        if let Some(here) = self.rooms.get_mut(id) {
+            // Fields left out of the record keep the values set by a builder.
+            room.river = room.river.or(here.river);
+            room.most_monsters = room.most_monsters.or(here.most_monsters);
+            *here = room;
+        }
+    }
+
     pub fn remove_room(&mut self, id: RoomId) -> Result<Room, CannotRemove> {
         if self.is_in_use(id) {
             return Err(CannotRemove::InUse);

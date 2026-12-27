@@ -107,16 +107,11 @@ pub(super) fn load<'a>(
         match line {
             [b'$', b'~', ..] => break,
             [b'#', ..] => {
-                file.letter();
-                let number = RoomNumber(file.number("the room")?);
-                file.record = Some(Record::Room(number));
-                if number < RoomNumber(0) || number > LAST_ROOM {
-                    return Err(file.error(Problem::Impossible("the number of a room", number.0)));
-                }
+                let number = header(&mut file)?;
                 if rooms.contains_key(&number) {
                     file.note(Oddity::Again);
                 }
-                let room = room(&mut file, number, zones)?;
+                let room = room(&mut file, number, zones, Source::Boot)?;
                 rooms.insert(number, room);
                 file.record = None;
             }
@@ -126,7 +121,91 @@ pub(super) fn load<'a>(
     Ok(rooms)
 }
 
-fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, LoadError> {
+fn header(file: &mut Reader) -> Result<RoomNumber, LoadError> {
+    file.letter();
+    let number = RoomNumber(file.number("the room")?);
+    file.record = Some(Record::Room(number));
+    if !(RoomNumber::VOID..=LAST_ROOM).contains(&number) {
+        return Err(file.error(Problem::Impossible("the number of a room", number.0)));
+    }
+    Ok(number)
+}
+
+/// The order of the file, including the lines a builder reads when a room is skipped.
+pub(crate) enum ReadRoom {
+    Message(Vec<u8>),
+    Room(Box<Room>),
+}
+
+pub(crate) struct ReadRooms {
+    pub steps: Vec<ReadRoom>,
+    pub reached: bool,
+    pub cut: bool,
+}
+
+/// A room file being read in the game. It uses the same reader as the start of the world.
+/// A broken record yields no rooms. The first occurrence of the last number ends the search.
+pub(crate) fn read_rooms(
+    bytes: Vec<u8>,
+    zones: &[Zone],
+    wanted: std::ops::RangeInclusive<RoomNumber>,
+) -> Result<ReadRooms, LoadError> {
+    let mut files = Files::default();
+    let mut findings = Findings::default();
+    files.insert("area", bytes);
+    let mut file = Reader::open(&files, "area", &mut findings)?;
+    let mut steps = Vec::new();
+    let mut reached = false;
+    let mut before = RoomNumber::NOWHERE;
+    while let Some(line) = file.next_line(LINE) {
+        match line {
+            [b'$', b'~', ..] => break,
+            [b'#', ..] => {
+                let number = header(&mut file)?;
+                before = number;
+                let read = room(&mut file, number, zones, Source::Builder)?;
+                file.record = None;
+                if wanted.contains(&number) {
+                    steps.push(ReadRoom::Room(Box::new(read)));
+                } else {
+                    steps.push(ReadRoom::Message(b".".to_vec()));
+                }
+                if number == *wanted.end() {
+                    reached = true;
+                    break;
+                }
+            }
+            _ => {
+                let text = line.strip_suffix(b"\n").unwrap_or(line);
+                let mut note = format!("after #{before}, skipping: \"").into_bytes();
+                note.extend_from_slice(text);
+                note.extend_from_slice(b"\"\n\r");
+                steps.push(ReadRoom::Message(note));
+            }
+        }
+    }
+    let cut = findings
+        .notes
+        .iter()
+        .any(|note| matches!(note.oddity, Oddity::TextCutOff));
+    Ok(ReadRooms {
+        steps,
+        reached,
+        cut,
+    })
+}
+
+enum Source {
+    Boot,
+    Builder,
+}
+
+fn room(
+    file: &mut Reader,
+    number: RoomNumber,
+    zones: &[Zone],
+    source: Source,
+) -> Result<Room, LoadError> {
     let Some(zone) = zone_of(number, zones) else {
         return Err(file.error(Problem::OutsideOfAnyZone));
     };
@@ -187,6 +266,10 @@ fn room(file: &mut Reader, number: RoomNumber, zones: &[Zone]) -> Result<Room, L
             }
             Some(b'E') => extras.push(Extra::read(file)?),
             Some(b'S') => break,
+            // A builder may replace a room only after reading its own end.
+            Some(b'#' | b'$') if matches!(source, Source::Builder) => {
+                return Err(file.error(Problem::RunsIntoTheNext));
+            }
             _ => file.skipped(line),
         }
     }

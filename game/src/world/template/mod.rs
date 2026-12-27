@@ -32,6 +32,7 @@ pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger, par
 pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Target};
 pub(super) use room::empty;
 pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};
+pub(crate) use room::{ReadRoom, read_rooms};
 pub use shop::{Hours, Message, Messages, Shop};
 pub use table::{Numbered, Table};
 pub use writing::{Guide, Notice, Topic, Writings};

@@ -12,7 +12,7 @@ use game::bans::Bans;
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::channels::log::not_written;
-use game::gods::building::Leaf;
+use game::gods::building::{Leaf, Source};
 use game::guilds;
 use game::last_corpse::{Apart, Corpses};
 use game::mail::{self, Done, Letters};
@@ -322,13 +322,21 @@ impl Files {
     }
 
     /// The directory itself must be a directory, and an existing destination a plain file.
-    fn builder_file(&self, directory: &str, leaf: &Leaf, extension: &[u8]) -> io::Result<PathBuf> {
-        let folder = self.lib.join(directory);
-        if !fs::symlink_metadata(&folder)?.is_dir() {
-            return Err(io::Error::other("no such builder directory"));
+    fn builder_file<'a>(
+        &self,
+        directory: &str,
+        parts: impl IntoIterator<Item = Leaf<'a>>,
+        extension: &[u8],
+    ) -> io::Result<PathBuf> {
+        let mut file = self.lib.join(directory);
+        for part in parts {
+            if !fs::symlink_metadata(&file)?.is_dir() {
+                return Err(io::Error::other("no such builder directory"));
+            }
+            file.push(std::ffi::OsStr::from_bytes(part.bytes()));
         }
-        let name = [leaf.bytes(), extension].concat();
-        let file = folder.join(std::ffi::OsStr::from_bytes(&name));
+        file.as_mut_os_string()
+            .push(std::ffi::OsStr::from_bytes(extension));
         if there(fs::symlink_metadata(&file))?.is_some_and(|it| !it.is_file()) {
             return Err(io::Error::other("no such builder file"));
         }
@@ -364,22 +372,26 @@ impl Files {
     }
 
     pub fn write_zone(&self, leaf: &Leaf, bytes: &[u8]) -> io::Result<()> {
-        let name = self.builder_file("zone", leaf, b"")?;
+        let name = self.builder_file("zone", [*leaf], b"")?;
         let mut place = Self::builder_place(name, None)?;
         install(&mut place, bytes)
             .map(drop)
             .map_err(|why| Self::failure(&place, why))
     }
 
+    pub fn read_rooms(&self, source: &Source) -> io::Result<Vec<u8>> {
+        fs::read(self.builder_file("world", source.parts(), b"")?)
+    }
+
     pub fn write_rooms(&self, leaf: &Leaf, bytes: &[u8]) -> io::Result<()> {
-        let name = self.builder_file("world", leaf, b"")?;
+        let name = self.builder_file("world", [*leaf], b"")?;
         let mut place = Self::builder_place(name, None)?;
         let Some(was) = there(fs::read(&place.name))? else {
             return install(&mut place, bytes)
                 .map(drop)
                 .map_err(|why| Self::failure(&place, why));
         };
-        let old = self.builder_file("world", leaf, b".bak")?;
+        let old = self.builder_file("world", [*leaf], b".bak")?;
         let mut previous = Self::builder_place(old, Some(&place.new))?;
         keeping_previous(&mut place, bytes, &mut previous, &was)
             .map(drop)

@@ -2252,6 +2252,15 @@ spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price
 spells	proof	kani	game::spells::casting::proofs::a_cleric_casts_bless_at_thirteen	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
 spells	proof	kani	game::spells::identify::proofs::the_whole_book_is_read_in_order	proved	linux
+gods	proof	kani	equal::areas::both_ends_of_an_area_belong_to_it	proved	linux
+gods	proof	kani	equal::areas::the_state_and_the_saved_bits_of_each_door	proved	linux
+gods	proof	kani	equal::areas::a_comment_fills_only_the_rest_of_the_line	proved	linux
+gods	proof	kani	equal::areas::one_more_byte_in_a_comment_here_is_noticed	refuted	linux
+gods	proof	kani	equal::areas::a_range_one_too_short_there_is_noticed	refuted	linux
+gods	proof	kani	equal::areas::a_lock_left_out_there_is_noticed	refuted	linux
+gods	proof	kani	equal::areas::too_little_room_for_the_comment_there_is_noticed	refuted	linux
+gods	proof	kani	game::gods::building::rooms::proofs::a_reader_keeps_their_own_authority	proved	linux
+gods	proof	kani	game::gods::building::rooms::proofs::a_folder_read_on_somebody_elses_authority_is_noticed	refuted	linux
 gods	proof	kani	game::gods::building::rooms::proofs::doors_keep_every_bit_but_closed	proved	linux
 gods	proof	kani	game::gods::building::rooms::proofs::losing_the_lock_with_the_closed_bit_is_noticed	refuted	linux
 gods	proof	kani	game::gods::building::plans::proofs::each_comment_stays_with_its_record	proved	linux

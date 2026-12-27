@@ -12,11 +12,11 @@ const MARK: &[u8] = b"   ; ";
 
 /// Leave room for the newline and the terminating zero. No part of a comment can become
 /// the next command in the file.
-fn left(prefix: usize) -> usize {
+pub(super) fn left(prefix: usize) -> usize {
     (RECORD_SIZE - MARK.len() - 2).saturating_sub(prefix)
 }
 
-fn door(flags: DoorFlags) -> Option<i64> {
+pub(super) fn door(flags: DoorFlags) -> Option<i64> {
     if flags.has(DoorFlags::LOCKED) {
         Some(2)
     } else if flags.has(DoorFlags::CLOSED) {
@@ -133,7 +133,8 @@ pub fn instazone(game: &mut impl Drawings, who: CharacterId, argument: &[u8]) {
     if name.is_empty() || name.len() >= 1024 {
         return game.tell(who, FAILED);
     }
-    let Some(file) = Leaf::new(&[name, b".zon"].concat()) else {
+    let name = [name, b".zon"].concat();
+    let Some(file) = Leaf::new(&name) else {
         return game.tell(who, FAILED);
     };
     let mut plan = Plan::default();

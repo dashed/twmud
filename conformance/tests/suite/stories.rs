@@ -1387,6 +1387,24 @@ const OF_GODS: &[(&str, Lines)] = &[
     ),
     ("rewiz", &[(GOD, "rewiz"), (GOD, "herolist")]),
     (
+        "rload",
+        &[
+            (ANN, "rload 40003 40004 workshop"),
+            (GOD, "rload"),
+            (GOD, "rload 40003"),
+            (GOD, "rload 40003 40004 missing"),
+            (GOD, "rload 40003 40004 workshop"),
+            (GOD, "at 40003 rload 40003 40004 workshop"),
+            (GOD, "rload 40003 40005 workshop"),
+            (EVE, "rload 40003 40004 archive/floor"),
+            (GOD, "load room 40003 40004 archive/floor"),
+            (GOD, "load room 40003"),
+            (GOD, "rload 40003 40004 torn"),
+            (GOD, "at 40003 look"),
+            (GOD, "rsave 40003 40004 retained"),
+        ],
+    ),
+    (
         "rpstat",
         &[
             (GOD, "rpstat"),
@@ -4454,6 +4472,11 @@ fn tell(history: &History) -> (Seen, Telling) {
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     if history.name == "gods" {
         let folder = here.world.lib().join("world");
+        let retained = fs::read_to_string(folder.join("retained")).unwrap();
+        assert_eq!(
+            retained,
+            "#40003\nThird room~\nQuiet~\n148 0 0\nS\n#40004\nFourth room~\nQuiet~\n148 0 0\nS\n"
+        );
         assert_eq!(fs::read(folder.join("watch")).unwrap(), b"keep this\n");
         assert_eq!(fs::read(folder.join("area.bak")).unwrap(), b"earlier\n");
         assert_eq!(
@@ -7566,6 +7589,19 @@ fn city_of_gods(label: &str) -> World {
     let world = city_with(label, &["C 1 3064 1 2", &format!("O 0 3011 2 {FOUNTAIN}")]);
     let folder = world.lib().join("world");
     fs::create_dir_all(folder.join("watch.bak")).unwrap();
+    let skipped = "#40000\nSkipped~\nquiet~\n148 0 0\nD1\n~\n~\n1 0 40001\nS\n";
+    let next = "#40003\nThird room~\nQuiet~\n148 0 0\nS\n";
+    let last = "#40004\nFourth room~\nQuiet~\n148 0 0\nS\n";
+    fs::create_dir_all(folder.join("archive")).unwrap();
+    fs::write(folder.join("workshop"), [skipped, next, last].concat()).unwrap();
+    fs::write(folder.join("archive/floor"), [next, last].concat()).unwrap();
+    fs::write(folder.join("Propgod"), next).unwrap();
+    let wrong = "#40003\nWrong~\nQuiet~\n148 0 0\nS\n";
+    fs::write(
+        folder.join("torn"),
+        [wrong, &last[..last.len() - 2]].concat(),
+    )
+    .unwrap();
     fs::write(folder.join("watch"), b"keep this\n").unwrap();
     fs::write(folder.join("area"), b"earlier\n").unwrap();
     fs::write(folder.join("area.tmp"), b"another area\n").unwrap();
@@ -7583,6 +7619,17 @@ fn city_of_gods(label: &str) -> World {
         monster.replace(sits, stands)
     });
     world
+}
+
+fn give_room_script(world: &World, room: i32, name: &str, body: &str) {
+    let index = world.lib().join("progs/roomprog.ini");
+    let before = fs::read_to_string(&index).unwrap();
+    fs::write(index, format!("{}\n{room} {name}\n", before.trim_end())).unwrap();
+    fs::write(
+        world.lib().join(format!("progs/roomprogs/{name}.prg")),
+        body,
+    )
+    .unwrap();
 }
 
 /// What a god does to others, and not to whoever is above them.
@@ -7605,6 +7652,14 @@ fn gods(seed: u64) -> History {
     let story = History::new("gods", seed, |label| {
         let world = city_of_gods(label);
         watch_for_hunters(&world);
+        give_room_script(
+            &world,
+            13521,
+            "counted",
+            ">command_prog(startq, place=$rm) {\n SetVar(place, \"rings\", 7)\n return 1\n}\n\
+             >command_prog(knock, place=$rm, ch=$n) {\n %n = GetVar(place, \"rings\")\n \
+             SendToChar(\"Rings \" + Str(n), ch)\n return 1\n}\n",
+        );
         world
     });
     // Stats counts every byte of input. Until both servers offer GMCP,
@@ -7633,6 +7688,7 @@ fn gods(seed: u64) -> History {
         in_a_drunk,
         no_monsters,
         in_a_monster,
+        a_room_is_replaced,
         a_room_for_two,
         a_quest,
         who_may_play,
@@ -8317,6 +8373,31 @@ fn in_a_monster(story: History) -> History {
         ("nobody listens", &[(DEE, "snoop propdee")]),
     ];
     (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
+}
+
+/// The first occupant is the second party in the old room act.
+fn a_room_is_replaced(story: History) -> History {
+    let bank = &[(DEE, "stat room"), (DEE, "balance"), (DEE, "knock")];
+    let story = told(story, "the bell", &[(DEE, "goto 13521"), (DEE, "startq")]);
+    let story = told(story, "at the bank", bank);
+    let story = told(
+        story,
+        "reading the bank",
+        &[
+            (DEE, "rsave 13521 13521 bank"),
+            (DEE, "rload 13521 13521 bank"),
+        ],
+    );
+    let story = told(story, "still at the bank", bank);
+    let both: Lines = &[(GOD, "goto 40003"), (DEE, "goto 40003")];
+    let story = told(story, "the builders go in", both);
+    let story = told(story, "eve enters last", &[(EVE, "goto 40003")]);
+    let story = told(
+        story,
+        "reading the occupied room",
+        &[(GOD, "rload 40003 40003 workshop")],
+    );
+    told(story, "still in the room", &[(DEE, "look"), (EVE, "look")])
 }
 
 /// A lesser god may send nobody to a room of gods in which two are already. It is that room which counts,
@@ -10320,6 +10401,29 @@ fn commands_of_gods_do_the_same_again() {
 
 fn check_gods(seed: u64) {
     let told = tell_with(gods, &NOT_YET_IN_GODS, &[seed]);
+    for step in ["at the bank", "still at the bank"] {
+        told.are_read_in(
+            &[
+                (step, DEE, "Special procedure : Exists"),
+                (step, DEE, "Your balance is "),
+                (step, DEE, "Rings 7"),
+            ],
+            &[],
+        );
+    }
+    told.are_read_in(&[("reading the bank", DEE, "Done.")], &[]);
+    let notice = "scrambles reality.";
+    told.are_read_in(
+        &[
+            ("reading the occupied room", DEE, notice),
+            ("still in the room", EVE, "Third room"),
+            ("still in the room", DEE, "Third room"),
+        ],
+        &[
+            ("reading the occupied room", GOD, notice),
+            ("reading the occupied room", EVE, notice),
+        ],
+    );
     // An immortal monster still shows its levels, without calling itself a player.
     told.are_read_in(
         &[("player", FAY, "Your levels:"), ("player", FAY, "Ma:125")],
@@ -10401,6 +10505,14 @@ fn check_gods(seed: u64) {
         ("create", GOD, "You form much order out of Chaos"),
         ("create", GOD, "[40000] NONE"),
         ("create", GOD, "[40001] NONE"),
+        ("rload", GOD, "Load? Fine!  Load we must, But what?"),
+        ("rload", GOD, "You don't appear to have an area..."),
+        ("rload", GOD, ".++"),
+        ("rload", GOD, ".--"),
+        ("rload", GOD, "could not all be found."),
+        ("rload", EVE, "Illegal file name"),
+        ("rload", GOD, "No rooms were changed."),
+        ("rload", GOD, "Third room"),
         ("rsave", GOD, "Save? Fine!  Save we must, But what?"),
         ("rsave", GOD, "I don't know those room #s."),
         ("rsave", GOD, "Can't write to disk now..try later"),

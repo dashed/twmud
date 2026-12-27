@@ -17,7 +17,7 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
-use game::gods::building::{Drawings, Leaf, Zoning};
+use game::gods::building::{Drawings, Leaf, Reading, Source, Zoning};
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
@@ -362,6 +362,20 @@ impl<P> Stage for Play<'_, P> {
 impl<P> Making for Play<'_, P> {
     fn parts(&mut self) -> Parts<'_, impl Random> {
         self.game.parts()
+    }
+}
+
+impl<P> Reading for Play<'_, P> {
+    fn rooms_in(&mut self, source: &Source) -> Option<Vec<u8>> {
+        match self.game.files.read_rooms(source) {
+            Ok(bytes) => Some(bytes),
+            Err(why) if why.kind() == io::ErrorKind::NotFound => None,
+            Err(why) => {
+                self.game
+                    .log(format!("Cannot read room file: {why}").as_bytes());
+                None
+            }
+        }
     }
 }
 

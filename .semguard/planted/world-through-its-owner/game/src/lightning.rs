@@ -10,6 +10,7 @@ fn planted_hero(world: &mut crate::world::live::World, name: Name) {
 }
 fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom: CharacterId, room: RoomId) {
     let _ = world.makes_a_room(planted()); //~ world-through-its-owner
+    world.loads_room(planted()); //~ world-through-its-owner
     let _ = world.enter_room(planted()); //~ world-through-its-owner
     let _ = world.enter(who, room); //~ world-through-its-owner
     let _ = world.join_gates(who, whom, 137); //~ world-through-its-owner

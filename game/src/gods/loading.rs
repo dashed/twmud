@@ -1,9 +1,10 @@
 //! `load`: a god brings a monster or an item into the world, by the number of its kind or by its name.
 //! `do_make` in act.wizard.c. And `duplicate`, which brings more like a monster that is there: `do_dup`.
 //!
-//! A god can also bring a player without a link. Rooms and texts read again from their
+//! A god can also bring a player without a link. Texts read again from their
 //! files are not ported: [`NotYet`].
 
+use super::building::{Reading, from_load};
 use super::listings::listed;
 use super::places::is_a_monster;
 use super::through::has;
@@ -41,7 +42,7 @@ enum How {
 }
 
 /// What `load player` asks of the server.
-pub trait Loading: Making + Sweeps {
+pub trait Loading: Making + Sweeps + Reading {
     /// Bring one player from a save, with all that is theirs. Nobody controls them.
     /// No room yet. `None` if there is no readable save.
     fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad>;
@@ -89,7 +90,7 @@ pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) -> Resul
     } else if is("object") {
         item(game, who, word, finish);
     } else if is("room") {
-        return Err(NotYet);
+        from_load(game, who, word);
     } else if is("file") {
         if trust(world, who) >= LORD {
             return Err(NotYet);
