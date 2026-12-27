@@ -125,15 +125,21 @@ impl Writable {
     /// The name inside is never asked whose the save is. The next one would take the place of
     /// somebody else's.
     pub fn out_of(mut self, whose: &Name) -> (Writable, Option<LongText>) {
-        let names = &mut self.0.character.names;
-        let inside = names.name.as_bytes();
-        if inside.eq_ignore_ascii_case(whose.as_bytes()) {
+        let Some(name) = self.replacement_name(whose) else {
             return (self, None);
-        }
-        let name = LongText::cut(whose.of_the_file().as_bytes()).0;
+        };
+        let names = &mut self.0.character.names;
         names.short_description = name.clone();
         let other = mem::replace(&mut names.name, name);
         (self, Some(other))
+    }
+
+    /// The replacement name, if the file had another. The second read of a login already
+    /// has this name from the first.
+    pub(crate) fn replacement_name(&self, whose: &Name) -> Option<LongText> {
+        let inside = self.0.character.names.name.as_bytes();
+        (!inside.eq_ignore_ascii_case(whose.as_bytes()))
+            .then(|| LongText::cut(whose.of_the_file().as_bytes()).0)
     }
 
     /// See [`ToWrite::to_bytes`](crate::player::ToWrite::to_bytes).

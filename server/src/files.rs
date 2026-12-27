@@ -1,10 +1,11 @@
 //! The folder `lib`: the world, the texts, and what the server writes there. Nothing else here
 //! opens a file.
 
+use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use game::bans::Bans;
@@ -16,6 +17,7 @@ use game::last_corpse::{Apart, Corpses};
 use game::mail::{self, Done, Letters};
 use game::notes::{End, Full, Line, Note};
 use game::player::away::{Saves, ToDelete};
+use game::player::readings;
 use game::save::{FileName, Installed};
 use game::session::Name;
 use game::world::live::Stale;
@@ -43,6 +45,8 @@ fn god_file(name: &FileName) -> String {
 
 pub struct Files {
     lib: PathBuf,
+    /// Say once when a report cannot be written, then once at the next failure after recovery.
+    failed_reports: Cell<u8>,
     /// Something is broken, and no save goes over a last one any more.
     is_crash: bool,
 }
@@ -55,10 +59,17 @@ pub struct NotSure {
     pub is_there: bool,
 }
 
+/// Only these files take lines. Other files are replaced whole.
+enum Addition<'a> {
+    Note(Note, &'a Line),
+    Report(readings::Entry<'a>),
+}
+
 impl Files {
     pub fn of(lib: &Path) -> Files {
         Files {
             lib: lib.to_owned(),
+            failed_reports: Cell::new(0),
             is_crash: false,
         }
     }
@@ -202,11 +213,58 @@ impl Files {
 
     /// The line comes behind all that is written there, unless the file is full.
     pub fn note_down(&self, note: Note, line: &Line) -> io::Result<()> {
-        let mut file = OpenOptions::new();
-        let file = file.append(true).create(true);
-        let mut file = file.open(self.lib.join(note.file()))?;
-        let line = line.behind(file.metadata()?.len());
-        file.write_all(line.map_err(|Full| io::Error::other("it is full"))?)
+        self.append(Addition::Note(note, line))
+    }
+
+    pub(crate) fn record(&self, now: UnixTime, entry: readings::Entry<'_>) {
+        let report = entry.report();
+        let bit = 1 << (report as u8);
+        let failed = self.failed_reports.get();
+        match self.append(Addition::Report(entry)) {
+            Ok(()) => self.failed_reports.set(failed & !bit),
+            Err(why) if failed & bit == 0 => {
+                self.failed_reports.set(failed | bit);
+                log(
+                    now,
+                    format!("Could not write {}: {why}", report.file()).as_bytes(),
+                );
+            }
+            Err(_) => {}
+        }
+    }
+
+    fn append(&self, addition: Addition<'_>) -> io::Result<()> {
+        let mut options = OpenOptions::new();
+        options.append(true).create(true);
+        let entry = match addition {
+            Addition::Note(note, line) => {
+                let mut file = options.open(self.lib.join(note.file()))?;
+                let line = line.behind(file.metadata()?.len());
+                return file.write_all(line.map_err(|Full| io::Error::other("it is full"))?);
+            }
+            Addition::Report(entry) => entry,
+        };
+        let mut file = options
+            .mode(0o600)
+            .custom_flags(machine::install::REPORT_FLAGS)
+            .open(self.lib.join(entry.report().file()))?;
+        let current = file.metadata()?;
+        if !current.is_file() || current.nlink() != 1 {
+            return Err(io::Error::other("expected an ordinary, separate report"));
+        }
+        // Never widen an old permission. A previous report may have been readable by others.
+        if current.mode() & 0o077 != 0 {
+            let mut mode = current.permissions();
+            mode.set_mode(current.mode() & 0o600);
+            file.set_permissions(mode)?;
+        }
+        let line = entry
+            .behind(current.len())
+            .map_err(|Full| io::Error::other("it is full"))?;
+        match line {
+            None => file.set_len(0),
+            Some(line) => file.write_all(line),
+        }
     }
 
     /// The end of what is written there.

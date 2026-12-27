@@ -19,6 +19,7 @@ use game::lightning::Lightning;
 use game::newcomers::Parts;
 use game::notices::Ready;
 use game::player::away::{self, Deleted, Plays};
+use game::player::readings::{self, Read};
 use game::player::{self, NotInstalled};
 use game::program::{Memory, Programs};
 use game::pulse::Heart;
@@ -159,14 +160,10 @@ impl Game {
     }
 }
 
-/// LoadChar reads the character at the name, the password and the menu. Only the last read,
-/// for equipment and aliases, leaves that character alone. ReadPlayer makes the lists of gods and heroes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Read {
-    Character,
-    Whole,
-    Equipment,
-    Lists,
+impl<P> readings::Reports for Play<'_, P> {
+    fn records(&self, entry: readings::Entry<'_>) {
+        self.game.files.record(self.game.heart.now(), entry);
+    }
 }
 
 impl<P> Play<'_, P> {
@@ -175,8 +172,12 @@ impl<P> Play<'_, P> {
         self.read_save(name, Read::Character)
     }
 
-    /// Both the player and what they own, even when nobody will use the items: count_save,
-    /// copy_that_counts and a resurrection.
+    /// `count_save` and `UpdateCharFull` take the items without the aliases.
+    pub(crate) fn counted_save(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
+        self.read_save(name, Read::Count)
+    }
+
+    /// The player, what they own and the aliases, as for `copy_that_counts` and a resurrection.
     pub fn whole_save(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
         self.read_save(name, Read::Whole)
     }
@@ -193,8 +194,14 @@ impl<P> Play<'_, P> {
             Unreadable
         })?;
         let Some(bytes) = bytes else { return Ok(None) };
-        self.is_missing(Part::Readings);
-        let reading = away::read(&mut self.game.world, name, &bytes).map_err(|damage| {
+        let result = away::read(&mut self.game.world, name, &bytes);
+        readings::observe(
+            result.as_ref().map_err(|_| bytes.as_slice()),
+            part,
+            self.game.world.item_kinds(),
+            self,
+        );
+        let reading = result.map_err(|damage| {
             log::the_file_has(
                 self,
                 &format!("The save of {} is damaged: {damage:?}", shown(name)),
@@ -209,7 +216,7 @@ impl<P> Play<'_, P> {
                 };
                 log::all_gods_read(self, &format!("{file}: {what}"));
             } else {
-                log::all_gods_read(self, &[b"Error reading char ", name.as_bytes()].concat());
+                readings::could_not_read(self, name.as_bytes());
             }
             Unreadable
         })?;
@@ -221,10 +228,10 @@ impl<P> Play<'_, P> {
         if part == Read::Equipment {
             return Ok(Some(save));
         }
-        for line in player::warnings(save.save()) {
+        for line in player::warnings(&save.save().character) {
             log::all_gods_read(self, &line);
         }
-        if part == Read::Whole {
+        if part.takes_items() {
             for line in player::equipment_notices(&self.game.world, save.save()) {
                 log::all_gods_read(self, &line);
             }
@@ -241,9 +248,7 @@ impl<P> Play<'_, P> {
                 log::all_gods_read(self, &line);
                 return Err(Unreadable);
             }
-            let start = format!("The save {} has the name ", file.as_str());
-            let is = &is[..is.len().min(64)];
-            log::all_gods_read(self, &[start.as_bytes(), is, b" in it."].concat());
+            readings::other_name(self, &file, is);
         }
         Ok(Some(save))
     }
@@ -254,6 +259,7 @@ impl<P> Play<'_, P> {
     ///
     /// Nobody can say who has one. Then everybody is known as before.
     pub fn knows_everybody(&mut self) -> io::Result<()> {
+        readings::begin(self);
         let mut known = Known::default();
         let mut count = 0_usize;
         for name in self.game.files.players()? {
@@ -285,7 +291,7 @@ impl<P> Play<'_, P> {
         // SaveUnplayedChar has the file counted again even after a failure. The world
         // already knows the numbers. Read the notices from the file now in place.
         if away {
-            let _ = self.whole_save(&name);
+            let _ = self.counted_save(&name);
         }
         result
     }
@@ -454,7 +460,8 @@ impl Outside for Game {
         let first = player::first(newcomer, host, self.heart.now());
         if let Ok(save) = away::write(&self.world, first) {
             // If it cannot be, choice 1 of the menu finds out.
-            let _ = self.play(sessions).keep_save(save);
+            // CON_AUTH uses SaveChar. There is no old file to recount here.
+            let _ = self.play(sessions).install_save(save);
         }
     }
 
@@ -479,7 +486,7 @@ impl Outside for Game {
 
     fn saved_standing(&mut self, sessions: &mut Sessions, name: &Name) -> Option<Standing> {
         // UpdateCharFull counts the equipment from the file, even for one who plays.
-        let save = self.play(sessions).whole_save(name).ok()??;
+        let save = self.play(sessions).counted_save(name).ok()??;
         Some(player::standing(save.save()))
     }
 

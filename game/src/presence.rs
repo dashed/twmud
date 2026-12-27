@@ -37,7 +37,7 @@ pub(crate) use start::{gains, tells_of_a_level};
 pub mod temple;
 
 /// What this needs besides walking and looking around.
-pub trait Scene: movement::Scene + Eyes + Making + Saving {
+pub trait Scene: movement::Scene + Eyes + Making + Saving + player::readings::Reports {
     /// Somebody comes in whom no connection controls yet. They read from now on.
     fn begins_to_read(&mut self, who: CharacterId);
     /// They have left the world, and whoever controls them is at the menu, and writes no more.
@@ -92,6 +92,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
     // It has all that is in their file, also if they lose some of it now.
     player::away::found(game.world_mut(), save.save());
     let bill = rent::charge(&mut save, from, now);
+    player::readings::at_login(game, game.world().item_kinds(), &save, arrival.body());
     for (subject, line) in &bill.log {
         logs(game, Entry::new(*subject, hidden, line));
     }

@@ -435,7 +435,7 @@ impl<P> game::gods::purging::Scene for Play<'_, P> {
     fn purged(&mut self, _: CharacterId, player: &Name) {
         let sent = self.sessions.purged(player, self.game);
         auction::is_gone(self, player);
-        let _ = self.whole_save(player);
+        let _ = self.counted_save(player);
         self.game.sends(sent);
     }
 }
@@ -470,6 +470,9 @@ impl<P> Doorkeeping for Play<'_, P> {
         trust: i32,
         gone: impl FnOnce(&mut Self, Deleted),
     ) -> bool {
+        // The player is still in the world. In do_zap, extract_char counts
+        // their last save before DelChar removes it. At the menu nobody leaves.
+        let _ = self.counted_save(player);
         let deleted = self.delete_files(player, trust, gone);
         if deleted {
             self.sessions.was_deleted(player, self.game);
@@ -853,7 +856,7 @@ impl<P> presence::Scene for Play<'_, P> {
 
     fn has_left(&mut self, account: Account) {
         // extract_char calls count_save when the player's items cease to count in the world.
-        let _ = self.whole_save(&account.name);
+        let _ = self.counted_save(&account.name);
         let player = account.name.clone();
         match self.sessions.left_the_world(account, self.game) {
             Some(sent) => self.game.sends([sent]),

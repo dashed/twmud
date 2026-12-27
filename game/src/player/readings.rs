@@ -1,0 +1,327 @@
+//! The reports of `read_player` and `getobjects`. The earlier hostname belongs only in its own file.
+
+use super::{account, item};
+use crate::channels::log::all_gods_read;
+use crate::notes::{self, Full};
+use crate::save::{self, Character, FileName, Item, Reading, Writable};
+use crate::session::Name;
+use crate::telling::Connections;
+use crate::world::template::{ItemTemplate, Table};
+
+/// Each report starts anew at a full list scan. Leave room even for a whole list of items
+/// with a very long owner name repeated on each line. See `read_report`.
+const MOST: u64 = 256 * 1024 * 1024;
+
+/// Which parts a read takes, even though the game needs an intact save before it can play.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Read {
+    /// `READ_PLAYER` at the name, password or menu, also `page` and `laston`.
+    Character,
+    /// As above, for the lists of gods and heroes.
+    Lists,
+    /// `count_save` and `UpdateCharFull` also take the items.
+    Count,
+    /// `READ_ALL` includes aliases.
+    Whole,
+    /// `READ_SECOND` or just `READ_ALIASES`. Wait until the rent has been settled.
+    Equipment,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Report {
+    Player,
+    ByPlayer,
+    ByObject,
+    BySite,
+}
+
+impl Report {
+    const ALL: [Report; 4] = [
+        Report::Player,
+        Report::ByPlayer,
+        Report::ByObject,
+        Report::BySite,
+    ];
+
+    pub fn file(self) -> &'static str {
+        match self {
+            Report::Player => "PLAYERS.LOG",
+            Report::ByPlayer => "OBJECTSBYPLAYER.LOG",
+            Report::ByObject => "OBJECTSBYOBJECT.LOG",
+            Report::BySite => "OBJECTSBYSITE.LOG",
+        }
+    }
+}
+
+/// A complete line for one file, or the start of that file. Only a list scan starts them.
+pub struct Entry<'a> {
+    which: Report,
+    line: Option<&'a [u8]>,
+}
+
+impl Entry<'_> {
+    pub fn report(&self) -> Report {
+        self.which
+    }
+
+    /// Only start a report afresh or add a line when there is room for the whole line.
+    pub fn behind(&self, bytes: u64) -> Result<Option<&[u8]>, Full> {
+        match self.line {
+            Some(line) if !notes::fits(MOST, bytes, line.len()) => Err(Full),
+            line => Ok(line),
+        }
+    }
+}
+
+pub trait Reports {
+    fn records(&self, entry: Entry<'_>);
+}
+
+/// `boot_players` begins all four anew, even on `rewiz` with no saves.
+pub fn begin(reports: &impl Reports) {
+    for which in Report::ALL {
+        reports.records(Entry { which, line: None });
+    }
+}
+
+fn append(reports: &impl Reports, which: Report, row: &[u8]) {
+    reports.records(Entry {
+        which,
+        line: Some(row),
+    });
+}
+
+/// Which complete records reached the reports. `read_player` visits aliases before items,
+/// and an error in `getobjects` leaves the lines of the preceding items.
+#[derive(Clone, Copy)]
+struct Rows {
+    items: bool,
+    player: bool,
+}
+
+impl Read {
+    pub fn takes_items(self) -> bool {
+        matches!(self, Self::Whole | Self::Count)
+    }
+
+    fn rows(self, aliases: bool, items: bool) -> Rows {
+        let proceeds = self != Self::Equipment && (self != Self::Whole || aliases);
+        Rows {
+            items: proceeds && self.takes_items(),
+            player: proceeds && (!self.takes_items() || items),
+        }
+    }
+}
+
+/// Watch the result of the ordinary read. A damaged file can still have a complete
+/// character and some complete items. This cannot produce a save for writing.
+pub fn observe(
+    read: Result<&Reading, &[u8]>,
+    part: Read,
+    kinds: &Table<ItemTemplate>,
+    reports: &impl Reports,
+) {
+    match read {
+        Ok(reading) => {
+            let save = reading.save();
+            let who = &save.character;
+            let name = who.names.name.as_bytes();
+            let items = save.items.iter().map(|(.., item)| item);
+            part.rows(true, true)
+                .write(reports, kinds, who, name, items);
+        }
+        Err(file) => {
+            let _ = save::inspect(file, |seen| {
+                let rows = part.rows(seen.alias_error.is_none(), seen.item_error.is_none());
+                let name = seen.character.names.name.as_bytes();
+                let items = seen.items.map(|(.., item)| item);
+                rows.write(reports, kinds, seen.character, name, items);
+            });
+        }
+    }
+}
+
+/// `LoadChar` after a failed read, as distinct from an absent file.
+pub fn could_not_read(stage: &mut impl Connections, name: &[u8]) {
+    all_gods_read(stage, &[b"Error reading char ", name].concat());
+}
+
+/// The name on the file is the one that counts.
+pub fn other_name(stage: &mut impl Connections, file: &FileName, inside: &[u8]) {
+    let start = format!("The save {} has the name ", file.as_str());
+    let is = &inside[..inside.len().min(64)];
+    all_gods_read(stage, &[start.as_bytes(), is, b" in it."].concat());
+}
+
+/// `do_mail_send` asks `LoadChar` only about the character. The item may be refused
+/// after this point. Nothing in this check can put a character in the world or write a save.
+pub(crate) fn recipient(
+    stage: &mut (impl Reports + Connections),
+    name: &FileName,
+    file: &[u8],
+) -> bool {
+    let read = save::inspect(file, |seen| {
+        let who = seen.character;
+        for line in super::warnings(who) {
+            all_gods_read(stage, &line);
+        }
+        let inside = who.names.name.as_bytes();
+        player(stage, who, inside);
+        if FileName::of(inside).as_ref() != Some(name) {
+            other_name(stage, name, inside);
+        }
+    });
+    if read.is_err() {
+        could_not_read(stage, name.as_str().as_bytes());
+    }
+    read.is_ok()
+}
+
+/// The second read has the name used after the first correction, still with the saved host.
+/// If they could not pay the rent, there are no more items.
+pub(crate) fn at_login(
+    reports: &impl Reports,
+    kinds: &Table<ItemTemplate>,
+    save: &Writable,
+    whose: &Name,
+) {
+    let correction = save.replacement_name(whose);
+    let save = save.save();
+    let who = &save.character;
+    let name = correction.as_ref().unwrap_or(&who.names.name);
+    let items = save.items.iter().map(|(.., item)| item);
+    Rows {
+        items: true,
+        player: true,
+    }
+    .write(reports, kinds, who, name.as_bytes(), items);
+}
+
+/// `printf` counts bytes. Its minimum widths leave a long name whole.
+fn field(row: &mut Vec<u8>, name: &[u8], width: usize) {
+    row.extend_from_slice(name);
+    row.extend(std::iter::repeat_n(b' ', width.saturating_sub(name.len())));
+}
+
+fn player(reports: &impl Reports, who: &Character, name: &[u8]) {
+    let mut row = Vec::new();
+    field(&mut row, name, 15);
+    row.extend(
+        format!(
+            " {:<15} {:<3}\n",
+            who.points.experience,
+            account::level_of(who)
+        )
+        .bytes(),
+    );
+    append(reports, Report::Player, &row);
+}
+
+impl Rows {
+    fn write<'a>(
+        self,
+        reports: &impl Reports,
+        table: &Table<ItemTemplate>,
+        who: &Character,
+        name: &[u8],
+        items: impl Iterator<Item = &'a Item>,
+    ) {
+        if self.items {
+            let host = who.host.0.as_bytes();
+            let host = if host.is_empty() { b"(null)" } else { host };
+            let mut row = Vec::new();
+            for one in items {
+                let words = one.name.as_bytes();
+                let index = table
+                    .place(item::number(one))
+                    .map_or(-1, |place| place as i32);
+                row.clear();
+                field(&mut row, name, 15);
+                row.push(b' ');
+                field(&mut row, words, 40);
+                row.extend(format!(" {index:<7}\n").bytes());
+                append(reports, Report::ByPlayer, &row);
+                row.clear();
+                field(&mut row, words, 40);
+                row.extend_from_slice(b"    ");
+                field(&mut row, name, 15);
+                row.push(b'\n');
+                append(reports, Report::ByObject, &row);
+                row.clear();
+                row.extend_from_slice(words);
+                row.extend_from_slice(b", ");
+                row.extend_from_slice(host);
+                row.push(b'(');
+                row.extend_from_slice(name);
+                row.extend_from_slice(b")\n");
+                append(reports, Report::BySite, &row);
+            }
+        }
+        if self.player {
+            player(reports, who, name);
+        }
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// A character-only request succeeds despite either damaged list. A counting pass needs
+    /// only the objects, a full pass the aliases first. Equipment waits for rent.
+    #[kani::proof]
+    fn only_complete_records_are_reported() {
+        let which: u8 = kani::any();
+        let aliases: bool = kani::any();
+        let items: bool = kani::any();
+        let part = match which {
+            0 => Read::Character,
+            1 => Read::Lists,
+            2 => Read::Count,
+            3 => Read::Whole,
+            _ => Read::Equipment,
+        };
+        let rows = part.rows(aliases, items);
+        match part {
+            Read::Character | Read::Lists => assert!(rows.player && !rows.items),
+            Read::Count => assert!(rows.items && rows.player == items),
+            Read::Whole => assert!(rows.items == aliases && rows.player == (aliases && items)),
+            Read::Equipment => assert!(!rows.player && !rows.items),
+        }
+        kani::cover!(
+            part == Read::Whole && rows.items && !rows.player,
+            "whole items before damage"
+        );
+        kani::cover!(
+            part == Read::Count && !aliases && rows.player,
+            "aliases not asked for"
+        );
+        kani::cover!(
+            part == Read::Equipment && aliases && items && !rows.player,
+            "rent first"
+        );
+    }
+
+    /// The size bound applies to each line. Even an old overlong file can start anew.
+    #[kani::proof]
+    fn only_a_whole_line_when_there_is_room() {
+        let length: u64 = kani::any();
+        let data = [1_u8, 2, 3];
+        let row = Entry {
+            which: Report::BySite,
+            line: Some(&data),
+        };
+        let reset = Entry {
+            which: Report::BySite,
+            line: None,
+        };
+        assert!(reset.behind(length) == Ok(None));
+        match row.behind(length) {
+            Ok(Some(line)) => assert!(length <= MOST - 3 && line.len() == 3),
+            Err(Full) => assert!(length > MOST - 3),
+            Ok(None) => unreachable!(),
+        }
+        kani::cover!(length == MOST - 3, "fits exactly");
+        kani::cover!(length > MOST, "already too long");
+    }
+}

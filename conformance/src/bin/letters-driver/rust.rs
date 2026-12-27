@@ -363,6 +363,10 @@ impl Making for Rust {
     }
 }
 
+impl game::player::readings::Reports for Rust {
+    fn records(&self, _: game::player::readings::Entry<'_>) {}
+}
+
 impl Mailing for Rust {
     fn letters(&mut self) -> impl Letters {
         &mut self.files

@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 
 use rules::install::{self, Disk, Failed, Installed, Removal};
 
+/// A report is an ordinary file. Fail on a symbolic link. Never wait for a pipe reader.
+pub const REPORT_FLAGS: i32 = libc::O_NOFOLLOW | libc::O_NONBLOCK;
+
 /// NAME and the file that is to take its place. Whoever has one holds the
 /// lock of the folder, which `tw` takes, or works on files that nobody else knows of.
 pub struct Place {

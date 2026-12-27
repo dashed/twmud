@@ -13,7 +13,8 @@ mod reading;
 mod writable;
 
 pub use install::{FileName, InFile, Installed, Why};
-pub use reading::{Reading, is_of_a_player, read};
+pub(crate) use reading::inspect;
+pub use reading::{Reading, read};
 pub use savefile::record;
 pub use savefile::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};
 pub use savefile::{At, Change, Damage, Note, Problem, Section};

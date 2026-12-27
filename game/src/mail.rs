@@ -80,7 +80,7 @@ impl Done {
 }
 
 /// What this needs besides the world and its people.
-pub trait Mailing: Saving + Making {
+pub trait Mailing: Saving + Making + crate::player::readings::Reports {
     fn letters(&mut self) -> impl Letters;
 }
 

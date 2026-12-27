@@ -54,6 +54,10 @@ pub fn standing(save: &Save) -> Standing {
 
 /// `GetMaxLevel`
 pub(crate) fn level(save: &Save) -> u8 {
-    let levels = &save.character.levels.now[..Class::ALL.len()];
+    level_of(&save.character)
+}
+
+pub(super) fn level_of(who: &crate::save::Character) -> u8 {
+    let levels = &who.levels.now[..Class::ALL.len()];
     levels.iter().copied().max().unwrap_or_default()
 }

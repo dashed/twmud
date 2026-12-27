@@ -13,7 +13,7 @@ use crate::last_corpse::settle_for_a_letter;
 use crate::player::away::Saves;
 use crate::player::item::to_save;
 use crate::player::saving::{Owner, handing, write_both};
-use crate::save::{self, FileName};
+use crate::save::FileName;
 use crate::sight::is_immortal;
 use crate::sounds::silence;
 use crate::telling::{Act, Telling, To};
@@ -116,7 +116,9 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
 
 fn has_a_save(game: &mut impl Mailing, who: &FileName) -> bool {
     let save = game.letters().save_of(who);
-    save.is_ok_and(|save| save.is_some_and(|bytes| save::is_of_a_player(&bytes)))
+    save.is_ok_and(|save| {
+        save.is_some_and(|bytes| crate::player::readings::recipient(game, who, &bytes))
+    })
 }
 
 /// Why the elf does not take something.

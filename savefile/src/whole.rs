@@ -11,6 +11,44 @@ use super::record::Place;
 use super::write::Writer;
 use super::{Item, Items, LONGEST, Save};
 
+/// Whole fields of a character, even if a later part of the file cannot be read. An item
+/// that could only be started is absent. Each list has a place of its own.
+pub struct Seen<'a> {
+    pub character: &'a super::Character,
+    pub items: std::iter::Take<super::InOrder<'a>>,
+    pub item_error: Option<Damage>,
+    pub alias_error: Option<Damage>,
+}
+
+/// For a report when `read` failed. Nothing here can be written back in place of the file.
+///
+/// # Errors
+///
+/// Not even the part for the character was whole.
+pub fn inspect(file: &[u8], visit: impl FnOnce(Seen<'_>)) -> Result<(), Damage> {
+    let mut from = Reader::new(file);
+    if file.len() > LONGEST {
+        return Err(from.damage(Problem::TooLong));
+    }
+    let header = header(&mut from)?;
+    let mut character = super::Character::default();
+    from.section(Section::Character, header.character, &mut character)?;
+    let mut items = Items::default();
+    let item_error = from.section(Section::Items, header.items, &mut items).err();
+    let whole = item_error.map_or(items.len(), |stop| stop.at.nth.unwrap_or_default());
+    let mut aliases = super::Aliases::default();
+    let alias_error = from
+        .section(Section::Aliases, header.aliases, &mut aliases)
+        .err();
+    visit(Seen {
+        character: &character,
+        items: items.iter().take(whole),
+        item_error,
+        alias_error,
+    });
+    Ok(())
+}
+
 /// Why a file is not one whole save.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Broken {

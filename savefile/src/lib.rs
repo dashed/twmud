@@ -79,7 +79,7 @@ pub use read::read;
 pub use record::{Alias, Aliases, Character, Effect, Effects, Item, Skill, Skills};
 pub use slot::Slot;
 pub use text::{Bounded, LongText, Private, ShortText, Unfit};
-pub use whole::{Begun, Broken, CutAt, CutOff, cut_off, read_whole};
+pub use whole::{Begun, Broken, CutAt, CutOff, Seen, cut_off, inspect, read_whole};
 pub use write::{TooLong, write};
 
 use pass::{Part, Pass, fields, record, then};

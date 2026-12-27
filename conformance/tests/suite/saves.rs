@@ -60,6 +60,36 @@ fn a_cut_save_is_mended_to_what_came_before_the_cut() {
     reaches(&outcomes, 5_000, cut_saves(), |(save, at)| mend(&save, at));
 }
 
+/// `count_save` reports each item as it finishes, then its player if the list finished.
+/// Even if these records were complete, no damaged file may become a writable save.
+fn reports_after_cut(cut: &[u8], items: usize, complete: bool) {
+    use game::player::readings::{self, Entry, Read, Report, Reports};
+
+    #[derive(Default)]
+    struct Written(std::cell::RefCell<Vec<Report>>);
+    impl Reports for Written {
+        fn records(&self, entry: Entry<'_>) {
+            assert!(matches!(entry.behind(0), Ok(Some(_))));
+            self.0.borrow_mut().push(entry.report());
+        }
+    }
+
+    let written = Written::default();
+    let result = game::save::read(cut);
+    readings::observe(
+        result.as_ref().map_err(|_| cut),
+        Read::Count,
+        &Default::default(),
+        &written,
+    );
+    assert!(result.is_err());
+    let mut expected = [Report::ByPlayer, Report::ByObject, Report::BySite].repeat(items);
+    if complete {
+        expected.push(Report::Player);
+    }
+    assert_eq!(written.0.into_inner(), expected);
+}
+
 fn mend(save: &Save, at: u64) {
     let bytes = save.encode();
     let cut = &bytes[..(at % bytes.len() as u64) as usize];
@@ -68,6 +98,7 @@ fn mend(save: &Save, at: u64) {
     let found = savefile::cut_off(cut);
     cover(found.is_none(), "cut in the player section");
     let Some(found) = found else {
+        reports_after_cut(cut, 0, false);
         assert!(
             cut.len() < objects_end(0) - 2,
             "not mended when cut to {}",
@@ -109,6 +140,7 @@ fn mend(save: &Save, at: u64) {
         .rev()
         .find(|&n| objects_end(n) <= cut.len())
         .unwrap_or(0);
+    reports_after_cut(cut, kept, cut.len() >= objects_end(all));
     let in_aliases = kept == all && cut.len() > objects_end(all);
     let aliases = if in_aliases {
         let aliases_end = |n: usize| with(all, n).encode().len();

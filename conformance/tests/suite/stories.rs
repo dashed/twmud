@@ -6,7 +6,7 @@
 //! every file.
 //!
 //! What is left out: that the C++ server offers GMCP to each client, for these clients take no notice of
-//! it (`Part::Gmcp`); the files in [`KNOWN`]; and the bounds where the C++ server names none, as in
+//! it (`Part::Gmcp`) and the bounds where the C++ server names none, as in
 //! `random() % 3`. What else a story came to and is not ported is in the list beside it.
 //!
 //! In stories with gods their choice of subjects decides which lines of the log they read. We compare
@@ -37,7 +37,7 @@ use std::fs;
 use std::panic::resume_unwind;
 use std::sync::Mutex;
 
-use conformance::compare::{FILES, Finding, History, Record, START, Side, Value, findings, record};
+use conformance::compare::{History, Record, START, Side, Value, findings, record};
 use conformance::compile::Build;
 use conformance::lockstep::{FINDS, FINDS_NOBODY, PULSES_PER_SECOND, SAYS_WHOM, Seen, TYPES};
 use conformance::playable::{PASSWORD, item, plain_character};
@@ -84,15 +84,6 @@ const IVY: &str = "propivy";
 
 const SEEDS: [u64; 2] = [1, 2];
 
-/// Which files differ as long as the server in Rust does not do something yet. They do in each story that
-/// comes to that part, and in no other one.
-const KNOWN: [(&str, &str); 4] = [
-    ("PLAYERS.LOG", "Part(Readings)"),
-    ("OBJECTSBYPLAYER.LOG", "Part(Readings)"),
-    ("OBJECTSBYOBJECT.LOG", "Part(Readings)"),
-    ("OBJECTSBYSITE.LOG", "Part(Readings)"),
-];
-
 /// Which line of a story names a player and does not find them, because that is what it is for: nobody looks
 /// for them, or they are not there. Each other line that names one has to find them, or it compares two
 /// servers that say "nobody is here", or "in your dreams".
@@ -118,6 +109,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // The game knows them in another way: by their file, by their connection, by who is in the room.
     ("commands", "post thing propbob"),
     ("commands", "post thing propdee"),
+    ("the log", "post clasp propjan"),
     ("the log", "post ribbon propbob"),
     ("gods", "auth propgus wait  a bit"),
     ("gods", "auth propgus yes"),
@@ -4232,18 +4224,7 @@ fn tell(history: &History) -> (Seen, Telling) {
         "{}: the server tried to remove somebody who was never there",
         history.name
     );
-    let known = |finding: &Finding| {
-        let Finding::Differs { at, part, .. } = finding else {
-            return None;
-        };
-        let is_known = |(file, why): &(&str, &str)| {
-            at.field == FILES && part == file && here.seen.missing.contains(*why)
-        };
-        KNOWN.iter().position(is_known)
-    };
-    let all = findings(&there, &here);
-    let is_needed: BTreeSet<usize> = all.iter().filter_map(known).collect();
-    let new: Vec<_> = all.iter().filter(|one| known(one).is_none()).collect();
+    let new = findings(&there, &here);
     if let Some(first) = new.first().map(|one| one.at()) {
         if let Some((pulse, typed)) = history.typed_before(first) {
             println!("In pulse {pulse} {typed}.");
@@ -4260,10 +4241,6 @@ fn tell(history: &History) -> (Seen, Telling) {
     }
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
-    for (place, (what, why)) in KNOWN.iter().enumerate() {
-        let is_needed = is_needed.contains(&place) || !here.seen.missing.contains(*why);
-        assert!(is_needed, "no longer different: {what} ({why})");
-    }
     // Only there: see `interpose/asked.cc`.
     if SAYS_WHOM {
         names_its_bounds(&there);
@@ -4473,7 +4450,6 @@ fn pupils(seed: u64) -> History {
     ann.points.exp = costs(9) + costs(10) + costs(11) - 1;
     let fighter = [Class::Monk, Class::Warrior];
     let mut bob = someone(BOB, &fighter, 60, &[Skill::Kick]);
-    // So that somebody is in the logs of what everybody has: see `KNOWN`.
     bob.objects = vec![key()];
     let changes = [Class::Shifter, Class::Mage];
     let mut cid = someone(CID, &changes, 20, &[Skill::PolymorphSelf]);
@@ -5101,7 +5077,6 @@ fn fights(seed: u64) -> History {
     (ann.level, ann.max_level) = ([50; 16], [50; 16]);
     // Strength is 18/100, and dexterity 18.
     (ann.abilities[0], ann.abilities[1], ann.abilities[4]) = (18, 100, 18);
-    // Something to read, as in all other stories: `KNOWN`.
     ann.objects = vec![key(), astral_berry(2)];
     // Whoever is wounded at all tries to run without a word, too.
     let mut cid = healthy(CAFE, CID);
@@ -6331,7 +6306,6 @@ fn ways_to_other_rooms(seed: u64) -> History {
         ..in_room(GUARDIAN, HAL)
     };
     let mut ann = in_room(MIRROR, ANN);
-    // So that it is in the logs of what everybody has: see `KNOWN`.
     ann.objects = vec![key()];
     let mut cid = in_room(POOLS, CID);
     cid.objects = vec![astral_berry(1), astral_berry(2)];
@@ -7487,7 +7461,6 @@ fn gods_in_what_goes(seed: u64) -> History {
         ..in_room(GUARDS, GOD)
     };
     let mut ann = in_room(GUARDS, ANN);
-    // So that it is in the logs of what everybody has: see `KNOWN`.
     ann.objects = vec![key()];
     History::new("gods-in-what-goes", seed, world)
         .player(ANN, ann, false)
@@ -7796,7 +7769,6 @@ fn fiddling(seed: u64) -> History {
     };
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, highest, false)
-        // She has a key, for the logs of what everybody has: see `KNOWN`.
         .log_in(ANN)
         .log_in(DEE)
         .log_in(GOD);
@@ -8199,6 +8171,9 @@ fn the_log(seed: u64) -> History {
                 (BOB, "page Any you do"),
             ],
         ),
+        // A post reads the offline player before refusing the item, with the same notices
+        // as a login. The sender does not learn what is in the save.
+        ("an old recipient", &[(ANN, "post clasp propjan")]),
         ("a parcel", &[(ANN, "post ribbon propbob")]),
         ("a monster", &[(GOD, "force dummy mpkill")]),
         // The newest connection goes first. The first knock comes before either switch, the next after both.
@@ -8229,6 +8204,11 @@ fn the_log(seed: u64) -> History {
     let mut people = people([GUARDS, PARK, GUARDS, GUARDS]);
     people[0].points.gold = 5000;
     people[0].objects.push(Object {
+        name: b"clasp".to_vec(),
+        extra_flags: game::world::flags::ItemFlags::NODROP.0 as i32,
+        ..item(9, -1)
+    });
+    people[0].objects.push(Object {
         name: b"ribbon".to_vec(),
         ..item(7, -1)
     });
@@ -8243,7 +8223,8 @@ fn the_log(seed: u64) -> History {
     let story = History::new("the log", seed, world);
     let mut fay = god(FAY, 10, 10);
     fay.log_flags = 0b1010; // player and error
-    let story = with(story, people)
+    let mut story = with(story, people)
+        .player(JAN, in_room(GUARDS, JAN), false)
         .player(DEE, god(DEE, 10, 0), false)
         .player(EVE, god(EVE, 3, 0), false)
         .player(FAY, fay, false)
@@ -8252,6 +8233,10 @@ fn the_log(seed: u64) -> History {
         .log_in(GOD)
         .log_in(EVE)
         .log_in(DEE);
+    let jan = story.players.iter_mut().find(|p| p.name == JAN).unwrap();
+    let mut old = conformance::playable::named(jan.save.take().unwrap(), IDA);
+    old.hpsystem = 0;
+    jan.save = Some(old);
     let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
     let lines: Lines = &[(GOD, "setlog connect"), (DEE, "setlog connect")];
     told(story, "of connections", lines)
@@ -8294,7 +8279,7 @@ fn in_room(room: i32, name: &str) -> Save {
 
 #[test]
 fn comings_and_goings_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(comings_and_goings, &not_yet);
     told.are_read_in(
         // Cid and Ida are known from boot. Jan's save names Ida again.
@@ -8320,7 +8305,7 @@ fn comings_and_goings_are_the_same() {
 /// A bag begins to sound as soon as somebody buys it or makes it with a spell.
 #[test]
 fn new_things_sound_the_same() {
-    let told = tell_all(new_things_that_sound, &["Part(Gmcp)", "Part(Readings)"]);
+    let told = tell_all(new_things_that_sound, &["Part(Gmcp)"]);
     let sounds = "The bag sounds.";
     let reads = [("they listen", ANN, sounds), ("they listen", EVE, sounds)];
     told.are_read_in(&reads, &[("nothing is heard there", ANN, sounds)]);
@@ -8328,7 +8313,7 @@ fn new_things_sound_the_same() {
 
 #[test]
 fn things_sound_from_the_same_pulse_on() {
-    let told = tell_all(things_that_sound, &["Part(Gmcp)", "Part(Readings)"]);
+    let told = tell_all(things_that_sound, &["Part(Gmcp)"]);
     let steps = ["ann comes in", "bob comes in", "cid comes in"];
     for one in &told.tellings {
         let by_luck = steps
@@ -8342,13 +8327,13 @@ fn things_sound_from_the_same_pulse_on() {
 
 #[test]
 fn a_crash_leaves_the_same_saves() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     tell_all(crash, &not_yet);
 }
 
 #[test]
 fn the_same_hands_and_gold_at_blackjack() {
-    let told = tell_all(blackjack, &["Part(Gmcp)", "Part(Readings)"]);
+    let told = tell_all(blackjack, &["Part(Gmcp)"]);
     for one in &told.tellings {
         let read = |step: &str| &one.read[&(step.to_owned(), ANN.to_owned())];
         assert_eq!(
@@ -8446,7 +8431,7 @@ fn the_same_hands_and_gold_at_blackjack() {
 
 #[test]
 fn whoever_waits_goes_to_the_same_void() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     tell_all(waiting, &not_yet).are_read_in(
         &[
             (
@@ -8471,8 +8456,8 @@ fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
 }
 
 /// What the stories [`commands`] and [`gods`] come to that is not ported yet.
-const NOT_YET_IN_COMMANDS: [&str; 2] = ["Part(Gmcp)", "Part(Readings)"];
-const NOT_YET_IN_GODS: [&str; 2] = ["Part(Gmcp)", "Part(Readings)"];
+const NOT_YET_IN_COMMANDS: [&str; 1] = ["Part(Gmcp)"];
+const NOT_YET_IN_GODS: [&str; 1] = ["Part(Gmcp)"];
 
 /// Who has read none of the texts that a use of a skill can have.
 fn unread(told: &Told, all: &[Uses]) -> Vec<String> {
@@ -8504,7 +8489,7 @@ fn typed(all: &[&[Uses]]) -> Vec<Called> {
 /// Tells the stories of these uses. Everybody reads one of the texts, and the server in Rust does every
 /// command in them: so [`commands_do_the_same`] need not.
 fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
-    let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+    let not_yet: &[&str] = &["Part(Gmcp)"];
     let all = tell_each(stories.map(|(story, _)| (story, not_yet)));
     let mut called = Seen::default();
     let mut wrong = Vec::new();
@@ -8569,7 +8554,7 @@ fn commands_do_the_same() {
             "COMMANDS and OF_GODS in conformance/tests/suite/stories.rs are in the order of the alphabet"
         );
     }
-    let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+    let not_yet: &[&str] = &["Part(Gmcp)"];
     let [mut told, by_positions, shoots] = tell_each([
         (commands, &NOT_YET_IN_COMMANDS),
         (positions, not_yet),
@@ -8747,7 +8732,7 @@ fn commands_do_the_same() {
 /// Each coin and each thing is somebody's, and each reads what they read there.
 #[test]
 fn an_auction_ends_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(auction, &not_yet);
     for one in &told.tellings {
         let writing = one.seed != SEEDS[0];
@@ -8820,7 +8805,7 @@ fn an_auction_ends_the_same() {
 
 #[test]
 fn sales_in_any_order_end_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(any_sales, &not_yet);
     told.are_read(&[
         "sold to Prop",
@@ -8834,7 +8819,7 @@ fn sales_in_any_order_end_the_same() {
 
 #[test]
 fn a_vote_ends_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(vote, &not_yet);
     for one in &told.tellings {
         // The earlier tie may have awarded either player a point already.
@@ -8869,7 +8854,7 @@ fn a_vote_ends_the_same() {
 
 #[test]
 fn deaths_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let run = "bob runs there";
     let told = tell_all(deaths, &not_yet);
     for one in &told.tellings {
@@ -8915,7 +8900,7 @@ fn deaths_are_the_same() {
 
 #[test]
 fn fights_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(fights, &not_yet);
     told.are_read(&[
         "Poison courses through your veins!",
@@ -8963,7 +8948,7 @@ fn fights_are_the_same() {
 
 #[test]
 fn whoever_is_hit_by_a_meteor_is_gone() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(meteors, &not_yet);
     let crater = "There is a large crater in the ground, it's still smoking...";
     let reads = [
@@ -8988,7 +8973,7 @@ fn whoever_is_hit_by_a_meteor_is_gone() {
 
 #[test]
 fn arms_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let texts = [
         "You chill ",
         "shield of poison engulfs you",
@@ -9001,7 +8986,7 @@ fn arms_do_the_same() {
 
 #[test]
 fn slayings_are_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(|seed| slayings(seed, city), &not_yet);
     told.are_read(&[
         "The corpse of Propann is lying here.",
@@ -9018,7 +9003,7 @@ fn slayings_without_a_corpse_template() {
         edit(&world, "tinyworld.obj", 21, |_| String::new());
         world
     }
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let without = tell_all(|seed| slayings(seed, missing), &not_yet);
     without.are_logged(&["Object (V) 21 does not exist in database."]);
     without.are_read_in(
@@ -9039,7 +9024,7 @@ fn slayings_with_a_sounding_corpse_template() {
         });
         world
     }
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let sounding = tell_all(|seed| slayings(seed, with_sounds), &not_yet);
     // The timer draws even if nothing is heard.
     for telling in &sounding.tellings {
@@ -9049,7 +9034,7 @@ fn slayings_with_a_sounding_corpse_template() {
 
 #[test]
 fn the_dead_return_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let returns = "You collapse from the effort";
     tell_all(returns_from_the_dead, &not_yet).are_read_in(
         &[
@@ -9218,7 +9203,7 @@ fn programs_of_fights(seed: u64) -> History {
 
 #[test]
 fn gods_in_what_goes_come_back_first() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let back = "You return to your original form.";
     // The follower has followed the monster, and not them.
     let (free, of_them) = ("no longer follows", "no longer follows you");
@@ -9235,7 +9220,7 @@ fn gods_in_what_goes_come_back_first() {
 
 #[test]
 fn programs_of_fights_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(programs_of_fights, &not_yet);
     let menu = "Pick one: ";
     told.are_read_in(
@@ -9324,7 +9309,7 @@ fn gifts_do_the_same() {
 /// server ask for a program where it did not before, a program and a step that sets it off.
 #[test]
 fn programs_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(ProgramNumbers)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)", "Part(ProgramNumbers)"];
     let told = tell_all(programs, &not_yet);
     // Taking the bread moves them. A bag they carry is still at hand.
     told.are_read_in(
@@ -9371,7 +9356,7 @@ fn programs_do_the_same() {
 
 #[test]
 fn the_game_ends_when_a_god_says_so() {
-    let told = tell_all(ends, &["Part(Gmcp)", "Part(Readings)"]);
+    let told = tell_all(ends, &["Part(Gmcp)"]);
     // That is a pulse after they were told so.
     let everybody = "but nobody is gone";
     let reads = [
@@ -9415,7 +9400,7 @@ fn the_game_ends_when_a_god_says_so() {
 
 #[test]
 fn gods_do_players_a_favor() {
-    let told = tell_all(favors, &["Part(Gmcp)", "Part(Readings)"]);
+    let told = tell_all(favors, &["Part(Gmcp)"]);
     let (well, again) = ("how they are now", "bob begins again");
     let reads = [
         ("experience", GOD, "Max exp reimb is 100000."),
@@ -9533,6 +9518,18 @@ fn only_a_player_can_be_a_god() {
     let [_, _, _, mut god] = people([GUARDS; 4]);
     god.trust = 10;
     god.log_flags = 0;
+    god.hostname = b"prior.example.invalid".to_vec();
+    god.rent_cost = 0;
+    god.points.gold = 100_000;
+    god.points.bank = 0;
+    god.points.exp = -1;
+    let words = b"old relic in more than forty bytes \xe4 of keywords";
+    let relic = Object {
+        vnum: -1,
+        name: words.to_vec(),
+        ..item(1, -1)
+    };
+    god.objects = vec![key(), relic];
     let history = History::new("check-settings", 1, city)
         .player(GOD, god, false)
         .log_in(GOD)
@@ -9546,6 +9543,39 @@ fn only_a_player_can_be_a_god() {
     let rank = (0..history.steps.len())
         .map(|step| there.text_of(GOD, step))
         .collect::<String>();
+    // Just this player in this world. Startup, the name, the password and re-entering the
+    // file at the menu take the character. The last read also takes the equipment.
+    let key = game::world::number::ItemNumber(KEY.into());
+    let index = conformance::world::shipped().items.place(key).unwrap();
+    let player = format!("{:<15} {:<15} {:<3}\n", "Propgod", u32::MAX, 20).repeat(5);
+    let mut by_player = format!(
+        "{:<15} {:<40} {index:<7}\n{:<15} ",
+        "Propgod", "thing", "Propgod"
+    )
+    .into_bytes();
+    by_player.extend_from_slice(words);
+    by_player.extend_from_slice(b" -1     \n");
+    let mut by_object = format!("{:<40}    {:<15}\n", "thing", "Propgod").into_bytes();
+    by_object.extend_from_slice(words);
+    by_object.extend_from_slice(b"    Propgod        \n");
+    let mut by_site = b"thing, prior.example.invalid(Propgod)\n".to_vec();
+    by_site.extend_from_slice(words);
+    by_site.extend_from_slice(b", prior.example.invalid(Propgod)\n");
+    let here = record(&history, &Side::of(Build::Port));
+    for whole in [&there, &here] {
+        let lib = whole.world.lib();
+        for (file, expected) in [
+            ("PLAYERS.LOG", player.as_bytes()),
+            ("OBJECTSBYPLAYER.LOG", by_player.as_slice()),
+            ("OBJECTSBYOBJECT.LOG", by_object.as_slice()),
+            ("OBJECTSBYSITE.LOG", by_site.as_slice()),
+        ] {
+            let observed = fs::read(lib.join(file)).unwrap();
+            assert!(observed == expected, "different report {file}");
+        }
+        assert!(!lib.join("PLAYERSITES.LOG").exists());
+    }
+    here.world.delete();
     there.world.delete();
     let refusal = "Only a player in their own body can be a god.";
     assert_eq!(rank.matches(refusal).count(), 2);
@@ -9662,7 +9692,7 @@ fn check_gods(seed: u64) {
 /// Who reads what is left for the gods, and who can take it away.
 #[test]
 fn a_message_is_for_whom_it_names() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let (left, comes) = ("Your message has been left", "propfay answers");
     let reads = [
         ("for any god", ANN, left),
@@ -9723,7 +9753,8 @@ fn a_message_is_for_whom_it_names() {
 /// Which god reads what of the log.
 #[test]
 fn gods_read_of_the_log_what_they_want() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
+    let saved = "[The save propjan has the name Propida in it.]";
     let any = "[Page: Propann any who reads $n]";
     let bell = "[Bell [Room #3110]]";
     let (cid, fay) = (
@@ -9742,6 +9773,14 @@ fn gods_read_of_the_log_what_they_want() {
         ("for any god", DEE, any),
         ("with the channel", EVE, "Turning log channel on."),
         ("with the channel", EVE, "[Page: Propbob any you do]"),
+        (
+            "an old recipient",
+            GOD,
+            "[Bug in read_player: ch->player.hpsystem==0]",
+        ),
+        ("an old recipient", DEE, "[Changing to make current]"),
+        ("an old recipient", GOD, saved),
+        ("an old recipient", ANN, "a CURSED item"),
         ("a parcel", ANN, "She smiles and vanishes."),
         ("a parcel", BOB, "The elf smiles and hands you"),
         (
@@ -9834,6 +9873,10 @@ fn gods_read_of_the_log_what_they_want() {
     ];
     let reads_not = [
         ("of nothing yet", GOD, "[Page"),
+        ("an old recipient", ANN, saved),
+        ("an old recipient", ANN, "hpsystem"),
+        ("an old recipient", BOB, saved),
+        ("an old recipient", GOD, " SENDS "),
         ("a parcel", GOD, " SENDS "),
         ("a mortal asks", BOB, "log"),
         ("for any god", EVE, any),
@@ -9854,7 +9897,7 @@ fn gods_read_of_the_log_what_they_want() {
 /// as their connection is closed first.
 #[test]
 fn whoever_is_purged_leaves_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(whoever_is_purged, &not_yet);
     let reads = [
         ("monsters and things", DEE, "The world is cleaner."),
@@ -9908,7 +9951,7 @@ fn every_number_of_a_thing_is_changed_the_same() {
 
 #[test]
 fn a_ban_that_cannot_be_written_is_none() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
+    let not_yet = ["Part(Gmcp)"];
     tell_all(banning, &not_yet);
 }
 
@@ -10260,7 +10303,7 @@ impl Witnesses {
     }
 
     fn tell<const N: usize>(self, stories: [Story; N]) -> [Told; N] {
-        let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
+        let not_yet: &[&str] = &["Part(Gmcp)"];
         let told = tell_each(stories.map(|story| (story, not_yet)));
         let mut seen = Seen::default();
         for story in &told {

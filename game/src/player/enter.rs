@@ -231,10 +231,10 @@ impl Unpacking for Alone<'_> {
 }
 
 /// What the gods hear on each read of the character, even before a password is given.
-pub fn warnings(save: &Save) -> Vec<Vec<u8>> {
+pub fn warnings(who: &Saved) -> Vec<Vec<u8>> {
     let mut changes = Vec::new();
-    let _ = read_player(save, &mut changes);
-    let name = save.character.names.name.as_bytes();
+    let _ = read_player(who, Aliases::default(), &mut changes);
+    let name = who.names.name.as_bytes();
     changes
         .iter()
         .flat_map(|change| change.lines(name))
@@ -242,9 +242,12 @@ pub fn warnings(save: &Save) -> Vec<Vec<u8>> {
 }
 
 /// What read_player in db.player.c checks even when the player will stay away.
-fn read_player(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Player, Levels, Effects) {
-    let c = &save.character;
-    let mut player = player(save);
+fn read_player(
+    c: &Saved,
+    aliases: Aliases,
+    adjusted: &mut Vec<Adjustment>,
+) -> (Player, Levels, Effects) {
+    let mut player = player(c, aliases);
     let levels = Levels(std::array::from_fn(|class| c.levels.now[class]));
     if !player.is_god() {
         limit_skills(&mut player.learned, &levels, adjusted);
@@ -288,7 +291,7 @@ fn read_player(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Player, Levels, 
 /// The character by themselves, ready to enter the world.
 fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) {
     let c = &save.character;
-    let (player, levels, effects) = read_player(save, adjusted);
+    let (player, levels, effects) = read_player(c, Aliases::of_save(&save.aliases), adjusted);
     let is_god = player.is_god();
     let mut own = numbers(c, player.limit(c.race));
 
@@ -345,8 +348,7 @@ fn character(save: &Save, adjusted: &mut Vec<Adjustment>) -> (Newcomer, Player) 
 }
 
 /// What only a player has, as the save has it.
-fn player(save: &Save) -> Player {
-    let c = &save.character;
+fn player(c: &Saved, aliases: Aliases) -> Player {
     Player {
         title: c.names.title.clone(),
         account: Account {
@@ -377,7 +379,7 @@ fn player(save: &Save) -> Player {
             prompt: c.prompt.clone(),
             channels: Blocked::from_bits(c.channels),
             wimpy: c.wimpy,
-            aliases: Aliases::of_save(&save.aliases),
+            aliases,
         },
         guild: GuildRank {
             level: c.guild.level,

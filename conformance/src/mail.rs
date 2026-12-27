@@ -199,6 +199,10 @@ impl Saving for telling::Ours<'_> {
     }
 }
 
+impl game::player::readings::Reports for telling::Ours<'_> {
+    fn records(&self, _: game::player::readings::Entry<'_>) {}
+}
+
 impl Mailing for telling::Ours<'_> {
     fn letters(&mut self) -> impl Letters {
         &mut self.mail.files

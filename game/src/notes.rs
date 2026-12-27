@@ -94,15 +94,15 @@ pub struct Full;
 impl Line {
     /// What goes to the end of a file that has so many bytes.
     pub fn behind(&self, bytes: u64) -> Result<&[u8], Full> {
-        match fits(bytes, self.0.len()) {
+        match fits(MOST, bytes, self.0.len()) {
             true => Ok(&self.0),
             false => Err(Full),
         }
     }
 }
 
-fn fits(bytes: u64, more: usize) -> bool {
-    let left = MOST.checked_sub(bytes);
+pub(crate) fn fits(most: u64, bytes: u64, more: usize) -> bool {
+    let left = most.checked_sub(bytes);
     left.is_some_and(|left| more as u64 <= left)
 }
 
@@ -239,11 +239,15 @@ mod proofs {
     fn no_file_grows_over_its_bound() {
         let (bytes, more): (u64, usize) = (kani::any(), kani::any());
         let sum = u128::from(bytes) + more as u128;
+        let most: u64 = kani::any();
         kani::cover!(
-            fits(bytes, more) && sum == u128::from(MOST),
+            fits(most, bytes, more) && sum == u128::from(most),
             "it is full now"
         );
-        kani::cover!(!fits(bytes, more) && bytes > MOST, "it was longer before");
-        assert!(fits(bytes, more) == (sum <= u128::from(MOST)));
+        kani::cover!(
+            !fits(most, bytes, more) && bytes > most,
+            "it was longer before"
+        );
+        assert!(fits(most, bytes, more) == (sum <= u128::from(most)));
     }
 }
