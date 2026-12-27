@@ -1,6 +1,6 @@
 --- a/src/install.rs
 +++ b/src/install.rs
-@@ -90,12 +90,7 @@
+@@ -102,12 +102,7 @@
              why,
          });
      }

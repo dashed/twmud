@@ -10221,6 +10221,49 @@ impl_def install.Step.Insts.CoreCmpEq : core.cmp.Eq install.Step := {
     install.Step.Insts.CoreCmpEq
 }
 
+/-- [rules::install::finish]:
+ -/
+def install.finish
+  {D : Type _} {Clause0_Error : Type _} (DiskInst : install.Disk D
+  Clause0_Error) (disk : D) :
+  Result ((core.result.Result install.Installed (install.Failed Clause0_Error))
+    × D)
+  := do
+  let (r, disk1) ← DiskInst.flush disk
+  match r with
+  | core.result.Result.Ok _ =>
+    let (r1, disk2) ← DiskInst.swap disk1
+    match r1 with
+    | core.result.Result.Ok _ =>
+      let (r2, disk3) ← DiskInst.flush_folder disk2
+      match r2 with
+      | core.result.Result.Ok _ => ok (core.result.Result.Ok (), disk3)
+      | core.result.Result.Err why =>
+        ok (core.result.Result.Err { step := install.Step.FlushFolder, why },
+          disk3)
+    | core.result.Result.Err why =>
+      ok (core.result.Result.Err { step := install.Step.Swap, why }, disk2)
+  | core.result.Result.Err why =>
+    ok (core.result.Result.Err { step := install.Step.Flush, why }, disk1)
+
+/-- [rules::install::stage]:
+ -/
+def install.stage
+  {D : Type _} {Clause0_Error : Type _} (DiskInst : install.Disk D
+  Clause0_Error) (disk : D) (save : Slice Std.U8) :
+  Result ((core.result.Result Unit (install.Failed Clause0_Error)) × D)
+  := do
+  let (r, disk1) ← DiskInst.create disk
+  match r with
+  | core.result.Result.Ok _ =>
+    let (r1, disk2) ← DiskInst.write disk1 save
+    match r1 with
+    | core.result.Result.Ok _ => ok (core.result.Result.Ok (), disk2)
+    | core.result.Result.Err why =>
+      ok (core.result.Result.Err { step := install.Step.Write, why }, disk2)
+  | core.result.Result.Err why =>
+    ok (core.result.Result.Err { step := install.Step.Create, why }, disk1)
+
 /-- [rules::install::install]:
 
     Visibility: public -/
@@ -10230,32 +10273,10 @@ def install.install
   Result ((core.result.Result install.Installed (install.Failed Clause0_Error))
     × D)
   := do
-  let (r, disk1) ← DiskInst.create disk
+  let (r, disk1) ← install.stage DiskInst disk save
   match r with
-  | core.result.Result.Ok _ =>
-    let (r1, disk2) ← DiskInst.write disk1 save
-    match r1 with
-    | core.result.Result.Ok _ =>
-      let (r2, disk3) ← DiskInst.flush disk2
-      match r2 with
-      | core.result.Result.Ok _ =>
-        let (r3, disk4) ← DiskInst.swap disk3
-        match r3 with
-        | core.result.Result.Ok _ =>
-          let (r4, disk5) ← DiskInst.flush_folder disk4
-          match r4 with
-          | core.result.Result.Ok _ => ok (core.result.Result.Ok (), disk5)
-          | core.result.Result.Err why =>
-            ok (core.result.Result.Err
-              { step := install.Step.FlushFolder, why }, disk5)
-        | core.result.Result.Err why =>
-          ok (core.result.Result.Err { step := install.Step.Swap, why }, disk4)
-      | core.result.Result.Err why =>
-        ok (core.result.Result.Err { step := install.Step.Flush, why }, disk3)
-    | core.result.Result.Err why =>
-      ok (core.result.Result.Err { step := install.Step.Write, why }, disk2)
-  | core.result.Result.Err why =>
-    ok (core.result.Result.Err { step := install.Step.Create, why }, disk1)
+  | core.result.Result.Ok _ => install.finish DiskInst disk1
+  | core.result.Result.Err why => ok (core.result.Result.Err why, disk1)
 
 /-- [rules::install::{impl core::clone::Clone for rules::install::KeptError<E>}::clone]:
 
@@ -10396,19 +10417,25 @@ def install.keeping_previous
   Result ((core.result.Result install.Installed (install.KeptError
     Clause0_Error)) × D × D)
   := do
-  let (r, previous1) ← install.install DiskInst previous was
+  let (r, current1) ← install.stage DiskInst current bytes
   match r with
   | core.result.Result.Ok _ =>
-    let (r1, current1) ← install.install DiskInst current bytes
+    let (r1, previous1) ← install.install DiskInst previous was
     match r1 with
-    | core.result.Result.Ok done1 =>
-      ok (core.result.Result.Ok done1, current1, previous1)
+    | core.result.Result.Ok _ =>
+      let (r2, current2) ← install.finish DiskInst current1
+      match r2 with
+      | core.result.Result.Ok done1 =>
+        ok (core.result.Result.Ok done1, current2, previous1)
+      | core.result.Result.Err why =>
+        ok (core.result.Result.Err (install.KeptError.Current why), current2,
+          previous1)
     | core.result.Result.Err why =>
-      ok (core.result.Result.Err (install.KeptError.Current why), current1,
+      ok (core.result.Result.Err (install.KeptError.Previous why), current1,
         previous1)
   | core.result.Result.Err why =>
-    ok (core.result.Result.Err (install.KeptError.Previous why), current,
-      previous1)
+    ok (core.result.Result.Err (install.KeptError.Current why), current1,
+      previous)
 
 /-- [rules::install::remove]:
 

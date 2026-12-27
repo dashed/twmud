@@ -14,7 +14,7 @@ theorem a_name_before_the_bytes_is_noticed : ¬ ThereIsAlwaysAWholeSave := by
     (why := { step := .Flush, why := () })
     (m' := { files := [save], live := some 0, tmp := none, mended := none, live_may := [some 0, none],
              tmp_may := [none, some 0, none, none], chances := [] })
-    (by simp [install, disk, Machine.operation, Machine.change_new, Machine.set_new, Machine.new, save,
+    (by simp [install, stage, finish, disk, Machine.operation, Machine.change_new, Machine.set_new, Machine.new, save,
       alloc.vec.Vec.deref])
   have after := made.stops (.power_lost _ [] [{ save with whole := false }] (some 0) none none
     (.cons (by simp [File.Left, save]) .nil) (by simp) (by simp))

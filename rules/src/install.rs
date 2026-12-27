@@ -66,6 +66,14 @@ pub enum Step {
 
 /// Puts a new save in the place of the last one.
 pub fn install<D: Disk>(disk: &mut D, save: &[u8]) -> Result<Installed, Failed<D::Error>> {
+    match stage(disk, save) {
+        Ok(()) => finish(disk),
+        Err(why) => Err(why),
+    }
+}
+
+/// Write the temporary file without disturbing either named generation.
+fn stage<D: Disk>(disk: &mut D, save: &[u8]) -> Result<(), Failed<D::Error>> {
     if let Err(why) = disk.create() {
         return Err(Failed {
             step: Step::Create,
@@ -78,6 +86,10 @@ pub fn install<D: Disk>(disk: &mut D, save: &[u8]) -> Result<Installed, Failed<D
             why,
         });
     }
+    Ok(())
+}
+
+fn finish<D: Disk>(disk: &mut D) -> Result<Installed, Failed<D::Error>> {
     if let Err(why) = disk.flush() {
         return Err(Failed {
             step: Step::Flush,
@@ -108,16 +120,21 @@ pub enum KeptError<E> {
 
 /// A builder's previous file must still have a name after either operation.
 /// The caller has read the current file under the same lock, and keeps that lock.
+/// The temporary files must be distinct. Until the new bytes are written, even
+/// the older backup must stay as it was.
 pub fn keeping_previous<D: Disk>(
     current: &mut D,
     bytes: &[u8],
     previous: &mut D,
     was: &[u8],
 ) -> Result<Installed, KeptError<D::Error>> {
+    if let Err(why) = stage(current, bytes) {
+        return Err(KeptError::Current(why));
+    }
     if let Err(why) = install(previous, was) {
         return Err(KeptError::Previous(why));
     }
-    match install(current, bytes) {
+    match finish(current) {
         Ok(done) => Ok(done),
         Err(why) => Err(KeptError::Current(why)),
     }
@@ -333,6 +350,14 @@ mod proofs {
         match result {
             Err(KeptError::Previous(_)) => {
                 assert!(current.name == Save::Last && current.name_is_sure);
+            }
+            Err(KeptError::Current(Failed {
+                step: Step::Create | Step::Write,
+                ..
+            })) => {
+                assert!(current.name == Save::Last && current.name_is_sure);
+                assert!(previous.name == Save::Last && previous.name_is_sure);
+                kani::cover!(true, "neither generation disturbed");
             }
             Err(KeptError::Current(_)) => assert!(kept),
             Ok(_) => assert!(kept && current.name == Save::New && current.name_is_sure),

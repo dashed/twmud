@@ -85,6 +85,10 @@ inductive Left (m : Machine) (save : List U8) : core.result.Result Installed (Fa
       (files : m'.files = m.files ++ [{ save, whole := true, flushed := true, lost := false }])
       (live : m'.live = some m.files.length) (may : m'.live_may = [some m.files.length]) : Left m save said m'
 
+private theorem then_finish {α β : Type} {m : Result α} {k : α → Result β} {post : β → Prop}
+    (staged : m ⦃ x => k x ⦃ post ⦄ ⦄) : Aeneas.Std.bind m k ⦃ post ⦄ :=
+  spec_bind staged (fun _ done => done)
+
 /-- `install` leaves one of these, and whoever makes another file than NAME.tmp does nothing to NAME.tmp. -/
 theorem install_leaves (m : Machine) (at' : Beside) (save : Slice U8) :
     install (disk at') m save ⦃ x => Left m save.val x.1 x.2 ∧ (at' = .mended → x.2.tmp = m.tmp) ⦄ := by
@@ -92,23 +96,24 @@ theorem install_leaves (m : Machine) (at' : Beside) (save : Slice U8) :
   cases at'
   all_goals
     unfold install
-    simp only [disk, Machine.set_new]
+    apply then_finish
+    simp only [stage, disk, Machine.set_new]
     refine spec_bind (Machine.operation_spec _ _ _) ?_
     rintro ⟨r1, m1⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only at h h' <;> subst h h'
     rotate_left
-    · exact (spec_ok _).mpr ⟨.nothing _ rfl rfl rfl, by simp⟩
-    · exact (spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩
-    · exact (spec_ok _).mpr ⟨.nothing _ rfl rfl rfl, by simp⟩
+    · exact (spec_ok _).mpr ((spec_ok _).mpr ⟨.nothing _ rfl rfl rfl, by simp⟩)
+    · exact (spec_ok _).mpr ((spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩)
+    · exact (spec_ok _).mpr ((spec_ok _).mpr ⟨.nothing _ rfl rfl rfl, by simp⟩)
     simp only [uncurry_apply_pair]
     refine spec_bind (Machine.operation_spec _ _ _) ?_
     rintro ⟨r2, m2⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only at h h' <;> subst h h'
     rotate_left
-    · exact (spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩
+    · exact (spec_ok _).mpr ((spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩)
     · simp only [Machine.change_new, Machine.new, at_the_end]
-      exact (spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩
+      exact (spec_ok _).mpr ((spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩)
     · simp only [Machine.change_new, Machine.new, at_the_end]
-      exact (spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩
-    simp only [Machine.change_new, Machine.new, at_the_end, uncurry_apply_pair]
+      exact (spec_ok _).mpr ((spec_ok _).mpr ⟨.begun _ _ _ ⟨_, _, rfl⟩ rfl rfl rfl, by simp⟩)
+    simp only [Machine.change_new, Machine.new, at_the_end, uncurry_apply_pair, spec_ok, finish]
     refine spec_bind (Machine.operation_spec _ _ _) ?_
     rintro ⟨r3, m3⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only at h h' <;> subst h h'
     rotate_left

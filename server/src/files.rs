@@ -337,9 +337,12 @@ impl Files {
 
     /// Builders choose their own file names. Even a name ending in .tmp can
     /// be another area. The library lock covers the choice and the installation.
-    fn builder_place(name: PathBuf) -> io::Result<Place> {
+    fn builder_place(name: PathBuf, reserved: Option<&Path>) -> io::Result<Place> {
         for n in 0..=u32::MAX {
             let new = name.with_file_name(format!(".building {n}"));
+            if reserved == Some(new.as_path()) {
+                continue;
+            }
             if there(fs::symlink_metadata(&new))?.is_none() {
                 return Ok(Place {
                     name,
@@ -362,7 +365,7 @@ impl Files {
 
     pub fn write_zone(&self, leaf: &Leaf, bytes: &[u8]) -> io::Result<()> {
         let name = self.builder_file("zone", leaf, b"")?;
-        let mut place = Self::builder_place(name)?;
+        let mut place = Self::builder_place(name, None)?;
         install(&mut place, bytes)
             .map(drop)
             .map_err(|why| Self::failure(&place, why))
@@ -370,18 +373,21 @@ impl Files {
 
     pub fn write_rooms(&self, leaf: &Leaf, bytes: &[u8]) -> io::Result<()> {
         let name = self.builder_file("world", leaf, b"")?;
-        let mut place = Self::builder_place(name)?;
+        let mut place = Self::builder_place(name, None)?;
         let Some(was) = there(fs::read(&place.name))? else {
             return install(&mut place, bytes)
                 .map(drop)
                 .map_err(|why| Self::failure(&place, why));
         };
         let old = self.builder_file("world", leaf, b".bak")?;
-        let mut previous = Self::builder_place(old)?;
+        let mut previous = Self::builder_place(old, Some(&place.new))?;
         keeping_previous(&mut place, bytes, &mut previous, &was)
             .map(drop)
             .map_err(|failure| match failure {
-                KeptError::Previous(why) => Self::failure(&previous, why),
+                KeptError::Previous(why) => {
+                    let _ = remove(&place.new);
+                    Self::failure(&previous, why)
+                }
                 KeptError::Current(why) => Self::failure(&place, why),
             })
     }

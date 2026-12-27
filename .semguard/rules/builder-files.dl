@@ -1,0 +1,18 @@
+% A Leaf checks a name. It cannot say who prepared the bytes.
+% Only the command that prepares all the records hands them to its writer.
+% A server that calls Files directly would go around the corresponding Play method.
+writer("writes_rooms", "game::gods::building::rooms::rsave").
+writer("writes_zone", "game::gods::building::plans::instazone").
+writer("write_rooms", "<server::play::Play as game::gods::building::Drawings>::writes_rooms").
+writer("write_zone", "<server::play::Play as game::gods::building::Drawings>::writes_zone").
+asks(F, Name, File, Line) :- rust:method_call(F, Name, File, Line), writer(Name, _).
+asks(F, Name, File, Line) :- ref(F, To, Kind, File, Line), Kind != "method", Kind != "use",
+  symbol(To, function, Name), writer(Name, _).
+bypass(F, File, Line) :- asks(F, Name, File, Line), writer(Name, Owner), F != Owner.
+
+% A finish on its own can give out Installed without writing the new bytes.
+% Only these protocols may call the private steps. Kani checks their order.
+step("rules::install::stage"). step("rules::install::finish").
+protocol("rules::install::install"). protocol("rules::install::keeping_previous").
+bypass(F, File, Line) :- step(To), ref(F, To, Kind, File, Line), Kind != "use", !protocol(F).
+bypass(F, File, Line), runs(F, _)

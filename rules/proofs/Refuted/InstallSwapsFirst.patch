@@ -1,9 +1,7 @@
 --- a/src/install.rs
 +++ b/src/install.rs
-@@ -78,15 +78,15 @@
-             why,
-         });
-     }
+@@ -92,13 +92,13 @@
+ fn finish<D: Disk>(disk: &mut D) -> Result<Installed, Failed<D::Error>> {
 -    if let Err(why) = disk.flush() {
 +    if let Err(why) = disk.swap() {
          return Err(Failed {

@@ -13,7 +13,7 @@ theorem whoever_tells_before_the_folder_is_flushed_is_noticed : ¬ ThereIsAlways
     (at' := .tmp) (save := alloc.vec.Vec.deref (alloc.vec.Vec.new U8))
     (m' := { files := [save], live := some 0, tmp := none, mended := none, live_may := [some 0, none],
              tmp_may := [none, some 0, none, none], chances := [] })
-    (by simp [install, disk, Machine.operation, Machine.change_new, Machine.set_new, Machine.new, save,
+    (by simp [install, stage, finish, disk, Machine.operation, Machine.change_new, Machine.set_new, Machine.new, save,
       alloc.vec.Vec.deref])
   have after := made.stops (.power_lost _ [] [save] none none none
     (.cons (by simp [File.Left, save]) .nil) (by simp) (by simp))
