@@ -7,7 +7,7 @@ use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::skills::Skill;
 use crate::telling::{Line, Stage, Telling, pronoun};
-use crate::world::live::{Acting, CharacterId, Over, Performing, RoomId};
+use crate::world::live::{Acting, CharacterId, Over, Performing, RoomId, Trap};
 
 /// `spell_enforest`
 pub fn enforest(stage: &mut impl Stage, caster: CharacterId) {
@@ -151,7 +151,63 @@ pub fn call_fire(stage: &mut impl Stage, caster: CharacterId) {
     all_gods_read(stage, &started);
 }
 
-/// Magic has waited long enough. Forests end here. An active skill still has work to do.
+impl Trap {
+    fn name(self) -> &'static str {
+        match self {
+            Trap::Sleep => "sleep",
+            Trap::Fire => "fire",
+            Trap::Poison => "poison",
+        }
+    }
+}
+
+/// `do_set_trap`. A command of its own, without a lesson, mana, or a pause.
+/// Everybody else in the room hears who set it, including whoever is writing.
+pub fn lay(stage: &mut impl Stage, who: CharacterId, mut argument: &[u8]) {
+    const TRAPS: [Trap; 3] = [Trap::Sleep, Trap::Fire, Trap::Poison];
+    while let [b' ', rest @ ..] = argument {
+        argument = rest;
+    }
+    let Some(trap) = TRAPS
+        .into_iter()
+        .find(|trap| trap.name().as_bytes() == argument)
+    else {
+        stage.tell(who, "You have to pick a trap type to set:\n\r");
+        for choice in TRAPS {
+            stage.tell(who, &format!("\t{} trap\n\r", choice.name()));
+        }
+        return;
+    };
+    let Some(room) = stage.world().room_of(who) else {
+        return;
+    };
+    if !stage.world_mut().lays_a_trap(who, trap) {
+        return;
+    }
+    stage.tell(
+        who,
+        &format!("You carefully lay a {} trap in the room.\n\r", trap.name()),
+    );
+    let Some(one) = stage.world().character(who) else {
+        return;
+    };
+    let text = [
+        b"You glimpse ",
+        one.about().short_description.as_bytes(),
+        b" creating a trap in the room!\n\r",
+    ]
+    .concat();
+    let people: Vec<_> = stage
+        .world()
+        .people(room)
+        .filter(|other| *other != who)
+        .collect();
+    for other in people {
+        stage.tell(other, &text);
+    }
+}
+
+/// Forests and traps end here. An active skill still has work to do.
 #[must_use = "the skill would neither go on nor end"]
 pub fn goes_on(stage: &mut impl Stage, timer: Performing) -> Option<Acting> {
     match stage.world_mut().rite_goes_on(timer) {
@@ -161,6 +217,9 @@ pub fn goes_on(stage: &mut impl Stage, timer: Performing) -> Option<Acting> {
         }
         Some(Over::Charged(taken)) => crate::skills::charging::notice(stage, taken),
         Some(Over::In(room)) => is_itself_again(stage, room),
+        Some(Over::Trap(who, trap)) => {
+            stage.tell(who, &format!("Your {} trap goes off...\n\r", trap.name()));
+        }
         Some(Over::Until(beat)) => return Some(beat),
         None => (),
     }

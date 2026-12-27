@@ -183,7 +183,7 @@ impl Heart<Timer> {
         }
     }
 
-    /// Whether each effect that is there has one timer, and no more: what does not fit, for tests, and for a
+    /// Between callbacks, each active effect and rite has one timer. Report any difference for tests and a
     /// god who wants to know. The rest is in [`World::check`].
     pub fn check(&mut self, world: &mut World) -> Vec<String> {
         self.hears(world);
@@ -196,6 +196,19 @@ impl Heart<Timer> {
                 if timers != 1 {
                     wrong.push(format!("{effect:?} on {who:?} has {timers} timers"));
                 }
+            }
+        }
+        let mut counts = std::collections::BTreeMap::new();
+        for (_, what) in self.timers().waiting() {
+            if let Timer::Rite(rite) = what {
+                *counts.entry(rite.id()).or_insert(0usize) += 1;
+            }
+        }
+        // A timer of an ended rite may still wait in the queue.
+        for (id, _) in world.rites.iter() {
+            let count = counts.get(&id).copied().unwrap_or_default();
+            if count != 1 {
+                wrong.push(format!("{id:?} has {count} timers"));
             }
         }
         wrong

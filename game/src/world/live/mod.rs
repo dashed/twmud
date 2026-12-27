@@ -86,7 +86,7 @@ pub use places::{
     CannotEnter, CannotFollow, CannotLeave, CannotMount, CannotPut, Entered, Given, Gone, Here,
     Left, Light, Place,
 };
-pub use rites::{Absorbing, Acting, Beat, Collected, Over, Performing, Rite, RiteId};
+pub use rites::{Absorbing, Acting, Beat, Collected, Over, Performing, Rite, RiteId, Trap};
 pub(crate) use rites::{ActiveAura, Pulsing, Wave};
 pub use sale::{CannotBid, CannotOffer, ForSale, Lot, LotId};
 pub(crate) use sale::{Ended, Others};

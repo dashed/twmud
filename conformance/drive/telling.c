@@ -39,6 +39,7 @@
  *                                listen to, their mana, and the item that they write on or -1]
  *   casts SPELL C                the function of the spell with this number, as C casts it for nobody
  *   pulses N                     so many pulses of events (event_process), from the next one on
+ *   later N                      one pulse N seconds later
  *   grounds                      [the sector and the ROOM_* of every room]
  *   indoors ROOM IS              the room is INDOORS from now on, or not
  *   held                         how many bytes of memory are in use
@@ -99,10 +100,12 @@ int affect_event(struct affected_type *aff, int now);
 
 enum { MOST_EVENTS = 8192, NOW = 1749999990 };
 
+static time_t clock_now = NOW;
+
 time_t time(time_t *out) __THROW
 {
-    if (out) *out = NOW;
-    return NOW;
+    if (out) *out = clock_now;
+    return clock_now;
 }
 
 static int connections, events;
@@ -475,6 +478,7 @@ static int nothing(void *me, struct char_data *ch, int cmd, char *arg, int type)
 
 static void forget(void)
 {
+    clock_now = NOW;
     InitBoards();
     saved_names = disk_works = 0;
     list_init(&descriptor_list, 0);
@@ -825,9 +829,9 @@ static void casts(void)
     tell_events();
 }
 
-static void pulses(void)
+static void pulses(long n)
 {
-    for (long n = number(); n > 0; n--) {
+    for (; n > 0; n--) {
         pulse = (pulse + 1) % PULSE_PER_MUD_HOUR;
         event_process(pulse);
     }
@@ -960,7 +964,11 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "wears_off")) wears_off();
     else if (!strcmp(kind, "gone")) gone();
     else if (!strcmp(kind, "casts")) casts();
-    else if (!strcmp(kind, "pulses")) pulses();
+    else if (!strcmp(kind, "pulses")) pulses(number());
+    else if (!strcmp(kind, "later")) {
+        clock_now += number();
+        pulses(1);
+    }
     else if (!strcmp(kind, "grounds")) grounds();
     else if (!strcmp(kind, "indoors")) {
         indoors();

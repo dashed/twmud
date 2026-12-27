@@ -82,15 +82,52 @@ fn some_case(g: &mut Source) -> Case {
     // Whoever is gone does nothing any more.
     let mut gone = Vec::new();
     steps.retain(|step| match *step {
-        Step::Casts(_, who) | Step::Comes(who, _) => !gone.contains(&who),
+        Step::Casts(_, who) | Step::Lays(who, _) | Step::Comes(who, _) => !gone.contains(&who),
         Step::Goes(who) => {
             let is_there = !gone.contains(&who);
             gone.push(who);
             is_there
         }
-        Step::Pulses(_) | Step::IsIndoors(..) => true,
+        Step::Pulses(_) | Step::Seconds(_) | Step::IsIndoors(..) => true,
     });
     Case { scene, steps }
+}
+
+/// A trap goes off on the clock, wherever the one who set it is. One set by somebody
+/// who leaves is never heard of again. The same mortal can have several.
+fn traps(server: &mut Server) {
+    let mut scene = druids(3);
+    scene.writing.push(1);
+    server.lay_out(&scene);
+    let mut ours = Together::new(&scene);
+    let mut step = |step| {
+        let theirs = server.does(step);
+        assert!(ours.does(step) == theirs, "{step:?}");
+        theirs
+    };
+    for arg in ["", "Fire", "f", "poison "] {
+        let events = step(Step::Lays(0, arg));
+        assert!(text_for(0, &events).contains("pick a trap type"));
+    }
+    for kind in ["fire", "sleep", "poison"] {
+        let events = step(Step::Lays(0, kind));
+        assert!(text_for(0, &events).contains("You carefully lay"));
+        assert!(text_for(1, &events).contains("You glimpse Druida"));
+    }
+    step(Step::Lays(2, "  poison"));
+    step(Step::Comes(0, 1));
+    step(Step::Goes(2));
+    assert!(step(Step::Pulses(80)).is_empty());
+    assert!(step(Step::Seconds(7)).is_empty());
+    for (after, kind) in [(1, "poison"), (2, "sleep"), (2, "fire")] {
+        let events = step(Step::Seconds(after));
+        assert_eq!(events.len(), 1);
+        assert_eq!(
+            text_for(0, &events),
+            format!("Your {kind} trap goes off...\n\r")
+        );
+    }
+    assert!(step(Step::Seconds(40)).is_empty());
 }
 
 /// Whatever the two do, what was a forest by magic alone is none when all have gone.
@@ -98,6 +135,7 @@ fn some_case(g: &mut Source) -> Case {
 fn spells_for_several_go_on_as_in_the_server() {
     const FOREST: i64 = 3;
     let mut server = careful();
+    traps(&mut server);
     reaches(&OUTCOMES, 400, some_case, |case| {
         server.lay_out(&case.scene);
         let mut ours = Together::new(&case.scene);

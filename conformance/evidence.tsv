@@ -2262,6 +2262,7 @@ spells	proof	kani	game::skills::using::proofs::a_spoiled_brew_costs_half_before_
 spells	proof	kani	game::world::live::rites::elements::proofs::only_active_pulses_cost_mana	proved	linux
 spells	proof	kani	game::world::live::rites::elements::proofs::at_most_ten_charges_oldest_first	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::a_pulse_has_three_waves	proved	linux
+spells	proof	kani	game::world::live::rites::proofs::a_trap_goes_with_its_setter	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::each_third_beat_costs_one_upkeep	proved	linux
 spells	proof	kani	game::world::live::rites::proofs::a_probe_depends_on_both_people	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_skill_is_drawn_and_paid_once	proved	linux

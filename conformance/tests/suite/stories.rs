@@ -582,6 +582,7 @@ const SKILLS: &[Uses] = &[
         (ANN, "affects", &[]),
         (BOB, "look", &[]),
         (CID, "limb", LIMB),
+        (EVE, "trap sleep", &["You carefully lay a sleep trap"]),
     ],
     // A second psi can join without naming the monster.
     &[(

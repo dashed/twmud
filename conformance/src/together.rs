@@ -1,6 +1,7 @@
 //! Magic that goes on by itself, in the land of [`telling`](crate::telling): enforest and inferno, which
 //! several cast together, and the pulses after it.
 
+use game::calendar::UnixTime;
 use game::pulse::{Event as Due, Heart};
 use game::skills::Skill;
 use game::spells::together;
@@ -21,6 +22,9 @@ pub enum Step {
     /// Somebody leaves the world.
     Goes(usize),
     Pulses(u32),
+    Lays(usize, &'static str),
+    /// A single pulse so many seconds after the last.
+    Seconds(u8),
     /// A god says whether this room is indoors.
     IsIndoors(usize, bool),
 }
@@ -47,6 +51,11 @@ impl Side for Server {
             Step::Comes(who, room) => self.come(Way::Alone, who, room),
             Step::Goes(who) => self.leaves(who),
             Step::Pulses(pulses) => self.events(&format!("pulses {pulses}")),
+            Step::Seconds(seconds) => self.events(&format!("later {seconds}")),
+            Step::Lays(who, argument) => {
+                let text = crate::commands::hex(argument.as_bytes());
+                self.events(&format!("do trap {who} {text}"))
+            }
             Step::IsIndoors(room, is) => {
                 self.0.tell(&format!("indoors {room} {}", i64::from(is)));
                 Vec::new()
@@ -75,8 +84,9 @@ impl<'a> Together<'a> {
         }
     }
 
-    fn pulse(&mut self) {
-        self.heart.begin(NOW);
+    fn pulse(&mut self, after: u8) {
+        let now = self.heart.now().0 + i64::from(after);
+        self.heart.begin(UnixTime(now));
         while let Some(due) = self.heart.next(&mut self.ours.land.world) {
             if let Due::Timer {
                 what: Timer::Rite(rite),
@@ -105,7 +115,16 @@ impl Side for Together<'_> {
             Step::Comes(who, room) => self.ours.come(Way::Alone, who, room),
             Step::Goes(who) => self.ours.leaves(who),
             Step::Pulses(pulses) => {
-                (0..pulses).for_each(|_| self.pulse());
+                (0..pulses).for_each(|_| self.pulse(0));
+                self.ours.happened()
+            }
+            Step::Seconds(after) => {
+                self.pulse(after);
+                self.ours.happened()
+            }
+            Step::Lays(who, argument) => {
+                let who = self.ours.land.characters[who];
+                together::lay(&mut self.ours, who, argument.as_bytes());
                 self.ours.happened()
             }
             Step::IsIndoors(room, is) => {
@@ -120,6 +139,12 @@ impl Side for Together<'_> {
         };
         // One more timer than there is magic, or one less, would be here for ever.
         assert_eq!(self.ours.land.world.check(), Vec::<String>::new());
+        if matches!(step, Step::Lays(..) | Step::Seconds(..)) {
+            assert_eq!(
+                self.heart.check(&mut self.ours.land.world),
+                Vec::<String>::new()
+            );
+        }
         read.retain(is_read);
         read
     }

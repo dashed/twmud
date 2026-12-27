@@ -7,6 +7,7 @@
 //! | a group prepares an ambush | they prepare | they are away at the next second, or a monk leads them |
 //! | somebody waits for others to probe a monster | they begin it alone | the same, or the monster is gone |
 //! | each room where they are becomes a forest | there are enough of them | its time is over, or somebody joins them again |
+//! | a trap waits for its time | somebody sets it | the clock reaches its time |
 //! | a room is a forest | one of those is in it | its time is over, or the room goes |
 //! | energy goes through a room | they let it off | after three waves, or when they or the room are gone |
 //! | a spell leaves energy on the caster | it strikes or ends | a monk takes it, or five seconds pass |
@@ -82,6 +83,7 @@ enum Does {
         room: RoomId,
         left: i32,
     },
+    Trap(Trap),
     Pulses {
         room: RoomId,
         wave: Wave,
@@ -155,6 +157,8 @@ pub enum Over {
     For(CharacterId),
     /// This room is what it was.
     In(RoomId),
+    /// Whoever set this trap reads that it has gone off.
+    Trap(CharacterId, Trap),
     /// A monk has taken one or more charges, or has run out of mana.
     Charged(Collected),
     /// Only until the next time, if whoever has this wants that.
@@ -250,7 +254,30 @@ impl Beat {
     }
 }
 
+/// What somebody can set with `trap`. The timer is theirs wherever they go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trap {
+    Sleep,
+    Fire,
+    Poison,
+}
+
+impl Trap {
+    fn seconds(self) -> NonZeroU32 {
+        let delay = match self {
+            Trap::Sleep => 10,
+            Trap::Fire => 12,
+            Trap::Poison => 8,
+        };
+        NonZeroU32::new(delay).unwrap_or(NonZeroU32::MIN)
+    }
+}
+
 impl Performing {
+    pub(super) fn id(&self) -> RiteId {
+        self.rite
+    }
+
     pub(super) fn is_there(&self, world: &World) -> bool {
         world.rites.get(self.rite).is_some()
     }
@@ -273,6 +300,7 @@ impl World {
             Does::Grows { .. }
             | Does::Surrounds { .. }
             | Does::Probes { .. }
+            | Does::Trap(..)
             | Does::Remains { .. }
             | Does::Absorbs(_)
             | Does::Pulses { .. } => None,
@@ -344,6 +372,15 @@ impl World {
         }
     }
 
+    /// Every trap belongs to the one who set it, even after another is set.
+    pub(crate) fn lays_a_trap(&mut self, who: CharacterId, trap: Trap) -> bool {
+        let rite = Rite {
+            of: who,
+            does: Does::Trap(trap),
+        };
+        self.character(who).is_some() && self.rite_begins(rite, 1).is_some()
+    }
+
     fn rite_begins(&mut self, rite: Rite, pulses: i32) -> Option<RiteId> {
         // After 2^64 of them there are no more.
         let does = rite.does;
@@ -362,6 +399,7 @@ impl World {
                 self.waits_seconds(NonZeroU32::new(5).unwrap_or(NonZeroU32::MIN), timer)
             }
             Does::Pulses { wave, .. } => self.waits_seconds(wave.delay(), timer),
+            Does::Trap(trap) => self.waits_seconds(trap.seconds(), timer),
             _ => self.waits(pulses, Timer::Rite(timer)),
         }
     }
@@ -493,6 +531,7 @@ impl World {
                 (Some(Does::Grows { room, left }), None)
             }
             Does::Grows { room, .. } => (None, Some(Over::In(room))),
+            Does::Trap(trap) => (None, Some(Over::Trap(of, trap))),
             Does::Surrounds { .. } => return Some(Over::Until(Acting::Aura(Beat { timer }))),
             Does::Pulses { .. } => return Some(Over::Until(Acting::Pulse(Pulsing { timer }))),
         };

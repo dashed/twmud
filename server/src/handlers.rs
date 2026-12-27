@@ -21,7 +21,7 @@ use game::skills::feats::use_skill;
 use game::skills::mind;
 use game::socials;
 use game::speech::{self, Aside, Tone};
-use game::spells::use_magic;
+use game::spells::{together, use_magic};
 use game::telling::{Pages, Telling};
 use game::world::live::{CharacterId, Poof, Settled};
 use game::world::number::Direction;
@@ -414,6 +414,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Scry => uses_a_skill,
         Handler::Search => uses_a_skill,
         Handler::Set => |play, given| setting::set(play, given.who, given.argument),
+        Handler::SetTrap => |play, given| together::lay(play, given.who, given.argument),
         Handler::Setlog => |play, given| log::setlog(play, given.who, given.argument),
         Handler::ShieldPunch => uses_a_skill,
         Handler::Shift => uses_a_skill,
@@ -553,7 +554,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave
-        | Handler::SetTrap
         | Handler::Slownames
         | Handler::Stats
         | Handler::String

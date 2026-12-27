@@ -35,6 +35,10 @@ fn planted_early_delivery(world: &mut World, who: crate::world::live::CharacterI
 fn planted_untimed(world: &mut World, item: Item, place: Place) {
     let _ = world.add_item(item, place); //~ world-through-its-owner
 }
+
+fn planted_quiet_trap(world: &mut World, who: crate::world::live::CharacterId) {
+    world.lays_a_trap(who, crate::world::live::Trap::Fire); //~ world-through-its-owner
+}
 fn planted_curse(world: &mut World, who: CharacterId) {
     let _ = world.feels_the_eye(who); //~ world-through-its-owner
 }

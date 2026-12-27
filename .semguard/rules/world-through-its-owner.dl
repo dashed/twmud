@@ -102,6 +102,8 @@ owner("leaves_energy", "game::spells::harm").
 owner("takes_charges", "game::skills::charging"). owner("spends_charge", "game::skills::charging").
 % A probe ends for everyone who read its result and paid for it.
 owner("waits_to_probe", "game::skills::probing"). owner("probes_no_more", "game::skills::probing").
+% What begins with a warning to everybody in the room, and ends with whoever set it.
+owner("lays_a_trap", "game::spells::together").
 % What goes from hand to hand (A3): both are saved, and first whoever has it now.
 owner("give_item", "game::player::saving"). owner("give_gold", "game::player::saving").
 % The auction checks what is eligible, charges bids and notifies the players in the same step.

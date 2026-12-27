@@ -110,3 +110,32 @@ fn a_pulse_has_three_waves() {
     assert!(pulse.depends_on(of) && !pulse.depends_on(other));
     assert!(pulse.pulses_in(room) && !pulse.pulses_in(rebuilt));
 }
+
+/// A trap belongs only to its setter. A change of room, and a probe or trap of
+/// somebody else, cannot make its timer theirs.
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_trap_goes_with_its_setter() {
+    use super::Trap;
+    let mut ids = Handles::new();
+    let mut fresh = || -> CharacterId { Id::new(ids.insert(()).unwrap()) };
+    let (of, other) = (fresh(), fresh());
+    let who = if kani::any() { of } else { other };
+    let (trap, seconds) = if kani::any() {
+        (Trap::Fire, 12)
+    } else if kani::any() {
+        (Trap::Sleep, 10)
+    } else {
+        (Trap::Poison, 8)
+    };
+    let rite = Rite {
+        of,
+        does: Does::Trap(trap),
+    };
+    assert!(rite.depends_on(who) == (of == who));
+    assert!(rite.probe_by(who).is_none());
+    assert!(trap.seconds().get() == seconds);
+    kani::cover!(trap == Trap::Fire && rite.depends_on(who));
+    kani::cover!(trap == Trap::Sleep && !rite.depends_on(who));
+    kani::cover!(trap == Trap::Poison && rite.depends_on(who));
+}
