@@ -253,7 +253,8 @@ impl Zones {
         Going { from: 0 }
     }
 
-    /// Resets a zone that is not due, because a god wants it.
+    /// A god wants it reset now. A timer it already has still goes off later, as in
+    /// `god_resets` in `spec/zones.spock`.
     pub fn reset(&mut self, zone: ZoneNumber, parts: &mut Parts<'_, impl Random>) -> Going {
         let from = self.begin(zone, Start::Later, parts);
         Going { from }

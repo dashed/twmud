@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use super::places::is_a_monster;
 use super::whom::trust;
-use crate::commands::{long_number, scan_number};
+use crate::commands::{long_number, scan_number, whole};
 use crate::telling::{Stage, Telling, padded};
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber, ZoneNumber};
@@ -100,10 +100,50 @@ pub fn create(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
 }
 
 /// The number of the zone in the list. Its label in the file plays no part.
-fn zone(world: &World, number: i64) -> Option<ZoneNumber> {
+fn last_zone(world: &World) -> Option<ZoneNumber> {
+    let index = world.zones().len().checked_sub(1)?;
+    u16::try_from(index).ok().map(ZoneNumber)
+}
+
+fn zone(last: ZoneNumber, number: i64) -> Option<ZoneNumber> {
     let n = u16::try_from(number).ok()?;
-    world.zones().get(usize::from(n))?;
-    Some(ZoneNumber(n))
+    (n <= last.0).then_some(ZoneNumber(n))
+}
+
+/// One zone, all of them in order, or no such number.
+fn resets(last: ZoneNumber, typed: i64) -> Option<RangeInclusive<u16>> {
+    if typed == -1 {
+        return Some(0..=last.0);
+    }
+    let one = zone(last, typed)?;
+    Some(one.0..=one.0)
+}
+
+fn to_reset(world: &World, who: CharacterId, argument: &[u8]) -> Option<RangeInclusive<u16>> {
+    let last = last_zone(world)?;
+    let number = if whole(argument).is_empty() {
+        let room = world.room(world.room_of(who)?)?;
+        i64::from(room.zone.0)
+    } else {
+        long_number(argument)?
+    };
+    resets(last, number)
+}
+
+/// Whoever brings each zone to the end of its work, including what the rest of the game hears.
+pub trait Zoning: Telling {
+    fn reset_zone(&mut self, zone: ZoneNumber);
+}
+
+/// `do_zreset`. With no number the god means the room they are in.
+pub fn zreset(game: &mut impl Zoning, who: CharacterId, argument: &[u8]) {
+    let Some(zones) = to_reset(game.world(), who, argument) else {
+        return game.tell(who, "That's not a real zone.\n\r");
+    };
+    for n in zones {
+        game.reset_zone(ZoneNumber(n));
+    }
+    game.tell(who, "The zone is now loaded and reset.\n\r");
 }
 
 /// A zone begins after the last room of the previous one, or at zero.
@@ -143,7 +183,8 @@ fn way_out(world: &World, from: RoomId, way: Direction, here: ZoneNumber) -> Opt
 /// `zexit NUMBER` in act.wizard.c, in room order and then direction order.
 pub fn zexit(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
     let world = game.world();
-    let Some(here) = long_number(argument).and_then(|n| zone(world, n)) else {
+    let which = long_number(argument);
+    let Some(here) = which.and_then(|n| zone(last_zone(world)?, n)) else {
         return game.tell(who, "That is not a valid zone number\n\r");
     };
     let index = usize::from(here.0);
@@ -168,7 +209,44 @@ pub fn zexit(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{LAST_ROOM, MOST, Refused, RoomNumber, Sites, includes};
+    use super::{LAST_ROOM, MOST, Refused, RoomNumber, Sites, ZoneNumber, includes, resets};
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn narrowing_a_positive_number_to_all_is_noticed() {
+        let typed = i64::from(u32::MAX);
+        let last = ZoneNumber(kani::any());
+        let narrowed = i64::from(typed as i32);
+        let right = resets(last, typed);
+        let wrong = resets(last, narrowed);
+        kani::cover!(right.is_none() && wrong.is_some(), "all instead of none");
+        assert!(right.is_some() == wrong.is_some());
+    }
+
+    #[kani::proof]
+    fn only_a_minus_one_asks_for_every_zone() {
+        let last = ZoneNumber(kani::any());
+        let typed: i64 = kani::any();
+        let any: u16 = kani::any();
+        let wanted = resets(last, typed);
+        let one = (0..=i64::from(last.0)).contains(&typed);
+        let all = typed == -1;
+        assert!(wanted.is_some() == (one || all));
+        let includes = wanted.is_some_and(|range| range.contains(&any));
+        assert!(includes == (any <= last.0 && (all || i64::from(any) == typed)));
+        kani::cover!(
+            last.0 > 0 && one && any == last.0 && includes,
+            "the last zone"
+        );
+        kani::cover!(
+            last.0 > 0 && all && any == 0 && includes,
+            "all begin with zero"
+        );
+        kani::cover!(
+            typed == 4_294_967_295 && !includes,
+            "no short cut to all zones"
+        );
+    }
 
     #[kani::proof]
     #[kani::should_panic]

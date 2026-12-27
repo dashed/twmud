@@ -1632,6 +1632,19 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "zexit 4294967299"),
         ],
     ),
+    (
+        "zreset",
+        &[
+            (ANN, "zreset 3"),
+            (GOD, "zreset east"),
+            (GOD, "zreset -2"),
+            (GOD, "zreset 150"),
+            (GOD, "zreset 3east"),
+            (GOD, "zreset 4294967295"),
+            (GOD, "zreset +149"),
+            (GOD, "at 399 zreset"),
+        ],
+    ),
 ];
 
 /// Time for all of these lines, and for what the last one takes.
@@ -10278,6 +10291,8 @@ fn check_gods(seed: u64) {
         ("create", GOD, "You form much order out of Chaos"),
         ("create", GOD, "[40000] NONE"),
         ("create", GOD, "[40001] NONE"),
+        ("zreset", GOD, "That's not a real zone."),
+        ("zreset", GOD, "The zone is now loaded and reset."),
         ("zexit", GOD, "That is not a valid zone number"),
         // The last room of the zone has a way into Sanctuary Proper.
         ("zexit", GOD, "399            3054 Sanctuary Proper"),

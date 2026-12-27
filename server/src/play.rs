@@ -17,6 +17,7 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
+use game::gods::building::Zoning;
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
@@ -358,6 +359,14 @@ impl<P> Stage for Play<'_, P> {
 impl<P> Making for Play<'_, P> {
     fn parts(&mut self) -> Parts<'_, impl Random> {
         self.game.parts()
+    }
+}
+
+impl<P> Zoning for Play<'_, P> {
+    fn reset_zone(&mut self, zone: ZoneNumber) {
+        let (zones, mut parts) = self.game.zones_and_parts();
+        let going = zones.reset(zone, &mut parts);
+        self.go_on(going);
     }
 }
 

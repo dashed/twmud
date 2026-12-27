@@ -574,6 +574,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zap => |play, given| meteor::meteor(play, given.who, given.argument),
         Handler::Zexit => |play, given| building::zexit(play, given.who, given.argument),
+        Handler::Zreset => |play, given| building::zreset(play, given.who, given.argument),
         Handler::Zones => |play, given| {
             reading::zones(
                 play,
@@ -589,8 +590,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Instazone
         | Handler::Rload
         | Handler::Rsave
-        | Handler::Swapzone
-        | Handler::Zreset => return None,
+        | Handler::Swapzone => return None,
     };
     Some(does)
 }
