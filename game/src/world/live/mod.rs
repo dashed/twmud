@@ -201,18 +201,19 @@ pub enum CannotRemove {
 pub struct NumberTaken(pub RoomId);
 
 impl<T: Numbered> Kinds<T> {
-    fn new(table: Table<T>, limit: impl Fn(T::Number) -> i32) -> Kinds<T> {
-        // A zone sets a limit only on the entry that it can find, even if a number occurs twice.
-        let count = |(place, kind): (usize, &T)| Count {
-            limit: if table.place(kind.number()) == Some(place) {
-                limit(kind.number())
-            } else {
-                -1
-            },
+    fn new(table: Table<T>) -> Kinds<T> {
+        let empty = Count {
+            limit: -1,
             ..Count::default()
         };
-        let counts = table.iter().enumerate().map(count).collect();
+        let counts = vec![empty; table.len()];
         Kinds { table, counts }
+    }
+
+    fn allows(&mut self, number: T::Number, limit: i32) {
+        if let Some(count) = self.count_mut(number) {
+            count.limit = count.limit.max(limit);
+        }
     }
 
     fn count(&self, number: T::Number) -> Option<&Count> {
@@ -248,11 +249,17 @@ fn enter<T>(arena: &mut Arena<T>, value: T) -> Id<T> {
 impl World {
     /// A world with all its rooms, and with nobody and nothing in it. Each zone sleeps that can.
     pub fn new(definitions: Definitions) -> World {
-        let limit = |kind| definitions.limit(kind);
-        let monsters = definitions.monsters.clone();
-        let monsters = Kinds::new(monsters, |number| limit(Target::Monster(number)));
-        let items = definitions.items.clone();
-        let items = Kinds::new(items, |number| limit(Target::Item(number)));
+        let mut monsters = Kinds::new(definitions.monsters.clone());
+        let mut items = Kinds::new(definitions.items.clone());
+        // renum_zone_table keeps the largest limit on the entry the number finds.
+        // Another entry with the same number keeps its initial -1.
+        for (kind, limit) in definitions.limits() {
+            match kind {
+                Target::Monster(number) => monsters.allows(number, limit),
+                Target::Item(number) => items.allows(number, limit),
+                Target::Room(_) | Target::ZoneOf(_) => (),
+            }
+        }
         let mut world = World {
             asleep: Asleep::at_the_start(&definitions.zones),
             zones: definitions.zones,
@@ -344,11 +351,11 @@ impl World {
     }
 
     /// Every entry in file order with its own count, also those that cannot be found by number.
-    pub(crate) fn monster_index(&self) -> impl Iterator<Item = (&MonsterTemplate, &Count)> {
+    pub fn monster_index(&self) -> impl Iterator<Item = (&MonsterTemplate, &Count)> {
         self.monsters.table.iter().zip(&self.monsters.counts)
     }
 
-    pub(crate) fn item_index(&self) -> impl Iterator<Item = (&ItemTemplate, &Count)> {
+    pub fn item_index(&self) -> impl Iterator<Item = (&ItemTemplate, &Count)> {
         self.items.table.iter().zip(&self.items.counts)
     }
 
@@ -874,3 +881,6 @@ impl World {
         wrong
     }
 }
+
+#[cfg(kani)]
+mod proofs;

@@ -937,7 +937,12 @@ fn what_is_not_found_has_no_limit() {
         let mut lib = live::lib();
         for (file, from, to) in [
             (file, first, other),
-            ("tinyworld.zon", "S\n", "O 0 5 6 1\nM 0 4 7 1\nS\n"),
+            // A smaller limit after a larger one still leaves the larger.
+            (
+                "tinyworld.zon",
+                "S\n",
+                "O 0 5 6 1\nM 0 4 7 1\nO 0 5 2 1\nM 0 4 1 1\nS\n",
+            ),
         ] {
             let (_, bytes) = lib.0.iter_mut().find(|(name, _)| name == file).unwrap();
             let text = String::from_utf8(bytes.clone()).unwrap();
@@ -946,6 +951,12 @@ fn what_is_not_found_has_no_limit() {
         }
         let world = same_world(&lib);
         assert!(world.contains(&format!("{hidden}\tlimit\t-1\n")), "{file}");
+        let other_table = if file == "tinyworld.obj" {
+            "mob_index\t4\tlimit\t7\n"
+        } else {
+            "obj_index\t5\tlimit\t6\n"
+        };
+        assert!(world.contains(other_table), "{file}");
     }
 }
 

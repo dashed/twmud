@@ -138,16 +138,10 @@ impl Definitions {
         }
     }
 
-    /// How many of a kind the commands of the zones allow at most, or -1: what the server puts
-    /// into its tables when it starts (`renum_zone_table` in db.world.c). It is that of the entry that
-    /// is found by this number. Any other with the same number is nowhere in the game.
-    pub fn limit(&self, kind: Target) -> i32 {
+    /// The limits in the zone commands, including repeated numbers and those nobody can find.
+    pub(super) fn limits(&self) -> impl Iterator<Item = (Target, i32)> {
         let commands = self.zones.iter().flat_map(|zone| &zone.commands);
-        let limits = commands.filter_map(|command| command.action.limits());
-        limits
-            .filter(|(limited, _)| *limited == kind)
-            .map(|(_, limit)| limit)
-            .fold(-1, i32::max)
+        commands.filter_map(|command| command.action.limits())
     }
 }
 

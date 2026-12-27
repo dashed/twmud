@@ -1224,6 +1224,7 @@ world	model	spec/handles.spock	bug_the_order_starts_again	invariant(State::handl
 world	model	spec/handles.spock	bug_what_is_gone_comes_back	step_property(State::what_is_gone_stays_gone)	any
 world	model	spec/handles.spock	limit_nothing_more_gets_in	invariant(State::something_can_come)	any
 world	proof	kani	game::world::proofs::six_numbers_are_directions	proved	linux
+world	proof	kani	game::world::live::proofs::only_the_entry_found_gets_the_larger_limit	proved	linux
 world	proof	kani	game::world::proofs::a_flag_that_brings_others_is_noticed	refuted	linux
 world	proof	kani	game::world::proofs::item_flags_are_sets_of_bits	proved	linux
 world	proof	kani	game::world::proofs::wear_flags_are_sets_of_bits	proved	linux

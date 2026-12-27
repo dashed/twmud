@@ -22,7 +22,7 @@ use game::world::making::{self, GivenLevel, Rolled};
 use game::world::number::{MonsterNumber, PerDirection, RoomNumber, ZoneNumber};
 use game::world::template::{
     self, Action, Constant, Definitions, Extra, Files, Function, OldProgram, Room, Script, Shop,
-    Table, Target, Trigger, Zone,
+    Table, Trigger, Zone,
 };
 use game::world::text::Text;
 
@@ -417,29 +417,25 @@ pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
         lines.which = room.number().0;
         describe_room(&mut lines, room, world);
     }
+    // Read the limits from the same tables the game uses, in file order.
+    let start = World::new(world.clone());
     lines.kind = "mob_index";
-    for (place, monster) in world.monsters.iter().enumerate() {
+    for (place, (monster, count)) in start.monster_index().enumerate() {
         lines.which = monster.number.0.into();
         let programs = world.programs.old.get(&monster.number);
         let programs = programs.map_or(&[][..], Vec::as_slice);
         let name = index_name(monster.number.0, &monster.name);
-        // Nothing reaches a kind that is not in order in its file, not even a command with a limit.
-        let is_found = world.monsters.place(monster.number) == Some(place);
-        let limit = world.limit(Target::Monster(monster.number));
-        let limit = if is_found { limit } else { -1 };
-        describe_kind(&mut lines, place, &name, limit, programs);
+        describe_kind(&mut lines, place, &name, count.limit, programs);
         lines.script(world.programs.monsters.get(&monster.number));
     }
     lines.kind = "obj_index";
-    for (place, item) in world.items.iter().enumerate() {
+    for (place, (item, count)) in start.item_index().enumerate() {
         lines.which = item.number.0.into();
         let name = index_name(item.number.0, &item.name);
-        let is_found = world.items.place(item.number) == Some(place);
-        let limit = world.limit(Target::Item(item.number));
-        let limit = if is_found { limit } else { -1 };
-        describe_kind(&mut lines, place, &name, limit, &[]);
+        describe_kind(&mut lines, place, &name, count.limit, &[]);
         lines.script(world.programs.items.get(&item.number));
     }
+    drop(start);
     lines.kind = "shop";
     for (which, shop) in world.shops.iter().enumerate() {
         lines.which = which as i64;

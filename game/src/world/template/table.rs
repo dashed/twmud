@@ -1,6 +1,8 @@
 //! The kinds of monsters and items, and how one is found by its number: `generate_indices` in
 //! db.utility.c, `real_mobile` and `real_object`.
 
+use std::sync::Arc;
+
 use super::reader::{INDEX_LINE, Reader};
 use super::report::{LoadError, Oddity, Problem, Record};
 
@@ -14,19 +16,28 @@ pub trait Numbered {
 /// All of a kind, in the order of their file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Table<T> {
-    entries: Vec<T>,
+    // Worlds share these read-only entries. Each world keeps its own counts and rolls.
+    entries: Arc<[T]>,
 }
 
 impl<T> Default for Table<T> {
     fn default() -> Table<T> {
-        let entries = Vec::new();
-        Table { entries }
+        Table {
+            entries: Arc::default(),
+        }
     }
 }
 
 impl<T: Numbered> Table<T> {
+    #[cfg(kani)]
+    pub(crate) fn for_proof(entries: Vec<T>) -> Self {
+        Self::of(entries)
+    }
+
     pub(super) fn of(entries: Vec<T>) -> Table<T> {
-        Table { entries }
+        Table {
+            entries: entries.into(),
+        }
     }
 
     /// Finds one by its number, as the C++ server does: it halves the table again and again. What
@@ -85,7 +96,7 @@ impl<T: Numbered> Table<T> {
                 return Err(file.error(Problem::RunsIntoTheNext));
             }
         }
-        let table = Table { entries };
+        let table = Table::of(entries);
         for (which, start) in starts.into_iter().enumerate() {
             let (number, record) = name(start.number);
             if table.place(number) != Some(which) {
