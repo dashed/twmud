@@ -844,6 +844,10 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "debug",
+        &[(GOD, "debug"), (GOD, "debug 1"), (GOD, "debug 2")],
+    ),
+    (
         "deny",
         &[
             (GOD, "deny nobody"),

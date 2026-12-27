@@ -142,6 +142,8 @@ pub fn doing(handler: Handler) -> Option<Does> {
         }
         Handler::Deafen => |play, given| channels::deafen(play, given.who),
         Handler::Csocket => |play, given| links::csocket(play, given.who, given.argument),
+        // do_debug is silent in the Linux build. s-linux.h disables mallinfo.
+        Handler::Debug => |_, _| {},
         Handler::Deny => |play, given| admission::deny(play, given.who, given.argument),
         Handler::Disarm => uses_a_skill,
         Handler::Dispel => lets_out_magic,
@@ -548,7 +550,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         // from this whole `match`.
         Handler::Calculate
         | Handler::Create
-        | Handler::Debug
         | Handler::Edit
         | Handler::Events
         | Handler::Ident
