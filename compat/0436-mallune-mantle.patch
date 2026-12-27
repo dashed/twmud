@@ -1,0 +1,25 @@
+Keep the three gifts together until Mallune can give the mantle in return.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -6706,6 +6706,11 @@
+     objects[i] = obj;
+   }
+   
++  /* Make sure the reward exists before taking anything. */
++  prize = make_object(18510, VIRTUAL);
++  if (!prize)
++    return TRUE;
++
+   // remove objects from character
+   for( i = 0; i < NUMBER_OF_OBJECTS; i++ ) {
+     // Don't notify player of the comb, since he actually gave it to her (just take it anyway)
+@@ -6719,7 +6724,6 @@
+   }
+   
+   // Give new object to player
+-  prize = make_object(18510, VIRTUAL);
+   act("$N gives you $p as a thank you for your services", TRUE, ch, prize, mob, TO_CHAR);
+   obj_to_char(prize, ch);
+   
