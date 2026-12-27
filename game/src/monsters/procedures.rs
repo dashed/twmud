@@ -84,7 +84,12 @@ pub fn start(world: &mut World, who: CharacterId) {
 /// Whoever is of this kind has a turn, as every thirty pulses in peace and in each round of a fight. None if
 /// nothing here can do yet what it does then.
 pub fn turn(
-    scene: &mut (impl abilities::Scene + crate::socials::Acting + crate::fight::Cursed),
+    scene: &mut (
+             impl abilities::Scene
+             + crate::socials::Acting
+             + crate::carrying::Handling
+             + crate::fight::Cursed
+         ),
     who: CharacterId,
     kind: MonsterNumber,
 ) -> Option<Result<Procedure, Gone>> {
@@ -116,6 +121,7 @@ pub fn turn(
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         Herohunter => return Some(wraiths::turn(scene, who)),
+        Janitor => return Some(scavengers::janitor(scene, who)),
         StatTeller => return Some(super::palm::turn(scene, who)),
         TempleLabrynthLiar => return Some(labyrinth::liar(scene, who)),
         TempleLabrynthSentry => return Some(labyrinth::sentry(scene, who)),

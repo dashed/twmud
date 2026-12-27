@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 74;
+const HERE: usize = 75;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -280,11 +280,85 @@ fn in_the_labyrinth(all: &BTreeMap<Compiled, MonsterNumber>) {
     }
 }
 
+/// Who picks up what on the floor, and which of those things is worn.
+/// A helmet, a weapon, a medal nobody can take, a ten-coin apple and
+/// a five hundred coin keg all come from the shipped file.
+fn janitor(all: &BTreeMap<Compiled, MonsterNumber>) {
+    use conformance::spells::Does;
+    use game::slot::Slot;
+    use game::world::flags::ItemFlags;
+
+    let mut server = rig();
+    let kind = all[&Compiled::Janitor];
+    let floor = |number| Thing::new(At::OnTheFloor(Place::Here), ItemNumber(number));
+    let mut janitor = crate::spells::somebody();
+    has_a_level(&mut janitor, 10);
+    let janitor = janitor.into_monster();
+    let asleep = Person {
+        position: Position::Sleeping,
+        ..janitor.clone()
+    };
+    let fights = Person {
+        fights: Some(1),
+        ..janitor.clone()
+    };
+    let vanished = Thing {
+        program: Some(Does::Vanish),
+        ..floor(1)
+    };
+    let unsuitable = Thing {
+        flags: ItemFlags::ANTI_NEUTRAL,
+        ..floor(1)
+    };
+    let unseen = Thing {
+        flags: ItemFlags::INVISIBLE,
+        ..floor(1)
+    };
+    let carries = Some(-1);
+    let on = Some(Slot::Head.number() as i64);
+    for (who, things, number, used, where_after) in [
+        (
+            janitor.clone(),
+            vec![floor(1), floor(17), floor(19)],
+            1,
+            true,
+            on,
+        ),
+        (janitor.clone(), vec![floor(1), floor(3)], 3, true, carries),
+        (
+            janitor.clone(),
+            vec![floor(17), floor(19)],
+            17,
+            false,
+            Some(-2),
+        ),
+        (janitor.clone(), vec![floor(544)], 544, true, carries),
+        (fights, vec![floor(712)], 712, true, carries),
+        (asleep, vec![floor(1)], 1, false, Some(-2)),
+        (janitor.clone(), vec![unsuitable], 1, true, carries),
+        (janitor.clone(), vec![unseen], 1, true, carries),
+        (janitor, vec![vanished], 1, true, None),
+    ] {
+        let mut scene = crate::spells::in_a_field(vec![who, crate::spells::somebody()]);
+        scene.things = things;
+        let (seen, took) = scene.server_turns(&mut server, kind, 0);
+        let after = seen
+            .things
+            .iter()
+            .find(|t| t.number == number)
+            .map(|t| t.at[0]);
+        assert_eq!((took, after), (used, where_after));
+        assert_eq!(scene.ours_turns(kind, 0), Some((seen, took)));
+    }
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
+    janitor(&all);
+
     in_the_labyrinth(&all);
 
     // A monster of a kind in the usual generator begins with all its hit points.

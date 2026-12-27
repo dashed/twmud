@@ -459,6 +459,23 @@ pub fn compare(stage: &mut impl Telling, who: CharacterId, argument: &[u8]) {
     stage.act(&act, To::Actor);
 }
 
+/// A monster has just picked this up. It leaves weapons in its
+/// inventory and first checks its alignment (`can_wear_test`). Like
+/// anybody else it then tries to wear something by its first name.
+pub(crate) fn tries_on(stage: &mut impl Handling, who: CharacterId, item: ItemId) {
+    let world = stage.world();
+    let (Some(is), Some(thing)) = (world.character(who), world.item(item)) else {
+        return;
+    };
+    if world.place(item) != Some(Place::Carried(who)) || thing.wear.has(WearFlags::WIELD) {
+        return;
+    }
+    if thing.suits(is.traits().alignment) || is_immortal(is, &world.rank(who)) {
+        let name = find::first_letters(thing.name.as_bytes()).to_vec();
+        wear(stage, who, &name);
+    }
+}
+
 /// `wear`: a thing and maybe a part of the body, or `all`.
 pub fn wear(stage: &mut impl Handling, who: CharacterId, argument: &[u8]) {
     let (name, rest) = first_that_counts(argument);
