@@ -1,0 +1,64 @@
+Remember whom a charge struck for as long as they remain.
+
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -411,6 +411,17 @@
+ 
+ static int add_charge_expire(spevent_type*,long);
+ 
++/* A charge ends with its caster. Its victim only determines how strong it is. */
++static int forget_target(event_t *event, long) {
++   spevent_type *charge = (spevent_type *)event;
++   if (charge->victim) {
++      spevent_type **link = &charge->victim->aimed;
++      while (*link && *link != charge) link = &(*link)->next;
++      if (*link) *link = charge->next;
++   }
++   return 0;
++}
++
+ void add_charge_spell(struct char_data *ch, struct char_data *vict, int spnum) {
+    /* A spell can kill its caster before it leaves its charge. */
+    if (ch->gone) return;
+@@ -430,6 +441,11 @@
+    se->type = spnum;
+    se->duration = 5;
+    se->expire_func = (event_func) add_charge_expire;
++   if (vict) {
++      se->next = vict->aimed;
++      vict->aimed = se;
++      se->free_func = forget_target;
++   }
+    
+    spevent_depend_char(se, ch);
+    spevent_start(se);
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1283,6 +1283,7 @@
+ 
+     struct affected_type *affected;       /* affected by what spells    */
+     struct spevent_list *sp_list;         /* under what events          */
++    struct spevent_type *aimed;          /* spell charges aimed at this body */
+     struct obj_data *equipment[MAX_WEAR]; /* Equipment array            */
+ 
+     struct obj_data *carrying;            /* Head of list               */
+diff --git a/src/db.player.c b/src/db.player.c
+--- a/src/db.player.c
++++ b/src/db.player.c
+@@ -167,6 +167,14 @@
+    
+     /* free up all of it's spell events */
+     spevent_remove_all_char(ch);
++
++    /* Their casters keep these charges. A new body at this address is not their target. */
++    while (ch->aimed) {
++        struct spevent_type *charge = ch->aimed;
++        ch->aimed = charge->next;
++        charge->victim = NULL;
++        charge->next = NULL;
++    }
+ }
+ 
+ /* release memory allocated for a char struct */

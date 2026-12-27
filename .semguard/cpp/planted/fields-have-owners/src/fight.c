@@ -12,6 +12,7 @@ struct planted_list
 static void planted_field(struct char_data* ch, struct char_data* other)
 {
     ch->specials.fighting = other; //~ fields-have-owners
+    ch->aimed = 0; //~ fields-have-owners
     (*ch).specials.attackers++; //~ fields-have-owners
     MOUNTED(ch) = 0; //~ fields-have-owners
     ch->equipment[WIELD] = 0; //~ fields-have-owners

@@ -27,6 +27,7 @@ own("fighting", "set_fighting"). own("fighting", "stop_fighting").
 own("next_fighting", "set_fighting"). own("next_fighting", "stop_fighting").
 own("attackers", "set_fighting"). own("attackers", "stop_fighting").
 own("charging", "start_charging"). own("charging", "stop_charging").
+own("aimed", "add_charge_spell"). own("aimed", "forget_target"). own("aimed", "empty_char").
 own("next_charging", "start_charging"). own("next_charging", "stop_charging").
 own("mounted_on", "do_mount"). own("mounted_on", "spell_mount"). own("mounted_on", "Dismount").
 own("ridden_by", "do_mount"). own("ridden_by", "spell_mount"). own("ridden_by", "Dismount").
