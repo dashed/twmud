@@ -456,10 +456,51 @@ fn a_murder_counts_for_one_death() {
     game.end();
 }
 
+/// The throw is good enough for every roll. A bag worn where a thief may not
+/// take it stays there, with no report that it changed hands.
+fn a_thief_and_a_bag() {
+    use crate::spells::{in_a_field, rig, somebody};
+    use conformance::spells::{At, Event, Thing};
+    use game::skills::Skill;
+    use game::world::flags::RoomFlags;
+    use game::world::live::Slot;
+
+    let mut thief = somebody();
+    thief.is_also(Class::Thief, 90);
+    thief.abilities = [18; 5];
+    thief.knows.push((Skill::Steal, 100));
+    let mut other = somebody();
+    other.is_also(Class::Warrior, 5);
+    let mut place = in_a_field(vec![thief, other, somebody()]);
+    place.flags = RoomFlags::ARENA;
+    place
+        .things
+        .push(Thing::new(At::Worn(1, Slot::Body), ItemNumber(3032)));
+    let line = "steal bag person1";
+    let mut server = rig();
+    let (theirs, _) = place.server_reads(&mut server, line, 1);
+    let reads = |word: &str| {
+        theirs
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains(word)))
+    };
+    assert!(reads("You can't steal an item from there!"));
+    assert!(!reads("Got it!"));
+    assert!(
+        !theirs
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::Saved { .. })
+                || matches!(e, Event::Logged(text) if text.contains("PLAYER STEAL")))
+    );
+}
+
 /// A thief takes 1 to 50 percent, and one among the monsters 1 to 10. That many times the coins had no
 /// room in the number.
 #[test]
 fn a_thief_gets_a_part_of_any_purse() {
+    a_thief_and_a_bag();
     const RICH: i64 = 2_000_000_000;
     /// What one coin in a hundred is of it.
     const PART: i64 = RICH / 100;
