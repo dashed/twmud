@@ -2264,20 +2264,11 @@ impl<'a> Turns<'a> {
         &mut self,
         who: usize,
     ) -> (game::world::live::Delivery, RoomNumber, Option<RoomNumber>) {
-        use game::world::live::Delivery::*;
         let id = self.ours.ids[who];
         let world = &self.ours.world;
         let job = world.delivery_of(id).unwrap();
         let room = world.room(world.room_of(id).unwrap()).unwrap().number();
-        let number = match job {
-            New => 0,
-            Resting => 1,
-            Gathering => 2,
-            ToBaker => 3,
-            ToDump => 4,
-            ToGate => 5,
-            ToHome => 6,
-        };
+        let number = procedures::action_number(world, id).expect("a delivery has a number");
         let trail = world.hunt_of(id).map(|hunt| {
             let Quarry::Room(room) = hunt.trail().goal().quarry else {
                 panic!("no room at the end of the trail")

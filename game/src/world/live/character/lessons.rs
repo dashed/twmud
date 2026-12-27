@@ -1,6 +1,7 @@
 //! What the dungeon masters ask for, and what they give for it. In spec_dm.c
 //! each kind keeps its list, while each teacher remembers a single choice.
 
+use super::search::Duty;
 use super::{CharacterId, Condition, Conditions, Kind, World};
 use crate::class::{Class, ClassSet};
 use crate::random::Random;
@@ -234,12 +235,15 @@ impl World {
     }
 
     pub(crate) fn wants(&self, teacher: CharacterId) -> Option<ItemNumber> {
-        self.character(teacher)?.wanted
+        match self.character(teacher)?.duty {
+            Duty::Lesson(wanted) => wanted,
+            _ => None,
+        }
     }
 
     fn wants_now(&mut self, teacher: CharacterId, wanted: Option<ItemNumber>) {
         if let Some(is) = self.characters.get_mut(teacher) {
-            is.wanted = wanted;
+            is.duty = Duty::Lesson(wanted);
         }
     }
 
@@ -251,7 +255,7 @@ impl World {
     ) {
         let list = self.offerings(lesson);
         if list.is_empty() {
-            return;
+            return self.wants_now(teacher, None);
         }
         let pick = random.number(0, list.len() as i32 - 1);
         let wanted = list.get(pick as usize).map(|item| item.number);
@@ -341,7 +345,9 @@ impl World {
                 _ => self.is_seen_as(who, now),
             }
         }
-        self.wants_now(teacher, None);
+        if let Some(is) = self.characters.get_mut(teacher) {
+            is.duty = Duty::Free;
+        }
         Ok(note)
     }
 }

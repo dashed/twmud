@@ -79,6 +79,11 @@ impl Server {
         (events, self.0.ask("served") == "1")
     }
 
+    /// The address itself never leaves the server.
+    pub fn remembers(&mut self, wraith: usize) -> bool {
+        self.0.ask(&format!("remembers {wraith}")) == "1"
+    }
+
     pub fn whereabouts(&mut self) -> Whereabouts {
         serde_json::from_str(&self.0.ask("whereabouts")).expect("two numbers for each")
     }

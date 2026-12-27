@@ -120,6 +120,7 @@ fn begins(scene: &mut (impl Stage + Sweeps + Clock), who: CharacterId) -> bool {
         .map_while(|nth| Some((nth, hero_ring::nth(scene, who, nth)?)))
         .find(|(_, ring)| !is_the_heros(*ring));
     let Some((nth, ring)) = chosen else {
+        scene.world_mut().searches(who, None);
         return false;
     };
     let is_at = world.room_around(ring);

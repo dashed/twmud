@@ -2911,6 +2911,7 @@ fn deliveries() {
         both.arrives(who, home);
     }
     both.arrives(2, bakery);
+    assert_eq!(both.delivery(0), (New, home, None));
     let at = |seen: &Seen, where_, kind| {
         seen.things
             .iter()
@@ -2964,6 +2965,7 @@ fn deliveries() {
         both.arrives(who, bakery);
     }
     let (given, done) = both.acts(0, elf, 1);
+    assert_eq!(both.delivery(0), (ToDump, bakery, None));
     assert!(done && says(&given, "That'll be 33 coins, please."));
     for kind in [3012, 3013] {
         assert_eq!(at(&given, [-1, 2], kind), 6);
@@ -2974,6 +2976,7 @@ fn deliveries() {
         both.arrives(who, dump);
     }
     let (left, done) = both.acts(0, elf, 1);
+    assert_eq!(both.delivery(0), (ToGate, dump, None));
     assert!(done && at(&left, [-2, 3030], 3012) == 1 && at(&left, [-2, 3030], 3013) == 1);
     both.arrives(0, gate);
     assert!(!both.acts(0, elf, 1).1 && both.delivery(0) == (ToHome, gate, None));

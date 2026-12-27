@@ -1,7 +1,8 @@
-//! What a monster seeks all over the world, from one of its turns to the next: `struct wraith_hunt` behind the
-//! `act_ptr` of a wraith.
+//! What a monster remembers between turns. The wraith keeps its record
+//! even when it has no ring in sight. No save carries this work.
 
 use super::{CharacterId, World};
+use crate::world::number::ItemNumber;
 
 /// The special work left for the next turn of a monster. In the
 /// server all of it lives in the same act_ptr, one use at a time.
@@ -9,20 +10,49 @@ use super::{CharacterId, World};
 pub(super) enum Duty {
     #[default]
     Free,
-    Ring(Search),
+    Ring(Option<Search>),
     Bakery(Delivery),
+    /// The kind requested by the teacher. None means an empty list.
+    Lesson(Option<ItemNumber>),
+}
+
+impl Duty {
+    /// The number on the stat sheet. Once the wraith has a
+    /// record it keeps the record even between searches.
+    fn number(self, keeper: bool, index: impl FnOnce(ItemNumber) -> Option<usize>) -> Option<i32> {
+        match self {
+            Self::Free => Some(i32::from(keeper)),
+            Self::Ring(_) => None,
+            Self::Bakery(job) => Some(job as i32),
+            Self::Lesson(None) => Some(-1),
+            Self::Lesson(Some(item)) => i32::try_from(index(item)?).ok(),
+        }
+    }
+}
+
+impl World {
+    pub(crate) fn duty_number(&self, who: CharacterId, keeper: bool) -> Option<i32> {
+        let duty = &self.character(who)?.duty;
+        if let Duty::Free = duty
+            && let Some(n) = self.gate_turns(who)
+        {
+            return Some(i32::from(n));
+        }
+        duty.number(keeper, |item| self.item_kinds().place(item))
+    }
 }
 
 /// Which part of the rounds the delivery elf is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
 pub enum Delivery {
-    New,
-    Resting,
-    Gathering,
-    ToBaker,
-    ToDump,
-    ToGate,
-    ToHome,
+    New = 0,
+    Resting = 1,
+    Gathering = 2,
+    ToBaker = 3,
+    ToDump = 4,
+    ToGate = 5,
+    ToHome = 6,
 }
 
 impl World {
@@ -63,7 +93,7 @@ impl World {
     /// None if it seeks nothing.
     pub fn search_of(&self, who: CharacterId) -> Option<Search> {
         match self.character(who)?.duty {
-            Duty::Ring(search) => Some(search),
+            Duty::Ring(search) => search,
             _ => None,
         }
     }
@@ -71,7 +101,7 @@ impl World {
     /// It seeks this from now on, or nothing.
     pub fn searches(&mut self, who: CharacterId, search: Option<Search>) {
         if let Some(who) = self.characters.get_mut(who) {
-            who.duty = search.map_or(Duty::Free, Duty::Ring);
+            who.duty = Duty::Ring(search);
         }
     }
 }
@@ -119,6 +149,48 @@ fn estimate(visible: usize) -> i32 {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    #[kani::proof]
+    #[kani::unwind(9)]
+    fn old_numbers_and_no_addresses() {
+        let keeper: bool = kani::any();
+        let wanted = ItemNumber(kani::any());
+        let rank: usize = kani::any();
+        let index = |which| if which == wanted { Some(rank) } else { None };
+        let shown = |duty: Duty| duty.number(keeper, index);
+        assert!(shown(Duty::Free) == Some(if keeper { 1 } else { 0 }));
+        let search = Search {
+            nth: kani::any(),
+            asked: Asked::Once,
+        };
+        assert!(shown(Duty::Ring(Some(search))).is_none());
+        assert!(shown(Duty::Ring(None)).is_none());
+        assert!(shown(Duty::Lesson(None)) == Some(-1));
+        let answer = shown(Duty::Lesson(Some(wanted)));
+        if rank <= i32::MAX as usize {
+            assert!(answer == Some(rank as i32));
+        } else {
+            assert!(answer.is_none());
+        }
+        use Delivery::*;
+        for (job, n) in [
+            (New, 0),
+            (Resting, 1),
+            (Gathering, 2),
+            (ToBaker, 3),
+            (ToDump, 4),
+            (ToGate, 5),
+            (ToHome, 6),
+        ] {
+            assert!(shown(Duty::Bakery(job)) == Some(n));
+        }
+        kani::cover!(
+            wanted.0 == 2231 && answer == Some(2),
+            "a place in the table differs from the item number"
+        );
+        kani::cover!(answer == Some(0), "the first item");
+        kani::cover!(answer.is_none(), "an index too large for the number");
+    }
+
     #[kani::proof]
     fn one_beyond_the_visible_rings() {
         let n: usize = kani::any();

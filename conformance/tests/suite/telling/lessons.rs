@@ -30,6 +30,7 @@ fn prices_and_replies(dir: &Path) {
         &here.visit(MENTAT, 0, 72, "blue teacher20").0,
         "HP dming"
     ));
+    here.check_request(19);
     assert!(hears(
         &here.visit(MENTAT, 0, 72, "blue teacher21").0,
         "can't afford"
@@ -85,6 +86,7 @@ fn what_is_learned(dir: &Path) {
             .visit(MENTAT, 0, 72, &format!("ruby teacher{teacher}"))
             .0;
         assert!(hears(&words, "turns to dust."));
+        here.check_request(teacher as usize - 1);
         here.result(0);
     }
     for (number, word, kind, teacher) in [
@@ -100,6 +102,7 @@ fn what_is_learned(dir: &Path) {
             .visit(MENTAT, 0, 72, &format!("{word} teacher{teacher}"))
             .0;
         assert_eq!(hears(&words, "turns to dust."), kind != 10);
+        here.check_request(teacher - 1);
         here.result(0);
     }
     let final_numbers = here.result(0);

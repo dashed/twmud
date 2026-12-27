@@ -310,6 +310,27 @@ struct Hunting {
     steps: Vec<Step>,
 }
 
+impl Hunting {
+    fn begins<'a>(
+        &'a self,
+        server: &mut Server,
+        lib: &std::path::Path,
+        dir: &std::path::Path,
+        goods: &Goods,
+    ) -> Ours<'a> {
+        lay_out(lib, &self.saves);
+        server.lay_out(&self.scene);
+        server.knows_everybody_in(lib);
+        server.stocks(goods, dir);
+        server.knows_kinds(&self.scene);
+        server.chances(1);
+        let mut ours = Ours::with_goods(&self.scene, goods);
+        ours.knows_everybody(&self.saves);
+        ours.chances(1);
+        ours
+    }
+}
+
 fn some_hunting(g: &mut Source) -> Hunting {
     let mut characters: Vec<_> = PLAYERS.iter().map(|name| some_player(g, name)).collect();
     let monster = |name: &str, words: &str| Character {
@@ -415,6 +436,50 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
     let mut server = Server::new(program());
     let [lib, dir] = ["hunted", "hunted-rings"].map(scratch_for_process);
     let goods = goods();
+    // Before the first turn nobody has searched yet. Even when the
+    // hero holds the only ring, the wraith keeps a record of looking.
+    let mut hero = plain_character("ann");
+    (hero.logon, hero.god_info[0], hero.points.hero) = (NOW.0 as _, 0, 40);
+    let mut scene = scene(vec![
+        Character {
+            words: "ann".into(),
+            ..somebody("ann")
+        },
+        Character {
+            body: ACT_ISNPC,
+            words: "wraith hero hunter".into(),
+            hit_points: Some(5),
+            most_hit_points: 5,
+            ..somebody("the wraith of Sanctuary")
+        },
+    ]);
+    scene.connections = vec![Some(0)];
+    scene.land.rooms_before = HOME - 1;
+    scene.land.items = vec![Thing {
+        place: Carried(0),
+        of: Some(RING),
+        ..thing("ring hero", "the ring hero")
+    }];
+    scene.land.ask_monsters();
+    let first = Hunting {
+        saves: vec![hero],
+        scene,
+        steps: Vec::new(),
+    };
+    let mut ours = first.begins(&mut server, &lib, &dir, &goods);
+    let wraith = ours.land.characters[1];
+    let shown = |ours: &Ours| game::monsters::procedures::action_number(&ours.land.world, wraith);
+    let ring = game::world::number::ItemNumber(RING);
+    assert_eq!(ours.land.world.item_count(ring).unwrap().all(), 1);
+    assert!(is_kept(&ours) && !server.remembers(1));
+    assert_eq!(shown(&ours), Some(0));
+    let idle = server.lets_hunt(1);
+    assert_eq!(ours.lets_hunt(1), idle);
+    assert!(!idle.1);
+    assert!(server.remembers(1) && is_kept(&ours));
+    assert_eq!(shown(&ours), None);
+    assert_eq!(ours.land.world.search_of(wraith), None);
+
     let seen = HUNTED.map(|(outcome, _)| outcome);
     let others = [
         "it is at home",
@@ -433,15 +498,7 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
         some_hunting,
         |case| {
             let case = &case;
-            lay_out(&lib, &case.saves);
-            server.lay_out(&case.scene);
-            server.knows_everybody_in(&lib);
-            server.stocks(&goods, &dir);
-            server.knows_kinds(&case.scene);
-            server.chances(1);
-            let mut ours = Ours::with_goods(&case.scene, &goods);
-            ours.knows_everybody(&case.saves);
-            ours.chances(1);
+            let mut ours = case.begins(&mut server, &lib, &dir, &goods);
             for (n, step) in case.steps.iter().enumerate() {
                 let before = ours.whereabouts();
                 let wraith = ours.land.characters[WRAITH];
@@ -453,7 +510,13 @@ fn the_wraith_hunts_for_the_rings_as_in_the_server() {
                         ours.knows_everybody(saves);
                         continue;
                     }
-                    Step::Turn => (server.lets_hunt(WRAITH), ours.lets_hunt(WRAITH)),
+                    Step::Turn => {
+                        let turn = (server.lets_hunt(WRAITH), ours.lets_hunt(WRAITH));
+                        let shown =
+                            game::monsters::procedures::action_number(&ours.land.world, wraith);
+                        assert_eq!(shown, (!server.remembers(WRAITH)).then_some(0));
+                        turn
+                    }
                     // The emperor is not here.
                     Step::Typed(Visit {
                         emperor: Some(_), ..

@@ -9,6 +9,8 @@
  *                         after "shops", the masters and the limits of the zone
  *   lesson MASTER C COMMAND TEXT
  *                         C gives or lists here. With 0 the teacher takes a turn
+ *   request MASTER        the table index, or -1 if the list has no items
+ *   remembers WRAITH      1 if it has kept its record, 0 otherwise
  *   trained C             what has changed about C, followed by one random draw
  *   ring EMPEROR C COMMAND TEXT
  *                         C types the command with this number and TEXT after it, where the emperor is, who is this
@@ -74,6 +76,16 @@ static bool hero_obey(char *kind, void (*tell)(void))
         served = dungeon_master(teacher, pupil, command, argument,
                                 command ? SPEC_CMD : SPEC_IDLE) != 0;
         tell();
+    } else if (!strcmp(kind, "request")) {
+        int i = number();
+        if (i < 0 || i >= characters || who[i]->nr < 0 ||
+            mob_index[who[i]->nr].func != dungeon_master ||
+            who[i]->act_ptr < -1 || who[i]->act_ptr > top_of_objt) exit(5);
+        printf("%ld\n", who[i]->act_ptr);
+    } else if (!strcmp(kind, "remembers")) {
+        int i = number();
+        if (i < 0 || i >= characters) exit(5);
+        printf("%d\n", who[i]->act_ptr != 0);
     } else if (!strcmp(kind, "trained")) {
         struct char_data *pupil = who[number()];
         struct char_ability_data *is = &pupil->abilities;

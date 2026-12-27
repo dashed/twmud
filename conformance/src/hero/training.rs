@@ -59,18 +59,34 @@ impl<'a> School<'a> {
         std::mem::take(&mut all[who].1)
     }
 
+    /// A master can answer a gift addressed to a different master.
+    pub fn check_request(&mut self, teacher: usize) {
+        let request = self
+            .server
+            .0
+            .ask(&format!("request {teacher}"))
+            .parse::<i32>()
+            .unwrap();
+        let teacher = self.ours.land.characters[teacher];
+        assert_eq!(
+            game::monsters::procedures::action_number(self.ours.world(), teacher),
+            Some(request),
+            "the teacher's request"
+        );
+    }
+
     pub fn visit(
         &mut self,
-        teacher: usize,
+        listener: usize,
         who: usize,
         command: u16,
         argument: &str,
     ) -> (Vec<Event>, bool) {
         let encoded = hex(argument.as_bytes());
-        let request = format!("lesson {teacher} {who} {command} {encoded}");
+        let request = format!("lesson {listener} {who} {command} {encoded}");
         let words = self.server.events(&request);
         let theirs = self.server.0.ask("served") == "1";
-        let [teacher, who] = [teacher, who].map(|i| self.ours.land.characters[i]);
+        let [teacher, who] = [listener, who].map(|i| self.ours.land.characters[i]);
         let ours = if command == 0 {
             let Kind::Monster(kind) = self.ours.world().character(teacher).unwrap().kind() else {
                 panic!("no teacher")
@@ -89,6 +105,7 @@ impl<'a> School<'a> {
             )
         };
         assert_eq!(theirs, ours, "whether it was taken");
+        self.check_request(listener);
         assert!(
             self.ours.happened() == words,
             "different replies from a dungeon master"
