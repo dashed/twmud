@@ -1,0 +1,465 @@
+Keep the rooms in use until their replacements are ready
+
+Rload and Load Room read a complete set first. The people, items, bank and room programs stay in place.
+
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -39,7 +39,7 @@
+ long total_bc = 0;
+ long room_count=0;
+ 
+-int setup_dir(FILE *fl, int room, int dir);
++static int setup_dir(FILE *fl, struct room_data *rp, int dir);
+ int is_empty(int zone_nr);
+ void swap_zone(int zone);
+ 
+@@ -79,6 +79,7 @@
+ 	nptr = exptr->next;
+ 	free_extra_descr(exptr);
+     }
++    rp->ex_description = NULL;
+ 
+     /* no dangling events */
+     event_cancel(rp->tele_event, 1);
+@@ -120,10 +121,9 @@
+ 				   fld = tmp; \
+ 				   }
+ 
+-int load_one_room(FILE *fl, struct room_data *rp)
+-{
+-    char chk[50];
+-    int dir;
++int load_one_room(FILE *fl, struct room_data *rp, room_source source)
++{
++    long dir;
+     int   bc=0;
+     int	tmp;
+     char buf[256];
+@@ -210,11 +210,14 @@
+     
+     while((ptr = fgets(buf, sizeof(buf), fl)))
+     {
++        if (source == room_for_builder && (*ptr == '#' || *ptr == '$'))
++            return 0;  /* a replacement must have its own end */
+ 	switch (*ptr++)
+ 	{
+ 	case 'D':
+ 	    GETN(dir);
+-	    setup_dir(fl, rp->number, dir);
++	    if (dir < 0 || dir >= NUM_OF_DIRS || !setup_dir(fl, rp, (int)dir))
++		return 0;
+ 	    bc += sizeof(struct room_direction_data);
+ 	    break;
+ 	    
+@@ -247,14 +250,14 @@
+ 	    return 1;
+ 
+ 	default:
+-	   sprintf(buf,"unknown auxiliary code `%s' in room load of #%ld",
+-		    chk, rp->number);
+-	    log_msg(buf);
++	    char room_problem[128];
++	    snprintf(room_problem, sizeof(room_problem), "unknown auxiliary code %c in room load of #%ld",
++	             buf[0], rp->number);
++	    log_msg(room_problem);
+ 	    break;
+ 	}
+     }
+-
+-    return 1;
++    return 0;
+ }
+   
+   
+@@ -311,23 +314,13 @@
+     fclose(fl);
+ }
+ 
+-/* read direction data */
+-int setup_dir(FILE *fl, int room, int dir)
+-{
+-    struct room_data	*rp, dummy;
+-    char* ptr;
+-    char buf[256];
+-    
+-    rp = real_roomp(room);
+-
+-    if (!rp) {
+-	sprintf(buf, "setup_dir(%d, %d): no such room!\n", room, dir);
+-	log_msg(buf);
+-	
+-	rp = &dummy;            /* this is a quick fix to make the game */
+-	dummy.number = room;	/* stop crashing   */
+-    }
+-
++/* Read into the room under construction, even when a room of the same
++   number exists. A builder can read past it without loading it. */
++static int setup_dir(FILE *fl, struct room_data *rp, int dir)
++{
++    char *ptr, buf[256];
++    if (rp->dir_option[dir])
++        free_exit(rp->dir_option[dir]);
+     CREATE(rp->dir_option[dir], struct room_direction_data, 1);
+ 
+     rp->dir_option[dir]->general_description = fread_string_or_null(fl);
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -966,21 +966,6 @@
+   return S_ISREG(st.st_mode);
+ }
+ 
+-int access_check(struct char_data* ch, char* file)
+-{
+-  char buf[256];
+-
+-  /* PAC -- modified index check to fail only if / occurs more than once */
+-  if((TRUST(ch) < TRUST_LORD) && ( index(file, '/') != rindex(file, '/')))
+-  {
+-    sprintf(buf, "Illegal file name: %s\n", file);
+-    send_to_char(buf, ch);
+-    return 1;
+-  }
+-
+-  return 0;
+-}
+-
+ /* The reader adds a carriage return to each line. A tilde at the end of
+    one of those lines would end the text earlier than its writer wanted. */
+ static bool room_text(FILE *fp, const char *text)
+@@ -1085,94 +1070,188 @@
+     send_to_char("\n\rDone\n\r", ch);
+ }
+ 
+-void RoomLoad( struct char_data *ch, room_num start, room_num end, const char *fname)
+-{
+-    FILE *fp;
+-    int found = FALSE, x;
+-    room_num vnum;
+-    char buf[256], *ptr;
+-    struct room_data *rp, dummy;
++/* Only a lord can read from a subdirectory. A name has to stay within
++   the directory of room files, and each directory has to be its own. */
++static bool room_name(struct char_data *ch, const char *name)
++{
++    if (!name || !*name) return false;
++    if (TRUST(ch) < TRUST_LORD && strchr(name, '/')) return false;
++    for (const char *part = name;;) {
++        size_t n = strcspn(part, "/");
++        if (!n || (n == 1 && part[0] == '.') ||
++            (n == 2 && !strncmp(part, "..", 2))) return false;
++        if (!part[n]) return true;
++        part += n + 1;
++    }
++}
++
++static FILE *open_rooms(char *file)
++{
++    struct stat st;
++    for (char *p = file; *p; p++)
++        if (*p == '/') {
++            *p = 0;
++            bool folder = !lstat(file, &st) && S_ISDIR(st.st_mode);
++            *p = '/';
++            if (!folder) return NULL;
++        }
++    if (lstat(file, &st) || !S_ISREG(st.st_mode)) return NULL;
++    return fopen(file, "r");
++}
++
++struct room_step {
++    room_data *room;
++    char *message;
++    room_step *next;
++};
++
++static void add_room_step(room_step *&last, room_data *room, const char *message)
++{
++    CREATE(last->next, room_step, 1);
++    last = last->next;
++    last->room = room;
++    if (message) {
++        size_t size = strlen(message) + 1;
++        CREATE(last->message, char, size);
++        memcpy(last->message, message, size);
++    }
++}
++
++/* Leave the world alone until the whole request has been read. */
++static bool read_rooms(FILE *fp, room_num first, room_num last,
++                       room_step *steps, bool& found)
++{
++    char bytes[MAX_STRING_LENGTH];
++    size_t n;
++    while ((n = fread(bytes, 1, sizeof(bytes), fp)))
++        if (memchr(bytes, 0, n)) return false;
++    if (ferror(fp) || fseek(fp, 0, SEEK_SET)) return false;
++
++    char line[256];
++    room_num number = NOWHERE;
++    while (!found && fgets(line, sizeof(line), fp)) {
++        if (!strncmp(line, "$~", 2)) break;
++        if (*line != '#') {
++            line[strcspn(line, "\n")] = 0;
++            char note[sizeof(line) + 80];
++            snprintf(note, sizeof(note), "after #%ld, skipping: \"%s\"\n\r", number, line);
++            add_room_step(steps, NULL, note);
++            continue;
++        }
++        const char *at = line + 1;
++        if (!parse_number("room file", "vnum", number, &at, &number) ||
++            number < 0 || number >= WORLD_SIZE) return false;
++        room_data *read;
++        CREATE(read, struct room_data, 1);
++        read->number = number;
++        if (!load_one_room(fp, read, room_for_builder)) {
++            cleanout_room(read);
++            FREE(read);
++            return false;
++        }
++        if (number < first || number > last) {
++            cleanout_room(read);
++            FREE(read);
++            add_room_step(steps, NULL, ".");
++        } else {
++            add_room_step(steps, read, NULL);
++            found = number == last;
++        }
++    }
++    return !ferror(fp);
++}
++
++/* This is the same room. Its people, items, light, programs and their
++   variables and ongoing spells stay. The old exits, texts and timers end. */
++static void take_room(struct char_data *ch, room_data *read)
++{
++    room_data *here = real_roomp(read->number);
++    if (!here) {
++        here = room_find_or_create(read->number);
++        send_to_char("+", ch);
++    } else {
++        if (here->people)
++            act("$n reaches down and scrambles reality.", FALSE, ch, NULL,
++                here->people, TO_ROOM);
++        cleanout_room(here);
++        send_to_char("-", ch);
++    }
++    /* Only the fields of a room record. The live lists and every other
++       part of a room that is already here stay with their owners. */
++    here->number = read->number;
++    here->zone = read->zone;
++    here->sector_type = read->sector_type;
++    /* A record without these fields leaves their dormant values alone. */
++    if (read->sector_type == SECT_WATER_NOSWIM || read->sector_type == SECT_UNDERWATER) {
++        here->river_dir = read->river_dir;
++        here->river_speed = read->river_speed;
++    }
++    here->tele_time = read->tele_time;
++    here->tele_targ = read->tele_targ;
++    here->tele_mask = read->tele_mask;
++    here->tele_cnt = read->tele_cnt;
++    if (read->room_flags & TUNNEL)
++        here->moblim = read->moblim;
++    here->name = read->name;
++    here->description = read->description;
++    here->ex_description = read->ex_description;
++    for (int n = 0; n < NUM_OF_DIRS; ++n)
++        here->dir_option[n] = read->dir_option[n];
++    here->room_flags = read->room_flags;
++}
++
++void RoomLoad(struct char_data *ch, room_num start, room_num end, const char *fname)
++{
++    if (!builder_range(start, end)) {
++        send_to_char("I don't know those room #s.  make sure they are all\n\r", ch);
++        send_to_char("contiguous.\n\r", ch);
++        return;
++    }
++    const char *name = fname ? fname : GET_IDENT(ch);
++    char file[MAX_INPUT_LENGTH + 16];
++    if (!room_name(ch, name) ||
++        snprintf(file, sizeof(file), "world/%s", name) >= (int)sizeof(file)) {
++        char why[MAX_INPUT_LENGTH + 48];
++        snprintf(why, sizeof(why), "Illegal file name: world/%s\n", name ? name : "");
++        send_to_char(why, ch);
++        return;
++    }
++    FILE *fp = open_rooms(file);
++    if (!fp) {
++        send_to_char("You don't appear to have an area...\n\r", ch);
++        return;
++    }
++    send_to_char("Searching and loading rooms\n\r", ch);
++    bool found = false;
+     int cut = texts_cut;
+-
+-    sprintf(buf, "world/%s", fname ? fname : GET_IDENT(ch));
+-    if(access_check(ch, buf))
+-      return;
+-
+-    if ((fp = fopen(buf,"r")) == NULL)
+-    {
+-      send_to_char("You don't appear to have an area...\n\r",ch);
+-      return;
+-    }
+-
+-    send_to_char("Searching and loading rooms\n\r",ch);
+-
+-    while ((!found) && ((x = feof(fp)) != TRUE)) {
+-
+-	if(!(ptr = fgets(buf, sizeof(buf), fp)))
+-	    break;
+-
+-	if(*ptr == '#')
+-	{
+-	    ptr++;
+-	    if(!parse_number(buf, "vnum", vnum, (const char**) &ptr, &vnum))
+-	    {
+-		log_msg("while looking for next room");
+-		continue;
+-	    }
+-
+-	    if ((vnum >= start) && (vnum <= end))
+-	    {
+-		if (vnum == end)
+-		    found = TRUE;
+-
+-		if ((rp=real_roomp(vnum)) == 0) { /* empty room */
+-		    CREATE(rp, struct room_data, 1);
+-		    room_enter(vnum, rp);
+-		    send_to_char("+",ch);
+-		} else {
+-		    if (rp->people) {
+-			act("$n reaches down and scrambles reality.",
+-			    FALSE, ch, NULL, rp->people, TO_ROOM);
+-		    }
+-		    cleanout_room(rp);
+-		    send_to_char("-",ch);
+-		}
+-
+-		rp->number = vnum;
+-		load_one_room(fp, rp);
+-
+-	    }
+-	    else
+-	    {
+-		send_to_char(".",ch);
+-		/*  read w/out loading */
+-		dummy.number = vnum;
+-		load_one_room(fp, &dummy);
+-		cleanout_room(&dummy);
+-	    }
+-	}
+-	else if(!strncmp(ptr, "$~", 2))
+-	    break;
+-	else
+-	{
+-	    char logbuf[256];
+-	    if((ptr = strchr(buf, '\n')))
+-		*ptr = 0;
+-	    sprintf(logbuf, "after #%ld, skipping: \"%s\"\n\r", vnum, buf);
+-	    send_to_char(logbuf, ch);
+-	}
+-    }
+-    fclose(fp);
+-
+-    if (!found) {
+-	send_to_char("\n\rThe room number(s) that you specified could not all be found.\n\r",ch);
+-    } else {
+-	send_to_char("\n\rDone.\n\r",ch);
+-    }
++    room_step steps = { NULL, NULL, NULL };
++    bool ok = read_rooms(fp, start, end, &steps, found);
++    if (fclose(fp)) ok = false;
++
++    while (steps.next) {
++        room_step *step = steps.next;
++        steps.next = step->next;
++        if (step->room) {
++            if (ok) take_room(ch, step->room);
++            else cleanout_room(step->room);
++            FREE(step->room);
++        } else {
++            if (ok) send_to_char(step->message, ch);
++            FREE(step->message);
++        }
++        FREE(step);
++    }
++    if (!ok) {
++        send_to_char("The room file could not be read. No rooms were changed.\n\r", ch);
++        return;
++    }
++    if (!found)
++        send_to_char("\n\rThe room number(s) that you specified could not all be found.\n\r", ch);
++    else
++        send_to_char("\n\rDone.\n\r", ch);
+     if (texts_cut != cut)
+-	send_to_char("A text in that file is too long and was cut off.  Its rest is only in the file:\n\r"
+-		     "rsave would lose it.\n\r",ch);
+-
++        send_to_char("A text in that file is too long and was cut off.  Its rest is only in the file:\n\r"
++                     "rsave would lose it.\n\r", ch);
+ }
+ 
+ void fake_setup_dir(FILE *fl, int room, int dir)
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1354,23 +1354,18 @@
+ 
+ void do_rload(struct char_data *ch, char *argument, int cmd)
+ {
+-  char i, fname[MAX_INPUT_LENGTH];
+-  int start= -1, end = -2;
++  char name[MAX_INPUT_LENGTH];
++  room_num first, last;
+ 
+   if (IS_NPC(ch)) return;
+-
+-  for (i = 0; *(argument + i) == ' '; i++);
+-  if (!*(argument + i)) {
++  while (*argument == ' ') argument++;
++  if (!*argument) {
+     send_to_char("Load? Fine!  Load we must, But what?\n\r", ch);
+     return;
+   }
+-
+-  if (sscanf(argument,"%d %d %s", &start, &end, fname) < 3)
+-    strcpy(fname, GET_IDENT(ch));
+-
+-  if ((start <= end) && (start != -1) && (end != -2)) {
+-    RoomLoad(ch,start,end,fname);
+-  }
++  int fields = room_request(argument, &first, &last, name);
++  if (fields >= 2 && first <= last && first != -1 && last != -2)
++    RoomLoad(ch, first, last, fields == 3 ? name : GET_IDENT(ch));
+ }
+ 
+ 
+@@ -4356,9 +4351,9 @@
+ 	act("$n grabs $p from nothingness!", FALSE, ch, obj, 0, TO_ROOM);
+ 	act("You now have $p.", FALSE, ch, obj, 0, TO_CHAR);
+     } else if (is_abbrev(type, "room")) {
+-	int	start, end;
+-
+-	switch (sscanf(num, "%d %d %s", &start, &end, fname)) {
++	room_num start, end;
++
++	switch (room_request(num, &start, &end, fname)) {
+ 	case 3:			/* 2 numbers and a filename */
+ 	    RoomLoad(ch, start, end, fname);
+ 	    break;
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -96,7 +96,8 @@
+ void free_obj(struct obj_data* obj);
+ void free_extra_descr(struct extra_descr_data* ed);
+ void free_exit(struct room_direction_data* exit);
+-int load_one_room(FILE* fl, struct room_data* p);
++enum room_source { room_at_boot, room_for_builder };
++int load_one_room(FILE* fl, struct room_data* p, room_source source = room_at_boot);
+ struct index_data* generate_indices(FILE* fl, int* top);
+ int UnderLimit(int rnum, int most, int init, int level, int type);
+ void extract_obj(struct obj_data *obj);

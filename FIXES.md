@@ -477,6 +477,7 @@ so whether there were any is not known.
 | Nothing said how long the files of `bug`, `idea`, `typo` and `wizrep` may get. | Each takes a MiB. After that you read that the file could not be opened, and what is in it stays. | [0366](compat/0366-notes-have-an-end.patch) |
 | A failed Instazone could replace the last copy of an area. | It checks the range first and finishes the new file before replacing the old one. | [0455](compat/0455-whole-zone.patch) |
 | An unsuccessful Rsave could leave a builder without the previous rooms. | Rsave keeps them until the new file and the backup are ready. Room ranges and the order of extra descriptions agree with the reader. | [0456](compat/0456-rooms-kept.patch) |
+| Reloading rooms could change a room outside the range, leave a half-loaded area or close the bank. | Rload and Load Room read a complete set first. The people, items, bank and room programs stay in place. | [0457](compat/0457-read-rooms.patch) |
 
 ## Memory that was used wrongly
 

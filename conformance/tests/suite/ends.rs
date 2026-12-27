@@ -320,6 +320,26 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
         written,
         b"#40001\n40001~\nEmpty\n~\n148 0 0\nD0\n~\n~\n5 0 40002\nE\nold~\none~\nE\nnew~\ntwo~\nS\n"
     );
+    // Reading past the first room cannot put a door in that room.
+    let staged = game.lib().join("world/floor");
+    let still = game.lib().join("world/still");
+    let once = b"#40001\nElsewhere~\nQuiet~\n148 0 0\nD1\n~\n~\n1 0 40002\nS\n";
+    let next = b"#40002\nNext~\nQuiet~\n148 0 0\nS\n";
+    fs::write(&staged, [once.as_slice(), next.as_slice()].concat()).unwrap();
+    let said = game.types(god, "rload 40002 40002 floor").text();
+    assert!(said.contains(".-") && said.contains("Done."), "{said:?}");
+    game.types(god, "rsave 40001 40001 still");
+    assert_eq!(fs::read(&still).unwrap(), written);
+    // Without an end marker for the second room the first also stays as it was.
+    fs::write(&staged, [once.as_slice(), &next[..next.len() - 2]].concat()).unwrap();
+    let said = game.types(god, "load room 40001 40002 floor").text();
+    assert!(said.contains("No rooms were changed."), "{said:?}");
+    game.types(god, "rsave 40001 40001 still");
+    assert_eq!(fs::read(&still).unwrap(), written);
+    // A round trip keeps both descriptions in the same order.
+    game.types(god, "rload 40001 40001 sketch");
+    game.types(god, "rsave 40001 40001 still");
+    assert_eq!(fs::read(&still).unwrap(), written);
     game.types(god, &format!("goto {ROOM}"));
     game.types(god, "edit extra wall");
     let mut lines = 0;

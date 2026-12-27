@@ -2664,14 +2664,6 @@
       "bindings": {
         "How": "sscanf",
         "In": "do_make"
-      },
-      "count": 2
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "sscanf",
-        "In": "do_rload"
       }
     },
     {
