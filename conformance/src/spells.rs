@@ -2204,6 +2204,17 @@ pub struct Turns<'a> {
 }
 
 impl<'a> Turns<'a> {
+    /// The outpost and the Void. The first number in the
+    /// captain's range has no room in the world of the game.
+    pub fn outpost(&mut self) {
+        self.server.tell("outpost");
+        let world = &mut self.ours.world;
+        world.makes_a_room(RoomNumber::VOID).unwrap();
+        for number in 21277..=21333 {
+            world.makes_a_room(RoomNumber(number)).unwrap();
+        }
+    }
+
     /// The hour in the game. These are turns of a procedure, with
     /// the change of hour and the journey between turns supplied.
     pub fn hour(&mut self, hour: u8) {

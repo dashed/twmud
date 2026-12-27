@@ -136,6 +136,7 @@
  *   hour H               set the hour of the game
  *   arrives WHO ROOM     between turns, end the trip here
  *   delivery WHO         step of the elf, trail destination or -1, and its patience
+ *   outpost              add the rooms of the captain and the soldiers
  *   marked WHO YES       whether the player is marked as a killer from now on
  *   blast WHO            space for skills, classes, psionic level and blast learned
  *   sought WHO           the person at the end of their trail, or -1 for no trail
@@ -259,9 +260,9 @@ static struct person {
     struct char_data *own; /* of a player who has another shape */
 } person[MOST];
 
-/* The monsters that a spell has called. */
+/* The monsters that a spell or the ghost captain has called. */
 static int comers;
-static struct char_data *comer[MOST];
+static struct char_data *comer[MOST + END_ROOM - START_ROOM];
 
 static int things;
 static struct obj_data *thing[MOST_THINGS];
@@ -983,7 +984,7 @@ static bool is_next(const char *what)
 /* The same places in memory for each scene. */
 static void new_room(int number, int zone, int sector, long flags)
 {
-    static struct room_data *kept[LAST + 1];
+    static struct room_data *kept[END_ROOM + 1];
     struct room_data *&rp = kept[number];
     if (rp) memset(rp, 0, sizeof *rp);
     else CREATE(rp, struct room_data, 1);
@@ -1020,6 +1021,7 @@ static void scene(void)
     new_room(FAR, 1, SECT_INSIDE, 0);
     new_room(1414, 1, SECT_INSIDE, 0);
     new_room(1499, 1, SECT_INSIDE, 0);
+    top_of_world = LAST;
     time_info.hours = 0;
     for (int number = 3001; number <= 3032; number++) new_room(number, 2, SECT_INSIDE, 0);
     static const int more[] = {3214, 7601, 7618, 7633, LAST};
@@ -1430,7 +1432,10 @@ static void state(void)
 {
     struct char_data *ch;
     AITER_F(each, ch, struct char_data *, &character_list)
-        if (number_of(ch) < 0) comer[comers++] = ch;
+        if (number_of(ch) < 0) {
+            if (comers >= MOST + END_ROOM - START_ROOM) exit(5);
+            comer[comers++] = ch;
+        }
     END_AITER(each)
     for (int i = 0; i < persons + comers; i++) {
         ch = i < persons ? person[i].ch : comer[i - persons];
@@ -1934,6 +1939,11 @@ int main(int argc, char **file)
             else if (is_next("miss_second_gate")) miss_gate = 2;
             else if (is_next("replaces_target")) replaces_target();
             else if (is_next("hour")) time_info.hours = word();
+            else if (is_next("outpost")) {
+                top_of_world = END_ROOM;
+                for (int room = START_ROOM + 1; room <= END_ROOM; room++)
+                    new_room(room, 2, SECT_INSIDE, 0);
+            }
             else if (is_next("arrives")) {
                 int who = word();
                 int to = word();

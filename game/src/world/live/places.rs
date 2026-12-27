@@ -322,6 +322,10 @@ impl World {
         self.places.people.holder(character)
     }
 
+    pub(crate) fn zone_of(&self, who: CharacterId) -> Option<ZoneNumber> {
+        Some(self.room(self.room_of(who)?)?.zone)
+    }
+
     pub fn people(&self, room: RoomId) -> impl Iterator<Item = CharacterId> {
         self.places.people.members(room)
     }

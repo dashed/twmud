@@ -15,7 +15,6 @@ use crate::telling::{Stage, Telling};
 use crate::world::code::{Coded, ItemKind, Sector};
 use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, Condition, Energy, Kind, Place, RoomId, Slot, Wear, World};
-use crate::world::number::ZoneNumber;
 use crate::world::trust;
 
 use amounts::{Body, asleep};
@@ -41,7 +40,7 @@ pub fn hour(game: &mut impl Scene) {
 
 fn one(game: &mut impl Scene, who: CharacterId) {
     let leader = game.world().leader(who);
-    if leader.is_some_and(|leader| zone_of(game.world(), who) != zone_of(game.world(), leader)) {
+    if leader.is_some_and(|leader| game.world().zone_of(who) != game.world().zone_of(leader)) {
         following::stop(game, who);
     }
     let Some(body) = body(game, who, game.now()) else {
@@ -173,10 +172,6 @@ pub fn heals(game: &mut (impl Stage + Clock), who: CharacterId, percent: u32) {
     let world = game.world_mut();
     world.mana_comes_back(who, mana, body.most_mana());
     world.movement_comes_back(who, movement, body.most_movement());
-}
-
-fn zone_of(world: &World, who: CharacterId) -> Option<ZoneNumber> {
-    Some(world.room(world.room_of(who)?)?.zone)
 }
 
 /// What counts for how they recover, and for the most that they can have. None for whoever is gone or

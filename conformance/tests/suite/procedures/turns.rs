@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 100;
+const HERE: usize = 101;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -737,6 +737,103 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
 }
 
+/// Only a soldier the captain can see blocks the call. The soldiers
+/// of the shipped world arrive invisible, and a lieutenant lacks "gds".
+fn captain() {
+    use conformance::spells::{OUTPOST, Turns};
+
+    let [soldier, lieutenant, leader] = OUTPOST;
+    let other = crate::spells::somebody;
+    let troop = |kind| Person {
+        is_away: true,
+        ..other().of_kind(kind)
+    };
+    let commander = troop(leader);
+    let watchful = Person {
+        affected: commander.affected.with(AffectFlags::DETECT_INVISIBLE),
+        ..commander.clone()
+    };
+    let asleep = Person {
+        position: Position::Sleeping,
+        ..commander.clone()
+    };
+    let seated = Person {
+        falls: Some(Position::Sitting),
+        fights: Some(1),
+        ..watchful.clone()
+    };
+    let field = |captain, guard| {
+        let mut scene = crate::spells::in_a_field(vec![
+            captain,
+            other(),
+            Person {
+                place: Place::Near,
+                ..other()
+            },
+            Person {
+                place: Place::Far,
+                ..other()
+            },
+            Person {
+                place: Place::Far,
+                ..troop(guard)
+            },
+        ]);
+        scene.flags = RoomFlags::PEACEFUL.with(RoomFlags::SILENCE);
+        scene
+    };
+    for (actor, fellow, takes_turn, calls) in [
+        (asleep, soldier, false, false),
+        (watchful.clone(), soldier, false, false),
+        (seated, soldier, true, false),
+        (watchful, lieutenant, true, true),
+    ] {
+        let scene = field(actor, fellow);
+        let mut both = Turns::new(&scene, rig());
+        both.outpost();
+        both.hour(22);
+        let (seen, took) = both.acts(0, leader, 0);
+        assert_eq!((took, !seen.built.is_empty()), (takes_turn, calls));
+    }
+    let scene = field(commander, soldier);
+    let mut both = Turns::new(&scene, rig());
+    for hour in [21, 23] {
+        both.hour(hour);
+        let (seen, took) = both.acts(0, leader, 0);
+        assert!(!took && seen.built.is_empty());
+    }
+    let mut first = false;
+    let mut last = false;
+    let mut ranks = [false; 2];
+    for seed in 0..24 {
+        both.reset();
+        both.outpost();
+        both.hour(22);
+        let (seen, took) = both.acts(0, leader, seed);
+        let reads = |reader, part: &str| {
+            seen.events
+                .iter()
+                .any(|e| matches!(e,Event::Reads{who,text} if *who==reader && text.contains(part)))
+        };
+        assert!(took && reads(1, "Awaken my soldiers!") && reads(1, "very, very afraid."));
+        assert!(!reads(2, "Awaken my soldiers!"));
+        let cry = "strange cry";
+        assert!(reads(1, cry) && reads(2, cry) && !reads(3, cry));
+        let arrivals = &seen.people[scene.people.len()..];
+        for (one, built) in arrivals.iter().zip(&seen.built) {
+            assert!(matches!(one.room, Some(0 | 21277..=21332)));
+            first |= one.room == Some(0);
+            last |= one.room == Some(21332);
+            ranks[0] |= built.kind == 21138;
+            ranks[1] |= built.kind == 21139;
+        }
+        if first && last && ranks == [true, true] {
+            return;
+        }
+    }
+    panic!("both ranks and the ends of the route");
+}
+
 /// Only the soldiers leave at dawn. They can strike a hidden
 /// player but will pass over their captain.
 fn soldiers() {
@@ -1113,6 +1210,7 @@ fn a_guard_does_what_it_does_in_the_server() {
     golgar();
     cave_guard();
     soldiers();
+    captain();
     // The guard of Rivendell has a different duty. People arrive at the
     // head of the list. A marked killer is first, a tie for evil goes last.
     let mut server = rig();
