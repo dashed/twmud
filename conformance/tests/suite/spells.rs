@@ -887,6 +887,25 @@ fn whoever_walks_to_themselves_stays_where_they_are() {
 #[test]
 fn everything_is_identified_as_in_the_server() {
     let mut server = rig();
+    let mut me = somebody();
+    me.is_also(Class::Warrior, 60);
+    me.abilities[2] = 17;
+    me.knows.push((Skill::Appraise, 50));
+    let mut scene = in_a_field(vec![me]);
+    let mut sword = Thing::new(At::Carried(0), ItemNumber(3022));
+    sword.values = [0, 20, 40, 8];
+    scene.things = vec![sword];
+    let (seen, _) = scene.server_reads(&mut server, "appraise sword", 0);
+    let dice = |seen: &Seen, part: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains(part)))
+    };
+    assert!(dice(&seen, "'30D20'"), "appraisal draw order");
+    scene.things[0].values[1] = 1_500_000_000;
+    let (seen, _) = scene.server_reads(&mut server, "appraise sword", 5);
+    assert!(dice(&seen, "'2147483647D60'"), "largest appraisal");
+
     let all = &Kinds::All.known().items;
     assert!(all.iter().count() > 2_900);
     for kind in all.iter() {
