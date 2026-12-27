@@ -815,11 +815,24 @@ fn a_cocoon_heals_whoever_lies_in_it() {
 #[test]
 fn a_shape_is_not_one_of_its_kind() {
     let mut play = Play::new(0);
+    let mut world = World::new(definitions().clone());
+    let new = somebody(&mut world);
+    let own = world.enter_player(login("Somebody"), new, Player::default());
+    let same = |play: &mut Play, world: &World| {
+        let (counted, there) = play.kind(WOLF);
+        assert_eq!((counted, there), (0, 0));
+        assert_eq!(world.monster_count(MONSTER).unwrap().all(), counted);
+        assert_eq!(world.check(), Vec::<String>::new());
+    };
     for _ in 0..3 {
+        let body = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
+        assert_eq!(world.monster_count(MONSTER).unwrap().all(), 1);
         play.see(&format!("shape {OTHER} {WOLF}"));
-        assert_eq!(play.kind(WOLF), (0, 0));
+        let _ = world.take_shape(own, body, NOW).unwrap();
+        same(&mut play, &world);
         play.does(OTHER, "return");
-        assert_eq!(play.kind(WOLF), (0, 0));
+        let _ = world.come_back(body, NOW).unwrap();
+        same(&mut play, &world);
     }
     assert!(play.0.see("see").clients[&2].state == Some(state::PLAYING));
     play.end();
