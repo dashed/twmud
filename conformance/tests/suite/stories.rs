@@ -8756,8 +8756,7 @@ fn programs_of_fights_do_the_same() {
 /// Whoever goes away with a gift is saved with it before somebody else gets the next one.
 #[test]
 fn gifts_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
-    let told = tell_all(gifts, &not_yet);
+    let [told] = Witnesses::Gifts.tell([gifts]);
     told.are_read_in(
         &[
             ("a refusal", GOD, "Heard useless"),
@@ -9573,6 +9572,7 @@ fn the_one_ring(seed: u64) -> History {
 /// that happens to be made in some other story does not count.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Witnesses {
+    Gifts,
     Pupils,
     Trade,
     Magic,
@@ -9583,6 +9583,7 @@ impl Witnesses {
     fn for_procedure(which: Procedure) -> Self {
         use Procedure::*;
         match which {
+            DungeonMaster => Self::Gifts,
             GuildMaster => Self::Pupils,
             Avatar | Altar | Bank | Board | Chests | Copier | Dump | Emperor | Fountain
             | Forger | GuildBank | HeroRing | Keeper | Morgue | Pawnshop | Receptionist

@@ -44,7 +44,7 @@ pub enum Place {
     Carried(CharacterId),
     Worn(CharacterId, Slot),
     Inside(ItemId),
-    /// It is for sale, or owed to somebody, and nobody has it: see [`sale`](super::sale).
+    /// For sale, owed to somebody or unclaimed: see [`sale`](super::sale).
     Lot(LotId),
 }
 
@@ -103,7 +103,7 @@ pub enum CannotPut {
     SlotTaken,
     /// As many items have come as there are numbers for them.
     Full,
-    /// The auction has it, and nobody else says where it goes: see [`sale`](super::sale).
+    /// Only the owner of lots moves things to or from them: see [`sale`](super::sale).
     InTheAuction,
 }
 
@@ -562,7 +562,7 @@ impl World {
     /// worked out anew each time that somebody asks, so this strength is the only thing that stays
     /// when the item goes.
     ///
-    /// What the auction has stays there, and nothing else comes to it: [`World::offers`].
+    /// Only the owner of lots moves things to or from them: [`World::offers`].
     pub fn put(&mut self, item: ItemId, place: Place) -> Result<Place, CannotPut> {
         self.may_come(place)?;
         if let Some(Place::Lot(_)) = self.place(item) {
@@ -571,7 +571,7 @@ impl World {
         self.goes(item, place)
     }
 
-    /// The same, also from and to the auction, for whoever sees to that: [`sale`](super::sale).
+    /// The same, also from and to a lot, for whoever sees to that: [`sale`](super::sale).
     pub(super) fn goes(&mut self, item: ItemId, place: Place) -> Result<Place, CannotPut> {
         self.is_there(place)?;
         let before = self.things.put(item, place)?;

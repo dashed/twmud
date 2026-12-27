@@ -14,7 +14,7 @@ use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::name_of_change;
 use crate::world::flags::ItemFlags;
 use crate::world::live::lessons::{Lesson, Note, Refusal, Warning};
-use crate::world::live::{CharacterId, Gone, ItemId, Kind, Place, World};
+use crate::world::live::{CharacterId, Gone, ItemId, Kind, World};
 use crate::world::number::MonsterNumber;
 use crate::world::trust;
 use rules::position::Position;
@@ -245,14 +245,14 @@ fn give(scene: &mut (impl Making + Speaking), who: CharacterId, argument: &[u8])
                 Refusal::Gold => "You can't afford my help.",
                 _ => "Thank you, but that's useless to me.",
             };
+            let Some(gift) = scene.world_mut().refuses_gift(who, item) else {
+                return true;
+            };
             speech::say(scene, teacher, words.as_bytes(), Tone::Plain);
-            speech::say(scene, teacher, b"I think I'll be nice today.", Tone::Plain);
-            // The returned item becomes the first thing carried. A program
-            // that heard the reply may already have taken it away.
-            let hands = Place::Carried(who);
-            if scene.world().place(item) == Some(hands)
-                && scene.world_mut().put(item, hands).is_ok()
-            {
+            if scene.world().character(teacher).is_some() {
+                speech::say(scene, teacher, b"I think I'll be nice today.", Tone::Plain);
+            }
+            if gift.goes_back(scene.world_mut()) && scene.world().character(teacher).is_some() {
                 shows(scene, teacher, who, item, true);
             }
         }

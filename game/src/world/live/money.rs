@@ -161,6 +161,13 @@ impl From<Purse> for Account {
     }
 }
 
+/// An unclaimed lot closes with nothing in it. A sale or a debt says
+/// where any gold left in its purse belongs.
+pub(super) enum LotEnd {
+    Empty,
+    To(Outside),
+}
+
 /// See the head of this module.
 #[derive(Debug)]
 pub(super) struct Gold(gold::Gold);
@@ -220,9 +227,14 @@ impl Gold {
         self.open(Purse::Lot(lot), 0, Outside::New);
     }
 
-    /// What is still in it goes there.
-    pub(super) fn closes_a_lot(&mut self, lot: LotId, to: Outside) {
-        self.close(Purse::Lot(lot), to);
+    /// An unclaimed lot cannot pay out. Leave it open if it has anything.
+    #[must_use]
+    pub(super) fn closes_a_lot(&mut self, lot: LotId, end: LotEnd) -> bool {
+        let purse = Purse::Lot(lot);
+        match end {
+            LotEnd::Empty => self.0.close(purse.into()).is_ok(),
+            LotEnd::To(to) => self.close(purse, to).is_some(),
+        }
     }
 }
 

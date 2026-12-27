@@ -112,4 +112,5 @@ fn planted_teacher(world: &mut crate::world::live::World, who: CharacterId, item
     world.first_request(who, planted(), random); //~ world-through-its-owner
     world.another_request(who, planted(), random); //~ world-through-its-owner
     let _ = world.paid_lesson(who, who, item); //~ world-through-its-owner
+    let _ = world.refuses_gift(who, item); //~ world-through-its-owner
 }

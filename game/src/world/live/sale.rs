@@ -1,6 +1,9 @@
 //! What the auction has: the thing that is for sale, what was bid for it, and what is somebody's who could
 //! not have it yet. [`crate::auction`] says what everybody reads of it.
 //!
+//! A gift that a master refuses is also in the world while nobody carries
+//! it. It has a lot of its own, without an offer, a bid or a debt.
+//!
 //! Each of these is a [`Lot`]. A lot is a [`Place`] and a [`Purse`] of its own, so its thing and its gold are
 //! nowhere else, and there is one lot for sale at most. That gold which somebody has bid is with the bidder, the
 //! auction or the seller, at any moment, comes from three things:
@@ -21,7 +24,7 @@
 use rules::auction::{self, Asked, End, Over, Refused, Whose};
 
 use super::arena::Id;
-use super::money::{CannotPay, Outside, Purse, hand_or_pile};
+use super::money::{CannotPay, LotEnd, Outside, Purse, hand_or_pile};
 use super::{CharacterId, ItemId, Place, World, enter};
 use crate::random::Random;
 use crate::save::{FileName, InFile, Installed, Save};
@@ -40,6 +43,29 @@ pub struct Lot(Is);
 enum Is {
     ForSale(Sale),
     Owed(Owed),
+    Unclaimed,
+}
+
+/// Only the same giver can have this item back, even after a move.
+#[must_use]
+pub(crate) struct RefusedGift {
+    from: CharacterId,
+    item: ItemId,
+    lot: LotId,
+}
+
+impl RefusedGift {
+    pub(crate) fn goes_back(self, world: &mut World) -> bool {
+        let Self { from, item, lot } = self;
+        if world.place(item) != Some(Place::Lot(lot)) {
+            // Removing the item already closed its lot.
+            return false;
+        }
+        // If the giver has left, closing the lot also removes its contents.
+        let back = world.goes(item, Place::Carried(from)).is_ok();
+        world.close_lot(lot, LotEnd::Empty);
+        back
+    }
 }
 
 #[derive(Debug)]
@@ -177,7 +203,7 @@ impl World {
     fn sale(&self) -> Option<(LotId, &Sale)> {
         self.lots.iter().find_map(|(id, lot)| match &lot.0 {
             Is::ForSale(sale) => Some((id, sale)),
-            Is::Owed(_) => None,
+            Is::Owed(_) | Is::Unclaimed => None,
         })
     }
 
@@ -185,14 +211,14 @@ impl World {
         let (id, _) = self.sale()?;
         match &mut self.lots.get_mut(id)?.0 {
             Is::ForSale(sale) => Some((id, sale)),
-            Is::Owed(_) => None,
+            Is::Owed(_) | Is::Unclaimed => None,
         }
     }
 
     fn owed(&self, lot: LotId) -> Option<&Owed> {
         match &self.lots.get(lot)?.0 {
             Is::Owed(owed) => Some(owed),
-            Is::ForSale(_) => None,
+            Is::ForSale(_) | Is::Unclaimed => None,
         }
     }
 
@@ -240,14 +266,31 @@ impl World {
         lot
     }
 
-    /// There is no such lot any more. What is still in it goes there, or is gone.
-    fn close_lot(&mut self, lot: LotId, to: Outside) {
+    /// Close its purse first. Only the lot owner can take away what remains.
+    fn close_lot(&mut self, lot: LotId, end: LotEnd) {
+        if !self.gold.closes_a_lot(lot, end) {
+            return;
+        }
         self.lots.remove(lot);
-        self.gold.closes_a_lot(lot, to);
         let rest: Vec<_> = self.items_in(Place::Lot(lot)).collect();
         for item in rest {
             self.remove_item(item);
         }
+    }
+
+    fn sets_aside(&mut self, who: CharacterId, item: ItemId) -> Option<LotId> {
+        if self.place(item) != Some(Place::Carried(who)) {
+            return None;
+        }
+        let lot = self.new_lot(Is::Unclaimed);
+        self.changes_hands(item, Place::Lot(lot));
+        Some(lot)
+    }
+
+    /// The room hears both replies while the offering is out of the giver's hands.
+    pub(crate) fn refuses_gift(&mut self, from: CharacterId, item: ItemId) -> Option<RefusedGift> {
+        let lot = self.sets_aside(from, item)?;
+        Some(RefusedGift { from, item, lot })
     }
 
     /// Something that somebody carries is for sale from now on, and not theirs until it comes back.
@@ -347,7 +390,7 @@ impl World {
             (None, _) => {}
         }
         ended.gold = player(gold).map(|to| self.owe(to, Some(lot), None, 0));
-        self.close_lot(lot, Outside::Forfeit);
+        self.close_lot(lot, LotEnd::To(Outside::Forfeit));
         Some(ended)
     }
 
@@ -460,7 +503,7 @@ impl World {
         if let Some(player) = self.player_mut(own) {
             player.learned.hero = player.learned.hero.saturating_add(hero_points);
         }
-        self.close_lot(lot, Outside::Forfeit);
+        self.close_lot(lot, LotEnd::To(Outside::Forfeit));
         Some(body)
     }
 
@@ -525,7 +568,7 @@ impl World {
         };
         let has_it = owed.attempt.has_it(file);
         if has_it {
-            self.close_lot(lot, Outside::Save);
+            self.close_lot(lot, LotEnd::To(Outside::Save));
         }
         has_it
     }
@@ -537,7 +580,7 @@ impl World {
         let mut gone = self.all_owed();
         gone.retain(|lot| self.owed(*lot).is_some_and(|owed| is_called(&owed.to)));
         for lot in gone {
-            self.close_lot(lot, Outside::Forfeit);
+            self.close_lot(lot, LotEnd::To(Outside::Forfeit));
         }
     }
 
@@ -548,7 +591,7 @@ impl World {
             let names = match self.lots.get_mut(lot) {
                 Some(Lot(Is::Owed(owed))) => [Some(&mut owed.to), None],
                 Some(Lot(Is::ForSale(sale))) => [Some(&mut sale.seller), sale.bidder.as_mut()],
-                None => [None, None],
+                Some(Lot(Is::Unclaimed)) | None => [None, None],
             };
             for name in names.into_iter().flatten().filter(|name| *name == old) {
                 *name = new.clone();
@@ -560,7 +603,9 @@ impl World {
     /// owed, whoever has taken the thing away: [`World::remove_item`] asks here. Whoever has to tell of it does
     /// before.
     pub(super) fn has_lost_its_thing(&mut self, lot: LotId) {
-        if self.sale().is_some_and(|(for_sale, _)| for_sale == lot) {
+        if matches!(self.lots.get(lot), Some(Lot(Is::Unclaimed))) {
+            self.close_lot(lot, LotEnd::Empty);
+        } else if self.sale().is_some_and(|(for_sale, _)| for_sale == lot) {
             let ended = self.sale_ends(Over::ThingIsGone, Others::default());
             debug_assert!(ended.is_some_and(|ended| ended.thing.is_none()));
         }
@@ -579,6 +624,7 @@ impl World {
                     things == 1 && sale.bidder.is_some() == (self.gold_of_lot(id) > 0)
                 }
                 Is::Owed(_) => things <= 1,
+                Is::Unclaimed => things == 1 && self.gold_in(Purse::Lot(id)) == Some(0),
             };
             if !is_right {
                 wrong.push(format!("{lot:?} has {things} things"));
