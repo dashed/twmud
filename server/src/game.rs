@@ -12,6 +12,7 @@ use game::calendar::hour::Calendar;
 use game::channels::log;
 use game::client::Client;
 use game::commands::{Command, Handler};
+use game::gods::last_on::{Records, Visit};
 use game::gods::messages::Messages;
 use game::gods::shutdown::End;
 use game::idle::{self, Absent};
@@ -160,6 +161,14 @@ impl Game {
     }
 }
 
+impl<P> Records for Play<'_, P> {
+    fn visit(&mut self, who: &Name) -> Option<Visit> {
+        let file = FileName::of(who.as_bytes())?;
+        let bytes = self.bytes_at(who, &file).ok()??;
+        readings::look_up(self, &file, &bytes, Visit::named)
+    }
+}
+
 impl<P> readings::Reports for Play<'_, P> {
     fn records(&self, entry: readings::Entry<'_>) {
         self.game.files.record(self.game.heart.now(), entry);
@@ -182,19 +191,23 @@ impl<P> Play<'_, P> {
         self.read_save(name, Read::Whole)
     }
 
-    fn read_save(&mut self, name: &Name, part: Read) -> Result<Option<Writable>, Unreadable> {
-        let Some(file) = FileName::of(name.as_bytes()) else {
-            return Ok(None);
-        };
-        let bytes = self.game.files.load(&file).map_err(|why| {
+    fn bytes_at(&mut self, name: &Name, file: &FileName) -> Result<Option<Vec<u8>>, Unreadable> {
+        self.game.files.load(file).map_err(|why| {
             log::the_file_has(
                 self,
                 &format!("The save of {} cannot be read: {why}", shown(name)),
             );
             Unreadable
-        })?;
+        })
+    }
+
+    fn read_save(&mut self, name: &Name, part: Read) -> Result<Option<Writable>, Unreadable> {
+        let Some(file) = FileName::of(name.as_bytes()) else {
+            return Ok(None);
+        };
+        let bytes = self.bytes_at(name, &file)?;
         let Some(bytes) = bytes else { return Ok(None) };
-        let result = away::read(&mut self.game.world, name, &bytes);
+        let result = readings::from_file(self, name, &bytes);
         readings::observe(
             result.as_ref().map_err(|_| bytes.as_slice()),
             part,
@@ -202,10 +215,6 @@ impl<P> Play<'_, P> {
             self,
         );
         let reading = result.map_err(|damage| {
-            log::the_file_has(
-                self,
-                &format!("The save of {} is damaged: {damage:?}", shown(name)),
-            );
             if part == Read::Lists {
                 let file = files::player_file(&file);
                 let what = match damage.at.section {
@@ -220,11 +229,8 @@ impl<P> Play<'_, P> {
             }
             Unreadable
         })?;
-        let (save, lost) = reading.accept_losses();
-        for lost in lost {
-            let line = format!("The save of {}: {lost}", shown(name));
-            log::the_file_has(self, &line);
-        }
+        // from_file has already put each loss in the log.
+        let (save, _) = reading.accept_losses();
         if part == Read::Equipment {
             return Ok(Some(save));
         }

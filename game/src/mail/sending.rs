@@ -117,7 +117,9 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
 fn has_a_save(game: &mut impl Mailing, who: &FileName) -> bool {
     let save = game.letters().save_of(who);
     save.is_ok_and(|save| {
-        save.is_some_and(|bytes| crate::player::readings::recipient(game, who, &bytes))
+        save.is_some_and(|bytes| {
+            crate::player::readings::look_up(game, who, &bytes, |_, _| ()).is_some()
+        })
     })
 }
 

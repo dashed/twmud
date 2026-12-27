@@ -9530,24 +9530,44 @@ fn only_a_player_can_be_a_god() {
         ..item(1, -1)
     };
     god.objects = vec![key(), relic];
-    let history = History::new("check-settings", 1, city)
+    fn with_an_old_save(label: &str) -> World {
+        let world = city(label);
+        fs::write(world.save_path("belle"), cut()).unwrap();
+        world
+    }
+    fn cut() -> Vec<u8> {
+        // The character was renamed. The file stops in the last item.
+        let mut saved = in_room(GUARDS, "amber");
+        saved.birth = 1_580_000_000;
+        saved.logon = 1_600_000_000;
+        saved.hostname = b"away.example.invalid".to_vec();
+        saved.points.exp = 1234;
+        saved.objects = vec![key()];
+        saved.aliases.clear();
+        let mut file = saved.encode();
+        file.truncate(file.len() - 2);
+        file
+    }
+    let history = History::new("check-settings", 1, with_an_old_save)
         .player(GOD, god, false)
         .log_in(GOD)
         .step(
             "rank",
             &[(GOD, "wizset all dummy"), (GOD, "@set trust dummy 5")],
-            4,
+            2,
         )
+        .step("last visit", &[(GOD, "laston belle")], 1)
+        .step("leave a page", &[(GOD, "page belle hello")], 4)
         .stop();
     let there = record(&history, &Side::of(Build::Normal));
-    let rank = (0..history.steps.len())
-        .map(|step| there.text_of(GOD, step))
-        .collect::<String>();
-    // Just this player in this world. Startup, the name, the password and re-entering the
-    // file at the menu take the character. The last read also takes the equipment.
+    let refusal = "Only a player in their own body can be a god.";
+    // The scan takes b before p. The name, password and menu read Propgod again.
+    // Laston and Page read only the other character, under the old internal name.
     let key = game::world::number::ItemNumber(KEY.into());
     let index = conformance::world::shipped().items.place(key).unwrap();
     let player = format!("{:<15} {:<15} {:<3}\n", "Propgod", u32::MAX, 20).repeat(5);
+    let old = format!("{:<15} {:<15} {:<3}\n", "Amber", 1234, 20);
+    let player = format!("{old}{player}{old}{old}");
     let mut by_player = format!(
         "{:<15} {:<40} {index:<7}\n{:<15} ",
         "Propgod", "thing", "Propgod"
@@ -9563,6 +9583,21 @@ fn only_a_player_can_be_a_god() {
     by_site.extend_from_slice(b", prior.example.invalid(Propgod)\n");
     let here = record(&history, &Side::of(Build::Port));
     for whole in [&there, &here] {
+        let read = |name: &str| {
+            let at = history.steps.iter().position(|s| s.name == name).unwrap();
+            whole.text_of(GOD, at)
+        };
+        assert_eq!(read("rank").matches(refusal).count(), 2);
+        let visit = read("last visit");
+        let page = read("leave a page");
+        assert!(visit.contains("Belle was last seen Sun Sep 13 12:26:40 2020."));
+        assert!(visit.contains("and was logged in from away.example.invalid."));
+        assert!(!visit.contains("Amber was last seen"));
+        assert!(!visit.contains("No pages for mortals"));
+        assert!(page.contains("No pages for mortals\n\r"));
+        assert!(!page.contains("was last seen"));
+        assert!(!page.contains("No such player"));
+        assert_eq!(fs::read(whole.world.save_path("belle")).unwrap(), cut());
         let lib = whole.world.lib();
         for (file, expected) in [
             ("PLAYERS.LOG", player.as_bytes()),
@@ -9577,8 +9612,6 @@ fn only_a_player_can_be_a_god() {
     }
     here.world.delete();
     there.world.delete();
-    let refusal = "Only a player in their own body can be a god.";
-    assert_eq!(rank.matches(refusal).count(), 2);
 }
 
 /// The complete story starts afresh for each seed. Check every command

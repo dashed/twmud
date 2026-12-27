@@ -125,7 +125,8 @@ impl Writable {
     /// The name inside is never asked whose the save is. The next one would take the place of
     /// somebody else's.
     pub fn out_of(mut self, whose: &Name) -> (Writable, Option<LongText>) {
-        let Some(name) = self.replacement_name(whose) else {
+        let Some(name) = Self::replacement_name(self.0.character.names.name.as_bytes(), whose)
+        else {
             return (self, None);
         };
         let names = &mut self.0.character.names;
@@ -136,8 +137,7 @@ impl Writable {
 
     /// The replacement name, if the file had another. The second read of a login already
     /// has this name from the first.
-    pub(crate) fn replacement_name(&self, whose: &Name) -> Option<LongText> {
-        let inside = self.0.character.names.name.as_bytes();
+    pub(crate) fn replacement_name(inside: &[u8], whose: &Name) -> Option<LongText> {
         (!inside.eq_ignore_ascii_case(whose.as_bytes()))
             .then(|| LongText::cut(whose.of_the_file().as_bytes()).0)
     }

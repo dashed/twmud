@@ -18,11 +18,12 @@ pub struct Visit {
     host: Private,
 }
 
-impl From<&Character> for Visit {
-    fn from(is: &Character) -> Visit {
+impl Visit {
+    /// The name used by the game can differ from the one inside an old file.
+    pub fn named(is: &Character, name: &LongText) -> Visit {
         Visit {
             trust: Trust::from_number(is.trust),
-            name: is.names.name.clone(),
+            name: name.clone(),
             when: UnixTime(is.times.logon.into()),
             host: is.host.clone(),
         }

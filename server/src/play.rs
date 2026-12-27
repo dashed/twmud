@@ -17,7 +17,6 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
-use game::gods::last_on::{Records, Visit};
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
@@ -833,13 +832,6 @@ impl<P> Auctioning for Play<'_, P> {
 impl<P> Mailing for Play<'_, P> {
     fn letters(&mut self) -> impl Letters {
         self.game.files.of_players(self.game.heart.now())
-    }
-}
-
-impl<P> Records for Play<'_, P> {
-    fn visit(&mut self, who: &Name) -> Option<Visit> {
-        let save = self.save_of(who).ok()??;
-        Some(Visit::from(&save.save().character))
     }
 }
 

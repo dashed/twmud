@@ -1,11 +1,11 @@
 //! The reports of `read_player` and `getobjects`. The earlier hostname belongs only in its own file.
 
 use super::{account, item};
-use crate::channels::log::all_gods_read;
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::notes::{self, Full};
-use crate::save::{self, Character, FileName, Item, Reading, Writable};
+use crate::save::{self, Character, Damage, FileName, Item, LongText, Reading, Writable};
 use crate::session::Name;
-use crate::telling::Connections;
+use crate::telling::{Connections, Stage};
 use crate::world::template::{ItemTemplate, Table};
 
 /// Each report starts anew at a full list scan. Leave room even for a whole list of items
@@ -153,28 +153,58 @@ pub fn other_name(stage: &mut impl Connections, file: &FileName, inside: &[u8]) 
     all_gods_read(stage, &[start.as_bytes(), is, b" in it."].concat());
 }
 
-/// `do_mail_send` asks `LoadChar` only about the character. The item may be refused
-/// after this point. Nothing in this check can put a character in the world or write a save.
-pub(crate) fn recipient(
-    stage: &mut (impl Reports + Connections),
+/// Keep the receipt check and the file notices together for all ordinary character reads.
+/// Even if a caller only needs to know who the player is, the first good read counts.
+///
+/// # Errors
+///
+/// The damage found by the ordinary reader.
+pub fn from_file(stage: &mut impl Stage, name: &Name, file: &[u8]) -> Result<Reading, Damage> {
+    let result = super::away::read(stage.world_mut(), name, file);
+    let shown = String::from_utf8_lossy(name.as_bytes());
+    match &result {
+        Ok(reading) => {
+            for lost in reading.notes() {
+                the_file_has(stage, &format!("The save of {shown}: {lost}"));
+            }
+        }
+        Err(why) => the_file_has(stage, &format!("The save of {shown} is damaged: {why:?}")),
+    }
+    result
+}
+
+/// Laston, Page and posting a letter ask only who is saved here. As in LoadChar,
+/// the report uses the stored name, the command uses the corrected one.
+pub fn look_up<T>(
+    stage: &mut (impl Reports + Stage),
     name: &FileName,
     file: &[u8],
-) -> bool {
-    let read = save::inspect(file, |seen| {
-        let who = seen.character;
+    see: impl FnOnce(&Character, &LongText) -> T,
+) -> Option<T> {
+    let owner = Name::saved(name.as_str().as_bytes().to_vec());
+    let read = from_file(stage, &owner, file);
+    let visit = |who: &Character| {
         for line in super::warnings(who) {
             all_gods_read(stage, &line);
         }
         let inside = who.names.name.as_bytes();
         player(stage, who, inside);
-        if FileName::of(inside).as_ref() != Some(name) {
+        let corrected = Writable::replacement_name(inside, &owner);
+        if corrected.is_some() {
             other_name(stage, name, inside);
         }
-    });
-    if read.is_err() {
-        could_not_read(stage, name.as_str().as_bytes());
+        see(who, corrected.as_ref().unwrap_or(&who.names.name))
+    };
+    if let Ok(reading) = read {
+        return Some(visit(&reading.save().character));
     }
-    read.is_ok()
+    // A cut item or alias leaves the character readable. This must not produce a Writable.
+    let mut answer = None;
+    let _ = save::inspect(file, |seen| answer = Some(visit(seen.character)));
+    if answer.is_none() {
+        could_not_read(stage, owner.as_bytes());
+    }
+    answer
 }
 
 /// The second read has the name used after the first correction, still with the saved host.
@@ -185,9 +215,9 @@ pub(crate) fn at_login(
     save: &Writable,
     whose: &Name,
 ) {
-    let correction = save.replacement_name(whose);
     let save = save.save();
     let who = &save.character;
+    let correction = Writable::replacement_name(who.names.name.as_bytes(), whose);
     let name = correction.as_ref().unwrap_or(&who.names.name);
     let items = save.items.iter().map(|(.., item)| item);
     Rows {
