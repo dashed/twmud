@@ -6259,6 +6259,7 @@ fn lamp(number: i16, times: i32, kind: i32) -> Object {
 /// Ann prays until she has no gold left, and nobody hears Bob. Then a wolf comes out of her lamp twice, and she
 /// calls it back out of a fight. Bob has a lamp with nobody in it.
 fn wishes(seed: u64) -> History {
+    let [_, _, _, god] = people([ODIN; 4]);
     let mut ann = in_room(ODIN, ANN);
     ann.points.gold = 30;
     ann.objects = vec![key(), lamp(1, 2, WOLF)];
@@ -6326,6 +6327,19 @@ fn wishes(seed: u64) -> History {
             14,
         )
         .step("time passes", &[], 320)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .step(
+            "a monster speaks",
+            &[(GOD, "force dummy say once before")],
+            3,
+        )
+        .step("the tormentor", &[(GOD, "load m 3")], 2)
+        .step(
+            "who speaks now",
+            &[(GOD, "force dummy say once after"), (BOB, "say still here")],
+            4,
+        )
         .stop()
 }
 
@@ -9642,6 +9656,13 @@ fn procedures_do_the_same() {
         "'My Name is Rex'",
         "SPCA rules",
     ]);
+    wished.are_read_in(
+        &[
+            ("a monster speaks", ANN, "once before"),
+            ("who speaks now", ANN, "still here"),
+        ],
+        &[("who speaks now", ANN, "once after")],
+    );
     bought.are_read_in(
         &[
             ("an orc", HAL, "You polymorph into"),

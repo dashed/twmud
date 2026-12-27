@@ -29,6 +29,7 @@ fn kinds(place: &str) -> impl Iterator<Item = i32> {
 /// in `inventory.tsv`, and `inventory::the_list_is_what_the_server_has` compares that with it.
 #[test]
 fn each_kind_has_the_procedure_of_the_server() {
+    crate::telling::hero::the_tormentor();
     let mut theirs: BTreeMap<i32, String> = BTreeMap::new();
     for row in list().iter().filter(|row| row.kind == "mob special") {
         let name = row.name.replace('_', "").to_lowercase();
@@ -58,6 +59,7 @@ fn each_kind_has_the_procedure_of_the_server() {
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
             Some("astralpool" | "gateproc") => Some(Procedure::Gateway),
+            Some("tormentor") => Some(Procedure::Tormentor),
             Some("blocker") => Some(Procedure::Blocker),
             Some("liquidproc" | "cocoonproc") => Some(Procedure::Still),
             Some("mobheroring") => Some(Procedure::Emperor),

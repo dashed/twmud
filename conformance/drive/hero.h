@@ -10,6 +10,7 @@
  *                         all of its turn
  *   bar C G COMMAND       G hears C walk, "served" says whether the guard stopped them
  *   saddle                [for each character [mount, rider]], -1 if there is none
+ *   torment M C COMMAND   whether the Tormentor M stops C on this command
  *   whereabouts           [for each character [room, position]]. The first room is 0, and in none is somebody at -1
  *   powers                [for each character [hit points, mana, movement, experience]] */
 
@@ -61,6 +62,10 @@ static bool hero_obey(char *kind, void (*tell)(void))
         for (int c = 0; c < characters; c++)
             printf(c ? ",[%d,%d]" : "[%d,%d]", character(MOUNTED(who[c])), character(RIDDEN(who[c])));
         puts("]");
+    } else if (!strcmp(kind, "torment")) {
+        struct char_data *owner = who[number()];
+        struct char_data *ch = who[number()];
+        printf("%d\n", tormentor(owner, ch, number(), no_text, SPEC_CMD) != 0);
     } else if (!strcmp(kind, "whereabouts")) {
         putchar('[');
         for (int c = 0; c < characters; c++) {

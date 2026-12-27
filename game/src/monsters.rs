@@ -36,6 +36,14 @@ mod scavengers;
 mod thieves;
 pub mod wraiths;
 
+/// The Tormentor stops commands from mortal monsters, including a step on a walk,
+/// even when a god has borrowed their body. See tormentor in spec_mobs.c.
+pub fn torments(world: &World, who: CharacterId) -> bool {
+    world
+        .character(who)
+        .is_some_and(|is| !is.is_player() && !is.is_immortal())
+}
+
 /// So many pulses are between two of them: `PULSE_MOBILE`.
 const PULSES: u16 = 10;
 

@@ -114,6 +114,8 @@ procedures! {
     Receptionist,
     /// Here somebody gives a thing other words.
     Renamer,
+    /// The monster takes commands away from mortal monsters.
+    Tormentor,
     /// The monster is a pool or a cocoon, and maybe the shape of somebody who types this.
     Still,
 }
@@ -200,6 +202,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
         Compiled::GateProc => Some(Found::Gate(who)),
         Compiled::Blocker => Some(Found::Of(Procedure::Blocker)),
         Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
+        Compiled::Tormentor => Some(Found::Of(Procedure::Tormentor)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
         Compiled::RepairGuy => Some(Found::Mender(who)),
         Compiled::MobHeroRing => Some(Found::Emperor(who)),
@@ -266,6 +269,7 @@ pub fn takes<P>(
             Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
             Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
+            Procedure::Tormentor => game::monsters::torments(&play.game.world, who),
             Procedure::Emperor
             | Procedure::Gateway
             | Procedure::GuildMaster

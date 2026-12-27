@@ -27,6 +27,10 @@ pub type Powers = Vec<[i64; 4]>;
 pub type Whereabouts = Vec<[i32; 2]>;
 
 impl Server {
+    pub fn torments(&mut self, owner: usize, who: usize, command: u16) -> bool {
+        self.0.ask(&format!("torment {owner} {who} {command}")) == "1"
+    }
+
     pub fn may_bar(&mut self, who: usize, guard: usize, number: u16) -> (Vec<Event>, bool) {
         let events = self.events(&format!("bar {who} {guard} {number}"));
         (events, self.0.ask("served") == "1")

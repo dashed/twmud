@@ -594,3 +594,51 @@ pub(crate) fn at_every_post() {
     }
     assert_eq!(seen.len(), 29);
 }
+
+/// The Tormentor stops an ordinary monster, even one whose body a god has borrowed.
+/// A player in another shape is still a player.
+pub(crate) fn the_tormentor() {
+    let god = || Character {
+        trust: 9,
+        ..somebody("a god")
+    };
+    let monster = |name| Character {
+        body: ACT_ISNPC,
+        ..somebody(name)
+    };
+    let mut people = vec![
+        somebody("Ann"),
+        god(),
+        somebody("Ben"),
+        god(),
+        monster("a pony"),
+        Character {
+            body: ACT_ISNPC | ACT_IMMORTAL,
+            ..somebody("the wind")
+        },
+        monster("a cat"),
+        Character {
+            shape_of: Some(1),
+            ..monster("a dog")
+        },
+        Character {
+            position: SLEEPING,
+            ..monster("the Tormentor")
+        },
+    ];
+    takes_shape(&mut people, 0, 6, None);
+    let mut here = scene(people);
+    here.connections = vec![Some(2), Some(3), Some(6), Some(7)];
+    let mut server = Server::new(program());
+    let ours = super::looking::both(&mut server, &here, 4);
+    for who in 2..=8 {
+        let takes = game::monsters::torments(&ours.land.world, ours.land.characters[who]);
+        for command in [1, 15, 72] {
+            assert_eq!(
+                takes,
+                server.torments(8, who, command),
+                "{who} on {command}"
+            );
+        }
+    }
+}
