@@ -58,8 +58,11 @@ struct Price {
 
 impl Price {
     fn coins(self) -> u32 {
-        let single = self.rate.wrapping_mul(self.points);
-        let price = if self.twice {
+        Self::charge(self.rate.wrapping_mul(self.points), self.twice)
+    }
+
+    fn charge(single: i32, twice: bool) -> u32 {
+        let price = if twice {
             single.wrapping_mul(2)
         } else {
             single
@@ -70,7 +73,12 @@ impl Price {
 
 /// Each missing point costs the same, down to whole coins. Only the better mender restores all
 /// protection. The other sets a new limit at the average of what it was and what is left.
-fn offer(level: u8, armor: bool, value: i32, [now, limit, ..]: [i32; 4]) -> Offer {
+fn offer(
+    level: u8,
+    armor: bool,
+    value: impl std::ops::Div<i32, Output = i32>,
+    [now, limit, ..]: [i32; 4],
+) -> Offer {
     if !armor {
         return Offer::Other;
     }
