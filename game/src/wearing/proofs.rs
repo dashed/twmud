@@ -106,12 +106,31 @@ fn four_hands_are_enough_for_every_place() {
 #[kani::proof]
 fn one_class_that_may_is_enough() {
     let (flags, classes) = (ItemFlags(kani::any()), ClassSet(kani::any()));
+    // Appraise uses IsRestricted even for a pure item. Read ITEM_ANTI_* in the
+    // order of the CLASS_* bits in structs.h, independently of marked().
+    let mut mask = 0u16;
+    for (class, mark) in [13, 12, 15, 14, 17, 18, 19, 20, 30, 27, 26]
+        .into_iter()
+        .enumerate()
+    {
+        mask |= (((flags.0 >> mark) & 1) as u16) << class;
+    }
+    let barred = restricted(flags, classes);
+    let unmarked = (mask & classes.0) ^ classes.0;
+    assert_eq!(barred, unmarked & 0x7ff == 0);
+    kani::cover!(barred && classes.0 & 0x7ff == 0);
     let class = kani::any::<Class>();
-    kani::assume(classes.has(class));
+    if !classes.has(class) {
+        return;
+    }
     let is_made_for_one = flags.has(ItemFlags::PURE_CLASS);
     let is_player = kani::any();
     let all = is_theirs(flags, classes, is_player).is_ok();
     let alone = is_theirs(flags, ClassSet::of(class), is_player).is_ok();
+    let ordinary = flags.without(ItemFlags::PURE_CLASS);
+    assert!(barred == is_theirs(ordinary, classes, true).is_err());
+    kani::cover!(is_made_for_one && barred && all);
+    kani::cover!(is_made_for_one && !barred && !all);
     if is_made_for_one {
         // Somebody of two classes is not of one alone.
         assert!(!all || classes == ClassSet::of(class));

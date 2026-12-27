@@ -640,6 +640,8 @@ const SKILLS: &[Uses] = &[
         ),
         (ANN, "hypnotize dummy", HYPNOSIS),
     ],
+    // Ann carries the key. It takes ten rounds, so this is her last command.
+    &[(ANN, "appraise thing", &["You examine the object closely"])],
 ];
 
 /// The same for the commands of gods, in the story of [`gods`]. Ann is with the guards, and so are a god and
@@ -2408,7 +2410,7 @@ fn expert(room: i32, name: &str, class: Class, known: &[Skill]) -> Save {
     save
 }
 
-/// Each entry is a step, with the name of its first line. Nobody waits longer than two rounds.
+/// Each entry is a step, with the name of its first line.
 fn use_all(story: History, all: &[Uses]) -> History {
     let names: BTreeSet<_> = all.iter().map(|uses| uses[0].1).collect();
     assert!(
@@ -2787,6 +2789,7 @@ fn skills(seed: u64) -> History {
     let someone = |name, class, known: &[Skill]| expert(GUARDS, name, class, known);
     let ann = [
         Skill::Adrenalize,
+        Skill::Appraise,
         Skill::GreatSight,
         Skill::Hypnosis,
         Skill::IllusionaryShroud,

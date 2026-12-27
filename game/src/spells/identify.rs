@@ -1,8 +1,10 @@
-//! What `identify` says of a thing.
+//! What `identify` says of a thing and how much of that somebody can tell by `appraise`.
 
 use std::io::Write as _;
 
+use crate::class::{Class, ClassSet, Classes};
 use crate::effects::change::On;
+use crate::random::Random;
 use crate::skills::Skill;
 use crate::world::code::{ItemKind, name_of_change};
 use crate::world::flags::{AffectFlags, Immunities, MoreAffectFlags, Worded as _, names};
@@ -11,10 +13,79 @@ use crate::world::template::Effect;
 
 /// All that there is to know of a thing: `spell_identify` in magic.c.
 pub fn describe(item: &ItemTraits) -> Vec<u8> {
-    let mut text = b"You feel informed:\n\rObject '".to_vec();
+    report(item, Insight::All)
+}
+
+/// A thief with a single class identifies an item outright. Others can guess at some of it.
+pub(crate) fn appraised(
+    item: &ItemTraits,
+    classes: Classes,
+    error: i32,
+    random: &mut impl Random,
+) -> Vec<u8> {
+    if classes.set.has(Class::Thief) && classes.is_pure() {
+        return describe(item);
+    }
+    report(
+        item,
+        Insight::Some {
+            classes: classes.set,
+            error,
+            random,
+        },
+    )
+}
+
+enum Insight<'a> {
+    All,
+    Some {
+        classes: ClassSet,
+        error: i32,
+        random: &'a mut dyn Random,
+    },
+}
+
+impl Insight<'_> {
+    fn has(&self, class: Class) -> bool {
+        match self {
+            Self::All => true,
+            Self::Some { classes, .. } => classes.has(class),
+        }
+    }
+
+    /// `app_rand` rounds the percentage to a float, and the change to an integer.
+    fn estimate(&mut self, value: i32, least: i32) -> i32 {
+        let Self::Some { error, random, .. } = self else {
+            return value;
+        };
+        let part = (f64::from(*error) / 100.0) as f32;
+        let change = if random.number(0, 1) == 1 {
+            part
+        } else {
+            -part
+        };
+        let guess = i64::from(value) - (value as f32 * change) as i64;
+        guess.clamp(i64::from(least), i64::from(i32::MAX)) as i32
+    }
+
+    fn misses(&mut self) -> bool {
+        match self {
+            Self::All => false,
+            Self::Some { error, random, .. } => random.number(0, 101) < *error,
+        }
+    }
+}
+
+fn report(item: &ItemTraits, mut knows: Insight<'_>) -> Vec<u8> {
+    let all = matches!(knows, Insight::All);
+    let mut text = Vec::new();
+    if all {
+        text.extend(b"You feel informed:\n\r");
+    }
+    text.extend(b"Object '");
     text.extend(item.name.as_bytes());
     let mut line = |line: std::fmt::Arguments| {
-        text.write_fmt(line).expect("memory takes any text");
+        let _ = text.write_fmt(line);
         text.extend(b"\n\r");
     };
     let [first, second, third, last] = item.values;
@@ -23,44 +94,77 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
         item.edge().name(),
         item.kind.name()
     ));
-    line(format_args!("Item is: {}", item.flags.names()));
-    line(format_args!(
-        "Weight: {}, Value: {}, Rent cost: {}",
-        item.weight(),
-        item.cost,
-        item.rent.number()
-    ));
-    line(format_args!(
-        "Level: {}, Durability: {}, Encumbrance: {}",
-        item.level, item.durability, item.encumbrance
-    ));
+    if knows.has(Class::Cleric) || knows.has(Class::Druid) {
+        line(format_args!("Item is: {}", item.flags.names()));
+    }
+    // Within a line the server estimates the last number first.
+    if knows.has(Class::Thief) {
+        let rent = knows.estimate(item.rent.number(), -1);
+        let cost = knows.estimate(item.cost, -1);
+        line(format_args!(
+            "Weight: {}, Value: {cost}, Rent cost: {rent}",
+            item.weight()
+        ));
+        if !all {
+            line(format_args!(""));
+        }
+    } else {
+        line(format_args!("Weight: {}", item.weight()));
+    }
+    if all {
+        line(format_args!(
+            "Level: {}, Durability: {}, Encumbrance: {}",
+            item.level, item.durability, item.encumbrance
+        ));
+    }
+    let fights = knows.has(Class::Warrior) || knows.has(Class::Paladin) || knows.has(Class::Ranger);
     match item.kind.known() {
-        Some(ItemKind::Scroll | ItemKind::Potion) => {
-            line(format_args!("Level {first} spells of:"));
+        Some(ItemKind::Scroll | ItemKind::Potion) if knows.has(Class::Mage) => {
+            let level = knows.estimate(first, 1);
+            line(format_args!("Level {level} spells of:"));
             for spell in [second, third, last] {
                 if spell >= 1 {
-                    line(format_args!("  {}", Skill::name_of(spell)));
+                    if knows.misses() {
+                        line(format_args!("Unknown"));
+                    } else {
+                        line(format_args!("  {}", Skill::name_of(spell)));
+                    }
                 }
             }
         }
-        Some(ItemKind::Wand | ItemKind::Staff) => {
+        Some(ItemKind::Wand | ItemKind::Staff) if knows.has(Class::Mage) => {
+            let left = knows.estimate(third, 1);
+            let charges = knows.estimate(second, 1);
+            let level = knows.estimate(first, 1);
             line(format_args!(
-                "Has {second} charges, with {third} charges left."
+                "Has {charges} charges, with {left} charges left."
             ));
-            line(format_args!("Level {first} spell of:"));
-            if last >= 1 {
+            line(format_args!("Level {level} spell of:"));
+            // Even an empty wand has its draw.
+            if knows.misses() {
+                line(format_args!("Unknown"));
+            } else if last >= 1 {
                 line(format_args!("  {}", Skill::name_of(last)));
             }
         }
-        Some(ItemKind::Weapon) => line(format_args!("Damage Dice is '{second}D{third}'")),
-        Some(ItemKind::FireWeapon) => {
+        Some(ItemKind::Weapon) if fights => {
+            let third = knows.estimate(third, 1);
+            let second = knows.estimate(second, 1);
+            line(format_args!("Damage Dice is '{second}D{third}'"));
+        }
+        Some(ItemKind::FireWeapon) if knows.has(Class::Ranger) => {
+            let third = knows.estimate(third, 1);
+            let second = knows.estimate(second, 1);
             line(format_args!("Hit is '{second}'"));
             line(format_args!("Max range/Dam is '{third}'"));
             line(format_args!(
                 "Type of bow[must match arrow type #] is '{last}'"
             ));
         }
-        Some(ItemKind::Missile) => {
+        Some(ItemKind::Missile) if knows.has(Class::Ranger) => {
+            let third = knows.estimate(third, 1);
+            let second = knows.estimate(second, 1);
+            let first = knows.estimate(first, 0);
             line(format_args!(
                 "Change of breaking on impact[Percentage] is '{first}'"
             ));
@@ -69,13 +173,18 @@ pub fn describe(item: &ItemTraits) -> Vec<u8> {
                 "Type of arrow[must match bow type #] is '{last}'"
             ));
         }
-        Some(ItemKind::Armor) => line(format_args!("AC-apply is {first}")),
-        Some(ItemKind::SpellBook) => {
+        Some(ItemKind::Armor) if fights => {
+            line(format_args!("AC-apply is {}", knows.estimate(first, 1)))
+        }
+        Some(ItemKind::SpellBook) if all => {
             for (page, left) in item.values.iter().enumerate() {
                 line(format_args!("Page {page} {}", written_by(*left)));
             }
         }
         _ => (),
+    }
+    if !all {
+        return text;
     }
     let mut effects = changes(item).peekable();
     if effects.peek().is_some() {

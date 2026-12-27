@@ -752,6 +752,7 @@ pub fn use_skill<S: Played + Pages + Peace>(stage: &mut S, call: Call) -> Result
     let skill = Skill::of(call.command()).ok_or(NotHere)?;
     // Each of these checks its own target or needs none.
     match skill {
+        Skill::Appraise => with_skill(stage, call, super::appraisal::appraise),
         Skill::Archery => with_skill(stage, call, afar::fire),
         Skill::Aura => with_skill(stage, call, auras::aura),
         Skill::Brew => with_skill(stage, call, brewing::brew),

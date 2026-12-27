@@ -70,13 +70,6 @@
       "rule": "nothing-stops-the-game",
       "bindings": {
         "How": "expect",
-        "S": "game::spells::identify::describe"
-      }
-    },
-    {
-      "rule": "nothing-stops-the-game",
-      "bindings": {
-        "How": "expect",
         "S": "game::world::live::World::enter"
       },
       "count": 2

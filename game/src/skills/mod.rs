@@ -2,6 +2,7 @@
 //! likely somebody is to succeed, alone or against somebody else, and how they get better.
 
 mod afar;
+mod appraisal;
 mod around;
 mod attacks;
 pub mod auras;

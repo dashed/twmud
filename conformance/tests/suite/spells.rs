@@ -883,29 +883,11 @@ fn whoever_walks_to_themselves_stays_where_they_are() {
     assert!(seen.events.iter().any(arrives), "{:?}", seen.events);
 }
 
-/// `identify` says the same of every kind of thing that the game has.
+/// `identify` says the same of every kind of thing that the game has. `appraise` gives
+/// the same estimates with the same draws, and leaves whoever asks waiting as long.
 #[test]
 fn everything_is_identified_as_in_the_server() {
     let mut server = rig();
-    let mut me = somebody();
-    me.is_also(Class::Warrior, 60);
-    me.abilities[2] = 17;
-    me.knows.push((Skill::Appraise, 50));
-    let mut scene = in_a_field(vec![me]);
-    let mut sword = Thing::new(At::Carried(0), ItemNumber(3022));
-    sword.values = [0, 20, 40, 8];
-    scene.things = vec![sword];
-    let (seen, _) = scene.server_reads(&mut server, "appraise sword", 0);
-    let dice = |seen: &Seen, part: &str| {
-        seen.events
-            .iter()
-            .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains(part)))
-    };
-    assert!(dice(&seen, "'30D20'"), "appraisal draw order");
-    scene.things[0].values[1] = 1_500_000_000;
-    let (seen, _) = scene.server_reads(&mut server, "appraise sword", 5);
-    assert!(dice(&seen, "'2147483647D60'"), "largest appraisal");
-
     let all = &Kinds::All.known().items;
     assert!(all.iter().count() > 2_900);
     for kind in all.iter() {
@@ -928,6 +910,137 @@ fn everything_is_identified_as_in_the_server() {
         scene.enter(&mut server);
         let (seen, _) = scene.server(&mut server, &cast);
         assert_eq!(scene.ours(&cast), seen, "{}", kind.number);
+    }
+
+    // What they can discover without the spell. The thief alone reads all of it.
+    // Others read estimates, some of the spells, or nothing about the item at all.
+    let items = [
+        (3050, "scroll"),
+        (17, "potion"),
+        (400, "wand"),
+        (107, "symbol"),
+        (3022, "sword"),
+        (55, "bow"),
+        (57, "arrow"),
+        (1, "helmet"),
+        (21, "spell"),
+    ];
+    let scenes = move |g: &mut Source| {
+        let (number, name) = *g.pick(&items);
+        let mut me = somebody();
+        let classes: &[Class] = match g.int(0..5) {
+            0 => &[Class::Thief],
+            1 => &[Class::Cleric],
+            2 => &[Class::Thief, Class::Ranger, Class::Mage, Class::Druid],
+            3 => &[Class::Mage, Class::Warrior, Class::Ranger],
+            _ => &[Class::Paladin, Class::Mage],
+        };
+        for class in classes {
+            me.is_also(*class, 60);
+        }
+        me.abilities[2] = *g.pick(&[4, 17, 18, 24]);
+        me.knows.push((Skill::Appraise, *g.pick(&[1, 50, 90, 100])));
+        if rarely(g, 9) {
+            me.mana = 9;
+        }
+        let mut scene = in_a_field(vec![me]);
+        let at = if g.bool() {
+            At::Carried(0)
+        } else {
+            At::OnTheFloor(Place::Here)
+        };
+        let mut item = Thing::new(at, ItemNumber(number));
+        // Some have had their numbers changed, including a wand with no spell.
+        if g.bool() {
+            item.values = [41, 20, 33, *g.pick(&[0, 98])];
+        }
+        scene.things = vec![item];
+        (scene, format!("appraise {name}"), g.int(0..u64::MAX))
+    };
+    let answered = |seen: &Seen, part: &str| {
+        seen.events
+            .iter()
+            .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(part)))
+    };
+    let outcomes = [
+        "informed",
+        "mental strength",
+        "Unknown",
+        "Rent cost",
+        "Damage Dice",
+        "Item is:",
+    ];
+    crate::reaches(&outcomes, 600, scenes, |(scene, line, seed)| {
+        let (seen, _) = scene.server_reads(&mut server, &line, seed);
+        assert!(
+            scene.ours_reads(&line, seed) == seen,
+            "appraisal of {line}, seed {seed}"
+        );
+        let me = &scene.people[0];
+        let thief = me.classes.set.has(Class::Thief) && me.classes.is_pure();
+        for part in outcomes {
+            let intended = match part {
+                "informed" => thief,
+                "mental strength" => true,
+                _ => !thief,
+            };
+            crate::cover(intended && answered(&seen, part), part);
+        }
+    });
+
+    // In a pair of estimates the server on Linux draws the second one first.
+    // The second sword also checks the upper end of a printed estimate.
+    let mut me = somebody();
+    me.is_also(Class::Warrior, 60);
+    me.abilities[2] = 17;
+    me.knows.push((Skill::Appraise, 50));
+    let mut scene = in_a_field(vec![me]);
+    let mut sword = Thing::new(At::Carried(0), ItemNumber(3022));
+    sword.flags = ItemFlags::default();
+    scene.things = vec![sword];
+    for (number, seed, dice) in [(20, 0, "'30D20'"), (1_500_000_000, 5, "'2147483647D60'")] {
+        scene.things[0].values = [0, number, 40, 8];
+        let line = "appraise sword";
+        let (seen, _) = scene.server_reads(&mut server, line, seed);
+        assert!(answered(&seen, dice), "appraisal {seed}");
+        assert!(scene.ours_reads(line, seed) == seen, "appraisal {seed}");
+    }
+
+    // Two of the same name, one carried and one on the floor. Neither is the second
+    // of its list. The one in the hand is tried first and refused by class.
+    let mut me = somebody();
+    me.is_also(Class::Mage, 1);
+    me.knows.push((Skill::Appraise, 80));
+    let mut scene = in_a_field(vec![me]);
+    let mut carried = Thing::new(At::Carried(0), ItemNumber(3022));
+    // The pure item names a mage. Appraisal reads that as a refusal.
+    carried.flags = ItemFlags::PURE_CLASS.with(ItemFlags::ANTI_MAGE);
+    let mut floor = Thing::new(At::OnTheFloor(Place::Here), ItemNumber(3022));
+    floor.flags = ItemFlags::default();
+    let mut wand = Thing::new(At::Carried(0), ItemNumber(400));
+    wand.flags = ItemFlags::default();
+    scene.things = vec![carried, floor, wand];
+    for (word, answer) in [
+        ("sword", "haven't a clue"),
+        ("wand", "too puny"),
+        ("2.sword", "what is it"),
+        ("the sword", "what is it"),
+        ("sword now", "what is it"),
+        ("", "what is it"),
+    ] {
+        let line = format!("appraise {word}");
+        let (seen, _) = scene.server_reads(&mut server, &line, 0);
+        assert!(answered(&seen, answer), "{line}");
+        let found = matches!(word, "sword" | "wand");
+        assert_eq!(answered(&seen, "too puny"), word == "wand", "{line}");
+        assert_eq!(answered(&seen, "haven't a clue"), found, "{line}");
+        assert_eq!(seen.people[0].waits, if found { 120 } else { 0 }, "{line}");
+        assert_eq!(
+            seen.people[0].mana,
+            i64::from(scene.people[0].mana),
+            "{line}"
+        );
+        assert!(scene.ours_reads(&line, 0) == seen, "{line}");
     }
 }
 

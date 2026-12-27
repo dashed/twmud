@@ -136,8 +136,8 @@ fn goes(part: Part, thing: &Thing, who: &Wearer) -> Result<Slot, &'static str> {
     Ok(slot)
 }
 
-/// Whose an item is that says so of itself: of one class alone, or of all but some.
-fn is_theirs(flags: ItemFlags, classes: ClassSet, is_player: bool) -> Result<(), &'static str> {
+/// The classes marked on the item, in the order of `PureItemClass`.
+fn marked(flags: ItemFlags) -> impl Iterator<Item = Class> {
     /// In the order in which the server asks whose class alone it is.
     const REFUSES: [(ItemFlags, Class); 11] = [
         (ItemFlags::ANTI_CLERIC, Class::Cleric),
@@ -152,17 +152,26 @@ fn is_theirs(flags: ItemFlags, classes: ClassSet, is_player: bool) -> Result<(),
         (ItemFlags::ANTI_MONK, Class::Monk),
         (ItemFlags::ANTI_SHIFTER, Class::Shifter),
     ];
-    let named = REFUSES.iter().filter(|(flag, _)| flags.has(*flag));
-    let mut named = named.map(|(_, class)| *class);
+    REFUSES
+        .into_iter()
+        .filter_map(move |(flag, class)| flags.has(flag).then_some(class))
+}
+
+/// `IsRestricted` with `GetItemClassRestrictions`. Appraisal asks this even of a pure item.
+pub(crate) fn restricted(flags: ItemFlags, classes: ClassSet) -> bool {
+    classes.is_within(marked(flags).fold(ClassSet::default(), ClassSet::with))
+}
+
+/// Whose an item is that says so of itself: of one class alone, or of all but some.
+fn is_theirs(flags: ItemFlags, classes: ClassSet, is_player: bool) -> Result<(), &'static str> {
     if flags.has(ItemFlags::PURE_CLASS) {
         // The flags mean the opposite then, and only the first of them counts.
-        return match named.next().map(ClassSet::of).unwrap_or_default() == classes {
+        return match marked(flags).next().map(ClassSet::of).unwrap_or_default() == classes {
             true => Ok(()),
             false => Err("You have no idea how to use that!\n\r"),
         };
     }
-    let refused = named.fold(ClassSet::default(), ClassSet::with);
-    match is_player && classes.is_within(refused) {
+    match is_player && restricted(flags, classes) {
         true => Err("You are forbidden to do that.\n\r"),
         false => Ok(()),
     }
