@@ -435,6 +435,7 @@ so whether there were any is not known.
 | The game could end at a death if the world lacked the corpse template. | An ordinary container holds the belongings in that case. | [0410](compat/0410-the-names-of-a-corpse.patch) |
 | A missing storeroom could interrupt a visit to a shop or an altar. | The shelves are empty and ordinary prayer still works. | [0405](compat/0405-nothing-in-store.patch) |
 | Some lines made with variables behaved differently from program lines. | They now follow the usual limits and show a placeholder for a missing value. | [0444](compat/0444-printed-lines.patch) |
+| Some object property choices could interrupt the game. | The god hears when a choice is unavailable, and longer names fit. | [0446](compat/0446-choosing-a-property.patch) |
 
 ## Crashes at startup, and damaged files
 
