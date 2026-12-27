@@ -1,0 +1,38 @@
+Keep the cost and gain of Canibalize together.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -2672,7 +2672,8 @@
+ void do_canibalize (struct char_data *ch, char *argument, int command)
+ {
+ 
+-  int hit_points,mana_points;
++  int hit_points;
++  long long mana_points;
+   char number[MAX_INPUT_LENGTH];
+   int count;
+   bool num_found=FALSE;
+@@ -2695,11 +2696,11 @@
+       return;
+     }
+ 
+-  if (GET_HIT(ch) - 5 < hit_points) {
++  if ((long long) GET_HIT(ch) - 5 < hit_points) {
+     send_to_char ("You don't have enough physical stamina to canibalize.\n\r",ch);
+     return;
+   }
+-  mana_points = (hit_points * 3) / 2;
++  mana_points = (hit_points * 3LL) / 2;
+   if ( (GET_MANA(ch)+mana_points) > (GET_MAX_MANA(ch)) )
+     {
+       send_to_char ("Your mind cannot handle that much extra energy.\n\r",ch);
+@@ -2713,7 +2714,7 @@
+     {
+       send_to_char ("You sucessfully convert your stamina to Mental power.\n\r",ch);
+       GET_HIT(ch) -= hit_points;
+-      mana_back(ch, mana_points);
++      mana_back(ch, (int)mana_points);
+     }
+   WAIT_STATE(ch,PULSE_VIOLENCE*2);
+ }

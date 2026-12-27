@@ -130,11 +130,6 @@ committed; with the patches applied some of them move by a few lines.
   (`spec_mobs.c:5130, 5238`), but no monster has these procedures.
 - **`sstring.c:182`** shifts a negative hash left. The hash still works,
   and UBSan reports it in every session.
-- **`canibalize` with a huge number overflows an `int`**: `hit_points * 3`
-  at `skills.c:2688` for more than 715,827,882 points, and `hit_points + 5`
-  at `skills.c:2690` within 5 of the largest `int`. The hit point and mana
-  checks that follow refuse every such number, so nothing changes in the
-  game.
 - **Guilds are switched off** (`db.c:196`): the call that loads
   `guilds.dat` and `guilds.log` was commented out by the original authors, so
   the game knows no guild. A god cannot make one either: `guild add` looks for
