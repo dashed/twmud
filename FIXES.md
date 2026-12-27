@@ -433,6 +433,7 @@ so whether there were any is not known.
 | A group could still be waiting for help in a room a god had removed and rebuilt. | Preparing Enforest, Inferno, Probe or Group Attack ends at the next check if the original room is gone. | [0409](compat/0409-waiting-in-the-same-room.patch) |
 | The game could end at a death if the world lacked the corpse template. | An ordinary container holds the belongings in that case. | [0410](compat/0410-the-names-of-a-corpse.patch) |
 | A missing storeroom could interrupt a visit to a shop or an altar. | The shelves are empty and ordinary prayer still works. | [0405](compat/0405-nothing-in-store.patch) |
+| Some lines made with variables behaved differently from program lines. | They now follow the usual limits and show a placeholder for a missing value. | [0444](compat/0444-printed-lines.patch) |
 
 ## Crashes at startup, and damaged files
 

@@ -1,0 +1,41 @@
+Use the ordinary program limits for lines made by vprint
+
+Substituting variables can introduce more words than the player typed.
+Count those lines at the same depth as other program work, once each.
+Plain commands, including aliases without substitutions, keep their
+existing limit. Use the usual placeholder for a value that no longer
+names a character.
+
+diff --git a/src/act.other.c b/src/act.other.c
+--- a/src/act.other.c
++++ b/src/act.other.c
+@@ -1777,9 +1777,12 @@
+ 	     case 1:
+ 	       append_to_string_block(&sb, vtmp->CValue());
+ 	       break;
+-	     case 2:
+-	       append_to_string_block(&sb, GET_NAME((char_data*)vtmp->Value()));
++	     case 2: {
++	       char_data *other = (char_data *)vtmp->Value();
++	       const char *name = other ? GET_NAME(other) : NULL;
++	       append_to_string_block(&sb, name ? name : "---");
+ 	       break;
++	     }
+ 	     default:
+ 	       append_to_string_block(&sb, "---");
+ 	    }
+@@ -1790,7 +1793,13 @@
+       }
+    }
+ 
+-   line_goes_on(ch, sb.data, 1);
++   /* A line with substitutions shares the nesting limit of programs.
++      line_goes_on already counts it while a program is running. */
++   int counts = !a_program_runs() && strchr(arg, '~');
++   if (!counts || program_goes_in(NULL)) {
++      line_goes_on(ch, sb.data, 1);
++      if (counts) program_comes_out();
++   }
+    destroy_string_block(&sb);
+ }
+ 
