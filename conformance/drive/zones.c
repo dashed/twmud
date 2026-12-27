@@ -32,6 +32,7 @@
  *   listener N ROOM SHAPE SILENCED POSITION
  *                           somebody new is there: SHAPE is 0 for a player, 1 for a monster, and 2 for
  *                           a player in the shape of one. SILENCED is AFF_SILENCE
+ *   swapzone WHICH          ask for a sweep, with no connection to read the answer
  *   zreset N WHICH          this player types it, and is a god
  *   show TRUST WHAT         all that a god reads in one piece, in hexadecimal
  *   idle N                  the player loses the connection, and stays in the room
@@ -690,6 +691,7 @@ static bool obey(char *request)
     else if (!strcmp(request, "player")) player();
     else if (!strcmp(request, "listener")) listener();
     else if (!strcmp(request, "idle")) idle();
+    else if (!strcmp(request, "swapzone")) do_swapzone(NULL, strtok(0, " "), 0);
     else if (!strcmp(request, "zreset")) zreset();
     else if (!strcmp(request, "show")) show();
     else if (!strcmp(request, "gone")) gone();

@@ -22,7 +22,11 @@ impl Server {
             can_be_swept: false,
             commands: commands.iter().map(|line| line.to_string()).collect(),
         };
-        let lib = small::write(&zones.iter().map(zone).collect::<Vec<_>>());
+        Self::with(&zones.iter().map(zone).collect::<Vec<_>>())
+    }
+
+    fn with(zones: &[Zone]) -> Server {
+        let lib = small::write(zones);
         let mut program = Program::start(Command::new(program()).current_dir(&lib));
         program.lines("seed 1");
         program.lines("load");
@@ -102,6 +106,30 @@ fn a_god_can_reset_the_last_zone() {
     assert_eq!(server.does("zreset 0 1east"), ["reset 1 0"]);
     let all = ["reset 0 0", "reset 1 0", "reset 2 0"];
     assert_eq!(server.does("zreset 0 -1"), all);
+
+    // A zone that can be swept, with room 0. No number wider than an int means it.
+    let mut server = Server::with(&small::driven());
+    server.does("start");
+    server.does("reset 0");
+    assert!(server.does("swapzone 4294967296").is_empty());
+    assert!(
+        server
+            .does("swapzone 0")
+            .iter()
+            .any(|line| line.starts_with("cleans "))
+    );
+    // A mortal in the void keeps the zone awake, even after losing the connection.
+    server.does("player 0 0 0");
+    assert!(server.does("swapzone 0").is_empty());
+    server.does("idle 0");
+    let said = server.does("swapzone 0");
+    assert_eq!(
+        said.iter().filter(|line| *line == "reset 0 0").count(),
+        1,
+        "{said:?}"
+    );
+    let status = server.does("zones");
+    assert!(status[0].starts_with("zone 0 -1 0 "), "{status:?}");
 }
 
 /// Every number of hours is an age, and none is a mark for a zone that waits (patch 0131).

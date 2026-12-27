@@ -1,0 +1,48 @@
+Check the whole area number for Swapzone
+
+It checks the full number before choosing an area.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -5968,20 +5968,18 @@
+ /*PAC*/
+ void do_swapzone(struct char_data * ch, char * arg, int cmd)
+ {
+-  int zone;
++  long zone;
+   char buf[MAX_INPUT_LENGTH];
+ 
+   one_argument(arg, buf);
+ 
+   /* check for proper sysntax */
+-  if ( (!*arg) || (!is_number(buf)) )
++  const char *input = buf;
++  if (!is_number(buf) || !builder_number(input, zone))
+   {
+     send_to_char("Systax: swap [zone_num]\n\r", ch);
+     return;
+   }
+-
+-  /* extract the argument */
+-  sscanf(buf,"%d",&zone);
+ 
+   /* range check on zone number */
+   if ( (zone < 0) || (zone > top_of_zone_table) )
+@@ -5990,14 +5988,14 @@
+     return;
+   }
+ 
+-  if (!zone_can_swap(zone))
++  if (!zone_can_swap((int)zone))
+   {
+     send_to_char("For one reason or another, "
+ 		 "I cannot swap that zone right now.\n\r", ch);
+     return;
+   }
+ 
+-  swap_zone(zone);
++  swap_zone((int)zone);
+ }
+ 
+ void do_absolve(struct char_data * ch, char * arg, int cmd) {
