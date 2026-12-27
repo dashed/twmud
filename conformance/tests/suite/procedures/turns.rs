@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 92;
+const HERE: usize = 93;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1679,15 +1679,63 @@ fn sticky_webs() {
     );
 }
 
+/// The Chaos Lord and the energetic imp are above all the levels of
+/// the table. Both still use the first spell in the tie, even in a crowd.
+fn energy() {
+    let other = crate::spells::somebody;
+    let mut server = rig();
+    // The Chaos Lord has -116 in tinyworld.mob, stored in a byte.
+    // At fifteen the first choice ties Wither. At the two shipped
+    // levels Vampyric Touch wins its tie with Disintegrate.
+    for (kind, level, spell) in [
+        (32114, 140, Skill::VampyricTouch),
+        (32215, 120, Skill::VampyricTouch),
+        (32114, 15, Skill::EnergyDrain),
+    ] {
+        let kind = MonsterNumber(kind);
+        let mut caster = other();
+        has_a_level(&mut caster, level);
+        let caster = Person {
+            fights: Some(1),
+            is_away: true,
+            ..caster.into_monster()
+        };
+        let foe = Person {
+            fights: Some(0),
+            ..other()
+        };
+        let field = crate::spells::in_a_field(vec![caster, foe.clone(), foe]);
+        let (seen, done) = field.server_turns(&mut server, kind, 4);
+        let tried = |event: &Event| match event {
+            Event::Hurt {
+                by: 0,
+                who: 1,
+                with,
+                ..
+            } => *with == spell as i64,
+            // A successful save prevents all damage from Energy Drain.
+            Event::Reads { who: 1, text } => spell == Skill::EnergyDrain && text.contains("drain"),
+            _ => false,
+        };
+        assert!(done && seen.events.iter().any(tried));
+        assert!(
+            field.ours_turns(kind, 4) == Some((seen, done)),
+            "the level {level} caster"
+        );
+    }
+}
+
 /// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    energy();
     sticky_webs();
     shaman();
     cleric();
     let casters = [
         Compiled::Acidcaster,
+        Compiled::Energycaster,
         Compiled::Poisoncaster,
         Compiled::Coldcaster,
         Compiled::Firecaster,

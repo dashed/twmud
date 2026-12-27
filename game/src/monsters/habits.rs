@@ -87,6 +87,20 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
             Spells(Skill::AcidBlast, &[]),
             Some(Skill::AcidRain),
         )),
+        Compiled::Energycaster => Habit::new(Does::Best(
+            "$n calls upon $s enegetic abilities!",
+            Spells(
+                Skill::EnergyDrain,
+                &[
+                    Skill::Rupture,
+                    Skill::Implode,
+                    Skill::Wither,
+                    Skill::VampyricTouch,
+                    Skill::Disintegrate,
+                ],
+            ),
+            None,
+        )),
         Compiled::Poisoncaster => Habit::new(Does::Best(
             "$n calls upon $s toxic abilities!",
             Spells(Skill::Poison, &[Skill::Paralyze]),
@@ -229,13 +243,15 @@ fn drawn_by_a_mage(drawn: u8, HasSanctuary(is_safe): HasSanctuary) -> (&'static 
 /// The one of the highest level that it may cast, and the first one if it may cast none: `choose_best`. Of
 /// two of one level it is the first one.
 fn best_of(Spells(first, others): &Spells, level: u8) -> Skill {
-    others.iter().fold(*first, |best, spell| {
-        let least = least_level(*spell);
-        match least <= level && least > least_level(best) {
-            true => *spell,
-            false => best,
+    let (mut best, mut minimum) = (*first, least_level(*first));
+    for &spell in *others {
+        let least = least_level(spell);
+        if least <= level && least > minimum {
+            best = spell;
+            minimum = least;
         }
-    })
+    }
+    best
 }
 
 /// It has a turn, or a round of its fight.
@@ -397,33 +413,59 @@ mod proofs {
     }
 
     /// Whatever its level is: only the first spell of a table is cast without the level for it, and nothing
-    /// that it may cast is harder to learn than what it casts.
+    /// that it may cast is harder to learn than what it casts. The first
+    /// spell at the chosen level wins a tie.
     #[kani::proof]
     #[kani::unwind(13)]
     fn nothing_better_is_left_for_its_level() {
         let level: u8 = kani::any();
-        for procedure in [
+        let procedures = [
             Compiled::Acidcaster,
+            Compiled::Energycaster,
             Compiled::Poisoncaster,
             Compiled::Coldcaster,
             Compiled::Firecaster,
             Compiled::Eleccaster,
-        ] {
-            let Some(Habit {
-                does: Does::Best(_, spells, _),
-                ..
-            }) = of(procedure)
-            else {
-                unreachable!("it has a table of spells");
-            };
-            let casts = best_of(&spells, level);
-            let Spells(first, others) = spells;
-            kani::cover!(casts == first, "the first one");
-            kani::cover!(casts != first, "a better one");
-            assert!(casts == first || least_level(casts) <= level);
-            for spell in others.iter().chain([&first]) {
-                assert!(least_level(*spell) > level || least_level(*spell) <= least_level(casts));
+        ];
+        let at: usize = kani::any();
+        kani::assume(at < procedures.len());
+        let procedure = procedures[at];
+        let Some(Habit {
+            does: Does::Best(_, spells, _),
+            ..
+        }) = of(procedure)
+        else {
+            unreachable!("it has a table of spells");
+        };
+        let casts = best_of(&spells, level);
+        let Spells(first, others) = spells;
+        kani::cover!(casts == first, "the first one");
+        kani::cover!(casts != first, "a better one");
+        // The first one always competes. The choice beats each earlier contender
+        // outright, and ties or beats each later one.
+        let mut earlier = None;
+        let mut chosen = None;
+        for &spell in [&first].into_iter().chain(others) {
+            let need = least_level(spell);
+            if spell != first && need > level {
+                assert_ne!(spell, casts);
+            } else if let Some(selected) = chosen {
+                assert!(need <= selected);
+            } else if spell == casts {
+                assert!(earlier.is_none_or(|higher| higher < need));
+                chosen = Some(need);
+            } else {
+                earlier = Some(need.max(earlier.unwrap_or_default()));
             }
         }
+        assert!(chosen.is_some());
+        kani::cover!(
+            casts == Skill::EnergyDrain && level >= least_level(Skill::Wither),
+            "the first tie"
+        );
+        kani::cover!(
+            casts == Skill::VampyricTouch && level >= least_level(Skill::Disintegrate),
+            "a later tie"
+        );
     }
 }
