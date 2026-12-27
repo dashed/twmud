@@ -567,6 +567,18 @@ fn a_program_looks_fifteen_rooms_far() {
         let said = said(&sanitized().play(1, &history));
         assert_eq!(said.len(), usize::from(is_seen), "{room}: {said:?}");
     }
+
+    // Room 10 is absent. The guard sees itself at the start of the next search, in the Void.
+    let nowhere = r#">speech_prog(any, me=$t) {
+ SendCharToRoom(me, 10)
+ ForEachMobInDir("other", GetInRoom(me), 3) {
+  if(other == me) {
+   Log("here")
+  }
+ }
+}
+"#;
+    check(&[("in the Void", guard(nowhere), &["here"])]);
 }
 
 /// What can be in the middle, as a line or as a value.

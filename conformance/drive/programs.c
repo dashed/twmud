@@ -1231,6 +1231,9 @@ int main()
             struct rlimit most = {60, 60};
             setrlimit(RLIMIT_CPU, &most);
             meet('w', &known);
+            /* char_to_room puts anyone sent to a missing room in the Void.
+             * Their next program can visit the people there before another move. */
+            watched(0);
             char *next = history;
             history[used] = 0;
             while (*next) {
