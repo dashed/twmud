@@ -1,8 +1,10 @@
 //! Monsters that do the same in each round of a fight: they let out a spell, and those around see something
 //! before it. Each of these procedures in spec_mobs.c is a row of [`of`].
 
+use crate::effects::race::UNDEAD;
 use crate::fight::{gets_up, hated};
 use crate::random::Random;
+use crate::sight::can_see;
 use crate::skills::Skill;
 use crate::sounds::is_deaf;
 use crate::spells::monster_casts;
@@ -29,6 +31,8 @@ pub(super) struct Habit {
 enum Against {
     /// Whom it fights.
     Opponent,
+    /// A possessed corpse looks for other undead in the absence of an enemy.
+    Possessed,
     /// Whom it would attack, too.
     Anybody,
     /// Itself when badly wounded, even in peace.
@@ -152,6 +156,15 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
             ],
             Skill::Web,
         )),
+        Compiled::PossessionMob => Habit {
+            against: Against::Possessed,
+            gets_up: GetsUp::Everybody,
+            ..Habit::new(Does::Best(
+                "$n laughs insanely and reaches out with a clawed black hand!",
+                Spells(Skill::VampyricTouch, &[]),
+                None,
+            ))
+        },
         Compiled::Vampire => Habit::new(Does::Casts(Skill::VampyricTouch)),
         Compiled::Ghoul => Habit::new(Does::Touches(TOUCH, Skill::Paralyze)),
         Compiled::Shadow => Habit::new(Does::Touches(TOUCH, Skill::ChillTouch)),
@@ -277,6 +290,25 @@ fn blinks(hit: i32, most: i32) -> bool {
     hit < most / 3
 }
 
+/// A possessed corpse takes its opponent as it stands. When
+/// alone it seeks the first visible undead with no trust. An
+/// immortal monster still qualifies. Neither may fight in peace.
+fn for_a_spirit<Who: Copy + Eq>(
+    peaceful: bool,
+    who: Who,
+    fighting: Option<Who>,
+    mut around: impl Iterator<Item = (Who, i16, bool, bool)>,
+) -> Option<Who> {
+    if peaceful {
+        return None;
+    }
+    fighting.or_else(|| {
+        around.find_map(|(other, race, god, visible)| {
+            (who != other && race == UNDEAD && !god && visible).then_some(other)
+        })
+    })
+}
+
 enum Prepared {
     /// This at that one, and it has been seen to.
     Casts(Skill, CharacterId),
@@ -291,6 +323,21 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
     }
     let enemy = match habit.against {
         Against::Opponent => world.opponent(who),
+        Against::Possessed => {
+            let people = world
+                .people(world.room_of(who).ok_or(Gone)?)
+                .filter_map(|other| {
+                    let is = world.character(other)?;
+                    let god = is.player().is_some_and(|player| player.is_god());
+                    Some((other, is.traits().race, god, can_see(scene, who, other)))
+                });
+            for_a_spirit(
+                scene.is_peaceful_around(who),
+                who,
+                world.opponent(who),
+                people,
+            )
+        }
         Against::Anybody => enemy_of(scene, who),
         Against::Hurt => {
             let hit = world.character(who).ok_or(Gone)?.life().hit_points();
@@ -313,6 +360,10 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
     let Some(enemy) = enemy else {
         return Ok(Prepared::Ends(Procedure::GoesOn(here)));
     };
+    // Only after finding somebody and getting to its feet.
+    if matches!(habit.against, Against::Possessed) && scene.random().number(1, 3) == 1 {
+        return Ok(Prepared::Ends(Procedure::GoesOn(here)));
+    }
     let spell = match habit.does {
         Does::Best(says, spells, against_many) => {
             scene.act(&Act::new(says, who).hidden(), To::Room);
@@ -369,6 +420,45 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn a_spirit_prefers_its_enemy_then_the_first_undead() {
+        let peaceful: bool = kani::any();
+        let fights: bool = kani::any();
+        let first: i16 = kani::any();
+        let god: bool = kani::any();
+        let sees: bool = kani::any();
+        let second: bool = kani::any();
+        let people = [
+            (0u8, UNDEAD, false, true),
+            (1, first, god, sees),
+            (2, UNDEAD, false, second),
+        ];
+        let mut looked = false;
+        let around = people.into_iter().inspect(|_| looked = true);
+        let target = for_a_spirit(peaceful, 0, fights.then_some(3), around);
+        assert!(looked == (!peaceful && !fights));
+        if peaceful {
+            assert!(target.is_none());
+        } else if fights {
+            assert!(target == Some(3));
+        } else if first == 25 && sees && !god {
+            assert!(target == Some(1));
+        } else if second {
+            assert!(target == Some(2));
+        } else {
+            assert!(target.is_none());
+        }
+        kani::cover!(target == Some(1) && second, "first of two");
+        kani::cover!(
+            target == Some(2) && god && first == 25 && sees,
+            "passes a god"
+        );
+        kani::cover!(target == Some(3) && second, "prefers its enemy");
+        kani::cover!(peaceful && fights, "a fight in peace");
+        kani::cover!(!peaceful && target.is_none(), "only itself");
+    }
 
     #[kani::proof]
     fn lightning_can_replace_a_prayer_from_fifteen_on() {

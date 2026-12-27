@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 103;
+const HERE: usize = 104;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -2104,6 +2104,120 @@ fn a_borrowed_blast() {
     }
 }
 
+/// The corpse possessed with a spirit can touch another undead
+/// even after it has been charmed and left without mana.
+fn the_possessed() {
+    use conformance::world::Seeded;
+    use game::effects::race::UNDEAD;
+    use game::random::Random;
+
+    let kind = all()[&Compiled::PossessionMob];
+    let other = crate::spells::somebody;
+    let mut caster = other();
+    has_a_level(&mut caster, 25);
+    let spirit = Person {
+        is_away: true,
+        race: UNDEAD,
+        follows: Some(1),
+        affected: AffectFlags::CHARM,
+        mana: 0,
+        hit_points: 195,
+        ..caster.clone().into_monster()
+    };
+    let undead = Person {
+        race: UNDEAD,
+        ..other()
+    };
+    // The last one to arrive comes first in the room.
+    let mut scene = crate::spells::in_a_field(vec![
+        spirit,
+        caster,
+        undead.clone(),
+        undead.clone(),
+        Person {
+            is_god: true,
+            ..undead.clone()
+        },
+        Person {
+            affected: AffectFlags::INVISIBLE,
+            ..undead
+        },
+        other(),
+    ]);
+    let seed = |wanted| {
+        (0..4096)
+            .find(|seed| Seeded::new(*seed).number(1, 3) == wanted)
+            .unwrap()
+    };
+    let mut server = rig();
+    let mut both = |scene: &Scene, roll| {
+        let seed = seed(roll);
+        let result = scene.server_turns(&mut server, kind, seed);
+        assert!(
+            scene.ours_turns(kind, seed).as_ref() == Some(&result),
+            "a possessed corpse, roll {roll}"
+        );
+        result
+    };
+    let touched = |seen: &Seen| {
+        seen.events.iter().find_map(|e| match e {
+            Event::Hurt {
+                by: 0, who, with, ..
+            } if *with == Skill::VampyricTouch as i64 => Some(*who),
+            _ => None,
+        })
+    };
+    let warned = |seen: &Seen| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:6,text} if text.contains("clawed black hand")))
+    };
+    let (seen, took) = both(&scene, 1);
+    assert!(!took && seen.drawn == 1 && !warned(&seen));
+    for roll in [2, 3] {
+        let (seen, took) = both(&scene, roll);
+        assert!(took && warned(&seen) && touched(&seen) == Some(3));
+    }
+    // A monster protected like an immortal still has no player trust.
+    scene.people[5] = Person {
+        race: UNDEAD,
+        is_god: true,
+        is_away: true,
+        ..other().into_monster()
+    };
+    let (seen, did) = both(&scene, 2);
+    assert!(did && touched(&seen) == Some(5));
+    scene.people[5].race = 0;
+    scene.people[0].position = Position::Resting;
+    let (seen, took) = both(&scene, 3);
+    assert!(took && seen.drawn == 0 && seen.people[0].position == Position::Standing as i64);
+    scene.people[2].race = 0;
+    scene.people[3].race = 0;
+    let (seen, took) = both(&scene, 3);
+    assert!(!took && seen.drawn == 0 && seen.people[0].position == Position::Resting as i64);
+    scene.people[0].position = Position::Standing;
+    scene.people[0].fights = Some(6);
+    scene.people[3].race = UNDEAD;
+    scene.flags = RoomFlags::PEACEFUL;
+    let (seen, took) = both(&scene, 3);
+    assert!(!took && seen.drawn == 0);
+    scene.flags = RoomFlags::SILENCE.with(RoomFlags::NO_MAGIC);
+    let (seen, took) = both(&scene, 2);
+    assert!(took && touched(&seen) == Some(6));
+    scene.people[0].affected = scene.people[0].affected.with(AffectFlags::INVISIBLE);
+    let (seen, took) = both(&scene, 2);
+    assert!(took && !warned(&seen));
+    let mut own = other();
+    has_a_level(&mut own, 25);
+    scene.people[0] = Person {
+        fights: Some(6),
+        falls: Some(Position::Resting),
+        ..own.in_shape_of(KINDS[0].0)
+    };
+    let (seen, took) = both(&scene, 3);
+    assert!(took && seen.drawn == 0 && seen.people[0].position == Position::Standing as i64);
+}
+
 /// The crimson death is level 40. Its grasp has no warning.
 fn the_crimson_death() {
     let kind = all()[&Compiled::Vampire];
@@ -2198,6 +2312,7 @@ fn the_crimson_death() {
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    the_possessed();
     the_crimson_death();
     a_borrowed_blast();
     energy();
