@@ -140,6 +140,7 @@ impl<H: Host> Server<H> {
             boards: Boards::default(),
             notice: None,
             clients: BTreeMap::new(),
+            last_words: Vec::new(),
             stats: Default::default(),
             arrives: None,
             absent: Absent::default(),
@@ -278,6 +279,7 @@ impl<H: Host> Server<H> {
                 Some(Event::Phase(phase)) => self.does(phase),
             }
             self.game.settles_the_corpse();
+            self.last_words();
         }
     }
 
@@ -448,6 +450,19 @@ impl<H: Host> Server<H> {
             let client = self.game.clients.get_mut(&id);
             if let Some(line) = client.and_then(Client::turn) {
                 self.obeys(id, &line);
+                self.last_words();
+            }
+        }
+    }
+
+    /// do_deny writes its last line immediately. turn_away writes all
+    /// that waits. The client already knows which. Stats in the next
+    /// command counts what the connection took, even in the same pulse.
+    fn last_words(&mut self) {
+        for id in std::mem::take(&mut self.game.last_words) {
+            if let Some(client) = self.game.clients.get_mut(&id) {
+                client.send(std::convert::identity);
+                self.writes_or_loses(id);
             }
         }
     }

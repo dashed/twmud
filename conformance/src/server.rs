@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use crate::compile::{self, Build};
 use crate::repo;
-use tw::telnet::{Parser, encode_input};
+use tw::telnet::{GMCP, IAC, Parser, encode_input};
 
 /// In the log: somebody who has left the game would do something still, or something would be done
 /// to them. Whoever has left stays in memory until the pulse is over, for whoever has a pointer to
@@ -461,6 +461,8 @@ impl Drop for Server<'_> {
 pub struct Client {
     stream: TcpStream,
     parser: Parser,
+    /// A plain terminal that leaves a GMCP offer unanswered.
+    pub(crate) ignores_gmcp: bool,
     unread: Vec<u8>,
     transcript: Vec<u8>,
     /// The GMCP messages so far, if this client takes them.
@@ -498,6 +500,7 @@ impl Client {
         Ok(Client {
             stream,
             parser,
+            ignores_gmcp: false,
             unread: Vec::new(),
             transcript: Vec::new(),
             gmcp: Vec::new(),
@@ -548,7 +551,20 @@ impl Client {
                 if let Some(echo) = out.local_echo {
                     self.hidden = !echo;
                 }
-                self.send_raw(&out.reply);
+                if self.ignores_gmcp {
+                    // The parser replies to each option with IAC, verb, option.
+                    // Even this terminal answers the echo controls.
+                    let (replies, rest) = out.reply.as_chunks::<3>();
+                    assert!(rest.is_empty());
+                    for reply in replies {
+                        assert_eq!(reply[0], IAC);
+                        if reply[2] != GMCP {
+                            self.send_raw(reply);
+                        }
+                    }
+                } else {
+                    self.send_raw(&out.reply);
+                }
                 return true;
             }
             // Interrupted: a read with a time limit ends so when this process is stopped and

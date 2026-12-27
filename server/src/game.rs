@@ -83,6 +83,8 @@ pub struct Game {
     pub notice: Option<Ready>,
     /// What waits for each connection and comes from it.
     pub clients: BTreeMap<game::session::Id, Client>,
+    /// Connections to which a last line must be written before the next command.
+    pub(crate) last_words: Vec<game::session::Id>,
     /// Somebody who comes in or comes back, and what they have read since. No connection controls
     /// them until that is over: [`Outside::enter`] and [`Outside::back`].
     pub arrives: Option<(Arrival, Vec<u8>)>,
@@ -439,8 +441,13 @@ impl Game {
     /// All of this waits for the clients from now on, if their connections are still there.
     pub fn sends(&mut self, sent: impl IntoIterator<Item = Sent>) {
         for sent in sent {
-            if let Some(client) = self.clients.get_mut(&sent.to) {
-                client.add(sent);
+            let to = sent.to;
+            if self
+                .clients
+                .get_mut(&to)
+                .is_some_and(|client| client.add(sent))
+            {
+                self.last_words.push(to);
             }
         }
     }

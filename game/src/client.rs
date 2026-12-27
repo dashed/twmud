@@ -105,8 +105,10 @@ impl Client {
     }
 
     /// The same for what [`Sessions`](crate::session::Sessions) have to say, which can be the last.
-    pub fn add(&mut self, sent: Sent) {
-        self.waits.add(sent);
+    /// True if the connection must have its last write before the next command.
+    #[must_use]
+    pub fn add(&mut self, sent: Sent) -> bool {
+        self.waits.add(sent)
     }
 
     /// Nothing more comes after what waits now.

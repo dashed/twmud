@@ -7452,6 +7452,9 @@ fn gods(seed: u64) -> History {
         watch_for_hunters(&world);
         world
     });
+    // Stats counts every byte of input. Until both servers offer GMCP,
+    // use terminals that answer only the other options, including echo.
+    let story = story.ignoring_gmcp();
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, lesser, false)
@@ -8077,8 +8080,19 @@ fn who_may_play(story: History) -> History {
     let story = story.hangs_up(GUS, 5).connects(GUS, &waits);
     let story = decides(story, &[(GOD, "auth all no")]).hangs_up(GUS, 5);
     // Bob is turned out, cannot come back, and then can again.
-    let story = decides(story, &[(GOD, "deny propbob"), (EVE, "look")]);
-    let story = story.connects(BOB, &[BOB, PASSWORD]);
+    // Fay acts next in the same pulse. Bob has already read the last line.
+    let story = told(
+        story,
+        "bob is turned out",
+        &[(GOD, "deny propbob"), (EVE, "look"), (FAY, "stats")],
+    );
+    // His new connection acts before Fay, too. At the password he is
+    // turned away with all that waits, instead of just a last line.
+    let story = story.connects(BOB, &[BOB]).step(
+        "turned away answers",
+        &[(BOB, PASSWORD), (FAY, "stats")],
+        1,
+    );
     let story = decides(story, &[(GOD, "deny propbob")]).log_in(BOB);
     // It is the god who has done this, and not the monster.
     let story = decides(story, &[(DEE, "transfer dummy")]);
@@ -9938,6 +9952,14 @@ fn check_gods(seed: u64) {
         ("choosing a property", GOD, " object sound "),
         ("a long line", GOD, "Line too long. Truncated to:"),
         ("a long line", GOD, "Time up:    "),
+        (
+            "bob is turned out",
+            BOB,
+            "You have been Denied Access. Bye.",
+        ),
+        ("bob is turned out", FAY, "Output:     "),
+        ("turned away answers", BOB, "You have been denied access."),
+        ("turned away answers", FAY, "Output:     "),
         ("stats", GOD, "Time up:    "),
         ("stats", GOD, "Collector is already stopped"),
         ("stats", GOD, "Collector:  running"),

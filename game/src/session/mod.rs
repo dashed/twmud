@@ -316,19 +316,30 @@ pub struct Waiting {
 }
 
 impl Waiting {
-    pub fn add(&mut self, sent: Sent) {
-        let Some(waits) = self.open() else { return };
+    /// Queue the words and say whether the connection needs its last write now.
+    /// A refusal includes earlier text. A last word replaces it. With no last
+    /// word the ordinary close suffices.
+    pub fn add(&mut self, sent: Sent) -> bool {
+        let Some(waits) = self.open() else {
+            return false;
+        };
         waits.at_once.extend(sent.echo);
         waits.echo = waits.at_once.len();
         match sent.then {
-            Then::Reads(text) => waits.tell(&text),
+            Then::Reads(text) => {
+                waits.tell(&text);
+                false
+            }
             Then::TurnedAway(text) => {
                 waits.tell(&text);
                 waits.ended = true;
+                true
             }
             Then::Ends(word) => {
+                let says_goodbye = !word.is_empty();
                 waits.at_once.extend(word);
                 waits.end();
+                says_goodbye
             }
         }
     }
@@ -1282,11 +1293,11 @@ mod proofs {
         match comes {
             3 => waits.tell(&text),
             4 => waits.end(),
-            _ => waits.add(Sent {
+            _ => assert!(!waits.add(Sent {
                 to: Id(1),
                 echo: text,
                 then,
-            }),
+            })),
         }
         assert!(waits == ended);
         kani::cover!(comes == 1, "turned away");
