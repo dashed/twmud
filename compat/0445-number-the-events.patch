@@ -1,0 +1,40 @@
+Number the timers shown by events.
+
+The number is the place in the queue, starting at one. Looking for a
+particular label leaves the numbers as they were in the full list.
+No command takes one as an argument. Neither order nor timing changes.
+
+diff --git a/src/events.c b/src/events.c
+--- a/src/events.c
++++ b/src/events.c
+@@ -183,17 +183,20 @@
+   struct char_data* ch;
+   char* mask;
+   int mask_len;
++  unsigned long long number;
+ } de_info;
+ 
+ static int display_event(event_t* event, de_info* info)
+ {
+     char buf[256];
+ 
++    /* The place in the whole queue, even when only some entries are shown. */
++    ++info->number;
+     if(!info->mask_len ||
+        (event->tag && !strncmp(info->mask, event->tag, info->mask_len)))
+     {
+-      sprintf(buf, "%p %10.10ld %s\n\r",
+-	      event, event->when, event->tag ? event->tag : "no tag");
++      sprintf(buf, "#%llu %10.10ld %s\n\r",
++	      info->number, event->when, event->tag ? event->tag : "no tag");
+       send_to_char(buf, info->ch);
+     }
+ 
+@@ -214,6 +217,7 @@
+     info.ch = ch;
+     info.mask = mask;
+     info.mask_len = strlen(mask);
++    info.number = 0;
+     
+     if(is_abbrev(type, "pulse"))
+     {
