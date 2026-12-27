@@ -3,7 +3,7 @@
 use crate::random::Random;
 use crate::spells::harm::LAST_MORTAL;
 use crate::telling::{Act, Stage, Telling, To};
-use crate::world::live::money::{MOST, Purse};
+use crate::world::live::money::Purse;
 use crate::world::live::{CharacterId, Gone, Kind};
 use rules::position::Position;
 
@@ -53,12 +53,10 @@ fn steals(scene: &mut impl Stage, who: CharacterId, victim: CharacterId) {
         scene.act(&act("$n tries to steal gold from $N.").hidden(), To::Room);
         return;
     }
-    let percent = i64::from(scene.random().number(1, 10));
-    let [own, theirs] = [who, victim].map(Purse::Hand);
-    let world = scene.world_mut();
-    let has = |purse| world.gold_in(purse).unwrap_or_default();
-    let room = i64::from(MOST) - has(own);
-    let coins = (has(theirs) * percent / 100).min(room);
-    let paid = world.pay(theirs, own, u32::try_from(coins).unwrap_or_default());
+    let percent = scene.random().number(1, 10);
+    let coins = crate::gold::stolen(scene.world(), who, victim, percent);
+    let paid = scene
+        .world_mut()
+        .pay(Purse::Hand(victim), Purse::Hand(who), coins);
     debug_assert_eq!(paid, Ok(()), "they have it, and there is room for it");
 }

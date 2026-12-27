@@ -790,9 +790,12 @@ player who goes on changing, and may promise this and no more:
   of making one or spending it twice do not compile.
   Kani checks the first reason for refusal for any user and base price. A refusal checks the connection once
   without drawing, taking mana or making the user wait. The comparison checks the text.
+  The command for Steal alone lets an immortal attempt it after reading a refusal.
+  It costs no mana. The gold comparison checks this exception, the two saves on a transfer and
+  the absence of both a save and a report when a worn item cannot be taken.
   For any trial the proof checks the bounds and result of the draw, the one call to take
   the stated mana, even zero, and the wait if any. Where the draw comes first, the caller
-  can still cancel for free. Kani catches a second charge. The user must have the base price.
+  can still cancel for free. Kani catches a second charge. The ordinary check requires the base price.
   Growing two limbs can take twice that price and leave them below zero, as in `do_limb`.
   The proof stops at these calls. The tests compare full commands, including what happens
   before the draw, what the caller does after it and the resulting mana and wait.

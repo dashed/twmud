@@ -20,7 +20,7 @@
  *   gone NUMBER          there is no such room
  *   door ROOM WAY TO FLAGS KEY NAMES
  *                        an exit of this room leads there. It may have no NAMES
- *   person ROOM WHAT VALUE...
+ *   person ROOM [named NAME] WHAT VALUE...
  *                        somebody comes in: 0, 1 and so on. WHAT is what be() has
  *   under WHO TYPE HOURS BY ON FLAGS
  *                        they are under an effect
@@ -98,7 +98,7 @@
  *                          blows WHO MORE, of all who have more or fewer in their next turn
  *                          sky SKY
  *                          charge SPELL WHOM
- *                          player WHO LEVELx11 CLASS LEVEL EXPERIENCE, and what their last death took
+ *                          player WHO LEVELx11 CLASS LEVEL EXPERIENCE THIEF, including what their last death took
  *                          knows WHO SKILL PERCENT, of every player who is still there
  *                          drawn N
  *                        and an empty line. A text is in hexadecimal
@@ -227,6 +227,7 @@ static struct person {
     struct char_data *ch;
     struct descriptor_data line;
     char *text; /* that they write */
+    bool cannot_save; /* the first failed write stops a handover from saving the other player */
     bool flees; /* to room 2, when they are hurt */
     int shield; /* whoever hurts them first cannot act for two rounds at 1, and dies at 2 */
     bool avenged; /* whoever kills them dies first, of their last wish */
@@ -361,8 +362,9 @@ int note_save(struct char_data *ch, int, int, enum flush_save = (enum flush_save
     if (!IS_PC(ch) && !ch->orig) return 1;
     are_written(ch);
     told();
-    printf("saves %d\n", number_of(ch));
-    return 0;
+    int who = number_of(ch);
+    printf("saves %d\n", who);
+    return who >= 0 && who < persons && person[who].cannot_save;
 }
 
 /* Who is not in the game, as their save has them. */
@@ -1019,6 +1021,7 @@ static void be(struct person *one)
     else if (is_next("bonus")) ch->points.damroll = word();
     else if (is_next("avenged")) one->avenged = word();
     else if (is_next("frail")) one->frail = word();
+    else if (is_next("cannot_save")) one->cannot_save = true;
     else if (is_next("gold")) GET_GOLD(ch) = word();
     else if (is_next("writes")) { if (word()) begin_text(ch->desc, &one->text, 80); }
     else if (is_next("away")) { if (word()) ch->desc = 0; }
@@ -1058,12 +1061,16 @@ static void new_person(void)
 {
     struct person *one = &person[persons];
     char name[32], behind[32], shape[64];
-    sprintf(name, "person%d", persons);
+    int room = word();
+    if (is_next("named")) {
+        int length;
+        if (sscanf(rest, " %19[a-z]%n", name, &length) != 1) exit(3);
+        rest += length;
+    } else sprintf(name, "person%d", persons);
     sprintf(behind, "behind%d", persons);
     sprintf(shape, "beast %s %s", name, behind);
     persons++;
     struct char_data *ch;
-    int room = word();
 
     CREATE(ch, struct char_data, 1);
     clear_char(ch);
@@ -1404,9 +1411,10 @@ static void state(void)
         for (int which = 0; which <= MAX_LEVEL_IND; which++)
             printf(" %d", GET_LEVEL(person[i].ch, which));
         bool has_died = person[i].ch->res_info.valid;
-        printf(" %d %d %ld\n", has_died ? person[i].ch->res_info.clss : -1,
+        printf(" %d %d %ld %d\n", has_died ? person[i].ch->res_info.clss : -1,
                has_died ? person[i].ch->res_info.level : 0,
-               has_died ? (long)person[i].ch->res_info.exp : 0);
+               has_died ? (long)person[i].ch->res_info.exp : 0,
+               IS_SET(person[i].ch->specials.flags, PLR_THIEF) != 0);
         for (int skill = 0; skill < MAX_SKILLS; skill++) {
             int percent = person[i].ch->skills[skill].learned;
             if (percent) printf("knows %d %d %d\n", i, skill, percent);

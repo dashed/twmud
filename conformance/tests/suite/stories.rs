@@ -440,6 +440,7 @@ const SKILLS: &[Uses] = &[
             ],
         ),
         (BOB, "affects", &[]),
+        (BOB, "steal coins nobody", &["Nobody here by that name."]),
         (
             CID,
             "plate",
@@ -2814,6 +2815,7 @@ fn skills(seed: u64) -> History {
         Skill::Hide,
         Skill::Palm,
         Skill::Sneak,
+        Skill::Steal,
     ];
     let eve = [
         Skill::Aura,
@@ -5652,7 +5654,12 @@ fn gifts(seed: u64) -> History {
     let mut bob = knows(in_room(ROAD, BOB), Class::Mage, &[Skill::PolymorphSelf]);
     (bob.points.mana, bob.points.max_mana) = (900, 900);
     bob.objects = vec![torch()];
+    let [_, _, _, mut god] = people([ROAD; 4]);
+    god.points.gold = 0;
+    god.points.moves = 100;
+    god.points.max_move = 100;
     History::new("gifts", seed, world)
+        .player(GOD, god, false)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .log_in(ANN)
@@ -5683,6 +5690,12 @@ fn gifts(seed: u64) -> History {
         .step(
             "one is gone with it",
             &[(ANN, "look"), (ANN, "inventory"), (BOB, "inventory")],
+            6,
+        )
+        .log_in(GOD)
+        .step(
+            "a hand in a purse",
+            &[(GOD, "steal coins propann"), (GOD, "gold"), (ANN, "gold")],
             6,
         )
         .stop()
@@ -8388,6 +8401,7 @@ fn gifts_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(gifts, &not_yet);
     told.are_read(&[
+        "Bingo! You got ",
         "A light, ",
         "Thank you for ",
         "You have lost ",

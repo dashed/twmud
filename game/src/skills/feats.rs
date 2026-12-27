@@ -763,7 +763,9 @@ fn pick(stage: &mut impl Played, able: Able<'_>) {
 }
 
 /// Somebody has typed a command for a skill, and all that comes of it happens.
-pub fn use_skill<S: Played + Pages + Peace + crate::carrying::Handling>(
+pub fn use_skill<
+    S: Played + Pages + Peace + crate::carrying::Handling + crate::channels::Listening,
+>(
     stage: &mut S,
     call: Call,
 ) -> Result<(), NotHere> {
@@ -782,6 +784,7 @@ pub fn use_skill<S: Played + Pages + Peace + crate::carrying::Handling>(
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),
         Skill::Shift => shifting::shift(stage, call),
+        Skill::Steal => with_skill(stage, call, super::stealing::steal),
         Skill::Tan => with_skill(stage, call, carving::tan),
         Skill::Throw => with_skill(stage, call, afar::throw),
         _ => return goes(stage, skill, call.argument(), |stage| ask(stage, call)),

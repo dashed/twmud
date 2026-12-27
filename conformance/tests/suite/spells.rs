@@ -106,6 +106,7 @@ pub(super) fn person(g: &mut Source, others: &[Person]) -> Person {
     // They miss few or many, or have more than they can have.
     let missing = *g.weighted(&[(2, 0), (2, 7), (2, 60), (2, 1_000), (1, -40)]);
     Person {
+        file: None,
         place,
         body: match is_monster {
             true => Body::Monster,

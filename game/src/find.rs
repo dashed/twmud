@@ -74,6 +74,8 @@ pub enum Things {
     /// What the finder wears, in the order of the slots. A number is part of the name here, so
     /// `2.ring` finds nothing: `get_obj_in_equip_vis`.
     Worn,
+    /// In the same order, on somebody else.
+    WornBy(CharacterId),
     /// In all the world, from the newest to the oldest: `get_obj_vis_world`.
     World,
     /// What is carried, then the floor, then all the world, and the count begins anew each time:
@@ -124,10 +126,9 @@ pub fn item(
         Things::Carried => wanted.among(at(carried), counts),
         Things::OnTheFloor => wanted.among(at(floor?), counts),
         Things::AtHand => wanted.among(at(carried).chain(floor.into_iter().flat_map(at)), counts),
-        Things::Worn => {
-            let mut worn = Slot::ALL
-                .iter()
-                .filter_map(|slot| world.worn(finder, *slot));
+        Things::Worn => then(Things::WornBy(finder)),
+        Things::WornBy(who) => {
+            let mut worn = Slot::ALL.iter().filter_map(|slot| world.worn(who, *slot));
             worn.find(|item| means(wanted.typed(), *item))
         }
         Things::World => wanted.among(world.items().map(|(item, _)| item), counts),

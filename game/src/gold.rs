@@ -2,9 +2,17 @@
 //! [`live::money`](crate::world::live::money).
 
 use crate::telling::Telling;
-use crate::world::live::CharacterId;
 use crate::world::live::money::{MOST, Purse};
+use crate::world::live::{CharacterId, World};
 use crate::world::trust;
+
+/// The part a thief takes out of a purse, as far as their own holds it. A thief among
+/// the monsters takes up to a tenth and whoever types the command up to a half.
+pub(crate) fn stolen(world: &World, thief: CharacterId, victim: CharacterId, percent: i32) -> u32 {
+    let has = |who| world.gold_in(Purse::Hand(who)).unwrap_or_default();
+    let share = (has(victim) * i64::from(percent) / 100).min(i64::from(MOST) - has(thief));
+    u32::try_from(share).unwrap_or_default()
+}
 
 /// Whoever has this much in hand gets no more from others.
 pub(crate) const MOST_IN_HAND: i64 = 2_000_000;

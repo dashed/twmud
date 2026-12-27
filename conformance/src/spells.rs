@@ -160,9 +160,18 @@ pub struct Most {
     pub moves: i16,
 }
 
+/// A named player can use the same in-memory disk as in the other save comparisons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerFile {
+    pub name: &'static str,
+    pub full: bool,
+}
+
 /// Somebody who is around. The first of them lets out the spell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Person {
+    /// A player with a save needs a name of letters only. Others are person0, person1, and so on.
+    pub file: Option<PlayerFile>,
     pub place: Place,
     pub body: Body,
     /// Nobody is connected to them: a player who has lost their link, or a monster like any other.
@@ -493,6 +502,7 @@ pub const SATED: Conditions = Conditions::new(0, 20, 20);
 /// A player without anything special.
 pub fn somebody() -> Person {
     Person {
+        file: None,
         place: Place::Here,
         body: Body::Player,
         is_away: false,
@@ -726,8 +736,8 @@ pub struct Seen {
     pub ready: Vec<usize>,
     /// Everyone waiting to probe, and the monster each of them chose.
     pub probes: Vec<(i64, i64)>,
-    /// The players who are still there: who, their level in each class, and what their last death took,
-    /// as the driver has it.
+    /// The players still here, their level in each class, what their last death took,
+    /// and whether they are marked as thieves.
     pub players: Vec<Vec<i64>>,
     /// What they know: who, which skill, and how well in percent.
     pub known: Vec<[i64; 3]>,
@@ -1242,6 +1252,12 @@ impl Scene {
         }
         for person in &self.people {
             let mut line = format!("person {}", person.place.room().0);
+            if let Some(file) = person.file {
+                write!(line, " named {}", file.name).unwrap();
+                if file.full {
+                    line += " cannot_save";
+                }
+            }
             match (person.is_monster(), person.is_god) {
                 (true, is_god) => write!(line, " monster {}", u8::from(is_god)).unwrap(),
                 (false, _) => write!(line, " trust {}", person.trust()).unwrap(),
@@ -2229,7 +2245,10 @@ impl<'a> Ours<'a> {
                 immunity: person.immunity,
             });
             let mut newcomer = pattern.clone();
-            let name = format!("person{}", ids.len());
+            let name = person.file.map_or_else(
+                || format!("person{}", ids.len()),
+                |file| file.name.to_owned(),
+            );
             newcomer.about.short_description = name.as_str().into();
             newcomer.causes = Causes::new(person.numbers(), OwnFlags::OfRace, Effects::default());
             let position = person.position.into();
@@ -2811,6 +2830,7 @@ impl<'a> Ours<'a> {
                     death.experience.into(),
                 ]
             }));
+            all.push(self.world.has_chosen(*id, PlayerFlags::THIEF).into());
             Some(all)
         });
         let players = players.collect();
@@ -3145,7 +3165,7 @@ impl Clock for Ours<'_> {
     }
 }
 
-/// Nothing is written here. Only who is away has to know.
+/// Only named players have files here, in memory. A handover saves the recipient first.
 impl Saving for Ours<'_> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         if let Some(away) = self.away() {
@@ -3165,6 +3185,13 @@ impl Saving for Ours<'_> {
         self.happens(Some(Event::Saved {
             who: self.number(who),
         }));
+        if let Some(file) = self.person(who).file {
+            let mut files = crate::disk::Files {
+                is_full: file.full,
+                ..Default::default()
+            };
+            return files.save(&mut self.world, save);
+        }
         Err(InFile::Last)
     }
 }

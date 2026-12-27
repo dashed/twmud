@@ -441,6 +441,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
         Handler::Stat => |play, given| stat::stat(play, given.who, given.argument),
         Handler::Stay => |play, given| casino::stay(play, given.who),
+        Handler::Steal => uses_a_skill,
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
         Handler::Stun => uses_a_skill,
         Handler::Suggestion => |play, given| mind::suggest(play, given.call),
@@ -554,7 +555,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::SetTrap
         | Handler::Slownames
         | Handler::Stats
-        | Handler::Steal
         | Handler::String
         | Handler::Swapzone
         | Handler::Track

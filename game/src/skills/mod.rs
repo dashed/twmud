@@ -22,6 +22,7 @@ mod probing;
 pub(crate) mod shifter;
 mod shifting;
 mod spirit;
+mod stealing;
 mod table;
 mod user;
 mod using;

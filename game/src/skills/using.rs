@@ -8,7 +8,7 @@
 //! | | From here on | Or it ends here |
 //! |---|---|---|
 //! | [`Call`] | they may use the command, in the position that they are in | [refused](crate::commands::Refusal) |
-//! | [`Able`] | they may use the skill and have its base price in mana | [refused](Refusal) without a charge |
+//! | [`Able`] | they may try, normally with the base price in mana | [refused](Refusal) without a charge |
 //! | [`Drawn`] | the trial charged its price and applied any wait for that outcome | |
 //!
 //! ```
@@ -213,10 +213,24 @@ pub enum Drawn {
     Badly,
 }
 
-/// Whether they may use the skill that this command is for. If not, they read why. Nothing else
-/// comes of a command that is for no skill.
+/// Whether they may use the skill that this command is for. They read any refusal, even an immortal
+/// who may still steal. A command for no skill does nothing here.
 pub fn ask<'a, S: Scene>(scene: &mut S, call: Call<'a>) -> Option<Able<'a>> {
-    decides(scene, Skill::of(call.command())?, call.argument())
+    let skill = Skill::of(call.command())?;
+    let argument = call.argument();
+    decides(scene, skill, argument).or_else(|| {
+        // Only do_steal lets an immortal go on after reading a refusal.
+        if skill != Skill::Steal {
+            return None;
+        }
+        let world = scene.world();
+        let who = scene.myself();
+        crate::sight::is_immortal(world.character(who)?, &world.rank(who)).then_some(Able {
+            skill,
+            terms: skill.terms(),
+            argument,
+        })
+    })
 }
 
 /// The same for a monster that uses a skill because its special procedure has it so. It types no
@@ -269,6 +283,13 @@ impl<'a> Able<'a> {
     /// What they typed behind the command.
     pub fn argument(&self) -> &'a [u8] {
         self.argument
+    }
+
+    /// The first thing they mean. What follows names the person.
+    pub(super) fn take_word(&mut self) -> Vec<u8> {
+        let (word, rest) = first_that_counts(self.argument);
+        self.argument = rest;
+        word
     }
 
     /// The one in this room whom they mean by what they typed, if the table says of this skill whom it is

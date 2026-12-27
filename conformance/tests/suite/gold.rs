@@ -459,10 +459,10 @@ fn a_murder_counts_for_one_death() {
 /// The throw is good enough for every roll. A bag worn where a thief may not
 /// take it stays there, with no report that it changed hands.
 fn a_thief_and_a_bag() {
-    use crate::spells::{in_a_field, rig, somebody};
-    use conformance::spells::{At, Event, Thing};
+    use crate::spells::{change, in_a_field, rig, somebody};
+    use conformance::spells::{At, Event, PlayerFile, Thing};
     use game::skills::Skill;
-    use game::world::flags::RoomFlags;
+    use game::world::flags::{AffectFlags, ItemFlags, MonsterFlags, RoomFlags};
     use game::world::live::Slot;
 
     let mut thief = somebody();
@@ -494,6 +494,124 @@ fn a_thief_and_a_bag() {
             .any(|e| matches!(e, Event::Saved { .. })
                 || matches!(e, Event::Logged(text) if text.contains("PLAYER STEAL")))
     );
+    assert!(place.ours_reads(line, 1) == theirs, "a thief and a bag");
+    // A wrist yields. Record the transfer, and save the thief before the other player.
+    place.things[0].at = At::Worn(1, Slot::RightWrist);
+    let mut named = place.clone();
+    named.people[0].file = Some(PlayerFile {
+        name: "testann",
+        full: false,
+    });
+    named.people[1].file = Some(PlayerFile {
+        name: "testbob",
+        full: false,
+    });
+    let transfer = "steal bag testbob";
+    let (taken, _) = named.server_reads(&mut server, transfer, 1);
+    assert!(
+        named.ours_reads(transfer, 1) == taken,
+        "a bag changes hands"
+    );
+    assert_eq!(taken.things[0].at, [-1, 0]);
+    assert!(
+        taken
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::Logged(text) if text.starts_with("PLAYER STEAL: ")))
+    );
+    let saves = taken.events.iter().filter_map(|e| match e {
+        Event::Saved { who } => Some(*who),
+        _ => None,
+    });
+    assert!(saves.eq([0, 1]), "recipient saves first");
+    // If the thief cannot save, the other player's file keeps the bag.
+    named.people[0].file.as_mut().unwrap().full = true;
+    let (failed, _) = named.server_reads(&mut server, transfer, 1);
+    assert!(
+        named.ours_reads(transfer, 1) == failed,
+        "first save refused"
+    );
+    assert_eq!(failed.things[0].at, [-1, 0]);
+    let saves = failed.events.iter().filter_map(|e| match e {
+        Event::Saved { who } => Some(*who),
+        _ => None,
+    });
+    assert!(saves.eq([0]), "only the recipient tried to save");
+    // A player thirty levels ahead always notices. Only the thief gets the mark.
+    let mut caught = place.clone();
+    caught.people[1].is_also(Class::Warrior, 120);
+    let (seen, _) = caught.server_reads(&mut server, line, 1);
+    assert!(
+        caught.ours_reads(line, 1) == seen,
+        "a player catches the thief"
+    );
+    assert_eq!(seen.people[0].waits, 24);
+    assert_eq!(seen.things[0].at, [Slot::RightWrist.number() as i64, 1]);
+    let marks = seen.players.iter().filter_map(|row| row.last().copied());
+    assert!(marks.eq([1, 0, 0]));
+    // A monster has no save. The story with the gifts checks the actual files.
+    place.people[1].gold = 2_000_000_000;
+    place.people[1] = place.people[1].clone().into_monster();
+    place.people[1].is_away = true;
+    let compare = |server: &mut _, scene: &conformance::spells::Scene, line: &str, seed| {
+        let (theirs, _) = scene.server_reads(server, line, seed);
+        assert!(
+            scene.ours_reads(line, seed) == theirs,
+            "{line}, case {seed}"
+        );
+        theirs
+    };
+    for (n, slot) in Slot::ALL.into_iter().enumerate() {
+        place.things[0].at = At::Worn(1, slot);
+        compare(&mut server, &place, line, n as u64);
+    }
+    place.things[0].at = At::Carried(1);
+    place.things.push(place.things[0].clone());
+    let taken = compare(&mut server, &place, "steal 2.bag from person1", 20);
+    assert_eq!(taken.things[0].at, [-1, 0]);
+    assert_eq!(taken.things[1].at, [-1, 1]);
+    place.things[1].flags = ItemFlags::NODROP;
+    compare(&mut server, &place, line, 21);
+    for seed in 1..=12 {
+        let got = compare(&mut server, &place, "steal gold person1", seed);
+        let coins = got.people[0].gold;
+        assert!(coins > 0 && coins <= 1_000_000_000 && coins % 20_000_000 == 0);
+        assert_eq!(coins + got.people[1].gold, 2_000_000_000);
+    }
+    place.people[0].gold = MOST - 1;
+    let got = compare(&mut server, &place, "steal coins person1", 22);
+    assert_eq!(got.people[0].gold, i64::from(MOST));
+    place.people[0].knows.clear();
+    place.people[0].is_god = true;
+    compare(&mut server, &place, line, 23);
+    place.people[0].is_god = false;
+    // The full skill counts for waking somebody. Even a roll of one is enough here.
+    place.people[0].knows.push((Skill::Steal, 1));
+    place.people[0].abilities[3] = 1;
+    place.people[1].position = Position::Sleeping;
+    place.people[1].under = vec![(Skill::Sleep, 5, change(0, 0, AffectFlags::SLEEP.0))];
+    for flag in [AffectFlags::default(), AffectFlags::SENSE_LIFE] {
+        place.people[1].affected = flag;
+        let got = compare(&mut server, &place, "steal coins person1", 24);
+        assert_eq!(got.people[1].position, Position::Sitting as i64);
+        assert_eq!(
+            got.people[1].effects.is_empty(),
+            flag == AffectFlags::SENSE_LIFE
+        );
+        assert!(got.events.iter().any(|e| matches!(
+            e,
+            Event::Struck {
+                by: 1,
+                who: 0,
+                with: -1
+            }
+        )));
+    }
+    place.people[1].nature = MonsterFlags::NICE_THIEF;
+    compare(&mut server, &place, "steal 2.bag person1", 25);
+    place.flags = RoomFlags::NOSTEAL;
+    let refused = compare(&mut server, &place, line, 26);
+    assert_eq!(refused.drawn, 0);
 }
 
 /// A thief takes 1 to 50 percent, and one among the monsters 1 to 10. That many times the coins had no
