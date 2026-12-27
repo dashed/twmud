@@ -4184,6 +4184,8 @@ fn turns_of_monsters(seed: u64) -> History {
         save
     };
     let mut ann = rich(ANN);
+    // The login reports include objects only when somebody brings one.
+    ann.objects = vec![key()];
     (ann.points.hit, ann.points.max_hit) = (3_000, 3_000);
     ann.affects = vec![blessing_for(SAVES_WORSE, 50)];
     History::new("monsters", seed, company)
