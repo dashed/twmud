@@ -129,6 +129,10 @@ pub fn instazone(game: &mut impl Drawings, who: CharacterId, argument: &[u8]) {
     if name.contains(&b'/') {
         return game.tell(who, "Sorry, the file name can not have a '/' in it.\n\r");
     }
+    // MAX_INPUT_LENGTH applies to the base name, before adding the extension.
+    if name.is_empty() || name.len() >= 1024 {
+        return game.tell(who, FAILED);
+    }
     let Some(file) = Leaf::new(&[name, b".zon"].concat()) else {
         return game.tell(who, FAILED);
     };
@@ -182,6 +186,7 @@ mod proofs {
         let flags = DoorFlags(kani::any());
         let state = door(flags);
         assert!(state.is_none() == (flags.0 == 0));
+        assert!(matches!(state, None | Some(0..=2)));
         assert!((state == Some(2)) == flags.has(DoorFlags::LOCKED));
         if !flags.has(DoorFlags::LOCKED) {
             assert!((state == Some(1)) == flags.has(DoorFlags::CLOSED));

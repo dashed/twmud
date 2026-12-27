@@ -10262,6 +10262,25 @@ fn only_a_player_can_be_a_god() {
 #[test]
 fn commands_of_gods_do_the_same() {
     check_gods(SEEDS[0]);
+
+    // SetShort can leave a player with a name to log in by and no short description.
+    // The latter would make an empty file name. Giving one still works.
+    let blank = |seed| {
+        let [_, _, _, god] = people([GUARDS; 4]);
+        let mut story = History::new("no short description", seed, city_of_gods)
+            .player(GOD, god, false)
+            .log_in(GOD)
+            .step("default", &[(GOD, "instazone 399 399")], 2)
+            .step("chosen", &[(GOD, "instazone 399 399 sketch")], 2)
+            .stop();
+        story.players[0].save.as_mut().unwrap().short_descr.clear();
+        story
+    };
+    let failed = "Couldn't make file.. try again later";
+    tell_with(blank, &NOT_YET_IN_GODS, &[SEEDS[0]]).are_read_in(
+        &[("default", GOD, failed)],
+        &[("chosen", GOD, failed)],
+    );
 }
 
 #[test]
