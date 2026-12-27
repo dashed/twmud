@@ -56,6 +56,7 @@ fn each_kind_has_the_procedure_of_the_server() {
         // Of all these, only some take commands so far.
         let takes = match name.as_deref() {
             Some("statteller") => Some(Procedure::PalmReader),
+            Some("practicemaster") => Some(Procedure::PracticeMaster),
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
             Some("astralpool" | "gateproc") => Some(Procedure::Gateway),

@@ -117,6 +117,8 @@ owner("refuses_gift", "game::monsters::dungeon").
 owner("paid_lesson", "game::monsters::dungeon").
 % A lesson takes one of the times that somebody can practice, and only the one that they asked for brings one.
 owner("has_a_lesson", "game::masters").
+% The statue sells practices only to a mortal in their own body, on the right command.
+owner("buys_practice", "game::masters").
 % Whose body is whose (A12): a god who is let out of a monster is told so.
 owner("give_back", "game::shapes").
 % The way out of the world (B11, B12, B15): whom they followed, who followed, listened to and fought them read

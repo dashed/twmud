@@ -240,7 +240,7 @@ const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> P
     Some(match procedure {
         // They wait for somebody who types a command.
         AstralPool | AvatarMallune | Blocker | LiquidProc | MobHeroRing | MonkGuildmasters
-        | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
+        | PracticeMaster | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
         Flame | Jabberwocky if !fights => Procedure::GoesOn,
         AllClasses | GenericShifter => Procedure::Everything,
         _ => return None,

@@ -94,6 +94,9 @@ use crate::effects::race;
 use crate::random::Random;
 use crate::save::{Installed, LongText, record};
 
+mod practice;
+pub(crate) use practice::Practice;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life {
     /// Hit points and position.

@@ -9518,35 +9518,92 @@ fn of_gods() -> Vec<Called> {
         .collect()
 }
 
+/// The statue in Fountain Square quotes the same price as it
+/// takes. Whoever has thirty practices can still buy one.
+fn at_the_statue(seed: u64) -> History {
+    let [mut ann, mut bob, mut cid, god] = people([3005; 4]);
+    (ann.points.exp, ann.practices) = (1_000_000, 30);
+    (bob.points.exp, bob.practices) = (2_000_000, 30);
+    (cid.points.exp, cid.practices) = (999_999, 2);
+    with(
+        History::new("one practice", seed, empty_world),
+        [ann, bob, cid, god],
+    )
+    .log_in(ANN)
+    .log_in(BOB)
+    .log_in(CID)
+    .log_in(GOD)
+    .step("the statue", &[(GOD, "load m 699")], 3)
+    .step("the price", &[(ANN, "list lessons"), (GOD, "list")], 4)
+    .step(
+        "only practices",
+        &[
+            (ANN, "buy"),
+            (BOB, "buy practices now"),
+            (CID, "buy a practice"),
+        ],
+        4,
+    )
+    .step(
+        "one more after thirty",
+        &[
+            (ANN, "buy   Pr"),
+            (BOB, "buy practices"),
+            (CID, "buy practice"),
+        ],
+        4,
+    )
+    .step("no more", &[(ANN, "buy practices"), (BOB, "buy p")], 4)
+    .step(
+        "they keep it",
+        &[(ANN, "save"), (BOB, "save"), (CID, "save")],
+        4,
+    )
+    .step(
+        "a secretary",
+        &[(GOD, "load m 3142"), (GOD, "switch secretary")],
+        5,
+    )
+    .step("in another body", &[(GOD, "buy practices")], 3)
+    .step("back", &[(GOD, "return")], 3)
+    .stop()
+}
+
 #[test]
 fn pupils_learn_the_same() {
-    {
-        let [mut ann, mut bob, _, god] = people([3005; 4]);
-        (ann.points.exp, ann.practices) = (1_000_000, 30);
-        (bob.points.exp, bob.practices) = (999_999, 2);
-        let history = History::new("one practice", 1, empty_world)
-            .player(ANN, ann, false)
-            .player(BOB, bob, false)
-            .player(GOD, god, false)
-            .log_in(ANN)
-            .log_in(BOB)
-            .log_in(GOD)
-            .step("the statue", &[(GOD, "load m 699")], 3)
-            .step("the price", &[(ANN, "list lessons")], 4)
-            .step("one more", &[(ANN, "buy practices"), (BOB, "buy practice")], 4)
-            .stop();
-        let there = record(&history, &Side::of(Build::Normal));
-        let [ann, bob] = [ANN, BOB].map(|who| {
-            (0..history.steps.len())
-                .map(|step| there.text_of(who, step))
-                .collect::<String>()
-        });
-        there.world.delete();
-        assert!(ann.contains("You now have an extra practice."));
-        assert!(bob.contains("You cannot afford my services."));
-        assert!(ann.contains("1 million experience points"), "the quote");
-    }
-    let [told] = Witnesses::Pupils.tell([pupils]);
+    let [told, practices] = Witnesses::Pupils.tell([pupils, at_the_statue]);
+    practices.are_read_in(
+        &[
+            ("the price", GOD, "You are a god, I cannot help you."),
+            ("only practices", ANN, "I can only sell practices."),
+            ("only practices", BOB, "I can only sell practices."),
+            ("only practices", CID, "I can only sell practices."),
+            (
+                "one more after thirty",
+                ANN,
+                "You now have an extra practice.",
+            ),
+            (
+                "one more after thirty",
+                BOB,
+                "You now have an extra practice.",
+            ),
+            (
+                "one more after thirty",
+                CID,
+                "You cannot afford my services.",
+            ),
+            ("no more", ANN, "You cannot afford my services."),
+            ("no more", BOB, "You already have quite a few practices."),
+            (
+                "in another body",
+                GOD,
+                "Try returning to your original form first.",
+            ),
+            ("the price", ANN, "1 million experience points"),
+        ],
+        &[],
+    );
     told.are_read_in(
         &[
             ("still a beginner", ANN, "You raise a level"),
@@ -9657,7 +9714,7 @@ impl Witnesses {
         use Procedure::*;
         match which {
             DungeonMaster => Self::Gifts,
-            GuildMaster => Self::Pupils,
+            GuildMaster | PracticeMaster => Self::Pupils,
             Avatar | Altar | Bank | Board | Chests | Copier | Dump | Emperor | Fountain
             | Forger | GuildBank | HeroRing | Keeper | Morgue | Pawnshop | Receptionist
             | Renamer => Self::Trade,

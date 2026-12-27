@@ -171,6 +171,54 @@ fn teaches(
     }
 }
 
+/// The statue of Rick sells one more practice for experience.
+/// It listens to buy and list, even where nobody can speak.
+pub fn statue(
+    game: &mut impl crate::telling::Stage,
+    who: CharacterId,
+    command: CommandNumber,
+    argument: &[u8],
+) -> bool {
+    use crate::commands::begins;
+    use crate::shops::{BUY, LIST};
+    use crate::world::live::life::Practice;
+
+    if !matches!(command, BUY | LIST) {
+        return false;
+    }
+    let world = game.world();
+    let Some(is) = world.character(who) else {
+        return false;
+    };
+    let text = if is.player().is_none() {
+        "Try returning to your original form first.\n\r"
+    } else if is_immortal(is, &world.rank(who)) {
+        "You are a god, I cannot help you.\n\r"
+    } else if command == LIST {
+        let offer = format!(
+            "I can show you methods with which you can expand your learning capacity.  For a mere {} million experience points I can help you in this area.\n\r",
+            Practice::MILLIONS
+        );
+        game.tell(who, &offer);
+        return true;
+    } else if !begins(whole(argument), b"practices") {
+        "I can only sell practices."
+    } else {
+        match game.world_mut().buys_practice(who) {
+            Some(Practice::TooLittle) => "You cannot afford my services.",
+            Some(Practice::EnoughAlready) => {
+                "You already have quite a few practices.  Come back when you have less."
+            }
+            Some(Practice::Bought) => {
+                "Thank you for the experience.  You now have an extra practice. Use it well."
+            }
+            None => return false,
+        }
+    };
+    game.tell(who, text);
+    true
+}
+
 /// What they know of a class that they name, wherever they are.
 pub fn practice(game: &mut impl Connections, who: CharacterId, argument: &[u8]) {
     let class = whole(argument).first().copied().and_then(Class::by_letter);

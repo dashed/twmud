@@ -1,3 +1,7 @@
+fn planted_free_practice(world: &mut World, who: crate::world::live::CharacterId) {
+    let _ = world.buys_practice(who); //~ world-through-its-owner
+}
+
 fn planted_untimely_blast(world: &mut World, who: crate::world::live::CharacterId) {
     let _ = world.for_blast(who); //~ world-through-its-owner
 }

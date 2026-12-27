@@ -114,6 +114,8 @@ procedures! {
     Pawnshop,
     /// The room has pets for sale behind it.
     PetShop,
+    /// The statue in Fountain Square sells a practice for experience.
+    PracticeMaster,
     /// Whoever prays in the room gets what is kept for them behind it.
     Prayers,
     /// The monster has rooms for whoever leaves.
@@ -208,6 +210,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
     match procedures::of(world, who)? {
         Compiled::StatTeller => Some(Found::Of(Procedure::PalmReader)),
         Compiled::Mayor => Some(Found::Of(Procedure::Mayor)),
+        Compiled::PracticeMaster => Some(Found::Of(Procedure::PracticeMaster)),
         Compiled::ShopKeeper => Some(Found::Keeper(who)),
         Compiled::Receptionist => Some(Found::Receptionist(who)),
         Compiled::GateProc => Some(Found::Gate(who)),
@@ -287,6 +290,7 @@ pub fn takes<P>(
             Procedure::PalmReader => game::monsters::palm::command(play, who, command),
             Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
             Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
+            Procedure::PracticeMaster => masters::statue(play, who, command, argument),
             Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
             Procedure::Mayor => {
