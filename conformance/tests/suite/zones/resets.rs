@@ -678,4 +678,35 @@ fn no_zone_falls_asleep_around_a_player() {
     for void in [false, true] {
         assert_eq!(Waking::sweeps_around_somebody(void), (1, false), "{void}");
     }
+
+    // In a partial world there is no room to send somebody to. Even with
+    // nobody in the zone its timer must choose a reset instead of a sweep.
+    let mut places = small::driven();
+    places[0].commands.clear();
+    let lib = small::write(&places);
+    let path = lib.join("tinyworld.wld");
+    let rooms = std::fs::read_to_string(&path).unwrap();
+    let (_, after) = rooms.split_once("\n#1\n").unwrap();
+    let rest = after.replace("1 -1 0\n", "1 -1 1\n");
+    std::fs::write(path, format!("#1\n{rest}")).unwrap();
+    let mut both = Both::new(&lib, 1);
+    let zone = ZoneNumber(2);
+    assert!(both.rust.world.find_room(RoomNumber::VOID).is_none());
+    both.does(Step::Start);
+    both.does(Step::Reset(zone));
+    let due = |both: &mut Both| {
+        for _ in 0..3 {
+            both.does(Step::Hour);
+        }
+        let changes = both.does(Step::Fire(zone));
+        assert!(
+            changes.iter().any(|line| line == "reset 2 0"),
+            "{changes:?}"
+        );
+        assert!(!both.rust.world.is_asleep(zone));
+        both.look();
+    };
+    due(&mut both);
+    drop(both);
+    std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }

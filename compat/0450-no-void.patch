@@ -1,0 +1,19 @@
+Reset a zone if the Void is missing
+
+If the Void is missing, an empty area resets in place.
+
+diff --git a/src/db.world.c b/src/db.world.c
+--- a/src/db.world.c
++++ b/src/db.world.c
+@@ -639,8 +639,9 @@
+ {
+   assert( (zone >= 0) && (zone <= top_of_zone_table) );
+ 
+-  return ( zone_table[zone].can_swap && !zone_table[zone].swapped && 
+-	   is_empty(zone));
++  /* A world without the void has no place for anybody left when a zone sleeps. */
++  return zone_table[zone].can_swap && !zone_table[zone].swapped &&
++         real_roomp(0) && is_empty(zone);
+ }  
+ 
+ int zone_update_proc(event_t* update_u, int now)
