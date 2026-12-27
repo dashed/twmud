@@ -19,6 +19,7 @@
 //! ```
 
 pub mod admission;
+pub mod building;
 pub mod events;
 pub mod favors;
 pub mod gaps;

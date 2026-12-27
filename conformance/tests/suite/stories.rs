@@ -1602,6 +1602,18 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "wizset stat the propann"),
         ],
     ),
+    (
+        "zexit",
+        &[
+            (ANN, "zexit 3"),
+            (GOD, "zexit"),
+            (GOD, "zexit east"),
+            (GOD, "zexit -1"),
+            (GOD, "zexit 0"),
+            (GOD, "zexit 3x"),
+            (GOD, "zexit 4294967299"),
+        ],
+    ),
 ];
 
 /// Time for all of these lines, and for what the last one takes.
@@ -10229,6 +10241,9 @@ fn check_gods(seed: u64) {
         ),
         ("choosing a property", GOD, "a long sword of Solaar"),
         ("choosing a property", GOD, " object sound "),
+        ("zexit", GOD, "That is not a valid zone number"),
+        // The last room of the zone has a way into Sanctuary Proper.
+        ("zexit", GOD, "399            3054 Sanctuary Proper"),
         ("a long line", GOD, "Line too long. Truncated to:"),
         ("a long line", GOD, "Time up:    "),
         (

@@ -8,8 +8,9 @@ use game::gods::last_on::laston;
 use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
-    admission, events, favors, gaps, judging, links, listings, messages, meteor, places, powers,
-    raising, seen, setting, show, shutdown, snoop, stat, strings, system, through, tinkering,
+    admission, building, events, favors, gaps, judging, links, listings, messages, meteor, places,
+    powers, raising, seen, setting, show, shutdown, snoop, stat, strings, system, through,
+    tinkering,
 };
 use game::hunt::Tracked;
 use game::monsters::{guard, procedures};
@@ -571,6 +572,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Write => |play, given| speech::write(play, given.who, given.argument),
         Handler::Zap => |play, given| meteor::meteor(play, given.who, given.argument),
+        Handler::Zexit => |play, given| building::zexit(play, given.who, given.argument),
         Handler::Zones => |play, given| {
             reading::zones(
                 play,
@@ -588,7 +590,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Rload
         | Handler::Rsave
         | Handler::Swapzone
-        | Handler::Zexit
         | Handler::Zreset => return None,
     };
     Some(does)

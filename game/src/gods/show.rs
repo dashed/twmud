@@ -1,6 +1,6 @@
 //! What a god sees with `show`: `do_show` in act.wizard.c.
 
-use std::ops::RangeInclusive;
+use super::building::bounds;
 
 use crate::commands::{auto_number, begins, first_that_counts, long_number, whole};
 use crate::find::is_named;
@@ -73,16 +73,6 @@ fn all_zones(world: &World, zones: &Zones) -> Vec<u8> {
         bottom = top.saturating_add(1);
     }
     text
-}
-
-/// The places in the zone table count, whatever number the file gives the zone.
-fn bounds(world: &World, zone: i32) -> Option<RangeInclusive<i64>> {
-    let place = usize::try_from(zone).ok()?;
-    let top = world.zones().get(place)?.last_room.0;
-    let bottom = place.checked_sub(1).map_or(0, |before| {
-        world.zones()[before].last_room.0.saturating_add(1)
-    });
-    Some(bottom..=top)
 }
 
 fn kinds<'a>(

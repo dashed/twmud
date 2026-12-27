@@ -2247,6 +2247,8 @@ spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price
 spells	proof	kani	game::spells::casting::proofs::a_cleric_casts_bless_at_thirteen	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
 spells	proof	kani	game::spells::identify::proofs::the_whole_book_is_read_in_order	proved	linux
+gods	proof	kani	game::gods::building::proofs::neighbouring_zones_share_no_room_and_leave_no_gap	proved	linux
+gods	proof	kani	game::gods::building::proofs::stopping_before_the_last_room_loses_its_exits	refuted	linux
 gods	proof	kani	game::gods::strings::proofs::the_body_and_the_rank_decide_which_field	proved	linux
 gods	proof	kani	game::gods::strings::proofs::only_a_long_item_description_can_begin_without_words	proved	linux
 gods	proof	kani	game::world::trust::whom::proofs::each_title_line_needs_the_current_right	proved	linux
