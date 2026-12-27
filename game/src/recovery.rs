@@ -92,10 +92,15 @@ pub fn is_well(game: &mut impl Stage, who: CharacterId, now: UnixTime) {
     world.movement_comes_back(who, u32::MAX, most.movement);
 }
 
+/// `heal_fully` in fight.c. Mana and movement stay as they are.
+pub(crate) fn heal_fully(world: &mut World, who: CharacterId, most: i32) {
+    world.heal(who, i32::MAX, most);
+}
+
 /// Whatever they lack of this comes back, also to whoever is down, and nobody loses anything by it: `heal_fully`
 /// in fight.c with `rest_fully` in limits.c.
 pub fn lacks_nothing(world: &mut World, who: CharacterId, most: Most) {
-    world.heal(who, i32::MAX, most.hit_points);
+    heal_fully(world, who, most.hit_points);
     world.mana_comes_back(who, u32::MAX, most.mana);
     world.movement_comes_back(who, u32::MAX, most.movement);
 }

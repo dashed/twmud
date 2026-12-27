@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 79;
+const HERE: usize = 80;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -525,11 +525,61 @@ fn regeneration(all: &BTreeMap<Compiled, MonsterNumber>) {
     }
 }
 
+/// Number twenty-five comes, and number twenty-six does not.
+/// Some are in another room. A different kind there does not count.
+fn replicants() {
+    use conformance::spells::REPLICANTS;
+    let mut server = rig();
+    let other = crate::spells::somebody;
+    for (i, kind) in REPLICANTS.into_iter().enumerate() {
+        let one = other().of_kind(kind);
+        let another = REPLICANTS[(i + 1) % REPLICANTS.len()];
+        for (total, wounded, comes) in [
+            (1, false, false),
+            (1, true, true),
+            (24, true, true),
+            (25, true, false),
+        ] {
+            let mut first = one.clone();
+            first.moves = 7;
+            first.mana = 3;
+            first.gold = 42;
+            if wounded {
+                first.hit_points = 1;
+            }
+            let before = first.hit_points;
+            let mut room = crate::spells::in_a_field(vec![first, other()]);
+            let away = |person| Person {
+                place: Place::Far,
+                is_away: true,
+                ..person
+            };
+            room.people.extend((1..total).map(|_| away(one.clone())));
+            room.people.push(away(other().of_kind(another)));
+            if total == 24 {
+                // A player in that shape leaves the slot free.
+                room.people.push(away(other().in_shape_of(kind)));
+            }
+            let seed = 31;
+            let (seen, took) = room.server_turns(&mut server, kind, seed);
+            assert_eq!((seen.built.len(), took), (usize::from(comes), comes));
+            if comes {
+                assert_eq!(seen.built[0].kind, i64::from(kind.0));
+            }
+            let after = if comes { one.most.hit_points } else { before };
+            assert_eq!(seen.people[0].hit_points, i64::from(after));
+            assert_eq!((seen.people[0].mana, seen.people[0].moves), (3, 7));
+            assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
+        }
+    }
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
+    replicants();
     regeneration(&all);
     fighter_moves(&all);
     janitor(&all);
@@ -619,6 +669,22 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
             // An unpaired gate is extracted. Give it no player or descriptor, as in the game.
             scene.people[0] = scene.people[0].clone().of_kind(KINDS[0].0);
             scene.people[0].is_away = true;
+        }
+        if chosen.0 == Compiled::Replicant {
+            // The procedure asks for the kind the actor actually is.
+            let kind = *g.pick(&conformance::spells::REPLICANTS);
+            let actor = scene.people[0].clone();
+            let shape = actor.is_shape();
+            let mut actor = if shape {
+                actor.in_shape_of(kind)
+            } else {
+                actor.of_kind(kind)
+            };
+            if !rarely(g, 4) {
+                actor.hit_points = 1;
+            }
+            scene.people[0] = actor;
+            gives_each_flag_once(&mut scene.people);
         }
         (chosen, (scene, seed))
     };

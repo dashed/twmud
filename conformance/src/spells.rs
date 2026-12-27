@@ -959,6 +959,14 @@ const WANTED: [i32; 80] = [
 
 const GATE: i32 = MonsterNumber::GATE.0;
 
+/// These can bring another of their own kind. The server needs the
+/// kind of each one already here, and how many of it are here.
+pub const REPLICANTS: [MonsterNumber; 3] = [
+    MonsterNumber(8517),
+    MonsterNumber(31500),
+    MonsterNumber(31511),
+];
+
 /// The kinds of monsters that a spell calls, and what shifters become by themselves.
 const CALLED: [i32; 33] = [
     10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000, 29001, 29002, 29003, 29004,
@@ -996,7 +1004,9 @@ impl Kinds {
         let called: Vec<(i32, &str)> = { self::entries(&monsters).into_iter() }
             .filter(|(number, _)| {
                 let is_a_shape = SHAPES.iter().any(|shapes| shapes.contains(number));
-                CALLED.contains(number) || is_a_shape
+                CALLED.contains(number)
+                    || is_a_shape
+                    || REPLICANTS.contains(&MonsterNumber(*number))
             })
             .collect();
         match self {
@@ -1004,7 +1014,9 @@ impl Kinds {
             Kinds::None => {
                 let own = [POOL.0, COCOON.0];
                 let own: Vec<_> = { called.into_iter() }
-                    .filter(|(number, _)| own.contains(number))
+                    .filter(|(number, _)| {
+                        own.contains(number) || REPLICANTS.contains(&MonsterNumber(*number))
+                    })
                     .collect();
                 with_kinds(&own, entries[0].1)
             }
@@ -1301,6 +1313,9 @@ impl Scene {
                 write!(line, " kind {}", kind.0).unwrap();
             }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body {
+                if REPLICANTS.contains(&kind) {
+                    write!(line, " present {}", kind.0).unwrap();
+                }
                 let kind = self.kinds.known().monsters.find(kind).unwrap();
                 write!(line, " ways {}", kind.flags.0).unwrap();
             }

@@ -2,8 +2,10 @@
 
 use super::Procedure;
 use super::abilities::Scene;
+use crate::movement::come_into;
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{CharacterId, Gone};
+use crate::world::live::{CharacterId, Count, Gone, Kind};
+use crate::{newcomers, recovery};
 
 struct Wound {
     has: i32,
@@ -46,9 +48,66 @@ pub(super) fn regenerates(scene: &mut impl Scene, who: CharacterId) -> Result<Pr
     scene.world().still_there(who).map(Procedure::Everything)
 }
 
+/// The limit of `replicant` is per kind in the whole game, independent of
+/// the number allowed by a zone command.
+fn enough_room(wounded: Option<Wound>, count: Option<&Count>) -> bool {
+    wounded.is_some() && count.is_some_and(|n| n.all() < 25)
+}
+
+/// The newcomer is made afresh from that kind. It gets neither
+/// the wounds nor the possessions of its parent.
+pub(super) fn splits(scene: &mut impl Scene, who: CharacterId) -> Result<Procedure, Gone> {
+    let world = scene.world();
+    let here = world.still_there(who)?;
+    let Kind::Monster(number) = world.character(who).ok_or(Gone)?.kind() else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    if !enough_room(Wound::of(scene, who)?, world.monster_count(number)) {
+        return Ok(Procedure::GoesOn(here));
+    }
+    let Some(room) = world.room_of(who) else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    let text = "Drops of $n's blood hit the ground, and spring up into another one!";
+    scene.act(&Act::new(text, who).hidden(), To::Room);
+    let Ok(one) = newcomers::monster(number, &mut scene.parts()) else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    let came = come_into(scene, one, room);
+    debug_assert!(came.is_ok(), "the original is there, so the zone is awake");
+    let text = "Two undamaged opponents face you now.";
+    scene.act(&Act::new(text, who).hidden(), To::Room);
+    let most = scene.most(who).hit_points;
+    recovery::heal_fully(scene.world_mut(), who, most);
+    scene.world().still_there(who).map(Procedure::Everything)
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    #[kani::proof]
+    fn only_a_wounded_one_below_twenty_five_can_split() {
+        let has: i32 = kani::any();
+        let most: i32 = kani::any();
+        let count = Count {
+            in_game: kani::any(),
+            limit: kani::any(),
+            ..Count::default()
+        };
+        let allowed = enough_room(Wound::new(has, most), Some(&count));
+        assert!(allowed == (has < most && count.in_game <= 24));
+        assert!(!enough_room(Wound::new(has, most), None));
+        kani::cover!(
+            allowed && count.in_game == 24 && count.limit == 1,
+            "the twenty-fifth despite the zone limit"
+        );
+        kani::cover!(
+            !allowed && has < most && count.in_game == 25 && count.limit > 25,
+            "a larger zone limit cannot help"
+        );
+        kani::cover!(!allowed && has == most && count.in_game == 1, "unhurt");
+    }
+
     #[kani::proof]
     fn only_a_wound_heals_and_the_minimum_wins() {
         let has: i32 = kani::any();

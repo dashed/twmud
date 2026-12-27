@@ -138,6 +138,7 @@ where
         TempleLabrynthSentry => return Some(labyrinth::sentry(scene, who)),
         Thief => return Some(thieves::turn(scene, who)),
         Regenerator => return Some(super::recovering::regenerates(scene, who)),
+        Replicant => return Some(super::recovering::splits(scene, who)),
         CocoonProc => {
             shapes::regenerates(scene, who);
             return Some(scene.world().still_there(who).map(Procedure::Everything));

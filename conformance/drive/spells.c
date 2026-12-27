@@ -205,9 +205,12 @@ time_t time(time_t *out) __THROW
 
 static uint64_t seed;
 static long drawn;
+/* places::Lowest, for the fixed part of a kind that is already here. */
+static bool lowest;
 
 long random(void) __THROW
 {
+    if (lowest) return 0;
     uint64_t z = (seed += 0x9e3779b97f4a7c15ULL);
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
@@ -994,7 +997,10 @@ static void scene(void)
     top_of_objt = kinds;
     top_of_mobt = kinds_of_monsters;
     /* Each is the first of its kind again, for which there are more draws. */
-    for (int kind = 0; kind <= kinds_of_monsters; kind++) mob_index[kind].proto = 0;
+    for (int kind = 0; kind <= kinds_of_monsters; kind++) {
+        mob_index[kind].proto = 0;
+        mob_index[kind].number = 0;
+    }
 }
 
 static void set_room(void)
@@ -1024,6 +1030,25 @@ static void be(struct person *one)
 {
     struct char_data *ch = one->ch;
     if (is_next("kind")) ch->nr = real_mobile(word());
+    else if (is_next("present")) {
+        int kind = real_mobile(word());
+        if (kind < 0) exit(2);
+        ch->nr = kind;
+        if (!mob_index[kind].proto) {
+            lowest = true;
+            mob_index[kind].proto = read_mobile(kind);
+            lowest = false;
+            if (!mob_index[kind].proto) exit(2);
+        }
+        mob_index[kind].number++;
+        mob_count++;
+        if (IS_SET(ch->specials.mob_act, ACT_POLYSELF)) {
+            /* The shape came before the kind in the setup. Let the
+               server itself adjust the count when it changes. */
+            REMOVE_BIT(ch->specials.mob_act, ACT_POLYSELF);
+            becomes_a_shape(ch);
+        }
+    }
     else if (is_next("monster")) ch->specials.mob_act |= word() ? ACT_ISNPC | ACT_IMMORTAL : ACT_ISNPC;
     else if (is_next("ways")) ch->specials.mob_act |= word();
     else if (is_next("trust")) ch->player.trust = word();
