@@ -8,7 +8,8 @@
 //! like that.
 //!
 //! [`Zones`] says what happens when, and does it step by step: [`Zones::advance`]. It asks for the
-//! timers itself, and only it can make a [`Waiting`], so none is forgotten and no zone comes twice.
+//! timers itself. Each [`Waiting`] goes off once. A manual reset can start the clock again
+//! with a timer still pending, so a zone can have more than one timer.
 //! It also keeps what has begun until it is over, so that nobody can leave a zone half reset.
 //!
 //! `spec/zones.spock` says what must hold of it, and `spec/waking.spock` who comes in when.

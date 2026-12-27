@@ -793,10 +793,14 @@ player who goes on changing, and may promise this and no more:
   zone that sleeps would be there, which nothing does yet; `making::varied_item` makes something
   without asking for a limit, beside `newcomers` (`World::new_monster` is only for that one, which
   `world-through-its-owner` sees to);
-  and whoever gets a `Waiting` from the heart and drops it takes the zone its timer. Missing for L5:
-  that a zone has one timer or grows, for all zones and any history, on the code. What is proved of
-  `rules::timers` (B1) is about timers that somebody has asked for: each goes off once and none late.
-  That `Zones` asks for one when a zone has none, and never for a second one, is in `game` and only shown.
+  and dropping a `Waiting` taken from the heart loses the timer. The model
+  `spec/zones.spock` gives a zone at most one timer and no further aging while it
+  has one, provided no god has reset it. A manual reset keeps the old
+  timer and can start the clock again, so another timer can be due as well.
+  The comparison walks allow a manual reset with up to one timer
+  pending. The server has no such limit. For L5 the remaining work is to prove
+  the scheduling rules on the code for every history. `rules::timers` (B1) already
+  proves that each timer still due goes off once and on time.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help and socials.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
   What is in a save counts while its owner is away. The world keeps what the file of each player has,
