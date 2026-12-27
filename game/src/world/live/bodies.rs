@@ -457,6 +457,7 @@ impl World {
         // Nothing has come between the halves, so it is still free.
         let is_in = self.bodies.within.put(own, monster).is_ok();
         if let Some(shape) = self.characters.get_mut(monster).filter(|_| is_in) {
+            self.monsters.loses(shape);
             shape.becomes_a_shape_of(&name, classes);
         }
         if let Some(built) = built {

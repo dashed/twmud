@@ -148,7 +148,7 @@ struct Kinds<T> {
 /// How many there are of a kind of monster or item.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Count {
-    /// Those in the world.
+    /// Those in the world. A shape does not count, but a borrowed monster does.
     pub in_game: u32,
     /// Those in the saves of players who are not in the world, and in letters, if those were written
     /// since the start.
@@ -221,6 +221,19 @@ impl<T: Numbered> Kinds<T> {
 
     fn count_mut(&mut self, number: T::Number) -> Option<&mut Count> {
         Some(&mut self.counts[self.table.place(number)?])
+    }
+}
+
+impl Kinds<MonsterTemplate> {
+    /// A monster leaves or becomes a shape. When the shape itself leaves it no longer counts:
+    /// `becomes_a_shape` and `extract_char`.
+    fn loses(&mut self, body: &Character) {
+        if let Kind::Monster(number) = body.kind()
+            && !body.is_shape()
+            && let Some(count) = self.count_mut(number)
+        {
+            count.in_game -= 1;
+        }
     }
 }
 
@@ -600,14 +613,10 @@ impl World {
     fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         self.remove_belongings(id);
         let character = self.characters.remove(id)?;
+        self.monsters.loses(&character);
         let to = match character.kind() {
             Kind::Player => Outside::Save,
-            Kind::Monster(number) => {
-                if let Some(count) = self.monsters.count_mut(number) {
-                    count.in_game -= 1;
-                }
-                Outside::New
-            }
+            Kind::Monster(_) => Outside::New,
         };
         if let Some(login) = character.login() {
             self.save_counts(login.name().as_bytes(), true);
@@ -829,7 +838,7 @@ impl World {
         for (id, character) in self.characters.iter() {
             if let Kind::Monster(number) = character.kind() {
                 match self.monsters.table.place(number) {
-                    Some(place) => monsters[place] += 1,
+                    Some(place) => monsters[place] += u32::from(!character.is_player()),
                     None => wrong.push(format!("character {id:?} is of no kind: {number}")),
                 }
             }
