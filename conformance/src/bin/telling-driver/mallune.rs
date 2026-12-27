@@ -108,12 +108,21 @@ fn offer(cpp: &mut Server, rust: &mut Ours<'_>, what: &str) -> &'static str {
     }
 }
 
+fn ready<'a>(cpp: &mut Server, scene: &'a Scene, goods: &Goods, dir: &std::path::Path) -> Ours<'a> {
+    cpp.lay_out(scene);
+    cpp.stocks(goods, dir);
+    let mut rust = Ours::with_goods(scene, goods);
+    for (who, coins) in [(0, 17), (1, 23)] {
+        cpp.has_coins(who, coins);
+        rust.has_coins(who, coins);
+    }
+    rust
+}
+
 /// She has all three in front of her, but cannot give the mantle.
 fn without_a_mantle(cpp: &mut Server, scene: &Scene, dir: &std::path::Path) {
     let fewer = goods(false);
-    cpp.lay_out(scene);
-    cpp.stocks(&fewer, dir);
-    let mut rust = Ours::with_goods(scene, &fewer);
+    let mut rust = ready(cpp, scene, &fewer, dir);
     for kind in [BOOK, MIRROR, COMB] {
         bring(cpp, &mut rust, kind, 1);
     }
@@ -145,9 +154,7 @@ pub(super) fn serve() {
     steps::serve(|request| {
         let answer = match request.map(|(name, _)| name) {
             None => {
-                cpp.lay_out(&scene);
-                cpp.stocks(&goods, &dir);
-                rust = Ours::with_goods(&scene, &goods);
+                rust = ready(&mut cpp, &scene, &goods, &dir);
                 cpp.chances(1);
                 rust.chances(1);
                 for (n, kind) in [COMB, MIRROR, BOOK, MIRROR, COMB, STONE]

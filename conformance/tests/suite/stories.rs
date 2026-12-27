@@ -97,6 +97,8 @@ const KNOWN: [(&str, &str); 4] = [
 /// for them, or they are not there. Each other line that names one has to find them, or it compares two
 /// servers that say "nobody is here", or "in your dreams".
 const NOBODY_THERE: &[(&str, &str)] = &[
+    // Mallune's avatar takes the offer before Give looks for a recipient.
+    ("mallune", "give 2.comb propgod"),
     // Whoever types it says something, or reads that this is not how to do it.
     ("commands", "hey propbob"),
     ("commands", "hi propbob"),
