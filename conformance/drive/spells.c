@@ -8,8 +8,8 @@
  * Whoever is hurt loses hit points here, and update_pos says how they lie. The dead are nowhere from
  * then on. What a spell still shows or tells of them is noted, and nobody reads it.
  *
- * Its arguments are the files of items and monsters, tinyworld.obj and tinyworld.mob. Its input is a
- * request on each line, and all before "spell" are answered with "done":
+ * Its arguments are the files of items and monsters, then the directory with the actions file.
+ * Its input is a request on each line, and all before "spell" are answered with "done":
  *
  *   scene SECTOR FLAGS SKY SUN DARK SNOWS
  *                        a new scene. Room 1 is of this kind. Room 2 is in the same zone, and room
@@ -136,7 +136,9 @@
 #include "main.c"
 #undef main
 
+#include <fcntl.h>
 #include <stdarg.h>
+#include <unistd.h>
 #include <stdint.h>
 
 #include "act.h"
@@ -1641,8 +1643,9 @@ static void altars(void)
         printf("%d %d ", res_altar_rooms[i].room, res_altar_rooms[i].maxlvl);
 }
 
-int main(int, char **file)
+int main(int argc, char **file)
 {
+    if (argc != 4) return 2;
     size_t size = 0;
     char *request = 0;
 
@@ -1653,6 +1656,11 @@ int main(int, char **file)
     setup_random_tree();
     boot_objects(file[1]);
     boot_mobiles(file[2]);
+    /* Even in a quiet room the receptionist may do a social. */
+    int here = open(".", O_RDONLY);
+    if (here < 0 || chdir(file[3]) != 0) exit(2);
+    boot_social_messages();
+    if (fchdir(here) != 0 || close(here) != 0) exit(2);
     kinds = top_of_objt;
     /* As in the list of spec_assign.c. */
     mob_index[real_mobile(VMOB_68)].func = liquid_proc;

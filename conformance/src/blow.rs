@@ -10,7 +10,6 @@ mod killed;
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
-use std::sync::OnceLock;
 
 use game::channels::log::LogLine;
 use game::class::{Class, Levels};
@@ -38,7 +37,7 @@ use game::world::live::{
 };
 use game::world::live::{CharacterId, Gone, Here, Item, ItemId, Place, RoomId, Things, World};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
-use game::world::template::{self, Deeds, Exit, Immunity};
+use game::world::template::{self, Exit, Immunity};
 use game::world::text::Text;
 use game::zones::Sweeps;
 use rules::position::Position;
@@ -46,10 +45,9 @@ use rules::position::Position;
 use crate::combat::{Answer, Event, Server};
 use crate::land::strike;
 use crate::places::{Lowest, blank, seat};
-use crate::repo;
 use crate::session::login;
 use crate::waits::Waits;
-use crate::world::{FIELD, FIRST_ROOM, MORGUE, NOW, body, files, room_number, small_with};
+use crate::world::{FIELD, FIRST_ROOM, MORGUE, NOW, body, room_number, small_with};
 
 pub use death::{Estate, Lying, Verdict, plays_deaths};
 
@@ -483,14 +481,6 @@ impl Random for Drawn {
         let came = 1 + self.choose(100);
         self.drew("percent", [1, 100], came)
     }
-}
-
-fn texts() -> &'static [template::Blow] {
-    static DEEDS: OnceLock<Deeds> = OnceLock::new();
-    let load = || Deeds::load(&files(&repo().join("lib")));
-    &DEEDS
-        .get_or_init(|| load().unwrap_or_else(|e| panic!("{e}")))
-        .blows
 }
 
 /// The setting in a [`World`], and what `game::fight` asks of the rest of the game.
@@ -1323,7 +1313,7 @@ impl fight::Breaks for Ours<'_> {
 
 impl fight::Scene for Ours<'_> {
     fn texts(&self) -> &[template::Blow] {
-        texts()
+        &crate::deeds::shipped().blows
     }
 
     fn does(&mut self, who: CharacterId, besides: Besides, whom: CharacterId) {

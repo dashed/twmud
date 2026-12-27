@@ -35,7 +35,7 @@ parts! {
     Pirates "the pirates land and leave",
     ProgramNumbers "a program sets a state, the number of a quest or a variable of somebody (`mpset`)",
     Readings "each save that is read goes into PLAYERS.LOG and OBJECTSBY*.LOG",
-    SpecialProcedures "special procedures, but for those of boards and banks",
+    SpecialProcedures "what some monsters do in their turns",
     Traps "traps",
     Whod "a second port says who plays (WHOD)",
     WritingOnThings "writing on paper",

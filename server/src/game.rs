@@ -113,14 +113,6 @@ impl Called {
 }
 
 impl Game {
-    pub fn play<'a>(&'a mut self, sessions: &'a mut Sessions) -> Play<'a> {
-        Play {
-            sessions,
-            game: self,
-            by: (),
-        }
-    }
-
     /// The server's own words. Only the file has them.
     pub fn log(&self, text: &[u8]) {
         files::log(self.heart.now(), text);

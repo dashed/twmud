@@ -35,8 +35,8 @@ struct Cry {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Watches {
     Nobody,
-    /// It has something else to do in peace, which is not here yet.
-    Missing,
+    /// A receptionist passes the time with a social.
+    Inn,
     /// Killers of players, and whoever does harm to the good.
     Room,
     /// The undead before all others. It helps the good only if they are in need.
@@ -69,7 +69,7 @@ pub(super) const fn of(procedure: Compiled) -> Option<Guard> {
         Compiled::Receptionist => Guard {
             cry: CITIZEN,
             fellows: None,
-            watches: Watches::Missing,
+            watches: Watches::Inn,
         },
         Compiled::SultanGuard => Guard {
             cry: GUARD,
@@ -93,7 +93,7 @@ pub(super) const fn of(procedure: Compiled) -> Option<Guard> {
 
 /// It has a turn, or a round of its fight. None if nothing here can do yet what it does then.
 pub(super) fn turn(
-    scene: &mut impl Scene,
+    scene: &mut (impl Scene + crate::socials::Acting),
     who: CharacterId,
     guard: &Guard,
 ) -> Option<Result<Procedure, Gone>> {
@@ -139,7 +139,7 @@ fn come(scene: &mut impl Scene, who: CharacterId, enemy: CharacterId, fellows: [
 /// It has a turn in peace. None if it would save somebody from a fight, which nothing here can do yet.
 /// `guard_idle_action`
 fn watches(
-    scene: &mut impl Scene,
+    scene: &mut (impl Scene + crate::socials::Acting),
     who: CharacterId,
     guard: &Guard,
 ) -> Option<Result<Procedure, Gone>> {
@@ -148,8 +148,12 @@ fn watches(
         Ok(here) => here,
         Err(gone) => return Some(Err(gone)),
     };
-    if guard.watches == Watches::Missing {
-        return None;
+    if guard.watches == Watches::Inn {
+        return Some(Ok(if crate::inn::idles(scene, who) {
+            Procedure::Everything(here)
+        } else {
+            Procedure::GoesOn(here)
+        }));
     }
     let is_on_duty = guard.watches != Watches::Nobody && world.is_awake(who);
     if !is_on_duty || scene.is_peaceful_around(who) {

@@ -26,8 +26,7 @@ use game::looking::{self, Eyes};
 use game::mail::{self, Letters, Mailing};
 use game::moment::Moment;
 use game::monsters::Procedure;
-use game::monsters::procedures::{self, Compiled};
-use game::monsters::wraiths;
+use game::monsters::{abilities, procedures};
 use game::movement::come_into;
 use game::notes::{End, Line, Note, Notes};
 use game::notices::{Publishing, Ready};
@@ -40,7 +39,6 @@ use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
 use game::session::{Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing};
-use game::shapes;
 use game::sight::View;
 use game::skills::{Played, Skill, auras};
 use game::spells::working::Magic;
@@ -57,8 +55,7 @@ use game::world::template::{Notice, Trigger};
 use game::world::trust::Trust;
 use game::zones::{Event, Going, Sweeps, reset, sweep};
 use game::{
-    carrying, decay, feelings, following, giving, hunt, inn, leaving, lightning, monsters,
-    movement,
+    carrying, decay, feelings, following, giving, hunt, leaving, lightning, monsters, movement,
     newcomers::{Making, Parts},
     presence, recovery, sounds, speech,
 };
@@ -77,17 +74,35 @@ use crate::texts::Texts;
 pub struct Play<'a, P = ()> {
     pub sessions: &'a mut Sessions,
     pub game: &'a mut Game,
-    pub by: P,
+    by: P,
 }
 
 /// Who does a line, and whose it is.
-#[derive(Clone, Copy, Debug)]
 pub struct Doer {
-    pub who: CharacterId,
-    pub whose: Whose,
+    who: CharacterId,
+    whose: Whose,
+}
+
+impl Game {
+    pub fn play<'a>(&'a mut self, sessions: &'a mut Sessions) -> Play<'a> {
+        Play {
+            sessions,
+            game: self,
+            by: (),
+        }
+    }
 }
 
 impl<P> Play<'_, P> {
+    /// Carry out one action in this body, whoever controls it.
+    pub fn playing_as(&mut self, who: CharacterId, whose: Whose) -> Play<'_, Doer> {
+        Play {
+            sessions: self.sessions,
+            game: self.game,
+            by: Doer { who, whose },
+        }
+    }
+
     pub fn is_missing(&mut self, part: Part) {
         self.game.is_missing(part);
     }
@@ -727,35 +742,28 @@ impl Played for Play<'_, Doer> {
     }
 }
 
+impl<P> abilities::Scene for Play<'_, P> {
+    fn most(&self, who: CharacterId) -> fight::Most {
+        recovery::most(self, who)
+    }
+
+    fn sets_off(&mut self, who: CharacterId, what: Skill, on: CharacterId) {
+        let mut play = self.playing_as(who, Whose::HANDED_ON);
+        if abilities::goes_off(&mut play, what, on).is_err() {
+            self.is_missing(Part::SpecialProcedures);
+        }
+    }
+}
+
 impl<P> monsters::Scene for Play<'_, P> {
     fn procedure(&mut self, who: CharacterId) -> Result<Procedure, Gone> {
-        let here = self.game.world.still_there(who)?;
-        match procedures::of(&self.game.world, who) {
-            None => return Ok(Procedure::Missing),
-            // A pool waits for whoever looks into it, one that a shifter melted into, too, and the emperor
-            // for whoever bows.
-            Some(Compiled::AstralPool | Compiled::LiquidProc | Compiled::MobHeroRing) => {}
-            Some(Compiled::BreathWeapon) => return procedures::breath_weapon(self, who),
-            Some(Compiled::CocoonProc) => {
-                shapes::regenerates(self, who);
-                return Ok(Procedure::Everything(here));
-            }
-            // In peace a keeper has nothing to do but for whoever types a command. In a fight they call the
-            // guards and fight as a warrior does: whoever brings the rounds here has to count that as missing,
-            // until `procedures` can do it.
-            Some(Compiled::ShopKeeper) => {}
-            Some(Compiled::Herohunter) => return wraiths::in_peace(self, who),
-            Some(Compiled::Receptionist) => {
-                let did = inn::idles(self, who);
-                let here = self.game.world.still_there(who)?;
-                return Ok(match did {
-                    true => Procedure::Everything(here),
-                    false => Procedure::GoesOn(here),
-                });
-            }
-            Some(_) => self.is_missing(Part::SpecialProcedures),
-        }
-        Ok(Procedure::GoesOn(here))
+        let Kind::Monster(kind) = self.game.world.character(who).ok_or(Gone)?.kind() else {
+            return Ok(Procedure::Missing);
+        };
+        procedures::turn(self, who, kind).unwrap_or_else(|| {
+            self.is_missing(Part::SpecialProcedures);
+            self.game.world.still_there(who).map(Procedure::GoesOn)
+        })
     }
 
     fn runs_programs(&mut self, who: CharacterId) -> Result<Here, Gone> {

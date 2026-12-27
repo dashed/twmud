@@ -4,10 +4,18 @@
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use game::world::template::{Deed, Deeds, WithCodes};
 use game::world::text::Text;
 use serde_json::{Value, json};
+
+/// The texts in the game as shipped, shared by fights and socials.
+pub(crate) fn shipped() -> &'static Deeds {
+    static DEEDS: OnceLock<Deeds> = OnceLock::new();
+    let load = || Deeds::load(&crate::world::files(&crate::repo().join("lib")));
+    DEEDS.get_or_init(|| load().unwrap_or_else(|e| panic!("{e}")))
+}
 
 /// What the C++ server has of the files in this directory, or nothing if it ends over them.
 pub fn read_by_the_server(program: &Path, dir: &Path) -> Option<Value> {

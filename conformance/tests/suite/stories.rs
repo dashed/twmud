@@ -1769,8 +1769,7 @@ const CHESTS: [i32; 3] = [553, 554, 555];
 
 /// A small city that nobody can leave. From the park it goes up to the bank and down to the grocer, and
 /// from there down to the chests, the fountain, the pawnshop, the morgue and the dump.
-/// A monster stands with the guards that does nothing. The hunter does nothing either: what monsters do by
-/// themselves is not in the server in Rust yet.
+/// A monster and a hunter stand idle with the guards.
 fn city(label: &str) -> World {
     city_with(label, &[])
 }
@@ -2725,18 +2724,22 @@ fn holds(seed: u64) -> History {
     use_all(story, HOLDS).step("time passes", &[], 150).stop()
 }
 
-/// Four who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
-/// hang on what is drawn: Ann always throws down whom she wants to, and Bob never saves himself.
-fn attacks(seed: u64) -> History {
-    const THROWS_BETTER: u8 = 75;
-    const SAVES_WORSE: u8 = 24;
-    let changed = |location, modifier| Affect {
+const SAVES_WORSE: u8 = 24;
+
+fn blessing_for(location: u8, modifier: i32) -> Affect {
+    Affect {
         kind: Skill::Bless.number() as i16,
         duration: 100,
         modifier,
         location,
         bitvector: 0,
-    };
+    }
+}
+
+/// Four who fight a monster that lasts, in an arena, where they may strike each other. Two things do not
+/// hang on what is drawn: Ann always throws down whom she wants to, and Bob never saves himself.
+fn attacks(seed: u64) -> History {
+    const THROWS_BETTER: u8 = 75;
     let ann = [
         Skill::Blast,
         Skill::Combustion,
@@ -2747,7 +2750,7 @@ fn attacks(seed: u64) -> History {
     let mut ann = expert(CAFE, ANN, Class::Psionicist, &ann);
     // The log of what whoever is read has is only written if somebody has something.
     ann.objects = vec![key()];
-    ann.affects = vec![changed(THROWS_BETTER, 20)];
+    ann.affects = vec![blessing_for(THROWS_BETTER, 20)];
     let mut bob = expert(
         CAFE,
         BOB,
@@ -2756,7 +2759,7 @@ fn attacks(seed: u64) -> History {
     );
     bob.class |= 1 << Class::Bard as i32;
     bob.objects = vec![saxophone()];
-    bob.affects = vec![changed(SAVES_WORSE, 50)];
+    bob.affects = vec![blessing_for(SAVES_WORSE, 50)];
     let cid = expert(CAFE, CID, Class::Ranger, &[Skill::Thrust]);
     let around = [
         Skill::Brainstorm,
@@ -4152,6 +4155,58 @@ fn tell_all(story: impl Fn(u64) -> History + Sync, not_yet: &[&str]) -> Told {
     let missing: Vec<&str> = all.seen.missing.iter().map(String::as_str).collect();
     assert_eq!(missing, not_yet, "is not ported yet");
     all
+}
+
+/// Monsters that have their turns: a cleric, a mage, a druid, one who reads minds, a thief
+/// and a dog.
+const WITH_PROCEDURES: [i32; 6] = [790, 1507, 780, 787, 9102, 9008];
+
+/// All of these are with the guards, and nobody can leave.
+fn company(label: &str) -> World {
+    let resets = WITH_PROCEDURES.map(|kind| format!("M 0 {kind} 1 {GUARDS}"));
+    let world = world_with(label, &resets.each_ref().map(String::as_str));
+    edit(&world, "tinyworld.wld", GUARDS, |room| {
+        with_ways(room, "012345", &[])
+    });
+    // Give the gardener a race of his own so the other elves do not join the fight.
+    edit(&world, "tinyworld.mob", 780, |monster| {
+        monster.replace("-1 1875 104347 1", "-1 1875 104347 2")
+    });
+    world
+}
+
+/// Two have gold that the thief likes, and one of them sleeps. Later Ann fights the gardener.
+/// Indoors his one useful spell is faerie fire. Ann cannot save herself when it succeeds.
+fn turns_of_monsters(seed: u64) -> History {
+    let rich = |name| {
+        let mut save = in_room(GUARDS, name);
+        save.points.gold = 50_000;
+        save
+    };
+    let mut ann = rich(ANN);
+    (ann.points.hit, ann.points.max_hit) = (3_000, 3_000);
+    ann.affects = vec![blessing_for(SAVES_WORSE, 50)];
+    History::new("monsters", seed, company)
+        .player(ANN, ann, false)
+        .player(BOB, rich(BOB), false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("bob sleeps", &[(ANN, "look"), (BOB, "sleep")], 3)
+        .step("they have their turns", &[], 330)
+        .step(
+            "what is left",
+            &[
+                (ANN, "look"),
+                (ANN, "score"),
+                (ANN, "consider elrond"),
+                (BOB, "wake"),
+                (BOB, "score"),
+            ],
+            6,
+        )
+        .step("the gardener fights", &[(ANN, "hit gardener")], 72)
+        .step("who glows", &[(ANN, "affects"), (BOB, "affects")], 5)
+        .stop()
 }
 
 /// Pupils of three guild masters: one teaches monks of any level, one shifters up to level 22, and one is
@@ -7732,7 +7787,7 @@ fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
 }
 
 /// What the stories [`commands`] and [`gods`] come to that is not ported yet.
-const NOT_YET_IN_COMMANDS: [&str; 3] = ["Part(Gmcp)", "Part(Readings)", "Part(SpecialProcedures)"];
+const NOT_YET_IN_COMMANDS: [&str; 2] = ["Part(Gmcp)", "Part(Readings)"];
 const NOT_YET_IN_GODS: [&str; 2] = ["Part(Gmcp)", "Part(Readings)"];
 
 /// Who has read none of the texts that a use of a skill can have.
@@ -8900,8 +8955,7 @@ fn gods_read_of_the_log_what_they_want() {
 /// as their connection is closed first.
 #[test]
 fn whoever_is_purged_leaves_the_same() {
-    // `consider` counts as something with a special procedure.
-    let not_yet = ["Part(Gmcp)", "Part(Readings)", "Part(SpecialProcedures)"];
+    let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let told = tell_all(whoever_is_purged, &not_yet);
     let reads = [
         ("monsters and things", DEE, "The world is cleaner."),
@@ -9126,13 +9180,27 @@ fn pupils_learn_the_same() {
 #[test]
 fn procedures_do_the_same() {
     let not_yet: &[&str] = &["Part(Gmcp)", "Part(Readings)"];
-    let [told, gateways, bought, wished, bodies] = tell_each([
+    let [told, gateways, bought, wished, bodies, monsters] = tell_each([
         (trade, not_yet),
         (ways_to_other_rooms, not_yet),
         (pets, not_yet),
         (wishes, not_yet),
         (in_other_bodies, not_yet),
+        (turns_of_monsters, not_yet),
     ]);
+    let fight = "the gardener fights";
+    let spell = "Spell : 'faerie fire'";
+    let glow = "You are briefly surrounded by a redish glow!";
+    monsters.are_read_in(
+        &[
+            ("what is left", ANN, "This mobile has special powers"),
+            (fight, BOB, "calls upon magical faeries for aid"),
+            (fight, ANN, glow),
+            (fight, BOB, "is briefly surrounded by a redish glow!"),
+            ("who glows", ANN, spell),
+        ],
+        &[(fight, BOB, glow), ("who glows", BOB, spell)],
+    );
     for telling in &bodies.tellings {
         assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));
         assert!(

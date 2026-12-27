@@ -9,6 +9,7 @@ use game::idle;
 use game::moment;
 use game::movement::{self, come_into};
 use game::program::{self, ActingIn};
+use game::skills::Played;
 use game::slot::Slot;
 use game::telling::{Attention, Telling};
 use game::world::flags::{AffectFlags, PlayerFlags};
@@ -46,11 +47,7 @@ pub enum List {
 impl<'a> Acting<'a> {
     pub fn of<P>(play: &'a mut Play<'_, P>, who: CharacterId, whose: Whose) -> Acting<'a> {
         Acting {
-            play: Play {
-                sessions: play.sessions,
-                game: play.game,
-                by: Doer { who, whose },
-            },
+            play: play.playing_as(who, whose),
             dies: None,
         }
     }
@@ -69,7 +66,7 @@ impl<'a> Acting<'a> {
 
     /// None: nothing, as too much is inside each other already. The log has that.
     pub fn does(&mut self, line: &[u8]) -> Option<Outcome> {
-        let whose = self.play.by.whose;
+        let whose = self.play.whose();
         let programs = self.play.programs();
         let _level = programs.room_for_a_command(&mut self.play)?;
         Some(interpret(self, line, whose))
@@ -90,15 +87,16 @@ impl Hearers for Acting<'_> {
     type List = List;
 
     fn speaker(&self) -> Option<Speaker> {
+        let who = self.play.player();
         let world = &self.play.game.world;
         Some(Speaker {
-            player: world.character(self.play.by.who)?.is_player(),
-            somewhere: world.room_of(self.play.by.who).is_some(),
+            player: world.character(who)?.is_player(),
+            somewhere: world.room_of(who).is_some(),
         })
     }
 
     fn lists(&self, holder: Holder) -> Vec<List> {
-        let who = self.play.by.who;
+        let who = self.play.player();
         let Some(room) = self.play.game.world.room_of(who) else {
             return Vec::new();
         };
@@ -142,20 +140,18 @@ impl Hearers for Acting<'_> {
     }
 
     fn program(&mut self, owner: Owner, words: &Words) -> Option<i64> {
-        self.play.hears_a_line(owner, self.play.by.who, words)
+        self.play.hears_a_line(owner, self.play.player(), words)
     }
 }
 
 impl Scene for Acting<'_> {
     fn actor(&self) -> Option<Actor> {
+        let who = self.play.player();
         let world = &self.play.game.world;
-        let is = world.character(self.play.by.who)?;
-        let behind = world.character(world.who_is(self.play.by.who))?;
-        let flags = world.chosen(self.play.by.who);
-        let has = world
-            .flags_of(self.play.by.who)
-            .unwrap_or_default()
-            .affected;
+        let is = world.character(who)?;
+        let behind = world.character(world.who_is(who))?;
+        let flags = world.chosen(who);
+        let has = world.flags_of(who).unwrap_or_default().affected;
         let own_trust = is.player().map_or(0, |player| player.rank.trust);
         let watched = match own_trust {
             _ if flags.has(PlayerFlags::LOGALL) => Watched::ByAGod,
@@ -163,11 +159,10 @@ impl Scene for Acting<'_> {
             _ => Watched::No,
         };
         Some(Actor {
-            frozen: world.is_frozen(self.play.by.who),
-            connected: game::telling::Connections::attention(&self.play, self.play.by.who)
-                != Attention::Away,
+            frozen: world.is_frozen(who),
+            connected: game::telling::Connections::attention(&self.play, who) != Attention::Away,
             away: flags.has(PlayerFlags::AFK),
-            hidden: movement::hides(world, self.play.by.who),
+            hidden: movement::hides(world, who),
             paralysed: has.has(AffectFlags::PARALYSIS),
             position: match self.dies {
                 Some(_) => Some(Position::Standing),
@@ -180,44 +175,45 @@ impl Scene for Acting<'_> {
     }
 
     fn aliases(&self) -> Option<&Aliases> {
-        let player = self.play.game.world.player_of(self.play.by.who);
+        let player = self.play.game.world.player_of(self.play.player());
         player.map(|player| &player.settings.aliases)
     }
 
     fn special(&mut self, owner: Owner, command: CommandNumber, argument: &[u8]) -> bool {
-        let who = self.play.by.who;
+        let who = self.play.player();
         specials::takes(&mut self.play, owner, who, command, argument)
     }
 
     fn place(&mut self) {
         if let Some(portal) = self.play.game.world.find_room(RoomNumber::PORTAL) {
-            let who = self.play.by.who;
+            let who = self.play.player();
             let _ = come_into(&mut self.play, who, portal);
         }
     }
 
     fn come_back(&mut self) {
-        let who = self.play.by.who;
+        let who = self.play.player();
         idle::goes_away(&mut self.play, who);
     }
 
     fn betray(&mut self) {
-        let who = self.play.by.who;
+        let who = self.play.player();
         movement::betray(&mut self.play, who);
     }
 
     fn tell(&mut self, text: &'static str) {
-        self.play.tell(self.play.by.who, text);
+        self.play.tell(self.play.player(), text);
     }
 
     fn log(&mut self, log: Log, line: &[u8]) {
+        let who = self.play.player();
         let game = &mut *self.play.game;
         let world = &game.world;
         if log == Log::Recent {
-            let entry = log.entry(world.name_of(self.play.by.who).unwrap_or_default(), line);
+            let entry = log.entry(world.name_of(who).unwrap_or_default(), line);
             return game.last_lines.add(entry);
         }
-        let who = world.who_is(self.play.by.who);
+        let who = world.who_is(who);
         let entry = log.entry(world.name_of(who).unwrap_or_default(), line);
         game.log(&entry);
     }
@@ -225,7 +221,7 @@ impl Scene for Acting<'_> {
     fn run(&mut self, call: Call) {
         let handler = call.command().handler();
         let given = Given {
-            who: self.play.by.who,
+            who: self.play.player(),
             number: call.command().number(),
             argument: call.argument(),
             call,
@@ -237,11 +233,11 @@ impl Scene for Acting<'_> {
                 does(&mut self.play, given);
             }
             None if handlers::LEFT_OUT.contains(&handler) => {
-                self.play.tell(self.play.by.who, handlers::NO_IDENT);
+                self.play.tell(self.play.player(), handlers::NO_IDENT);
             }
             None => {
                 self.play.game.missing.asks(Missing::Commands(handler));
-                self.play.tell(self.play.by.who, handlers::MISSING);
+                self.play.tell(self.play.player(), handlers::MISSING);
             }
         }
     }

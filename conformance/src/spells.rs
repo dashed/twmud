@@ -917,7 +917,12 @@ fn monsters_file() -> PathBuf {
 
 /// This program, which is `drive/spells.c`, with all kinds of items and monsters that there are.
 pub fn start(program: &Path) -> Program {
-    Program::start(Command::new(program).arg(items_file()).arg(monsters_file()))
+    Program::start(
+        Command::new(program)
+            .arg(items_file())
+            .arg(monsters_file())
+            .arg(repo().join("lib")),
+    )
 }
 
 /// A corpse that lies about in the shipped world.
@@ -3244,6 +3249,12 @@ impl Listening for Ours<'_> {
 impl recovery::Scene for Ours<'_> {
     fn idles(&mut self, _: CharacterId) {
         unreachable!("no hour passes");
+    }
+}
+
+impl game::socials::Acting for Ours<'_> {
+    fn acts_out(&mut self, who: CharacterId, command: CommandNumber, argument: &[u8]) {
+        game::socials::act_out(self, crate::deeds::shipped(), who, command, argument);
     }
 }
 

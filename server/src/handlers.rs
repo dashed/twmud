@@ -11,7 +11,7 @@ use game::gods::{
     seen, setting, show, shutdown, snoop, stat, system, through, tinkering,
 };
 use game::hunt::Tracked;
-use game::monsters::guard;
+use game::monsters::{guard, procedures};
 use game::notes::{self, Note};
 use game::player::saving::save;
 use game::posture::{self, Posture};
@@ -127,9 +127,9 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Commands => |play, given| asking::commands(play, given.who),
         Handler::Compare => |play, given| wearing::compare(play, given.who, given.argument),
         Handler::Consider => |play, given| {
-            // Which kinds of monsters have one is in spec_assign.c.
-            play.is_missing(Part::SpecialProcedures);
-            fight::consider(play, given.who, given.argument, |_| false);
+            fight::consider(play, given.who, given.argument, |world, who| {
+                procedures::of(world, who).is_some()
+            });
         },
         Handler::Contract => uses_a_skill,
         Handler::Credits => {

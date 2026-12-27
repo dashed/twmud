@@ -5,7 +5,7 @@ use rules::position::Position;
 
 use crate::commands::CommandNumber;
 use crate::player::saving::{IN_THE_GAME, Kept, Saving, here, keep_lodged};
-use crate::random::Random;
+use crate::random::{Chances, Random};
 use crate::rent::{self, MOST_THINGS, Offer, Rates};
 use crate::socials::Acting;
 use crate::spells::together;
@@ -105,7 +105,7 @@ pub fn command(
 }
 
 /// Nobody asks a receptionist for anything. Whether they did something.
-pub fn idles(scene: &mut impl Scene, receptionist: CharacterId) -> bool {
+pub fn idles(scene: &mut (impl Acting + Chances), receptionist: CharacterId) -> bool {
     if scene.random().number(0, 30) != 0 {
         return false;
     }

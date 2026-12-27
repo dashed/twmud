@@ -4,8 +4,8 @@
 //! room buys anything, sells corpses or pets, clears its floor or hears prayers, a portal or a berry leads to
 //! another room, and somebody comes out of a lamp.
 //!
-//! Those of monsters that are not here yet count as `Part::SpecialProcedures` in each of their turns. Those
-//! of rooms and of items that are not here take nothing, and nobody counts that.
+//! Monsters take their turns in `game::monsters::procedures`. An unported turn counts as
+//! `Part::SpecialProcedures`. A missing procedure for a room or item takes no command.
 
 use game::behind::{self, Sells};
 use game::berry::{self, BERRY};

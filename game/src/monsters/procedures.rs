@@ -79,7 +79,7 @@ pub fn start(world: &mut World, who: CharacterId) {
 /// Whoever is of this kind has a turn, as every thirty pulses in peace and in each round of a fight. None if
 /// nothing here can do yet what it does then.
 pub fn turn(
-    scene: &mut impl abilities::Scene,
+    scene: &mut (impl abilities::Scene + crate::socials::Acting),
     who: CharacterId,
     kind: MonsterNumber,
 ) -> Option<Result<Procedure, Gone>> {
@@ -115,7 +115,7 @@ pub fn turn(
 
 /// BreathWeapon in spec_breath.c. In a fight the turn is taken even if there is
 /// no power to breathe or not enough mana to use it.
-pub fn breath_weapon(scene: &mut impl Magic, who: CharacterId) -> Result<Procedure, Gone> {
+fn breath_weapon(scene: &mut impl Magic, who: CharacterId) -> Result<Procedure, Gone> {
     if scene.world().opponent(who).is_none() {
         return scene.world().still_there(who).map(Procedure::GoesOn);
     }
@@ -127,9 +127,8 @@ pub fn breath_weapon(scene: &mut impl Magic, who: CharacterId) -> Result<Procedu
 const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
     Some(match procedure {
         // They wait for somebody who types a command.
-        Blocker | LiquidProc | MobHeroRing | MonkGuildmasters | ShifterGuildmasters | Tormentor => {
-            Procedure::GoesOn
-        }
+        AstralPool | Blocker | LiquidProc | MobHeroRing | MonkGuildmasters
+        | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
         Flame | Jabberwocky if !fights => Procedure::GoesOn,
         AllClasses | GenericShifter => Procedure::Everything,
         _ => return None,

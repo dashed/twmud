@@ -1,0 +1,11 @@
+% A fight and an idle turn ask the same owner which procedure a monster has.
+% It can be a shopkeeper instead of what the list says. Within a turn a guard
+% or a wraith can use the warrior table. An ability acts as the chosen monster.
+bypass(From, File, Line) :- ref(From, "game::monsters::procedures::turn", _, File, Line),
+  From != "<server::play::Play as game::monsters::Scene>::procedure".
+bypass(From, File, Line) :- ref(From, "game::monsters::abilities::turn", _, File, Line),
+  !within(From, "game::monsters").
+bypass(From, File, Line) :- ref(From, "game::monsters::abilities::doing::goes_off", _, File, Line),
+  From != "game::monsters::abilities",
+  From != "<server::play::Play as game::monsters::abilities::Scene>::sets_off".
+bypass(From, File, Line), runs(From, _)
