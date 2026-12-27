@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 85;
+const HERE: usize = 86;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -961,6 +961,7 @@ fn cave_guard() {
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    ambush();
     golgar();
     cave_guard();
     // The guard of Rivendell has a different duty. People arrive at the
@@ -1831,6 +1832,69 @@ fn rust_monster() {
     assert!(damaged(&act(&room, true)));
     room.people[0].fights = None;
     act(&room, false);
+}
+
+/// The knight and the patrol care about the order in the room. They can
+/// find a player in a shape, and care only about their own sneaking.
+fn ambush() {
+    use game::world::flags::PlayerFlags;
+    let other = crate::spells::somebody;
+    let mut victim = other();
+    has_a_level(&mut victim, 30);
+    let shape = victim.clone().in_shape_of(KINDS[0].0);
+    let attacker = Person {
+        is_away: true,
+        ..victim.clone().into_monster()
+    };
+    let mut room = crate::spells::in_a_field(vec![
+        attacker.clone(),
+        victim.clone(),
+        Person {
+            affected: AffectFlags::SNEAK,
+            ..shape.clone()
+        },
+        Person {
+            chosen: PlayerFlags::NOHASSLE,
+            ..victim.clone()
+        },
+        Person {
+            affected: AffectFlags::INVISIBLE,
+            ..victim
+        },
+        attacker,
+    ]);
+    let mut server = rig();
+    let mut strikes = |room: &Scene, victim: Option<i64>| {
+        for kind in [MonsterNumber(6610), MonsterNumber(6644)] {
+            let (seen, did) = room.server_turns(&mut server, kind, 11);
+            let hit = seen.events.iter().find_map(|e| match e {
+                Event::Struck {
+                    by: 0,
+                    who,
+                    with: -1,
+                } => Some(*who),
+                _ => None,
+            });
+            assert_eq!(hit, victim);
+            assert_eq!(did, victim.is_some());
+            assert_eq!(room.ours_turns(kind, 11), Some((seen, did)));
+        }
+    };
+    strikes(&room, Some(2));
+    room.people[2].chosen = PlayerFlags::NOHASSLE;
+    strikes(&room, Some(1));
+    room.people[0].affected = AffectFlags::SNEAK;
+    strikes(&room, None);
+    room.people[0].affected = AffectFlags::default();
+    room.people[0].position = Position::Sleeping;
+    strikes(&room, None);
+    room.people[0].position = Position::Standing;
+    room.people[0].fights = Some(1);
+    strikes(&room, None);
+    room.people[0].fights = None;
+    room.people[1].shield = Shield::Kills;
+    strikes(&room, Some(1));
+    strikes(&crate::spells::in_a_field(vec![shape]), None);
 }
 
 /// The others seldom find a corpse.

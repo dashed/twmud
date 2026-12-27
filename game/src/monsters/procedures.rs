@@ -129,6 +129,7 @@ where
         return guards::turn(scene, who, &guard);
     }
     match procedure {
+        Aggressive => return Some(super::prey::ambush(scene, who)),
         BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
