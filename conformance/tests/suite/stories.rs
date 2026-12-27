@@ -3858,9 +3858,18 @@ fn in_other_bodies(seed: u64) -> History {
         fs::write(zones, files).unwrap();
         world
     }
+    let mut ann = in_room(GUARDS, ANN);
+    ann.points.gold = 9_999;
+    let mut bob = in_room(GUARDS, BOB);
+    bob.abilities = [9, 0, 10, 11, 12, 13, 14];
+    bob.points.gold = 240_000;
+    let [_, _, _, mut god] = people([GUARDS; 4]);
+    god.points.gold = 10_000;
     History::new("bodies", seed, asleep)
         .player(CID, shifter, false)
-        .player(BOB, in_room(GUARDS, BOB), false)
+        .player(BOB, bob, false)
+        .player(ANN, ann, false)
+        .player(GOD, god, false)
         .log_in(CID)
         .log_in(BOB)
         .step("a threshold", &[(CID, "wimpy 40"), (CID, "score")], 9)
@@ -3907,6 +3916,12 @@ fn in_other_bodies(seed: u64) -> History {
             ],
             60,
         )
+        .log_in(ANN)
+        .log_in(GOD)
+        .step("the reader", &[(GOD, "load m 16105")], 4)
+        .step("one coin short", &[(ANN, "buy a reading"), (GOD, "buy")], 4)
+        .step("the readings", &[(BOB, "buy my palm"); 24], 28)
+        .step("all spent", &[(BOB, "buy"), (BOB, "save")], 5)
         .stop()
 }
 
@@ -9511,6 +9526,21 @@ fn procedures_do_the_same() {
         })
     );
     seen.called.extend(gateways.seen.called);
+    let too_little = "You do not have the money to pay me.";
+    bodies.are_read_in(
+        &[
+            ("one coin short", ANN, too_little),
+            ("the readings", BOB, "STR: 9, WIS: 11, DEX: 12"),
+            ("the readings", BOB, "INT: 10, DEX:  12, CON: 13 "),
+            ("the readings", BOB, "CON: 13, INT: 10 , WIS: 11 "),
+            ("all spent", BOB, too_little),
+        ],
+        &[
+            ("the readings", BOB, too_little),
+            ("one coin short", GOD, too_little),
+            ("the readings", CID, "DEX:"),
+        ],
+    );
     seen.called.extend(bodies.seen.called);
     seen.called.extend(bought.seen.called.clone());
     seen.called.extend(wished.seen.called.clone());

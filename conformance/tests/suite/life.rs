@@ -364,14 +364,13 @@ fn brings_to(by: Means) {
 /// the next hour gave them one.
 #[test]
 fn a_wound_without_a_blow_is_a_wound() {
-    const READER: usize = 0;
     const LOCKED: i64 = 1 << 2;
     const PICKPROOF: i64 = 1 << 5;
     let mut server = Server::new(program());
     for request in ["room 0 0", "room 0 0", "character 0"] {
         server.set(request);
     }
-    let mut last = READER;
+    let mut last = 0;
     let mut comes = |server: &mut Server, hit: i32, most: i32| {
         last += 1;
         server.set("character 0");
@@ -389,7 +388,6 @@ fn a_wound_without_a_blow_is_a_wound() {
         let body = answer.seen.body(who);
         (body.hit, body.position)
     };
-    let as_wounds_have_it = |hit: i32| (i64::from(hit), lies(hit));
 
     // One to five for a door that bursts, and twice one to ten for one that holds, which stuns.
     let bursts = (1..=5).map(|by| (by - 1, by, EX_ISDOOR | EX_CLOSED));
@@ -417,16 +415,8 @@ fn a_wound_without_a_blow_is_a_wound() {
         }
     }
 
-    // Ten in each round, and of the most that they can have too, which stays above 0.
-    let who = comes(&mut server, 25, 25);
-    for (left, most) in [(15, 15), (5, 5), (-5, 1)] {
-        let answer = server.does(format_args!("eye {READER} {who}"));
-        assert_eq!(is(&answer, who), as_wounds_have_it(left));
-        assert_eq!(answer.seen.body(who).most_hit_points, most);
-    }
-    let answer = server.does(format_args!("eye {READER} {who}"));
-    assert!(answer.seen.characters[who].is_none(), "{answer:?}");
-    assert_eq!(answer.seen.body(READER).fights, None);
+    // The same C++ eye comparison as before, now with the Rust fight beside it.
+    crate::blows::palm_reader(lies);
 }
 
 /// The number of the position in which somebody with so many hit points lies there or stands.

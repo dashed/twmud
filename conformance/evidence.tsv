@@ -819,6 +819,7 @@ effects	proof	kani	rules::effects::proofs::a_released_spell_lasts_to_its_next_ho
 effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	linux
 effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	linux
 effects	proof	kani	game::world::live::character::causes::proofs::each_flag_is_on_one_side	proved	linux
+effects	proof	kani	game::world::live::character::causes::proofs::the_eye_leaves_room_for_one_hit_point	proved	linux
 effects	proof	kani	rules::effects::proofs::a_skill_is_the_whole_sum	proved	linux
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	linux
 effects	proof	kani	rules::effects::proofs::whoever_is_armed_can_wield_it	proved	linux

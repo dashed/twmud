@@ -54,6 +54,7 @@ fn each_kind_has_the_procedure_of_the_server() {
         let name = own.map(|own| format!("{own:?}").to_lowercase());
         // Of all these, only some take commands so far.
         let takes = match name.as_deref() {
+            Some("statteller") => Some(Procedure::PalmReader),
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
             Some("astralpool" | "gateproc") => Some(Procedure::Gateway),

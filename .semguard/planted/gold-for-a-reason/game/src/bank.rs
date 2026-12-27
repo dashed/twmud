@@ -26,6 +26,10 @@ fn planted_allowed(world: &mut World, who: CharacterId, whom: CharacterId, has: 
     let _ = world.pay(Purse::Hand(who), Purse::Hand(whom), 100);
     has.in_hand()
 }
+fn planted_reads(world: &mut World, who: CharacterId) {
+    let payment = Purse::Outside(crate::world::live::money::Outside::Spent); //~ gold-for-a-reason
+    let _ = world.pay(Purse::Hand(who), payment, 10_000);
+}
 fn planted_bid(world: &mut World, who: CharacterId, lot: crate::world::live::LotId) {
     let _ = world.pay(Purse::Hand(who), Purse::Lot(lot), 100); //~ gold-for-a-reason
 }

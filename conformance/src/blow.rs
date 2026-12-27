@@ -240,6 +240,8 @@ const SHARDS: Means = Means::Skill(Skill::Explode);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Begins(Who, Who),
+    /// The palm reader gives the evil eye to the opponent.
+    Eye(Who, Who),
     Stops(Who),
     Strikes(Blow, Who, Who),
     /// By whom, whom, how much and with what.
@@ -280,6 +282,7 @@ impl Step {
     pub fn with(self, other: impl Fn(Who) -> Who) -> Step {
         match self {
             Step::Begins(who, whom) => Step::Begins(other(who), other(whom)),
+            Step::Eye(reader, who) => Step::Eye(other(reader), other(who)),
             Step::Stops(who) => Step::Stops(other(who)),
             Step::Strikes(blow, who, whom) => Step::Strikes(blow, other(who), other(whom)),
             Step::Hurts(by, who, points, with) => Step::Hurts(other(by), other(who), points, with),
@@ -997,6 +1000,12 @@ impl<'a> Ours<'a> {
                 fight::begin(self, ids[who], ids[whom]);
                 None
             }
+            Step::Eye(reader, who) => {
+                let reader = ids[reader];
+                assert_eq!(self.world.opponent(reader), Some(ids[who]));
+                let _ = game::monsters::palm::turn(self, reader).expect("the reader lives");
+                None
+            }
             Step::Stops(who) => {
                 fight::stop(self, ids[who]);
                 None
@@ -1138,6 +1147,15 @@ impl<'a> Ours<'a> {
         let there = there.filter(|(_, id)| self.world.character(**id).is_some());
         let who = there.filter(|(_, id)| are(**id));
         who.map(|(who, _)| who).collect()
+    }
+
+    /// What is left of the limit after the evil eye.
+    pub fn hit_point_limit(&self, who: Who) -> i64 {
+        self.world
+            .numbers_of(self.ids[who])
+            .unwrap()
+            .most_hit_points
+            .into()
     }
 
     fn body(&self, id: CharacterId) -> Option<Body> {
@@ -1388,6 +1406,7 @@ impl LetsOut for Ours<'_> {
 fn request(step: Step, fights: impl Fn(Who) -> Option<Who>) -> (String, bool) {
     match step {
         Step::Begins(who, whom) => (format!("start {who} {whom}"), false),
+        Step::Eye(reader, who) => (format!("eye {reader} {who}"), false),
         Step::Stops(who) => (format!("stop {who}"), false),
         Step::Strikes(blow, by, who) => {
             let (how, with): (_, i32) = match blow {

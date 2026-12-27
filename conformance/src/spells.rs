@@ -3417,6 +3417,16 @@ impl game::socials::Acting for Ours<'_> {
     }
 }
 
+// Only what the procedure itself did. The whole wound is compared in blows.
+impl game::fight::Cursed for Ours<'_> {
+    fn after_the_eye(&mut self, _: CharacterId, _: CharacterId, death: Option<Death>) {
+        self.happens(None);
+        if let Some(death) = death {
+            self.bury(death);
+        }
+    }
+}
+
 impl abilities::Scene for Ours<'_> {
     fn most(&self, who: CharacterId) -> game::fight::Most {
         recovery::most(self, who)

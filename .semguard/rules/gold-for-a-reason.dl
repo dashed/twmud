@@ -27,6 +27,8 @@ may("game::dump::thanks", "New").
 may("game::morgue::sells", "Spent").
 may("game::pets::sells", "Spent").
 may("game::prayers::pays", "Spent").
+% The palm reader takes ten thousand from the buyer. It goes to nobody.
+may("game::monsters::palm::command", "Spent").
 % Nobody has what a room in an inn costs, and whoever cannot be saved there has it back.
 may("game::world::live::lodging::INN", "Spent").
 % A fountain gives a newcomer who begs what the gods have set for that.

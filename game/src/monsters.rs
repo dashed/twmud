@@ -27,6 +27,7 @@ pub mod abilities;
 pub mod guard;
 mod guards;
 mod habits;
+pub mod palm;
 pub mod prey;
 pub mod procedures;
 mod scavengers;

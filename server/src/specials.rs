@@ -98,6 +98,8 @@ procedures! {
     GuildMaster,
     /// The room has the corpses of players behind it.
     Morgue,
+    /// The monster reads a palm for gold.
+    PalmReader,
     /// The room gives a little for anything.
     Pawnshop,
     /// The room has pets for sale behind it.
@@ -186,6 +188,7 @@ pub fn of_item(item: &Item) -> Option<Procedure> {
 
 fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
     match procedures::of(world, who)? {
+        Compiled::StatTeller => Some(Found::Of(Procedure::PalmReader)),
         Compiled::ShopKeeper => Some(Found::Keeper(who)),
         Compiled::Receptionist => Some(Found::Receptionist(who)),
         Compiled::GateProc => Some(Found::Gate(who)),
@@ -246,6 +249,7 @@ pub fn takes<P>(
                 matches!(owner, Owner::Item(lamp) if lamp::hears(play, lamp, who, command, argument))
             }
             Procedure::Morgue => behind::command(play, Sells::Corpses, who, command, argument),
+            Procedure::PalmReader => game::monsters::palm::command(play, who, command),
             Procedure::Pawnshop => pawnshop::command(play, who, command, argument),
             Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
             Procedure::Prayers => prayers::hears(play, who, command),

@@ -8,6 +8,8 @@ mod tables;
 mod whole;
 mod whom;
 
+pub(crate) use whole::palm_reader;
+
 use std::path::PathBuf;
 use std::sync::OnceLock;
 

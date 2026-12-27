@@ -878,7 +878,18 @@ static void note_reach(struct char_data *ch, struct char_data *whom, struct obj_
 #define specialaffects specialaffects_for_procedures
 #define attack_hit_type attack_hit_type_for_procedures
 #define hit(ch, victim, type) note_hit(ch, victim, type)
+/* Only what the procedure itself did. The whole wound is compared in combat.c. */
+static int note_eye(struct char_data *, struct char_data *victim, int)
+{
+    told();
+    if (GET_POS(victim) != POSITION_DEAD) return FALSE;
+    dies(victim);
+    return TRUE;
+}
+
+#define DamageEpilog note_eye
 #include "spec_mobs.c"
+#undef DamageEpilog
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects

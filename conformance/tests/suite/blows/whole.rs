@@ -968,6 +968,72 @@ fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
     }
 }
 
+/// The actual end of the wound. A god also reads the warning. A witness
+/// sees a change in both cases.
+pub(crate) fn palm_reader(lies: fn(i32) -> i64) {
+    let mut server = server();
+    for (god, fights_back) in [(false, false), (false, true), (true, false)] {
+        let player = |is_god| Played {
+            is_god,
+            flags: PlayerFlags(0),
+            wimpy: 0,
+            home: 0,
+            learned: Vec::new(),
+        };
+        let mut people = vec![monster(); 3];
+        let (reader, victim) = (0, 1);
+        people[victim].hit_points = 25;
+        people[victim].most_hit_points = 25;
+        people[victim].played = god.then(|| player(true));
+        people[2].played = Some(player(false));
+        let setting = Setting {
+            flags: RoomFlags(0),
+            sector: Sector::Inside,
+            exits: Vec::new(),
+            lead_back: false,
+            is_free_for_all: false,
+            is_chaos_night: false,
+            people,
+            things: Vec::new(),
+        };
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &[0; 80]);
+        let back = fights_back.then_some(Step::Begins(victim, reader));
+        for step in [Some(Step::Begins(reader, victim)), back]
+            .into_iter()
+            .flatten()
+        {
+            assert_eq!(ours.does(step), theirs(&mut server, step, |_| None));
+        }
+        let eye = Step::Eye(reader, victim);
+        for (left, most) in [(15, 15), (5, 5), (-5, 1), (-15, 1)] {
+            let came = ours.does(eye);
+            assert_eq!(came, theirs(&mut server, eye, |_| None));
+            assert!(Mark::Text("seems weaker!").is_in(&came.events));
+            if !god && left < -10 {
+                assert!(came.then.people[victim].is_none());
+                assert_eq!(came.then.people[reader].as_ref().unwrap().fights, None);
+                break;
+            }
+            let is = came.then.people[victim].as_ref().unwrap();
+            let limit = server.does("see").seen.body(victim).most_hit_points;
+            assert_eq!(ours.hit_point_limit(victim), limit);
+            if god {
+                assert!(Mark::Text("hitpoints ebbing away").is_in(&came.events));
+                assert_eq!((is.hit_points, limit), (25, 25));
+                break;
+            }
+            assert_eq!((is.hit_points, limit), (i64::from(left), most));
+            if !fights_back || left < 1 {
+                assert_eq!(is.position, lies(left));
+            }
+            if left < 1 {
+                assert_eq!(is.fights, None);
+            }
+        }
+    }
+}
+
 /// Somebody who can do nothing special, and is healthy.
 pub(super) fn monster() -> Person {
     Person {

@@ -1,6 +1,9 @@
 fn planted_untimed(world: &mut World, item: Item, place: Place) {
     let _ = world.add_item(item, place); //~ world-through-its-owner
 }
+fn planted_curse(world: &mut World, who: CharacterId) {
+    let _ = world.feels_the_eye(who); //~ world-through-its-owner
+}
 
 fn planted_quiet_trail(world: &mut World, who: crate::world::live::CharacterId) {
     let _ = world.follows_trail(who, None); //~ world-through-its-owner

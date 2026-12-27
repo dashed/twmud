@@ -21,6 +21,14 @@ use crate::world::flags::{AffectFlags, MonsterFlags};
 #[cfg(kani)]
 mod proofs;
 
+/// The palm reader takes this many hit points and as many off the limit as leave one.
+const EYE: i32 = 10;
+
+fn after_eye(mut seen: Numbers) -> Numbers {
+    seen.most_hit_points = seen.most_hit_points.saturating_sub(EYE).max(1);
+    seen
+}
+
 /// What somebody has of their own, and what they are under. What they wear is in the
 /// [`World`](super::World).
 ///
@@ -238,6 +246,13 @@ impl World {
             let changes = who.causes.effects.changes(&worn);
             who.causes.own = who.causes.own.seen_as(was, now, &changes);
         }
+    }
+
+    /// The curse changes what they have with their equipment and spells still on.
+    pub(crate) fn feels_the_eye(&mut self, who: CharacterId) -> Option<super::Death> {
+        let seen = self.numbers_of(who)?;
+        self.is_seen_as(who, after_eye(seen));
+        self.hurt(who, EYE)
     }
 
     /// Some of their constitution is gone for good, as after `clone`.

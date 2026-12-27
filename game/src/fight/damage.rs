@@ -67,6 +67,17 @@ pub fn hurts_oneself(scene: &mut impl Scene, who: CharacterId, points: i32, with
     let _: Fate = comes_of(scene, who, who, death);
 }
 
+/// The evil eye has already taken its hit points. Only the end of the wound is left.
+pub trait Cursed: Stage {
+    fn after_the_eye(&mut self, by: CharacterId, who: CharacterId, death: Option<Death>);
+}
+
+impl<S: Scene> Cursed for S {
+    fn after_the_eye(&mut self, by: CharacterId, who: CharacterId, death: Option<Death>) {
+        let _: Fate = comes_of(self, by, who, death);
+    }
+}
+
 /// What comes of a wound, whichever way somebody has got it, when all have read of it: the dead die, and
 /// whoever lies there fights nobody any more. `DamageEpilog`.
 fn comes_of(
