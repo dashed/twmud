@@ -702,6 +702,11 @@ pub enum Event {
         who: i64,
         is_off: bool,
     },
+    /// As if standing in this room.
+    Scries {
+        who: i64,
+        room: i64,
+    },
     /// They are to take a step without followers.
     Pushed {
         who: i64,
@@ -1970,6 +1975,10 @@ impl Seen {
                     who: number(0),
                     way: number(1),
                 }),
+                "scries" => seen.events.push(Event::Scries {
+                    who: number(0),
+                    room: number(1),
+                }),
                 "looks" => seen.events.push(Event::Looks { who: number(0) }),
                 "trapped" => seen.events.push(Event::Trapped { who: number(0) }),
                 "flees" => seen.events.push(Event::Flees { who: number(0) }),
@@ -3126,6 +3135,13 @@ impl Pages for Ours<'_> {
 }
 
 impl Played for Ours<'_> {
+    fn looks_into(&mut self, room: RoomId) {
+        self.happens(Some(Event::Scries {
+            who: self.number(self.player()),
+            room: self.world.room(room).unwrap().number().0,
+        }));
+    }
+
     fn pushed(&mut self, who: CharacterId, way: Direction) {
         self.happens(Some(Event::Pushed {
             who: self.number(who),

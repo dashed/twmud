@@ -1,5 +1,5 @@
 //! Somebody looks into another room, or gives something away there, in the whole game: `scry`, the
-//! mirrors and `donate`, which nobody has ported. Neither the light nor the river there or here is
+//! mirrors and `donate`. Neither the light nor the river there or here is
 //! another one afterwards. `telling::looking` compares how one looks through a door.
 
 use conformance::compile::Build;

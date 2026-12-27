@@ -796,6 +796,7 @@ pub fn use_skill<
         Skill::Push => with_skill(stage, call, super::pushing::push),
         Skill::Ration => with_skill(stage, call, carving::ration),
         Skill::Sample => with_skill(stage, call, carving::sample),
+        Skill::Scry => with_skill(stage, call, super::reaching::scry),
         Skill::Search => with_skill(stage, call, super::searching::search),
         Skill::Shift => shifting::shift(stage, call),
         Skill::Steal => with_skill(stage, call, super::stealing::steal),

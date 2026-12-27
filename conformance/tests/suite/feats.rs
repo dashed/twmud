@@ -1445,6 +1445,15 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
 fn skills_do_what_they_do_in_the_server() {
     let outcomes = [
         Brings::These(
+            &[Skill::Scry],
+            &[
+                "a distant vision",
+                "the target is immortal",
+                "the window stays closed",
+                "the target cannot be found",
+            ],
+        ),
+        Brings::These(
             &[Skill::GreaterGate, Skill::LesserGate],
             &[
                 "a pair opens",
@@ -1836,6 +1845,7 @@ fn skills_do_what_they_do_in_the_server() {
     offered.push((Skill::Cannibalize, None, "canibalize"));
     offered.push((Skill::GreaterGate, None, "ggate"));
     offered.push((Skill::LesserGate, None, "lgate"));
+    offered.push((Skill::Scry, None, "scry"));
     let all: Vec<Skill> = offered.iter().map(|(skill, ..)| *skill).collect();
     let cases = |of: Vec<Skill>| {
         let of = offered.iter().filter(|(skill, ..)| of.contains(skill));
@@ -1861,6 +1871,18 @@ fn skills_do_what_they_do_in_the_server() {
         let (seen, _) = scene.server_reads(&mut server, line, 4);
         assert_eq!(seen.built.len(), 2);
         assert_eq!(seen.people.last().unwrap().room, Some(to.room().0));
+        assert_eq!(scene.ours_reads(line, 4), seen);
+    }
+
+    let mut scene = ravens(Skill::Scry);
+    scene.flags = RoomFlags::NO_TRAVEL_OUT;
+    for (line, to) in [("scry raven", Place::Far), ("scry 2.raven", Place::Near)] {
+        let (seen, _) = scene.server_reads(&mut server, line, 4);
+        assert!(seen.events.contains(&Event::Scries {
+            who: 0,
+            room: to.room().0,
+        }));
+        assert_eq!(seen.people[0].room, Some(Place::Here.room().0));
         assert_eq!(scene.ours_reads(line, 4), seen);
     }
 
@@ -2404,6 +2426,12 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         is > was.hit_points.into() && is >= was.most.hit_points.into()
     });
     [
+        ("a distant vision", seen.events.iter().any(|e| {
+            matches!(e, Event::Scries { who: 0, room } if *room != Place::Here.room().0)
+        })),
+        ("the target is immortal", says("Your mind is not strong enough.") && seen.drawn == 0),
+        ("the window stays closed", says("You cannot open a window") && after.waits > 0),
+        ("the target cannot be found", says("You can't sense that person") && seen.drawn == 0),
         ("a pair opens", seen.built.len() == 2),
         ("the traveller is here", says("That would be a waste of energy")),
         ("blocked before drawing", says("An unseen force prevents") && seen.drawn == 0),

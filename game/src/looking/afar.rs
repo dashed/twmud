@@ -15,6 +15,9 @@ use crate::zones::{Sweeps, wake_for};
 pub fn look_from_afar(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     wake_for(game, who, room);
     let mut afar = Afar { game, who, room };
+    if afar.attention(who) == Attention::Away {
+        return;
+    }
     if sees_a_room(&mut afar, who, room) {
         rooms::show(&mut afar, who, room, false);
     }

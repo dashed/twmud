@@ -409,6 +409,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         Handler::Scatter => |play, given| places::scatter(play, given.who, given.argument),
         Handler::Score => |play, given| oneself::score(play, given.who),
+        Handler::Scry => uses_a_skill,
         Handler::Search => uses_a_skill,
         Handler::Set => |play, given| setting::set(play, given.who, given.argument),
         Handler::Setlog => |play, given| log::setlog(play, given.who, given.argument),
@@ -551,7 +552,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Read
         | Handler::Rload
         | Handler::Rsave
-        | Handler::Scry
         | Handler::SetTrap
         | Handler::Slownames
         | Handler::Stats

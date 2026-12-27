@@ -80,6 +80,7 @@
  *                          saves WHO, whose file would be written now
  *                          keeps LEVEL EXPERIENCE CLASS, of who is away: CLASS is as in away
  *                          pushed WHO WAY, who tries to step through the exit
+ *                          scries WHO ROOM, sees this place from afar
  *                          looks WHO, around them
  *                          trapped WHO, where everybody dies
  *                          flees WHO
@@ -482,6 +483,12 @@ int note_push(struct char_data *ch, int way)
     return 1;
 }
 
+void note_scry(struct char_data *ch, struct room_data *there)
+{
+    told();
+    printf("scries %d %ld\n", number_of(ch), (long)there->number);
+}
+
 void note_look(struct char_data *ch)
 {
     told();
@@ -703,7 +710,9 @@ static struct checked_items {
 /* What somebody is talked into can be any command. It is told, and not done. */
 #define command_interpreter(ch, line, expand) note_line(ch, line)
 #define MoveOne note_push
+#define look_from_afar note_scry
 #include "skills.c"
+#undef look_from_afar
 #undef MoveOne
 #undef command_interpreter
 #undef make_object

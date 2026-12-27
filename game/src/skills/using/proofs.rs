@@ -52,6 +52,12 @@ fn whoever_may_use_a_skill_can_pay_for_it() {
     let lacks = if mana == Mana::Twice { asked } else { 0 };
     assert!((0..=asked + lacks).contains(&price));
 
+    // A single draw can cost the whole amount on success or half on failure.
+    // Even an odd cost rounds down when it goes badly.
+    let trial = super::super::feats::usual(0);
+    assert_eq!(trial.well.mana.of(&terms), asked);
+    assert_eq!(trial.badly.mana.of(&terms) * 2 + asked % 2, asked);
+
     let is_violent = terms.targets.has(Targets::VIOLENT);
     let is_free = !user.is_charmed || user.is_a_gods;
     let has_level = user.is_a_monsters || user.classes.levels.reach(&terms.levels);

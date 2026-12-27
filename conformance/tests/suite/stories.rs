@@ -403,6 +403,11 @@ const SKILLS: &[Uses] = &[
             "canibalize a5",
             &["Please include a number after the command."],
         ),
+        (
+            ANN,
+            "scry the propann",
+            &["You can't sense that person anywhere."],
+        ),
         (ANN, "lgate propann", &["That would be a waste of energy"]),
         (ANN, "ggate the propann", &["You cannot open a gateway"]),
         (EVE, "charge help", &["To start absorbing elemental spells"]),
@@ -2858,6 +2863,7 @@ fn skills(seed: u64) -> History {
         Skill::Meditate,
         Skill::PhantasmalKiller,
         Skill::Probe,
+        Skill::Scry,
         Skill::SpellShield,
         Skill::Tolerance,
         Skill::Vanish,
@@ -5928,7 +5934,11 @@ fn ways_to_other_rooms(seed: u64) -> History {
         )
         .step("where they are", &[(ANN, "look"), (BOB, "look")], 3)
         .player(DEE, expert(CAFE, DEE, Class::Psionicist, &gates), false)
-        .player(FAY, in_room(GUARDS, FAY), false)
+        .player(
+            FAY,
+            expert(GUARDS, FAY, Class::Psionicist, &[Skill::Scry]),
+            false,
+        )
         .player(GOD, god, false)
         .log_in(DEE)
         .log_in(FAY)
@@ -5944,6 +5954,13 @@ fn ways_to_other_rooms(seed: u64) -> History {
                 (GOD, "enter gate"),
             ],
             34,
+        )
+        .step("a god cannot be seen", &[(FAY, "scry propgod")], 3)
+        .step("a window", &[(FAY, "scry propdee"); 3], 78)
+        .step(
+            "they stayed where they were",
+            &[(FAY, "look"), (DEE, "look")],
+            3,
         )
         .step("once across", &[(DEE, "lgate propfay")], 14)
         .step(
@@ -9380,6 +9397,27 @@ fn procedures_do_the_same() {
             ("only one end", GOD, "The gateway flares suddenly"),
         ],
         &[("only one end", GOD, "You are floating in nothing")],
+    );
+    gateways.are_read_in(
+        &[
+            (
+                "a god cannot be seen",
+                FAY,
+                "Your mind is not strong enough.",
+            ),
+            (
+                "they stayed where they were",
+                FAY,
+                "Cityguard Head Quarters",
+            ),
+            ("they stayed where they were", DEE, "Park Cafe"),
+        ],
+        &[("a window", DEE, "Propfay has arrived")],
+    );
+    assert!(
+        gateways.tellings.iter().any(|one| {
+            one.read[&("a window".to_owned(), FAY.to_owned())].contains("Park Cafe")
+        })
     );
     seen.called.extend(gateways.seen.called);
     seen.called.extend(bodies.seen.called);

@@ -725,6 +725,11 @@ impl<P> Magic for Play<'_, P> {
 }
 
 impl Played for Play<'_, Doer> {
+    fn looks_into(&mut self, room: RoomId) {
+        let who = self.by.who;
+        looking::look_from_afar(self, who, room);
+    }
+
     fn pushed(&mut self, who: CharacterId, way: Direction) {
         movement::step(self, who, way);
     }

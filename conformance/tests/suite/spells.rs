@@ -1316,6 +1316,7 @@ fn noted(seen: &Seen, said: &[String], cast: &Cast) -> Vec<&'static str> {
             // See doorbash.
             Event::Pushed { .. } => None,
             Event::Reads { .. } | Event::Noticed { .. } => None,
+            Event::Scries { .. } => None,
             Event::Aura { .. } => None,
             Event::Attacked { .. } | Event::Handled { .. } | Event::Shown { .. } => None,
             // See `afar`.
