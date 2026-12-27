@@ -162,12 +162,18 @@ impl<T> Arena<T> {
     }
 }
 
-/// One fixed handle for the user in a proof that never looks them up.
+/// Distinct handles for proofs that need no bodies.
 #[cfg(kani)]
 mod proofs {
     use super::*;
 
     impl super::super::CharacterId {
+        pub(crate) fn two_for_proof() -> (Self, Self) {
+            let mut ids = Handles::new();
+            let mut next = || Id::new(ids.insert(()).unwrap_or_else(|()| unreachable!()));
+            (next(), next())
+        }
+
         pub(crate) fn for_proof() -> Self {
             let first = Handles::new().insert(());
             Id::new(first.unwrap_or_else(|()| unreachable!()))

@@ -771,6 +771,9 @@ player who goes on changing, and may promise this and no more:
   needs of the C++ server. Only read: what `server::acting` says of somebody in the world.
   For every pair of trust values Kani checks which reply `laston` gives and who can see an address.
   The stories exercise live and offline names, also while asking from another body.
+  Kani checks a title edit at opening and again with any current ranks or either body
+  absent. It reaches the permission table and the check against editing one's own title.
+  The two handles stand for the two bodies. The proof supplies the current ranks.
   Kani checks which pages `read` selects and in what order for any five item effects. The paired
   stories compare the words for a book carried by the reader or by someone else.
 - **B7** Only `Zones` makes the timer of a zone, and it takes it back for one turn. It keeps a reset

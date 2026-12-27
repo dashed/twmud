@@ -2249,6 +2249,7 @@ spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	prov
 spells	proof	kani	game::spells::identify::proofs::the_whole_book_is_read_in_order	proved	linux
 gods	proof	kani	game::gods::strings::proofs::the_body_and_the_rank_decide_which_field	proved	linux
 gods	proof	kani	game::gods::strings::proofs::only_a_long_item_description_can_begin_without_words	proved	linux
+gods	proof	kani	game::world::trust::whom::proofs::each_title_line_needs_the_current_right	proved	linux
 gods	proof	kani	game::gods::whom::proofs::lower_is_never_oneself_nor_each_other	proved	linux
 gods	proof	kani	game::gods::whom::proofs::nobody_touches_whoever_is_above	proved	linux
 gods	proof	kani	game::gods::whom::proofs::more_trust_is_no_less_right	proved	linux

@@ -170,16 +170,63 @@ pub fn may<D: Deed>(world: &World, by: CharacterId, theirs: i32) -> bool {
 
 /// Whether one may do this to the other.
 pub fn right<D: Deed>(world: &World, by: CharacterId, to: CharacterId) -> Result<Right<D>, Above> {
-    let trusted = |who| match D::OF {
+    right_now(by, to, |who, of| match of {
         Of::Trust => world.character(who).map(|_| trust_of_player(world, who)),
         Of::Level => world.character(who).map(|is| is.life().level().into()),
-    };
-    match (trusted(by), trusted(to)) {
+    })
+}
+
+fn right_now<D: Deed>(
+    by: CharacterId,
+    to: CharacterId,
+    trusted: impl Fn(CharacterId, Of) -> Option<i32>,
+) -> Result<Right<D>, Above> {
+    match (trusted(by, D::OF), trusted(to, D::OF)) {
         (Some(own), Some(theirs)) if D::TO.may(own, theirs) => Ok(Right {
             by,
             to,
             what: PhantomData,
         }),
         _ => Err(Above),
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::super::Title as Editor;
+    use super::*;
+
+    /// One arbitrary line after opening, including when either body has gone.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn each_title_line_needs_the_current_right() {
+        let (by, other) = CharacterId::two_for_proof();
+        let same: bool = kani::any();
+        let of = if same { by } else { other };
+        let editor = Editor { by, of };
+        let line = |own: Option<i8>, owner: Option<i8>| {
+            let held = editor.current(|writer, holder| {
+                right_now(writer, holder, |who, of| {
+                    assert!(of == Of::Trust);
+                    (if who == by { own } else { owner }).map(i32::from)
+                })
+            });
+            let expected = matches!((own, owner), (Some(a), Some(b)) if !same && a >= b);
+            assert!(held == expected.then_some(of));
+            held.is_some()
+        };
+
+        let (first, theirs): (i8, i8) = kani::any();
+        let opened = line(Some(first), Some(theirs));
+        kani::cover!(same && !opened);
+        if opened {
+            let (now, owner): (Option<i8>, Option<i8>) = kani::any();
+            let writes = line(now, owner);
+            kani::cover!(writes && now == owner);
+            kani::cover!(!writes && now.is_none() && owner.is_some());
+            kani::cover!(!writes && now.is_some() && owner.is_none());
+            kani::cover!(!writes && now == Some(first) && owner > Some(first));
+            kani::cover!(!writes && now.is_some() && now < Some(theirs) && owner == Some(theirs));
+        }
     }
 }

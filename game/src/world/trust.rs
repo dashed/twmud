@@ -72,7 +72,15 @@ impl Title {
     }
 
     pub(crate) fn holder(&self, world: &World) -> Option<CharacterId> {
-        let may = whom::right::<whom::Title>(world, self.by, self.of).ok()?;
+        self.current(|by, of| whom::right(world, by, of))
+    }
+
+    /// The editor holds the two identities. Each line asks again for the right.
+    fn current(
+        &self,
+        ask: impl FnOnce(CharacterId, CharacterId) -> Result<whom::Right<whom::Title>, whom::Above>,
+    ) -> Option<CharacterId> {
+        let may = ask(self.by, self.of).ok()?;
         (may.by() != may.to()).then_some(may.to())
     }
 }
