@@ -2742,6 +2742,7 @@ impl<'a> Ours<'a> {
         }
         if let Some(room) = scene.without {
             let _ = world.remove_room(world.find_room(room).unwrap()).unwrap();
+            assert_eq!(world.highest_room(), GATES.last().copied());
         }
         let pattern = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
         let (pattern, _) = world.extract_character(pattern, Things::Go).unwrap();

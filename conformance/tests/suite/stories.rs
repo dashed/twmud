@@ -8009,6 +8009,15 @@ fn whoever_is_purged(seed: u64) -> History {
                 (DEE, "qfunc rooms 10000"),
             ],
         ),
+        // A draw for Scatter still goes as far as the last room ever made.
+        (
+            "the last room too",
+            &[
+                (DEE, "create 49999 49999"),
+                (DEE, "purge room 49999"),
+                (DEE, "at 2638 scatter board"),
+            ],
+        ),
         (
             "the old bank",
             &[(DEE, "goto 13521"), (DEE, "stat room"), (DEE, "balance")],
@@ -10601,6 +10610,10 @@ fn whoever_is_purged_leaves_the_same() {
     let not_yet = ["Part(Gmcp)"];
     let told = tell_all(whoever_is_purged, &not_yet);
     for one in &told.tellings {
+        assert!(
+            one.drawn
+                .contains(&("the last room too".to_owned(), (0, 49_999)))
+        );
         let read = &one.read[&("once from a save".to_owned(), DEE.to_owned())];
         assert_eq!(
             read.contains("Affected by:\n\r INFRAVISION"),

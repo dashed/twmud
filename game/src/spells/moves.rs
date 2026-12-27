@@ -9,7 +9,7 @@ use super::working::{
 };
 use crate::channels::log::all_gods_read;
 use crate::fight::{Blow, name_of};
-use crate::movement::{come_into, may_be_in, may_go_home, may_travel, together};
+use crate::movement::{anywhere, come_into, may_be_in, may_go_home, may_travel, together};
 use crate::random::Random;
 use crate::sight::{can_see, is_player};
 use crate::skills::Skill;
@@ -159,7 +159,7 @@ fn to_any_room(
     back: &'static str,
     hidden: bool,
 ) {
-    let Some(room) = any_room(stage, target) else {
+    let Some(room) = anywhere(stage, target) else {
         return;
     };
     show(stage, out, target, hidden);
@@ -167,36 +167,6 @@ fn to_any_room(
         let kills = |room| stage.world().room(room).map(|room| &room.flags);
         if kills(room).is_some_and(|flags| flags.has(RoomFlags::DEATH)) {
             stage.die(target);
-        }
-    }
-}
-
-/// Whether magic leads to this room, and they may be in it.
-fn is_open(stage: &impl Magic, id: RoomId, who: CharacterId) -> bool {
-    let room = stage.world().room(id);
-    room.is_some_and(|room| !room.flags.has(RoomFlags::NO_TRAVEL_IN)) && may_be_in(stage, who, id)
-}
-
-/// Numbers are drawn until one is that of a room to which magic leads and in which they may be:
-/// `anywhere`. None if there is none: the server would draw for ever. If there is one, each number that
-/// is drawn can be its number, so this ends with probability one.
-///
-/// Whether they may be in a room is asked without a draw ([`may_be_in`]), so both servers draw equally
-/// often.
-///
-/// The highest number that is drawn is that of the last room there is. The server keeps the highest
-/// that there ever was, but only a god can take the last room away.
-fn any_room(stage: &mut impl Magic, who: CharacterId) -> Option<RoomId> {
-    let world = stage.world();
-    let last = world.rooms().map(|(_, room)| room.number().0).max()?;
-    if !world.rooms().any(|(id, _)| is_open(stage, id, who)) {
-        return None;
-    }
-    loop {
-        let number = stage.random().number(0, last as i32);
-        let room = stage.world().find_room(RoomNumber(number.into()));
-        if let Some(room) = room.filter(|room| is_open(stage, *room, who)) {
-            return Some(room);
         }
     }
 }

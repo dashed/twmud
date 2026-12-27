@@ -349,11 +349,11 @@ const MORGUES: [i64; 3] = [3032, 3001, 0];
 
 /// A player of this level dies in Rust, where the first so many rooms for corpses are gone.
 fn dies(level: i64, how: How, [hand, bank]: [i64; 2], without: usize) -> Left {
-    let mut definitions = definitions().clone();
-    let room = definitions.rooms[&RoomNumber(1)].clone();
-    definitions.rooms.insert(RoomNumber(0), room.clone());
-    definitions.rooms.insert(RoomNumber(HALLWAY), room);
-    let mut world = World::new(definitions);
+    let mut world = World::new(definitions().clone());
+    for number in [RoomNumber::VOID, RoomNumber(HALLWAY)] {
+        let room = world.makes_a_room(number).unwrap();
+        assert_eq!(world.room(room).unwrap().number(), number);
+    }
     for room in &MORGUES[..without] {
         let room = world.find_room(RoomNumber(*room)).unwrap();
         let _ = world.remove_room(room).unwrap();

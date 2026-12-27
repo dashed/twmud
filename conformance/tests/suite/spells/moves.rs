@@ -184,8 +184,8 @@ pub(super) fn on_the_way(g: &mut Source, scene: &mut Scene) {
             .rooms
             .push(anywhere(g, number, sector, RoomFlags::default()));
     }
-    // Not the last room of the world: the server goes on to draw its number (`spells::moves`).
-    scene.without = rarely(g, 5).then(|| *g.pick(&GATES[..3]));
+    // Also the last gate. Its removal does not change the bounds of later draws.
+    scene.without = rarely(g, 5).then(|| *g.pick(&GATES));
 
     let is_tied = |who: usize, people: &[Person]| {
         let one = &people[who];

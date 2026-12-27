@@ -466,6 +466,11 @@ fn a_number_has_one_room() {
     let sword = make(&world, SWORD);
     let sword = add(&mut world, sword);
     let _ = world.enter(wolf, id).unwrap();
+    assert_eq!(world.highest_room(), Some(RoomNumber(2)));
+    let last = world.makes_a_room(RoomNumber(3)).unwrap();
+    assert_eq!(world.highest_room(), Some(RoomNumber(3)));
+    world.remove_room(last).unwrap();
+    assert_eq!(world.highest_room(), Some(RoomNumber(3)));
     assert_eq!(world.remove_room(id), Err(CannotRemove::InUse));
     world.leave(wolf);
     world.put(sword, Place::Room(id)).unwrap();

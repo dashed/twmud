@@ -24,6 +24,7 @@ mod duels;
 mod election;
 mod fights;
 pub mod guilds;
+mod index;
 mod item;
 mod kept;
 mod known;
@@ -49,6 +50,7 @@ use character::Who;
 use duels::Decrees;
 use fights::Fights;
 use guilds::Guilds;
+use index::RoomIndex;
 use money::{Gold, Outside, Purse};
 use places::Places;
 use rites::Forests;
@@ -113,7 +115,7 @@ pub struct World {
     monsters: Kinds<MonsterTemplate>,
     items: Kinds<ItemTemplate>,
     rooms: Arena<Room>,
-    by_number: BTreeMap<RoomNumber, RoomId>,
+    by_number: RoomIndex,
     characters: Arena<Character>,
     things: AllItems,
     places: Places,
@@ -274,7 +276,7 @@ impl World {
             monsters,
             items,
             rooms: Arena::default(),
-            by_number: BTreeMap::new(),
+            by_number: RoomIndex::default(),
             characters: Arena::default(),
             things: AllItems::default(),
             places: Places::default(),
@@ -298,9 +300,8 @@ impl World {
             lots: Arena::default(),
             election: Election::default(),
         };
-        for (number, room) in definitions.rooms {
-            let id = enter(&mut world.rooms, room);
-            world.by_number.insert(number, id);
+        for room in definitions.rooms.into_values() {
+            world.enter_room(room).expect("one room per number");
         }
         world
     }
@@ -377,7 +378,7 @@ impl World {
     // ---- Rooms ----
 
     pub fn find_room(&self, number: RoomNumber) -> Option<RoomId> {
-        self.by_number.get(&number).copied()
+        self.by_number.all().get(&number).copied()
     }
 
     /// Where somebody is whom a program sends to this room: in the void if there is none with this
@@ -398,24 +399,19 @@ impl World {
 
     /// In the order of their numbers.
     pub fn rooms(&self) -> impl Iterator<Item = (RoomId, &Room)> {
-        let rooms = self.by_number.values();
+        let rooms = self.by_number.all().values();
         rooms.filter_map(|id| Some((*id, self.rooms.get(*id)?)))
     }
 
-    /// The highest number of a room: `top_of_world`.
+    /// The highest number since startup. Even after a room goes, Scatter, magic
+    /// and plants can still draw its number and skip it.
     pub fn highest_room(&self) -> Option<RoomNumber> {
-        self.by_number.last_key_value().map(|(number, _)| *number)
+        self.by_number.highest()
     }
 
     /// Adds a room, as a god can.
     pub fn enter_room(&mut self, room: Room) -> Result<RoomId, NumberTaken> {
-        let number = room.number();
-        if let Some(there) = self.find_room(number) {
-            return Err(NumberTaken(there));
-        }
-        let id = enter(&mut self.rooms, room);
-        self.by_number.insert(number, id);
-        Ok(id)
+        self.by_number.add(&mut self.rooms, room)
     }
 
     /// A room without anything, where there is none yet: `CreateOneRoom`.
@@ -844,12 +840,15 @@ impl World {
     /// know. It must always be nothing.
     pub fn check(&self) -> Vec<String> {
         let mut wrong = Vec::new();
-        for (number, id) in &self.by_number {
+        for (number, id) in self.by_number.all() {
+            if Some(*number) > self.highest_room() {
+                wrong.push(format!("room {number} is out of reach"));
+            }
             if self.rooms.get(*id).map(Room::number) != Some(*number) {
                 wrong.push(format!("room {number} is not where it should be"));
             }
         }
-        if self.by_number.len() != self.rooms.len() {
+        if self.by_number.all().len() != self.rooms.len() {
             wrong.push("a room cannot be found by its number".to_owned());
         }
 

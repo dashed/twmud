@@ -16,6 +16,7 @@ use crate::find::far::rooms_ahead;
 use crate::find::first_letters;
 use crate::find::unseen::real_names;
 use crate::pulse::ROUND;
+use crate::random::Random;
 use crate::riding;
 use crate::sight::{View, can_see, is_immortal, is_player};
 use crate::skills::Skill;
@@ -25,7 +26,7 @@ use crate::telling::{Act, Attention, Connections, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
 use crate::world::live::{CannotEnter, CharacterId, Condition, Kind, Place, RoomId, World};
-use crate::world::number::{Direction, ZoneNumber};
+use crate::world::number::{Direction, RoomNumber, ZoneNumber};
 use crate::world::template::{Exit, Room};
 use crate::world::trust;
 use crate::zones::{Sweeps, wake_for};
@@ -808,6 +809,35 @@ fn what_bars(scene: &impl Connections, who: CharacterId, room: RoomId) -> Result
     match ground.keeps_out(&walker, crowd) {
         Some(why) => Err(Barred::By(why)),
         None => Ok(()),
+    }
+}
+
+/// Whether magic or the weather leads to this room, and they may be in it.
+fn is_open(stage: &impl Connections, id: RoomId, who: CharacterId) -> bool {
+    let room = stage.world().room(id);
+    room.is_some_and(|room| !room.flags.has(RoomFlags::NO_TRAVEL_IN)) && may_be_in(stage, who, id)
+}
+
+/// Numbers are drawn until one is that of a room that magic or the wind can take them to:
+/// `anywhere`. None if there is no such destination. Otherwise each number that
+/// is drawn can be its number, so this ends with probability one.
+///
+/// Whether they may be in a room is asked without a draw ([`may_be_in`]), so both servers draw equally
+/// often.
+///
+/// As in the server, a room taken away can still have its number drawn and rejected.
+pub(crate) fn anywhere(stage: &mut impl Stage, who: CharacterId) -> Option<RoomId> {
+    let world = stage.world();
+    let last = i32::try_from(world.highest_room()?.0).ok()?;
+    if !world.rooms().any(|(id, _)| is_open(stage, id, who)) {
+        return None;
+    }
+    loop {
+        let number = stage.random().number(0, last);
+        let room = stage.world().find_room(RoomNumber(number.into()));
+        if let Some(room) = room.filter(|room| is_open(stage, *room, who)) {
+            return Some(room);
+        }
     }
 }
 
