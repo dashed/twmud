@@ -713,73 +713,20 @@ mod magic;
 
 // ---- The model -----------------------------------------------------------------------------
 
-fn without_a_mantle() {
-    use conformance::shops::{Goods, Ware};
-
-    const COMB: i32 = 18504;
-    const MIRROR: i32 = 18507;
-    const BOOK: i32 = 18522;
-    let person = |name: &str, body| Character {
-        room: Some(0),
-        name: name.into(),
-        words: name.into(),
-        level: 1,
-        position: 8,
-        body,
-        ..Character::default()
-    };
-    let mut land = Land {
-        rooms: vec![Room::default()],
-        characters: vec![person("Ann", 0), person("Avatar", ACT_ISNPC)],
-        ..Land::default()
-    };
-    land.ask_monsters();
-    let scene = Scene {
-        land,
-        connections: vec![Some(0)],
-        ..Scene::default()
-    };
-    let kinds = [(COMB, "comb"), (MIRROR, "mirror"), (BOOK, "book")];
-    let write = |(number, word)| {
-        format!("#{number}\n{word}~\na {word}~\nA {word}.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n")
-    };
-    let goods = Goods {
-        items: kinds.into_iter().map(write).collect(),
-        shops: String::new(),
-    };
-    let mut cpp = Server::new(program());
-    cpp.lay_out(&scene);
-    cpp.stocks(&goods, &conformance::scratch_for_process("mallune"));
-    for number in [BOOK, MIRROR, COMB] {
-        let one = Ware {
-            number,
-            cost: 1,
-            weight: 1,
-            kind: 12,
-            level: 0,
-            flags: 0,
-            values: [0; 4],
-        };
-        cpp.carries(0, &one);
-    }
-    let before = cpp.wares();
-    let carried: Vec<_> = before[0].1.iter().map(|one| one.number).collect();
-    assert_eq!(carried, [COMB, MIRROR, BOOK]);
-    let (words, took) = cpp.offers(1, 0, 72, b"comb avatar");
-    assert!(took);
-    assert_eq!(cpp.wares(), before);
-    assert_eq!(
-        words,
-        [Event::Log(
-            "Object (V) 18510 does not exist in database.".into()
-        )]
-    );
-}
-
 /// Both do what spec/telling.spock says, in runs that spock makes up.
 #[test]
 fn both_tell_as_the_model_does() {
-    without_a_mantle();
+    let walks = spock_test("spec/mallune.spock")
+        .driver("telling-driver", env!("CARGO_BIN_EXE_telling-driver"))
+        .env("TELLING", program())
+        .gives(&[agrees("mallune_both")]);
+    assert_eq!(walks.count("--mallune"), 60);
+    walks.assert_often(
+        "--mallune",
+        50,
+        &["offer_comb", "offer_second", "offer_stone", "find_book"],
+    );
+
     spock_test("spec/telling.spock")
         .driver("telling-driver", env!("CARGO_BIN_EXE_telling-driver"))
         .env("TELLING", program())

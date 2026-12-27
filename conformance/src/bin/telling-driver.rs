@@ -7,6 +7,9 @@
 //!
 //! `--overheard` is the Rust one with a mistake that spock must notice.
 
+#[path = "telling-driver/mallune.rs"]
+mod mallune;
+
 use std::io::{BufRead, Write};
 
 use conformance::land::{Character, Land, Room};
@@ -229,6 +232,7 @@ fn main() {
         }
         "--rust" => Teller::Rust,
         "--overheard" => Teller::Overheard,
+        "--mallune" => return mallune::serve(),
         mode => panic!("no such mode: {mode}"),
     };
     let mut driver = Driver {

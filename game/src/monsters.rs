@@ -28,6 +28,7 @@ pub mod blockers;
 pub mod guard;
 mod guards;
 mod habits;
+pub mod mallune;
 pub mod mending;
 pub mod palm;
 pub mod prey;

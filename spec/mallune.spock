@@ -1,0 +1,151 @@
+// Mallune's avatar exchanges a comb, a mirror and a book for a mantle.
+// Each offer is one command, with the three items in hand and nobody
+// moving them meanwhile. A second full set earns a second mantle.
+// Two combs and two mirrors, one book, then a chance to bring another.
+// A stone stays throughout. No wearing, containers, saves or restarts.
+
+type Answer =
+    | Waiting
+    | Wrong
+    | Missing
+    | Incomplete
+    | Paid
+
+const KEEPS_THE_BOOK: Bool;
+const TAKES_ONE: Bool;
+
+struct Gifts {
+    combs: Nat,
+    mirrors: Nat,
+    books: Nat,
+    mantles: Nat,
+    stones: Nat,
+    found: Bool,
+    answer: Answer,
+}
+
+impl Gifts {
+    action init() -> Gifts {
+        Gifts {
+            combs: 2,
+            mirrors: 2,
+            books: 1,
+            mantles: 0,
+            stones: 1,
+            found: false,
+            answer: Waiting,
+        }
+    }
+
+    action find_book(self) -> Gifts {
+        require self.books == 0 && !self.found;
+        Self {
+            ..self,
+            books: 1,
+            found: true,
+            answer: Waiting,
+        }
+    }
+
+    action offer_stone(self) -> Gifts {
+        Self {
+            ..self,
+            answer: Wrong,
+        }
+    }
+
+    fn gives(self, which: Nat) -> Gifts {
+        if self.combs < which {
+            Self {
+                ..self,
+                answer: Missing,
+            }
+        } else if self.books == 0 || self.mirrors == 0 {
+            Self {
+                ..self,
+                combs: if TAKES_ONE { self.combs - 1 } else { self.combs },
+                answer: Incomplete,
+            }
+        } else {
+            Self {
+                ..self,
+                combs: self.combs - 1,
+                mirrors: self.mirrors - 1,
+                books: if KEEPS_THE_BOOK { self.books } else { self.books - 1 },
+                mantles: self.mantles + 1,
+                answer: Paid,
+            }
+        }
+    }
+
+    action offer_comb(self) -> Gifts {
+        self.gives(1)
+    }
+
+    action offer_second(self) -> Gifts {
+        self.gives(2)
+    }
+
+    action next(self) -> Gifts {
+        any { self.find_book(), self.offer_stone(), self.offer_comb(), self.offer_second(), }
+    }
+
+    fn one_mantle_per_set(self) -> Bool {
+        self.combs + self.mantles == 2
+        && self.mirrors + self.mantles == 2
+        && self.books + self.mantles == (if self.found { 2 } else { 1 })
+        && self.stones == 1
+    }
+
+    fn paid_at_once(self, after: Gifts) -> Bool {
+        (after.answer == Paid) == (after.mantles == self.mantles + 1)
+    }
+
+    // If the player keeps offering a comb, and finds the missing book,
+    // a first reward cannot prevent a second one.
+    fn both_sets_accepted() -> Temporal {
+        leads_to(fn(s: Gifts) { s.mantles == 0 }, fn(s: Gifts) { s.mantles == 2 })
+    }
+}
+
+model avatar {
+    const KEEPS_THE_BOOK = false;
+    const TAKES_ONE = false;
+    init = Gifts::init;
+    next = Gifts::next;
+    invariants = [Gifts::one_mantle_per_set];
+    step_properties = [Gifts::paid_at_once];
+    fairness = [
+        weakly_fair(fn(s: Gifts) { s.offer_comb() }),
+        weakly_fair(fn(s: Gifts) { s.find_book() }),
+    ];
+    properties = [Gifts::both_sets_accepted];
+    deadlock = false;
+}
+
+model bug_returns_the_book {
+    ..avatar;
+    const KEEPS_THE_BOOK = true;
+    fairness = [];
+    properties = [];
+    expect = invariant(Gifts::one_mantle_per_set);
+}
+
+model bug_takes_the_comb_alone {
+    ..avatar;
+    const TAKES_ONE = true;
+    fairness = [];
+    properties = [];
+    expect = invariant(Gifts::one_mantle_per_set);
+}
+
+test mallune_both {
+    model = avatar;
+    mode = drive;
+    runtime = exec;
+    entry = "telling-driver";
+    args = ["--mallune"];
+    seeds = 60;
+    steps = 18;
+    disabled_every = 5;
+}

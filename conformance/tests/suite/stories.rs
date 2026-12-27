@@ -9455,6 +9455,45 @@ fn pupils_learn_the_same() {
     );
 }
 
+/// The second comb they carry, another offer with the book gone, and what they save.
+fn visiting_mallune(seed: u64) -> History {
+    let objects = [
+        (18504, "comb"),
+        (18507, "mirror"),
+        (18522, "book"),
+        (18504, "comb"),
+        (18507, "mirror"),
+        (3020, "blade"),
+    ];
+    let things = objects
+        .into_iter()
+        .enumerate()
+        .map(|(i, (vnum, name))| Object {
+            vnum,
+            name: name.as_bytes().to_vec(),
+            short: format!("a {name} {i}").into_bytes(),
+            ..item(i as i16 + 1, -1)
+        });
+    let visitor = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        objects: things.collect(),
+        ..in_room(GUARDS, GOD)
+    };
+    History::new("mallune", seed, |label| {
+        world_with(label, &["M 0 18652 1 3110"])
+    })
+    .player(GOD, visitor, false)
+    .log_in(GOD)
+    .step("nothing to give", &[(GOD, "give stone avatar")], 2)
+    .step("a blade", &[(GOD, "give blade avatar")], 2)
+    .step("a mantle", &[(GOD, "give 2.comb propgod")], 2)
+    .step("no second book", &[(GOD, "give comb avatar")], 2)
+    .step("kept", &[(GOD, "inventory"), (GOD, "save")], 4)
+    .stop()
+}
+
 /// And whoever connects a procedure to this one.
 #[test]
 fn procedures_do_the_same() {
@@ -9531,7 +9570,26 @@ fn procedures_do_the_same() {
             coins
         );
     }
+    let visit = tell_all(visiting_mallune, not_yet);
+    visit.are_read_in(
+        &[
+            ("nothing to give", GOD, "You do not have that item."),
+            ("a blade", GOD, "I don't want that, you keep it."),
+            ("a mantle", GOD, "mirror 4 is removed swiftly"),
+            ("a mantle", GOD, "as a thank you for your services"),
+            // The last comb loaded was first in hand. The second one stays.
+            ("kept", GOD, "comb 0"),
+            ("kept", GOD, "mirror 1"),
+            (
+                "no second book",
+                GOD,
+                "You do not have everything that I asked for.",
+            ),
+        ],
+        &[("no second book", GOD, "as a thank you for your services")],
+    );
     let mut seen = told.seen.clone();
+    seen.called.extend(visit.seen.called);
     gateways.are_read_in(
         &[
             ("on the street", EVE, "tosses you onto the street."),

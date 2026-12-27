@@ -66,6 +66,8 @@ macro_rules! procedures {
 procedures! {
     /// The room has the altar of a clan.
     Altar,
+    /// The avatar exchanges three items for a mantle.
+    Avatar,
     /// The room is a bank.
     Bank,
     /// Whoever eats the item is somewhere else.
@@ -124,6 +126,7 @@ procedures! {
 enum Found {
     /// The number of the room or of the item says all.
     Of(Procedure),
+    Avatar(CharacterId),
     Emperor(CharacterId),
     Gate(CharacterId),
     Gateway(Gateway),
@@ -138,6 +141,7 @@ impl Found {
     fn procedure(&self) -> Procedure {
         match self {
             Found::Of(procedure) => *procedure,
+            Found::Avatar(_) => Procedure::Avatar,
             Found::Emperor(_) => Procedure::Emperor,
             Found::Gate(_) | Found::Gateway(_) => Procedure::Gateway,
             Found::Mender(_) => Procedure::Mender,
@@ -205,6 +209,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
         Compiled::Tormentor => Some(Found::Of(Procedure::Tormentor)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
         Compiled::RepairGuy => Some(Found::Mender(who)),
+        Compiled::AvatarMallune => Some(Found::Avatar(who)),
         Compiled::MobHeroRing => Some(Found::Emperor(who)),
         _ => {
             let master = Master::of(world, who).map(Found::GuildMaster);
@@ -237,6 +242,9 @@ pub fn takes<P>(
     };
     let procedure = found.procedure();
     let takes = match found {
+        Found::Avatar(avatar) => {
+            game::monsters::mallune::command(play, avatar, who, command, argument)
+        }
         Found::Emperor(emperor) => hero_ring::emperor(play, emperor, who, command),
         Found::Mender(mender) => {
             game::monsters::mending::command(play, mender, who, command, argument)
@@ -270,7 +278,8 @@ pub fn takes<P>(
             Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
             Procedure::Tormentor => game::monsters::torments(&play.game.world, who),
-            Procedure::Emperor
+            Procedure::Avatar
+            | Procedure::Emperor
             | Procedure::Gateway
             | Procedure::GuildMaster
             | Procedure::Mender

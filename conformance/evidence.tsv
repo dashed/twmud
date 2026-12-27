@@ -1879,6 +1879,9 @@ telling	model	spec/telling.spock	bug_disturbs_writers	invariant(Telling::writers
 telling	model	spec/telling.spock	bug_tells_the_two_again	invariant(Telling::others_are_others)	any
 telling	model	spec/telling.spock	bug_shows_the_unseen	invariant(Telling::the_unseen_are_not_shown)	any
 telling	model	spec/telling.spock	bug_leaves_them_out	invariant(Telling::nobody_is_left_out)	any
+telling	model	spec/mallune.spock	avatar	ok	any
+telling	model	spec/mallune.spock	bug_returns_the_book	invariant(Gifts::one_mantle_per_set)	any
+telling	model	spec/mallune.spock	bug_takes_the_comb_alone	invariant(Gifts::one_mantle_per_set)	any
 telling	trace	suite	telling::both_tell_as_the_model_does	ok	any
 telling	live	suite	telling::everybody_reads_what_the_server_tells_them	ok	any
 telling	live	suite	telling::a_program_notices_what_comes_after_a_gift_in_vain	ok	any

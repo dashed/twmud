@@ -133,7 +133,7 @@ fn breath_weapon(scene: &mut impl Magic, who: CharacterId) -> Result<Procedure, 
 const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
     Some(match procedure {
         // They wait for somebody who types a command.
-        AstralPool | Blocker | LiquidProc | MobHeroRing | MonkGuildmasters
+        AstralPool | AvatarMallune | Blocker | LiquidProc | MobHeroRing | MonkGuildmasters
         | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
         Flame | Jabberwocky if !fights => Procedure::GoesOn,
         AllClasses | GenericShifter => Procedure::Everything,
