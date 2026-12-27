@@ -7506,7 +7506,9 @@ fn gods(seed: u64) -> History {
 /// A field belongs to its item or body. Whichever hand writes the next line, it begins
 /// with the text the last one left.
 fn one_text(story: History) -> History {
-    let steps: &[(&str, Lines)] = &[
+    // Lines for the editor go to both servers as usual. Like the answers
+    // at login, they are never tried as commands with other names.
+    let steps: &[(&str, Lines, usize)] = &[
         (
             "a needle",
             &[
@@ -7516,25 +7518,27 @@ fn one_text(story: History) -> History {
                 (GOD, "string obj skyneedle long A needle is here."),
                 (GOD, "inventory"),
             ],
+            8,
         ),
         (
             "the first hand",
-            &[
-                (GOD, "string obj skyneedle description Gold seal"),
-                (GOD, "Before"),
-            ],
+            &[(GOD, "string obj skyneedle description Gold seal")],
+            1,
         ),
+        ("the first hand answers", &[(GOD, "Before")], 4),
         (
             "the next hand",
             &[
                 (DEE, "tell propgod wait"),
                 (DEE, "string o skyneedle de GOLD SEAL"),
-                (DEE, "A phoenix"),
             ],
+            2,
         ),
+        ("the next hand answers", &[(DEE, "A phoenix")], 4),
         (
-            "both hands",
+            "both hands answers",
             &[(GOD, "in flight"), (GOD, ".v"), (DEE, ".v"), (DEE, ".v")],
+            5,
         ),
         // Fay came in after Eve. The replacement under the same words comes in the same pulse.
         (
@@ -7542,9 +7546,10 @@ fn one_text(story: History) -> History {
             &[
                 (FAY, "string obj skyneedle del gold seal"),
                 (EVE, "string obj skyneedle d Gold seal"),
-                (EVE, "A lily.@"),
             ],
+            1,
         ),
+        ("eve answers", &[(EVE, "A lily.@")], 4),
         (
             "the new field",
             &[
@@ -7556,38 +7561,42 @@ fn one_text(story: History) -> History {
                 (GOD, "look"),
                 (GOD, "chomp skyneedle"),
             ],
+            9,
         ),
-        ("a title", &[(GOD, "string char propann title")]),
+        ("a title", &[(GOD, "string char propann title")], 4),
         (
             "ann chooses",
             &[
                 (ANN, "title A fine student"),
                 (DEE, "tell propgod the news"),
             ],
+            4,
         ),
         (
-            "one more line",
-            &[
-                (
-                    GOD,
-                    " is ready for another day in the Arena and the old park@",
-                ),
-                (GOD, "string char propann description"),
-                (GOD, "First draft"),
-            ],
+            "one more line answers",
+            &[(
+                GOD,
+                " is ready for another day in the Arena and the old park@",
+            )],
+            1,
         ),
+        (
+            "a description",
+            &[(GOD, "string char propann description")],
+            1,
+        ),
+        ("a draft answers", &[(GOD, "First draft")], 4),
         (
             "changed in passing",
             &[(DEE, "string c propann desc The other hand")],
+            4,
         ),
-        (
-            "what is there",
-            &[(GOD, " finishes it.@"), (GOD, "look at propann")],
-        ),
+        ("the last hand answers", &[(GOD, " finishes it.@")], 1),
+        ("what is there", &[(GOD, "look at propann")], 4),
     ];
-    steps
-        .iter()
-        .fold(story, |story, (name, lines)| told(story, name, lines))
+    steps.iter().fold(story, |story, (name, lines, pulses)| {
+        story.step(name, lines, *pulses)
+    })
 }
 
 /// A god lends the rights that they have to a body for what they type, and for nothing that others have
@@ -10064,8 +10073,8 @@ fn check_gods(seed: u64) {
         ("the first hand", GOD, "New field."),
         ("the next hand", DEE, "That person is writing a message"),
         ("the next hand", DEE, "Modifying description."),
-        ("both hands", GOD, "A phoenix"),
-        ("both hands", DEE, "in flight"),
+        ("both hands answers", GOD, "A phoenix"),
+        ("both hands answers", DEE, "in flight"),
         ("the field goes", FAY, "Field deleted."),
         ("the field goes", EVE, "New field."),
         ("the field goes", GOD, "You have nothing left to write on."),
@@ -10074,7 +10083,7 @@ fn check_gods(seed: u64) {
         ("the new field", GOD, "No field with that keyword."),
         ("the new field", GOD, "A needle is here."),
         ("ann chooses", GOD, "the news"),
-        ("one more line", GOD, "String too long - Truncated."),
+        ("one more line answers", GOD, "String too long - Truncated."),
         ("what is there", GOD, "The other hand"),
         ("what is there", GOD, "finishes it."),
         ("whoever listens", FAY, "You have nothing left to write on."),
@@ -10205,7 +10214,7 @@ fn check_gods(seed: u64) {
         &reads,
         &[
             ("dee is a drunk", DEE, "find !disconnect"),
-            ("both hands", GOD, "Before"),
+            ("both hands answers", GOD, "Before"),
             ("what is there", GOD, "First draft"),
         ],
     );
