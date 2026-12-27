@@ -8848,6 +8848,34 @@ fn a_god_sets_everything_by_hand() {
 /// And a command of gods to this one.
 #[test]
 fn commands_of_gods_do_the_same() {
+    // At Park Road north comes first, but the only way to Bob is one step east.
+    let [_, bob, _, mut god] = people([GUARDS, PARK, GONE, ROAD]);
+    god.flags &= !(PlayerFlags::COLOR.0 as i32);
+    let history = History::new("one-way", 1, empty_world)
+        .player(GOD, god, false)
+        .player(BOB, bob, false)
+        .log_in(GOD)
+        .log_in(BOB)
+        .step("path", &[(GOD, "path propbob")], 4)
+        .stop();
+    let there = record(&history, &Side::of(Build::Normal));
+    let text: String = (0..history.steps.len())
+        .map(|step| there.text_of(GOD, step))
+        .collect();
+    there.world.delete();
+    let text = text.replace('\r', "");
+    let (digits, directions) = text
+        .split_once("shortest route to Propbob\n")
+        .expect("one path to Bob");
+    let numbers = digits
+        .trim_end()
+        .bytes()
+        .rev()
+        .take_while(u8::is_ascii_digit)
+        .collect::<Vec<_>>();
+    assert_eq!(numbers.as_slice(), b"1");
+    assert!(directions.starts_with("e\n"));
+
     let [_, _, _, mut god] = people([GUARDS; 4]);
     god.trust = 10;
     god.log_flags = 0;
