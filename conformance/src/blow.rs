@@ -1149,13 +1149,11 @@ impl<'a> Ours<'a> {
         who.map(|(who, _)| who).collect()
     }
 
-    /// What is left of the limit after the evil eye.
-    pub fn hit_point_limit(&self, who: Who) -> i64 {
-        self.world
-            .numbers_of(self.ids[who])
-            .unwrap()
-            .most_hit_points
-            .into()
+    /// The limit the eye can change and the one a player sees, which includes age.
+    pub fn hit_point_limits(&self, who: Who) -> (i64, i64) {
+        let id = self.ids[who];
+        let raw = self.world.numbers_of(id).unwrap().most_hit_points;
+        (raw.into(), self.world.most_hit_points(id, NOW).into())
     }
 
     fn body(&self, id: CharacterId) -> Option<Body> {

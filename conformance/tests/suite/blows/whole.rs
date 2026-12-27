@@ -1016,8 +1016,8 @@ pub(crate) fn palm_reader(lies: fn(i32) -> i64) {
                 break;
             }
             let is = came.then.people[victim].as_ref().unwrap();
-            let limit = server.does("see").seen.body(victim).most_hit_points;
-            assert_eq!(ours.hit_point_limit(victim), limit);
+            let (limit, shown) = ours.hit_point_limits(victim);
+            assert_eq!(shown, server.does("see").seen.body(victim).most_hit_points);
             if god {
                 assert!(Mark::Text("hitpoints ebbing away").is_in(&came.events));
                 assert_eq!((is.hit_points, limit), (25, 25));
