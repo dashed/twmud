@@ -1,3 +1,7 @@
+fn planted_untimely_blast(world: &mut World, who: crate::world::live::CharacterId) {
+    let _ = world.for_blast(who); //~ world-through-its-owner
+}
+
 fn planted_early_round(world: &mut World, who: crate::world::live::CharacterId) {
     world.mayor_hears(6); //~ world-through-its-owner
     let _ = world.mayor_turn(who, 20, false); //~ world-through-its-owner

@@ -24,6 +24,8 @@ owner("start_fight", "game::fight"). owner("stop_fight", "game::fight"). owner("
 owner("next_delivery", "game::monsters::delivery").
 % The mayor may start the rounds on a command or a turn. Only a turn takes a step.
 owner("mayor_hears", "game::monsters::mayor"). owner("mayor_turn", "game::monsters::mayor").
+% The eye tyrant's procedure gives back its borrowed class and mana after the ordinary skill.
+owner("for_blast", "game::monsters::procedures").
 % The palm reader checks immortality and sees to the end of the wound.
 owner("feels_the_eye", "game::monsters::palm::turn").
 % Hunts (B12): how far and how long somebody hunts, and the one who is hunted reads of it.

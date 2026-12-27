@@ -1185,9 +1185,11 @@ impl Person {
         }
     }
 
-    /// A monster that knows nothing at all.
+    /// A monster without a class or a first lesson.
     pub fn is_untaught(&self) -> bool {
-        self.is_monster() && self.knows.iter().all(|(_, percent)| *percent == 0)
+        self.is_monster()
+            && self.classes.set.0 == 0
+            && self.knows.iter().all(|(_, percent)| *percent == 0)
     }
 
     fn trust(&self) -> i8 {
@@ -2299,6 +2301,21 @@ impl<'a> Turns<'a> {
         assert!(self.ours.world.choose(id, PlayerFlags::PKILLER, yes));
     }
 
+    /// Blast is the last thing an eye tyrant forgets. Even a
+    /// monster that has forgotten it can keep its space for skills.
+    pub fn blast_of(&mut self, who: usize) -> (bool, u16, u8, u8) {
+        let id = self.ours.ids[who];
+        let world = &self.ours.world;
+        let classes = world.classes_of(id).expect("still there");
+        let space = world.can_know(id);
+        let set = classes.set.0;
+        let level = classes.levels.of(Class::Psionicist);
+        let blast = world.learned_of(id, Skill::Blast).0;
+        let answer = self.server.ask(&format!("blast {who}"));
+        assert_eq!(answer, format!("{} {set} {level} {blast}", u8::from(space)));
+        (space, set, level, blast)
+    }
+
     /// The bounty hunter is on somebody's trail, or none.
     pub fn sought(&mut self, who: usize) -> Option<usize> {
         let answer = self
@@ -2694,8 +2711,10 @@ impl<'a> Ours<'a> {
                         world.takes_up(id, class, |_| None);
                     }
                 }
-                for (spell, percent) in &person.knows {
-                    world.teach(id, *spell, Known(*percent));
+                if !person.is_untaught() {
+                    for (spell, percent) in &person.knows {
+                        world.teach(id, *spell, Known(*percent));
+                    }
                 }
             }
             assert!(world.choose(id, PlayerFlags::PKILLER, person.kills));

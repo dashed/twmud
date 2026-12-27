@@ -898,15 +898,17 @@ fn a_fight_teaches_a_monster_its_moves() {
 }
 
 /// Whoever is berserk hits harder if they have a list of what they can do: a player, also in the shape
-/// of a monster, and a monster that went berserk in a fight, since it learned that there. Another
-/// monster does not, whatever makes it berserk.
+/// of a monster, a monster that learned a skill in a fight, and even one
+/// that forgot it again. A monster never taught one and without a
+/// class does not, whatever makes it berserk.
 #[test]
 fn whoever_has_learned_something_rages() {
-    const WHO: [&str; 4] = [
+    const WHO: [&str; 5] = [
         "a player",
         "a player in a shape",
         "a monster that went berserk in a fight",
         "a monster that knows nothing",
+        "a monster that forgot its last skill",
     ];
     let blow = |g: &mut Source| {
         let mut one = person(g, &[]);
@@ -923,6 +925,9 @@ fn whoever_has_learned_something_rages() {
         };
         if which == 3 {
             one.knows.clear();
+        } else if which == 4 {
+            // As for the eye tyrant in spec_mobs.c.
+            one.knows = vec![(Skill::Blast, 101), (Skill::Blast, 0)];
         }
         let held = armed(g, 0, &mut one);
         let scene = Scene {

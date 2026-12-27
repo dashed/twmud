@@ -222,7 +222,9 @@ pub struct Monster {
     guild: player::GuildRank,
     /// Its file says nothing of these two: see [`World::takes_up`] and [`World::is_given`].
     classes: ClassSet,
-    skills: Skills,
+    /// Once the monster has had a lesson it keeps the space for
+    /// skills, even if nothing it knows is left.
+    skills: Option<Skills>,
     chosen: Chosen,
     gate: Option<gate::End>,
 }
@@ -246,7 +248,7 @@ impl Monster {
             plays,
             guild: player::GuildRank::default(),
             classes: ClassSet::default(),
-            skills: Skills::default(),
+            skills: None,
             chosen: Chosen::default(),
             gate: None,
         }

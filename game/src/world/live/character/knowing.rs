@@ -13,6 +13,8 @@ use crate::effects::numbers::skill;
 use crate::save::record::Skills;
 use crate::skills::{Known, Lesson, Skill};
 
+mod blast;
+
 /// One reading of what the character knows, in the body that acts.
 /// The borrow ends before anything can change their gear, effects or lessons.
 pub struct CurrentSkills<'a>(Option<(&'a Skills, Vec<Change>)>);
@@ -34,18 +36,15 @@ impl<'a> CurrentSkills<'a> {
 }
 
 impl World {
-    /// Whether they can know any spells or skills: a player, in whatever shape, and a monster that was
-    /// taught one.
+    /// A player in whatever shape, or a monster that has had space
+    /// made for skills, even if it has since forgotten the last one.
     pub fn can_know(&self, who: CharacterId) -> bool {
-        match self.character(self.whose(who)).map(|own| &own.who) {
-            Some(Who::Monster(monster)) => monster.skills != Skills::default(),
-            is => is.is_some(),
-        }
+        self.known_to(who).is_some()
     }
 
     /// How well somebody can do this now, in percent, with all that changes it. None if they are gone.
     ///
-    /// Items and effects change nothing for a monster that knows nothing at all.
+    /// Items and effects change nothing for a monster that was never taught.
     pub fn skill_of(&self, character: CharacterId, which: Skill) -> Option<u8> {
         Some(self.skills_of(character)?.percent(which))
     }
@@ -53,8 +52,7 @@ impl World {
     /// Read all needed skills without walking the equipment again for each one.
     pub fn skills_of(&self, character: CharacterId) -> Option<CurrentSkills<'_>> {
         let who = self.character(character)?;
-        let known = self.known_to(character)?;
-        let known = self.can_know(character).then_some(known);
+        let known = self.known_to(character);
         Some(CurrentSkills::read(known, || {
             who.causes()
                 .effects()
@@ -99,7 +97,8 @@ impl World {
         let known = Skill::ALL
             .iter()
             .filter_map(|which| Some((*which, knows(*which)?)));
-        monster.skills = with(&monster.skills, known);
+        let skills = monster.skills.get_or_insert_default();
+        *skills = with(skills, known);
     }
 
     /// The special procedure of a monster gives it this, whatever it knew before: `is_given` in
@@ -136,7 +135,7 @@ impl World {
     fn known_to(&self, who: CharacterId) -> Option<&Skills> {
         match &self.character(self.whose(who))?.who {
             Who::Player(_, player) => Some(&player.learned.skills),
-            Who::Monster(monster) | Who::Shape(monster) => Some(&monster.skills),
+            Who::Monster(monster) | Who::Shape(monster) => monster.skills.as_ref(),
         }
     }
 
@@ -144,7 +143,9 @@ impl World {
         let own = self.whose(who);
         let skills = match self.characters.get_mut(own).map(|one| &mut one.who) {
             Some(Who::Player(_, player)) => &mut player.learned.skills,
-            Some(Who::Monster(monster) | Who::Shape(monster)) => &mut monster.skills,
+            Some(Who::Monster(monster) | Who::Shape(monster)) => {
+                monster.skills.get_or_insert_default()
+            }
             None => return,
         };
         let before = Known(skills.get(usize::from(which.number())).learned);

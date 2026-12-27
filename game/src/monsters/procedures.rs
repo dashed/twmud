@@ -154,6 +154,35 @@ where
     match procedure {
         Aggressive => return Some(super::prey::ambush(scene, who)),
         BreathWeapon => return Some(breath_weapon(scene, who)),
+        Mindflayer => {
+            use crate::skills::{Skill, feats};
+            use rules::position::Position;
+            let world = scene.world();
+            if !world.is_awake(who)
+                || world.opponent(who).is_none()
+                || world
+                    .character(who)?
+                    .life()
+                    .position()
+                    .is_below(Position::Fighting)
+            {
+                return Some(world.still_there(who).map(Procedure::GoesOn));
+            }
+            let borrowed = scene.world_mut().for_blast(who)?;
+            let tried = if scene
+                .world()
+                .skill_of(who, Skill::Blast)
+                .unwrap_or_default()
+                != 0
+            {
+                feats::uses(scene, Skill::Blast, b"")
+            } else {
+                Ok(())
+            };
+            borrowed.gives_back(scene.world_mut());
+            tried.ok()?;
+            return Some(scene.world().still_there(who).map(Procedure::Everything));
+        }
         Mayor => return Some(super::mayor::turn(scene, who)),
         DeliveryElf => return Some(super::delivery::elf(scene, who)),
         DeliveryBeast => return Some(super::delivery::beast(scene, who)),

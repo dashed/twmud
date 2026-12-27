@@ -59,6 +59,11 @@ impl Energy {
         Energy { mana, movement }
     }
 
+    /// Remember the old amount for a monster's borrowed blast.
+    pub(super) fn exchanges_mana(&mut self, mana: i16) -> i16 {
+        std::mem::replace(&mut self.mana, mana)
+    }
+
     pub fn mana(&self) -> i16 {
         self.mana
     }

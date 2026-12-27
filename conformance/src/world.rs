@@ -378,7 +378,7 @@ pub fn beginners(world: Definitions, seed: u64) -> Vec<String> {
             (known != 0).then(|| format!(" {}:{known}", what.number()))
         });
         format!(
-            "{} is {} of{levels} mana {} more {} movement {} more {} gold {} has{} knows{} drawn {}",
+            "{} is {} of{levels} mana {} more {} movement {} more {} gold {} has{} space{} knows{} drawn {}",
             kind.0,
             classes.set.0,
             is.energy().mana(),
@@ -387,6 +387,7 @@ pub fn beginners(world: Definitions, seed: u64) -> Vec<String> {
             numbers.more_movement,
             world.gold_in(Purse::Hand(who)).unwrap(),
             items.collect::<String>(),
+            u8::from(world.can_know(who)),
             knows.collect::<String>(),
             random.drawn,
         )

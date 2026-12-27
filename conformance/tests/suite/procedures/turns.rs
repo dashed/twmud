@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 96;
+const HERE: usize = 97;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1726,10 +1726,138 @@ fn energy() {
     }
 }
 
+/// The eye tyrant of Alkian, a psionicist and a player in a
+/// monster's shape have different things to give back afterwards.
+fn a_borrowed_blast() {
+    use conformance::spells::Turns;
+    use conformance::world::Seeded;
+    use game::random::Random;
+
+    let kind = all()[&Compiled::Mindflayer];
+    let other = crate::spells::somebody;
+    let mut one = other();
+    has_a_level(&mut one, 120);
+    // Draw the highest possible check. Even a skill of 100 would fail.
+    let seed = (0..2000)
+        .find(|seed| {
+            let mut random = Seeded::new(*seed);
+            random.dice(120, 9);
+            random.number(1, 101) == 101
+        })
+        .unwrap();
+    let eye = Person {
+        fights: Some(1),
+        is_away: true,
+        mana: -3,
+        ..one.clone().into_monster()
+    };
+    let foe = Person {
+        is_away: true,
+        ..other().into_monster()
+    };
+    let unused = Person {
+        knows: vec![(Skill::Blast, 1)],
+        ..eye.clone()
+    };
+    let mut psi = eye.clone();
+    psi.takes_up(Class::Psionicist);
+    let own = Person {
+        knows: vec![(Skill::Blast, 100)],
+        ..psi.clone()
+    };
+    let scene = crate::spells::in_a_field(vec![eye.clone(), foe.clone(), unused, psi, own]);
+    let mut both = Turns::new(&scene, rig());
+    let hurt = |seen: &Seen| {
+        seen.events.iter().find_map(|e| match e {
+            Event::Hurt {
+                who: 1,
+                with,
+                points,
+                ..
+            } if *with == Skill::Blast as i64 => Some(*points),
+            _ => None,
+        })
+    };
+    assert_eq!(both.blast_of(0), (false, 0, 0, 0));
+    for actor in [0, 2, 0] {
+        let (seen, done) = both.acts(actor, kind, seed);
+        assert!(done && hurt(&seen).is_some_and(|points| points > 0));
+        assert_eq!(seen.people[actor].mana, -3);
+        assert_eq!(seen.people[actor].waits, i64::from(game::pulse::ROUND));
+        assert_eq!(both.blast_of(actor), (true, 0, 0, 0));
+    }
+    for actor in [3, 4] {
+        let before = both.blast_of(actor);
+        let (seen, done) = both.acts(actor, kind, seed);
+        assert!(done && seen.people[actor].mana == -3);
+        assert_eq!(hurt(&seen), (actor == 4).then_some(0));
+        assert_eq!(both.blast_of(actor), before);
+    }
+
+    let shape = Person {
+        fights: Some(1),
+        ..one.in_shape_of(KINDS[2].0)
+    };
+    let learned = Person {
+        knows: vec![(Skill::Blast, 101)],
+        ..shape.clone()
+    };
+    let shape = crate::spells::in_a_field(vec![shape, foe.clone(), learned]);
+    let mut both = Turns::new(&shape, rig());
+    for actor in [0, 2] {
+        let before = both.blast_of(actor);
+        let (seen, done) = both.acts(actor, kind, seed);
+        assert!(done);
+        assert_eq!(hurt(&seen).is_some_and(|points| points > 0), actor == 2);
+        assert_eq!(both.blast_of(actor), before);
+    }
+
+    let resting = Person {
+        falls: Some(Position::Resting),
+        ..eye.clone()
+    };
+    let idle = Person {
+        fights: None,
+        ..eye.clone()
+    };
+    let held = Person {
+        affected: AffectFlags::PARALYSIS,
+        ..eye.clone()
+    };
+    let charmed = Person {
+        affected: AffectFlags::CHARM,
+        ..eye.clone()
+    };
+    let scene = crate::spells::in_a_field(vec![idle, foe.clone(), resting, held, charmed]);
+    let mut both = Turns::new(&scene, rig());
+    for actor in [0, 2, 3, 4] {
+        let (seen, done) = both.acts(actor, kind, seed);
+        assert_eq!(done, actor == 4);
+        assert!(hurt(&seen).is_none());
+        assert_eq!(both.blast_of(actor), (done, 0, 0, 0));
+    }
+
+    let mut server = rig();
+    for peaceful in [false, true] {
+        let mut scene = crate::spells::in_a_field(vec![eye.clone(), foe.clone()]);
+        scene.people[1].shield = Shield::Kills;
+        if peaceful {
+            scene.flags = RoomFlags::PEACEFUL;
+        }
+        let (seen, done) = scene.server_turns(&mut server, kind, seed);
+        assert!(done && seen.people[0].room.is_some() == peaceful);
+        assert!(
+            scene.ours_turns(kind, seed) == Some((seen, done)),
+            "the eye tyrant after the blast"
+        );
+    }
+}
+
 /// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    a_borrowed_blast();
     energy();
     sticky_webs();
     shaman();

@@ -137,6 +137,7 @@
  *   arrives WHO ROOM     between turns, end the trip here
  *   delivery WHO         step of the elf, trail destination or -1, and its patience
  *   marked WHO YES       whether the player is marked as a killer from now on
+ *   blast WHO            space for skills, classes, psionic level and blast learned
  *   sought WHO           the person at the end of their trail, or -1 for no trail
  *   lands WHO            how much a blow of theirs does that lands
  *   saves WHO WHOM SKILL BONUS AGAINST
@@ -1910,6 +1911,14 @@ int main(int argc, char **file)
             printf("%ld %d %d %d", ch->act_ptr, (int) ch->in_room,
                    ch->hunt_info ? (int) ch->hunt_info->dest : -1,
                    ch->hunt_info ? (int) ch->persist : 0);
+        }
+        else if (is_next("blast")) {
+            int who = word();
+            if (who < 0 || who >= persons) exit(3);
+            struct char_data *ch = person[who].ch;
+            if (ch->gone) exit(3);
+            printf("%d %d %d %d", ch->skills != 0, (int) ch->player.clss,
+                   (int) GET_LEVEL(ch, PSI_LEVEL_IND), has_learned(ch, SKILL_PSIONIC_BLAST));
         }
         else if (is_next("sought")) {
             struct char_data *ch = person[word()].ch;

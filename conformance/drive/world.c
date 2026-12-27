@@ -670,7 +670,7 @@ static void print_beginner(int kind)
     printf(" gold %d has", (int)mob->points.gold);
     for (struct obj_data *item = mob->carrying; item; item = item->next_content)
         printf(" %d", obj_index[item->item_number].virt);
-    printf(" knows");
+    printf(" space%d knows", mob->skills != 0);
     for (i = 0; mob->skills && i < MAX_SKILLS; i++)
         if (mob->skills[i].learned) printf(" %d:%d", i, (int)mob->skills[i].learned);
     printf(" drawn %ld\n", drawn);
