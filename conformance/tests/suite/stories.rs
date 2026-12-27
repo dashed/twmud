@@ -385,12 +385,16 @@ const TAKES_THEIR_PLACE: &[&str] = &[
 /// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
 /// `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
-    &[(EVE, "charge help", &["To start absorbing elemental spells"])],
-    &[(
-        ANN,
-        "canibalize a5",
-        &["Please include a number after the command."],
-    )],
+    // Two different people ask for help on the same turn. Another turn before
+    // the hypnosis would put its message at a different time.
+    &[
+        (
+            ANN,
+            "canibalize a5",
+            &["Please include a number after the command."],
+        ),
+        (EVE, "charge help", &["To start absorbing elemental spells"]),
+    ],
     // Both need somebody who is standing. A bad potion can stun the brewer.
     &[(EVE, "brew help", &["30 coldshield  A druidic cold shield"])],
     &[(

@@ -419,6 +419,36 @@ fn charges(server: &mut conformance::drive::Program) {
     assert!(seen[3].people[0].room.is_none() && seen[3].held.is_empty());
     assert_eq!(seen[3].drawn, 125);
 
+    // When the kick itself ends the fight the monk still has the charge.
+    let mut frail = scene.clone();
+    frail.people[3].hit_points = 1;
+    let seen = compare(&frail, &steps, 0);
+    assert!(seen[3].people[3].room.is_none());
+    assert_eq!(seen[3].held, [(number(AcidBlast), true)]);
+    assert_eq!(seen[3].drawn, 125);
+
+    // One dies with a charge of their own. The spell aimed at them belongs to
+    // the friend, and only comes within reach when that friend comes back.
+    let seen = compare(
+        &scene,
+        &[
+            on(),
+            cast(3, AcidBlast, 0),
+            cast(1, AcidBlast, 3),
+            Next::GoesTo(1, Place::Far),
+            Next::Dies(3),
+            Next::Pulses(1),
+            Next::GoesTo(1, Place::Here),
+            Next::Pulses(1),
+        ],
+        0,
+    );
+    assert_eq!(seen[2].charges.len(), 2);
+    assert_eq!(seen[4].charges.len(), 1);
+    assert!(seen[4].held.is_empty());
+    assert!(seen[5].charges.is_empty());
+    assert_eq!(seen[5].held, [(number(AcidBlast), false)]);
+
     // Off stops the hour's clock. Resuming costs the same as starting.
     let mut poor = scene.clone();
     poor.people[0].mana = 15;
