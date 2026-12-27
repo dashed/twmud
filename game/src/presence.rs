@@ -5,8 +5,6 @@
 //! [`crate::session`] says who controls which body, and [`crate::player`] brings a save into the
 //! world and writes it down. This is what lies between the two: what it costs, what everybody
 //! reads, and the order in which it happens.
-//!
-//! Not here yet: that a god can have the arena open, which everybody is told who comes.
 
 use rules::position::Position;
 
@@ -118,6 +116,9 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
     // Whether it can be written now changes nothing: they play, and the next save has it, too.
     let _ = keep(game, who, IN_THE_GAME);
     game.tell(who, WELCOME);
+    if game.world().is_free_for_all() {
+        game.tell(who, "Arena PKILL is turned On! Go House!\n\r");
+    }
 
     if let Some(room) = room {
         // Whoever cannot come in there is put into the temple with their first command.

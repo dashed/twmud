@@ -6942,7 +6942,6 @@ fn auction(seed: u64) -> History {
         .log_in(GOD)
         .log_in(ANN)
         .log_in(BOB)
-        .log_in(CID)
         .step(
             "nothing is for sale",
             &[
@@ -6957,13 +6956,20 @@ fn auction(seed: u64) -> History {
                 (BOB, "auction deaf"),
                 (GOD, "auction help"),
                 (GOD, "auction stop"),
+                (GOD, "pkill arena"),
             ],
-            20,
+            10,
         )
         .step("something is for sale", &[(ANN, "auction thing 100")], 2)
+        // One comes in from the menu, another comes back to the same body.
+        // Neither hears what was offered before they came.
+        .log_in(CID)
+        .hangs_up(GOD, 2)
+        .connects(GOD, &[GOD, PASSWORD])
         .step(
             "a sale",
             &[
+                (GOD, "pkill clan"),
                 (ANN, "auction"),
                 (ANN, "auction thing 100"),
                 (ANN, "auction key"),
@@ -9141,6 +9147,8 @@ fn commands_do_the_same() {
 fn an_auction_ends_the_same() {
     let not_yet = ["Part(Gmcp)"];
     let told = tell_all(auction, &not_yet);
+    let arena = "Arena PKILL is turned On! Go House!";
+    let offered = "A new item has been received";
     for one in &told.tellings {
         let writing = one.seed != SEEDS[0];
         let read = |step: &str| &one.read[&(step.to_owned(), DEE.to_owned())];
@@ -9154,6 +9162,11 @@ fn an_auction_ends_the_same() {
             ("nothing is for sale", ANN, "What kind of minimum bid"),
             ("nothing is for sale", BOB, "There isn't anything"),
             ("nothing is for sale", GOD, "you can stop"),
+            ("something is for sale", ANN, offered),
+            ("propcid answers", CID, arena),
+            ("propgod answers", GOD, "Reconnecting."),
+            ("a sale", CID, "A bid of 200 gold"),
+            ("a sale", GOD, "A bid of 200 gold"),
             ("a sale", ANN, "One auction at a time"),
             ("a sale", ANN, "bid on your own item"),
             ("a sale", BOB, "Bid how much?"),
@@ -9202,6 +9215,10 @@ fn an_auction_ends_the_same() {
         ],
         &[
             ("nothing is for sale", BOB, "[AUCTION]"),
+            ("propbob answers", BOB, arena),
+            ("propcid answers", CID, offered),
+            ("propgod answers", GOD, offered),
+            ("propgod answers", GOD, arena),
             ("a pool has died", GOD, "acting in non-existent room"),
             ("a pool has died", CID, "hands you"),
             ("sold at the menu", GOD, "acting in non-existent room"),
