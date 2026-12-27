@@ -187,19 +187,57 @@ fn everybody_gets_the_servers_answers() {
     let mut server = Server::new(program());
     let table = scene(vec![somebody("Alia")]);
     server.lay_out(&table);
-    let mut ask = |expression: &str| in_one(server.say(&asks(0, "calculate", expression)));
-    let _ = ask("(1)?");
+    let mut ours = Ours::new(&table);
     let at_limit = ["1"; 40].join("+");
-    let expected = |answer: &str| {
-        vec![Event::Read(
-            0,
-            format!("The result is: {answer}\n\r").into_bytes().into(),
-        )]
-    };
-    assert!(
-        ask(&at_limit) == expected("40"),
-        "each expression gets its own limit"
-    );
+    let too_deep = ["1"; 41].join("+");
+    for expression in [
+        "",
+        "   ",
+        "  2 + 3 * 4",
+        "10 - 4 - 1",
+        "2 * 3 + 4",
+        "()",
+        "12.",
+        ".",
+        ".7 / .3",
+        "2+pi",
+        "3+E",
+        "3*SiN(1)+2",
+        "COS((0))",
+        "cos(1",
+        "Sin(2",
+        "sin 2",
+        "cos",
+        "2 *(3+4)",
+        "(7",
+        "12.3.4",
+        "3=4",
+        "5=5",
+        "(6)%4",
+        "7%3",
+        "(4)#3",
+        "-9",
+        "2/0",
+        "7|8",
+        "6&5",
+        "(1)?(0):(1)",
+        "(0)?(1):(2)",
+        "(1)?((0)?1:2):3",
+        "(1)?1:",
+        "(1)?",
+        &at_limit,
+        &too_deep,
+        "99999999999999999999&1",
+        "(5)%0.3",
+        "(0-2)^.5",
+        "10^99",
+    ] {
+        let question = asks(0, "calculate", expression);
+        assert!(
+            in_one(server.say(&question)) == in_one(ours.say(&question)),
+            "the same calculation"
+        );
+    }
     reaches(&SEEN, 1000, some_case, |case| {
         let calendar = clock(case.now, case.hours);
         server.lay_out(&case.scene);
@@ -209,6 +247,13 @@ fn everybody_gets_the_servers_answers() {
         let who = &case.scene.land.characters[ASKS];
         cover(who.trust > 0, "a god");
         cover(who.body & ACT_POLYSELF != 0, "in another form");
+        let op = ["+", "-", "*", "/", "&", "|", "=", "%", "^"][case.hours % 9];
+        let expression = format!("({}){op}{}", case.now % 1000, case.hours % 10);
+        let question = asks(ASKS, "calculate", &expression);
+        assert!(
+            in_one(server.say(&question)) == in_one(ours.say(&question)),
+            "the same arithmetic"
+        );
         for ask in &case.asks {
             for text in answered(&mut server, &mut ours, ask) {
                 let text = String::from_utf8_lossy(text.as_bytes());

@@ -1,9 +1,11 @@
 //! Questions about the world and its rules: `do_world`, `do_time`,
 //! `do_weather`, `do_terrain`, `do_levels` and `do_spells` in `act.info.c`, and `do_commands` in
-//! `act.other.c`.
+//! `act.other.c`. The latter also has `do_calculate`.
 
+mod calculation;
 mod world;
 
+pub use calculation::calculate;
 pub use world::world;
 
 use crate::calendar::Shown;

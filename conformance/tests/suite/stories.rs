@@ -169,6 +169,7 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("breath", &[(ANN, "breath fire")]),
     ("brief", &[(ANN, "brief"), (ANN, "look"), (ANN, "brief")]),
     ("bug", &[(ANN, "bug the door squeaks"), (BOB, "bug")]),
+    ("calculate", &[(ANN, "calculate 2*(3+4)")]),
     (
         "cast",
         &[

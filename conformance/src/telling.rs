@@ -732,6 +732,7 @@ impl<'a> Ours<'a> {
             Handler::Exits => looking::exits(self, who),
             Handler::Inventory => looking::inventory(self, who),
             Handler::Equipment => looking::equipment(self, who),
+            Handler::Calculate => asking::calculate(self, who, argument),
             Handler::Time => asking::time(self, who, calendar().shows()),
             Handler::Weather => asking::weather(self, who, calendar().weather),
             Handler::Terrain => asking::terrain(self, who),
