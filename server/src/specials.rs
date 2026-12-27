@@ -96,6 +96,8 @@ procedures! {
     Lamp,
     /// The monster raises and teaches the people of its class.
     GuildMaster,
+    /// The monster mends armor.
+    Mender,
     /// The room has the corpses of players behind it.
     Morgue,
     /// The monster reads a palm for gold.
@@ -121,6 +123,7 @@ enum Found {
     Emperor(CharacterId),
     Gate(CharacterId),
     Gateway(Gateway),
+    Mender(CharacterId),
     Keeper(CharacterId),
     GuildMaster(Master),
     Receptionist(CharacterId),
@@ -133,6 +136,7 @@ impl Found {
             Found::Of(procedure) => *procedure,
             Found::Emperor(_) => Procedure::Emperor,
             Found::Gate(_) | Found::Gateway(_) => Procedure::Gateway,
+            Found::Mender(_) => Procedure::Mender,
             Found::Keeper(_) => Procedure::Keeper,
             Found::GuildMaster(_) => Procedure::GuildMaster,
             Found::Receptionist(_) => Procedure::Receptionist,
@@ -194,6 +198,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
         Compiled::GateProc => Some(Found::Gate(who)),
         Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
+        Compiled::RepairGuy => Some(Found::Mender(who)),
         Compiled::MobHeroRing => Some(Found::Emperor(who)),
         _ => {
             let master = Master::of(world, who).map(Found::GuildMaster);
@@ -227,6 +232,9 @@ pub fn takes<P>(
     let procedure = found.procedure();
     let takes = match found {
         Found::Emperor(emperor) => hero_ring::emperor(play, emperor, who, command),
+        Found::Mender(mender) => {
+            game::monsters::mending::command(play, mender, who, command, argument)
+        }
         Found::Keeper(keeper) => shops::command(play, keeper, who, command, argument),
         Found::GuildMaster(master) => masters::command(play, master, who, command, argument),
         Found::Receptionist(receptionist) => inn::command(play, receptionist, who, command),
@@ -257,6 +265,7 @@ pub fn takes<P>(
             Procedure::Emperor
             | Procedure::Gateway
             | Procedure::GuildMaster
+            | Procedure::Mender
             | Procedure::Keeper
             | Procedure::Receptionist
             | Procedure::Still => false,

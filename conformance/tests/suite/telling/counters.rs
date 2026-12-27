@@ -475,3 +475,96 @@ fn a_dump_thanks_as_the_servers_does() {
         }
     });
 }
+
+/// The two rates meet at levels 25 and 26. The first cap needs seven points and costs 101 new.
+/// In each room the buyer and Ben hear the same words as before, including when nobody can speak.
+pub(crate) fn mending() {
+    const GIVE: u16 = 72;
+    const SILENCE: i64 = 1 << 10;
+    let mut server = server();
+    let armor = |word: &str, now, limit, value| Thing {
+        kind: game::world::code::ItemKind::Armor as i64,
+        values: [now, limit, 17, -3],
+        cost: value,
+        place: Place::Carried(0),
+        ..thing(word, word)
+    };
+    for (level, exact) in [(25, 84), (26, 168)] {
+        for (silence, coins, position) in [
+            (0, exact, STANDING),
+            (SILENCE, exact, STANDING),
+            (0, exact - 1, STANDING),
+            (SILENCE, exact - 1, STANDING),
+            (0, 1000, STANDING),
+            (0, exact, SLEEPING),
+        ] {
+            let mender = Character {
+                words: "repair guy".into(),
+                level,
+                position,
+                body: ACT_ISNPC,
+                ..somebody("a mender")
+            };
+            let mut here = scene(vec![somebody("Ann"), somebody("Ben"), mender]);
+            here.connections = vec![Some(0), Some(1)];
+            here.land.rooms[0].flags = silence;
+            here.land.items = vec![
+                armor("leather", 1, 8, 101),
+                armor("white cap", 1, 3, 10),
+                armor("blue cap", 1, 1, 5),
+                armor("green cap", 1, 0, 8),
+                armor("red cap", 0, 1, -1),
+                armor("grey cap", 0, 4, 3),
+                Thing {
+                    invisible: true,
+                    ..armor("gold cap", 1, 3, 18)
+                },
+                Thing {
+                    place: Place::Carried(0),
+                    ..thing("apple", "an apple")
+                },
+            ];
+            let mut ours = both(&mut server, &here, 4);
+            server.has_coins(0, coins);
+            ours.has_coins(0, coins);
+            for (command, argument, meant) in [
+                (DROP, "leather guy", false),
+                (GIVE, "", false),
+                (GIVE, "leather", false),
+                (GIVE, "5 coins guy", false),
+                (GIVE, "leather me", false),
+                (GIVE, "the leather to GUY", true),
+                (GIVE, "3*2.cap repair", true),
+                (GIVE, "all.cap guy", true),
+                (GIVE, "all.shield guy", true),
+                (GIVE, "all guy", true),
+                (GIVE, "apple guy", true),
+            ] {
+                let visit = Visit {
+                    counter: Counter::Mender(2),
+                    who: 0,
+                    command,
+                    argument: argument.into(),
+                };
+                let theirs = server.visits(&visit);
+                assert_eq!(theirs.1, meant && position == STANDING, "{visit:?}");
+                if theirs.1 && argument == "the leather to GUY" {
+                    let paid = coins >= exact;
+                    let message = match (paid, silence == 0) {
+                        (true, true) => "All fixed.",
+                        (true, false) => "smiles broadly.",
+                        (false, true) => "enough money.",
+                        (false, false) => "shakes",
+                    };
+                    assert!(read_by(0, &theirs.0).contains(message));
+                    assert_eq!(
+                        read_by(1, &theirs.0).contains("All fixed."),
+                        paid && silence == 0
+                    );
+                }
+                assert_eq!(ours.visits(&visit), theirs, "{visit:?}");
+                assert_eq!(ours.state_of_forge(), server.state_of_forge(), "{visit:?}");
+            }
+        }
+    }
+}

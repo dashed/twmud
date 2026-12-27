@@ -33,7 +33,7 @@ mod bounded;
 mod carrying;
 mod clans;
 mod consider;
-mod counters;
+pub(crate) mod counters;
 mod crowds;
 mod debts;
 mod fame;

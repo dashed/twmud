@@ -24,6 +24,8 @@ enum Next<'a> {
         wanted: Wanted<'a>,
         times: usize,
         has_number: bool,
+        /// Some commands leave everything in place. They go on from the last one.
+        kept: Option<std::vec::IntoIter<ItemId>>,
     },
 }
 
@@ -38,6 +40,7 @@ impl<'a> Each<'a> {
             wanted,
             times,
             has_number,
+            kept: None,
         };
         let next = match asked {
             Asked::Everything => Next::OfAll(there.collect::<Vec<_>>().into_iter()),
@@ -48,6 +51,16 @@ impl<'a> Each<'a> {
         Each { who, place, next }
     }
 
+    /// The same for what they carry and keep. Two of the second cap are the second and the fourth.
+    pub(crate) fn kept(world: &World, who: CharacterId, word: &'a [u8]) -> Each<'a> {
+        let place = Place::Carried(who);
+        let mut each = Each::of(world, who, Asked::of_a_name(word), place);
+        if let Next::Named { kept, .. } = &mut each.next {
+            *kept = Some(world.items_in(place).collect::<Vec<_>>().into_iter());
+        }
+        each
+    }
+
     /// None when there are no more, or when `who` cannot reach the place any longer.
     pub fn next(&mut self, view: &impl View) -> Option<ItemId> {
         let world = view.world();
@@ -56,9 +69,21 @@ impl<'a> Each<'a> {
         }
         match &mut self.next {
             Next::OfAll(all) => all.find(|item| world.place(*item) == Some(self.place)),
-            Next::Named { wanted, times, .. } => {
+            Next::Named {
+                wanted,
+                times,
+                kept,
+                ..
+            } => {
                 let left = times.checked_sub(1)?;
-                let found = item(view, self.who, *wanted, Things::In(self.place))?;
+                let (who, place) = (self.who, self.place);
+                let found = match kept {
+                    None => item(view, who, *wanted, Things::In(place)),
+                    Some(there) => wanted.among(there.by_ref(), |id| {
+                        world.place(id) == Some(place)
+                            && super::means_item(view, who, wanted.name(), id)
+                    }),
+                }?;
                 *times = left;
                 Some(found)
             }

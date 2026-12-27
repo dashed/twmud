@@ -1750,6 +1750,7 @@ shops	live	suite	stories::procedures_do_the_same	ok	any
 experience	live	suite	stories::pupils_learn_the_same	ok	any
 shops	live	suite	pets::nobody_buys_somebody_who_plays	ok	any
 shops	live	suite	repairs::nobody_is_paid_for_a_repair	ok	any
+shops	proof	kani	game::monsters::mending::proofs::each_mender_has_one_rate_and_one_limit	proved	linux
 gods	live	suite	stories::the_game_ends_when_a_god_says_so	ok	any
 gods	live	suite	stories::gods_do_players_a_favor	ok	any
 walk	live	suite	gateways::every_pool_leads_where_it_does_in_the_server	ok	any

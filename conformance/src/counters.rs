@@ -15,6 +15,7 @@ pub enum Counter {
     /// The corpses are in the next room.
     Morgue,
     Dump,
+    Mender(usize),
 }
 
 /// Somebody types the command with this number, and this behind it, where this counter is.
@@ -29,7 +30,12 @@ pub struct Visit {
 impl Server {
     /// What happens, and whether the counter took it.
     pub fn visits(&mut self, visit: &Visit) -> (Vec<Event>, bool) {
+        let owner;
         let counter = match visit.counter {
+            Counter::Mender(mender) => {
+                owner = format!("repair {mender}");
+                owner.as_str()
+            }
             Counter::Pawnshop => "pawnshop",
             Counter::Morgue => "morgue",
             Counter::Dump => "dump",
@@ -52,6 +58,10 @@ impl Ours<'_> {
         let command = CommandNumber(visit.command);
         let argument = visit.argument.as_bytes();
         let took = match visit.counter {
+            Counter::Mender(index) => {
+                let mender = self.land.characters[index];
+                game::monsters::mending::command(self, mender, who, command, argument)
+            }
             Counter::Pawnshop => pawnshop::command(self, who, command, argument),
             Counter::Morgue => behind::command(self, Sells::Corpses, who, command, argument),
             Counter::Dump => dump::command(self, who, command, argument),

@@ -104,6 +104,11 @@ pub fn person(
     }
 }
 
+fn means_item(view: &impl View, finder: CharacterId, name: &[u8], item: ItemId) -> bool {
+    let names = view.world().item(item).map(|item| item.name.as_bytes());
+    names.is_some_and(|names| is_named(name, names)) && can_see_item(view, finder, item)
+}
+
 /// Something that the finder sees.
 pub fn item(
     view: &impl View,
@@ -112,10 +117,7 @@ pub fn item(
     among: Things,
 ) -> Option<ItemId> {
     let world = view.world();
-    let means = |name: &[u8], item: ItemId| {
-        let names = world.item(item).map(|item| item.name.as_bytes());
-        names.is_some_and(|names| is_named(name, names)) && can_see_item(view, finder, item)
-    };
+    let means = |name: &[u8], item| means_item(view, finder, name, item);
     let counts = |item| means(wanted.name(), item);
     let carried = Place::Carried(finder);
     let floor = world.room_of(finder).map(Place::Room);

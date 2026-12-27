@@ -25,6 +25,8 @@ may("game::mail::sending::pays", "Spent").
 may("game::pawnshop::buys", "New").
 may("game::dump::thanks", "New").
 may("game::morgue::sells", "Spent").
+% The price of mending a piece of armor is paid out of hand and nobody keeps it.
+may("game::monsters::mending::looks_at", "Spent").
 may("game::pets::sells", "Spent").
 may("game::prayers::pays", "Spent").
 % The palm reader takes ten thousand from the buyer. It goes to nobody.

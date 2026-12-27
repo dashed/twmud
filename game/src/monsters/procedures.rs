@@ -89,8 +89,7 @@ pub fn turn(
     kind: MonsterNumber,
 ) -> Option<Result<Procedure, Gone>> {
     let procedure = match of_kind(scene.world(), who, kind) {
-        Some(Blocker) => blocks_as(kind),
-        Some(procedure) => procedure,
+        Some(procedure) => acts_as(procedure, kind),
         None => return Some(Ok(Procedure::Missing)),
     };
     if let Some(table) = table::of(procedure) {
@@ -142,16 +141,25 @@ const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> P
     })
 }
 
+/// The same procedure on being made and in every turn, besides what they do for a command.
+const fn acts_as(procedure: Compiled, kind: MonsterNumber) -> Compiled {
+    match procedure {
+        RepairGuy => GenericWarrior,
+        Blocker => blocks_as(kind),
+        _ => procedure,
+    }
+}
+
 const fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
     use Class::*;
     let begins_as = match procedure {
         // These have something else to do, and besides that they are as those.
-        ShopKeeper | Receptionist | RepairGuy | Cityguard | SultanGuard | MordGuard
-        | Ringwraith => GenericWarrior,
+        ShopKeeper | Receptionist | Cityguard | SultanGuard | MordGuard | Ringwraith => {
+            GenericWarrior
+        }
         RivendellGuard => GenericPaladin,
         BountyHunter => AlkianWarrior,
-        Blocker => blocks_as(kind),
-        _ => procedure,
+        _ => acts_as(procedure, kind),
     };
     let all = &[
         Mage,

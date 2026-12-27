@@ -3864,7 +3864,16 @@ fn in_other_bodies(seed: u64) -> History {
     bob.abilities = [9, 0, 10, 11, 12, 13, 14];
     bob.points.gold = 240_000;
     let [_, _, _, mut god] = people([GUARDS; 4]);
-    god.points.gold = 10_000;
+    // A reading and the expert's repair of the five-coin cap.
+    god.points.gold = 10_010;
+    god.objects = vec![Object {
+        vnum: 3076,
+        type_flag: ItemKind::Armor as u8,
+        value: [0, 1, 0, 0],
+        name: b"cap leather".to_vec(),
+        short: b"a leather cap".to_vec(),
+        ..item(0, -1)
+    }];
     History::new("bodies", seed, asleep)
         .player(CID, shifter, false)
         .player(BOB, bob, false)
@@ -3922,6 +3931,9 @@ fn in_other_bodies(seed: u64) -> History {
         .step("one coin short", &[(ANN, "buy a reading"), (GOD, "buy")], 4)
         .step("the readings", &[(BOB, "buy my palm"); 24], 28)
         .step("all spent", &[(BOB, "buy"), (BOB, "save")], 5)
+        .step("the mender", &[(GOD, "load m 3071")], 4)
+        .step("repair", &[(GOD, "give cap super"), (GOD, "save")], 5)
+        .step("as new", &[(GOD, "give cap super")], 4)
         .stop()
 }
 
@@ -9540,6 +9552,15 @@ fn procedures_do_the_same() {
             ("one coin short", GOD, too_little),
             ("the readings", CID, "DEX:"),
         ],
+    );
+    bodies.are_read_in(
+        &[
+            ("repair", GOD, " 10 coins."),
+            ("repair", GOD, "All fixed."),
+            ("repair", BOB, "All fixed."),
+            ("as new", GOD, "Your armor looks fine to me."),
+        ],
+        &[("as new", BOB, "All fixed.")],
     );
     seen.called.extend(bodies.seen.called);
     seen.called.extend(bought.seen.called.clone());

@@ -5,7 +5,7 @@
 //! The wraith who fetches it from everybody else is [`crate::monsters::wraiths`].
 
 use crate::calendar::Clock;
-use crate::commands::{BOW, CommandNumber, first_that_counts, without_blanks};
+use crate::commands::{BOW, CommandNumber, GIVE, first_that_counts, without_blanks};
 use crate::fame;
 use crate::find::{self, People, Things, Wanted, is_named, unseen};
 use crate::newcomers::{self, Making};
@@ -22,7 +22,6 @@ pub const RING: ItemNumber = ItemNumber(3206);
 const PRICE: i64 = 10_000_000;
 
 const GET: CommandNumber = CommandNumber::of("get");
-const GIVE: CommandNumber = CommandNumber::of("give");
 const STEAL: CommandNumber = CommandNumber::of("steal");
 const USE: CommandNumber = CommandNumber::of("use");
 

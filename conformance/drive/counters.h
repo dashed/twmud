@@ -4,7 +4,7 @@
  *   visits ROOM C COMMAND TEXT
  *                          C types the command with this number and TEXT after it, and ROOM, which is
  *                          "pawnshop", "morgue" or "dump", is where they are: what happens. The morgue
- *                          has its corpses in the next room
+ *                          has its corpses in the next room. "repair N" asks mender N.
  *   dealt                  whether the room took the last one: 0 or 1
  *   prices                 the last of the four values of each item */
 
@@ -15,13 +15,15 @@ static bool counters_obey(char *kind, void (*tell)(void))
 {
     if (!strcmp(kind, "visits")) {
         char *room = word();
+        struct char_data *owner = !strcmp(room, "repair") ? who[number()] : 0;
         struct char_data *ch = who[number()];
         int command = number();
         char *argument = text();
         spec_proc_func deals = pawnshop;
         if (!strcmp(room, "morgue")) deals = morgue_shops;
         if (!strcmp(room, "dump")) deals = dump;
-        dealt = deals(0, ch, command, argument, SPEC_CMD) != 0;
+        if (owner) deals = RepairGuy;
+        dealt = deals(owner, ch, command, argument, SPEC_CMD) != 0;
         tell();
     } else if (!strcmp(kind, "dealt")) printf("%d\n", dealt);
     else if (!strcmp(kind, "prices")) {

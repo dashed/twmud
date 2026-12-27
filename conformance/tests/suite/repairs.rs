@@ -39,4 +39,5 @@ fn nobody_is_paid_for_a_repair() {
     let has = game.ask("fields mirabel");
     assert!(has.contains(&"gold 1000".to_owned()), "{has:?}");
     game.end();
+    crate::telling::counters::mending();
 }

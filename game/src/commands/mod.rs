@@ -39,6 +39,8 @@ pub use typing::{LONGEST_LINE, Typed, TypedLine, Typing, Whose};
 
 /// What somebody types at the altar of a clan, and before the emperor.
 pub(crate) const BOW: CommandNumber = CommandNumber::of("bow");
+/// An item offered to somebody in the room.
+pub(crate) const GIVE: CommandNumber = CommandNumber::of("give");
 
 /// What the character is told when nobody took the line and no command begins with its word, or
 /// one does that is not for them.
