@@ -2193,6 +2193,7 @@ gods	model	spec/snoop.spock	bug_listens_to_the_gone	invariant(Snoop::only_those_
 gods	model	spec/snoop.spock	bug_two_listen_to_one	invariant(Snoop::by_one_at_most)	any
 gods	live	suite	listeners::four_never_listen_in_a_circle	ok	any
 spells	proof	kani	game::world::live::character::company::proofs::taming_spares_all_other_flags	proved	linux
+spells	proof	kani	game::skills::stamina::proofs::five_hit_points_remain_and_all_mana_fits	proved	linux
 spells	proof	kani	game::skills::using::proofs::whoever_may_use_a_skill_can_pay_for_it	proved	linux
 spells	proof	kani	game::skills::using::proofs::either_class_can_befriend_an_animal	proved	linux
 spells	proof	kani	game::skills::using::proofs::a_missile_flies_before_the_wait	proved	linux

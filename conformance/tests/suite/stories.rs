@@ -385,6 +385,11 @@ const TAKES_THEIR_PLACE: &[&str] = &[
 /// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
 /// `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
+    &[(
+        ANN,
+        "canibalize a5",
+        &["Please include a number after the command."],
+    )],
     // Both need somebody who is standing. A bad potion can stun the brewer.
     &[(EVE, "brew help", &["30 coldshield  A druidic cold shield"])],
     &[(
@@ -2826,6 +2831,7 @@ fn skills(seed: u64) -> History {
     let ann = [
         Skill::Adrenalize,
         Skill::Appraise,
+        Skill::Cannibalize,
         Skill::GreatSight,
         Skill::Hypnosis,
         Skill::IllusionaryShroud,

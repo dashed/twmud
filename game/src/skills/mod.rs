@@ -25,6 +25,7 @@ mod searching;
 pub(crate) mod shifter;
 mod shifting;
 mod spirit;
+mod stamina;
 mod stealing;
 mod table;
 mod user;

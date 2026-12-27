@@ -784,6 +784,7 @@ pub fn use_skill<
         Skill::Archery => with_skill(stage, call, afar::fire),
         Skill::Aura => with_skill(stage, call, auras::aura),
         Skill::Brew => with_skill(stage, call, brewing::brew),
+        Skill::Cannibalize => with_skill(stage, call, super::stamina::convert),
         Skill::DoorBash => doorbash::bash(stage, call),
         Skill::GroupAttack => with_skill(stage, call, gattack::attack),
         Skill::Palm => with_skill(stage, call, super::palming::palm),

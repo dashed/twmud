@@ -679,7 +679,12 @@ pub(super) fn scene(
             .to_string(),
         _ => String::new(),
     };
-    let scene = Scene {
+    let scene = in_the_room(g, people, things);
+    (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+}
+
+fn in_the_room(g: &mut Source, people: Vec<Person>, things: Vec<Thing>) -> Scene {
+    Scene {
         sector: match rarely(g, 5) {
             true => Sector::Underwater,
             false => Sector::Field,
@@ -698,8 +703,38 @@ pub(super) fn scene(
         people,
         things,
         kinds: Kinds::Some,
+    }
+}
+
+/// The check for a digit sees the first nine characters of the whole line after the command.
+/// The amount comes from its start. Seven spends the last points they can give, for ten mana.
+fn trade(g: &mut Source, command: &str) -> (Scene, String, u64) {
+    let mut one = user(g, Skill::Cannibalize);
+    let typed = *g.pick(&[
+        "",
+        "0",
+        "the 7",
+        "a5",
+        "-1",
+        "0 1",
+        "000000007",
+        "0000000007",
+        "+7",
+        "7more",
+        "4294967303",
+        "7",
+        "8",
+        "800000000",
+    ]);
+    one.hit_points = if typed == "800000000" {
+        800_000_005
+    } else {
+        12
     };
-    (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+    let most = game::recovery::amounts::most_mana(&one.classes, one.most.mana);
+    one.mana = most.saturating_sub(*g.pick(&[9, 10, 10, 40]));
+    let scene = in_the_room(g, vec![one], Vec::new());
+    (scene, format!("{command} {typed}"), g.int(0..u64::MAX))
 }
 
 /// Somebody has learned this, and mostly nothing keeps them from it.
@@ -1346,6 +1381,18 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
 #[test]
 fn skills_do_what_they_do_in_the_server() {
     let outcomes = [
+        Brings::These(
+            &[Skill::Cannibalize],
+            &[
+                "a trade leaves five",
+                "the energy is lost",
+                "refuses too much energy",
+                "cannot spend the fifth",
+                "spends zero",
+                "needs a number",
+                "refuses a negative amount",
+            ],
+        ),
         Brings::Each(&[
             "refused",
             "nothing drawn",
@@ -1709,13 +1756,22 @@ fn skills_do_what_they_do_in_the_server() {
         let texts = texts_of(feat).into_iter();
         texts.map(move |text| (*skill, text))
     });
-    let all: Vec<Skill> = feats.iter().map(|(skill, ..)| *skill).collect();
+    let mut offered: Vec<_> = feats
+        .iter()
+        .map(|&(skill, feat, name)| (skill, Some(feat), name))
+        .collect();
+    offered.push((Skill::Cannibalize, None, "canibalize"));
+    let all: Vec<Skill> = offered.iter().map(|(skill, ..)| *skill).collect();
     let cases = |of: Vec<Skill>| {
-        let of = feats.iter().filter(|(skill, ..)| of.contains(skill));
+        let of = offered.iter().filter(|(skill, ..)| of.contains(skill));
         let of: Vec<_> = of.copied().collect();
         move |g: &mut Source| {
             let (skill, feat, command) = *g.pick(&of);
-            (skill, scene(g, skill, feat, command))
+            let case = match feat {
+                Some(feat) => scene(g, skill, feat, command),
+                None => trade(g, command),
+            };
+            (skill, case)
         }
     };
     let mut server = rig();
@@ -1730,6 +1786,7 @@ fn skills_do_what_they_do_in_the_server() {
     let read = seen.read_by(0);
     assert!(read.contains("Your mind cannot handle that much"), "{read}");
     assert_eq!(seen.people[0].hit_points, 800_000_005);
+    assert_eq!(scene.ours_reads(line, 0), seen);
 
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
@@ -2259,6 +2316,13 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         is > was.hit_points.into() && is >= was.most.hit_points.into()
     });
     [
+        ("a trade leaves five", after.hit_points == 5 && after.mana == i64::from(before.mana) + 10),
+        ("the energy is lost", says("You try to canibalize") && after.hit_points == 5 && after.mana == i64::from(before.mana)),
+        ("refuses too much energy", says("Your mind cannot handle that much") && before.hit_points == 800_000_005),
+        ("cannot spend the fifth", says("You don't have enough physical stamina")),
+        ("spends zero", seen.drawn == 1 && after.hit_points == i64::from(before.hit_points)),
+        ("needs a number", says("Please include a number")),
+        ("refuses a negative amount", says("nice try bozo")),
         ("a blessing costs half", says("You fail in the bestowal") &&
             before.mana - i16::from(before.level() / 2) == after.mana as i16),
         ("the blessing costs a life", hit.len() == 1 && seen.people.get(1).is_some_and(|one| one.room.is_none()) && after.room.is_some()),
