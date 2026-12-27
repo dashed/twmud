@@ -1849,6 +1849,19 @@ fn friends_at_the_limit(server: &mut Program, seldom: &mut Seldom) {
         }
     }
 
+    // A player's avian body keeps flight as well as a flag the scene gave it.
+    let mut bird = somebody();
+    bird.is_also(Class::Warrior, 2);
+    bird.race = 10;
+    bird.affected = AffectFlags::DETECT_INVISIBLE;
+    let scene = in_a_field(vec![ranger, bird]);
+    let (seen, _) = scene.server_reads(server, line, success);
+    assert_eq!(scene.ours_reads(line, success), seen);
+    let affected = seen.people[1].affected;
+    assert!(affected.has(AffectFlags::FLYING));
+    assert!(affected.has(AffectFlags::DETECT_INVISIBLE));
+    assert!(affected.has(AffectFlags::CHARM));
+
     // Only success replaces the animal's former leader. A roll of 101 fails
     // without a save. After a successful save, a two attacks and a three does not.
     let missed = seed(|d| d.number(1, 101) == 101 && d.number(1, 100) > 2);

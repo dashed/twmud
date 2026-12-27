@@ -1096,6 +1096,14 @@ static void new_person(void)
     CREATE(ch->skills, struct char_skill_data, MAX_SKILLS);
     ch->specials.flags = PLR_ECHO; /* as everybody who is made */
     while (has_word()) be(one);
+    /* A player's own body also has what its race gives. A monster, including
+       a shape, takes its permanent flags from its record instead. */
+    if (!IS_NPC(ch)) {
+        unsigned long bits[2];
+        race_affects(GET_RACE(ch), bits);
+        SET_BIT(AFF_FLAGS(ch), bits[0]);
+        SET_BIT(AFF2_FLAGS(ch), bits[1]);
+    }
     if (ch->desc) list_push(&descriptor_list, &one->line.link);
     UpdateMaxLevel(ch);
     UpdateMinLevel(ch);
