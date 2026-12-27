@@ -60,9 +60,9 @@ pub use bodies::{Back, CannotChange, Reformed, Shaped, ToSave};
 pub(crate) use bodies::{Built, Store, Taking};
 pub use character::{
     About, Aliases, Asked, Beginner, Build, Buried, CannotTakeIn, Causes, Character, Charm,
-    Condition, Conditions, Death, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings, Feels,
-    Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, PlayTime, Player, Poof,
-    Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
+    Condition, Conditions, Death, Delivery, Dislikes, Down, EffectsMut, Energy, Feeling, Feelings,
+    Feels, Group, Habits, Hunt, Kind, Life, Login, Monster, Newcomer, OwnFlags, PlayTime, Player,
+    Poof, Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
 pub use character::{CurrentSkills, life, player};
 pub(crate) use character::{GuildEntry, MORGUE, Mark, lessons};

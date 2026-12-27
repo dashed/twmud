@@ -94,7 +94,9 @@ where
         + crate::skills::Played
         + crate::following::Obeying
         + crate::hunt::Walks
-        + crate::speech::Speaking,
+        + crate::speech::Speaking
+        + crate::calendar::Daytime
+        + crate::giving::Scene,
 {
     let who = scene.player();
     let procedure = match of_kind(scene.world(), who, kind) {
@@ -152,6 +154,8 @@ where
     match procedure {
         Aggressive => return Some(super::prey::ambush(scene, who)),
         BreathWeapon => return Some(breath_weapon(scene, who)),
+        DeliveryElf => return Some(super::delivery::elf(scene, who)),
+        DeliveryBeast => return Some(super::delivery::beast(scene, who)),
         Fido => return scavengers::turn(scene, who),
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         RustMonster => return Some(scavengers::rusts(scene, who)),

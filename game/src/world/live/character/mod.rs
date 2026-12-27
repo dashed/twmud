@@ -86,7 +86,7 @@ pub use login::Login;
 pub use player::Player;
 pub use poofs::Poof;
 pub use reward::Reward;
-pub use search::{Asked, Search};
+pub use search::{Asked, Delivery, Search};
 pub(crate) use set::Mark;
 pub use start::Beginner;
 
@@ -140,7 +140,7 @@ pub struct Character {
     life: Life,
     heard_from: Option<Text>,
     hunt: hunt::Pursuit,
-    search: Option<Search>,
+    duty: search::Duty,
     /// What a dungeon master has asked for this time.
     wanted: Option<ItemNumber>,
     /// The way that a monster took when it wandered last.
@@ -287,7 +287,7 @@ impl Character {
             life,
             heard_from: None,
             hunt: hunt::Pursuit::Idle(0),
-            search: None,
+            duty: search::Duty::Free,
             wanted: None,
             wandered: Some(Direction::North),
             sees_unseen: 0,
@@ -311,7 +311,7 @@ impl Character {
             heard_from: _,
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
-            search: _,
+            duty: _,
             wanted: _,
             wandered: _,
             // No save has these.

@@ -3,6 +3,44 @@
 
 use super::{CharacterId, World};
 
+/// The special work left for the next turn of a monster. In the
+/// server all of it lives in the same act_ptr, one use at a time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Duty {
+    #[default]
+    Free,
+    Ring(Search),
+    Bakery(Delivery),
+}
+
+/// Which part of the rounds the delivery elf is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    New,
+    Resting,
+    Gathering,
+    ToBaker,
+    ToDump,
+    ToGate,
+    ToHome,
+}
+
+impl World {
+    /// Each elf starts from scratch. No save carries its rounds.
+    pub fn delivery_of(&self, who: CharacterId) -> Option<Delivery> {
+        Some(match self.character(who)?.duty {
+            Duty::Bakery(job) => job,
+            _ => Delivery::New,
+        })
+    }
+
+    pub(crate) fn next_delivery(&mut self, who: CharacterId, job: Delivery) {
+        if let Some(who) = self.characters.get_mut(who) {
+            who.duty = Duty::Bakery(job);
+        }
+    }
+}
+
 /// It seeks one of the things that have a name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Search {
@@ -24,13 +62,16 @@ pub enum Asked {
 impl World {
     /// None if it seeks nothing.
     pub fn search_of(&self, who: CharacterId) -> Option<Search> {
-        self.character(who)?.search
+        match self.character(who)?.duty {
+            Duty::Ring(search) => Some(search),
+            _ => None,
+        }
     }
 
     /// It seeks this from now on, or nothing.
     pub fn searches(&mut self, who: CharacterId, search: Option<Search>) {
         if let Some(who) = self.characters.get_mut(who) {
-            who.search = search;
+            who.duty = search.map_or(Duty::Free, Duty::Ring);
         }
     }
 }

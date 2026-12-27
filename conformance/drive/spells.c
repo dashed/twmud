@@ -133,6 +133,9 @@
  *   turns KIND [WHO]     the first, or WHO, has a turn by the procedure that spec_assign.c has for KIND
  *                        of monster, in a round if it fights and in peace if not. The answer is the same,
  *                        and then "all 1" if it says that this was all of its turn, or "all 0"
+ *   hour H               set the hour of the game
+ *   arrives WHO ROOM     between turns, end the trip here
+ *   delivery WHO         step of the elf, trail destination or -1, and its patience
  *   marked WHO YES       whether the player is marked as a killer from now on
  *   sought WHO           the person at the end of their trail, or -1 for no trail
  *   lands WHO            how much a blow of theirs does that lands
@@ -829,19 +832,21 @@ void log_msg(const char *text, int level)
 #undef stop_opponents
 #undef cprintf
 
-/* Only things in the scene can be handled or arrive in another room. */
-static int which_thing(struct obj_data *obj)
+/* Only the oil beast can drop a thing made in an earlier turn. */
+static int which_thing(struct obj_data *obj, bool made = false)
 {
     for (int i = 0; i < things; i++)
         if (thing[i] == obj) return i;
-    exit(6);
+    if (!made || things >= MOST_THINGS) exit(6);
+    thing[things] = obj;
+    return things++;
 }
 
 /* What the triggers of an item stand for here. */
 static void note_handled(struct obj_data *obj, struct char_data *ch, int how)
 {
     if (obj->gone || ch->gone) return;
-    int which = which_thing(obj);
+    int which = which_thing(obj, how == 3);
     told();
     printf("handled %d %d %d\n", which, number_of(ch), how);
     if (program[which] == 1) extract_obj(obj);
@@ -884,7 +889,9 @@ static void note_reach(struct char_data *ch, struct char_data *whom, struct obj_
 #define attack_hit_type attack_hit_type_for_flights
 #define range_hit note_reach
 #define oprog_get_trigger(obj, ch) note_handled(obj, ch, 2)
+#define oprog_drop_trigger(obj, ch) note_handled(obj, ch, 3)
 #include "act.obj1.c"
+#undef oprog_drop_trigger
 #undef oprog_get_trigger
 #undef ban_list_element
 #undef special_affect_type
@@ -1007,6 +1014,9 @@ static void scene(void)
     for (int number = HERE; number <= 8; number++) new_room(number, 0, SECT_INSIDE, 0);
     new_room(HERE, 0, sector, flags);
     new_room(FAR, 1, SECT_INSIDE, 0);
+    new_room(1414, 1, SECT_INSIDE, 0);
+    new_room(1499, 1, SECT_INSIDE, 0);
+    time_info.hours = 0;
     for (int number = 3001; number <= 3032; number++) new_room(number, 2, SECT_INSIDE, 0);
     static const int more[] = {3214, 7601, 7618, 7633, LAST};
     for (int number : more) new_room(number, 2, SECT_INSIDE, 0);
@@ -1889,6 +1899,15 @@ int main(int argc, char **file)
         }
         else if (is_next("lands")) lands();
         else if (is_next("saves")) saves();
+        else if (is_next("delivery")) {
+            int who = word();
+            if (who < 0 || who >= persons) exit(3);
+            struct char_data *ch = person[who].ch;
+            if (ch->hunt_info && ch->hunt_info->victim) exit(3);
+            printf("%ld %d %d %d", ch->act_ptr, (int) ch->in_room,
+                   ch->hunt_info ? (int) ch->hunt_info->dest : -1,
+                   ch->hunt_info ? (int) ch->persist : 0);
+        }
         else if (is_next("sought")) {
             struct char_data *ch = person[word()].ch;
             if (ch->hunt_info && !ch->hunt_info->victim) exit(3);
@@ -1899,6 +1918,18 @@ int main(int argc, char **file)
             if (is_next("scene")) scene();
             else if (is_next("miss_second_gate")) miss_gate = 2;
             else if (is_next("replaces_target")) replaces_target();
+            else if (is_next("hour")) time_info.hours = word();
+            else if (is_next("arrives")) {
+                int who = word();
+                int to = word();
+                if (who < 0 || who >= persons || !real_roomp(to)) exit(3);
+                struct char_data *ch = person[who].ch;
+                if (ch->hunt_info) path_kill(ch->hunt_info);
+                ch->hunt_info = 0;
+                ch->persist = 0;
+                char_from_room(ch);
+                char_to_room(ch, to);
+            }
             else if (is_next("marked")) {
                 struct char_data *ch = person[word()].ch;
                 if (word()) SET_BIT(ch->specials.flags, PLR_PKILLER);

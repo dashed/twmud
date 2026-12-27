@@ -56,7 +56,7 @@ pub fn get(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let (from, _) = first_that_counts(rest);
     match (&what[..], &from[..]) {
         (b"", _) => game.tell(who, "Get what?\n\r"),
-        (what, b"") => get_from_the_floor(game, who, what),
+        (what, b"") => get_from_the_floor(game, who, Asked::read(what)),
         (b"all", b"all") => game.tell(who, "You must be joking?!\n\r"),
         (_, b"all") => {
             let text = "You can't take a thing from more than one container.\n\r";
@@ -66,12 +66,12 @@ pub fn get(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     }
 }
 
-fn get_from_the_floor(game: &mut impl Scene, who: CharacterId, what: &[u8]) {
+/// Take the things named on the floor, also on the elf's rounds.
+pub(crate) fn get_from_the_floor(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>) {
     let world = game.world();
     let Some(room) = world.room_of(who) else {
         return;
     };
-    let asked = Asked::read(what);
     let mut each = Each::of(world, who, asked, Place::Room(room));
     let found = match asked.name() {
         None => all(game, who, &mut each, None).is_some(),
@@ -318,9 +318,12 @@ pub fn drop_things(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         let what = whole(rest);
         return drop_coins(game, who, number(&first).unwrap_or(0), what);
     }
-    let world = game.world();
-    let asked = Asked::read(whole(argument));
-    let mut each = Each::of(world, who, asked, Place::Carried(who));
+    drop_items(game, who, Asked::read(whole(argument)));
+}
+
+/// Drop the things named, saving after the last item program.
+pub(crate) fn drop_items(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>) {
+    let mut each = Each::of(game.world(), who, asked, Place::Carried(who));
     match asked {
         Asked::Everything => drop_all(game, who, &mut each),
         _ => drop_some(game, who, &mut each),

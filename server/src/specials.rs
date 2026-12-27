@@ -317,7 +317,9 @@ impl<P> stat::Scene for Play<'_, P> {
     }
 }
 
-impl<P> shops::Scene for Play<'_, P> {
+impl<P> shops::Scene for Play<'_, P> {}
+
+impl<P> game::calendar::Daytime for Play<'_, P> {
     fn hour(&self) -> u8 {
         self.game.calendar.shows().hour()
     }

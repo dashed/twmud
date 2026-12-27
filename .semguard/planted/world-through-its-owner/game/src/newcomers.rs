@@ -1,3 +1,7 @@
+fn planted_early_delivery(world: &mut World, who: crate::world::live::CharacterId) {
+    world.next_delivery(who, crate::world::live::Delivery::ToDump); //~ world-through-its-owner
+}
+
 fn planted_untimed(world: &mut World, item: Item, place: Place) {
     let _ = world.add_item(item, place); //~ world-through-its-owner
 }

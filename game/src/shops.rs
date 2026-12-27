@@ -40,10 +40,7 @@ const PUKE: CommandNumber = CommandNumber(30);
 const NOT_WANTED: [ItemNumber; 2] = [ItemNumber(3050), ItemNumber(4102)];
 
 /// What a keeper needs besides speech, the world and the files of players.
-pub trait Scene: Speaking + Saving + Acting + Making {
-    /// The hour of the day, from 0 on.
-    fn hour(&self) -> u8;
-}
+pub trait Scene: Speaking + Saving + Acting + Making + crate::calendar::Daytime {}
 
 /// The shop of a keeper, if they have one.
 pub fn kept_by(world: &World, keeper: CharacterId) -> Option<&Shop> {

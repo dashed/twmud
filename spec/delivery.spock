@@ -1,0 +1,207 @@
+// The oil beast and the elf live in 1414. On this walk there is a
+// way from each stop to the next. The journey is allowed to take
+// many turns. Its arrival, like the hour, comes from outside.
+
+type Job =
+    | New
+    | Resting
+    | Gathering
+    | ToBaker
+    | ToDump
+    | ToGate
+    | ToHome
+
+const GIVES_EARLY: Bool;
+const LOSES_TRAIL: Bool;
+
+struct Round {
+    job: Job,
+    site: Nat,
+    trail: Nat,
+    served: Bool,
+}
+
+impl Round {
+    action init() -> Round {
+        Round { job: New, site: 1414, trail: 0, served: false }
+    }
+
+    fn work(self, late: Bool) -> Round {
+        if self.trail != 0 {
+            Self {
+                ..self,
+                trail: if LOSES_TRAIL { 0 } else { self.trail },
+                served: false,
+            }
+        } else if self.job == New {
+            Self {
+                ..self,
+                job: Resting,
+                served: true,
+            }
+        } else if self.job == Resting && late {
+            Self {
+                ..self,
+                served: false,
+            }
+        } else if self.job == Resting {
+            Self {
+                ..self,
+                job: Gathering,
+                served: true,
+            }
+        } else if self.job == Gathering {
+            Self {
+                ..self,
+                job: ToBaker,
+                served: true,
+            }
+        } else if self.job == ToBaker && self.site != 3009 && !GIVES_EARLY {
+            Self {
+                ..self,
+                trail: 3009,
+                served: false,
+            }
+        } else if self.job == ToBaker {
+            Self {
+                ..self,
+                job: ToDump,
+                served: true,
+            }
+        } else if self.job == ToDump && self.site != 3030 {
+            Self {
+                ..self,
+                trail: 3030,
+                served: false,
+            }
+        } else if self.job == ToDump {
+            Self {
+                ..self,
+                job: ToGate,
+                served: true,
+            }
+        } else if self.job == ToGate && self.site != 1499 {
+            Self {
+                ..self,
+                trail: 1499,
+                served: false,
+            }
+        } else if self.job == ToGate {
+            Self {
+                ..self,
+                job: ToHome,
+                served: false,
+            }
+        } else if self.site != 1414 {
+            Self {
+                ..self,
+                trail: 1414,
+                served: false,
+            }
+        } else if late {
+            Self {
+                ..self,
+                job: Resting,
+                served: true,
+            }
+        } else {
+            Self {
+                ..self,
+                job: Gathering,
+                served: false,
+            }
+        }
+    }
+
+    action morning(self) -> Round {
+        self.work(false)
+    }
+
+    action night(self) -> Round {
+        self.work(true)
+    }
+
+    action arrive(self) -> Round {
+        require self.trail != 0;
+        Self {
+            ..self,
+            site: self.trail,
+            trail: 0,
+            served: false,
+        }
+    }
+
+    action next(self) -> Round {
+        any { self.morning(), self.night(), self.arrive() }
+    }
+
+    fn only_at_the_bakery(self, after: Round) -> Bool {
+        self.job != ToBaker || after.job != ToDump || (self.site == 3009 && after.served)
+    }
+
+    fn the_trip_takes_as_long_as_it_takes(self, after: Round) -> Bool {
+        self.trail == 0
+        || (
+            !after.served && self.job == after.job
+            && (
+                (self.site == after.site && self.trail == after.trail)
+                || (self.trail == after.site && after.trail == 0)
+            )
+        )
+    }
+
+    fn back_home() -> Temporal {
+        leads_to(
+            fn(s: Round) {
+                s.job == Gathering
+            },
+            fn(s: Round) {
+                s.job == ToHome && s.site == 1414
+            }
+        )
+    }
+}
+
+model days {
+    const GIVES_EARLY = false;
+    const LOSES_TRAIL = false;
+    init = Round::init;
+    next = Round::next;
+    step_properties = [
+        Round::only_at_the_bakery,
+        Round::the_trip_takes_as_long_as_it_takes,
+    ];
+    fairness = [
+        weakly_fair(fn(s: Round) { s.morning() }),
+        weakly_fair(fn(s: Round) { s.arrive() }),
+    ];
+    properties = [Round::back_home];
+    deadlock = false;
+}
+
+model bug_before_arrival {
+    ..days;
+    const GIVES_EARLY = true;
+    fairness = [];
+    properties = [];
+    expect = step_property(Round::only_at_the_bakery);
+}
+
+model bug_abandons_trail {
+    ..days;
+    const LOSES_TRAIL = true;
+    fairness = [];
+    properties = [];
+    expect = step_property(Round::the_trip_takes_as_long_as_it_takes);
+}
+
+test delivery_both {
+    model = days;
+    mode = drive;
+    runtime = exec;
+    entry = "abilities-driver";
+    args = ["--delivery"];
+    seeds = 40;
+    steps = 30;
+    disabled_every = 5;
+}

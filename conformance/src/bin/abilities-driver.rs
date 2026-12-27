@@ -310,8 +310,15 @@ mod wraith;
 #[path = "abilities-driver/bounty.rs"]
 mod bounty;
 
+#[path = "abilities-driver/delivery.rs"]
+mod delivery;
+
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args[0] == "--delivery" {
+        return delivery::serve();
+    }
+
     if args[0] == "--bounty" {
         return bounty::serve();
     }

@@ -143,7 +143,9 @@ impl Server {
     }
 }
 
-impl shops::Scene for Ours<'_> {
+impl shops::Scene for Ours<'_> {}
+
+impl game::calendar::Daytime for Ours<'_> {
     fn hour(&self) -> u8 {
         self.calendar.expect("a clock").shows().hour()
     }

@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 93;
+const HERE: usize = 95;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -2393,9 +2393,213 @@ fn the_juggler() {
     assert!(!done && seated.drawn == 0);
 }
 
+/// The beast bakes in its sleep, the elf fetches the two kinds
+/// and the baker gets the requested quantity of each by name.
+fn deliveries() {
+    use conformance::spells::Turns;
+    use conformance::world::Seeded;
+    use game::random::Random;
+    use game::world::flags::DoorFlags;
+    use game::world::live::Delivery::*;
+    use game::world::number::{Direction, RoomNumber};
+
+    let all = all();
+    let (elf, beast) = (all[&Compiled::DeliveryElf], all[&Compiled::DeliveryBeast]);
+    let (home, bakery, dump, gate) = (
+        RoomNumber(1414),
+        RoomNumber(3009),
+        RoomNumber(3030),
+        RoomNumber(1499),
+    );
+    let other = crate::spells::somebody;
+    let monster = |level| {
+        let mut own = other();
+        has_a_level(&mut own, level);
+        Person {
+            is_away: true,
+            ..own.into_monster()
+        }
+    };
+    let courier = Person {
+        gold: 40,
+        ..monster(10)
+    };
+    let oil = Person {
+        position: Position::Sleeping,
+        ..monster(4)
+    };
+    let baker = Person {
+        is_away: true,
+        gold: 100,
+        ..other().of_kind(MonsterNumber(3001))
+    };
+    let mut scene = crate::spells::in_a_field(vec![courier.clone(), oil, baker, other()]);
+    scene.kinds = Kinds::All;
+    for _ in 0..6 {
+        for kind in [3012, 3013] {
+            scene
+                .things
+                .push(Thing::new(At::Carried(1), ItemNumber(kind)));
+        }
+    }
+    let mut both = Turns::new(&scene, rig());
+    for who in [0, 1, 3] {
+        both.arrives(who, home);
+    }
+    both.arrives(2, bakery);
+    let at = |seen: &Seen, where_, kind| {
+        seen.things
+            .iter()
+            .filter(|thing| thing.at == where_ && thing.number == kind)
+            .count()
+    };
+    let says = |seen: &Seen, words: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Says(text) if text==words))
+    };
+    let seed = |coin| {
+        (0..256)
+            .find(|s| Seeded::new(*s).number(0, 1) == coin)
+            .unwrap()
+    };
+    for (hour, coin, kind) in [(0, 1, 3012), (1, 0, 3013)] {
+        both.hour(hour);
+        let (seen, done) = both.acts(1, beast, seed(coin));
+        assert!(!done && at(&seen, [-1, 1], kind) == 7);
+    }
+    both.hour(2);
+    assert!(!both.acts(1, beast, 1).1);
+    both.hour(6);
+    let (bread, done) = both.acts(1, beast, 1);
+    assert!(
+        done && bread.things.len() == 14 && bread.things.iter().all(|thing| thing.at == [-2, 1414])
+    );
+    assert!(both.acts(0, elf, 1).1);
+    for hour in [6, 9] {
+        both.hour(hour);
+        assert!(!both.acts(0, elf, 1).1 && both.delivery(0) == (Resting, home, None));
+    }
+    both.hour(8);
+    assert!(both.acts(0, elf, 1).1 && both.delivery(0) == (Gathering, home, None));
+    let (gathered, done) = both.acts(0, elf, 1);
+    assert!(done && gathered.things.iter().all(|thing| thing.at == [-1, 0]));
+    let closed = DoorFlags::CLOSED;
+    both.exit(
+        home,
+        Direction::East,
+        bakery,
+        closed.with(DoorFlags::LOCKED),
+    );
+    assert!(!both.acts(0, elf, 1).1 && both.delivery(0) == (ToBaker, home, None));
+    both.exit(home, Direction::East, bakery, closed);
+    for _ in 0..2 {
+        assert!(!both.acts(0, elf, 1).1 && both.delivery(0) == (ToBaker, home, Some(bakery)));
+    }
+    for who in [0, 3] {
+        both.arrives(who, bakery);
+    }
+    let (given, done) = both.acts(0, elf, 1);
+    assert!(done && says(&given, "That'll be 33 coins, please."));
+    for kind in [3012, 3013] {
+        assert_eq!(at(&given, [-1, 2], kind), 6);
+        assert_eq!(at(&given, [-1, 0], kind), 1);
+    }
+    assert_eq!((given.people[0].gold, given.people[2].gold), (40, 100));
+    for who in [0, 3] {
+        both.arrives(who, dump);
+    }
+    let (left, done) = both.acts(0, elf, 1);
+    assert!(done && at(&left, [-2, 3030], 3012) == 1 && at(&left, [-2, 3030], 3013) == 1);
+    both.arrives(0, gate);
+    assert!(!both.acts(0, elf, 1).1 && both.delivery(0) == (ToHome, gate, None));
+    both.arrives(0, home);
+    both.hour(21);
+    let (again, done) = both.acts(0, elf, 1);
+    assert!(!done && says(&again, "An elf's work is never done."));
+    assert_eq!(both.delivery(0), (Gathering, home, None));
+    // Another trip with nothing to deliver.
+    for room in [home, bakery, dump, gate] {
+        both.arrives(0, room);
+        both.acts(0, elf, 1);
+    }
+    both.arrives(0, home);
+    both.hour(22);
+    let (bed, done) = both.acts(0, elf, 1);
+    assert!(done && says(&bed, "Done at last!") && both.delivery(0) == (Resting, home, None));
+    assert_eq!(bed.people[0].position, Position::Sleeping as i64);
+
+    let lost = Person {
+        position: Position::Sleeping,
+        ..courier.clone()
+    };
+    let room = crate::spells::in_a_field(vec![lost, other(), other()]);
+    let mut both = Turns::new(&room, rig());
+    both.arrives(1, home);
+    let (found, done) = both.acts(0, elf, 1);
+    let hears = |by, words: &str| {
+        found
+            .events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who,text} if *who==by && text.contains(words)))
+    };
+    assert!(
+        done && says(&found, "Woah! How did i get here!")
+            && hears(2, "waves his arm")
+            && hears(1, "arrives with a Bamf!")
+    );
+    assert_eq!(found.people[0].position, Position::Sleeping as i64);
+    assert_eq!(both.delivery(0), (Resting, home, None));
+
+    // No baker. As for a player the command '10*loaf' drops nine.
+    let mut surplus = crate::spells::in_a_field(vec![courier, other()]);
+    surplus.things = vec![Thing::new(At::Carried(0), ItemNumber(3012)); 10];
+    let mut both = Turns::new(&surplus, rig());
+    both.hour(7);
+    for room in [home, home, home, bakery] {
+        both.arrives(0, room);
+        both.acts(0, elf, 1);
+    }
+    both.arrives(0, dump);
+    let (extra, done) = both.acts(0, elf, 1);
+    assert!(done && at(&extra, [-2, 3030], 3012) == 9 && at(&extra, [-1, 0], 3012) == 1);
+
+    // A fight or another trail delays even the very first turn.
+    let mut busy = crate::spells::in_a_field(vec![monster(10), other()]);
+    busy.people[0].fights = Some(1);
+    let mut both = Turns::new(&busy, rig());
+    assert!(!both.acts(0, elf, 1).1);
+    busy.people[0].fights = None;
+    busy.people[0].hunts = Some(1);
+    busy.people[1].place = Place::Near;
+    busy.doors.push(conformance::spells::Door {
+        from: Place::Here,
+        way: Direction::East,
+        to: Place::Near.room(),
+        names: "gate",
+        flags: DoorFlags::default(),
+        key: ItemNumber::NONE,
+    });
+    let mut both = Turns::new(&busy, rig());
+    assert_eq!(both.sought(0), Some(1));
+    assert!(!both.acts(0, elf, 1).1 && both.sought(0) == Some(1));
+
+    // Only the posture matters to the beast when it is time for bed.
+    let mut room = crate::spells::in_a_field(vec![monster(4), other()]);
+    room.people[0].affected = AffectFlags::PARALYSIS;
+    room.kinds = Kinds::None;
+    let mut both = Turns::new(&room, rig());
+    both.hour(2);
+    assert!(both.acts(0, beast, 1).1);
+    both.hour(1);
+    let (missing, done) = both.acts(0, beast, 1);
+    assert!(!done && missing.drawn == 1 && missing.things.is_empty());
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    deliveries();
     the_juggler();
     rust_monster();
     cook();

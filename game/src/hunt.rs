@@ -133,14 +133,40 @@ pub fn is_sent_to(world: &mut World, who: CharacterId, to: Destination) {
     let Some(room) = room else {
         return world.is_patient(who, PATIENCE_OF_PROGRAMS);
     };
+    room_trail(world, who, room, AS_FAR_AS_IT_GETS, PATIENCE_OF_PROGRAMS);
+}
+
+/// A special sends a monster to this room. Even a failed search sets
+/// its patience. It keeps an existing trail to the same destination.
+pub(crate) fn track_to_room(
+    world: &mut World,
+    who: CharacterId,
+    to: crate::world::number::RoomNumber,
+    depth: i16,
+) {
+    let Some(room) = world.find_room(to) else {
+        end(world, who, End::Trail);
+        world.is_patient(who, depth);
+        return;
+    };
+    if world
+        .hunt_of(who)
+        .is_some_and(|hunt| hunt.trail().goal().end == room)
+    {
+        return;
+    }
+    room_trail(world, who, room, i32::from(depth), depth);
+}
+
+fn room_trail(world: &mut World, who: CharacterId, room: RoomId, rooms: i32, patience: i16) {
     let range = Range {
         ways: Ways {
             closed_doors: true,
             other_zones: true,
         },
-        rooms: AS_FAR_AS_IT_GETS,
+        rooms,
     };
-    world.begins_to_hunt(who, Quarry::Room(room), range, PATIENCE_OF_PROGRAMS);
+    world.begins_to_hunt(who, Quarry::Room(room), range, patience);
 }
 
 /// StopTracking is the one end which takes away the remaining turns as well.

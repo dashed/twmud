@@ -32,6 +32,13 @@ pub trait Clock {
     fn now(&self) -> UnixTime;
 }
 
+/// The hour shown in the game. It changes when a pulse turns the
+/// calendar, not each time somebody asks for the wall clock.
+pub trait Daytime {
+    /// From midnight, 0 to 23.
+    fn hour(&self) -> u8;
+}
+
 /// Whoever knows where the server is as well, and so what a time is called there.
 pub trait Dates: Clock {
     /// As `ctime` writes it, without the end of the line.

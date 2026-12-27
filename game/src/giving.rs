@@ -108,7 +108,13 @@ fn is_logged(game: &mut impl Scene, who: CharacterId, to: CharacterId, coins: u3
     }
 }
 
-fn give_things(game: &mut impl Scene, who: CharacterId, asked: Asked<'_>, to: Wanted<'_>) {
+/// A delivery looks up the recipient again for each item, just as a gift does.
+pub(crate) fn give_things(
+    game: &mut impl Scene,
+    who: CharacterId,
+    asked: Asked<'_>,
+    to: Wanted<'_>,
+) {
     let mut each = Each::of(game.world(), who, asked, Place::Carried(who));
     handing(game, |game, hands| {
         while let Some(item) = each.next(game) {

@@ -1410,6 +1410,9 @@ abilities	proof	kani	game::world::live::character::search::proofs::one_beyond_th
 abilities	model	spec/bounty.spock	hunters	ok	any
 abilities	model	spec/bounty.spock	bug_strikes_and_hunts	invariant(Bounty::one_job_at_a_time)	any
 abilities	model	spec/bounty.spock	bug_ignores_pardon	step_property(Bounty::leaves_the_pardoned_alone)	any
+abilities	model	spec/delivery.spock	days	ok	any
+abilities	model	spec/delivery.spock	bug_before_arrival	step_property(Round::only_at_the_bakery)	any
+abilities	model	spec/delivery.spock	bug_abandons_trail	step_property(Round::the_trip_takes_as_long_as_it_takes)	any
 abilities	model	spec/abilities.spock	any_table	proved	any
 abilities	model	spec/abilities.spock	paladin	ok	any
 abilities	model	spec/abilities.spock	paladin_in_a_fight	ok	any
@@ -1434,6 +1437,7 @@ abilities	proof	kani	equal::ability::another_function_for_vines_there_is_noticed
 abilities	proof	kani	equal::ability::a_saving_throw_of_nineteen_there_is_noticed	refuted	linux
 abilities	proof	kani	game::monsters::guards::proofs::only_a_city_guard_tries_the_rescue	proved	linux
 abilities	proof	kani	game::monsters::habits::proofs::nothing_better_is_left_for_its_level	proved	linux
+abilities	proof	kani	game::monsters::delivery::proofs::deliveries_are_in_order	proved	linux
 abilities	proof	kani	game::monsters::juggling::proofs::one_carried_item_even_on_a_fumble	proved	linux
 abilities	proof	kani	game::monsters::prey::proofs::first_player_it_may_attack	proved	linux
 abilities	proof	kani	game::monsters::scavengers::proofs::only_the_first_exposed_thing	proved	linux

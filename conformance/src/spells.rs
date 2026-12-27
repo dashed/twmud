@@ -951,10 +951,10 @@ pub fn start(program: &Path) -> Program {
 pub const CORPSE: ItemNumber = ItemNumber(6049);
 
 /// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
-const WANTED: [i32; 81] = [
-    15, 20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314,
-    32315, 32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 21111, 30205, 5233, 5230, 5239,
-    5243, 1, 61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+const WANTED: [i32; 83] = [
+    3012, 3013, 15, 20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312,
+    32313, 32314, 32315, 32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 21111, 30205, 5233,
+    5230, 5239, 5243, 1, 61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
     // An apple, which becomes a sample or a ration, and what somebody tans.
     544, 6641, 6642, 6643, 6644, 6645, 6646, 6647, 6648,
     // The bottle of a druid, and what they brew of.
@@ -966,6 +966,11 @@ const GATE: i32 = MonsterNumber::GATE.0;
 
 /// The shaman and Golgar. They find each other by the names in the file.
 pub const IN_THE_CAVE: [MonsterNumber; 2] = [MonsterNumber(21122), MonsterNumber(21124)];
+
+/// The two in the cave and the baker, who gets the bread by name.
+fn named_in_file(kind: MonsterNumber) -> bool {
+    IN_THE_CAVE.contains(&kind) || kind == MonsterNumber(3001)
+}
 
 /// These can bring another of their own kind. The server needs the
 /// kind of each one already here, and how many of it are here.
@@ -1015,7 +1020,7 @@ impl Kinds {
                 CALLED.contains(number)
                     || is_a_shape
                     || REPLICANTS.contains(&MonsterNumber(*number))
-                    || IN_THE_CAVE.contains(&MonsterNumber(*number))
+                    || named_in_file(MonsterNumber(*number))
             })
             .collect();
         match self {
@@ -1026,7 +1031,7 @@ impl Kinds {
                     .filter(|(number, _)| {
                         own.contains(number)
                             || REPLICANTS.contains(&MonsterNumber(*number))
-                            || IN_THE_CAVE.contains(&MonsterNumber(*number))
+                            || named_in_file(MonsterNumber(*number))
                     })
                     .collect();
                 with_kinds(&own, entries[0].1)
@@ -1099,7 +1104,9 @@ fn with_kinds(monsters: &[(i32, &str)], items: &str) -> Definitions {
         .chain(monsters)
         .collect();
     let kinds: String = kinds.into_values().collect();
-    let more = GATES.into_iter().chain([HOME_OF_THE_WRAITH]);
+    let more = GATES
+        .into_iter()
+        .chain([HOME_OF_THE_WRAITH, RoomNumber(1414), RoomNumber(1499)]);
     let more = more.map(|room| usize::try_from(room.0).unwrap());
     let goods = Goods {
         items: items.to_owned(),
@@ -1324,7 +1331,7 @@ impl Scene {
                 write!(line, " kind {}", kind.0).unwrap();
             }
             if let Body::OfKind(kind) | Body::ShapeOf(kind) = person.body {
-                let named = person.is_monster() && IN_THE_CAVE.contains(&kind);
+                let named = person.is_monster() && named_in_file(kind);
                 if REPLICANTS.contains(&kind) || named {
                     write!(line, " present {} {}", kind.0, u8::from(named)).unwrap();
                 }
@@ -2019,6 +2026,7 @@ impl Seen {
                         0 => Handled::Worn,
                         1 => Handled::Removed,
                         2 => Handled::Taken,
+                        3 => Handled::Dropped,
                         _ => unreachable!("no other trigger here"),
                     },
                 }),
@@ -2187,6 +2195,81 @@ pub struct Turns<'a> {
 }
 
 impl<'a> Turns<'a> {
+    /// The hour in the game. These are turns of a procedure, with
+    /// the change of hour and the journey between turns supplied.
+    pub fn hour(&mut self, hour: u8) {
+        assert!(hour < 24);
+        self.server.tell(&format!("hour {hour}"));
+        self.ours.hour = hour;
+    }
+
+    /// The person arrives, and the trip is over on both sides.
+    pub fn arrives(&mut self, who: usize, room: RoomNumber) {
+        self.server.tell(&format!("arrives {who} {}", room.0));
+        let id = self.ours.ids[who];
+        let world = &mut self.ours.world;
+        let to = world.find_room(room).unwrap();
+        game::hunt::end(world, id, game::hunt::End::Tracking);
+        let _ = world.enter(id, to).unwrap();
+    }
+
+    /// The way may cross a zone boundary, a closed door or both.
+    pub fn exit(
+        &mut self,
+        from: RoomNumber,
+        way: Direction,
+        to: RoomNumber,
+        flags: game::world::flags::DoorFlags,
+    ) {
+        self.server.tell(&format!(
+            "door {} {} {} {} -1 gate",
+            from.0,
+            way.number(),
+            to.0,
+            flags.0
+        ));
+        let world = &mut self.ours.world;
+        let from = world.find_room(from).unwrap();
+        world.room_mut(from).unwrap().exits[way] = Some(Exit {
+            description: "".into(),
+            keyword: "gate".into(),
+            flags,
+            key: ItemNumber::NONE,
+            to,
+        });
+    }
+
+    /// The elf's task, and the destination of a trail if there is one.
+    pub fn delivery(
+        &mut self,
+        who: usize,
+    ) -> (game::world::live::Delivery, RoomNumber, Option<RoomNumber>) {
+        use game::world::live::Delivery::*;
+        let id = self.ours.ids[who];
+        let world = &self.ours.world;
+        let job = world.delivery_of(id).unwrap();
+        let room = world.room(world.room_of(id).unwrap()).unwrap().number();
+        let number = match job {
+            New => 0,
+            Resting => 1,
+            Gathering => 2,
+            ToBaker => 3,
+            ToDump => 4,
+            ToGate => 5,
+            ToHome => 6,
+        };
+        let trail = world.hunt_of(id).map(|hunt| {
+            let Quarry::Room(room) = hunt.trail().goal().quarry else {
+                panic!("no room at the end of the trail")
+            };
+            (world.room(room).unwrap().number(), hunt.patience())
+        });
+        let (to, left) = trail.map_or((-1, 0), |(to, left)| (to.0, left));
+        let answer = self.server.ask(&format!("delivery {who}"));
+        assert_eq!(answer, format!("{number} {} {to} {left}", room.0));
+        (job, room, trail.map(|(to, _)| to))
+    }
+
     /// Lay out the same scene again. As with Scene::enter, this
     /// leaves any static memory of the procedure itself in place.
     pub fn reset(&mut self) {
@@ -2303,6 +2386,7 @@ struct Ours<'a> {
     events: Vec<Event>,
     waits: Waits,
     sky: Sky,
+    hour: u8,
     /// Nothing has been missing so far of what a monster has chosen.
     can_all: bool,
     /// The first one talks somebody into something, which is told and not done.
@@ -2590,7 +2674,7 @@ impl<'a> Ours<'a> {
                 Body::OfKind(kind) => {
                     let id = of_kind(&mut world, kind);
                     *world.about_mut(id).unwrap() = newcomer.about;
-                    if !IN_THE_CAVE.contains(&kind) {
+                    if !named_in_file(kind) {
                         assert!(world.name_monster(id, name.as_str().into()));
                     }
                     let made = *world.character(id).unwrap().energy();
@@ -2795,6 +2879,7 @@ impl<'a> Ours<'a> {
             events: Vec::new(),
             waits: Waits::default(),
             sky: SKIES[usize::from(scene.sky)],
+            hour: 0,
             can_all: true,
             suggests: false,
         }
@@ -3398,6 +3483,18 @@ impl game::looking::Eyes for Ours<'_> {
         unreachable!("neither command looks for a trail");
     }
 }
+impl game::calendar::Daytime for Ours<'_> {
+    fn hour(&self) -> u8 {
+        self.hour
+    }
+}
+
+impl game::giving::Scene for Ours<'_> {
+    fn has_got(&mut self, _: CharacterId, _: CharacterId, _: game::giving::Gift) {
+        // No programs on the receiver in these scenes.
+    }
+}
+
 impl game::carrying::Scene for Ours<'_> {}
 
 impl Handling for Ours<'_> {
@@ -3414,13 +3511,22 @@ impl Handling for Ours<'_> {
         if self.world.item(item).is_none() || self.world.character(by).is_none() {
             return;
         }
-        let which = self.things.iter().position(|one| *one == item).unwrap();
+        let which = self
+            .things
+            .iter()
+            .position(|one| *one == item)
+            .unwrap_or_else(|| {
+                // Only the beast drops a thing made in an earlier turn.
+                assert_eq!(how, Handled::Dropped);
+                self.things.push(item);
+                self.things.len() - 1
+            });
         self.happens(Some(Event::Handled {
             thing: which as i64,
             who: self.number(by),
             how,
         }));
-        match self.scene.things[which].program {
+        match self.scene.things.get(which).and_then(|thing| thing.program) {
             Some(Does::Vanish) => {
                 self.world.remove_item(item).unwrap();
             }
