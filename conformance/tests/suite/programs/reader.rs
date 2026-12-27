@@ -206,23 +206,22 @@ fn a_constant_is_what_the_server_calculates() {
     };
     let files = move |g: &mut Source| (0..8).map(|_| one(g)).collect::<Vec<_>>();
     reaches(&OUTCOMES, 250, files, |files| {
-        for (expressions, good) in files.iter().zip(same_constants(&files)) {
-            cover(good.len() < expressions.len(), "refused");
-            let (good_ones, _) = expressions.split_at(good.len());
-            let is_used = |text: &String| text.contains('C');
-            cover(good_ones.iter().any(is_used), "a constant in another");
-            for value in good {
-                let is_text = value.starts_with("text:");
-                cover(is_text, "a text");
-                cover(!is_text, "a number");
+        for (expressions, values) in files.iter().zip(same_constants(&files)) {
+            for (text, value) in expressions.iter().zip(values) {
+                cover(value.is_none(), "refused");
+                if let Some(value) = value {
+                    cover(text.contains('C'), "a constant in another");
+                    cover(value.starts_with("text:"), "a text");
+                    cover(value.parse::<i64>().is_ok(), "a number");
+                }
             }
         }
     });
 }
 
-/// In each file are the values of the constants `C0`, `C1` and so on. Gives those before the first
-/// one that is refused, as what comes after that may have it in it. The server has the same ones.
-fn same_constants(files: &[Vec<String>]) -> Vec<Vec<String>> {
+/// Compare every name, even after a refusal. A name bound to nothing is distinct
+/// from a missing name and can affect any of the later definitions.
+fn same_constants(files: &[Vec<String>]) -> Vec<Vec<Option<String>>> {
     let texts = files.iter().map(|expressions| {
         let named = expressions.iter().enumerate();
         named.map(|(n, text)| format!("#define C{n} {text}\n"))
@@ -231,7 +230,8 @@ fn same_constants(files: &[Vec<String>]) -> Vec<Vec<String>> {
     let ours = files.iter().zip(theirs).map(|(expressions, theirs)| {
         let constants = expressions.iter().enumerate().map(|(n, text)| Constant {
             name: Text::from(format!("C{n}").into_bytes()),
-            expression: Text::from(text.clone().into_bytes()),
+            // The directive reader strips whitespace around the whole value.
+            expression: Text::from(text.trim_ascii().as_bytes().to_vec()),
             at: place(n + 1),
         });
         let (script, problems) = Script::read(&template::Script {
@@ -239,21 +239,32 @@ fn same_constants(files: &[Vec<String>]) -> Vec<Vec<String>> {
             ..template::Script::default()
         });
         let (theirs, complains) = theirs;
-        let mut good = Vec::new();
+        let mut values = Vec::new();
         for (n, text) in expressions.iter().enumerate() {
             let name = format!("C{n}");
             let mut constants = script.constants().iter();
-            let Some((_, value)) = constants.find(|(named, _)| *named == name.as_bytes()) else {
+            let found = constants.find(|(named, _)| *named == name.as_bytes());
+            let value = found.map(|(_, value)| told(value));
+            assert_eq!(
+                value.as_ref(),
+                theirs.get(&name),
+                "{name} in {expressions:?}"
+            );
+            if value.is_none() {
                 // The server passes over one with nothing behind its name.
-                let is_silent = text.is_empty();
-                assert!(complains || is_silent, "{name}: {problems:?}, {theirs:?}");
-                return good;
-            };
-            assert_eq!(Some(&told(value)), theirs.get(&name), "{name}");
-            good.push(told(value));
+                assert!(
+                    complains || text.trim_ascii().is_empty(),
+                    "{name}: {problems:?}"
+                );
+            }
+            values.push(value);
         }
-        assert!(!complains, "{expressions:?}, {theirs:?}");
-        good
+        // A complaint need not prevent a definition.
+        assert!(
+            !complains || !problems.is_empty(),
+            "{expressions:?}, {theirs:?}"
+        );
+        values
     });
     ours.collect()
 }
@@ -293,13 +304,23 @@ fn a_constant_without_a_value_is_nothing() {
     let cases = [
         ("", None),
         ("()", Some("type -1")),
-        ("( )", None),
+        ("( )", Some("type -1")),
+        ("(1#<2)", Some("type -1")),
+        ("(1><2)", Some("type -1")),
+        ("1><2", Some("type -1")),
+        ("(1<<x)", Some("type -1")),
+        ("1<<x", None),
+        ("!x", Some("1")),
+        ("1 == x", Some("type -1")),
+        ("1 != x", Some("1")),
+        ("1 / 0", Some("0")),
+        ("(\"a\"*1)", Some("type -1")),
         ("!", Some("1")),
         ("!()", Some("1")),
         ("!-1", Some("0")),
         ("() || 5", Some("1")),
         ("() && x", Some("type -1")),
-        ("() + 1", None),
+        ("() + 1", Some("type -1")),
         ("-", None),
         ("1 +", None),
         ("1 + ", None),
@@ -313,7 +334,7 @@ fn a_constant_without_a_value_is_nothing() {
     ];
     let files = cases.map(|(text, _)| vec![text.to_owned()]);
     for ((text, value), found) in cases.into_iter().zip(same_constants(&files)) {
-        assert_eq!(found, value.into_iter().collect::<Vec<_>>(), "{text}");
+        assert_eq!(found[0].as_deref(), value, "{text}");
         let constant = Constant {
             name: Text::from(b"ONE".to_vec()),
             expression: Text::from(text.as_bytes().to_vec()),
@@ -351,12 +372,17 @@ fn a_function_goes_before_a_number() {
         expression: Text::from(b"(1<<3)".to_vec()),
         at: place(3),
     };
-    let problems = read(template::Script {
+    assert!(
+        lines.iter().any(|line| line.ends_with("\tC0\ttype -1")),
+        "{lines:?}"
+    );
+    let (script, problems) = Script::read(&template::Script {
         functions: vec![function],
         constants: vec![constant],
     });
     let wrong: Vec<_> = problems.iter().map(ToString::to_string).collect();
-    assert_eq!(wrong, ["a file:3: this is no constant: (1<<3)"]);
+    assert_eq!(wrong, ["a file:3: a ( is missing"]);
+    assert_eq!(script.constants(), &[(b"C0".to_vec(), Literal::Nothing)]);
 }
 
 /// Each thing that can be wrong, with the line on which it is said here, and what the server does

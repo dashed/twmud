@@ -491,21 +491,15 @@ impl<'a> Splitter<'a, '_> {
                 file.note(Oddity::DirectiveLeftOut(why));
                 return Ok(Ok(end));
             }
-            // EvalValue returns before GetVarList for an empty expression.
-            // It neither introduces a name nor replaces an earlier value.
+            // Reading a definition does not yet say whether it will give a value.
+            // A later definition can itself depend on the earlier one.
             let expression = without_space(expression).trim_ascii_end();
-            if expression.is_empty() {
-                return Ok(Ok(end));
-            }
-            let constant = Constant {
-                name: name.into(),
-                expression: expression.into(),
-                at: file.place(),
-            };
-            let mut constants = self.script.constants.iter_mut();
-            match constants.find(|other| other.name == constant.name) {
-                Some(other) => *other = constant,
-                None => self.script.constants.push(constant),
+            if !expression.is_empty() {
+                self.script.constants.push(Constant {
+                    name: name.into(),
+                    expression: expression.into(),
+                    at: file.place(),
+                });
             }
         } else {
             file.skipped(&text[start - 1..end]);

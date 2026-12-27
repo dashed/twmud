@@ -541,9 +541,6 @@ fn a_damaged_file_gives_an_error_or_the_world_of_the_original() {
             }
             Ok(Loaded { definitions, .. }) => {
                 let world = world::describe(&definitions, &[7]);
-                if world.contains(world::NOT_WORKED_OUT) {
-                    return;
-                }
                 let dir = write(&lib);
                 let cpp = original(Build::Sanitize, &dir, &[7], 20);
                 // What it read past the end of its memory is no reference.
@@ -647,8 +644,7 @@ fn a_line_that_includes_or_defines_may_be_so_long() {
 }
 
 /// The server takes a number for a call if a function has that name, and the constant gets nothing.
-/// One damaged byte makes such a name of `f1`, and then the comparison must not say what the constant
-/// is.
+/// One damaged byte makes such a name of `f1`. Neither server should give the constant a number.
 #[test]
 fn a_function_may_be_called_like_a_number() {
     for line in [
@@ -668,10 +664,10 @@ fn a_function_may_be_called_like_a_number() {
         let dir = write(&lib);
         let cpp = original(Build::Sanitize, &dir, &[1], 20);
         assert!(!cpp.log.contains("ERROR: "), "{}", cpp.log);
-        assert!(!cpp.world.unwrap().contains("\tdefine.number\t"), "{line}");
+        let cpp = cpp.world.unwrap();
+        assert!(!cpp.contains("\tdefine.number\t"), "{line}");
         let definitions = template::load(&files(&lib)).unwrap().definitions;
-        let world = world::describe(&definitions, &[1]);
-        assert!(world.contains(world::NOT_WORKED_OUT), "{line}");
+        assert_same(&cpp, &world::describe(&definitions, &[1]));
         delete(dir);
     }
 }
@@ -772,10 +768,7 @@ fn rooms_with(programs: &[Vec<u8>]) -> Lib {
 fn a_byte_of_a_program_may_be_another() {
     let programs = ephyra::gens::vec(with_another_byte).len(1..=200);
     let is_read = |program: &Vec<u8>| {
-        let loaded = template::load(&files(&rooms_with(std::slice::from_ref(program))));
-        loaded.is_ok_and(|loaded| {
-            !world::describe(&loaded.definitions, &[1]).contains(world::NOT_WORKED_OUT)
-        })
+        template::load(&files(&rooms_with(std::slice::from_ref(program)))).is_ok()
     };
     reaches(&["most are read"], 8, programs, |mut programs| {
         let all = programs.len();
@@ -867,17 +860,24 @@ fn blanks_may_stand_behind_a_line_that_includes() {
 /// it. It says what is wrong now, and goes on with the file.
 #[test]
 fn a_constant_may_be_wrong() {
-    // An empty definition before an include cannot claim the first name.
-    // The same thing after a good definition must leave its value alone.
-    let text =
-        "#define ONE \n#include ../include/more\n#define ONE 1\n#define ONE 7\n#define ONE\n";
+    // The first ONE has no value. The included file supplies the first name.
+    // The second TWO must use its old value, and the final mistake leaves it alone.
+    let text = "#define ONE \n#include ../include/more\n#define ONE 1\n\
+                #define TWO (ONE*2)\n#define ONE 7\n#define TWO (TWO*2)\n#define TWO price\n#define ONE\n";
     let world = with_programs(&[("mobprogs/new", text), ("include/more", "#define MORE 8\n")]);
     let fields = world
         .lines()
         .filter_map(|line| line.split_once("\tdefine.").map(|(_, field)| field));
     assert_eq!(
         fields.collect::<Vec<_>>(),
-        ["name\tONE", "number\t7", "name\tMORE", "number\t8"]
+        [
+            "name\tTWO",
+            "number\t4",
+            "name\tONE",
+            "number\t7",
+            "name\tMORE",
+            "number\t8"
+        ]
     );
 
     // The server goes on with a value of which only the inside is wrong.
@@ -885,6 +885,8 @@ fn a_constant_may_be_wrong() {
         ("price", 0),
         ("500 +", 0),
         ("(1<<x)", 1),
+        ("(1#<2)", 1),
+        ("(1><2)", 1),
         ("-", 0),
         ("-\"a\"", 0),
         ("\"a", 0),
@@ -892,7 +894,7 @@ fn a_constant_may_be_wrong() {
     ];
     for (value, count) in cases {
         let text = format!("#define ONE {value}\n#define TWO 2\n>f (a) {{ Return(a); }}\n");
-        let (_, world) = server_with_programs(&with_more(&text));
+        let world = with_programs(&with_more(&text));
         assert_eq!(
             world.matches("\tdefine.name\tONE").count(),
             count,

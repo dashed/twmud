@@ -257,10 +257,16 @@ impl Script {
         for constant in &text.constants {
             let source = Source::from(constant);
             let mut reader = Reader::new(&source, functions, &script.constants);
-            let value = constant_of(&reader.expression(Part::all(source.code)));
+            let value = reader.constant_of();
             if let Some(value) = value {
                 problems.extend(reader.finish());
-                script.constants.push((source.name.to_vec(), value));
+                // GetVarList in mobprog2.c replaces a value only after evaluating
+                // the new one. The first successful definition keeps its place.
+                let mut known = script.constants.iter_mut();
+                match known.find(|(name, _)| name == source.name) {
+                    Some((_, previous)) => *previous = value,
+                    None => script.constants.push((source.name.to_vec(), value)),
+                }
             } else {
                 let wrong = Wrong::NoConstant(source.code.to_vec());
                 problems.push(reader.problem(source.line, wrong));
@@ -299,56 +305,70 @@ impl Script {
 /// While the files are read there is nobody and nothing that a value could be.
 type Fixed = Value<(), (), ()>;
 
-/// What a `#define` gives. It can be calculated, from constants before it as well. The C++ server
-/// would also call functions here, once and while it starts, if they come before it in the file; no
-/// shipped file does, and here none can.
-fn constant_of(expression: &Expression) -> Option<Literal> {
-    match fixed(expression)? {
-        Value::None => Some(Literal::Nothing),
-        Value::Number(number) => Some(Literal::Number(number)),
-        Value::Text(text) => Some(Literal::Text(text)),
-        _ => None,
-    }
-}
-
-fn fixed(expression: &Expression) -> Option<Fixed> {
-    let (first, operator, rest) = match expression {
-        Expression::Value(first) => return fixed_part(first),
-        Expression::Minus(value) => {
-            let Value::Number(number) = fixed(value)? else {
-                return None;
-            };
-            return Some(Value::Number(number.wrapping_neg()));
+impl Reader<'_> {
+    /// A definition can use any earlier constant. No shipped definition calls a function.
+    fn constant_of(&mut self) -> Option<Literal> {
+        let expression = self.expression(Part::all(self.source.code));
+        match self.fixed(&expression)? {
+            Value::None => Some(Literal::Nothing),
+            Value::Number(number) => Some(Literal::Number(number)),
+            Value::Text(text) => Some(Literal::Text(text)),
+            _ => None,
         }
-        Expression::Joined(first, operator, rest) => (first, operator, Some(rest)),
-        Expression::Half(first, operator) => (first, operator, None),
-        Expression::Empty | Expression::Unreadable(_) => return None,
-    };
-    let first = fixed_part(first)?;
-    if operator.is_decided_by(first.is_true()) {
-        return Some(first);
     }
-    let mut result = Value::None;
-    let joined = first.join(operator, &fixed(rest?)?, &mut result);
-    joined.is_ok().then_some(result)
-}
 
-fn fixed_part(operand: &Operand) -> Option<Fixed> {
-    match operand {
-        Operand::Name { otherwise, .. } => Some(otherwise.as_ref().ok()?.value()),
-        Operand::Text(text) => Some(Value::Text(text.clone())),
-        Operand::Group(group) => fixed_inside(group),
-        Operand::Not(value) => Some(Value::truth(!fixed_inside(value)?.is_true())),
-        Operand::Call(_) => None,
+    /// EvalValue reads a group, a negated value and a present right operand into
+    /// a fresh variable. Each starts with nothing, even when the inner read fails.
+    fn fixed_inside(&mut self, expression: &Expression) -> Fixed {
+        self.fixed(expression).unwrap_or(Value::None)
     }
-}
 
-/// Between parentheses and behind a `!` the server takes it as nothing if there is no value, and
-/// does not complain.
-fn fixed_inside(expression: &Expression) -> Option<Fixed> {
-    match expression {
-        Expression::Empty => Some(Value::None),
-        expression => fixed(expression),
+    fn fixed(&mut self, expression: &Expression) -> Option<Fixed> {
+        let (first, operator, rest) = match expression {
+            Expression::Value(first) => return self.fixed_part(first),
+            Expression::Minus(value) => {
+                let value = self.fixed_inside(value);
+                let Value::Number(number) = value else {
+                    self.report(
+                        Part::all(self.source.code),
+                        Wrong::NotNegative(value.kind()),
+                    );
+                    return None;
+                };
+                return Some(Value::Number(number.wrapping_neg()));
+            }
+            Expression::Joined(first, operator, rest) => (first, operator, Some(rest)),
+            Expression::Half(first, operator) => (first, operator, None),
+            Expression::Empty | Expression::Unreadable(_) => return None,
+        };
+        let first = self.fixed_part(first)?;
+        if operator.is_decided_by(first.is_true()) {
+            return Some(first);
+        }
+        let second = self.fixed_inside(rest?);
+        let mut result = Value::None;
+        if let Err(why) = first.join(operator, &second, &mut result) {
+            // Variable::Math can complain and still give a result. The reader
+            // already reports an unknown operator where it appears.
+            let failed = why.is_failure();
+            if !matches!(operator, Operator::Unknown(_)) {
+                self.report(Part::all(self.source.code), Wrong::Mismatch(why));
+            }
+            if failed {
+                return None;
+            }
+        }
+        Some(result)
+    }
+
+    fn fixed_part(&mut self, operand: &Operand) -> Option<Fixed> {
+        match operand {
+            Operand::Name { otherwise, .. } => Some(otherwise.as_ref().ok()?.value()),
+            Operand::Text(text) => Some(Value::Text(text.clone())),
+            Operand::Group(group) => Some(self.fixed_inside(group)),
+            Operand::Not(value) => Some(Value::truth(!self.fixed_inside(value).is_true())),
+            Operand::Call(_) => None,
+        }
     }
 }
 
