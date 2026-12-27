@@ -33,6 +33,7 @@
  *   blows WHO MORE       they have so many blows more in their next turn
  *   rides WHO WHOM       they ride somebody
  *   hunts WHO WHOM       they hunt somebody in another room
+ *   hates WHO WHOM       they have learned to hate somebody
  *   ready WHO            they have made ready for an ambush
  *   falls WHO POSITION   they lie like this, also in a fight
  *   thing PLACE WHERE NUMBER FLAGS VALUE VALUE VALUE VALUE (ON BY)x5
@@ -1852,6 +1853,10 @@ int main(int argc, char **file)
                 struct char_data *ch = person[word()].ch;
                 ch->specials.mounted_on = person[word()].ch;
                 ch->specials.mounted_on->specials.ridden_by = ch;
+            }
+            else if (is_next("hates")) {
+                struct char_data *ch = person[word()].ch;
+                if (!AddHated(ch, person[word()].ch)) exit(2);
             }
             else if (is_next("hunts")) {
                 struct char_data *ch = person[word()].ch;

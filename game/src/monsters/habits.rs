@@ -1,11 +1,12 @@
 //! Monsters that do the same in each round of a fight: they let out a spell, and those around see something
 //! before it. Each of these procedures in spec_mobs.c is a row of [`of`].
 
-use crate::fight::gets_up;
+use crate::fight::{gets_up, hated};
 use crate::random::Random;
 use crate::skills::Skill;
+use crate::sounds::is_deaf;
 use crate::spells::monster_casts;
-use crate::spells::working::Fate;
+use crate::spells::working::{Around, Fate, is_around};
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Gone};
@@ -20,6 +21,8 @@ pub(super) struct Habit {
     against: Against,
     /// Whoever sits or rests gets up instead.
     gets_up: GetsUp,
+    /// It does not need an enemy for that.
+    even_in_peace: bool,
     does: Does,
 }
 
@@ -36,8 +39,6 @@ enum GetsUp {
     Everybody,
     /// A player in this shape stays down, and does nothing.
     Monsters,
-    /// The same, and it does not need an enemy for that.
-    MonstersInPeace,
 }
 
 enum Does {
@@ -48,6 +49,8 @@ enum Does {
     Touches([&'static str; 2], Skill),
     /// It draws a number up to its level, and this has the text and the spell for it.
     Draws(fn(u8, HasSanctuary) -> (&'static str, Skill)),
+    /// Looks for somebody it hates first. It may help itself instead.
+    Prays,
 }
 
 /// The first one it casts even without the level for it.
@@ -62,6 +65,7 @@ impl Habit {
         Habit {
             against: Against::Opponent,
             gets_up: GetsUp::Monsters,
+            even_in_peace: false,
             does,
         }
     }
@@ -133,15 +137,21 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
         },
         Compiled::Blink => Habit {
             against: Against::Hurt,
-            gets_up: GetsUp::MonstersInPeace,
+            gets_up: GetsUp::Monsters,
+            even_in_peace: true,
             does: Does::Best("$n blinks!", Spells(Skill::Teleport, &[]), None),
         },
         Compiled::Snake => Habit {
-            gets_up: GetsUp::MonstersInPeace,
+            even_in_peace: true,
             ..Habit::new(Does::Touches(
                 ["$n strikes at $N!", "$n strikes at you!"],
                 Skill::Poison,
             ))
+        },
+        Compiled::GenericCleric => Habit {
+            gets_up: GetsUp::Everybody,
+            even_in_peace: true,
+            ..Habit::new(Does::Prays)
         },
         Compiled::MagicUser2 => Habit {
             gets_up: GetsUp::Everybody,
@@ -151,6 +161,42 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
         },
         _ => return None,
     })
+}
+
+fn draw(scene: &mut impl Scene, level: u8) -> u8 {
+    u8::try_from(scene.random().number(0, level.into())).unwrap_or(level)
+}
+
+/// `generic_cleric` in spec_mobs.c. Zero counts as one. From fifteen
+/// on there is another draw outside when the sky allows lightning.
+fn prayer(drawn: u8, lightning: impl FnOnce() -> bool) -> (&'static str, Skill) {
+    if drawn >= 15 && lightning() {
+        return (
+            "$n utters the words 'Here Lightning!'.",
+            Skill::CallLightning,
+        );
+    }
+    match drawn {
+        0..=1 => (
+            "$n utters the words 'Getting Hot in Here!'.",
+            Skill::Flamestrike,
+        ),
+        2 => ("$n utters the words 'Dispel Magic'.", Skill::DispelMagic),
+        3 => ("$n utters the words 'Moo ha ha!'.", Skill::HarmfulTouch),
+        4 | 11 | 13..=21 => ("$n utters the words 'What a Rush!'.", Skill::Heal),
+        5 => ("$n utters the words 'Dispel Magic!'.", Skill::DispelMagic),
+        6 => (
+            "$n utters the words 'Getting Cold in Here!'.",
+            Skill::FrostCloud,
+        ),
+        7 => ("$n utters the words 'Freeze!'.", Skill::IceStorm),
+        8 => ("$n utters the words 'Rot!'.", Skill::Wither),
+        9 => ("$n utters the words 'Erupt!'.", Skill::Rupture),
+        10 => ("$n utters the words 'Crush!'.", Skill::Implode),
+        12 => ("$n utters the words 'Help me Gods!'.", Skill::Sanctuary),
+        22..=33 => ("$n utters the words 'Hurts, doesn't it?'.", Skill::Implode),
+        _ => ("$n utters the words 'disrupt'.", Skill::Disintegrate),
+    }
 }
 
 fn drawn_by_a_mage(drawn: u8, HasSanctuary(is_safe): HasSanctuary) -> (&'static str, Skill) {
@@ -225,12 +271,13 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
             blinks(hit, scene.most(who).hit_points).then_some(who)
         }
     };
-    if enemy.is_none() && !matches!(habit.gets_up, GetsUp::MonstersInPeace) {
+    if enemy.is_none() && !habit.even_in_peace {
         return Ok(Prepared::Ends(Procedure::GoesOn(here)));
     }
     let is = scene.world().character(who).ok_or(Gone)?;
     let level = is.life().level();
-    if is.life().position().number() < Position::Fighting as i8 {
+    let position = is.life().position().number();
+    if position < Position::Fighting as i8 {
         if is.is_player() && !matches!(habit.gets_up, GetsUp::Everybody) {
             return Ok(Prepared::Ends(Procedure::GoesOn(here)));
         }
@@ -254,11 +301,37 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
             scene.act(&Act::new(theirs, who).towards(enemy).hidden(), To::Other);
             spell
         }
+        Does::Prays => {
+            if position != Position::Fighting as i8 || is_deaf(scene.world(), who) {
+                return Ok(Prepared::Ends(Procedure::GoesOn(here)));
+            }
+            let victim = hated(scene, who).unwrap_or(enemy);
+            let drawn = draw(scene, level);
+            // The server compares no healing chance with this draw.
+            // It asks only whether the number from one up is nonzero.
+            if scene.random().number(1, level.into()) == 0 {
+                return Ok(Prepared::Ends(Procedure::Everything(here)));
+            }
+            let (says, spell) = prayer(drawn, || {
+                is_around(scene, who, Around::Outdoors)
+                    && is_around(scene, who, Around::Rain)
+                    && scene.random().number(0, 5) == 0
+            });
+            if spell == Skill::CallLightning {
+                scene.act(&Act::new("$n whistles.", who).hidden(), To::Room);
+            }
+            scene.act(&Act::new(says, who).hidden(), To::Room);
+            let target = match spell {
+                Skill::Heal | Skill::Sanctuary => who,
+                _ => victim,
+            };
+            return Ok(Prepared::Casts(spell, target));
+        }
         Does::Draws(has) => {
-            let drawn = scene.random().number(0, level.into());
+            let drawn = draw(scene, level);
             let flags = scene.world().flags_of(enemy).unwrap_or_default();
             let is_safe = HasSanctuary(flags.affected.has(AffectFlags::SANCTUARY));
-            let (says, spell) = has(u8::try_from(drawn).unwrap_or(level), is_safe);
+            let (says, spell) = has(drawn, is_safe);
             scene.act(&Act::new(says, who).hidden(), To::Room);
             spell
         }
@@ -269,6 +342,39 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn lightning_can_replace_a_prayer_from_fifteen_on() {
+        let drawn: u8 = kani::any();
+        let allows: bool = kani::any();
+        let mut asked = false;
+        let (_, spell) = prayer(drawn, || {
+            asked = true;
+            allows
+        });
+        let tries = drawn > 14;
+        assert!(asked == tries);
+        let strikes = tries && allows;
+        assert!((spell == Skill::CallLightning) == strikes);
+        let heals = drawn == 4 || drawn == 11 || (drawn > 12 && drawn < 22);
+        assert!((spell == Skill::Heal) == (heals && !strikes));
+        assert!((spell == Skill::Sanctuary) == (drawn == 12));
+        assert!((spell == Skill::Flamestrike) == (drawn < 2));
+        assert!((spell == Skill::Disintegrate) == (drawn > 33 && !strikes));
+        kani::cover!(
+            drawn == 14 && allows && spell == Skill::Heal,
+            "too low for lightning"
+        );
+        kani::cover!(
+            drawn == 15 && spell == Skill::CallLightning,
+            "lightning instead of healing"
+        );
+        kani::cover!(drawn == 21 && spell == Skill::Heal, "the last healing");
+        kani::cover!(
+            drawn == 22 && spell == Skill::Implode,
+            "the first of the later implosions"
+        );
+    }
 
     #[kani::proof]
     fn blinks_below_the_last_whole_third() {

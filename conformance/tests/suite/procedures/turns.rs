@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 77;
+const HERE: usize = 78;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1033,10 +1033,106 @@ fn a_mage_casts_what_it_casts_in_the_server() {
     });
 }
 
+/// The generic cleric has a separate table from the one taught
+/// skills at birth. Run each draw and both kinds of weather.
+fn cleric() {
+    use conformance::world::Seeded;
+    use game::random::Random;
+    let mut server = rig();
+    let kind = all()[&Compiled::GenericCleric];
+    let other = crate::spells::somebody;
+    let mut caster = other();
+    has_a_level(&mut caster, 34);
+    let caster = Person {
+        fights: Some(1),
+        hates: Some(2),
+        hit_points: 12_000,
+        ..caster.into_monster()
+    };
+    let base = crate::spells::in_a_field(vec![caster, other(), other()]);
+    let seed_for = |draw, weather: Option<bool>| {
+        (0..4096)
+            .find(|seed| {
+                let mut draws = Seeded::new(*seed);
+                if draws.number(0, 34) != draw {
+                    return false;
+                }
+                let _ = draws.number(1, 34);
+                weather.is_none_or(|lightning| (draws.number(0, 5) == 0) == lightning)
+            })
+            .expect("a seed for the prayer")
+    };
+    for draw in 0..=34 {
+        let seed = seed_for(draw, None);
+        let (seen, took) = base.server_turns(&mut server, kind, seed);
+        assert!(took);
+        if draw == 3 {
+            assert!(
+                seen.events
+                    .iter()
+                    .any(|e| matches!(e, Event::Hurt { by: 0, who: 2, .. }))
+            );
+        }
+        assert_eq!(base.ours_turns(kind, seed), Some((seen, took)));
+    }
+    let field = RoomFlags::default();
+    for (flags, sky, draw, rolled, strikes) in [
+        (field, 2, 14, true, false),
+        (field, 2, 15, true, true),
+        (field, 3, 15, false, false),
+        (field, 3, 34, true, true),
+        (RoomFlags::INDOORS, 2, 15, true, false),
+        (field, 1, 15, true, false),
+    ] {
+        let room = Scene {
+            flags,
+            sky,
+            ..base.clone()
+        };
+        let seed = seed_for(draw, Some(rolled));
+        let (seen, took) = room.server_turns(&mut server, kind, seed);
+        let lightning = seen
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::Reads { text, .. } if text.contains("Here Lightning!")));
+        assert_eq!((took, lightning), (true, strikes));
+        assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
+    }
+    for (idle, quiet, hidden) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        let mut room = base.clone();
+        if idle {
+            room.people[0].fights = None;
+            room.people[0].position = Position::Sitting;
+        }
+        if quiet {
+            room.flags = RoomFlags::SILENCE;
+        }
+        if hidden {
+            room.people[2].affected = AffectFlags::INVISIBLE;
+        }
+        let seed = seed_for(3, None);
+        let (seen, took) = room.server_turns(&mut server, kind, seed);
+        assert_eq!(took, !quiet);
+        if hidden {
+            assert!(
+                seen.events
+                    .iter()
+                    .any(|e| matches!(e, Event::Hurt { by: 0, who: 1, .. }))
+            );
+        }
+        assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
+    }
+}
+
 /// Among all the others hardly anybody who fights more than one is just at the level for the spell that they
 /// have for that.
 #[test]
 fn a_caster_casts_what_its_level_lets_it_in_the_server() {
+    cleric();
     let casters = [
         Compiled::Acidcaster,
         Compiled::Poisoncaster,

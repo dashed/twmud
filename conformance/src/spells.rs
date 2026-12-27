@@ -236,6 +236,8 @@ pub struct Person {
     pub blows: i16,
     /// Whom in another room they hunt already.
     pub hunts: Option<usize>,
+    /// Whom they have learned to hate.
+    pub hates: Option<usize>,
     /// They have made ready for an ambush.
     pub is_ready: bool,
     /// How they sit or rest since then.
@@ -547,6 +549,7 @@ pub fn somebody() -> Person {
         holds: false,
         blows: 0,
         hunts: None,
+        hates: None,
         is_ready: false,
         falls: None,
         under: Vec::new(),
@@ -1395,6 +1398,7 @@ impl Scene {
                 ("fights", person.fights),
                 ("rides", person.rides),
                 ("hunts", person.hunts),
+                ("hates", person.hates),
             ] {
                 if let Some(whom) = whom {
                     all.push(format!("{what} {who} {whom}"));
@@ -2539,6 +2543,9 @@ impl<'a> Ours<'a> {
             }
             if let Some(whom) = person.fights {
                 let _ = world.start_fight(*who, ids[whom]);
+            }
+            if let Some(whom) = person.hates {
+                assert!(world.begins_to_feel(game::world::live::Feeling::Hate, *who, ids[whom]));
             }
             if let Some(whom) = person.hunts {
                 let range = Range {
