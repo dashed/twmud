@@ -16,6 +16,7 @@
 //! - **What is kept is bounded**, for each player and in both directions.
 
 use std::collections::VecDeque;
+use std::ops::Range;
 
 use crate::commands::TypedLine;
 use crate::session::{Sent, Waiting};
@@ -43,6 +44,8 @@ pub struct Client {
     waits: Waiting,
     /// What was sent, and the client has not taken it yet.
     unread: Vec<u8>,
+    /// Within unread, what went through write_to_descriptor in comm.c.
+    text: Range<usize>,
     /// For how many pulses in a row it has been behind.
     behind: u16,
 }
@@ -118,10 +121,11 @@ impl Client {
         if self.is_behind() {
             return false;
         }
-        let (at_once, text) = self.waits.take();
+        let (echo, at_once, text) = self.waits.take();
         self.unread.extend(at_once);
         let is_told = text.is_some();
         self.unread.extend(text.map(frame).unwrap_or_default());
+        self.text = echo..self.unread.len();
         is_told
     }
 
@@ -134,6 +138,7 @@ impl Client {
     pub fn show(&mut self, text: &[u8]) {
         if !self.is_behind() {
             self.unread.extend_from_slice(text);
+            self.text = 0..text.len();
         }
     }
 
@@ -142,9 +147,10 @@ impl Client {
         &self.unread
     }
 
-    /// The client has taken so many bytes of what was sent.
-    pub fn took(&mut self, bytes: usize) {
+    /// The client has taken this much. Return how many of those bytes count for stats.
+    pub fn took(&mut self, bytes: usize) -> usize {
         self.unread.drain(..bytes);
+        written(&mut self.text, bytes)
     }
 
     /// Whether the client has not taken all that it was sent: `gmcp_busy` in gmcp.c.
@@ -171,5 +177,57 @@ impl Client {
     /// How many bytes are kept for this player.
     pub fn backlog(&self) -> usize {
         self.typed_bytes + self.waits.len() + self.unread.len()
+    }
+}
+
+/// The text in what was written and the part still to go. A short write
+/// can stop among the echo controls, the text or the protocol bytes after it.
+fn written(text: &mut Range<usize>, bytes: usize) -> usize {
+    let count = text.end.min(bytes).saturating_sub(text.start);
+    *text = text.start.saturating_sub(bytes)..text.end.saturating_sub(bytes);
+    count
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// No matter where either write ends, the same text has been counted
+    /// exactly once, and the same part waits for the next write.
+    #[kani::proof]
+    fn only_text_written_counts() {
+        let start = kani::any::<usize>();
+        let end = kani::any::<usize>();
+        let one = kani::any::<usize>();
+        let total = kani::any::<usize>();
+        kani::assume(start <= end && one <= total);
+        let mut text = start..end;
+        let first = written(&mut text, one);
+        let second = written(&mut text, total - one);
+        let count = |n: usize| {
+            if n <= start {
+                0
+            } else if n < end {
+                n - start
+            } else {
+                end - start
+            }
+        };
+        assert_eq!(first, count(one));
+        assert_eq!(first + second, count(total));
+        assert_eq!(text.start, if total >= start { 0 } else { start - total });
+        assert_eq!(text.end - text.start, end - start - count(total));
+        kani::cover!(
+            one < start && start < total && total < end,
+            "from echo into text"
+        );
+        kani::cover!(
+            start < one && one < end && total > end,
+            "past the end of the text"
+        );
+        kani::cover!(
+            one > 0 && one == total && total < start,
+            "only echo and then a lost connection"
+        );
     }
 }

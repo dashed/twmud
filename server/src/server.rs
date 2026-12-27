@@ -140,6 +140,7 @@ impl<H: Host> Server<H> {
             boards: Boards::default(),
             notice: None,
             clients: BTreeMap::new(),
+            stats: Default::default(),
             arrives: None,
             absent: Absent::default(),
             messages: Messages::default(),
@@ -256,6 +257,13 @@ impl<H: Host> Server<H> {
     /// All that is done four times in a second, once. It begins now.
     pub fn pulse(&mut self, now: UnixTime) {
         self.game.heart.begin(now);
+        if self.game.stats.alarm(now) {
+            // signals.c uses the log of errors. Only the time in the file is written differently.
+            let text = "Signal received. Ignoring.";
+            crate::files::log_signal(now, text.as_bytes());
+            let notice = Entry::new(Subject::Errors, Gods::All, text);
+            logs(&mut self.play(), notice.unwritten());
+        }
         loop {
             let Game { heart, world, .. } = &mut self.game;
             match heart.next(world) {
@@ -346,7 +354,9 @@ impl<H: Host> Server<H> {
         };
         if self.connections.len() >= MOST_CONNECTIONS {
             // Whether they read it is their business.
-            let _ = line.write(FULL);
+            if let Ok(bytes) = line.write(FULL) {
+                self.game.stats.sent(bytes);
+            }
             return;
         }
         let from = String::from_utf8_lossy(&host).into_owned();
@@ -397,7 +407,10 @@ impl<H: Host> Server<H> {
             return Ok(());
         }
         let bytes = match connection.line.read(connection.typing.room()) {
-            Read::Bytes(bytes) => bytes,
+            Read::Bytes(bytes) => {
+                self.game.stats.received(bytes.len());
+                bytes
+            }
             Read::Nothing => return Ok(()),
             Read::Gone => return Err(Gone),
         };
@@ -411,7 +424,10 @@ impl<H: Host> Server<H> {
             match typed {
                 Typed::Line(line) => connection.lines.push_back(line),
                 Typed::Cut(line) => {
-                    client.show(&notice.unwrap_or_default());
+                    if !client.is_behind() {
+                        client.show(&notice.unwrap_or_default());
+                        writes(&mut connection.line, client, &mut self.game.stats)?;
+                    }
                     connection.lines.push_back(line);
                 }
                 Typed::NothingToReplace => client.tell(&notice.unwrap_or_default()),
@@ -557,7 +573,7 @@ impl<H: Host> Server<H> {
         let Some((connection, client)) = connection.zip(self.game.clients.get_mut(&id)) else {
             return;
         };
-        match writes(&mut connection.line, client) {
+        match writes(&mut connection.line, client, &mut self.game.stats) {
             Err(Gone) => self.loses(id),
             // They have read the last of it, or never will.
             Ok(()) if client.has_ended() => self.forgets(id),
@@ -641,11 +657,15 @@ impl<L: Line> Connection<L> {
 }
 
 /// As much as the client takes now.
-fn writes(line: &mut impl Line, client: &mut Client) -> Result<(), Gone> {
+fn writes(
+    line: &mut impl Line,
+    client: &mut Client,
+    stats: &mut game::gods::stats::Stats,
+) -> Result<(), Gone> {
     while client.is_behind() {
         match line.write(client.unread()) {
             Ok(0) => break,
-            Ok(taken) => client.took(taken),
+            Ok(taken) => stats.sent(client.took(taken)),
             Err(_) => return Err(Gone),
         }
     }

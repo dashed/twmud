@@ -272,9 +272,8 @@ pub enum Site {
 #[must_use]
 pub struct Sent {
     pub to: Id,
-    /// Whether the client shows what is typed, or a last word. This goes to it at once, before any
-    /// text that still waits.
-    pub at_once: Vec<u8>,
+    /// Whether the client shows what is typed. These bytes go before any text.
+    pub echo: Vec<u8>,
     pub then: Then,
 }
 
@@ -284,15 +283,15 @@ pub enum Then {
     Reads(Vec<u8>),
     /// The login turns them away. They read all that still waits, and then this.
     TurnedAway(Vec<u8>),
-    /// The connection ends for any other reason, and what still waits is lost.
-    Ends,
+    /// The connection ends for any other reason. Only this last word is read.
+    Ends(Vec<u8>),
 }
 
 impl Sent {
     fn text(to: Id, text: impl Into<Vec<u8>>) -> Sent {
         Sent {
             to,
-            at_once: Vec::new(),
+            echo: Vec::new(),
             then: Then::Reads(text.into()),
         }
     }
@@ -300,8 +299,8 @@ impl Sent {
     fn end(to: Id, word: impl Into<Vec<u8>>) -> Sent {
         Sent {
             to,
-            at_once: word.into(),
-            then: Then::Ends,
+            echo: Vec::new(),
+            then: Then::Ends(word.into()),
         }
     }
 }
@@ -310,6 +309,8 @@ impl Sent {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Waiting {
     at_once: Vec<u8>,
+    /// The beginning of at_once that controls echo and is left out of stats.
+    echo: usize,
     text: Option<Vec<u8>>,
     ended: bool,
 }
@@ -317,14 +318,18 @@ pub struct Waiting {
 impl Waiting {
     pub fn add(&mut self, sent: Sent) {
         let Some(waits) = self.open() else { return };
-        waits.at_once.extend(sent.at_once);
+        waits.at_once.extend(sent.echo);
+        waits.echo = waits.at_once.len();
         match sent.then {
             Then::Reads(text) => waits.tell(&text),
             Then::TurnedAway(text) => {
                 waits.tell(&text);
                 waits.ended = true;
             }
-            Then::Ends => waits.end(),
+            Then::Ends(word) => {
+                waits.at_once.extend(word);
+                waits.end();
+            }
         }
     }
 
@@ -362,9 +367,13 @@ impl Waiting {
         self.ended
     }
 
-    /// Both, to be sent now.
-    pub(crate) fn take(&mut self) -> (Vec<u8>, Option<Vec<u8>>) {
-        (std::mem::take(&mut self.at_once), self.text.take())
+    /// How many bytes control echo, what goes first and the text that follows.
+    pub(crate) fn take(&mut self) -> (usize, Vec<u8>, Option<Vec<u8>>) {
+        (
+            mem::take(&mut self.echo),
+            mem::take(&mut self.at_once),
+            self.text.take(),
+        )
     }
 
     /// In bytes.
@@ -1258,6 +1267,7 @@ mod proofs {
     fn nothing_waits_after_the_end() {
         let ended = Waiting {
             at_once: vec![kani::any()],
+            echo: usize::from(kani::any::<bool>()),
             text: kani::any::<bool>().then(|| vec![kani::any()]),
             ended: true,
         };
@@ -1267,14 +1277,14 @@ mod proofs {
         let then = match comes {
             0 => Then::Reads(text.clone()),
             1 => Then::TurnedAway(text.clone()),
-            _ => Then::Ends,
+            _ => Then::Ends(text.clone()),
         };
         match comes {
             3 => waits.tell(&text),
             4 => waits.end(),
             _ => waits.add(Sent {
                 to: Id(1),
-                at_once: text,
+                echo: text,
                 then,
             }),
         }

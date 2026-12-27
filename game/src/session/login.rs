@@ -125,11 +125,11 @@ impl Answer {
             let text = self.text.unwrap_or_default();
             self.others.push(Sent {
                 to: self.id,
-                at_once: self.echo,
+                echo: self.echo,
                 then: match (ends, self.turned_away) {
                     (false, _) => Then::Reads(text),
                     (true, true) => Then::TurnedAway(text),
-                    (true, false) => Then::Ends,
+                    (true, false) => Then::Ends(Vec::new()),
                 },
             });
         }

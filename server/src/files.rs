@@ -32,6 +32,7 @@ const LISTS: &str = "eqlist.d";
 const CRASHED: &str = "panic.d";
 const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
+const STATS: &str = "stats";
 const CORPSE: &str = "corpsedata.dat";
 
 /// The relative name used in messages about a player's save.
@@ -62,6 +63,7 @@ pub struct NotSure {
 /// Only these files take lines. Other files are replaced whole.
 enum Addition<'a> {
     Note(Note, &'a Line),
+    Collector,
     Report(readings::Entry<'a>),
 }
 
@@ -214,6 +216,15 @@ impl Files {
         }
     }
 
+    /// Only open the file, preserving every line.
+    pub(crate) fn start_stats(&self) -> io::Result<()> {
+        self.append(Addition::Collector)
+    }
+
+    pub(crate) fn reset_stats(&self) -> io::Result<()> {
+        remove(&self.lib.join(STATS)).map(drop)
+    }
+
     /// The line comes behind all that is written there, unless the file is full.
     pub fn note_down(&self, note: Note, line: &Line) -> io::Result<()> {
         self.append(Addition::Note(note, line))
@@ -240,6 +251,7 @@ impl Files {
         let mut options = OpenOptions::new();
         options.append(true).create(true);
         let entry = match addition {
+            Addition::Collector => return options.open(self.lib.join(STATS)).map(drop),
             Addition::Note(note, line) => {
                 let mut file = options.open(self.lib.join(note.file()))?;
                 let line = line.behind(file.metadata()?.len());
@@ -450,8 +462,16 @@ impl Letters for OfPlayers<'_> {
 /// A line that cannot be written is lost, as in the C++ server: a full disk is no reason to end the
 /// game.
 pub fn log(now: UnixTime, text: &[u8]) {
-    let now = machine::ctime(now.0);
-    let line = [&now[..], b" :: ", text, b"\n"].concat();
+    write_log(&machine::ctime(now.0), text);
+}
+
+/// A signal goes into the file with the real second as its timestamp.
+pub(crate) fn log_signal(now: UnixTime, text: &[u8]) {
+    write_log(format!("@{}", now.0).as_bytes(), text);
+}
+
+fn write_log(when: &[u8], text: &[u8]) {
+    let line = [when, b" :: ", text, b"\n"].concat();
     let _ = io::stderr().write_all(&line);
 }
 

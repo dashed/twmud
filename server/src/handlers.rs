@@ -464,6 +464,28 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Split => |play, given| following::split(play, given.who, given.argument),
         Handler::Stand => |play, given| posture::takes(play, given.who, Posture::Stand),
         Handler::Stat => |play, given| stat::stat(play, given.who, given.argument),
+        Handler::Stats => |play, given| {
+            use game::gods::stats::Work;
+            let game = &mut *play.game;
+            let result = match game.stats.request(given.argument, game.heart.now()) {
+                Work::Show => {
+                    let text = game.stats.report(
+                        &game.world,
+                        play.sessions,
+                        game.heart.started(),
+                        game.heart.now(),
+                    );
+                    return play.tell(given.who, &text);
+                }
+                Work::Tell(text) => return play.tell(given.who, text),
+                Work::Start => game.files.start_stats(),
+                Work::Stop => Ok(()),
+                Work::Reset => game.files.reset_stats(),
+            };
+            if let Err(why) = result {
+                game.log(format!("stats: {why}").as_bytes());
+            }
+        },
         Handler::Stay => |play, given| casino::stay(play, given.who),
         Handler::Steal => uses_a_skill,
         Handler::Stealth => |play, given| seen::stealth(play, given.who, given.argument),
@@ -562,7 +584,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Rload
         | Handler::Rsave
         | Handler::Slownames
-        | Handler::Stats
         | Handler::String
         | Handler::Swapzone
         | Handler::Zexit

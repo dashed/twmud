@@ -79,6 +79,7 @@ pub struct Game {
     pub memory: Memory,
     pub bans: Bans,
     pub boards: Boards,
+    pub stats: game::gods::stats::Stats,
     pub notice: Option<Ready>,
     /// What waits for each connection and comes from it.
     pub clients: BTreeMap<game::session::Id, Client>,

@@ -1443,6 +1443,21 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "stats",
+        &[
+            (GOD, "stats"),
+            (GOD, "stats st"),
+            (GOD, "stats nothing"),
+            // A negative interval marks it running without scheduling a signal.
+            (GOD, "stats sta -1"),
+            (GOD, "stats"),
+            (GOD, "stats start"),
+            (GOD, "stats r"),
+            (GOD, "stats s"),
+            (GOD, "stats"),
+        ],
+    ),
+    (
         "stealth",
         &[
             (GOD, "stealth propann"),
@@ -7449,6 +7464,9 @@ fn gods(seed: u64) -> History {
         .log_in(FAY)
         .log_in(GOD)
         .log_in(DEE);
+    // The warning has already been written when the command asks for the totals.
+    let long = format!("stats {}", " ".repeat(game::commands::LONGEST_LINE));
+    let story = story.step("a long line", &[(GOD, &long)], 2);
     let all = OF_GODS.iter();
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
     // Each takes up the story where the one before it has left everybody.
@@ -9918,6 +9936,15 @@ fn check_gods(seed: u64) {
         ),
         ("choosing a property", GOD, "a long sword of Solaar"),
         ("choosing a property", GOD, " object sound "),
+        ("a long line", GOD, "Line too long. Truncated to:"),
+        ("a long line", GOD, "Time up:    "),
+        ("stats", GOD, "Time up:    "),
+        ("stats", GOD, "Collector is already stopped"),
+        ("stats", GOD, "Collector:  running"),
+        ("stats", GOD, "Collector is already running."),
+        ("stats", GOD, "You must stop the collector first."),
+        ("stats", GOD, "Collector:  stopped"),
+        ("stats", GOD, "Stats [stop|start [freq]|reset]"),
         // Each command finds her there, or it would not have asked whom it may touch.
         (finds_dee, GOD, "I think "),
         (finds_dee, GOD, "Maybe you shouldn't do that."),
