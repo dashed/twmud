@@ -4444,6 +4444,8 @@ fn tell_with(story: impl Fn(u64) -> History + Sync, not_yet: &[&str], seeds: &[u
         .collect();
     let unknown: Vec<_> = story_of_one
         .commands()
+        // A bare return turns the page. It has no command word.
+        .filter(|line| !line.is_empty())
         .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
         // A number is for the menu, and `!` is the last line again.
         .filter(|word| word.parse::<u32>().is_err() && word != "!")
