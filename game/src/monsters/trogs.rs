@@ -1,16 +1,20 @@
 //! The troglodytes call on their god. The shaman is a cleric the rest of the time.
 
 use super::Procedure;
-use crate::effects::race::TROGLODYTE;
-use crate::fight::Blow;
-use crate::find::{People, Wanted, person};
+use crate::carrying;
+use crate::commands::Whose;
+use crate::effects::race::{self, TROGLODYTE};
+use crate::fight::{Blow, gets_up};
+use crate::find::{People, Things, Wanted, item, person};
+use crate::following::Obeying;
 use crate::leaving::{self, Leaver};
 use crate::movement::come_into;
 use crate::newcomers;
 use crate::random::Random;
 use crate::sight::can_see;
+use crate::sounds::is_deaf;
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{CharacterId, Gone, Kind};
+use crate::world::live::{CharacterId, Gone, Kind, RoomId};
 use crate::world::number::MonsterNumber;
 
 use super::abilities::Scene;
@@ -23,6 +27,69 @@ struct Guest {
     player: bool,
     visible: bool,
     level: u8,
+    race: i16,
+}
+
+fn guests(
+    scene: &impl Scene,
+    who: CharacterId,
+    room: RoomId,
+) -> impl Iterator<Item = (CharacterId, Guest)> {
+    let world = scene.world();
+    world.people(room).filter_map(move |other| {
+        let is = world.character(other)?;
+        Some((
+            other,
+            Guest {
+                player: is.kind() == Kind::Player,
+                visible: can_see(scene, who, other),
+                level: is.life().level(),
+                race: is.traits().race,
+            },
+        ))
+    })
+}
+
+fn for_the_pot<T>(mut seen: impl Iterator<Item = (T, Guest)>) -> Option<T> {
+    seen.find(|(_, g)| !g.player && race::is_animal(g.race) && g.visible)
+        .map(|(who, _)| who)
+}
+
+/// The cook attacks before looking for a corpse. Even a failed attempt
+/// to get it is followed by the order to put a corpse in the pot.
+pub(super) fn cooks(
+    scene: &mut (impl Scene + carrying::Scene + Obeying),
+    who: CharacterId,
+) -> Result<Procedure, Gone> {
+    let world = scene.world();
+    let here = world.still_there(who)?;
+    let Some(room) = world.room_of(who).filter(|_| world.is_awake(who)) else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    if world.opponent(who).is_some() {
+        gets_up(scene, who);
+        return Ok(Procedure::GoesOn(here));
+    }
+    let animal = for_the_pot(guests(scene, who, room));
+    if let Some(animal) = animal {
+        if !is_deaf(scene.world(), who) {
+            let text = "$n cackles 'Something else for the pot!'";
+            scene.act(&Act::new(text, who), To::Room);
+        }
+        return scene
+            .strikes(who, animal, Blow::Plain)
+            .map(Procedure::Everything);
+    }
+    if item(scene, who, Wanted::read(b"corpse"), Things::OnTheFloor).is_none() {
+        return Ok(Procedure::GoesOn(here));
+    }
+    // semguard: -commands-through-interpret -- the cook calls do_get directly before giving the put order
+    carrying::get(scene, who, b"corpse");
+    scene.world().still_there(who)?;
+    let text = "$n cackles 'Into the soup with it!'";
+    scene.act(&Act::new(text, who), To::Room);
+    scene.does(who, b"put corpse pot", Whose::HANDED_ON);
+    scene.world().still_there(who).map(Procedure::Everything)
 }
 
 fn needs_help(mut guests: impl Iterator<Item = Guest>) -> bool {
@@ -39,14 +106,7 @@ pub(super) fn calls(scene: &mut impl Scene, who: CharacterId) -> bool {
     let Some(room) = world.room_of(who) else {
         return false;
     };
-    let guests = world.people(room).filter_map(|other| {
-        let is = world.character(other)?;
-        Some(Guest {
-            player: is.kind() == Kind::Player,
-            visible: can_see(scene, who, other),
-            level: is.life().level(),
-        })
-    });
+    let guests = guests(scene, who, room).map(|(_, one)| one);
     if !needs_help(guests) {
         return false;
     }
@@ -146,6 +206,41 @@ pub(super) fn visits(scene: &mut impl Scene, who: CharacterId) -> Option<Result<
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn first_animal_the_cook_can_see() {
+        let guests: [Guest; 3] = kani::any();
+        let wanted = for_the_pot(guests.into_iter().enumerate());
+        let meal = |g: Guest| {
+            let species = g.race == 8 || g.race == 11 || g.race == 14;
+            species && g.visible && !g.player
+        };
+        for i in 0..3 {
+            if meal(guests[i]) {
+                assert!(wanted.is_some_and(|j| j <= i));
+            }
+        }
+        if let Some(i) = wanted {
+            assert!(meal(guests[i]));
+        }
+        kani::cover!(
+            wanted == Some(1)
+                && guests[0].race == 13
+                && guests[0].visible
+                && !guests[0].player
+                && meal(guests[2])
+        );
+        kani::cover!(
+            wanted == Some(2)
+                && guests[0].race == 8
+                && guests[0].player
+                && guests[1].race == 11
+                && !guests[1].visible
+                && guests[2].race == 14
+        );
+        kani::cover!(wanted.is_none());
+    }
+
     #[kani::proof]
     #[kani::unwind(5)]
     fn the_priest_first_then_the_first_ally_in_a_fight() {

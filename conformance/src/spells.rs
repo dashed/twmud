@@ -384,7 +384,7 @@ pub struct Left {
     pub weight: i32,
 }
 
-/// What a program of a thing does when somebody puts it on or takes it off.
+/// What a program of a thing does when somebody puts it on, takes it off or picks it up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Does {
     /// The thing is gone.
@@ -699,11 +699,11 @@ pub enum Event {
         experience: i64,
         class: i64,
     },
-    /// The programs of a thing run, for somebody who has put it on, or taken it off.
+    /// The programs of a thing run after somebody handles it.
     Handled {
         thing: i64,
         who: i64,
-        is_off: bool,
+        how: Handled,
     },
     /// As if standing in this room.
     Scries {
@@ -946,10 +946,10 @@ pub fn start(program: &Path) -> Program {
 pub const CORPSE: ItemNumber = ItemNumber(6049);
 
 /// The kinds of items that a spell makes, or asks for: also corpses, stones and all pieces of armor.
-const WANTED: [i32; 80] = [
+const WANTED: [i32; 81] = [
     15, 20, 3022, 3032, 3042, 3050, 3052, 4052, 6013, 18950, 18951, 32311, 32312, 32313, 32314,
-    32315, 32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 30205, 5233, 5230, 5239, 5243, 1,
-    61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
+    32315, 32316, 6705, 6720, 6722, 6778, CORPSE.0, 6824, 21101, 21111, 30205, 5233, 5230, 5239,
+    5243, 1, 61, 9, 112, 113, 100, 99, 97, 119, 3895, 6724, 10940, 12819, 19,
     // An apple, which becomes a sample or a ration, and what somebody tans.
     544, 6641, 6642, 6643, 6644, 6645, 6646, 6647, 6648,
     // The bottle of a druid, and what they brew of.
@@ -2044,7 +2044,12 @@ impl Seen {
                 "handled" => seen.events.push(Event::Handled {
                     thing: number(0),
                     who: number(1),
-                    is_off: number(2) != 0,
+                    how: match number(2) {
+                        0 => Handled::Worn,
+                        1 => Handled::Removed,
+                        2 => Handled::Taken,
+                        _ => unreachable!("no other trigger here"),
+                    },
                 }),
                 "pushed" => seen.events.push(Event::Pushed {
                     who: number(0),
@@ -3260,6 +3265,15 @@ impl Stage for Ours<'_> {
     }
 }
 
+// Only getting something off the floor and putting it away. The
+// command that shows a room elsewhere, donate, is never asked for.
+impl game::looking::Eyes for Ours<'_> {
+    fn follow_trail(&mut self, _: CharacterId) {
+        unreachable!("neither command looks for a trail");
+    }
+}
+impl game::carrying::Scene for Ours<'_> {}
+
 impl Handling for Ours<'_> {
     fn springs(&mut self, _: CharacterId, item: ItemId) -> bool {
         let thing = self.world.item(item).unwrap();
@@ -3278,7 +3292,7 @@ impl Handling for Ours<'_> {
         self.happens(Some(Event::Handled {
             thing: which as i64,
             who: self.number(by),
-            is_off: how == Handled::Removed,
+            how,
         }));
         match self.scene.things[which].program {
             Some(Does::Vanish) => {
@@ -3489,7 +3503,7 @@ impl Obeying for Ours<'_> {
     }
 }
 
-/// A guard order, or what the old mage orders a charmed monster to do.
+/// A guard order, a charmed monster or the troglodyte cook.
 impl following::Commands for Ours<'_> {
     fn carries_out(
         &mut self,
@@ -3500,6 +3514,7 @@ impl following::Commands for Ours<'_> {
     ) -> bool {
         match handler {
             Handler::Guard => guard::guard(self, who, argument),
+            Handler::Put => game::carrying::put(self, who, argument),
             Handler::Remove => wearing::remove(self, who, argument),
             // do_kill delegates to do_hit on monsters. A god's own
             // command, with the power to kill outright, does not get here.

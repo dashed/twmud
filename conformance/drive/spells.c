@@ -97,7 +97,7 @@
  *                          for each monster that was not in the game before. It has its line `person`
  *                          behind those of the others, and is counted on after them
  *                          handled THING WHO HOW, before its program does anything: 0 for put
- *                          on and 1 for taken off
+ *                          on, 1 for taken off and 2 for picked up
  *                          door ROOM WAY FLAGS, of the first room, its neighbor and the far one
  *                          fights WHO WHOM, of all who fight, new monsters aside
  *                          blows WHO MORE, of all who have more or fewer in their next turn
@@ -869,7 +869,9 @@ static void note_reach(struct char_data *ch, struct char_data *whom, struct obj_
 #define specialaffects specialaffects_for_flights
 #define attack_hit_type attack_hit_type_for_flights
 #define range_hit note_reach
+#define oprog_get_trigger(obj, ch) note_handled(obj, ch, 2)
 #include "act.obj1.c"
+#undef oprog_get_trigger
 #undef ban_list_element
 #undef special_affect_type
 #undef specialaffects

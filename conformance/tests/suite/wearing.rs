@@ -595,11 +595,17 @@ fn notes(scene: &Scene, seen: &Seen) {
     let (mut is_worn, mut is_on) = (false, [false; 2]);
     for event in &seen.events {
         match event {
-            Event::Handled { thing, is_off, .. } => {
+            Event::Handled { thing, how, .. } => {
+                use game::program::Handled;
+                let is_off = match how {
+                    Handled::Worn => false,
+                    Handled::Removed => true,
+                    _ => unreachable!("only wearing and removing here"),
+                };
                 is_worn = true;
-                is_on[usize::from(*is_off)] = true;
+                is_on[usize::from(is_off)] = true;
                 cover(!is_off, "worn");
-                cover(*is_off, "taken off");
+                cover(is_off, "taken off");
                 let program = scene.things[usize::try_from(*thing).unwrap()].program;
                 cover(program == Some(Does::Vanish), "a program ends it");
                 cover(program == Some(Does::DropAll), "a program takes the others");

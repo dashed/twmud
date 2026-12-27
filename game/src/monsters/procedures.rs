@@ -87,7 +87,7 @@ pub fn turn<S>(scene: &mut S, kind: MonsterNumber) -> Option<Result<Procedure, G
 where
     S: abilities::Scene
         + crate::socials::Acting
-        + crate::carrying::Handling
+        + crate::carrying::Scene
         + crate::fight::Cursed
         + crate::skills::Played
         + crate::following::Obeying,
@@ -134,6 +134,7 @@ where
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         MagicUser => return Some(super::mage::turn(scene)),
         Troguard => return guards::cave(scene),
+        Trogcook => return Some(super::trogs::cooks(scene, who)),
         Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
             use rules::position::Position;
             let position = scene.world().character(who)?.life().position();

@@ -87,6 +87,11 @@ pub const SHERRINPIP: i16 = 59;
 /// The last one that has a name.
 pub const LAST: i16 = NAMES.len() as i16 - 1;
 
+/// IsAnimal in utility.c counts reptiles, marine creatures and herbivores.
+pub fn is_animal(race: i16) -> bool {
+    matches!(race, 8 | 11 | 14)
+}
+
 /// What a race is called, by its number in race.h.
 pub fn name(race: i16) -> &'static str {
     let name = usize::try_from(race).ok().and_then(|race| NAMES.get(race));

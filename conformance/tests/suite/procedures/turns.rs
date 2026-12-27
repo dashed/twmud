@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 83;
+const HERE: usize = 84;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1639,9 +1639,117 @@ fn a_thief_takes_what_it_takes_in_the_server() {
     });
 }
 
+/// The cook takes what it can, and tries to put what is then in hand in the pot.
+fn cook() {
+    use conformance::spells::{Does, Left};
+    use game::program::Handled;
+    use game::world::flags::ItemFlags;
+
+    let mut server = rig();
+    let kind = all()[&Compiled::Trogcook];
+    let other = crate::spells::somebody;
+    let mut cook = other();
+    has_a_level(&mut cook, 10);
+    let cook = Person {
+        is_away: true,
+        race: 37,
+        ..cook.into_monster()
+    };
+    let mut base = crate::spells::in_a_field(vec![cook, other()]);
+    let floor = At::OnTheFloor(Place::Here);
+    base.things = vec![
+        Thing::new(floor, ItemNumber(21111)),
+        Thing::new(floor, CORPSE),
+    ];
+    let mut take = |room: &Scene, takes| {
+        let (seen, took) = room.server_turns(&mut server, kind, 31);
+        assert_eq!(took, takes);
+        assert_eq!(room.ours_turns(kind, 31), Some((seen.clone(), took)));
+        seen
+    };
+    let heard = |seen: &Seen, words: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{text,..} if text.contains(words)))
+    };
+    let seen = take(&base, true);
+    assert_eq!(seen.things[1].at, [-3, 0]);
+    assert!(seen.events.iter().any(|e| matches!(
+        e,
+        Event::Handled {
+            thing: 1,
+            who: 0,
+            how: Handled::Taken
+        }
+    )));
+    // Silence suppresses the cry over live prey alone.
+    let mut quiet = base.clone();
+    quiet.flags = RoomFlags::SILENCE;
+    let seen = take(&quiet, true);
+    assert!(heard(&seen, "Into the soup with it!"));
+    assert_eq!(seen.things[1].at, [-3, 0]);
+    for program in [Some(Does::Vanish), Some(Does::DropAll), None] {
+        let mut room = base.clone();
+        room.things[1].program = program;
+        room.things.push(Thing::new(At::Carried(0), CORPSE));
+        if program.is_none() {
+            room.things[1].left = Some(Left {
+                what: "corpse",
+                name: "ox",
+                level: 1,
+                weight: 20_000,
+            });
+        }
+        let seen = take(&room, true);
+        assert!(heard(&seen, "Into the soup"));
+        let was = seen.things.last().unwrap();
+        assert_eq!(was.at == [-3, 0], program != Some(Does::DropAll));
+    }
+    let mut hidden = base.clone();
+    hidden.things[1].flags = ItemFlags::INVISIBLE;
+    take(&hidden, false);
+    let mut busy = base.clone();
+    busy.people[0].fights = Some(1);
+    busy.people[0].falls = Some(Position::Resting);
+    take(&busy, false);
+    for race in [8, 11, 14] {
+        let mut room = base.clone();
+        let prey = Person {
+            race,
+            ..other().into_monster()
+        };
+        room.people.push(prey.clone());
+        room.people.push(Person {
+            race: 13,
+            ..prey.clone()
+        });
+        room.people.push(Person {
+            affected: AffectFlags::INVISIBLE,
+            ..prey
+        });
+        room.people.push(Person { race, ..other() });
+        for quiet in [false, true] {
+            if quiet {
+                room.flags = RoomFlags::SILENCE;
+            }
+            let seen = take(&room, true);
+            assert!(seen.events.iter().any(|e| matches!(
+                e,
+                Event::Struck {
+                    by: 0,
+                    who: 2,
+                    with: -1
+                }
+            )));
+            assert_eq!(heard(&seen, "Something else for the pot!"), !quiet);
+        }
+    }
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    cook();
     let expected = [
         "it eats a corpse",
         "something was in the corpse",
