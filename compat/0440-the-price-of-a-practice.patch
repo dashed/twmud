@@ -1,0 +1,28 @@
+Quote the price of a practice that the statue charges.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -4990,7 +4990,8 @@
+     return (TRUE);
+ }
+ 
+-#define PRACTICE_COST 1000000
++#define PRACTICE_MILLIONS 1
++#define PRACTICE_COST (PRACTICE_MILLIONS * 1000000)
+ SPECIAL(practice_master)
+ {
+     char buf[MAX_STRING_LENGTH];
+@@ -5012,7 +5013,11 @@
+     }
+ 
+     if (cmd==59) {
+-      send_to_char("I can show you methods with which you can expand your learning capacity.  For a mere 10 million experience points I can help you in this area.\n\r",ch);
++      snprintf(buf, sizeof(buf),
++               "I can show you methods with which you can expand your learning capacity.  "
++               "For a mere %d million experience points I can help you in this area.\n\r",
++               PRACTICE_MILLIONS);
++      send_to_char(buf, ch);
+ 	return(TRUE);
+     }
+ 

@@ -9520,6 +9520,32 @@ fn of_gods() -> Vec<Called> {
 
 #[test]
 fn pupils_learn_the_same() {
+    {
+        let [mut ann, mut bob, _, god] = people([3005; 4]);
+        (ann.points.exp, ann.practices) = (1_000_000, 30);
+        (bob.points.exp, bob.practices) = (999_999, 2);
+        let history = History::new("one practice", 1, empty_world)
+            .player(ANN, ann, false)
+            .player(BOB, bob, false)
+            .player(GOD, god, false)
+            .log_in(ANN)
+            .log_in(BOB)
+            .log_in(GOD)
+            .step("the statue", &[(GOD, "load m 699")], 3)
+            .step("the price", &[(ANN, "list lessons")], 4)
+            .step("one more", &[(ANN, "buy practices"), (BOB, "buy practice")], 4)
+            .stop();
+        let there = record(&history, &Side::of(Build::Normal));
+        let [ann, bob] = [ANN, BOB].map(|who| {
+            (0..history.steps.len())
+                .map(|step| there.text_of(who, step))
+                .collect::<String>()
+        });
+        there.world.delete();
+        assert!(ann.contains("You now have an extra practice."));
+        assert!(bob.contains("You cannot afford my services."));
+        assert!(ann.contains("1 million experience points"), "the quote");
+    }
     let [told] = Witnesses::Pupils.tell([pupils]);
     told.are_read_in(
         &[
