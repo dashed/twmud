@@ -37,6 +37,9 @@ pub use table::{Numbered, Table};
 pub use writing::{Guide, Notice, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
+/// The size of one line of numbers, including its terminating zero.
+pub(crate) const RECORD_SIZE: usize = reader::LINE;
+
 pub(crate) use reader::{is_space, number, without_space};
 
 use reader::{Findings, Reader};

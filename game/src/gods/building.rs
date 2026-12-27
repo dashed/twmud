@@ -10,6 +10,36 @@ use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber, ZoneNumber};
 use crate::world::template::LAST_ROOM;
 
+mod plans;
+pub use plans::instazone;
+
+/// A name within the directory of a builder's files. The server supplies the directory.
+#[derive(Clone, Debug)]
+pub struct Leaf(Vec<u8>);
+
+impl Leaf {
+    fn new(name: &[u8]) -> Option<Leaf> {
+        if name.is_empty()
+            || matches!(name, b"." | b"..")
+            || name.contains(&b'/')
+            || name.contains(&0)
+        {
+            return None;
+        }
+        Some(Leaf(name.to_vec()))
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// A file is in place only after all of it was written and the folder flushed.
+pub trait Drawings: Telling {
+    #[must_use]
+    fn writes_zone(&mut self, file: &Leaf, bytes: &[u8]) -> bool;
+}
+
 /// A number where a room can be made. Both `goto` and `create` go through this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Site {
@@ -45,26 +75,41 @@ enum Refused {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Sites {
+struct Span {
     first: Site,
     last: Site,
 }
 
-impl Sites {
-    fn between(first: i64, last: i64) -> Result<Sites, Refused> {
+impl Span {
+    fn between(first: i64, last: i64) -> Result<Span, Refused> {
         if first > last {
             return Err(Refused::Usage);
         }
         let first = Site::new(first).ok_or(Refused::Outside)?;
         let last = Site::new(last).ok_or(Refused::Outside)?;
-        if last.number.0 - first.number.0 >= MOST {
+        Ok(Span { first, last })
+    }
+
+    fn includes(self, number: RoomNumber) -> bool {
+        (self.first.number..=self.last.number).contains(&number)
+    }
+}
+
+/// Only a limited span may create new rooms.
+#[derive(Clone, Copy, Debug)]
+struct Sites(Span);
+
+impl Sites {
+    fn between(first: i64, last: i64) -> Result<Sites, Refused> {
+        let span = Span::between(first, last)?;
+        if last - first >= MOST {
             return Err(Refused::TooMany);
         }
-        Ok(Sites { first, last })
+        Ok(Sites(span))
     }
 
     fn each(self) -> impl Iterator<Item = Site> {
-        (self.first.number.0..=self.last.number.0).map(|n| Site {
+        (self.0.first.number.0..=self.0.last.number.0).map(|n| Site {
             number: RoomNumber(n),
         })
     }
@@ -313,7 +358,7 @@ mod proofs {
         let fits = 0 <= first && last <= LAST_ROOM.0 && (1..=i128::from(MOST)).contains(&count);
         assert!(fits == wanted.is_ok());
         match wanted {
-            Ok(sites) => assert!(sites.first.number.0 == first && sites.last.number.0 == last),
+            Ok(sites) => assert!(sites.0.first.number.0 == first && sites.0.last.number.0 == last),
             Err(Refused::Usage) => assert!(last < first),
             Err(Refused::Outside) => assert!(first < 0 || last > LAST_ROOM.0),
             Err(Refused::TooMany) => assert!(count > i128::from(MOST)),

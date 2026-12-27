@@ -17,7 +17,7 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
-use game::gods::building::Zoning;
+use game::gods::building::{Drawings, Leaf, Zoning};
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
@@ -362,6 +362,17 @@ impl<P> Stage for Play<'_, P> {
 impl<P> Making for Play<'_, P> {
     fn parts(&mut self) -> Parts<'_, impl Random> {
         self.game.parts()
+    }
+}
+
+impl<P> Drawings for Play<'_, P> {
+    fn writes_zone(&mut self, file: &Leaf, bytes: &[u8]) -> bool {
+        if let Err(why) = self.game.files.write_zone(file, bytes) {
+            self.game
+                .log(format!("Cannot write zone file: {why}").as_bytes());
+            return false;
+        }
+        true
     }
 }
 

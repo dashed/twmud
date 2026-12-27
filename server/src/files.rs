@@ -12,6 +12,7 @@ use game::bans::Bans;
 use game::boards::{BoardNumber, Shelf};
 use game::calendar::UnixTime;
 use game::channels::log::not_written;
+use game::gods::building::Leaf;
 use game::guilds;
 use game::last_corpse::{Apart, Corpses};
 use game::mail::{self, Done, Letters};
@@ -318,6 +319,53 @@ impl Files {
     /// Those of the boards.
     pub fn boards(&self) -> impl Shelf {
         OnTheShelf { files: self }
+    }
+
+    /// The directory itself must be a directory, and an existing destination a plain file.
+    fn builder_file(&self, directory: &str, leaf: &Leaf, extension: &[u8]) -> io::Result<PathBuf> {
+        let folder = self.lib.join(directory);
+        if !fs::symlink_metadata(&folder)?.is_dir() {
+            return Err(io::Error::other("no such builder directory"));
+        }
+        let name = [leaf.bytes(), extension].concat();
+        let file = folder.join(std::ffi::OsStr::from_bytes(&name));
+        if there(fs::symlink_metadata(&file))?.is_some_and(|it| !it.is_file()) {
+            return Err(io::Error::other("no such builder file"));
+        }
+        Ok(file)
+    }
+
+    /// Builders choose their own file names. Even a name ending in .tmp can
+    /// be another area. The library lock covers the choice and the installation.
+    fn builder_place(name: PathBuf) -> io::Result<Place> {
+        for n in 0..=u32::MAX {
+            let new = name.with_file_name(format!(".building {n}"));
+            if there(fs::symlink_metadata(&new))?.is_none() {
+                return Ok(Place {
+                    name,
+                    new,
+                    from: None,
+                });
+            }
+        }
+        Err(io::Error::other("no temporary name for a builder's file"))
+    }
+
+    fn failure(place: &Place, failed: Failed<io::Error>) -> io::Error {
+        let Failed { step, why } = failed;
+        if !matches!(step, Step::Create | Step::FlushFolder) {
+            let _ = remove(&place.new);
+        }
+        let what = format!("{step:?} for {}: {why}", place.name.display());
+        io::Error::new(why.kind(), what)
+    }
+
+    pub fn write_zone(&self, leaf: &Leaf, bytes: &[u8]) -> io::Result<()> {
+        let name = self.builder_file("zone", leaf, b"")?;
+        let mut place = Self::builder_place(name)?;
+        install(&mut place, bytes)
+            .map(drop)
+            .map_err(|why| Self::failure(&place, why))
     }
 
     /// Who may not come here, if there is such a list.

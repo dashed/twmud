@@ -2250,6 +2250,10 @@ spells	proof	kani	game::spells::casting::proofs::nobody_pays_more_than_the_price
 spells	proof	kani	game::spells::casting::proofs::a_cleric_casts_bless_at_thirteen	proved	linux
 spells	proof	kani	game::spells::casting::proofs::a_page_is_used_up_or_lasts	proved	linux
 spells	proof	kani	game::spells::identify::proofs::the_whole_book_is_read_in_order	proved	linux
+gods	proof	kani	game::gods::building::plans::proofs::each_comment_stays_with_its_record	proved	linux
+gods	proof	kani	game::gods::building::plans::proofs::one_extra_byte_in_a_comment_is_noticed	refuted	linux
+gods	proof	kani	game::gods::building::plans::proofs::all_flagged_exits_are_written_and_the_lock_comes_first	proved	linux
+gods	proof	kani	game::gods::building::plans::proofs::a_lock_hidden_by_a_closed_door_is_noticed	refuted	linux
 gods	proof	kani	equal::builders::room_creation_checks_both_ends	proved	linux
 gods	proof	kani	equal::builders::a_zone_includes_its_last_room	proved	linux
 gods	proof	kani	equal::builders::resets_go_in_order	proved	linux

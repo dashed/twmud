@@ -241,6 +241,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::InscribeSpellbook => {
             |play, given| tinkering::inscribe(play, given.who, given.argument)
         }
+        Handler::Instazone => |play, given| building::instazone(play, given.who, given.argument),
         Handler::Insult => |play, given| socials::insult(play, given.who, given.argument),
         Handler::Inventory => |play, given| looking::inventory(play, given.who),
         Handler::Invis => |play, given| match given.number {
@@ -586,9 +587,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         },
         // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
         // from this whole `match`.
-        Handler::Edit | Handler::Ident | Handler::Instazone | Handler::Rload | Handler::Rsave => {
-            return None;
-        }
+        Handler::Edit | Handler::Ident | Handler::Rload | Handler::Rsave => return None,
     };
     Some(does)
 }

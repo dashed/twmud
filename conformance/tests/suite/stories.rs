@@ -1061,6 +1061,18 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "instazone",
+        &[
+            (ANN, "instazone 2625 3111"),
+            (GOD, "instazone"),
+            (GOD, "instazone 4 3"),
+            (GOD, "instazone 50000 50000"),
+            (GOD, "instazone 2625 3111"),
+            (GOD, "instazone 2625,3111,sketch"),
+            (GOD, "instazone 399 399 wide"),
+        ],
+    ),
+    (
         "invisible",
         &[
             (GOD, "invisible"),
@@ -4427,6 +4439,29 @@ fn tell(history: &History) -> (Seen, Telling) {
     }
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
+    if history.name == "gods" {
+        let folder = here.world.lib().join("zone");
+        assert_eq!(
+            fs::read(folder.join("sketch.zon.tmp")).unwrap(),
+            b"neighbour\n"
+        );
+        assert_eq!(
+            fs::read(folder.join(".building 0")).unwrap(),
+            b"unchanged\n"
+        );
+        let wide = fs::read(folder.join("wide.zon")).unwrap();
+        assert_eq!(wide.len(), 255);
+        assert!(wide.starts_with(b"D 0 399 1 0   ; WWW") && wide.ends_with(b"W\n"));
+        let text = fs::read(folder.join("sketch.zon")).unwrap();
+        assert_eq!(text, fs::read(folder.join("Propgod.zon")).unwrap());
+        for command in ["M 0 545 ", "O 0 3096 ", "D 0 3111 3 "] {
+            let mut lines = text.split(|b| *b == b'\n');
+            assert!(
+                lines.any(|line| line.starts_with(command.as_bytes())),
+                "{command}"
+            );
+        }
+    }
     // Only there: see `interpose/asked.cc`.
     if SAYS_WHOM {
         names_its_bounds(&there);
@@ -7502,6 +7537,14 @@ fn waiting(seed: u64) -> History {
 fn city_of_gods(label: &str) -> World {
     // There may be two pastries, and one lies where nobody comes.
     let world = city_with(label, &["C 1 3064 1 2", &format!("O 0 3011 2 {FOUNTAIN}")]);
+    fs::create_dir_all(world.lib().join("zone")).unwrap();
+    let area = world.lib().join("zone");
+    fs::write(area.join("sketch.zon.tmp"), b"neighbour\n").unwrap();
+    fs::write(area.join(".building 0"), b"unchanged\n").unwrap();
+    edit(&world, "tinyworld.wld", 399, |room| {
+        room.replace("Coding Changes Room~", &format!("{}~", "W".repeat(300)))
+            .replace("0 -1 3054", "1 -1 3054")
+    });
     edit(&world, "tinyworld.mob", DUMMY, |monster| {
         let (sits, stands) = ("\n6 6 5 ", "\n8 8 5 ");
         assert!(monster.contains(sits), "{monster}");
@@ -10309,6 +10352,7 @@ fn check_gods(seed: u64) {
         ("create", GOD, "You form much order out of Chaos"),
         ("create", GOD, "[40000] NONE"),
         ("create", GOD, "[40001] NONE"),
+        ("instazone", GOD, "Instazone <start_room> <end_room>"),
         ("swapzone", GOD, "Systax: swap [zone_num]"),
         ("swapzone", GOD, "Zone nubmer out of range"),
         ("swapzone", GOD, "I cannot swap that zone right now."),
