@@ -1,0 +1,110 @@
+Give appraisal estimates in the same order everywhere and keep them in range.
+
+diff --git a/src/skills.c b/src/skills.c
+--- a/src/skills.c
++++ b/src/skills.c
+@@ -8,6 +8,7 @@
+ #include <assert.h>
+ #include <sys/time.h>
+ #include <math.h>
++#include <limits.h>
+ #include "structs.h"
+ #include "utils.h"
+ #include "race.h"
+@@ -5625,17 +5626,20 @@
+ int app_rand(int num, int percent)
+ {
+   float rnum;
+-  int rval;
++  long long rval;
+ 
+   rnum=(number(0,1) ? 1.0 :-1.0);
+-  rval=num - (int)(num * (rnum * (float)(percent/100.0)));
+-  return(rval);
++  rval=(long long)num - (long long)(num * (rnum * (float)(percent/100.0)));
++  if (rval > INT_MAX) return INT_MAX;
++  if (rval < INT_MIN) return INT_MIN;
++  return (int)rval;
+ }
+ 
+ void do_appraise(struct char_data *ch, char *argument, int cmd)
+ {
+   char obj_name[MAX_INPUT_LENGTH], buf[MAX_STRING_LENGTH], buf2[MAX_STRING_LENGTH];
+   int BitMask, percent;
++  int first, second, third;
+   struct obj_data *obj;
+ 
+   if (!can_do(ch,SKILL_APPRAISE))
+@@ -5697,9 +5701,10 @@
+   sprintf(buf,"Weight: %d", obj->obj_flags.weight);
+   if (HasClass(ch, CLASS_THIEF))
+     {
+-      sprintf(buf2,", Value: %d, Rent cost: %d\n\r",
+-	      MAX(app_rand(obj->obj_flags.cost,percent),-1),
+-	      MAX(app_rand(obj->obj_flags.cost_per_day,percent),-1));
++      /* Draw from the right, as the game does on Linux, also on other systems. */
++      int rent = MAX(app_rand(obj->obj_flags.cost_per_day,percent),-1);
++      int value = MAX(app_rand(obj->obj_flags.cost,percent),-1);
++      sprintf(buf2,", Value: %d, Rent cost: %d\n\r", value, rent);
+       strcat(buf,buf2);
+     }
+   strcat(buf,"\n\r");
+@@ -5749,9 +5754,10 @@
+   case ITEM_STAFF :
+     if (HasClass(ch, CLASS_MAGIC_USER))
+       {
++	third = MAX(app_rand(obj->obj_flags.value[2],percent),1);
++	second = MAX(app_rand(obj->obj_flags.value[1],percent),1);
+ 	sprintf(buf, "Has %d charges, with %d charges left.\n\r",
+-		MAX(app_rand(obj->obj_flags.value[1],percent),1),
+-		MAX(app_rand(obj->obj_flags.value[2],percent),1));
++		second, third);
+ 	send_to_char(buf, ch);
+ 
+ 	sprintf(buf, "Level %d spell of:\n\r",
+@@ -5774,9 +5780,10 @@
+     if(HasClass(ch,CLASS_WARRIOR) || HasClass(ch,CLASS_PALADIN) ||
+        HasClass(ch,CLASS_RANGER))
+       {
++	third = MAX(app_rand(obj->obj_flags.value[2],percent),1);
++	second = MAX(app_rand(obj->obj_flags.value[1],percent),1);
+ 	sprintf(buf, "Damage Dice is '%dD%d'\n\r",
+-		MAX(app_rand(obj->obj_flags.value[1],percent),1),
+-		MAX(app_rand(obj->obj_flags.value[2],percent),1));
++		second, third);
+ 	send_to_char(buf, ch);
+       }
+     break;
+@@ -5784,11 +5791,11 @@
+   case ITEM_FIREWEAPON :
+     if(HasClass(ch,CLASS_RANGER))
+       {
++	third = MAX(app_rand(obj->obj_flags.value[2],percent),1);
++	second = MAX(app_rand(obj->obj_flags.value[1],percent),1);
+ 	sprintf(buf, "Hit is '%d'\n\rMax range/Dam is '%d'\n\r"
+ 		"Type of bow[must match arrow type #] is '%d'\n\r",
+-		MAX(app_rand(obj->obj_flags.value[1],percent),1),
+-		MAX(app_rand(obj->obj_flags.value[2],percent),1),
+-		obj->obj_flags.value[3]);
++		second, third, obj->obj_flags.value[3]);
+ 	send_to_char(buf, ch);
+       }
+     break;
+@@ -5796,13 +5803,13 @@
+   case ITEM_MISSILE :
+     if(HasClass(ch,CLASS_RANGER))
+       {
++	third = MAX(app_rand(obj->obj_flags.value[2],percent),1);
++	second = MAX(app_rand(obj->obj_flags.value[1],percent),1);
++	first = MAX(app_rand(obj->obj_flags.value[0],percent),0);
+ 	sprintf(buf, "Change of breaking on impact[Percentage] is '%d'\n\r"
+ 		"Damage Dice is '%dD%d'\n\r"
+ 		"Type of arrow[must match bow type #] is '%d'\n\r",
+-		MAX(app_rand(obj->obj_flags.value[0],percent),0),
+-		MAX(app_rand(obj->obj_flags.value[1],percent),1),
+-		MAX(app_rand(obj->obj_flags.value[2],percent),1),
+-		obj->obj_flags.value[3]);
++		first, second, third, obj->obj_flags.value[3]);
+ 	send_to_char(buf, ch);
+       }
+     break;

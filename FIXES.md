@@ -194,6 +194,7 @@ Faults that are known and were left as they are, with the reasons, are in
 | The blackjack dealer could misunderstand a bet without an amount. | The dealer asks how much to bet. | [0399](compat/0399-a-bet-that-is-no-number.patch) |
 | A seat at blackjack could stay occupied after somebody left. | The seat belongs to the person in the room. Looking into another room or losing a link keeps it. | [0400](compat/0400-a-seat-ends-with-the-visit.patch) |
 | When you stayed, the dealer named the card already showing. | The dealer reveals the hidden card. | [0421](compat/0421-the-hidden-card.patch) |
+| Appraise could give an impossible estimate for a very large number. The same rolls could also give different estimates on different machines. | Estimates stop at the largest value the game can show. It rolls for the details in the same order as the live game. | [0424](compat/0424-appraisal-estimates.patch) |
 
 ## Characters and items that could be lost
 
