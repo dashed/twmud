@@ -1245,7 +1245,8 @@ impl World for Host<'_> {
         };
         self.skip_pure();
         let programs = self.programs;
-        let Some(_level) = programs.room_for_a_command(self) else {
+        let command = game::program::CommandLine::Plain(line);
+        let Some(_level) = programs.room_for_a_command(self, &command) else {
             return;
         };
         self.expect(&format!("? command {} 1 {}", who.0, Hex(line)));

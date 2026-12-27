@@ -72,10 +72,10 @@ impl Running {
         Some(Level(Some(self)))
     }
 
-    /// One command more. It only counts while a program runs: what somebody types can be inside
-    /// each other too, as with an alias, and that ends when its line is too long.
-    pub fn commands(&self) -> Option<Level<'_>> {
-        if self.depth.get() == 0 {
+    /// Count a command of a program or one made by substituting variables. An alias alone
+    /// ends at the ordinary limit on the length of a line.
+    pub fn commands(&self, expanded: bool) -> Option<Level<'_>> {
+        if !expanded && self.depth.get() == 0 {
             return Some(Level(None));
         }
         self.goes_in()
@@ -100,7 +100,8 @@ impl Running {
 mod proofs {
     use super::*;
 
-    /// However many are inside each other already. The limits themselves are compared with the C++ server.
+    /// A line made from variables counts even outside a program. Plain player input keeps
+    /// its existing limit. A completed command gives back exactly the level that it used.
     #[kani::proof]
     fn what_somebody_types_does_not_count() {
         let running = Running {
@@ -108,14 +109,20 @@ mod proofs {
             levels: Cell::new(kani::any()),
             steps: Cell::new(kani::any()),
         };
-        let (runs, levels) = (running.depth.get() > 0, running.levels.get());
-        let goes = running.commands();
-        assert!(goes.is_some() == (!runs || levels < MOST_LEVELS));
-        let counts = goes.is_some() && runs;
-        assert!(running.levels.get() == if counts { levels + 1 } else { levels });
-        kani::cover!(!runs && levels == MOST_LEVELS, "typed");
-        kani::cover!(counts, "of a program");
-        kani::cover!(goes.is_none(), "too deep");
+        let expanded: bool = kani::any();
+        let runs = running.depth.get() > 0;
+        let levels = running.levels.get();
+        let goes = running.commands(expanded);
+        let counts = runs || expanded;
+        let below = levels < MOST_LEVELS;
+        kani::cover!(!runs && !expanded && !below && goes.is_some(), "typed");
+        kani::cover!(runs && goes.is_some(), "of a program");
+        kani::cover!(!runs && expanded && goes.is_some(), "with variables");
+        kani::cover!(!runs && expanded && !below && goes.is_none(), "full");
+        kani::cover!(runs && expanded && !below && goes.is_none(), "too deep");
+        assert!(goes.is_some() == (!counts || below));
+        let entered = counts && below;
+        assert!(running.levels.get() == if entered { levels + 1 } else { levels });
         drop(goes);
         assert!(running.levels.get() == levels);
     }

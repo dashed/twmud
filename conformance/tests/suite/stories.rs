@@ -333,6 +333,10 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("use", &[(ANN, "use wand propbob"), (ANN, "affects")]),
     ("vote", &[(ANN, "vote"), (ANN, "vote propbob")]),
     (
+        "vprint",
+        &[(ANN, "vprint say ~~ ~missing."), (BOB, "vprint look")],
+    ),
+    (
         "wear",
         &[
             (ANN, "wear torch"),
@@ -5755,8 +5759,12 @@ mpset state dummy 3
   }
 }
 
->command_prog(pull, ch=$n, buf=$s) {
+>command_prog(pull, ch=$n, buf=$a) {
   SendToChar(\"You pull at \" + buf + \".\", ch)
+  SetVar(ch, \"n_1\", 73)
+  SetVar(ch, \"ctf_team\", \"blue\")
+  SetVar(ch, \"loaf\", GetObj(\"bread\"))
+  SetVar(ch, \"self\", ch)
   return 1
 }
 
@@ -6097,10 +6105,13 @@ fn programs(seed: u64) -> History {
             "a line is taken",
             &[
                 (ANN, "pull the rope"),
+                (ANN, "vprint pull ~N_1~Ctf_Team:~loaf:~~:~unknown:~self"),
                 (ANN, "sniff"),
                 (ANN, "knock"),
                 (BOB, "knock twice"),
                 (BOB, "look walker"),
+                (ANN, "vprint calculate 1~N_1"),
+                (BOB, "vprint calculate 1~N_1"),
             ],
             8,
         )
@@ -9335,6 +9346,7 @@ fn programs_do_the_same() {
     );
     told.are_read_in(
         &[
+            ("a line is taken", ANN, "73blue:---:~::"),
             ("the zone refuses", BOB, "Somebody is looking for you."),
             ("the zone refuses", ANN, "unable to find traces"),
             ("the tracker kneels", BOB, "Somebody is looking for you."),
@@ -9344,6 +9356,8 @@ fn programs_do_the_same() {
             ("the zone lets her", ANN, "quarry to the east"),
             ("still hunting", ANN, "faint trail to the east"),
             ("no longer hunting", ANN, "found your target"),
+            ("a line is taken", ANN, "The result is: 173\n\r"),
+            ("a line is taken", BOB, "The result is: 1\n\r"),
         ],
         &[],
     );

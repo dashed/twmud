@@ -501,6 +501,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| notes::view(play, given.who, given.argument, &play.texts().writings)
         }
         Handler::Vote => |play, given| votes::vote(play, given.who, given.argument),
+        Handler::Vprint => crate::acting::vprint,
         Handler::Wake => |play, given| posture::wake(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
@@ -560,7 +561,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Stats
         | Handler::String
         | Handler::Swapzone
-        | Handler::Vprint
         | Handler::Zexit
         | Handler::Zreset => return None,
     };

@@ -8,7 +8,7 @@ use game::commands::{
 use game::idle;
 use game::moment;
 use game::movement::{self, come_into};
-use game::program::{self, ActingIn};
+use game::program::{self, ActingIn, CommandLine};
 use game::skills::Played;
 use game::slot::Slot;
 use game::telling::{Attention, Telling};
@@ -66,11 +66,28 @@ impl<'a> Acting<'a> {
 
     /// None: nothing, as too much is inside each other already. The log has that.
     pub fn does(&mut self, line: &[u8]) -> Option<Outcome> {
+        self.carries_out(CommandLine::Plain(line))
+    }
+
+    fn carries_out(&mut self, line: CommandLine<'_>) -> Option<Outcome> {
         let whose = self.play.whose();
         let programs = self.play.programs();
-        let _level = programs.room_for_a_command(&mut self.play)?;
-        Some(interpret(self, line, whose))
+        let _level = programs.room_for_a_command(&mut self.play, &line)?;
+        Some(interpret(self, line.bytes(), whose))
     }
+}
+
+/// The line after substitution belongs to whoever sent the first one, even while they die.
+pub(crate) fn vprint(play: &mut Play<'_, Doer>, given: Given<'_>) {
+    let line = play
+        .game
+        .memory
+        .vprint(&play.game.world, given.who, given.argument);
+    let mut again = Acting {
+        dies: given.death,
+        ..Acting::of(play, given.who, given.call.whose())
+    };
+    again.carries_out(line);
 }
 
 fn rights(is: &Character) -> Rights {
