@@ -2569,6 +2569,7 @@ impl<'a> Ours<'a> {
             ours.whose = call.whose();
             let argument = call.argument();
             match call.command().handler() {
+                Handler::Compare => wearing::compare(ours, me, argument),
                 Handler::Wear => wearing::wear(ours, me, argument),
                 Handler::Wield => wearing::wield(ours, me, argument),
                 Handler::Grab => wearing::grab(ours, me, argument),

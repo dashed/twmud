@@ -3,6 +3,29 @@
 
 use super::*;
 
+/// Neither of the two dice fields can be lost when weapons are compared.
+#[kani::proof]
+fn the_measure_keeps_both_dice_fields() {
+    let values: [i32; 4] = kani::any();
+    let weapon = measure(Some(ItemKind::Weapon), values);
+    let armor = measure(Some(ItemKind::Armor), values);
+    kani::cover!(
+        values[1].checked_add(values[2]).is_none() && values[1] > 0,
+        "above an int"
+    );
+    kani::cover!(
+        values[1].checked_add(values[2]).is_none() && values[1] < 0,
+        "below an int"
+    );
+    kani::cover!(
+        values[1] > 0 && values[2] > 0 && values[1] != values[2],
+        "different dice fields"
+    );
+    assert!(weapon.is_some_and(|sum| sum - i64::from(values[1]) == i64::from(values[2])));
+    assert!(armor == Some(i64::from(values[0])));
+    assert!(measure(Some(ItemKind::FireWeapon), values).is_none());
+}
+
 fn any_thing() -> Thing {
     Thing {
         wear: WearFlags(kani::any()),

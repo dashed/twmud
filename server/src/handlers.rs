@@ -125,6 +125,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
             |play, given| settings::turns(play, given.who, given.number)
         }
         Handler::Commands => |play, given| asking::commands(play, given.who),
+        Handler::Compare => |play, given| wearing::compare(play, given.who, given.argument),
         Handler::Consider => |play, given| {
             // Which kinds of monsters have one is in spec_assign.c.
             play.is_missing(Part::SpecialProcedures);
@@ -530,7 +531,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Calculate
         | Handler::Canibalize
         | Handler::ChargeElements
-        | Handler::Compare
         | Handler::Create
         | Handler::Debug
         | Handler::Dispel

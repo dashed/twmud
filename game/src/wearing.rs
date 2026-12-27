@@ -1,7 +1,7 @@
 //! What somebody puts on, takes in hand and takes off: `wear`, `wield`, `grab`, `quickdraw` and
-//! `remove` in act.obj2.c.
+//! `remove` in act.obj2.c. `compare` in act.obj1.c only gives advice.
 //!
-//! Every command, and every program that dresses a monster, goes through two functions. [`put_on`]
+//! Commands and programs that change equipment go through two functions. [`put_on`]
 //! asks who may use an item and where it goes, and [`take_off`] whether they can let go of it.
 //! [`World::put`] asks nothing of this: whoever calls it by itself moves things that nobody has to
 //! put on, as when a player comes back into the game with all that they wore.
@@ -380,6 +380,83 @@ fn usual(world: &World, item: ItemId) -> Option<Part> {
 /// Before anything else is read of it.
 fn colon(stage: &mut impl Handling, who: CharacterId, name: Vec<u8>) {
     stage.tell(who, &[&name[..], b" :"].concat());
+}
+
+/// `do_compare` judges armour by its first value and weapons by the sum of their two dice fields.
+fn measure(kind: Option<ItemKind>, values: [i32; 4]) -> Option<i64> {
+    match kind? {
+        ItemKind::Armor => Some(values[0].into()),
+        ItemKind::Weapon => Some(i64::from(values[1]) + i64::from(values[2])),
+        _ => None,
+    }
+}
+
+/// With one name act.obj1.c looks through the inventory, even though its reply speaks of what
+/// somebody wears. It passes over weapons and armour and asks whether they could take the item again.
+fn comparable(stage: &impl Telling, who: CharacterId, first: ItemId) -> Option<ItemId> {
+    let world = stage.world();
+    let kind = world.item(first)?.kind;
+    if matches!(
+        kind.known(),
+        Some(ItemKind::Weapon | ItemKind::FireWeapon | ItemKind::Armor | ItemKind::Worn)
+    ) || !world.can_hold_more(who)
+    {
+        return None;
+    }
+    world.items_in(Place::Carried(who)).find(|id| {
+        let same = world
+            .item(*id)
+            .is_some_and(|item| item.kind == kind && item.wear.has(WearFlags::TAKE));
+        same && world.can_lift(who, *id) && can_see_item(stage, who, *id)
+    })
+}
+
+/// The two names count separately, even if they find one and the same item.
+pub fn compare(stage: &mut impl Telling, who: CharacterId, argument: &[u8]) {
+    const MISSING: &str = "You do not have that item.\n\r";
+
+    let (name, rest) = first_that_counts(argument);
+    if name.is_empty() {
+        return stage.tell(who, "Compare what to what?\n\r");
+    }
+    let carried = |word: &[u8]| find::item(stage, who, Wanted::read(word), Things::Carried);
+    let Some(first) = carried(&name) else {
+        return stage.tell(who, MISSING);
+    };
+    let (other, _) = first_that_counts(rest);
+    let second = if other.is_empty() {
+        let Some(item) = comparable(stage, who, first) else {
+            return stage.tell(who, "You aren't wearing anything comparable.\n\r");
+        };
+        item
+    } else {
+        let Some(item) = carried(&other) else {
+            return stage.tell(who, MISSING);
+        };
+        item
+    };
+    let item = |id| stage.world().item(id);
+    let (Some(one), Some(two)) = (item(first), item(second)) else {
+        return;
+    };
+    let message = if first == second {
+        "You compare $p to itself.  It looks about the same."
+    } else if one.kind == two.kind
+        && let Some(a) = measure(one.kind.known(), one.values)
+        && let Some(b) = measure(two.kind.known(), two.values)
+    {
+        match a.cmp(&b) {
+            std::cmp::Ordering::Equal => "$p and $P look about the same.",
+            std::cmp::Ordering::Greater => "$p looks better than $P.",
+            std::cmp::Ordering::Less => "$p looks worse than $P.",
+        }
+    } else {
+        "You can't compare $p and $P."
+    };
+    let act = Act::new(message, who)
+        .with(first)
+        .other(Other::Item(second));
+    stage.act(&act, To::Actor);
 }
 
 /// `wear`: a thing and maybe a part of the body, or `all`.

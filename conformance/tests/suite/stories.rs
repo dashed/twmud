@@ -184,6 +184,10 @@ const COMMANDS: &[(&str, Lines)] = &[
     ("check", &[(BOB, "check")]),
     ("cls", &[(ANN, "cls")]),
     ("color", &[(BOB, "color"), (BOB, "look"), (BOB, "color")]),
+    (
+        "compare",
+        &[(ANN, "compare torch"), (ANN, "compare torch bread")],
+    ),
     // The door of the guards is locked.
     (
         "enter",

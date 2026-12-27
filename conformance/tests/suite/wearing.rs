@@ -1,5 +1,5 @@
-//! `wear`, `wield`, `grab`, `quickdraw` and `remove`: a history of them that somebody types, with the server's own
-//! act.obj2.c beside `game::wearing`. Where a thing goes and who may use it is proved there for every
+//! Histories of `wear`, `wield`, `grab`, `quickdraw`, `remove` and `compare`, with act.obj2.c and
+//! act.obj1.c beside `game::wearing`. Where a thing goes and who may use it is proved there for every
 //! input: here both servers say the same, and it is asked of all shipped things.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -188,6 +188,12 @@ fn history(g: &mut Source) -> (Scene, Vec<String>) {
     }
     let more = (0..g.int(1..12 - lines.len())).map(|_| line(g, &carried));
     lines.extend(more.collect::<Vec<_>>());
+    let first = &words_for(carried[0])[0];
+    lines.push(if lines.len().is_multiple_of(2) {
+        format!("compare {first}")
+    } else {
+        format!("compare {first} {}", words_for(carried[1])[0])
+    });
     let mut scene = field(vec![who, onlooker], things);
     scene.is_dark = rarely(g, 5);
     (scene, lines)
@@ -429,18 +435,59 @@ fn seldom() -> Vec<(Scene, Vec<String>)> {
         field(vec![clumsy], vec![carried(ring, plain); 7]),
         vec![wears.clone(), wears, removes.clone(), removes],
     ));
+    let item = |at, number, values| Thing {
+        flags: ItemFlags::default(),
+        values,
+        ..Thing::new(at, ItemNumber(number))
+    };
+    let carried = At::Carried(0);
+    let sword = item(carried, 3022, [0, i32::MAX, 1, 11]);
+    let dagger = item(carried, 3020, [0, 1, 4, 7]);
+    let things = vec![
+        sword,
+        dagger,
+        item(carried, 3021, [0, 2, 3, 8]),
+        item(carried, 3030, [0, 0, 24, 0]),
+        item(carried, 3040, [7, 7, 0, 0]),
+        item(carried, 3042, [5, 5, 0, 0]),
+        item(At::Worn(0, Slot::Wielded), 3023, [0, 1, 3, 0]),
+        item(At::Worn(0, Slot::Body), 3041, [0; 4]),
+    ];
+    let lines = [
+        "compare",
+        "compare missing",
+        "compare long missing",
+        "compare dagger dagger",
+        "compare dagger the small",
+        "compare dagger long",
+        "compare long dagger",
+        "compare the breast shield",
+        "compare breast torch",
+        "compare breast",
+        "compare shield",
+        "compare long",
+        "compare torch",
+        "compare sword 2.sword",
+    ];
+    all.push((
+        field(vec![strong(), somebody()], things),
+        lines.map(str::to_owned).into(),
+    ));
     all
 }
 
 /// What the commands say, from their own source: each piece between the names.
 fn texts() -> BTreeSet<String> {
     let lines = compile::lines(Build::Normal);
-    let lines = lines.iter().filter(|(file, _)| file == "act.obj2.c");
     let mut texts = BTreeSet::new();
-    let mut is_here = false;
-    for (_, line) in lines {
-        is_here |= line.starts_with("void perform_wear");
-        if !is_here {
+    let mut part = None;
+    for (file, line) in &lines {
+        if (file == "act.obj2.c" && line.starts_with("void perform_wear"))
+            || (file == "act.obj1.c" && line.starts_with("void do_compare"))
+        {
+            part = Some(file);
+        }
+        if part != Some(file) {
             continue;
         }
         for literal in line.split('"').skip(1).step_by(2) {
@@ -487,17 +534,6 @@ fn both_servers_dress_everybody_alike() {
         "in the dark",
     ];
     let mut server = rig();
-    let item = |at, number, values| Thing {
-        flags: ItemFlags::default(),
-        values,
-        ..Thing::new(at, ItemNumber(number))
-    };
-    let carried = At::Carried(0);
-    let sword = item(carried, 3022, [0, i32::MAX, 1, 11]);
-    let dagger = item(carried, 3020, [0, 1, 4, 7]);
-    let scene = field(vec![somebody()], vec![sword, dagger]);
-    let (seen, _) = scene.server_reads(&mut server, "compare sword dagger", 0);
-    assert!(seen.events.iter().any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains("looks better than"))), "the two dice fields fit");
     let mut read: BTreeMap<String, u32> = texts().into_iter().map(|text| (text, 0)).collect();
     assert!(read.len() > 60, "{read:#?}");
     let mut alike = |scene: &Scene, lines: &[String], seed| {

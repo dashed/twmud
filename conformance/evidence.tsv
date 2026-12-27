@@ -759,6 +759,7 @@ items	proof	kani	game::wearing::proofs::each_thing_goes_to_a_free_place_of_its_o
 items	proof	kani	game::wearing::proofs::an_empty_body_takes_everything	proved	linux
 items	proof	kani	game::wearing::proofs::four_hands_are_enough_for_every_place	proved	linux
 items	proof	kani	game::wearing::proofs::one_class_that_may_is_enough	proved	linux
+items	proof	kani	game::wearing::proofs::the_measure_keeps_both_dice_fields	proved	linux
 effects	live	suite	effects::resurrection::a_resurrection_changes_only_what_the_death_took	ok	any
 effects	live	suite	effects::resurrection::only_a_whole_character_is_saved	ok	any
 effects	live	suite	effects::resurrection::whoever_raises_themselves_stays_with_their_corpse	ok	any
