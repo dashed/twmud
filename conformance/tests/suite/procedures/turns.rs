@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 91;
+const HERE: usize = 92;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -1672,6 +1672,10 @@ fn sticky_webs() {
     assert!(
         victim[..result].contains("throws sticky webs at you!"),
         "the throw"
+    );
+    assert!(
+        field.ours_turns(kind, 4) == Some((seen, done)),
+        "the cave spider"
     );
 }
 

@@ -129,6 +129,13 @@ pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
             "$n draws upon its abilities and ulneashes and earthquake!",
             Skill::Earthquake,
         ),
+        Compiled::WebSlinger => Habit::new(Does::Touches(
+            [
+                "$n throws sticky webs at $N!",
+                "$n throws sticky webs at you!",
+            ],
+            Skill::Web,
+        )),
         Compiled::Ghoul => Habit::new(Does::Touches(TOUCH, Skill::Paralyze)),
         Compiled::Shadow => Habit::new(Does::Touches(TOUCH, Skill::ChillTouch)),
         Compiled::CarrionCrawler => Habit {
