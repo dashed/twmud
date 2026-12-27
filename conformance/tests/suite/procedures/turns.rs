@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 89;
+const HERE: usize = 90;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -2167,9 +2167,83 @@ fn bounty_hunters() {
     again(&mut both, left);
 }
 
+/// The juggler in room 1428 starts with bread and a cup, in that order.
+fn the_juggler() {
+    use game::slot::Slot;
+    use game::world::flags::ItemFlags;
+
+    let kind = all()[&Compiled::Jugglernaut];
+    let other = crate::spells::somebody;
+    let juggler = Person {
+        is_away: true,
+        ..other().into_monster()
+    };
+    let mut scene = crate::spells::in_a_field(vec![juggler, other()]);
+    scene.kinds = Kinds::All;
+    let bread = Thing::new(At::Carried(0), ItemNumber(3010));
+    let cup = Thing::new(At::Carried(0), ItemNumber(3102));
+    scene.things = vec![
+        bread,
+        cup,
+        Thing::new(At::Worn(0, Slot::Head), ItemNumber(1)),
+    ];
+    let mut server = rig();
+    let mut both = |scene: &Scene, seed| {
+        let (seen, done) = scene.server_turns(&mut server, kind, seed);
+        assert!(
+            scene.ours_turns(kind, seed) == Some((seen.clone(), done)),
+            "the juggler, seed {seed}"
+        );
+        (seen, done)
+    };
+    let hears = |seen: &Seen, part: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:1,text} if text.contains(part)))
+    };
+    let (mut waits, mut catches, mut whirls) = (false, false, false);
+    let mut drops = [None; 2];
+    for seed in 0..256 {
+        let (seen, done) = both(&scene, seed);
+        assert_eq!(seen.things[2].at, [Slot::Head.number() as i64, 0]);
+        if !done {
+            assert_eq!(seen.drawn, 1);
+            waits = true;
+        } else if hears(&seen, "fumbles it!") {
+            assert_eq!(seen.drawn, 3);
+            let dropped = seen.things.iter().position(|t| t.at == [-2, 1]).unwrap();
+            assert!(hears(&seen, ["a loaf of bread", "a cup"][dropped]));
+            assert_eq!(seen.things[1 - dropped].at, [-1, 0]);
+            drops[dropped] = Some(seed);
+        } else {
+            assert_eq!(seen.drawn, 4);
+            catches |= hears(&seen, "catches it.");
+            whirls |= hears(&seen, "whirling.");
+        }
+        if waits && catches && whirls && drops.iter().all(Option::is_some) {
+            break;
+        }
+    }
+    assert!(waits && catches && whirls);
+    let [Some(seed), Some(_)] = drops else {
+        panic!("each item must fall")
+    };
+    scene.things.truncate(1);
+    scene.things[0].flags = ItemFlags::NODROP.with(ItemFlags::INVISIBLE);
+    let (one, done) = both(&scene, seed);
+    assert!(done && hears(&one, "something") && one.things[0].at == [-2, 1]);
+    scene.things.clear();
+    let (nothing, done) = both(&scene, seed);
+    assert!(!done && nothing.drawn == 1);
+    scene.people[0].position = Position::Sitting;
+    let (seated, done) = both(&scene, seed);
+    assert!(!done && seated.drawn == 0);
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
+    the_juggler();
     rust_monster();
     cook();
     let expected = [

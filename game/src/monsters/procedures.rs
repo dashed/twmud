@@ -159,6 +159,7 @@ where
         }
         DungeonMaster => return Some(super::dungeon::turn(scene, who, kind)),
         Herohunter => return Some(wraiths::turn(scene, who)),
+        Jugglernaut => return Some(super::juggling::turn(scene, who)),
         Ringwraith => return Some(wraiths::one_ring(scene, who)),
         Janitor => return Some(scavengers::janitor(scene, who)),
         LoneTroll => return Some(scavengers::troll(scene, who)),

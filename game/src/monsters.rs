@@ -30,6 +30,7 @@ pub mod fighter;
 pub mod guard;
 mod guards;
 mod habits;
+mod juggling;
 mod labyrinth;
 mod mage;
 pub mod mallune;
