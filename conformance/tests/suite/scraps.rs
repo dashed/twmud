@@ -172,6 +172,46 @@ fn a_driver_ends_where_a_list_is_full() {
 #[test]
 fn what_breaks_is_what_breaks_in_the_server() {
     let mut server = rig();
+    // Where there are no scraps, everything stays accounted for.
+    let mut room = in_a_field(vec![somebody()]);
+    room.kinds = Kinds::None;
+    for at in [At::Worn(0, Slot::Shield), At::Carried(0)] {
+        room.things.push(Thing {
+            flags: ItemFlags::BRITTLE,
+            ..Thing::new(at, conformance::spells::CORPSE)
+        });
+    }
+    // The sound apple falls. The other one breaks too, but there
+    // are no scraps for it either. It came out of the worn bag last.
+    for flags in [ItemFlags::BRITTLE, ItemFlags::HARDEN] {
+        room.things.push(Thing {
+            flags,
+            ..Thing::new(At::Inside(0), ItemNumber(544))
+        });
+    }
+    let seed = (0..100)
+        .find(|seed| Seeded::new(*seed).percent() < 25)
+        .unwrap();
+    let how = Means::Breath(Breath::Acid);
+    let (theirs, _) = room.server_suffers(&mut server, how, 50, Duels::Off, seed);
+    let [worn, carried, brittle, sound] = &theirs.things[..] else {
+        panic!("one of the four items is missing");
+    };
+    assert_eq!(sound.at, [-2, Place::Here.room().0]);
+    for (item, behind) in [(brittle, 0), (worn, 1), (carried, 2)] {
+        assert_eq!((item.at, item.behind), ([-1, 0], behind));
+    }
+    let notices = theirs
+        .events
+        .iter()
+        .filter(|e| matches!(e, Event::Logged(text) if text.contains("Object (V) 30 ")));
+    assert_eq!(notices.count(), 3);
+    let ours = room.ours_suffers(how, 50, Duels::Off, seed);
+    assert!(
+        theirs == ours,
+        "different consequences for the same belongings"
+    );
+
     let outcomes = [
         "nothing happens",
         "burned",

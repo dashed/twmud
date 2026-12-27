@@ -1629,7 +1629,9 @@ static void suffers(void)
     int type = word(), points = word();
     drawn = 0;
     PKILLABLE = word();
+    goes_off = true;
     DamageStuff(ch, type, points);
+    goes_off = false;
     PKILLABLE = 0;
     told();
     state();
