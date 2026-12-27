@@ -198,10 +198,11 @@ const WALKS: [&str; 6] = [
     "they arrive",
 ];
 
-#[test]
-fn a_trail_leads_the_same_way() {
+/// The skill called track has to be learned for hunt. Each real attempt takes
+/// a round, including one blocked by a lock or by the quarry already being here.
+fn by_name() {
     use crate::spells::{in_a_field, rig, somebody};
-    use conformance::spells::{Door, Place};
+    use conformance::spells::{Door, Event, Place};
     use game::class::Class;
     use game::skills::Skill;
     use game::world::number::ItemNumber;
@@ -231,15 +232,44 @@ fn a_trail_leads_the_same_way() {
             ..door
         },
     ];
+    let none = "unable to find traces";
+    let [found, lost] = scene.loses_trail(&mut server, "hunt person1", 1, "hunt person2");
+    assert!(found.read_by(0).contains("to the east"));
+    assert!(lost.read_by(0).contains(none));
+    assert_eq!([found.people[0].waits, lost.people[0].waits], [12, 12]);
 
-    let lines = ["hunt person1".into(), "hunt person2".into()];
-    let seen = scene.server_reads_all(&mut server, &lines, 0);
-    assert!(seen[0].read_by(0).contains("to the east"));
-    assert!(seen[1].read_by(0).contains("unable to find traces"));
-    assert_eq!(seen[0].people[0].waits, 12);
-    assert_eq!(seen[1].people[0].waits, 12);
-    drop(server);
+    let mut compare = |scene: &conformance::spells::Scene, line, wait, says: &str| {
+        let (seen, _) = scene.server_reads(&mut server, line, 0);
+        assert!(
+            seen.events
+                .iter()
+                .any(|event| matches!(event, Event::Reads { who: 0, text } if text.contains(says))),
+            "{line}"
+        );
+        assert_eq!(seen.people[0].waits, wait, "{line}");
+        assert_eq!(scene.ours_reads(line, 0), seen, "{line}");
+    };
+    compare(&scene, "hunt person1 again", 0, none);
+    compare(&scene, "hunt 2.person1", 0, none);
+    compare(&scene, "hunt 1.person1", 12, none);
+    scene.doors[0].flags = door.flags.with(DoorFlags::LOCKED);
+    compare(&scene, "hunt person1", 12, none);
+    scene.doors[0] = door;
+    scene.flags = RoomFlags::DARK;
+    compare(&scene, "hunt person1", 12, "to the east");
+    scene.is_dark = true;
+    compare(&scene, "hunt person1", 0, "too dark");
+    scene.is_dark = false;
+    scene.people[0].classes = Default::default();
+    scene.people[0].is_also(Class::Bard, 7);
+    compare(&scene, "hunt person1", 12, none);
+    scene.people[1].place = Place::Near;
+    compare(&scene, "hunt person1", 12, "to the east");
+}
 
+#[test]
+fn a_trail_leads_the_same_way() {
+    by_name();
     let mut server = Server::new(program());
     reaches(&WALKS, 1_000, some_walk, |walk| {
         let land = &walk.land;

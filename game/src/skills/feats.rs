@@ -755,6 +755,19 @@ fn choose(
     kind.map(|(_, feat)| *feat)
 }
 
+/// Only the hunt that goes as far as looking for a trail takes a round.
+fn hunt(stage: &mut (impl Played + crate::hunt::Tracking), able: Able<'_>) {
+    let me = stage.player();
+    if let Some(traces) = crate::hunt::seek(stage, me, able.argument()) {
+        let trial = Trial {
+            well: cost(Mana::Nothing, 1),
+            ..BY_THE_STEPS
+        };
+        let _ = able.draw(stage, &trial);
+        traces.report(stage);
+    }
+}
+
 /// `do_pick` tries even before looking for a lock. A failed roll costs half the price,
 /// a door that yields costs all of it, and nothing else costs anything, even a container that yields.
 fn pick(stage: &mut impl Played, able: Able<'_>) {
@@ -772,7 +785,12 @@ fn pick(stage: &mut impl Played, able: Able<'_>) {
 
 /// Somebody has typed a command for a skill, and all that comes of it happens.
 pub fn use_skill<
-    S: Played + Pages + Peace + crate::carrying::Handling + crate::channels::Listening,
+    S: Played
+        + Pages
+        + Peace
+        + crate::hunt::Tracking
+        + crate::carrying::Handling
+        + crate::channels::Listening,
 >(
     stage: &mut S,
     call: Call,
@@ -801,6 +819,7 @@ pub fn use_skill<
         Skill::Shift => shifting::shift(stage, call),
         Skill::Steal => with_skill(stage, call, super::stealing::steal),
         Skill::Tan => with_skill(stage, call, carving::tan),
+        Skill::Track => with_skill(stage, call, hunt),
         Skill::Throw => with_skill(stage, call, afar::throw),
         _ => return goes(stage, skill, call.argument(), |stage| ask(stage, call)),
     }

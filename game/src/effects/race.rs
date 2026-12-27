@@ -73,9 +73,12 @@ const NAMES: [&str; 60] = [
 pub const ELF: i16 = 1;
 pub const DWARF: i16 = 2;
 pub const GNOME: i16 = 4;
+pub const FELIS: i16 = 6;
+pub const CANIS: i16 = 7;
 pub const ELEMENTAL: i16 = 17;
 pub const DRAGON: i16 = 24;
 pub const UNDEAD: i16 = 25;
+pub const UNDERWORLD: i16 = 26;
 pub const HEAVEN: i16 = 27;
 pub const GOLEM: i16 = 30;
 pub const SHERRINPIP: i16 = 59;
@@ -94,15 +97,15 @@ pub fn name(race: i16) -> &'static str {
 pub fn flags(race: i16) -> Flags {
     let flags = match race {
         // Elf, half elf, forest elf.
-        1 | 49 | 50 => AffectFlags::SENSE_AURA,
+        ELF | 49 | 50 => AffectFlags::SENSE_AURA,
         // Dwarf, gnome, goblin, drow.
         2 | 4 | 23 | 29 => AffectFlags::INFRAVISION,
         // Avian, skexie, cloud giant, pixie.
         10 | 36 | 56 | 58 => AffectFlags::FLYING,
         // Canis, minotaur.
-        7 | 32 => AffectFlags::SENSE_LIFE,
+        CANIS | 32 => AffectFlags::SENSE_LIFE,
         // Felis.
-        6 => AffectFlags::DETECT_INVISIBLE,
+        FELIS => AffectFlags::DETECT_INVISIBLE,
         // Reptile.
         8 => AffectFlags::REGENERATE,
         // Cyclops.

@@ -110,6 +110,7 @@
  *                        and an empty line. A text is in hexadecimal
  *   types LINE           the first one types this. The answer is the same
  *   also_types WHO LINE  somebody else types this. The answer is the same
+ *   loses_trail WHO LINE the first one gives up a trail to WHO by typing this
  *   dies WHO             a monster without items dies. The answer is the same
  *   pulses N             so many pulses pass for what goes on by itself. The answer is the same
  *   second               another pulse in the next second of the clock. The answer is the same
@@ -694,18 +695,17 @@ static struct char_data *for_skill(int nr, int type)
     return gate;
 }
 
-#define make_mobile for_skill
-#define make_object watch_bottle
-static track_path *before_search;
-static bool returned_trail;
-
-static void note_trail(track_path *trail)
+/* Giving up a trail must release it, too. Watch only the one named below. */
+static track_path *ending_trail;
+static void note_end(track_path *trail)
 {
-    if (!returned_trail && trail && trail == before_search) returned_trail = true;
+    if (trail == ending_trail) ending_trail = NULL;
     path_kill(trail);
 }
 
-#define path_kill note_trail
+#define path_kill note_end
+#define make_mobile for_skill
+#define make_object watch_bottle
 #define hurt_oneself note_own_hurt
 #define DamageTrivia note_aura
 /* The driver checks every table lookup made by skills.c. */
@@ -1555,13 +1555,7 @@ static void types(int who)
     drawn = 0;
     goes_off = true;
     who_is_behind(&person[who]);
-    before_search = person[who].ch->hunt_info;
-    returned_trail = false;
     typed_line(person[who].ch, rest + 1);
-    if (!returned_trail && before_search && before_search != person[who].ch->hunt_info) {
-        fputs("the old trail was left behind\n", stderr);
-        exit(23);
-    }
     check_bottle();
     comes_home(&person[who]);
     goes_off = false;
@@ -1764,6 +1758,15 @@ int main(int argc, char **file)
         else if (is_next("other_spell")) spell(word());
         else if (is_next("types")) types(0);
         else if (is_next("also_types")) types(word());
+        else if (is_next("loses_trail")) {
+            ending_trail = person[0].ch->hunt_info;
+            if (!ending_trail || number_of(ending_trail->victim) != word()) exit(6);
+            types(0);
+            if (ending_trail || person[0].ch->hunt_info) {
+                fputs("the old trail was left behind\n", stderr);
+                exit(23);
+            }
+        }
         else if (is_next("dies")) {
             struct char_data *ch = person[word()].ch;
             drawn = 0;

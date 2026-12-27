@@ -23,6 +23,38 @@ pub struct Hunt {
     patience: i16,
 }
 
+/// Patience belongs to the hunter even between trails. A command that
+/// follows a name can use the turns left over from an earlier hunt.
+#[derive(Debug)]
+pub(super) enum Pursuit {
+    Idle(i16),
+    Following(Hunt),
+}
+
+impl Pursuit {
+    fn active(&self) -> Option<&Hunt> {
+        match self {
+            Self::Idle(_) => None,
+            Self::Following(hunt) => Some(hunt),
+        }
+    }
+
+    fn left(&self) -> i16 {
+        match self {
+            Self::Idle(turns) => *turns,
+            Self::Following(hunt) => hunt.patience,
+        }
+    }
+
+    fn take(&mut self) -> Option<Hunt> {
+        let turns = self.left();
+        match std::mem::replace(self, Self::Idle(turns)) {
+            Self::Idle(_) => None,
+            Self::Following(hunt) => Some(hunt),
+        }
+    }
+}
+
 /// What whoever hunts sees of the trail. But for the last of these, they hunt no more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[must_use = "nobody goes anywhere by it"]
@@ -54,7 +86,11 @@ impl Hunt {
 impl World {
     /// None if they do not hunt, or are gone.
     pub fn hunt_of(&self, who: CharacterId) -> Option<&Hunt> {
-        self.character(who)?.hunt.as_ref()
+        self.character(who)?.hunt.active()
+    }
+
+    pub(crate) fn patience_left(&self, who: CharacterId) -> Option<i16> {
+        Some(self.character(who)?.hunt.left())
     }
 
     /// They follow a trail from where they are, for so many turns, in the place of any other. False, and
@@ -68,27 +104,49 @@ impl World {
     ) -> bool {
         let here = self.room_of(who);
         let trail = here.and_then(|here| Trail::find(self, here, quarry, range));
+        self.takes_trail(who, trail, patience)
+    }
+
+    /// The trail just found by name replaces any earlier one, without renewing
+    /// patience. If it no longer leads anywhere, the hunt is over.
+    pub(crate) fn follows_trail(
+        &mut self,
+        who: CharacterId,
+        mut trail: Option<Trail>,
+    ) -> Option<Direction> {
+        let patience = self.patience_left(who)?;
+        let go = trail
+            .as_mut()
+            .and_then(|trail| trail.next(self, self.room_of(who)?));
+        self.takes_trail(who, trail.filter(|_| go.is_some()), patience);
+        go
+    }
+
+    fn takes_trail(&mut self, who: CharacterId, trail: Option<Trail>, patience: i16) -> bool {
         let Some(is) = self.characters.get_mut(who) else {
             return false;
         };
-        is.hunt = trail.map(|trail| Hunt { trail, patience });
-        is.hunt.is_some()
+        is.hunt = match trail {
+            Some(trail) => Pursuit::Following(Hunt { trail, patience }),
+            None => Pursuit::Idle(patience),
+        };
+        is.hunt.active().is_some()
     }
 
-    /// Whoever hunts goes on for so many turns from now on.
-    pub fn is_patient(&mut self, who: CharacterId, patience: i16) {
-        let hunt = self
-            .characters
-            .get_mut(who)
-            .and_then(|who| who.hunt.as_mut());
-        if let Some(hunt) = hunt {
-            hunt.patience = patience;
+    /// The program gives them this many turns, even if no trail was found.
+    pub(crate) fn is_patient(&mut self, who: CharacterId, patience: i16) {
+        let Some(is) = self.characters.get_mut(who) else {
+            return;
+        };
+        match &mut is.hunt {
+            Pursuit::Idle(turns) => *turns = patience,
+            Pursuit::Following(hunt) => hunt.patience = patience,
         }
     }
 
-    pub fn stops_hunting(&mut self, who: CharacterId) {
+    pub(crate) fn stops_hunting(&mut self, who: CharacterId) {
         if let Some(who) = self.characters.get_mut(who) {
-            who.hunt = None;
+            let _ = who.hunt.take();
         }
     }
 
@@ -104,8 +162,11 @@ impl World {
         let Some(is) = self.characters.get_mut(who) else {
             return false;
         };
-        is.hunt = is.hunt.take().and_then(Hunt::goes_on);
-        is.hunt.is_some()
+        let Some(hunt) = is.hunt.take().and_then(Hunt::goes_on) else {
+            return false;
+        };
+        is.hunt = Pursuit::Following(hunt);
+        true
     }
 
     /// They look where the trail goes on from where they are: `track`. None if they do not hunt.
@@ -122,7 +183,7 @@ impl World {
         let Some(go) = hunt.trail.next(self, here) else {
             return Some(Trace::Lost);
         };
-        self.characters.get_mut(who)?.hunt = Some(hunt);
+        self.characters.get_mut(who)?.hunt = Pursuit::Following(hunt);
         Some(Trace::Leads(go, goal))
     }
 }
@@ -131,8 +192,8 @@ impl super::Character {
     /// Whoever leaves the world leaves no trail.
     pub(super) fn hunts_no_more(&mut self, whom: CharacterId) {
         let is_them = |hunt: &Hunt| hunt.trail.goal().quarry == Quarry::Somebody(whom);
-        if self.hunt.as_ref().is_some_and(is_them) {
-            self.hunt = None;
+        if self.hunt.active().is_some_and(is_them) {
+            let _ = self.hunt.take();
         }
     }
 }

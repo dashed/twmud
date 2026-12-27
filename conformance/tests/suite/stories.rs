@@ -411,6 +411,11 @@ const SKILLS: &[Uses] = &[
         ),
         (ANN, "lgate propann", &["That would be a waste of energy"]),
         (ANN, "ggate the propann", &["You cannot open a gateway"]),
+        (
+            CID,
+            "hunt propbob",
+            &["You are unable to find traces of one."],
+        ),
         (EVE, "charge help", &["To start absorbing elemental spells"]),
     ],
     // Both need somebody who is standing. A bad potion can stun the brewer.
@@ -2902,6 +2907,7 @@ fn skills(seed: u64) -> History {
         Skill::Sample,
         Skill::Shift,
         Skill::Tan,
+        Skill::Track,
         Skill::Wings,
     ];
     // The log of what whoever is read has is only written if somebody has something.
@@ -5239,7 +5245,27 @@ say So much, $n?
     ),
 ];
 
-/// The programs of [`programs`]: of two monsters in both languages, of an item and of a room.
+/// A name is heard by the zone. North of the road it also refuses the trail.
+fn watch_for_hunters(world: &World) {
+    let index = world.lib().join("progs/zoneprog.ini");
+    let zones = fs::read_to_string(&index).unwrap();
+    fs::write(index, format!("{}\n3106 hunter\n", zones.trim_end())).unwrap();
+    fs::write(
+        world.lib().join("progs/zoneprogs/hunter.prg"),
+        "\
+>track_prog(ch=$t, here=$r) {
+  SendToChar(\"Somebody is looking for you.\", ch)
+  if(here == 3131) {
+    return 1
+  }
+  return 0
+}
+",
+    )
+    .unwrap();
+}
+
+/// The programs of [`programs`]: of two monsters in both languages, of an item and a room.
 const PROGRAMS: [(&str, &str); 10] = [
     ("mobprogs/mobprog.ini", "545 dummy\n546 walker\n"),
     ("progs/mobprog.ini", "545 dummy\n546 walker\n"),
@@ -5664,12 +5690,13 @@ fn programs(seed: u64) -> History {
         edit(&world, "tinyworld.mob", WALKER, |monster| {
             toughen(monster).replace("dummy~", "walker~")
         });
+        watch_for_hunters(&world);
         for (file, text) in PROGRAMS {
             fs::write(world.lib().join(file), text).unwrap();
         }
         world
     }
-    let mut ann = in_room(ROAD, ANN);
+    let mut ann = knows(in_room(ROAD, ANN), Class::Ranger, &[Skill::Track]);
     ann.objects = vec![item(3010, -1)];
     let bob = knows(in_room(ROAD, BOB), Class::Cleric, &[Skill::Armor]);
     History::new("programs", seed, world)
@@ -5677,6 +5704,13 @@ fn programs(seed: u64) -> History {
         .player(BOB, bob, false)
         .log_in(ANN)
         .log_in(BOB)
+        .step("north of here", &[(BOB, "north")], 4)
+        .step("the zone refuses", &[(ANN, "hunt propbob")], 14)
+        .step("in the park", &[(BOB, "south"), (BOB, "east")], 6)
+        .step("the zone lets her", &[(ANN, "hunt propbob")], 14)
+        .step("still hunting", &[(ANN, "hunt nobody"), (ANN, "look")], 4)
+        .step("back on the road", &[(BOB, "west")], 4)
+        .step("no longer hunting", &[(ANN, "look")], 4)
         .step(
             "they come and go",
             &[(BOB, "north"), (BOB, "south"), (ANN, "look")],
@@ -8630,6 +8664,17 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(ProgramNumbers)", "Part(Readings)"];
     let told = tell_all(programs, &not_yet);
+    told.are_read_in(
+        &[
+            ("the zone refuses", BOB, "Somebody is looking for you."),
+            ("the zone refuses", ANN, "unable to find traces"),
+            ("the zone lets her", BOB, "Somebody is looking for you."),
+            ("the zone lets her", ANN, "quarry to the east"),
+            ("still hunting", ANN, "faint trail to the east"),
+            ("no longer hunting", ANN, "found your target"),
+        ],
+        &[],
+    );
     let never = never_done(&told.seen, Called::all().filter(is_for_programs));
     assert!(
         never.is_empty(),
@@ -8638,7 +8683,7 @@ fn programs_do_the_same() {
     );
     // A program that is not found is silent in the game.
     let read = "Programs: older language: monsters 2, newer one: monsters 2, items 1, rooms 1, \
-                zones 3. Files that are not there: 0.";
+                zones 4. Files that are not there: 0.";
     told.are_logged(&[read]);
 }
 

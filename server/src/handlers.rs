@@ -224,6 +224,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::HolyWarcry => uses_a_skill,
         Handler::Home => |play, given| places::home(play, given.who, given.argument),
         Handler::Hypnosis => uses_a_skill,
+        Handler::Hunt => uses_a_skill,
         Handler::Idea => |play, given| notes::note(play, given.who, given.argument, Note::Idea),
         Handler::IllusionaryShroud => uses_a_skill,
         Handler::Info => |play, given| reading::read(play, given.who, &play.texts().writings.info),
@@ -544,7 +545,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Debug
         | Handler::Edit
         | Handler::Events
-        | Handler::Hunt
         | Handler::Ident
         | Handler::Instazone
         | Handler::Laston

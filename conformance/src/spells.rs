@@ -1602,6 +1602,33 @@ impl Scene {
         ours.seen()
     }
 
+    /// One search leaves a trail and the next gives it up. Check the trail
+    /// itself as well as what the hunter reads after each command.
+    pub fn loses_trail(
+        &self,
+        server: &mut Program,
+        first: &str,
+        quarry: usize,
+        second: &str,
+    ) -> [Seen; 2] {
+        let (found, _) = self.server_reads(server, first, 0);
+        let mut ours = Ours::new(self, 0);
+        let hunter = ours.ids[0];
+        ours.reads(first);
+        assert_eq!(ours.seen(), found, "{first}");
+        let hunt = ours.world.hunt_of(hunter).expect("a first trail");
+        assert_eq!(
+            hunt.trail().goal().quarry,
+            Quarry::Somebody(ours.ids[quarry])
+        );
+
+        let (lost, _) = Seen::read(&server.lines(&format!("loses_trail {quarry} {second}")));
+        ours.reads(second);
+        assert_eq!(ours.seen(), lost, "{second}");
+        assert!(ours.world.hunt_of(hunter).is_none());
+        [found, lost]
+    }
+
     /// The first one types one line after the other in the C++ server. What came of each, in the
     /// scene as the one before has left it.
     pub fn server_reads_all(&self, server: &mut Program, lines: &[String], seed: u64) -> Vec<Seen> {
@@ -3146,6 +3173,13 @@ impl Pages for Ours<'_> {
         };
         let (page, _) = Pager::show(text.into(), reader);
         self.send(who, &page);
+    }
+}
+
+/// No programs in these zones. The stories let a real one answer.
+impl game::hunt::Tracking for Ours<'_> {
+    fn keeps_from_hunters(&mut self, _: CharacterId) -> bool {
+        false
     }
 }
 

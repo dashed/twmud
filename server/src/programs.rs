@@ -2,13 +2,8 @@
 //! [`game::program::World`].
 //!
 //! Whatever happens hands itself to the programs that wait for it, where it happens: [`Play::programs`]
-//! has them, and those of the older language come first. TODO: these have no place yet, as what sets
-//! them off is not here either. Whoever brings it asks for them, and has a program of
-//! `stories::programs` in conformance wait for it.
-//!
-//! | What happens | Older language | Newer one | In the C++ server |
-//! |---|---|---|---|
-//! | somebody is hunted in a zone | | `zone` | track.c |
+//! has them, and those of the older language come first. The zone can refuse a trail to
+//! somebody in it. The programs in `stories::programs` see a hunter pass.
 
 use std::rc::Rc;
 
@@ -20,7 +15,7 @@ use game::newcomers::{self, Making};
 use game::program::deeds;
 use game::program::{
     self, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
-    Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, Origin, Owner, OwnerHere, Pile,
+    Entry, From, ItemFlags, ItemNumber, ItemText, NOWHERE, OfZone, Origin, Owner, OwnerHere, Pile,
     Programs, Time, ValueIn, VariablesIn,
 };
 use game::sight::{can_see, can_see_item};
@@ -42,6 +37,21 @@ use crate::missing::Part;
 use crate::play::Play;
 
 type Here<'moment, T> = moment::Here<'moment, T>;
+
+impl<P> Play<'_, P> {
+    /// What the program of the zone says in which they are. 0 if there is none.
+    pub(crate) fn zone_says(&mut self, what: OfZone, who: CharacterId) -> i64 {
+        let programs = self.programs();
+        let says = programs.zone(self, &mut Moment::begins(), what, who);
+        says.unwrap_or(0)
+    }
+}
+
+impl<P> hunt::Tracking for Play<'_, P> {
+    fn keeps_from_hunters(&mut self, whom: CharacterId) -> bool {
+        self.zone_says(OfZone::Track, whom) != 0
+    }
+}
 
 impl<P> Play<'_, P> {
     /// Whatever happens hands itself to all programs that wait for it.
@@ -604,7 +614,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn stop_hunting(&mut self, who: Here<CharacterId>) {
-        self.game.world.stops_hunting(who.id());
+        hunt::stop_tracking(self.world_mut(), who.id());
     }
 
     fn forgive(&mut self, who: Here<CharacterId>) {

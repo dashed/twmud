@@ -2,6 +2,10 @@
 //! The trail and the patience are the world's: [`World::begins_to_hunt`](crate::world::live::World::begins_to_hunt).
 //! mobact.c, track.c.
 
+mod named;
+pub use named::Tracking;
+pub(crate) use named::seek;
+
 use crate::commands::whole;
 use crate::doors;
 use crate::fight::{Blow, Strikes};
@@ -87,6 +91,12 @@ pub fn is_sent_to(world: &mut World, who: CharacterId, room: RoomId) {
     world.begins_to_hunt(who, Quarry::Room(room), range, PATIENCE_OF_PROGRAMS);
 }
 
+/// StopTracking is the one end which takes away the remaining turns as well.
+pub fn stop_tracking(world: &mut World, who: CharacterId) {
+    world.stops_hunting(who);
+    world.is_patient(who, 0);
+}
+
 /// What the program of a tracker names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tracked {
@@ -98,8 +108,7 @@ pub enum Tracked {
 /// already goes on with that, whatever the name is, and has new patience if none was left. A trail to
 /// something leads to the room where it is now.
 pub fn track(game: &mut impl Stage, who: CharacterId, tracked: Tracked, argument: &[u8]) {
-    let hunt = game.world().hunt_of(who);
-    if hunt.is_some_and(|hunt| hunt.patience() == 0) {
+    if game.world().patience_left(who) == Some(0) {
         game.world_mut().is_patient(who, PATIENCE_OF_TRACKERS);
     }
     if look_for_the_trail(game, who).is_some() {

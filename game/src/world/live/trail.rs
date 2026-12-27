@@ -71,14 +71,14 @@ pub struct Trail {
 
 impl Trail {
     /// Nothing if they are here already, or if no way leads there.
-    pub fn find(world: &World, from: RoomId, quarry: Quarry, range: Range) -> Option<Trail> {
-        let steps = search(world, from, range, |room| is_in(world, quarry, room))?;
-        let end = steps.first()?.at;
-        Some(Trail {
-            goal: Goal { quarry, end },
+    pub fn find(mut world: &World, from: RoomId, quarry: Quarry, range: Range) -> Option<Trail> {
+        search(
+            &mut world,
+            |w| *w,
+            from,
             range,
-            steps,
-        })
+            |w, room| is_in(w, quarry, room).then_some(quarry),
+        )
     }
 
     pub fn goal(&self) -> Goal {
@@ -103,7 +103,7 @@ impl Trail {
                 return None;
             }
             if there != end && !self.passes(there) {
-                self.steps = search(world, here, self.range, |room| is_in(world, quarry, room))?;
+                self.steps = Trail::find(world, here, quarry, self.range)?.steps;
             }
         }
         let exits = &world.room(here)?.exits;
@@ -120,13 +120,15 @@ impl Trail {
 fn is_in(world: &World, quarry: Quarry, room: RoomId) -> bool {
     match quarry {
         Quarry::Room(there) => there == room,
-        Quarry::Somebody(who) => {
-            world.room_of(who) == Some(room)
-                && world
-                    .character(who)
-                    .is_some_and(|is| !is.traits().flags.has(MonsterFlags::NOTRACK))
-        }
+        Quarry::Somebody(who) => world.room_of(who) == Some(room) && trackable(world, who),
     }
+}
+
+/// A program may have moved somebody, given them a flag or taken them out of the game.
+pub(crate) fn trackable(world: &World, who: CharacterId) -> bool {
+    world
+        .character(who)
+        .is_some_and(|is| !is.traits().flags.has(MonsterFlags::NOTRACK))
 }
 
 /// A room, and how one got there: from which of those before, and by which way.
@@ -136,16 +138,18 @@ struct Reached {
 }
 
 /// `path_build`: the first room in which it is, and the steps that lead there from here.
-fn search(
-    world: &World,
+/// Whoever looks for a name may set a program off in each room. Ask for the
+/// world again after every call, since even the exits may be different.
+pub(crate) fn search<G>(
+    game: &mut G,
+    view: impl Fn(&G) -> &World,
     here: RoomId,
     range: Range,
-    is_there: impl Fn(RoomId) -> bool,
-) -> Option<Vec<Step>> {
-    if is_there(here) {
+    mut finds: impl FnMut(&mut G, RoomId) -> Option<Quarry>,
+) -> Option<Trail> {
+    if finds(game, here).is_some() {
         return None;
     }
-    let start = world.room(here)?;
     let mut reached = vec![Reached {
         at: here,
         from: None,
@@ -153,16 +157,22 @@ fn search(
     let mut seen = BTreeSet::from([here]);
     let (mut looked_at, mut count) = (0, 0);
     while looked_at < reached.len() {
-        let room = world.room(reached[looked_at].at)?;
         for go in Direction::ALL {
+            let world = view(game);
+            let start = world.room(here)?;
+            let room = world.room(reached[looked_at].at)?;
             let Some(to) = way(world, start, range.ways, room, go) else {
                 continue;
             };
             if seen.contains(&to) {
                 continue;
             }
-            if is_there(to) {
-                return Some(back(&reached, to, (looked_at, go)));
+            if let Some(quarry) = finds(game, to) {
+                return Some(Trail {
+                    goal: Goal { quarry, end: to },
+                    range,
+                    steps: back(&reached, to, (looked_at, go)),
+                });
             }
             count += 1;
             if count < range.rooms {

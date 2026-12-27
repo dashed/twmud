@@ -138,7 +138,7 @@ pub struct Character {
     energy: Energy,
     life: Life,
     heard_from: Option<Text>,
-    hunt: Option<Hunt>,
+    hunt: hunt::Pursuit,
     search: Option<Search>,
     /// The way that a monster took when it wandered last.
     wandered: Option<Direction>,
@@ -283,7 +283,7 @@ impl Character {
             energy,
             life,
             heard_from: None,
-            hunt: None,
+            hunt: hunt::Pursuit::Idle(0),
             search: None,
             wandered: Some(Direction::North),
             sees_unseen: 0,

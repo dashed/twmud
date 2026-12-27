@@ -23,6 +23,9 @@ owner("start_fight", "game::fight"). owner("stop_fight", "game::fight"). owner("
 % Hunts (B12): how far and how long somebody hunts, and the one who is hunted reads of it.
 owner("begins_to_hunt", "game::hunt"). owner("hunts_on", "game::hunt").
 owner("looks_for_the_trail", "game::hunt").
+% A trail found by name is taken up only after the zone has been heard.
+owner("follows_trail", "game::hunt").
+owner("stops_hunting", "game::hunt"). owner("is_patient", "game::hunt").
 % Monsters: a new one begins to make its sounds, and its zone has asked for the limit (B7).
 owner("new_monster", "game::newcomers").
 % A gateway has two ends. If they cannot both come in, or either collapses, both have to leave.

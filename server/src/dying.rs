@@ -1,7 +1,6 @@
 //! What a death asks of the rest of the game, as [`Play`] sees to it.
 
 use game::fight::{Dying, Most};
-use game::moment::Moment;
 use game::program::OfZone;
 use game::session::Account;
 use game::world::live::{CharacterId, ItemId, RoomId};
@@ -9,15 +8,6 @@ use game::{decay, looking, presence, recovery};
 
 use crate::missing::Part;
 use crate::play::Play;
-
-impl<P> Play<'_, P> {
-    /// What the program of the zone says in which they are. 0 if there is none.
-    fn zone_says(&mut self, what: OfZone, who: CharacterId) -> i64 {
-        let programs = self.programs();
-        let says = programs.zone(self, &mut Moment::begins(), what, who);
-        says.unwrap_or(0)
-    }
-}
 
 impl<P> Dying for Play<'_, P> {
     fn spares(&mut self, who: CharacterId) -> bool {
