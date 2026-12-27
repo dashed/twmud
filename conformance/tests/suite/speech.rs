@@ -624,4 +624,24 @@ fn everybody_reads_the_words() {
     let events = answer(&mut server, &mut ours, &types(1, "log", "it is done"));
     let heard = Event::Read(0, "[zeus it is done]\n\r".into());
     assert!(events.contains(&heard), "{events:?}");
+
+    // A skill can leave less than zero. A shout needs mana and a rumor needs none.
+    let scene = hall(&[("ann", "Ann"), ("ben", "Ben"), ("zeus", "Zeus")]);
+    server.lay_out(&scene);
+    let mut ours = Ours::new(&scene);
+    let ann = ours.land.characters[0];
+    let world = &mut ours.land.world;
+    let left = world.character(ann).unwrap().energy().mana();
+    world.pay_mana(ann, i32::from(left) + 1);
+    server.takes_points_of(&ours);
+    let tired = "You are too low on energy to do that.\n\r";
+    let shout = answer(&mut server, &mut ours, &types(0, "shout", "here"));
+    assert_eq!(shout, [Event::Read(0, tired.into())]);
+    assert_eq!(server.voices().people[0].mana, -1);
+    let rumor = answer(&mut server, &mut ours, &types(0, "rumor", "here"));
+    assert_eq!(rumor.len(), 3);
+    for whom in [1, 2] {
+        assert!(rumor.contains(&Event::Read(whom, "ann rumors 'here'\n\r".into())));
+    }
+    assert_eq!(server.voices().people[0].mana, -1);
 }

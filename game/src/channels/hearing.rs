@@ -138,6 +138,16 @@ mod proofs {
             Think Imp Shout Auction Rumor Log Guild Holler Quest Swear Trivia RumorInCharacter Brujah
             Newbie Vote
         );
+        // The channel table in channels.c. Only four entries cost mana.
+        let left: i16 = kani::any();
+        let about = channel.about();
+        use Channel::{Holler, Quest, Shout, Swear};
+        let costs = matches!(channel, Shout | Holler | Quest | Swear);
+        assert_eq!(about.mana, if costs { 10 } else { 0 });
+        assert_eq!(about.lacks_mana(left), costs && left < 10);
+        kani::cover!(channel == Channel::Rumor && left < 0 && is_heard);
+        kani::cover!(channel == Shout && left == 10 && is_heard);
+
         let listens = vict.blocked.hears(channel);
         kani::cover!(lets_through && !listens, "somebody has blocked it");
         assert_eq!(is_heard, listens && lets_through);

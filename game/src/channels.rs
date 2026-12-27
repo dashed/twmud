@@ -72,6 +72,10 @@ impl About {
         About { mana, ..self }
     }
 
+    fn lacks_mana(&self, left: i16) -> bool {
+        self.mana != 0 && i32::from(left) < self.mana
+    }
+
     const fn noisy(self) -> About {
         About {
             is_noisy: true,
@@ -241,7 +245,7 @@ fn say(game: &mut impl Listening, who: CharacterId, channel: Channel, words: &[u
         {
             return game.tell(who, silence.text());
         }
-        if i32::from(mana) < about.mana {
+        if about.lacks_mana(mana) {
             return game.tell(who, "You are too low on energy to do that.\n\r");
         }
         game.world_mut().pay_mana(who, about.mana);
