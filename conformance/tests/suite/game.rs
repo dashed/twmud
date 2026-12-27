@@ -972,13 +972,18 @@ fn a_druid_of_a_high_level_can_brew() {
     const BREW: usize = 144;
     const REAGENT_OF_INVISIBILITY: i16 = 8733;
     let world = quiet_world("druid");
-    person(&world, MORTAL, |save| {
+    // A mortal's skill falls to 90 on login. A mishap can then stun the
+    // brewer before the drink. The brewing comparison checks those mishaps.
+    // Here an immortal still makes the same level 256 potion.
+    person(&world, GOD, |save| {
+        save.trust = 1;
+        save.god_info = [1, 0];
         save.class = 1 << Class::Druid as i32;
         save.level = [0; 16];
         save.level[Class::Druid as usize] = 64;
         save.max_level = save.level;
         save.skills = vec![(0, 0); BREW + 1];
-        save.skills[BREW] = (101, 0);
+        save.skills[BREW] = (90, 0);
         save.points.max_mana = 500;
         save.points.mana = 500;
         save.objects = vec![Object {
@@ -988,9 +993,12 @@ fn a_druid_of_a_high_level_can_brew() {
     });
     let mut server = world.launch(Build::Normal, |command| World::hurry(command, QUICK));
     assert!(server.wait_until_ready(), "{}", world.log());
-    let mut druid = enter(&server, MORTAL);
+    let mut druid = enter(&server, GOD);
     let brewed = shown(&mut druid, "brew invisibility");
     assert!(brewed.contains("You mix some reagents"), "{brewed}");
+    let saved = Save::decode(&fs::read(world.save_path(GOD)).unwrap()).unwrap();
+    let potion = saved.objects.iter().find(|item| item.vnum == 6649).unwrap();
+    assert_eq!(potion.value[0], 256);
     let drunk = shown(&mut druid, "quaff vial");
     assert!(
         drunk.contains("You blend in with the surrounding foliage"),
