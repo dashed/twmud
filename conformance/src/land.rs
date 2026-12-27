@@ -253,11 +253,15 @@ impl Character {
             ("title", &self.title),
         ] {
             // A monster has all three, and be they empty. A save always has a title.
-            if self.is_monster() || which == "title" || !text.as_bytes().is_empty() {
+            if which == "title" || self.described_by(text).is_some() {
                 requests.push(format!("called {n} {which} {}", hex(text.as_bytes())));
             }
         }
         requests
+    }
+
+    fn described_by<'a>(&self, text: &'a Text) -> Option<&'a Text> {
+        (self.is_monster() || !text.is_empty()).then_some(text)
     }
 
     fn hands(&self) -> Hands {
@@ -304,7 +308,7 @@ impl Character {
     fn player(&self) -> Player {
         let title = LongText::new(self.title.as_bytes()).expect("no longer than one of a save");
         let mut player = Player {
-            title,
+            title: Some(title),
             ..Player::default()
         };
         player.rank.trust = self.trust as i8;
@@ -1021,8 +1025,8 @@ impl<'a> Ours<'a> {
         world.hides_below(id, is.invisible as i8);
         let about = world.about_mut(id).unwrap();
         about.short_description = is.name.clone();
-        about.long_description = is.long.clone();
-        about.description = is.description.clone();
+        about.long_description = is.described_by(&is.long).cloned();
+        about.description = is.described_by(&is.description).cloned();
         about.sounds = is.sounds.clone().map(|[in_the_room, next_door]| Sounds {
             in_the_room,
             next_door,

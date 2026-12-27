@@ -416,16 +416,16 @@ fn who_they_are(
     }
     sheet.put("\n\r");
     sheet.named("Short description: ", about.short_description.as_bytes());
+    let title = player.and_then(|is| is.title.as_ref());
     sheet.named(
         "Title: ",
-        player.map_or(&b"None"[..], |is| is.title.as_bytes()),
+        title.map_or(&b"None"[..], |text| text.as_bytes()),
     );
-    // Nobody has written one for a player.
-    let long = match about.long_description.as_bytes() {
-        b"" if player.is_some() => b"None",
-        long => long,
-    };
-    sheet.named("Long description: ", long);
+    let long = about.long_description.as_ref();
+    sheet.named(
+        "Long description: ",
+        long.map_or(&b"None"[..], |text| text.as_bytes()),
+    );
     let classes = world.classes_of(other)?.set;
     sheet.line(format_args!("Class: {} {}", classes.0, classes.names()));
     Some(())

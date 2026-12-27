@@ -129,7 +129,7 @@ fn has_a_sign(world: &mut World, pet: CharacterId, its_name: &[u8]) {
     world.name_monster(pet, words.into());
     if let Some(about) = world.about_mut(pet) {
         let sign: &[u8] = b"A small sign on a chain around the neck says 'My Name is ";
-        let looks = about.description.as_bytes();
-        about.description = [looks, sign, its_name, b"'\n\r"].concat().into();
+        let looks = about.description();
+        about.description = Some([looks, sign, its_name, b"'\n\r"].concat().into());
     }
 }

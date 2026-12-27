@@ -67,8 +67,8 @@ pub fn lines(world: &World, who: CharacterId, room: i32) -> Vec<String> {
     l.number("rent", p.home.rent);
     l.text("name", login.name().as_bytes());
     l.text("short", about.short_description.as_bytes());
-    l.text("description", about.description.as_bytes());
-    l.text("title", p.title.as_bytes());
+    l.text("description", about.description());
+    l.text("title", p.title());
     l.text("password", login.password().as_bytes());
     l.number("birth", seen.born);
     l.number("played", p.account.played);

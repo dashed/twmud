@@ -7561,17 +7561,27 @@ fn one_text(story: History) -> History {
                 (GOD, "look"),
                 (GOD, "chomp skyneedle"),
             ],
-            9,
+            6,
         ),
-        ("a title", &[(GOD, "string char propann title")], 4),
+        // Before the first line, even asking to see the text leaves it unwritten.
+        ("a closer look", &[(DEE, "string c dummy description")], 1),
+        ("a closer look answers", &[(DEE, ".v")], 1),
+        ("still unwritten", &[(GOD, "look at dummy")], 1),
+        ("a title", &[(GOD, "string char propann title")], 1),
+        ("a title sheet", &[(FAY, "stat propann")], 1),
+        ("a title sheet answers", &[(FAY, "0")], 1),
+        ("the dummy answers", &[(DEE, "A dummy.@")], 1),
         (
             "ann chooses",
             &[
                 (ANN, "title A fine student"),
                 (DEE, "tell propgod the news"),
             ],
-            4,
+            1,
         ),
+        ("a clean slate", &[(DEE, "string c propann description")], 1),
+        ("a clean slate answers", &[(DEE, "@")], 1),
+        ("a blank description", &[(DEE, "look at propann")], 1),
         (
             "one more line answers",
             &[(
@@ -7592,7 +7602,10 @@ fn one_text(story: History) -> History {
             4,
         ),
         ("the last hand answers", &[(GOD, " finishes it.@")], 1),
-        ("what is there", &[(GOD, "look at propann")], 4),
+        ("what is there", &[(GOD, "look at propann")], 1),
+        ("a room line", &[(DEE, "string c dummy long")], 1),
+        ("without a room line", &[(GOD, "look")], 1),
+        ("a room line answers", &[(DEE, "A dummy stands here.@")], 1),
     ];
     steps.iter().fold(story, |story, (name, lines, pulses)| {
         story.step(name, lines, *pulses)
@@ -10082,7 +10095,10 @@ fn check_gods(seed: u64) {
         ("the new field", GOD, "A lily."),
         ("the new field", GOD, "No field with that keyword."),
         ("the new field", GOD, "A needle is here."),
+        ("still unwritten", GOD, "You see nothing special about"),
+        ("a title sheet", FAY, "Title: None"),
         ("ann chooses", GOD, "the news"),
+        ("a blank description", DEE, "Inventory:"),
         ("one more line answers", GOD, "String too long - Truncated."),
         ("what is there", GOD, "The other hand"),
         ("what is there", GOD, "finishes it."),
@@ -10215,6 +10231,7 @@ fn check_gods(seed: u64) {
         &[
             ("dee is a drunk", DEE, "find !disconnect"),
             ("both hands answers", GOD, "Before"),
+            ("a blank description", DEE, "You see nothing special about"),
             ("what is there", GOD, "First draft"),
         ],
     );

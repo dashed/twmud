@@ -285,7 +285,8 @@ fn cut<'a>(game: &mut impl Telling, who: CharacterId, field: Field, text: &'a [u
 fn write(game: &mut impl Scene, who: CharacterId, at: At, field: Field, text: &[u8]) {
     let on = Surface(at);
     let words = cut(game, who, field, text);
-    if !on.put(game.world_mut(), words.to_vec()) {
+    let first = (!words.is_empty()).then(|| words.to_vec());
+    if !on.set(game.world_mut(), first) {
         return;
     }
     if words.is_empty() {

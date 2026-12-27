@@ -168,9 +168,28 @@ pub struct Newcomer {
 #[derive(Clone, Debug, PartialEq)]
 pub struct About {
     pub short_description: Text,
-    pub long_description: Text,
-    pub description: Text,
+    /// Absent on a player or while a new room line awaits its first word.
+    pub long_description: Option<Text>,
+    /// Opening the editor removes the old text. An explicit @ is present and empty.
+    pub description: Option<Text>,
     pub sounds: Option<Sounds>,
+}
+
+impl About {
+    /// What an editor, script or save reads even while the field is unwritten.
+    pub fn description(&self) -> &[u8] {
+        self.description
+            .as_ref()
+            .map(Text::as_bytes)
+            .unwrap_or_default()
+    }
+
+    pub fn long_description(&self) -> &[u8] {
+        self.long_description
+            .as_ref()
+            .map(Text::as_bytes)
+            .unwrap_or_default()
+    }
 }
 
 /// What somebody is, whatever happens to them. What changes it has a function of the [`World`] for

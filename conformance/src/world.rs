@@ -804,8 +804,8 @@ fn describe_monster(
     let (life, energy) = (mob.life, mob.energy);
     lines.put("player.name", readable(name));
     lines.text("player.short_descr", &about.short_description);
-    lines.text("player.long_descr", &about.long_description);
-    lines.text("player.description", &about.description);
+    lines.put("player.long_descr", readable(about.long_description()));
+    lines.put("player.description", readable(about.description()));
     let sounds = about.sounds.clone();
     let (here, distant) = sounds.map_or_else(Default::default, |s| (s.in_the_room, s.next_door));
     lines.text("player.sounds", &here);

@@ -564,7 +564,7 @@ pub fn dies_in_rust(who: &Mortal) -> Remains {
     );
     let mut world = World::new(small(&body));
     let record = Player {
-        title: LongText::new(TITLE).unwrap(),
+        title: Some(LongText::new(TITLE).unwrap()),
         ..Player::default()
     };
     let body = with_body(&mut world, MonsterNumber(1), who.experience, who.levels);
@@ -576,7 +576,7 @@ pub fn dies_in_rust(who: &Mortal) -> Remains {
     let buried = world.bury(death, blank(ItemNumber::NONE), &mut Lowest);
     let dead = buried.expect("they were there").character;
     let player = dead.player().expect("they play");
-    let title = String::from_utf8(player.title.as_bytes().to_vec());
+    let title = String::from_utf8(player.title().to_vec());
     Remains {
         experience: dead.life().experience(),
         death: player.learned.death.as_ref().map(|death| {

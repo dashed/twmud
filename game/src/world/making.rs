@@ -157,8 +157,8 @@ pub fn monster(
     let newcomer = Newcomer {
         about: About {
             short_description: template.short_description.clone(),
-            long_description: template.long_description.clone(),
-            description: template.description.clone(),
+            long_description: Some(template.long_description.clone()),
+            description: Some(template.description.clone()),
             sounds: template.sounds.clone(),
         },
         traits: Traits {

@@ -109,10 +109,10 @@ impl Sight<'_> {
         }
     }
 
-    /// Whether they are just as their long description says. No player has one.
-    fn is_as_described(&self) -> bool {
-        self.is.kind() != Kind::Player
-            && self.is.life().position() == self.is.traits().default_position
+    /// What the room sees when they are just as their long description says.
+    fn as_described(&self) -> Option<&[u8]> {
+        let line = self.is.about().long_description.as_ref()?;
+        (self.is.life().position() == self.is.traits().default_position).then_some(line.as_bytes())
     }
 }
 
@@ -142,7 +142,7 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
     let about = sight.is.about();
     let is_it = is_it(game.world(), other);
     let glow = glow(&sight.flags);
-    if sight.is_as_described() {
+    if let Some(long) = sight.as_described() {
         let mut line = Vec::new();
         if sight.has(AffectFlags::INVISIBLE) {
             line.extend_from_slice(b"(invisible) ");
@@ -154,7 +154,7 @@ fn at_a_glance(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
             line.extend_from_slice(sight.aura().as_bytes());
             line.push(b' ');
         }
-        line.extend_from_slice(about.long_description.as_bytes());
+        line.extend_from_slice(long);
         game.tell(who, Line::Colored(&line));
     } else {
         let attention = game.attention(other);
@@ -216,7 +216,7 @@ fn several_at_a_glance(game: &mut impl Eyes, who: CharacterId, first: CharacterI
     let aura = sight.aura().as_bytes();
     let count = format!(" [{count}]\n\r");
     let mut line = Vec::new();
-    if sight.is_as_described() {
+    if let Some(long) = sight.as_described() {
         if sight.has(AffectFlags::INVISIBLE) {
             line.extend_from_slice(b"(invisible) ");
         }
@@ -224,7 +224,7 @@ fn several_at_a_glance(game: &mut impl Eyes, who: CharacterId, first: CharacterI
             line.extend_from_slice(aura);
             line.push(b' ');
         }
-        line.extend_from_slice(about.long_description.as_bytes());
+        line.extend_from_slice(long);
         while let [.., b'\r' | b'\n' | b' '] = line[..] {
             line.pop();
         }
@@ -344,13 +344,12 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
     let level = i32::from(looker.life().level());
     let [wings, gills] = [Skill::Wings, Skill::Gills].map(|skill| is_under(is, skill));
     let hit_points = is.life().hit_points();
-    let described = is.kind() != Kind::Player || !is.about().description.as_bytes().is_empty();
     let description = is.about().description.clone();
     let (mount, rider) = (world.mount(other), world.rider(other));
     let act = |text| Act::new(text, other).towards(who);
-    match described {
-        true => game.tell(who, Line::Colored(description.as_bytes())),
-        false => game.act(&act("You see nothing special about $m."), To::Other),
+    match description {
+        Some(text) => game.tell(who, Line::Colored(text.as_bytes())),
+        None => game.act(&act("You see nothing special about $m."), To::Other),
     }
     if let Some(mount) = mount {
         let act = Act::new("$n is mounted on $N.", other).towards(mount);

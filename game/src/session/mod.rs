@@ -1131,9 +1131,13 @@ fn playing(
                 answer.say(texts::NOTHING_TO_WRITE_ON);
                 return (busy, None);
             };
+            let empty = text.is_empty();
             let mut editor = Editor::new(text.to_vec(), *most);
             let written = login::write(&mut editor, None, line, reader, answer, outside);
-            if !outside.keeps_text(on, editor.into_text()) {
+            // Viewing an unwritten field leaves it unwritten. @ and deleting
+            // the last line both leave a real, empty string.
+            let writes = !empty || !editor.text().is_empty() || matches!(written, Written::Ends);
+            if on.keeps_line(writes) && !outside.keeps_text(on, editor.into_text()) {
                 answer.say(texts::NOTHING_TO_WRITE_ON);
                 return (busy, None);
             }

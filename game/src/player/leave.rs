@@ -89,8 +89,8 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
     Names {
         name: cut(login.name().as_bytes()),
         short_description: cut(about.short_description.as_bytes()),
-        description: cut(about.description.as_bytes()),
-        title: player.title.clone(),
+        description: cut(about.description()),
+        title: player.title.clone().unwrap_or_default(),
     }
 }
 

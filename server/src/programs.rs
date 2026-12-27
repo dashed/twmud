@@ -209,17 +209,16 @@ impl<P> program::World for Play<'_, P> {
         let who = who.id();
         let world = &self.game.world;
         let about = world.character(who).map(|is| is.about());
-        let about = |text: fn(&game::world::live::About) -> &Text| about.map(text);
         let text = match what {
             CharacterText::Name => return unseen::real_names(world, who),
             CharacterText::NameInShape => return world.name_of(who).unwrap_or_default(),
             CharacterText::Title => {
                 let player = world.player_of(who);
-                return player.map_or(b"", |player| player.title.as_bytes());
+                return player.map_or(b"", |player| player.title());
             }
-            CharacterText::Short => about(|about| &about.short_description),
-            CharacterText::Description => about(|about| &about.description),
-            CharacterText::Long => about(|about| &about.long_description),
+            CharacterText::Short => about.map(|about| &about.short_description),
+            CharacterText::Description => about.and_then(|about| about.description.as_ref()),
+            CharacterText::Long => about.and_then(|about| about.long_description.as_ref()),
         };
         text.map(Text::as_bytes).unwrap_or_default()
     }
@@ -545,8 +544,8 @@ impl<P> program::World for Play<'_, P> {
         match what {
             Description::Name => {}
             Description::Short => about.short_description = text,
-            Description::Long => about.long_description = text,
-            Description::Close => about.description = text,
+            Description::Long => about.long_description = Some(text),
+            Description::Close => about.description = Some(text),
         }
     }
 

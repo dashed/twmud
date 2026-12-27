@@ -376,8 +376,9 @@ fn character(save: &Save, came: Came, adjusted: &mut Vec<Adjustment>) -> (Newcom
     let newcomer = Newcomer {
         about: About {
             short_description: text(&c.names.short_description),
-            long_description: Text::default(),
-            description: text(&c.names.description),
+            long_description: None,
+            // getsstring always makes a string, even for zero bytes.
+            description: Some(text(&c.names.description)),
             sounds: None,
         },
         traits: Traits {
@@ -401,7 +402,7 @@ fn character(save: &Save, came: Came, adjusted: &mut Vec<Adjustment>) -> (Newcom
 /// What only a player has, as the save has it.
 fn player(c: &Saved, aliases: Aliases) -> Player {
     Player {
-        title: c.names.title.clone(),
+        title: Some(c.names.title.clone()),
         account: Account {
             host: c.host.clone(),
             played: c.times.played,

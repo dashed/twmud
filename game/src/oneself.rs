@@ -330,5 +330,6 @@ pub fn title(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     }
     let text = [b"Your title has been set to : <", wanted, b">\n\r"].concat();
     game.tell(who, Line::Colored(&text));
-    game.world_mut().chooses_title(who, LongText::cut(wanted).0);
+    game.world_mut()
+        .chooses_title(who, Some(LongText::cut(wanted).0));
 }

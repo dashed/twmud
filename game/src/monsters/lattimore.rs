@@ -44,7 +44,7 @@ fn say(scene: &mut impl Stage, who: CharacterId, line: &'static str) {
 
 fn appears(world: &mut World, who: CharacterId, text: &str) {
     if let Some(body) = world.about_mut(who) {
-        body.long_description = Text::from(text);
+        body.long_description = Some(Text::from(text));
     }
 }
 

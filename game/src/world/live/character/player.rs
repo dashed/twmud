@@ -18,7 +18,8 @@ pub(crate) const HOUSED: i16 = 4;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Player {
-    pub title: LongText,
+    /// Absent while a fresh edit has yet to put words behind their name.
+    pub title: Option<LongText>,
     pub account: Account,
     pub learned: Learned,
     pub home: Home,
@@ -212,11 +213,11 @@ impl World {
     /// What stands behind the name of a player: nothing for a monster, nor for the shape of a player.
     pub fn title_of(&self, who: CharacterId) -> &[u8] {
         let player = self.character(who).and_then(|is| is.player());
-        player.map_or(b"", |player| player.title.as_bytes())
+        player.map(Player::title).unwrap_or_default()
     }
 
     /// This stands behind their name from now on. False for a monster and for the shape of a player.
-    pub(crate) fn chooses_title(&mut self, who: CharacterId, title: LongText) -> bool {
+    pub(crate) fn chooses_title(&mut self, who: CharacterId, title: Option<LongText>) -> bool {
         let is = self.characters.get_mut(who).map(|is| &mut is.who);
         let Some(Who::Player(_, player)) = is else {
             return false;
@@ -248,6 +249,14 @@ impl World {
 }
 
 impl Player {
+    /// What an editor, script or save reads even while a title is unwritten.
+    pub fn title(&self) -> &[u8] {
+        self.title
+            .as_ref()
+            .map(LongText::as_bytes)
+            .unwrap_or_default()
+    }
+
     pub fn is_god(&self) -> bool {
         self.rank.trust != 0
     }

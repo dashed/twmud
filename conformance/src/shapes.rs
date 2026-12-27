@@ -55,8 +55,8 @@ pub fn somebody(
     let somebody = Newcomer {
         about: About {
             short_description: nothing(),
-            long_description: nothing(),
-            description: nothing(),
+            long_description: None,
+            description: None,
             sounds: None,
         },
         conditions: Conditions::new(0, 0, 0),

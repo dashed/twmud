@@ -873,8 +873,8 @@ impl Character {
         Newcomer {
             about: About {
                 short_description: nothing(),
-                long_description: nothing(),
-                description: nothing(),
+                long_description: None,
+                description: None,
                 sounds: None,
             },
             conditions: Conditions::new(self.drunk as i8, 0, 0),

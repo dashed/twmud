@@ -852,7 +852,7 @@ impl World {
         {
             let race = race::name(who.traits.race);
             let title = format!("the {race} {}", who.life.levels().titles(is_woman));
-            player.title = LongText::cut(title.as_bytes()).0;
+            player.title = Some(LongText::cut(title.as_bytes()).0);
         }
     }
 

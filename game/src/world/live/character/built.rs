@@ -86,7 +86,7 @@ impl World {
             own.sex = 0;
         }
         if let Some(looks) = build.looks {
-            who.about.long_description = looks;
+            who.about.long_description = Some(looks);
         }
         let up: Coded<Position> = who.life.position();
         who.life = Life::new(has, up, who.life.experience(), levels);

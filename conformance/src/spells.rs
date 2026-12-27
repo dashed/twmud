@@ -2309,12 +2309,7 @@ impl<'a> Turns<'a> {
             u8::from(remembers),
             to.map_or(-1, |n| n.0)
         );
-        let looks = world
-            .character(actor)
-            .unwrap()
-            .about()
-            .long_description
-            .as_bytes();
+        let looks = world.character(actor).unwrap().about().long_description();
         for byte in looks {
             write!(line, "{byte:02x}").unwrap();
         }
@@ -2767,7 +2762,7 @@ impl<'a> Ours<'a> {
             newcomer.about.short_description = name.as_str().into();
             // The synthetic body has no description until its first round.
             if matches!(person.body, Body::OfKind(MonsterNumber(21141))) {
-                newcomer.about.long_description = "".into();
+                newcomer.about.long_description = None;
             }
             // A monster gets its permanent flags from its record. This scene supplies
             // only loose flags below. Only the player's own body gets racial gifts.
@@ -3529,7 +3524,7 @@ fn built(world: &World, id: CharacterId, now: UnixTime) -> Built {
         years: (now.0 - numbers.born) / SECONDS_IN_A_YEAR,
         classes: world.classes_of(id).unwrap().set.0.into(),
         names: String::from_utf8_lossy(world.name_of(id).unwrap()).into(),
-        looks: String::from_utf8_lossy(is.about().long_description.as_bytes()).into(),
+        looks: String::from_utf8_lossy(is.about().long_description()).into(),
     }
 }
 
