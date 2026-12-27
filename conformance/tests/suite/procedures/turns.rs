@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 95;
+const HERE: usize = 96;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -961,6 +961,7 @@ fn cave_guard() {
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
 #[test]
 fn a_guard_does_what_it_does_in_the_server() {
+    the_rounds();
     bounty_hunters();
     one_ring();
     ambush();
@@ -2594,6 +2595,127 @@ fn deliveries() {
     both.hour(1);
     let (missing, done) = both.acts(0, beast, 1);
     assert!(!done && missing.drawn == 1 && missing.things.is_empty());
+}
+
+/// The two mayors share the very same route. A fight can start
+/// the rounds. The other mayor steps in, even after the clock has
+/// moved on. A quiet mayor can walk but cannot say the greeting.
+fn the_rounds() {
+    use conformance::spells::{Door, Turns};
+    use game::world::flags::DoorFlags;
+    use game::world::number::Direction;
+
+    let kind = all()[&Compiled::Mayor];
+    let other = crate::spells::somebody;
+    let mut mayor = other();
+    has_a_level(&mut mayor, 25);
+    let mayor = Person {
+        is_away: true,
+        ..mayor.into_monster()
+    };
+    let sleeping = Person {
+        position: Position::Sleeping,
+        ..mayor.clone()
+    };
+    let quiet = Person {
+        affected: AffectFlags::SILENCE,
+        ..mayor.clone()
+    };
+    let fighting = Person {
+        fights: Some(2),
+        ..mayor
+    };
+    let mut scene = crate::spells::in_a_field(vec![sleeping, quiet, other(), fighting]);
+    scene.kinds = Kinds::All;
+    let key = ItemNumber(3120);
+    let shut = DoorFlags::ISDOOR
+        .with(DoorFlags::CLOSED)
+        .with(DoorFlags::LOCKED);
+    let gate = |from, way, to| Door {
+        from,
+        way,
+        to,
+        names: "gate",
+        flags: shut,
+        key,
+    };
+    scene.doors = vec![
+        gate(Place::Here, Direction::East, Place::Near.room()),
+        gate(Place::Near, Direction::West, Place::Here.room()),
+    ];
+    let reads = |seen: &Seen, line: &str| {
+        seen.events
+            .iter()
+            .any(|e| matches!(e,Event::Reads { who:2,text } if text.contains(line)))
+    };
+    for (has_key, carries_gate) in [(false, false), (true, false), (true, true)] {
+        scene.things.clear();
+        if has_key {
+            scene.things.push(Thing::new(At::Carried(0), key));
+        }
+        if carries_gate {
+            // The other key has the name "gate" and comes before the exit.
+            scene
+                .things
+                .push(Thing::new(At::Carried(0), ItemNumber(1201)));
+        }
+        let mut both = Turns::new(&scene, rig());
+        both.hour(5);
+        assert!(!both.acts(0, kind, 1).1);
+        for (hour, line) in [
+            (6, "declare the bazaar open!"),
+            (20, "declare Sanctuary closed!"),
+        ] {
+            both.hour(hour);
+            assert!(!both.acts(3, kind, 1).1);
+            both.hour(hour + 1);
+            let (start, done) = both.acts(0, kind, 1);
+            assert!(done && reads(&start, "awakens and groans loudly."));
+            assert_eq!(start.people[0].position, Position::Standing as i64);
+            let (west, done) = both.acts(1, kind, 1);
+            assert!(
+                done && west
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, Event::Walks { who: 1, way: 3 }))
+            );
+            assert!(!both.acts(1, kind, 1).1);
+            let (hello, done) = both.acts(0, kind, 1);
+            assert!(done && reads(&hello, "Hello Honey!") && reads(&hello, "smirks."));
+            let mut steps = 1;
+            let mut gates = 0;
+            let mut slept = false;
+            for _ in 3..52 {
+                let (turn, done) = both.acts(0, kind, 1);
+                assert!(done);
+                if turn
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, Event::Walks { who: 0, .. }))
+                {
+                    steps += 1;
+                }
+                if reads(&turn, line) {
+                    gates += 1;
+                    let want = if has_key && !carries_gate && hour == 6 {
+                        DoorFlags::ISDOOR
+                    } else {
+                        shut
+                    };
+                    assert!(
+                        turn.doors.len() == 2
+                            && turn.doors.iter().all(|side| side[2] == i64::from(want.0))
+                    );
+                }
+                if reads(&turn, "instantly falls asleep.") {
+                    assert_eq!(turn.people[0].position, Position::Sleeping as i64);
+                    slept = true;
+                }
+            }
+            assert!(steps == 38 && gates == 2 && slept);
+            assert!(!both.acts(0, kind, 1).1);
+        }
+    }
 }
 
 /// The others seldom find a corpse.

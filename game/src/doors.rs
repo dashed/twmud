@@ -256,10 +256,28 @@ pub fn command(stage: &mut impl Stage, who: CharacterId, argument: &[u8], what_t
     if what.is_empty() {
         return stage.tell(who, what_to.asks());
     }
-    match meant(stage, who, argument, &what, &direction) {
+    named(stage, who, argument, &what, &direction, what_to);
+}
+
+/// The mayor tries the gate by name on each attempt. A thing called gate
+/// still comes first, and the lock still requires a key.
+pub(crate) fn gate(stage: &mut impl Stage, who: CharacterId, work: Work) {
+    let gate = b"gate";
+    named(stage, who, gate, gate, b"", work);
+}
+
+fn named(
+    stage: &mut impl Stage,
+    who: CharacterId,
+    argument: &[u8],
+    what: &[u8],
+    direction: &[u8],
+    what_to: Work,
+) {
+    match meant(stage, who, argument, what, direction) {
         Ok(Meant::Item(item)) => work_container(stage, who, item, what_to),
         Ok(Meant::Door(way)) => work_door(stage, who, way, what_to),
-        Err(why) => stage.tell(who, &why.text(&what)),
+        Err(why) => stage.tell(who, &why.text(what)),
     }
 }
 

@@ -29,6 +29,7 @@ mod kept;
 mod known;
 mod listeners;
 mod lodging;
+pub(crate) mod mayor;
 pub mod money;
 mod perishing;
 mod places;
@@ -135,6 +136,7 @@ pub struct World {
     forests: Forests,
     /// The estimate that all who seek the One Ring share.
     one_rings: Option<i32>,
+    mayor: mayor::Mayor,
     lots: Arena<Lot>,
     election: Election,
 }
@@ -290,6 +292,7 @@ impl World {
             rites: Arena::default(),
             forests: Forests::default(),
             one_rings: None,
+            mayor: mayor::Mayor::default(),
             lots: Arena::default(),
             election: Election::default(),
         };

@@ -52,7 +52,7 @@ const VAULT: RoomNumber = RoomNumber(2637);
 
 macro_rules! procedures {
     ($($(#[$doc:meta])* $name:ident,)*) => {
-        /// A procedure that takes commands. Whoever brings one here also tells of it in a story, or
+        /// A procedure that acts on a command. Whoever brings one here also tells of it in a story, or
         /// `stories` in conformance fails.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
         pub enum Procedure { $($(#[$doc])* $name),* }
@@ -70,6 +70,8 @@ procedures! {
     Avatar,
     /// A wandering master offers training for equipment, gold and experience.
     DungeonMaster,
+    /// The mayor can start the rounds without taking the command.
+    Mayor,
     /// The room is a bank.
     Bank,
     /// Whoever eats the item is somewhere else.
@@ -205,6 +207,7 @@ pub fn of_item(item: &Item) -> Option<Procedure> {
 fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
     match procedures::of(world, who)? {
         Compiled::StatTeller => Some(Found::Of(Procedure::PalmReader)),
+        Compiled::Mayor => Some(Found::Of(Procedure::Mayor)),
         Compiled::ShopKeeper => Some(Found::Keeper(who)),
         Compiled::Receptionist => Some(Found::Receptionist(who)),
         Compiled::GateProc => Some(Found::Gate(who)),
@@ -246,6 +249,7 @@ pub fn takes<P>(
         return false;
     };
     let procedure = found.procedure();
+    let mut started = false;
     let takes = match found {
         Found::Avatar(avatar) => {
             game::monsters::mallune::command(play, avatar, who, command, argument)
@@ -285,6 +289,10 @@ pub fn takes<P>(
             Procedure::PetShop => behind::command(play, Sells::Pets, who, command, argument),
             Procedure::Prayers => prayers::hears(play, who, command),
             Procedure::Renamer => clans::renames(play, who, command, argument),
+            Procedure::Mayor => {
+                started = game::monsters::mayor::hears(play);
+                false
+            }
             Procedure::Tormentor => game::monsters::torments(&play.game.world, who),
             Procedure::Avatar
             | Procedure::DungeonMaster
@@ -297,7 +305,7 @@ pub fn takes<P>(
             | Procedure::Still => false,
         },
     };
-    if takes {
+    if takes || started {
         play.game.called.insert(Called::Procedure(procedure));
     }
     takes

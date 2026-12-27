@@ -22,6 +22,8 @@ owner("charm", "game::following"). owner("charm", "game::zones::reset").
 owner("start_fight", "game::fight"). owner("stop_fight", "game::fight"). owner("accuse", "game::fight").
 % Only an elf that has done the work can move on to its next delivery.
 owner("next_delivery", "game::monsters::delivery").
+% The mayor may start the rounds on a command or a turn. Only a turn takes a step.
+owner("mayor_hears", "game::monsters::mayor"). owner("mayor_turn", "game::monsters::mayor").
 % The palm reader checks immortality and sees to the end of the wound.
 owner("feels_the_eye", "game::monsters::palm::turn").
 % Hunts (B12): how far and how long somebody hunts, and the one who is hunted reads of it.

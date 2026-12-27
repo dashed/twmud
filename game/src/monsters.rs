@@ -35,6 +35,7 @@ mod juggling;
 mod labyrinth;
 mod mage;
 pub mod mallune;
+pub mod mayor;
 pub mod mending;
 pub mod palm;
 pub mod prey;

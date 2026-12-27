@@ -917,7 +917,10 @@ static int note_eye(struct char_data *, struct char_data *victim, int)
 #define DamageEpilog note_eye
 /* The same speech boundary as magic.c above. */
 #define do_say(ch, text, cmd) note_words(text)
+/* Only the mayor's request here. The office story follows it west. */
+#define do_move(ch, argument, command) note_walk(ch, command)
 #include "spec_mobs.c"
+#undef do_move
 #undef do_say
 #undef DamageEpilog
 #undef ban_list_element

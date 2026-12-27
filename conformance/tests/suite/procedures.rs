@@ -64,6 +64,7 @@ fn each_kind_has_the_procedure_of_the_server() {
             Some("liquidproc" | "cocoonproc") => Some(Procedure::Still),
             Some("mobheroring") => Some(Procedure::Emperor),
             Some("dungeonmaster") => Some(Procedure::DungeonMaster),
+            Some("mayor") => Some(Procedure::Mayor),
             Some("avatarmallune") => Some(Procedure::Avatar),
             Some("repairguy") => Some(Procedure::Mender),
             Some(name) if name.ends_with("guildmasters") => Some(Procedure::GuildMaster),

@@ -154,6 +154,7 @@ where
     match procedure {
         Aggressive => return Some(super::prey::ambush(scene, who)),
         BreathWeapon => return Some(breath_weapon(scene, who)),
+        Mayor => return Some(super::mayor::turn(scene, who)),
         DeliveryElf => return Some(super::delivery::elf(scene, who)),
         DeliveryBeast => return Some(super::delivery::beast(scene, who)),
         Fido => return scavengers::turn(scene, who),

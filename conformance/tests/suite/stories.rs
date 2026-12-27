@@ -6300,6 +6300,31 @@ fn lamp(number: i16, times: i32, kind: i32) -> Object {
     }
 }
 
+/// Somebody speaks in the mayor's office just before seven. He
+/// heard the command while it was six. His own first turn comes
+/// too late to begin the rounds, but he has already begun.
+fn at_the_office(seed: u64) -> History {
+    let seed = 365 + seed;
+    let start = UnixTime((START + seed) as i64);
+    assert_eq!(game::calendar::Date::at(start).unwrap().hour(), 6);
+    let at = Heart::<()>::start(start).tick().0;
+    let hour = u64::from(PULSES_IN_AN_HOUR);
+    let story = with(
+        History::new("the office", seed, empty_world),
+        people([3138, 3137, 3137, 3138]),
+    )
+    .log_in(ANN)
+    .log_in(BOB)
+    .log_in(GOD);
+    // The last tick of monsters in the hour is ten pulses before
+    // the next one. Nobody has another turn until the hour changes.
+    on_the_second(story, hour, hour - at - 6)
+        .step("a mayor asleep", &[(GOD, "load m 3143")], 2)
+        .step("before seven", &[(ANN, "say the office is open")], 3)
+        .step("the mayor goes west", &[], 90)
+        .stop()
+}
+
 /// Ann prays until she has no gold left, and nobody hears Bob. Then a wolf comes out of her lamp twice, and she
 /// calls it back out of a fight. Bob has a lamp with nobody in it.
 fn wishes(seed: u64) -> History {
@@ -9611,7 +9636,7 @@ impl Witnesses {
             | Forger | GuildBank | HeroRing | Keeper | Morgue | Pawnshop | Receptionist
             | Renamer => Self::Trade,
             Berry | Blocker | Gateway | Lamp | PetShop | Prayers | Tormentor => Self::Magic,
-            Mender | PalmReader | Still => Self::Visitors,
+            Mayor | Mender | PalmReader | Still => Self::Visitors,
         }
     }
 
@@ -9824,8 +9849,21 @@ fn gateways_pets_and_wishes_do_the_same() {
 
 #[test]
 fn monsters_and_other_bodies_do_the_same() {
-    let [bodies, monsters, wraith] =
-        Witnesses::Visitors.tell([in_other_bodies, turns_of_monsters, the_one_ring]);
+    let [bodies, monsters, wraith, office] = Witnesses::Visitors.tell([
+        in_other_bodies,
+        turns_of_monsters,
+        the_one_ring,
+        at_the_office,
+    ]);
+    office.are_read_in(
+        &[
+            ("before seven", GOD, "the office is open"),
+            ("the mayor goes west", ANN, "awakens and groans loudly."),
+            ("the mayor goes west", BOB, "Hello Honey!"),
+            ("the mayor goes west", BOB, "smirks."),
+        ],
+        &[],
+    );
     wraith.are_read(&["gets the Ring.", "grimaces happily."]);
     let fight = "the gardener fights";
     let spell = "Spell : 'faerie fire'";
