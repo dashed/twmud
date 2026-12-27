@@ -12,6 +12,8 @@ use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::{CharacterId, Item, Kind, RoomId, World};
 use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 
+pub mod gates;
+
 const ENTER: CommandNumber = CommandNumber::of("enter");
 const LOOK: CommandNumber = CommandNumber::of("look");
 const EXAMINE: CommandNumber = CommandNumber::of("examine");

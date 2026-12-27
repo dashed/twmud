@@ -676,6 +676,18 @@ static void check_bottle(void)
     bottle = NULL;
 }
 
+/* Keep the first real gate. One request may fail on its second end. */
+static int miss_gate;
+static struct char_data *for_skill(int nr, int type)
+{
+    if (!miss_gate || nr != VMOB_GATE_MOB || type != VIRTUAL) return make_mobile(nr, type);
+    if (!--miss_gate) return NULL;
+    char_data *gate = make_mobile(nr, type);
+    if (!gate) exit(6);
+    return gate;
+}
+
+#define make_mobile for_skill
 #define make_object watch_bottle
 #define hurt_oneself note_own_hurt
 #define DamageTrivia note_aura
@@ -691,22 +703,11 @@ static struct checked_items {
 /* What somebody is talked into can be any command. It is told, and not done. */
 #define command_interpreter(ch, line, expand) note_line(ch, line)
 #define MoveOne note_push
-/* Keep the real first creation. Only the second request for a gate fails. */
-static struct char_data *one_end(int nr, int type)
-{
-    static int calls;
-    if (nr != VMOB_GATE_MOB || type != VIRTUAL) return make_mobile(nr, type);
-    if (++calls == 2) return NULL;
-    char_data *gate = make_mobile(nr, type);
-    if (!gate) exit(6);
-    return gate;
-}
-#define make_mobile one_end
 #include "skills.c"
-#undef make_mobile
 #undef MoveOne
 #undef command_interpreter
 #undef make_object
+#undef make_mobile
 #undef obj_index
 #undef DamageTrivia
 #undef hurt_oneself
@@ -1753,6 +1754,7 @@ int main(int argc, char **file)
         else if (is_next("altars")) altars();
         else {
             if (is_next("scene")) scene();
+            else if (is_next("miss_second_gate")) miss_gate = 2;
             else if (is_next("replaces_target")) replaces_target();
             else if (is_next("room")) set_room();
             else if (is_next("gone")) room_db[word()] = 0;

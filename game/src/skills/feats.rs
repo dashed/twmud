@@ -787,6 +787,7 @@ pub fn use_skill<
         Skill::Cannibalize => with_skill(stage, call, super::stamina::convert),
         Skill::ChargeElements => with_skill(stage, call, super::charging::charge),
         Skill::DoorBash => doorbash::bash(stage, call),
+        Skill::GreaterGate | Skill::LesserGate => with_skill(stage, call, super::reaching::gateway),
         Skill::GroupAttack => with_skill(stage, call, gattack::attack),
         Skill::Palm => with_skill(stage, call, super::palming::palm),
         Skill::PickLock => with_skill(stage, call, pick),

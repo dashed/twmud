@@ -22,6 +22,7 @@ mod palming;
 mod probing;
 mod pulsing;
 mod pushing;
+mod reaching;
 mod searching;
 pub(crate) mod shifter;
 mod shifting;

@@ -197,6 +197,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Generate => |play, given| tinkering::make(play, given.who, given.argument),
         Handler::Get => |play, given| carrying::get(play, given.who, given.argument),
         Handler::Give => |play, given| giving::give(play, given.who, given.argument),
+        Handler::Gateway => uses_a_skill,
         Handler::Gills => uses_a_skill,
         Handler::Gold => |play, given| oneself::gold(play, given.who),
         Handler::Goto => |play, given| places::goto(play, given.who, given.argument),
@@ -542,7 +543,6 @@ pub fn doing(handler: Handler) -> Option<Does> {
         | Handler::Debug
         | Handler::Edit
         | Handler::Events
-        | Handler::Gateway
         | Handler::Hunt
         | Handler::Ident
         | Handler::Instazone

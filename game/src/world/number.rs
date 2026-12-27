@@ -32,6 +32,11 @@ impl RoomNumber {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MonsterNumber(pub i32);
 
+impl MonsterNumber {
+    /// Each end of a dimensional gateway.
+    pub const GATE: Self = Self(29900);
+}
+
 /// The number of an item: of the kind, not of one of them. The C++ code says `virt`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ItemNumber(pub i32);

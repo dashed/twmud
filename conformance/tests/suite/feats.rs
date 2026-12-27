@@ -737,6 +737,69 @@ fn trade(g: &mut Source, command: &str) -> (Scene, String, u64) {
     (scene, format!("{command} {typed}"), g.int(0..u64::MAX))
 }
 
+/// Three monsters of the same name. The last to arrive is farthest from the player.
+fn ravens(skill: Skill) -> Scene {
+    let mut psi = somebody();
+    psi.is_also(Class::Psionicist, 60);
+    psi.knows.push((skill, 100));
+    let raven = |place| Person {
+        place,
+        file: Some(conformance::spells::PlayerFile {
+            name: "raven",
+            full: false,
+        }),
+        ..somebody().into_monster()
+    };
+    in_a_field(vec![
+        psi,
+        raven(Place::Here),
+        raven(Place::Near),
+        raven(Place::Far),
+    ])
+}
+
+/// These skills take the whole argument and count in the world once, never first in this room.
+fn far(g: &mut Source, skill: Skill, command: &str) -> (Scene, String, u64) {
+    use conformance::spells::Elsewhere;
+
+    let first = user(g, skill);
+    let mut second = person(g, std::slice::from_ref(&first));
+    second.place = *g.weighted(&[(1, Place::Here), (4, Place::Near), (3, Place::Far)]);
+    second.fights = None;
+    second.follows = None;
+    let there = second.place;
+    let mut scene = in_the_room(g, vec![first, second], Vec::new());
+    let name = *g.weighted(&[
+        (1, "me"),
+        (1, "the person1"),
+        (1, "person1 now"),
+        (1, "person0"),
+        (10, "person1"),
+    ]);
+    if rarely(g, 9) {
+        scene.flags = scene.flags.with(RoomFlags::NO_TRAVEL_OUT);
+    }
+    if there != Place::Here && rarely(g, 4) {
+        let flags = *g.pick(&[
+            RoomFlags::NO_TRAVEL_IN,
+            RoomFlags::BRUJAH_RM,
+            RoomFlags::GOD_RM,
+            RoomFlags::TUNNEL,
+            RoomFlags::IMMORT_RM,
+        ]);
+        scene.rooms.push(Elsewhere {
+            number: there.room(),
+            sector: Sector::Inside,
+            flags,
+            most: 0,
+        });
+    }
+    if rarely(g, 7) {
+        scene.kinds = Kinds::None;
+    }
+    (scene, format!("{command} {name}"), g.int(0..u64::MAX))
+}
+
 /// Somebody has learned this, and mostly nothing keeps them from it.
 pub(super) fn learned(g: &mut Source, skill: Skill, command: &str) -> (Scene, u64) {
     let melt = feat(Skill::Melt).expect("it is in the table");
@@ -1382,6 +1445,16 @@ fn texts_of(feat: &'static Feat) -> Vec<&'static str> {
 fn skills_do_what_they_do_in_the_server() {
     let outcomes = [
         Brings::These(
+            &[Skill::GreaterGate, Skill::LesserGate],
+            &[
+                "a pair opens",
+                "the traveller is here",
+                "blocked before drawing",
+                "the gate was not found",
+                "no concentration",
+            ],
+        ),
+        Brings::These(
             &[Skill::Cannibalize],
             &[
                 "a trade leaves five",
@@ -1761,6 +1834,8 @@ fn skills_do_what_they_do_in_the_server() {
         .map(|&(skill, feat, name)| (skill, Some(feat), name))
         .collect();
     offered.push((Skill::Cannibalize, None, "canibalize"));
+    offered.push((Skill::GreaterGate, None, "ggate"));
+    offered.push((Skill::LesserGate, None, "lgate"));
     let all: Vec<Skill> = offered.iter().map(|(skill, ..)| *skill).collect();
     let cases = |of: Vec<Skill>| {
         let of = offered.iter().filter(|(skill, ..)| of.contains(skill));
@@ -1769,12 +1844,26 @@ fn skills_do_what_they_do_in_the_server() {
             let (skill, feat, command) = *g.pick(&of);
             let case = match feat {
                 Some(feat) => scene(g, skill, feat, command),
-                None => trade(g, command),
+                None if skill == Skill::Cannibalize => trade(g, command),
+                None => far(g, skill, command),
             };
             (skill, case)
         }
     };
     let mut server = rig();
+    let scene = ravens(Skill::LesserGate);
+    server.tell("miss_second_gate");
+    let (seen, _) = scene.server_reads(&mut server, "lgate raven", 4);
+    assert!(seen.read_by(0).contains("Gateways are currently"));
+    assert_eq!((seen.people[0].mana, seen.people[0].waits), (100, 0));
+    assert!(seen.built.is_empty());
+    for (line, to) in [("lgate raven", Place::Far), ("lgate 2.raven", Place::Near)] {
+        let (seen, _) = scene.server_reads(&mut server, line, 4);
+        assert_eq!(seen.built.len(), 2);
+        assert_eq!(seen.people.last().unwrap().room, Some(to.room().0));
+        assert_eq!(scene.ours_reads(line, 4), seen);
+    }
+
     // Entry caps hit points. Give the skill the full count directly here.
     let mut psionicist = somebody();
     psionicist.is_also(Class::Psionicist, 60);
@@ -1788,16 +1877,6 @@ fn skills_do_what_they_do_in_the_server() {
     assert_eq!(seen.people[0].hit_points, 800_000_005);
     assert_eq!(scene.ours_reads(line, 0), seen);
 
-    let mut psi = somebody();
-    psi.is_also(Class::Psionicist, 8);
-    psi.knows.push((Skill::LesserGate, 100));
-    let mut other = somebody();
-    other.place = Place::Near;
-    let scene = in_a_field(vec![psi, other]);
-    let (seen, _) = scene.server_reads(&mut server, "lgate person1", 4);
-    assert!(seen.read_by(0).contains("Gateways are currently"));
-    assert_eq!((seen.people[0].mana, seen.people[0].waits), (100, 0));
-    assert!(seen.built.is_empty());
     let mut seldom = Seldom::new(texts, &outcomes);
     hypnosis_at_the_limits(&mut server, &mut seldom);
     friends_at_the_limit(&mut server, &mut seldom);
@@ -2325,6 +2404,11 @@ fn what_came(scene: &Scene, skill: Skill, seen: &Seen, said: &[String]) -> Vec<&
         is > was.hit_points.into() && is >= was.most.hit_points.into()
     });
     [
+        ("a pair opens", seen.built.len() == 2),
+        ("the traveller is here", says("That would be a waste of energy")),
+        ("blocked before drawing", says("An unseen force prevents") && seen.drawn == 0),
+        ("the gate was not found", says("Gateways are currently")),
+        ("no concentration", says("You lose your concentration and fail to open")),
         ("a trade leaves five", after.hit_points == 5 && after.mana == i64::from(before.mana) + 10),
         ("the energy is lost", says("You try to canibalize") && after.hit_points == 5 && after.mana == i64::from(before.mana)),
         ("refuses too much energy", says("Your mind cannot handle that much") && before.hit_points == 800_000_005),

@@ -394,7 +394,7 @@ const TAKES_THEIR_PLACE: &[&str] = &[
 /// either text will do. That each of them also works is asked of `skills_do_what_they_do_in_the_server`, in
 /// `feats.rs`. Each entry is a step.
 const SKILLS: &[Uses] = &[
-    // Two different people ask for help on the same turn. Another turn before
+    // Keep the short requests together on the first turn. Another turn before
     // the hypnosis would put its message at a different time.
     &[
         (
@@ -402,6 +402,8 @@ const SKILLS: &[Uses] = &[
             "canibalize a5",
             &["Please include a number after the command."],
         ),
+        (ANN, "lgate propann", &["That would be a waste of energy"]),
+        (ANN, "ggate the propann", &["You cannot open a gateway"]),
         (EVE, "charge help", &["To start absorbing elemental spells"]),
     ],
     // Both need somebody who is standing. A bad potion can stun the brewer.
@@ -2846,6 +2848,8 @@ fn skills(seed: u64) -> History {
         Skill::Adrenalize,
         Skill::Appraise,
         Skill::Cannibalize,
+        Skill::GreaterGate,
+        Skill::LesserGate,
         Skill::GreatSight,
         Skill::Hypnosis,
         Skill::IllusionaryShroud,
@@ -5854,6 +5858,13 @@ fn ways_to_other_rooms(seed: u64) -> History {
     ann.objects = vec![key()];
     let mut cid = in_room(POOLS, CID);
     cid.objects = vec![astral_berry(1), astral_berry(2)];
+    let gates = [Skill::GreaterGate, Skill::LesserGate];
+    let god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..expert(GUARDS, GOD, Class::Psionicist, &gates)
+    };
     let mut story = History::new("gateways", seed, gateways)
         .player(ANN, ann, false)
         .player(BOB, in_room(MIRROR, BOB), false)
@@ -5887,7 +5898,7 @@ fn ways_to_other_rooms(seed: u64) -> History {
         .map(|pool| format!("look at {pool}.pool"))
         .collect();
     let looks: Vec<(&str, &str)> = looks.iter().map(|look| (ANN, look.as_str())).collect();
-    story
+    let story = story
         .step("the pools", &looks, 18)
         .player(CID, cid, false)
         .log_in(CID)
@@ -5915,6 +5926,70 @@ fn ways_to_other_rooms(seed: u64) -> History {
             5,
         )
         .step("where they are", &[(ANN, "look"), (BOB, "look")], 3)
+        .player(DEE, expert(CAFE, DEE, Class::Psionicist, &gates), false)
+        .player(FAY, in_room(GUARDS, FAY), false)
+        .player(GOD, god, false)
+        .log_in(DEE)
+        .log_in(FAY)
+        .log_in(GOD);
+    // Between two turns of the monsters a single end can be called by itself.
+    let first = Heart::<()>::start(UnixTime((START + seed) as i64)).tick().0;
+    let story = on_the_second(story, 10, 11 - first % 10)
+        .step(
+            "only one end",
+            &[
+                (GOD, "load m 29900"),
+                (GOD, "look gate"),
+                (GOD, "enter gate"),
+            ],
+            34,
+        )
+        .step("once across", &[(DEE, "lgate propfay")], 14)
+        .step(
+            "looks through",
+            &[
+                (FAY, "look at gate"),
+                (FAY, "examine dimensional"),
+                (FAY, "enter gate"),
+                (FAY, "look"),
+            ],
+            6,
+        )
+        .step("a way back", &[(DEE, "ggate propgod")], 14)
+        .step(
+            "there and back",
+            &[
+                (DEE, "enter gate"),
+                (DEE, "look gate"),
+                (DEE, "enter gate"),
+                (DEE, "look"),
+            ],
+            5,
+        )
+        .step("the eleventh turn", &[], 335)
+        .step("a lasting gate", &[(GOD, "ggate propdee")], 335)
+        .step(
+            "still here",
+            &[
+                (GOD, "look gate"),
+                (GOD, "enter gate"),
+                (GOD, "enter gate"),
+                (DEE, "look"),
+            ],
+            6,
+        );
+    // The remaining end cannot lead to a new monster in place of its partner.
+    on_the_second(story, 10, 11 - first % 10)
+        .step(
+            "one end is replaced",
+            &[(GOD, "purge gate"), (GOD, "load m 29900")],
+            3,
+        )
+        .step(
+            "the far end is alone",
+            &[(DEE, "look gate"), (DEE, "enter gate")],
+            34,
+        )
         .stop()
 }
 
@@ -9258,6 +9333,16 @@ fn procedures_do_the_same() {
             .expect("the token");
         assert!(after_token.contains("A thing lies here."), "{floor}");
     }
+    assert!(
+        gateways.tellings.iter().any(|one| {
+            let there = &one.read[&("still here".to_owned(), GOD.to_owned())];
+            let alone = &one.read[&("the far end is alone".to_owned(), DEE.to_owned())];
+            there.matches("You feel a violent lurch").count() == 2
+                && alone.matches("An unseen force keeps you out").count() == 2
+                && alone.contains("The gateway flares suddenly")
+        }),
+        "no lasting pair was crossed both ways before one end was removed"
+    );
     for telling in &told.tellings {
         let sale = &telling.read[&("the pawnshop".to_owned(), ANN.to_owned())];
         let paid = sale.split_once("Slick Willy gives you ").expect("a sale").1;
@@ -9284,6 +9369,17 @@ fn procedures_do_the_same() {
         );
     }
     let mut seen = told.seen.clone();
+    gateways.are_read_in(
+        &[
+            (
+                "only one end",
+                GOD,
+                "An unseen force keeps you out of the gateway.",
+            ),
+            ("only one end", GOD, "The gateway flares suddenly"),
+        ],
+        &[("only one end", GOD, "You are floating in nothing")],
+    );
     seen.called.extend(gateways.seen.called);
     seen.called.extend(bodies.seen.called);
     seen.called.extend(bought.seen.called.clone());

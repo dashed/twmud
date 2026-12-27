@@ -25,6 +25,8 @@ owner("begins_to_hunt", "game::hunt"). owner("hunts_on", "game::hunt").
 owner("looks_for_the_trail", "game::hunt").
 % Monsters: a new one begins to make its sounds, and its zone has asked for the limit (B7).
 owner("new_monster", "game::newcomers").
+% A gateway has two ends. If they cannot both come in, or either collapses, both have to leave.
+owner("join_gates", "game::gateways::gates"). owner("gate_stays", "game::gateways::gates").
 % The copy has its own timers. Changing an item or taking a room away has other effects too.
 owner("resembles", "game::newcomers::monster_like").
 owner("remodels", "game::gods::tinkering::fiddle").

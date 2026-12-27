@@ -946,11 +946,13 @@ const WANTED: [i32; 80] = [
     8731, 8732, 8733, 8735, 8736, 8737, 8738, 8739, 8740, 8741, 8742, 8743,
 ];
 
+const GATE: i32 = MonsterNumber::GATE.0;
+
 /// The kinds of monsters that a spell calls, and what shifters become by themselves.
-const CALLED: [i32; 32] = [
+const CALLED: [i32; 33] = [
     10, 11, 12, 13, 109, 300, 301, 302, 303, 304, 305, 306, 666, 29000, 29001, 29002, 29003, 29004,
-    29005, 29006, 29600, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616, POOL.0,
-    COCOON.0,
+    29005, 29006, 29600, 29604, 29606, 29610, 29611, 29612, 29613, 29614, 29615, 29616, GATE,
+    POOL.0, COCOON.0,
 ];
 
 /// All that somebody can become by the spell of mages.

@@ -14,6 +14,8 @@ use super::abilities::{self, Start, begins, table};
 use super::{Procedure, guards, habits, scavengers, thieves, wraiths};
 use Compiled::*;
 
+const GATE: i32 = MonsterNumber::GATE.0;
+
 macro_rules! procedures {
     ($($name:ident { $($kind:pat_param),+ })*) => {
         /// They have the names of the server, but for how these are written.
@@ -61,6 +63,9 @@ pub(crate) fn action_number(world: &World, who: CharacterId) -> Option<i32> {
     if world.search_of(who).is_some() {
         return None;
     }
+    if let Some(turns) = world.gate_turns(who) {
+        return Some(i32::from(turns));
+    }
     Some(i32::from(of(world, who) == Some(ShopKeeper)))
 }
 
@@ -100,6 +105,7 @@ pub fn turn(
     match procedure {
         BreathWeapon => return Some(breath_weapon(scene, who)),
         Fido => return scavengers::turn(scene, who),
+        GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         Herohunter => return Some(wraiths::turn(scene, who)),
         Thief => return Some(thieves::turn(scene, who)),
         CocoonProc => {
@@ -247,7 +253,7 @@ procedures! {
     }
     FireElemental { 10, 16694, 23062, 32120 }
     Flame { 1472 }
-    GateProc { 29900 }
+    GateProc { GATE }
     GenericAlkian {
         159, 164, 166, 5443, 23074, 32202, 32204..=32205, 32225, 32233, 32238, 32572, 32581
     }

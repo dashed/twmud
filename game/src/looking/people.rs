@@ -28,7 +28,7 @@ fn is_under(who: &Character, skill: Skill) -> bool {
 
 /// Everybody in a room whom somebody sees, or whose life they sense, but themselves and whoever is
 /// ridden: that one is told with the rider. Players and riders come first: `list_char_in_room`.
-pub(super) fn list(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
+pub(crate) fn list(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     let world = game.world();
     let affected = |who, flag| {
         let flags = world.flags_of(who);

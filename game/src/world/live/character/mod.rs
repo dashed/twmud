@@ -50,6 +50,7 @@ pub mod company;
 mod conditions;
 mod energy;
 mod feelings;
+mod gate;
 mod goes_along;
 mod granted;
 mod guild;
@@ -219,6 +220,7 @@ pub struct Monster {
     classes: ClassSet,
     skills: Skills,
     chosen: Chosen,
+    gate: Option<gate::End>,
 }
 
 impl Monster {
@@ -242,6 +244,7 @@ impl Monster {
             classes: ClassSet::default(),
             skills: Skills::default(),
             chosen: Chosen::default(),
+            gate: None,
         }
     }
 }

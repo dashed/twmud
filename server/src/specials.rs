@@ -117,6 +117,7 @@ enum Found {
     /// The number of the room or of the item says all.
     Of(Procedure),
     Emperor(CharacterId),
+    Gate(CharacterId),
     Gateway(Gateway),
     Keeper(CharacterId),
     GuildMaster(Master),
@@ -129,7 +130,7 @@ impl Found {
         match self {
             Found::Of(procedure) => *procedure,
             Found::Emperor(_) => Procedure::Emperor,
-            Found::Gateway(_) => Procedure::Gateway,
+            Found::Gate(_) | Found::Gateway(_) => Procedure::Gateway,
             Found::Keeper(_) => Procedure::Keeper,
             Found::GuildMaster(_) => Procedure::GuildMaster,
             Found::Receptionist(_) => Procedure::Receptionist,
@@ -187,6 +188,7 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
     match procedures::of(world, who)? {
         Compiled::ShopKeeper => Some(Found::Keeper(who)),
         Compiled::Receptionist => Some(Found::Receptionist(who)),
+        Compiled::GateProc => Some(Found::Gate(who)),
         Compiled::LiquidProc => Some(Found::Still(who, &Still::POOL)),
         Compiled::CocoonProc => Some(Found::Still(who, &Still::COCOON)),
         Compiled::MobHeroRing => Some(Found::Emperor(who)),
@@ -225,6 +227,7 @@ pub fn takes<P>(
         Found::Keeper(keeper) => shops::command(play, keeper, who, command, argument),
         Found::GuildMaster(master) => masters::command(play, master, who, command, argument),
         Found::Receptionist(receptionist) => inn::command(play, receptionist, who, command),
+        Found::Gate(gate) => gateways::gates::hears(play, gate, who, command, argument),
         Found::Gateway(gateway) => gateways::hears(play, gateway, who, command, argument),
         Found::Still(it, still) => still.hears(play, it, who, command, argument),
         Found::Of(procedure) => match procedure {

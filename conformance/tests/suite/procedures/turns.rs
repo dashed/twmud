@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 66;
+const HERE: usize = 67;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -200,7 +200,13 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         if rarely(g, 40) && can_only_call(&mut scene) {
             return (druid, (scene, seed));
         }
-        (*g.pick(&here), (scene, seed))
+        let chosen = *g.pick(&here);
+        if chosen.0 == Compiled::GateProc {
+            // An unpaired gate is extracted. Give it no player or descriptor, as in the game.
+            scene.people[0] = scene.people[0].clone().of_kind(KINDS[0].0);
+            scene.people[0].is_away = true;
+        }
+        (chosen, (scene, seed))
     });
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
 }

@@ -56,7 +56,7 @@ fn each_kind_has_the_procedure_of_the_server() {
         let takes = match name.as_deref() {
             Some("shopkeeper") => Some(Procedure::Keeper),
             Some("receptionist") => Some(Procedure::Receptionist),
-            Some("astralpool") => Some(Procedure::Gateway),
+            Some("astralpool" | "gateproc") => Some(Procedure::Gateway),
             Some("liquidproc" | "cocoonproc") => Some(Procedure::Still),
             Some("mobheroring") => Some(Procedure::Emperor),
             Some(name) if name.ends_with("guildmasters") => Some(Procedure::GuildMaster),
