@@ -140,5 +140,12 @@ fn goes_back(game: &mut impl Making, who: CharacterId, lamp: ItemId, kind: Monst
     let back = Act::new("$n commands you back into your lamp.", who).with(lamp);
     game.act(&back.towards(genie), To::Other);
     // One that is dying already goes by its death.
+    if game.world().may_be_taken(genie).is_err() {
+        return;
+    }
+    // The room can still see the end of its fight before it parts from its master.
+    if game.world().opponent(genie).is_some() {
+        crate::fight::stop(game, genie);
+    }
     let _ = leaving::leaves(game, Leaver::Monster(genie));
 }

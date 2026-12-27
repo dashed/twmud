@@ -6270,6 +6270,12 @@ fn altar(label: &str) -> World {
         [bread, &is_for(ANN), &is_for("PropAnn")].concat()
     });
     edit(&world, "tinyworld.mob", DUMMY, toughen);
+    // Two kinds that answer a lamp are berserk. Give this wolf that same flag.
+    edit(&world, "tinyworld.mob", WOLF, |wolf| {
+        let flags = "\n2 0 0 A 1\n";
+        assert!(wolf.contains(flags), "{wolf}");
+        wolf.replace(flags, &format!("\n2 {} 0 A 1\n", AffectFlags::BERSERK.0))
+    });
     edit(&world, "tinyworld.wld", ODIN, |room| {
         assert!(room.contains(SILENT_AND_PEACEFUL), "{room}");
         let room = room.replace(SILENT_AND_PEACEFUL, "\n134 8 0\n");
@@ -9788,6 +9794,15 @@ fn gateways_pets_and_wishes_do_the_same() {
         "A wolf dissapates into a cloud of smoke, which is sucked into thing 1.",
         "polishes thing 1 to a bright shine.",
     ]);
+    // Only the first wolf fought, and the room hears it come to its senses before it parts.
+    for one in &wished.tellings {
+        let read = &one.read[&("it goes back".to_owned(), ANN.to_owned())];
+        let freed = "A wolf no longer follows you!";
+        let (first, later) = read.split_once(freed).expect("the fighting wolf leaves");
+        assert!(first.contains("A wolf comes to his senses."), "{read}");
+        assert!(later.contains(freed), "{read}");
+        assert!(!later.contains("comes to his senses."), "{read}");
+    }
     wished.are_logged(&["Mobile (V) 32767 does not exist in database."]);
 }
 
