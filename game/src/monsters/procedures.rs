@@ -122,6 +122,7 @@ pub fn turn(
         GateProc => return Some(crate::gateways::gates::turn(scene, who)),
         Herohunter => return Some(wraiths::turn(scene, who)),
         Janitor => return Some(scavengers::janitor(scene, who)),
+        LoneTroll => return Some(scavengers::troll(scene, who)),
         StatTeller => return Some(super::palm::turn(scene, who)),
         TempleLabrynthLiar => return Some(labyrinth::liar(scene, who)),
         TempleLabrynthSentry => return Some(labyrinth::sentry(scene, who)),

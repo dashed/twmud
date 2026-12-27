@@ -1,14 +1,15 @@
-//! Monsters that eat the dead or clean up after the living: `fido` and `janitor` in spec_mobs.c.
+//! Monsters that eat the dead or clean up after the living: `fido`, `lone_troll` and `janitor` in spec_mobs.c.
 
 use crate::carrying::Handling;
 use crate::decay;
+use crate::find::{Asked, Each};
 use crate::sight::View;
 use crate::sight::can_see;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::wearing;
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::WearFlags;
-use crate::world::live::{CharacterId, Gone, ItemId, Kind, Place};
+use crate::world::live::{CharacterId, Gone, ItemId, Kind, Place, RoomId, World};
 use crate::world::number::MonsterNumber;
 
 use super::Procedure;
@@ -38,18 +39,58 @@ pub(super) fn turn(
     if world.people(room).any(is_zombie) {
         return None;
     }
-    let is_one = |item: &ItemId| {
-        world
-            .item(*item)
-            .is_some_and(|item| item.corpse().is_some())
-    };
-    let corpse = world.items_in(Place::Room(room)).find(is_one);
-    let Some(corpse) = corpse else {
+    let Some(corpse) = first_corpse(world, room) else {
         return goes_on;
     };
     scene.act(&Act::new("$n savagely devours a corpse.", who), To::Room);
     decay::leaves_what_is_inside(scene.world_mut(), corpse);
     Some(Ok(Procedure::Everything(here)))
+}
+
+fn first_corpse(world: &World, room: RoomId) -> Option<ItemId> {
+    world
+        .items_in(Place::Room(room))
+        .find(|&item| world.item(item).is_some_and(|item| item.corpse().is_some()))
+}
+
+/// A lone troll empties the first corpse, trying each thing on as it
+/// takes it. Whatever it cannot take goes on the floor.
+pub(super) fn troll(scene: &mut impl Handling, who: CharacterId) -> Result<Procedure, Gone> {
+    let world = scene.world();
+    let here = world.still_there(who)?;
+    if !world.is_awake(who) || world.opponent(who).is_some() {
+        return Ok(Procedure::GoesOn(here));
+    }
+    let Some(room) = world.room_of(who) else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    let Some(corpse) = first_corpse(world, room) else {
+        return Ok(Procedure::GoesOn(here));
+    };
+    let floor = Place::Room(room);
+    let mut inside = Each::of(world, who, Asked::Everything, Place::Inside(corpse));
+    let text = "$n plunders a corpse and then hungrily devours it!";
+    scene.act(&Act::new(text, who), To::Room);
+    // Putting something on can run a program. Keep to this corpse
+    // and only while it is still here with the troll.
+    while scene.world().place(corpse) == Some(floor)
+        && let Some(item) = inside.next(scene)
+    {
+        let can_take = scene
+            .world()
+            .item(item)
+            .is_some_and(|item| item.wear.has(WearFlags::TAKE));
+        if can_take {
+            takes(scene, who, item);
+        } else {
+            let placed = scene.world_mut().put(item, floor);
+            debug_assert!(placed.is_ok(), "it is in this room");
+        }
+    }
+    if scene.world().room_of(who) == Some(room) && scene.world().place(corpse) == Some(floor) {
+        scene.world_mut().remove_item(corpse);
+    }
+    scene.world().still_there(who).map(Procedure::Everything)
 }
 
 /// One thing a turn, even during a fight. The janitor takes things

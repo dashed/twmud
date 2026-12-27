@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 75;
+const HERE: usize = 76;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -352,12 +352,75 @@ fn janitor(all: &BTreeMap<Compiled, MonsterNumber>) {
     }
 }
 
+/// Only the newer corpse is touched. Vary which comes first inside
+/// and what happens as the troll puts on the helmet.
+fn troll(all: &BTreeMap<Compiled, MonsterNumber>) {
+    use conformance::spells::Does;
+    use game::slot::Slot;
+    let mut server = rig();
+    let kind = all[&Compiled::LoneTroll];
+    let mut troll = crate::spells::somebody();
+    has_a_level(&mut troll, 18);
+    let mut room = crate::spells::in_a_field(vec![troll.into_monster(), crate::spells::somebody()]);
+    let floor = At::OnTheFloor(Place::Here);
+    for helmet_first in [false, true] {
+        for program in [None, Some(Does::Vanish), Some(Does::DropAll)] {
+            let mut scene = room.clone();
+            scene.things = vec![
+                Thing::new(floor, CORPSE),
+                Thing::new(At::Inside(0), ItemNumber(8)),
+                Thing::new(floor, CORPSE),
+                Thing::new(At::Inside(2), ItemNumber(19)),
+                Thing {
+                    program,
+                    ..Thing::new(At::Inside(2), ItemNumber(1))
+                },
+                Thing::new(At::Inside(2), ItemNumber(3)),
+            ];
+            if helmet_first {
+                scene.things.swap(4, 5);
+            }
+            let (seen, took) = scene.server_turns(&mut server, kind, 0);
+            let at = |number| {
+                seen.things
+                    .iter()
+                    .find(|t| t.number == number)
+                    .map(|t| t.at)
+            };
+            let corpses = seen
+                .things
+                .iter()
+                .filter(|t| t.number == i64::from(CORPSE.0))
+                .count();
+            let floor = Some([-2, Place::Here.room().0]);
+            let drops = program == Some(Does::DropAll) && !helmet_first;
+            let vanished = program == Some(Does::Vanish);
+            assert!(took);
+            assert_eq!(corpses, 1);
+            assert_eq!(at(8), Some([-3, 0]));
+            assert_eq!(at(19), floor);
+            assert_eq!(
+                at(1),
+                (!vanished).then_some([Slot::Head.number() as i64, 0])
+            );
+            assert_eq!(at(3), if drops { floor } else { Some([-1, 0]) });
+            assert_eq!(scene.ours_turns(kind, 0), Some((seen, took)));
+        }
+    }
+    room.people[0].fights = Some(1);
+    room.things.push(Thing::new(floor, CORPSE));
+    let (seen, took) = room.server_turns(&mut server, kind, 0);
+    assert!(!took);
+    assert_eq!(room.ours_turns(kind, 0), Some((seen, took)));
+}
+
 /// A procedure does the same as in the server, to everybody, with the same random numbers, and everybody
 /// reads the same. It says the same about whether that was all of the monster's turn.
 #[test]
 fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
     let all = all();
     janitor(&all);
+    troll(&all);
 
     in_the_labyrinth(&all);
 
