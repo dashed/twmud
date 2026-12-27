@@ -85,7 +85,8 @@ fn tag(timer: &Timer, world: &World) -> Option<Vec<u8>> {
 fn affect(effect: &Effect) -> Vec<u8> {
     match effect.lasts {
         Lasts::Rounds => b"stun".to_vec(),
-        _ if effect.charms() && effect.caster.is_some() => b"charm".to_vec(),
+        // Dispel ends payment without changing the name under which the timer was queued.
+        Lasts::Mana { .. } if effect.charms() => b"charm".to_vec(),
         _ => {
             let change = effect.change;
             format!(

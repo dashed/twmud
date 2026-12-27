@@ -1687,13 +1687,22 @@ fn comings_and_goings(seed: u64) -> History {
 /// does for Bob alone: Ann comes in a pulse before that one, and Cid a pulse later.
 fn things_that_sound(seed: u64) -> History {
     let story = History::new("sounds", seed, empty_world);
+    let known = [Skill::Armor, Skill::MonsterSummoning];
     let god = Save {
         trust: 10,
         god_info: [1, -1],
         log_flags: 0,
         // Two at the same time. The newest comes first.
         affects: vec![blessing_for(20, 1), blessing_for(20, 2)],
-        ..in_room(3001, GOD)
+        ..expert(3001, GOD, Class::Mage, &known)
+    };
+    let eve = Save {
+        affects: vec![Affect {
+            kind: Skill::MonsterSummoning.number() as i16,
+            bitvector: AffectFlags::CHARM.0 as i32,
+            ..blessing_for(0, 0)
+        }],
+        ..in_room(3001, EVE)
     };
     let story = story.player(GOD, god, false).log_in(GOD);
     let story = SOUNDING
@@ -1750,6 +1759,28 @@ fn things_that_sound(seed: u64) -> History {
         .step("cid ends the aura", &[(CID, "aura decompose")], 2)
         .step("no aura", &[(GOD, "events p spevent")], 44)
         .step("no trap", &[(GOD, "events r spevent")], 2)
+        // The same charm from a save has an ordinary timer, as does a spell paid for by the hour.
+        .player(EVE, eve, false)
+        .log_in(EVE)
+        .step(
+            "ordinary timers",
+            &[
+                (GOD, "cast 'armor'"),
+                (GOD, "events p aff"),
+                (GOD, "events p charm"),
+            ],
+            4,
+        )
+        .step(
+            "a goblin follows",
+            &[(GOD, "cast 'monsum' goblin"), (GOD, "events p charm")],
+            4,
+        )
+        .step(
+            "the payment ends",
+            &[(GOD, "dispel goblin"), (GOD, "events p charm")],
+            4,
+        )
         .stop()
 }
 
@@ -8395,12 +8426,18 @@ fn things_sound_from_the_same_pulse_on() {
             ("no aura", CID, "Your sleep trap goes off..."),
             ("no aura", GOD, "Pulse Events: ("),
             ("no trap", GOD, "Real Events: ("),
+            ("ordinary timers", GOD, " affect 76 0 0 4194304"),
+            ("ordinary timers", GOD, " affect 1 "),
+            ("a goblin follows", GOD, " charm\n\r"),
+            ("the payment ends", GOD, "You stop paying for"),
+            ("the payment ends", GOD, " charm\n\r"),
         ],
         &[
             ("a trap", GOD, " spevent 348"),
             ("an aura", GOD, " spevent 0"),
             ("no aura", GOD, " spevent "),
             ("no trap", GOD, " spevent "),
+            ("ordinary timers", GOD, " charm\n\r"),
         ],
     );
     let steps = ["ann comes in", "bob comes in", "cid comes in"];
