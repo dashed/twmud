@@ -21,7 +21,7 @@ use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches};
 
 /// So many of them have their turns here. The others say that they are missing.
-const HERE: usize = 101;
+const HERE: usize = 102;
 
 /// The kind that attacks whomever it meets.
 const DEVIL: MonsterNumber = KINDS[2].0;
@@ -682,6 +682,13 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         if chosen.0 == Compiled::Shaman && matches!(scene.kinds, Kinds::None) {
             // The shaman's world, as shipped, has the kind it summons.
             scene.kinds = Kinds::Some;
+        }
+        if chosen.0 == Compiled::Lattimore {
+            scene.people[0] = Person {
+                is_away: true,
+                ..scene.people[0].clone().of_kind(chosen.1)
+            };
+            gives_each_flag_once(&mut scene.people);
         }
         if chosen.0 == Compiled::Ghostsoldier {
             // The guard recognises itself by the procedure of its kind.
@@ -3184,24 +3191,210 @@ fn the_rounds() {
     }
 }
 
+/// A single outpost across meals, presents and trouble, including
+/// the trip on which the item he promised does not exist.
+fn lattimore() {
+    use conformance::spells::Turns;
+    use game::slot::Slot;
+    use game::world::flags::{DoorFlags, ItemFlags};
+    use game::world::number::{Direction, RoomNumber};
+
+    let orc = all()[&Compiled::Lattimore];
+    let (barracks, kitchen, store, table, earthquake, trap) = (
+        RoomNumber(21277),
+        RoomNumber(21310),
+        RoomNumber(21319),
+        RoomNumber(21322),
+        RoomNumber(21334),
+        RoomNumber(21335),
+    );
+    let other = crate::spells::somebody;
+    let actor = Person {
+        is_away: true,
+        ..other().of_kind(orc)
+    };
+    let mut giver = other();
+    has_a_level(&mut giver, 20);
+    let mut scene = crate::spells::in_a_field(vec![actor, giver, other()]);
+    scene.kinds = Kinds::All;
+    for number in [62, 3012, 5228, 3102, 21114] {
+        let mut item = Thing::new(At::Carried(1), ItemNumber(number));
+        if number == 5228 {
+            item.values[3] = 1;
+        }
+        scene.things.push(item);
+    }
+    let mut both = Turns::new(&scene, rig());
+    assert_eq!(both.orc(), (false, None, String::new()));
+    for who in [1, 2] {
+        both.arrives(who, barracks);
+    }
+    for (hour, all, looks) in [
+        (0, false, "cowering"),
+        (5, false, "cowering"),
+        (6, false, "sleeps"),
+        (11, true, "sleeps"),
+        (12, true, "locker"),
+        (16, false, "locker"),
+        (17, false, "walking"),
+    ] {
+        both.hour(hour);
+        let (seen, took) = both.acts(0, orc, 1);
+        assert_eq!(seen.people[0].room, Some(21277));
+        assert_eq!(took, all);
+        let (remembers, trail, text) = both.orc();
+        assert!(remembers && trail.is_none() && text.contains(looks));
+    }
+    both.exit(barracks, Direction::East, kitchen, DoorFlags::CLOSED);
+    assert!(both.acts(0, orc, 1).1);
+    assert_eq!(both.orc().1, Some(kitchen));
+    assert!(!both.acts(0, orc, 1).1); // The trail gets this turn.
+    for who in [0, 1] {
+        both.arrives(who, kitchen);
+    }
+    assert!(both.acts(0, orc, 1).1);
+    assert!(both.orc().2.contains("rat stew"));
+    both.hour(18);
+    let mut bread = [false; 2];
+    for seed in 0..32 {
+        let (seen, took) = both.acts(0, orc, seed);
+        assert!(took && seen.drawn == 1);
+        let eats = seen
+            .events
+            .iter()
+            .any(|e| matches!(e,Event::Reads{who:1,text} if text.contains("bread")));
+        bread[usize::from(eats)] = true;
+        if bread == [true, true] {
+            break;
+        }
+    }
+    assert_eq!(bread, [true, true]);
+    both.hour(19);
+    assert!(both.acts(0, orc, 1).1);
+    assert!(both.orc().2.contains("walking"));
+    // No return path. He goes home anyway.
+    let (seen, took) = both.acts(0, orc, 1);
+    assert!(took && seen.people[0].room == Some(21277));
+    assert!(both.acts(0, orc, 1).1);
+    both.hour(22);
+    assert!(both.acts(0, orc, 1).1);
+    assert!(both.orc().2.contains("cowering"));
+    both.reset();
+    assert!(!both.gift(1, "key to orc").1);
+    assert!(!both.gift(1, "the cup person2").1);
+    assert!(!both.orc().0);
+    assert!(both.gift(1, "key orc").1);
+    assert!(both.orc().0);
+    assert!(both.gift(1, "the loaf lattimore").1);
+    let (seen, taken) = both.gift(1, "arm orc");
+    assert!(taken && seen.events.contains(&Event::Saved { who: 1 }));
+    assert!(both.orc().2.contains("high speed"));
+    both.arrives(0, earthquake);
+    assert!(!both.acts(0, orc, 1).1);
+    both.arrives(0, store);
+    assert!(both.acts(0, orc, 1).1);
+    for who in [0, 1] {
+        both.arrives(who, trap);
+    }
+    let flies = |seen: &Seen| seen.people[0].affected.has(AffectFlags::FLYING);
+    for elapsed in 0..=50 {
+        let (seen, done) = both.acts(0, orc, 1);
+        assert!(done && flies(&seen) == (elapsed < 50));
+        assert_eq!(both.orc().2.contains("barrel"), elapsed < 50);
+    }
+    // Four, then minus five, then twenty leaves him one short.
+    let (seen, took) = both.gift(1, "rod orc");
+    assert!(
+        took && seen
+            .things
+            .iter()
+            .any(|item| item.number == 21114 && item.at == [Slot::Held.number() as i64, 1])
+    );
+    assert!(both.orc().2.contains("walking"));
+    assert!(both.gift(1, "cup orc").1);
+    assert!(both.orc().2.contains("high speed"));
+    for who in [0, 1] {
+        both.arrives(who, table);
+    }
+    for _ in 0..2 {
+        let (seen, done) = both.acts(0, orc, 1);
+        assert!(
+            !done
+                && seen
+                    .events
+                    .iter()
+                    .any(|e| matches!(e,Event::Logged(text) if text.contains("21150")))
+        );
+    }
+    // An absent visitor releases him from the promise.
+    both.arrives(1, barracks);
+    assert!(both.acts(0, orc, 1).1);
+    assert_eq!(both.acts(0, orc, 1).0.people[0].room, Some(21277));
+
+    // With a free hand he tries to hold even a rod that zaps him.
+    let zapped = |seen: &Seen| {
+        seen.events.iter().any(
+            |e| matches!(e, Event::Reads { who: 1, text } if text.contains("You are zapped by")),
+        )
+    };
+    let mut full = scene.clone();
+    full.people[1].alignment = -350;
+    let rod = full
+        .things
+        .iter_mut()
+        .find(|t| t.number == ItemNumber(21114))
+        .unwrap();
+    rod.flags = ItemFlags::MAGIC.with(ItemFlags::ANTI_EVIL);
+    {
+        let mut both = Turns::new(&full, rig());
+        let (seen, taken) = both.gift(1, "rod orc");
+        assert!(
+            taken
+                && seen
+                    .things
+                    .iter()
+                    .any(|t| t.number == 21114 && t.at == [-2, 1])
+        );
+        assert!(zapped(&seen));
+        assert!(both.orc().2.contains("high speed"));
+    }
+
+    // With a full hand he never tries to hold it. The rod has no
+    // holder or room, but is still among the things in the world.
+    full.things
+        .push(Thing::new(At::Worn(1, Slot::Held), ItemNumber(62)));
+    let mut both = Turns::new(&full, rig());
+    let (seen, taken) = both.gift(1, "rod orc");
+    assert!(
+        taken
+            && seen
+                .things
+                .iter()
+                .any(|thing| thing.number == 21114 && thing.at == conformance::spells::LOST)
+    );
+    assert!(!zapped(&seen));
+    assert!(both.orc().2.contains("high speed"));
+    both.removes_unclaimed(1, b"rod");
+
+    // Fighting somebody else leaves his attention on the giver.
+    scene.people[0].fights = Some(2);
+    let mut both = Turns::new(&scene, rig());
+    assert!(both.gift(1, "cup orc").1);
+    assert!(!both.acts(0, orc, 1).1);
+    assert!(both.orc().2.is_empty());
+    both.reset();
+    assert!(!both.acts(0, orc, 1).1);
+    assert!(both.orc().2.contains("high speed"));
+    scene.people[2].affected = scene.people[2].affected.with(AffectFlags::INVISIBLE);
+    let mut both = Turns::new(&scene, rig());
+    assert!(!both.acts(0, orc, 1).1);
+    assert!(both.orc().2.is_empty());
+}
+
 /// The others seldom find a corpse.
 #[test]
 fn a_dog_eats_what_it_eats_in_the_server() {
-    {
-        let other = crate::spells::somebody;
-        let orc = Person {
-            is_away: true,
-            fights: Some(1),
-            ..other().into_monster()
-        };
-        let foe = Person {
-            is_away: true,
-            ..other().of_kind(KINDS[0].0)
-        };
-        let mut server = rig();
-        crate::spells::in_a_field(vec![orc, foe]).enter(&mut server);
-        assert_eq!(server.ask("no_visitors"), "0", "no promise without a giver");
-    }
+    lattimore();
     deliveries();
     the_juggler();
     rust_monster();

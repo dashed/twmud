@@ -210,6 +210,12 @@ fn put_on(stage: &mut impl Handling, who: CharacterId, item: ItemId, part: Optio
     }
 }
 
+/// An item put straight into a free hand can still zap its owner.
+/// A full hand prevents even the attempt.
+pub(crate) fn puts_in_hand(stage: &mut impl Stage, who: CharacterId, item: ItemId) -> bool {
+    stage.world().worn(who, Slot::Held).is_none() && comes_on(stage, who, item, Slot::Held)
+}
+
 /// The item goes where they wear it, or falls down if it zaps them: `equip_char` in handler.c. False if
 /// it stays where it is, because something else is there.
 fn comes_on(stage: &mut impl Stage, who: CharacterId, item: ItemId, slot: Slot) -> bool {

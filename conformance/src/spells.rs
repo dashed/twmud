@@ -974,9 +974,11 @@ pub const OUTPOST: [MonsterNumber; 3] = [
     MonsterNumber(21140),
 ];
 
-/// The two in the cave, the outpost and the baker, who gets the bread by name.
+/// The two in the cave, the outpost, Lattimore and the baker.
 fn named_in_file(kind: MonsterNumber) -> bool {
-    IN_THE_CAVE.contains(&kind) || OUTPOST.contains(&kind) || kind == MonsterNumber(3001)
+    IN_THE_CAVE.contains(&kind)
+        || OUTPOST.contains(&kind)
+        || matches!(kind, MonsterNumber(3001 | 21141))
 }
 
 /// These can bring another of their own kind. The server needs the
@@ -1295,6 +1297,11 @@ impl Person {
 }
 
 impl Scene {
+    fn has_orc(&self) -> bool {
+        self.people
+            .iter()
+            .any(|is| matches!(is.body, Body::OfKind(MonsterNumber(21141))))
+    }
     /// Sets all this up in the C++ server.
     pub fn enter(&self, server: &mut Program) {
         self.things.iter().for_each(Thing::check);
@@ -1307,6 +1314,9 @@ impl Scene {
             u8::from(self.is_dark),
             u8::from(self.snows),
         )];
+        if self.has_orc() {
+            all.push("outpost".into());
+        }
         for room in &self.rooms {
             let (number, sector) = (room.number.0, room.sector as i32);
             let (flags, most) = (room.flags.0, room.most);
@@ -2155,7 +2165,11 @@ fn server_turn(
     seed: u64,
 ) -> (Seen, bool) {
     server.tell(&format!("seed {seed}"));
-    let lines = server.lines(&format!("turns {kind} {actor}"));
+    turn_result(server, &format!("turns {kind} {actor}"))
+}
+
+fn turn_result(server: &mut Program, command: &str) -> (Seen, bool) {
+    let lines = server.lines(command);
     let (last, lines) = lines.split_last().expect("an answer");
     let is_all = match last.as_str() {
         "all 1" => true,
@@ -2203,16 +2217,96 @@ pub struct Turns<'a> {
     ours: Ours<'a>,
 }
 
+fn add_outpost(world: &mut World) {
+    world.makes_a_room(RoomNumber::VOID).unwrap();
+    for number in 21277..=21335 {
+        world.makes_a_room(RoomNumber(number)).unwrap();
+    }
+}
+
+fn room_trail(world: &World, id: CharacterId) -> (Option<RoomNumber>, i16) {
+    let trail = world.hunt_of(id).map(|hunt| {
+        let Quarry::Room(room) = hunt.trail().goal().quarry else {
+            panic!("no room at the end of the trail")
+        };
+        (world.room(room).unwrap().number(), hunt.patience())
+    });
+    trail.map_or((None, 0), |(to, left)| (Some(to), left))
+}
+
 impl<'a> Turns<'a> {
     /// The outpost and the Void. The first number in the
     /// captain's range has no room in the world of the game.
     pub fn outpost(&mut self) {
         self.server.tell("outpost");
+        add_outpost(&mut self.ours.world);
+    }
+
+    /// The first one is Lattimore. Compare the commands' witnesses,
+    /// items, saving and draws at the same boundary as a turn.
+    pub fn gift(&mut self, from: usize, words: &str) -> (Seen, bool) {
+        const GIVE: game::commands::CommandNumber = game::commands::CommandNumber::of("give");
+        self.server.tell("seed 1");
+        let answer = turn_result(&mut self.server, &format!("gift {from} {words}"));
+        let [orc, giver] = [0, from].map(|i| self.ours.ids[i]);
+        self.ours.typing = from;
+        self.ours.random = Seeded::new(1);
+        let taken =
+            game::monsters::lattimore::command(&mut self.ours, orc, giver, GIVE, words.as_bytes());
+        assert!(
+            self.ours.can_all && answer == (self.ours.seen(), taken),
+            "the orc's gift"
+        );
+        answer
+    }
+
+    /// End the scene by removing its one unclaimed item by name.
+    pub fn removes_unclaimed(mut self, from: usize, name: &[u8]) {
+        use game::find::{self, Things, Wanted};
+
+        let who = self.ours.ids[from];
+        let found = |among| find::item(&self.ours, who, Wanted::read(name), among);
+        assert!(found(Things::AtHand).is_none());
+        let item = found(Things::Anywhere).unwrap();
         let world = &mut self.ours.world;
-        world.makes_a_room(RoomNumber::VOID).unwrap();
-        for number in 21277..=21333 {
-            world.makes_a_room(RoomNumber(number)).unwrap();
+        assert!(world.for_sale().is_none());
+        let number = world.item(item).unwrap().number();
+        assert_eq!(world.item_count(number).unwrap().in_game, 1);
+        assert!(world.remove_item(item).is_some());
+        assert_eq!(world.item_count(number).unwrap().in_game, 0);
+        assert_eq!(world.check(), Vec::<String>::new());
+    }
+
+    /// The record itself never goes on the wire. The duty number
+    /// on the sheet tells whether there is one.
+    pub fn orc(&mut self) -> (bool, Option<RoomNumber>, String) {
+        let actor = self.ours.ids[0];
+        let world = &self.ours.world;
+        let remembers = match procedures::action_number(world, actor) {
+            None => true,
+            Some(0) => false,
+            _ => panic!("the orc has no other job"),
+        };
+        let (to, left) = room_trail(world, actor);
+        let mut line = format!(
+            "{} {} {left} /",
+            u8::from(remembers),
+            to.map_or(-1, |n| n.0)
+        );
+        let looks = world
+            .character(actor)
+            .unwrap()
+            .about()
+            .long_description
+            .as_bytes();
+        for byte in looks {
+            write!(line, "{byte:02x}").unwrap();
         }
+        assert!(
+            self.server.ask("orc") == line,
+            "the orc, his way and his memory"
+        );
+        (remembers, to, String::from_utf8_lossy(looks).into_owned())
     }
 
     /// The hour in the game. These are turns of a procedure, with
@@ -2269,16 +2363,11 @@ impl<'a> Turns<'a> {
         let job = world.delivery_of(id).unwrap();
         let room = world.room(world.room_of(id).unwrap()).unwrap().number();
         let number = procedures::action_number(world, id).expect("a delivery has a number");
-        let trail = world.hunt_of(id).map(|hunt| {
-            let Quarry::Room(room) = hunt.trail().goal().quarry else {
-                panic!("no room at the end of the trail")
-            };
-            (world.room(room).unwrap().number(), hunt.patience())
-        });
-        let (to, left) = trail.map_or((-1, 0), |(to, left)| (to.0, left));
+        let (trail, left) = room_trail(world, id);
+        let to = trail.map_or(-1, |to| to.0);
         let answer = self.server.ask(&format!("delivery {who}"));
         assert_eq!(answer, format!("{number} {} {to} {left}", room.0));
-        (job, room, trail.map(|(to, _)| to))
+        (job, room, trail)
     }
 
     /// Lay out the same scene again. As with Scene::enter, this
@@ -2589,6 +2678,9 @@ const BEHIND_A_MONSTER: i8 = 9;
 impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64) -> Ours<'a> {
         let mut world = World::new(scene.kinds.known().clone());
+        if scene.has_orc() {
+            add_outpost(&mut world);
+        }
         // The driver leaves PKILLABLE at 0.
         world.allow_duels(Duels::Off);
         let room = |world: &World, place: Place| world.find_room(place.room()).unwrap();
@@ -2632,6 +2724,10 @@ impl<'a> Ours<'a> {
                 |file| file.name.to_owned(),
             );
             newcomer.about.short_description = name.as_str().into();
+            // The synthetic body has no description until its first round.
+            if matches!(person.body, Body::OfKind(MonsterNumber(21141))) {
+                newcomer.about.long_description = "".into();
+            }
             // A monster gets its permanent flags from its record. This scene supplies
             // only loose flags below. Only the player's own body gets racial gifts.
             let own = if person.is_monster() {

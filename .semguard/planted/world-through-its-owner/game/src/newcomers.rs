@@ -1,3 +1,7 @@
+fn planted_early_memory(world: &mut World, who: crate::world::live::CharacterId) {
+    let _ = world.orc_memory(who); //~ world-through-its-owner
+}
+
 fn planted_free_practice(world: &mut World, who: crate::world::live::CharacterId) {
     let _ = world.buys_practice(who); //~ world-through-its-owner
 }

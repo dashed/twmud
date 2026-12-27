@@ -5944,6 +5944,15 @@ fn gifts(seed: u64) -> History {
         .step("another teacher", &[(GOD, "load m 28")], 4)
         .step("a farewell", &[(GOD, "give thing thirstdm")], 4)
         .step("kept", &[(GOD, "inventory")], 4)
+        // His first turn can take him to this room. He examines the armor
+        // without ever taking it out of the visitor's hands.
+        .step(
+            "the outpost",
+            &[(GOD, "goto 21277"), (GOD, "load m 21141")],
+            4,
+        )
+        .step("the small orc", &[(GOD, "give thing lattimore")], 3)
+        .step("still in hand", &[(GOD, "inventory")], 3)
         .stop()
 }
 
@@ -8814,6 +8823,8 @@ fn gifts_do_the_same() {
             ("a farewell", GOD, "Heard useless"),
             ("a farewell", GOD, "The teacher bows out."),
             ("kept", GOD, "thing 1"),
+            ("the small orc", GOD, "looks at thing 1 curiously."),
+            ("still in hand", GOD, "thing 1"),
         ],
         &[
             ("a refusal", GOD, "Held at "),
@@ -9713,7 +9724,7 @@ impl Witnesses {
     fn for_procedure(which: Procedure) -> Self {
         use Procedure::*;
         match which {
-            DungeonMaster => Self::Gifts,
+            DungeonMaster | Lattimore => Self::Gifts,
             GuildMaster | PracticeMaster => Self::Pupils,
             Avatar | Altar | Bank | Board | Chests | Copier | Dump | Emperor | Fountain
             | Forger | GuildBank | HeroRing | Keeper | Morgue | Pawnshop | Receptionist

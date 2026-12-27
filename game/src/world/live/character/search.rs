@@ -6,7 +6,7 @@ use crate::world::number::ItemNumber;
 
 /// The special work left for the next turn of a monster. In the
 /// server all of it lives in the same act_ptr, one use at a time.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) enum Duty {
     #[default]
     Free,
@@ -14,18 +14,19 @@ pub(super) enum Duty {
     Bakery(Delivery),
     /// The kind requested by the teacher. None means an empty list.
     Lesson(Option<ItemNumber>),
+    Orc(Box<super::lattimore::Memory>),
 }
 
 impl Duty {
     /// The number on the stat sheet. Once the wraith has a
     /// record it keeps the record even between searches.
-    fn number(self, keeper: bool, index: impl FnOnce(ItemNumber) -> Option<usize>) -> Option<i32> {
+    fn number(&self, keeper: bool, index: impl FnOnce(ItemNumber) -> Option<usize>) -> Option<i32> {
         match self {
             Self::Free => Some(i32::from(keeper)),
-            Self::Ring(_) => None,
-            Self::Bakery(job) => Some(job as i32),
+            Self::Ring(_) | Self::Orc(_) => None,
+            Self::Bakery(job) => Some(*job as i32),
             Self::Lesson(None) => Some(-1),
-            Self::Lesson(Some(item)) => i32::try_from(index(item)?).ok(),
+            Self::Lesson(Some(item)) => i32::try_from(index(*item)?).ok(),
         }
     }
 }

@@ -33,6 +33,7 @@ mod guards;
 mod habits;
 mod juggling;
 mod labyrinth;
+pub mod lattimore;
 mod mage;
 pub mod mallune;
 pub mod mayor;

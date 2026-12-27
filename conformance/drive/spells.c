@@ -136,7 +136,9 @@
  *   hour H               set the hour of the game
  *   arrives WHO ROOM     between turns, end the trip here
  *   delivery WHO         step of the elf, trail destination or -1, and its patience
- *   outpost              add the rooms of the captain and the soldiers
+ *   outpost              add the rooms of the captain, soldiers and orc
+ *   gift WHO WORDS       an attempt to give something to Lattimore
+ *   orc                  whether he has a memory, his trail and his appearance
  *   marked WHO YES       whether the player is marked as a killer from now on
  *   blast WHO            space for skills, classes, psionic level and blast learned
  *   sought WHO           the person at the end of their trail, or -1 for no trail
@@ -984,7 +986,7 @@ static bool is_next(const char *what)
 /* The same places in memory for each scene. */
 static void new_room(int number, int zone, int sector, long flags)
 {
-    static struct room_data *kept[END_ROOM + 1];
+    static struct room_data *kept[Trap + 1];
     struct room_data *&rp = kept[number];
     if (rp) memset(rp, 0, sizeof *rp);
     else CREATE(rp, struct room_data, 1);
@@ -1739,6 +1741,27 @@ extern struct special_proc_entry mob_specials[];
 
 static const int fighter_skills[] = {SKILL_BERSERK, SKILL_BASH, SKILL_DISARM, SKILL_KICK};
 
+static struct char_data *the_orc(void)
+{
+    if (!persons || person[0].ch->nr < 0 ||
+        mob_index[person[0].ch->nr].virt != 21141) exit(3);
+    return person[0].ch;
+}
+
+static void gift(void)
+{
+    struct char_data *orc = the_orc();
+    int from = word();
+    if (from <= 0 || from >= persons || person[from].ch->in_room != orc->in_room) exit(3);
+    drawn = 0;
+    goes_off = true;
+    int taken = lattimore(orc, person[from].ch, 72, rest, SPEC_CMD);
+    goes_off = false;
+    told();
+    state();
+    printf("all %d\n", taken != 0);
+}
+
 static void turns(void)
 {
     int kind = word();
@@ -1898,26 +1921,21 @@ int main(int argc, char **file)
         else if (is_next("learns")) learns();
         else if (is_next("goes")) goes();
         else if (is_next("turns")) turns();
-        else if (is_next("no_visitors")) {
-            struct char_data *orc = person[0].ch;
-            if (!orc->specials.fighting || !IS_MOB(orc->specials.fighting) ||
-                orc->act_ptr || !AWAKE(orc)) exit(6);
-            /* No visitor. Keep one valid spare slot so a mistake has an
-               observable result and every read stays inside storage. */
-            struct memory book = {};
-            int spare = 20;
-            book.status = &spare;
-            orc->act_ptr = (long)&book;
-            lattimore(orc, NULL, 0, (char *)"", SPEC_FIGHT);
-            orc->act_ptr = 0;
-            printf("%d", book.pointer);
-        }
         else if (is_next("marks")) {
             while (has_word()) {
                 int i = word();
                 if (i < 0 || i >= persons) exit(3);
                 putchar(IS_SET(person[i].ch->specials.flags, PLR_PKILLER) ? '1' : '0');
             }
+        }
+        else if (is_next("gift")) gift();
+        else if (is_next("orc")) {
+            struct char_data *ch = the_orc();
+            if (ch->hunt_info && ch->hunt_info->victim) exit(3);
+            printf("%d %d %d /", ch->act_ptr != 0,
+                   ch->hunt_info ? (int) ch->hunt_info->dest : -1,
+                   ch->hunt_info ? (int) ch->persist : 0);
+            if (ch->player.long_descr) put_letters(ss_data(ch->player.long_descr));
         }
         else if (is_next("left_on_trail")) {
             struct char_data *ch = person[word()].ch;
@@ -1954,8 +1972,8 @@ int main(int argc, char **file)
             else if (is_next("replaces_target")) replaces_target();
             else if (is_next("hour")) time_info.hours = word();
             else if (is_next("outpost")) {
-                top_of_world = END_ROOM;
-                for (int room = START_ROOM + 1; room <= END_ROOM; room++)
+                top_of_world = Trap;
+                for (int room = START_ROOM + 1; room <= Trap; room++)
                     new_room(room, 2, SECT_INSIDE, 0);
             }
             else if (is_next("arrives")) {

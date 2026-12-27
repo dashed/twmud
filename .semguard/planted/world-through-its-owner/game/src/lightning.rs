@@ -1,5 +1,6 @@
 fn planted_sale(world: &mut crate::world::live::World, who: CharacterId, item: crate::world::live::ItemId, least: rules::auction::Asked) {
     let _ = world.offers(who, item, least); //~ world-through-its-owner
+    world.leaves_the_rod_unclaimed(who, item); //~ world-through-its-owner
     let _ = world.bids(who, 900); //~ world-through-its-owner
     let _ = world.gives_back_the_bid(); //~ world-through-its-owner
 }

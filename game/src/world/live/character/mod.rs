@@ -57,6 +57,7 @@ mod guild;
 mod habits;
 mod hunt;
 mod knowing;
+pub(crate) mod lattimore;
 pub(crate) mod lessons;
 pub mod life;
 mod login;

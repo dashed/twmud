@@ -1,8 +1,8 @@
 //! What the auction has: the thing that is for sale, what was bid for it, and what is somebody's who could
 //! not have it yet. [`crate::auction`] says what everybody reads of it.
 //!
-//! A gift that a master refuses is also in the world while nobody carries
-//! it. It has a lot of its own, without an offer, a bid or a debt.
+//! A gift that a master refuses and a rod that Lattimore cannot put in the
+//! giver's hand have lots of their own, without an offer, a bid or a debt.
 //!
 //! Each of these is a [`Lot`]. A lot is a [`Place`] and a [`Purse`] of its own, so its thing and its gold are
 //! nowhere else, and there is one lot for sale at most. That gold which somebody has bid is with the bidder, the
@@ -291,6 +291,11 @@ impl World {
     pub(crate) fn refuses_gift(&mut self, from: CharacterId, item: ItemId) -> Option<RefusedGift> {
         let lot = self.sets_aside(from, item)?;
         Some(RefusedGift { from, item, lot })
+    }
+
+    /// The rod stays in the world until it is removed by name.
+    pub(crate) fn leaves_the_rod_unclaimed(&mut self, who: CharacterId, rod: ItemId) {
+        let _ = self.sets_aside(who, rod);
     }
 
     /// Something that somebody carries is for sale from now on, and not theirs until it comes back.
