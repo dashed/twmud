@@ -108,6 +108,29 @@ pub enum Means {
 }
 
 impl Means {
+    /// What a saved damage number means for the things somebody has on.
+    /// No known kind of damage to them comes from any other number.
+    pub(crate) fn recorded(number: i32) -> Means {
+        if let Some(skill) = Skill::from_number(number) {
+            return Means::Skill(skill);
+        }
+        let breaths = [
+            Breath::Fire,
+            Breath::PoisonGas,
+            Breath::Frost,
+            Breath::Acid,
+            Breath::Lightning,
+        ];
+        Strike::ALL
+            .into_iter()
+            .map(Means::Strike)
+            .chain(breaths.into_iter().map(Means::Breath))
+            .chain(Aura::ALL.into_iter().map(Means::Aura))
+            .chain([Means::Suffering])
+            .find(|with| with.number() == number)
+            .unwrap_or(Means::Struggle)
+    }
+
     /// The number in spells.h, by which [`rules::blows::Harm`] and the texts of the files know it.
     pub fn number(self) -> i32 {
         const FIRST_BREATH: i32 = 491;
@@ -158,5 +181,31 @@ pub fn backstabs(level: u8) -> i32 {
         122..128 => 22,
         // The server's table ends here, and no mortal gets there.
         128.. => 0,
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// Every number understood by the game survives being read, including
+    /// the aura and breath numbers that have no entry in the skill table.
+    #[kani::proof]
+    #[kani::unwind(32)]
+    fn a_saved_damage_number_keeps_its_meaning() {
+        let n: i32 = kani::any();
+        let kind = Means::recorded(n);
+        let aura = matches!(n, 339..=341 | 348 | 357..=360);
+        let breath = (491..=495).contains(&n);
+        let blow = (497..=511).contains(&n);
+        let known = Skill::from_number(n).is_some() || aura || breath || blow;
+        assert!(kind.number() == if known { n } else { -1 });
+        assert!(matches!(kind, Means::Aura(_)) == aura);
+        assert!(matches!(kind, Means::Breath(_)) == breath);
+        kani::cover!(kind == Means::Aura(Aura::Acid));
+        kani::cover!(kind == Means::Breath(Breath::Frost));
+        kani::cover!(kind == Means::Strike(Strike::Pound));
+        kani::cover!(kind == Means::Skill(Skill::Fireball));
+        kani::cover!(n < -1 && kind == Means::Struggle);
     }
 }

@@ -4,10 +4,11 @@ use super::{Eyes, Pages};
 use crate::random::Random;
 use crate::sight::can_see_item;
 use crate::skills::Skill;
+use crate::spells::traps::armed;
 use crate::telling::Telling;
 use crate::world::code::{ItemKind, Liquid};
 use crate::world::flags::ItemFlags;
-use crate::world::live::{CharacterId, Item, ItemId, Place, RoomId, World};
+use crate::world::live::{CharacterId, Item, ItemId, Place, RoomId};
 use crate::world::text::Text;
 
 /// What is said of an item in front of what one sees of it, such as a glow. The numbers are the
@@ -26,9 +27,6 @@ pub(super) enum Words {
 
 /// More kinds than these are not counted.
 const MOST_KINDS: usize = 50;
-
-/// The fourth value of a trap: `TRAP_CHARGES`.
-const CHARGES: usize = 3;
 
 pub(super) fn show(game: &mut impl Pages, who: CharacterId, item: ItemId, words: Words) {
     show_some(game, who, item, words, 1, false);
@@ -188,25 +186,19 @@ impl Kinds {
     }
 }
 
-/// Whether it is a trap that has not gone off for the last time.
-fn is_trap(world: &World, id: ItemId) -> bool {
-    let trap = |item: &Item| item.kind.known() == Some(ItemKind::Trap) && item.values[CHARGES] > 0;
-    world.item(id).is_some_and(trap)
-}
-
 /// What lies in a room: `list_obj_in_room`. A trap has to be found.
 pub(super) fn list_on_the_floor(game: &mut impl Eyes, who: CharacterId, room: RoomId) {
     let search = i32::from(game.world().skill_of(who, Skill::Search).unwrap_or(0));
     let finds = |number| number < search / 10;
     let kinds = Kinds::seen(game, who, Place::Room(room), Some(|item| &item.description));
     for id in kinds.beyond {
-        if !is_trap(game.world(), id) || finds(game.random().number(1, 100)) {
+        if !armed(game.world(), id) || finds(game.random().number(1, 100)) {
             show(game, who, id, Words::Lying);
         }
     }
     let mut numbered = 0;
     for (id, count) in kinds.counted {
-        if is_trap(game.world(), id) && !finds(game.random().number(1, 100)) {
+        if armed(game.world(), id) && !finds(game.random().number(1, 100)) {
             continue;
         }
         if count > 1 {

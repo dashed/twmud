@@ -34,6 +34,7 @@ pub(crate) mod songs;
 pub mod target;
 pub mod things;
 pub mod together;
+pub mod traps;
 pub(crate) mod within;
 mod words;
 pub mod working;

@@ -5,9 +5,10 @@
 //! in [`rules::blows`]. Here is the order in which all of it happens, and in which random numbers are
 //! drawn for it.
 //!
-//! Whatever hurts somebody comes through [`damage`]: a blow, a spell, a skill, poison or a trap. It
-//! tells everybody, lets them fight each other from then on, and sees to it if it was the end of
+//! Whatever one does to hurt another comes through [`damage`]: a blow, a spell, a skill or poison.
+//! It tells everybody, lets them fight each other from then on, and sees to it if it was the end of
 //! somebody. So whoever asks for it only needs to know the [`Fate`] of who was struck.
+//! A trap has no attacker and shares only the protection against harm ([`crate::spells::traps`]).
 //!
 //! What a killing brings to the killer is in `killed`, and what becomes of the dead in `death`.
 
@@ -46,7 +47,7 @@ pub use blow::{Blow, Power, dodges, hits, sight_of, strike, sure};
 pub(crate) use blow::{whirls, wields};
 pub use consider::consider;
 pub use damage::{Cursed, FeelsAura, damage, hurts_oneself, shot, shows, strikes_back};
-pub(crate) use damage::{name_of, runs_when_hurt};
+pub(crate) use damage::{from_trap, name_of, runs_when_hurt};
 pub use death::{Dying, cries, dies, dies_in_a_trap, is_slain};
 pub(crate) use death::{HEAD, OF_A_PLAYER, extract_with_remains, is_open};
 pub use killed::{Killing, Moment};

@@ -96,10 +96,20 @@ fn is_held(world: &World, who: CharacterId, by: RoomFlags) -> bool {
 /// They are there from now on, and look around. False if they cannot come in: then they are where
 /// they were, and whoever is there has seen them go.
 fn arrives(stage: &mut impl Magic, who: CharacterId, room: RoomId, text: &'static str) -> bool {
+    appears(stage, who, room, text, true)
+}
+
+fn appears(
+    stage: &mut impl Magic,
+    who: CharacterId,
+    room: RoomId,
+    text: &'static str,
+    hidden: bool,
+) -> bool {
     if come_into(stage, who, room).is_err() {
         return false;
     }
-    show(stage, text, who, true);
+    show(stage, text, who, hidden);
     stage.look(who);
     true
 }
@@ -119,12 +129,41 @@ fn teleport(stage: &mut impl Magic, caster: CharacterId, target: CharacterId) {
     if is_held(stage.world(), caster, RoomFlags::NO_TRAVEL_OUT) {
         return reads(stage, caster, "Nothing happens.\n");
     }
+    to_any_room(
+        stage,
+        target,
+        "$n slowly fades out of existence.",
+        "$n slowly fades in to existence.",
+        true,
+    );
+}
+
+/// A trap can take somebody even out of a room where a spell cannot.
+pub(super) fn trap_teleports(stage: &mut impl Magic, who: CharacterId) {
+    if saves(stage, who, Saving::Spell, 0) {
+        return reads(stage, who, "You feel strange, but the effect fades.\n\r");
+    }
+    to_any_room(
+        stage,
+        who,
+        "$n slowly fade out of existence.",
+        "$n slowly fade in to existence.",
+        false,
+    );
+}
+
+fn to_any_room(
+    stage: &mut impl Magic,
+    target: CharacterId,
+    out: &'static str,
+    back: &'static str,
+    hidden: bool,
+) {
     let Some(room) = any_room(stage, target) else {
         return;
     };
-    show(stage, "$n slowly fades out of existence.", target, true);
-    let text = "$n slowly fades in to existence.";
-    if arrives(stage, target, room, text) && stage.world().rank(target).trust == 0 {
+    show(stage, out, target, hidden);
+    if appears(stage, target, room, back, hidden) && stage.world().rank(target).trust == 0 {
         let kills = |room| stage.world().room(room).map(|room| &room.flags);
         if kills(room).is_some_and(|flags| flags.has(RoomFlags::DEATH)) {
             stage.die(target);

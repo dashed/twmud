@@ -485,6 +485,11 @@ impl People {
     /// The next one who is still there. Nobody, once whoever began it is no longer in the game.
     pub(super) fn next(&mut self, stage: &impl Magic) -> Option<CharacterId> {
         stage.world().character(self.of)?;
+        self.next_in_room(stage)
+    }
+
+    /// What goes on even after the one who began it has gone.
+    pub(super) fn next_in_room(&mut self, stage: &impl Magic) -> Option<CharacterId> {
         let room = self.room;
         self.left.find(|who| stage.world().room_of(*who) == room)
     }

@@ -857,7 +857,7 @@ pub(crate) fn may_hurt(stage: &mut impl Magic, caster: CharacterId, who: Charact
 }
 
 /// Something that begins now and lasts for some hours, whoever did it.
-fn for_hours(of: Skill, hours: u8, change: Change) -> Effect {
+pub(super) fn for_hours(of: Skill, hours: u8, change: Change) -> Effect {
     Effect {
         of: of.number() as i16,
         left: hours.into(),

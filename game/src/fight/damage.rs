@@ -3,7 +3,7 @@
 use crate::channels::log::all_gods_read;
 use std::ops::RangeInclusive;
 
-use rules::blows::{Feels, Landing, Target, Wards, With, left_of};
+use rules::blows::{Feels, Harm, Landing, Target, Wards, With, arrives, left_of};
 use rules::flags::{AffectFlags, MoreAffectFlags};
 use rules::position::Position;
 
@@ -123,7 +123,8 @@ fn hurts(
         Err(fate) => return fate,
     }
     let is_ours = way == Way::ByHand && are_in_one_team(scene.world(), by, who);
-    let Some(points) = of_mortals(scene, who, points).filter(|points| *points >= 0 && !is_ours)
+    let Some(points) =
+        of_mortals(scene.world(), who, points).filter(|points| *points >= 0 && !is_ours)
     else {
         return Fate::Lives;
     };
@@ -211,13 +212,48 @@ fn may_hurt(
 
 /// Nothing hurts a god, but everybody sees that it misses. Nobody even notices for some monsters:
 /// none. `SkipImmortals`.
-fn of_mortals(scene: &impl Scene, who: CharacterId, points: i32) -> Option<i32> {
-    let is = scene.world().character(who)?;
+fn of_mortals(world: &World, who: CharacterId, points: i32) -> Option<i32> {
+    let is = world.character(who)?;
     if is.traits().flags.has(MonsterFlags::IMMORTAL) {
         return None;
     }
-    let is_god = is.player().is_some() && is_immortal(is, &scene.world().rank(who));
+    let is_god = is.player().is_some() && is_immortal(is, &world.rank(who));
     Some(if is_god { 0 } else { points })
+}
+
+fn target(world: &World, who: CharacterId) -> Option<Target> {
+    let is = world.character(who)?;
+    let flags = world.flags_of(who)?;
+    let wards = Wards {
+        sanctuary: flags.affected.has(AffectFlags::SANCTUARY),
+        tolerance: flags.more.has(MoreAffectFlags::TOLERANCE),
+    };
+    let room = world.room_of(who).and_then(|room| world.room(room));
+    Some(Target {
+        wards,
+        is_player: is.is_player(),
+        under_water: room.is_some_and(|room| room.sector == Sector::Underwater.into()),
+        immunity: flags.immunity,
+    })
+}
+
+/// What reaches a victim of a trap, before the saving throw. Sanctuary
+/// halves it even for a player. Nobody struck a blow here.
+pub(crate) fn from_trap(world: &World, who: CharacterId, kind: i32, level: i32) -> Option<i32> {
+    let base = if kind < 0 { 0 } else { level.saturating_mul(3) };
+    let points = of_mortals(world, who, base)?;
+    let to = target(world, who)?;
+    let points = if to.wards.sanctuary {
+        (points / 2).max(0)
+    } else {
+        points
+    };
+    Some(arrives(
+        points,
+        Harm::of(kind),
+        to.under_water,
+        &to.immunity,
+    ))
 }
 
 /// What hurts somebody in another room, too.
@@ -254,19 +290,8 @@ pub(super) fn arrives_at(
     shows_up(scene, by);
 
     let world = scene.world();
-    let (Some(is), Some(flags)) = (world.character(who), world.flags_of(who)) else {
+    let Some(to) = target(world, who) else {
         return 0;
-    };
-    let wards = Wards {
-        sanctuary: flags.affected.has(AffectFlags::SANCTUARY),
-        tolerance: flags.more.has(MoreAffectFlags::TOLERANCE),
-    };
-    let room = world.room_of(who).and_then(|room| world.room(room));
-    let to = Target {
-        wards,
-        is_player: is.is_player(),
-        under_water: room.is_some_and(|room| room.sector == Sector::Underwater.into()),
-        immunity: flags.immunity,
     };
 
     let most = scene.most(by);

@@ -4734,7 +4734,7 @@ const BESIDE_THE_TRAP: i32 = 373;
 fn deaths(seed: u64) -> History {
     // A run only begins where there is a way back.
     fn with_a_way_back(label: &str) -> World {
-        let world = city(label);
+        let world = with_devices(label);
         edit(&world, "tinyworld.wld", 374, |room| {
             with_ways(room, "3", &[('3', BESIDE_THE_TRAP)])
         });
@@ -4745,7 +4745,7 @@ fn deaths(seed: u64) -> History {
     let mut ann = in_room(BESIDE_THE_TRAP, ANN);
     ann.objects = vec![item(1, -1), key()];
     ann.points.gold = 1000;
-    History::new("deaths", seed, with_a_way_back)
+    let story = History::new("deaths", seed, with_a_way_back)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .log_in(ANN)
@@ -4761,7 +4761,134 @@ fn deaths(seed: u64) -> History {
             6,
         )
         .step("bob runs there", &[(BOB, "run east")], 3)
-        .step("time passes", &[], 320)
+        .step("time passes", &[], 320);
+    traps_in_the_park(story)
+}
+
+fn with_devices(label: &str) -> World {
+    let world = city_with(label, &["O 0 22008 1 3112"]);
+    edit(&world, "tinyworld.wld", PARK, |room| {
+        with_ways(room, "012", &[('0', BANK), ('1', BANK), ('2', BANK)])
+    });
+    world
+}
+
+/// The names of damage in TrapDam, and what it says of any other number.
+const DEVICES: [(&str, i32, &str); 8] = [
+    ("barb", 499, "pierced"),
+    ("blade", 500, "sliced"),
+    ("hammer", 498, "pounded"),
+    ("coal", 26, "seared"),
+    ("crystal", 493, "frozen"),
+    ("vial", 67, "corroded"),
+    ("coil", 41, "blasted"),
+    ("spring", 0, "blown away"),
+];
+
+/// The broach supplied with the game, and a trap across each of the six ways.
+fn traps_in_the_park(story: History) -> History {
+    let mut cid = in_room(PARK, CID);
+    cid.abilities[4] = 12;
+    (cid.points.hit, cid.points.max_hit) = (9_000, 9_000);
+    (cid.points.moves, cid.points.max_move) = (100, 100);
+    cid.affects = vec![
+        Affect {
+            kind: Skill::GreatSight.number() as i16,
+            duration: 100,
+            location: 0,
+            modifier: 0,
+            bitvector: AffectFlags::GREAT_SIGHT.0 as i32,
+        },
+        Affect {
+            kind: Skill::Curse.number() as i16,
+            duration: 100,
+            location: SAVING_THROWS,
+            modifier: 20,
+            bitvector: 0,
+        },
+    ];
+    let trap = |number, name: &str, value| Object {
+        vnum: 22008,
+        type_flag: ItemKind::Trap.number() as u8,
+        wear_flags: 1,
+        value,
+        name: name.into(),
+        short: format!("a {name}").into_bytes(),
+        ..item(number, -1)
+    };
+    let mut god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        level: [115; 16],
+        max_level: [115; 16],
+        objects: vec![
+            trap(1, "bell", [0, -3, 150, 2]),
+            trap(2, "prism", [0, -2, 150, 2]),
+            trap(3, "needle", [1 | 4 | 128, 499, 150, 1]),
+            trap(4, "wire", [1 | 128, 499, 1, 1]),
+        ],
+        ..in_room(PARK, GOD)
+    };
+    god.abilities[4] = 12;
+    let ways = ["north", "east", "south", "west", "up", "down"];
+    let mut in_order = Vec::new();
+    for (n, (name, kind, _)) in DEVICES.into_iter().enumerate() {
+        let flags = if n < ways.len() { 1 | (8 << n) } else { 0 };
+        god.objects
+            .push(trap(n as i16 + 5, name, [flags, kind, 150, 1]));
+        in_order.push(format!("drop {name}"));
+    }
+    in_order.extend(ways.map(str::to_owned));
+    in_order.extend(["get coil".to_owned(), "get spring".to_owned()]);
+    let lines: Vec<_> = in_order.iter().map(|line| (GOD, line.as_str())).collect();
+    let dee = Save {
+        affects: cid.affects.clone(),
+        ..in_room(PARK, DEE)
+    };
+    let mut hal = in_room(PARK, HAL);
+    (hal.points.hit, hal.points.max_hit) = (10, 10);
+    (hal.points.moves, hal.points.max_move) = (100, 100);
+    story
+        .player(CID, cid, false)
+        .player(GOD, god, false)
+        .player(HAL, hal, false)
+        .player(DEE, dee, false)
+        .log_in(CID)
+        .log_in(GOD)
+        .step("seven charges", &[(CID, "get broach")].repeat(8), 10)
+        .step("every way it hurts", &lines, lines.len() + 2)
+        .step(
+            "a god saves",
+            &[
+                (GOD, "drop bell"),
+                (GOD, "get bell"),
+                (GOD, "drop prism"),
+                (GOD, "get prism"),
+            ],
+            6,
+        )
+        .step(
+            "only the first tries",
+            &[
+                (GOD, "drop needle"),
+                (GOD, "drop wire"),
+                (GOD, "up"),
+                (GOD, "down"),
+                (GOD, "get wire"),
+            ],
+            8,
+        )
+        // Hal is first in the room. When he is gone the trap goes on.
+        .log_in(HAL)
+        .step("the whole room", &[(HAL, "up")], 4)
+        .step(
+            "the way is clear",
+            &[(CID, "up"), (CID, "down"), (CID, "get bell")],
+            6,
+        )
+        .log_in(DEE)
+        .step("the prism works", &[(DEE, "get prism")], 3)
         .stop()
 }
 
@@ -8526,7 +8653,37 @@ fn a_vote_ends_the_same() {
 fn deaths_are_the_same() {
     let not_yet = ["Part(Gmcp)", "Part(Readings)"];
     let run = "bob runs there";
-    tell_all(deaths, &not_yet).are_read_in(
+    let told = tell_all(deaths, &not_yet);
+    for one in &told.tellings {
+        let read = &one.read[&("seven charges".to_owned(), CID.to_owned())];
+        assert_eq!(read.matches("You are corroded by large broach!").count(), 7);
+        let read = &one.read[&("every way it hurts".to_owned(), GOD.to_owned())];
+        for (name, _, how) in DEVICES {
+            let text = format!("You are almost {how} by a {name}!");
+            assert!(read.contains(&text), "{text}");
+        }
+    }
+    told.are_read_in(
+        &[
+            ("seven charges", CID, "You get large broach."),
+            ("a god saves", GOD, "You feel sleepy,but you recover"),
+            (
+                "a god saves",
+                GOD,
+                "You feel strange, but the effect fades.",
+            ),
+            ("only the first tries", GOD, "Bank of Sanctuary"),
+            ("only the first tries", GOD, "You get a wire."),
+            ("the whole room", HAL, "Pick one: "),
+            ("the whole room", GOD, "You are almost pierced by a needle!"),
+            ("the whole room", CID, "You are pierced by a needle!"),
+            ("the way is clear", CID, "Bank of Sanctuary"),
+            ("the way is clear", CID, "You feel very sleepy ..... zzzzzz"),
+            ("the prism works", GOD, "slowly fade out of existence."),
+        ],
+        &[("only the first tries", GOD, "You hear a strange noise...")],
+    );
+    told.are_read_in(
         &[
             (run, BOB, "You take off, running"),
             (run, BOB, "Pick one: "),

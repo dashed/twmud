@@ -533,8 +533,11 @@ player who goes on changing, and may promise this and no more:
   `@set hitpts` changes the position as a wound would, even to dead, and leaves no death to see to.
   Kani compares both paths in `rules::life`, including an earlier pending death. Both games show who
   lies there, refuse a command and let a god restore them in `stories::a_god_sets_everything_by_hand`.
-- **Missing:** the Rust server has no traps, poison or weather yet that could kill; and a proof that
-  refuses a wrong rule.
+- **Traps** use the same `World::hurt` and give the death to `fight::dies` without a killer. In
+  `stories::deaths_are_the_same` the first person caught dies. The others still feel it. The two
+  Kani proofs of `spells::traps` cover which ways a trap guards and exactly when it spends one
+  charge. What it does to each person is compared in whole games.
+- **Missing:** a proof for any sequence of wounds and healing that refuses a wrong rule.
 - **How:** Lean for any sequence of wounds and healing.
 - **Must fail:** a second `Death` for one life; hit points that change without the position.
 - **Done when:** fights, traps, poison, weather and gods all go through it.

@@ -42,14 +42,11 @@ use game::session::{Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessi
 use game::sight::View;
 use game::skills::{Played, Skill};
 use game::spells::working::Magic;
-use game::spells::{due, together};
+use game::spells::{due, together, traps};
 use game::telling::{Act, Attention, Connections, Noticed, Pages, Stage, Target, Telling, To};
 use game::who::Crowd;
-use game::world::code::ItemKind;
 use game::world::flags::MonsterFlags;
-use game::world::live::{
-    CharacterId, Feeling, Gone, Here, Item, ItemId, Kind, Place, RoomId, Timer, World,
-};
+use game::world::live::{CharacterId, Feeling, Gone, Here, ItemId, Kind, RoomId, Timer, World};
 use game::world::number::{Direction, RoomNumber, ZoneNumber};
 use game::world::template::{Notice, Trigger};
 use game::world::trust::Trust;
@@ -566,17 +563,8 @@ impl<P> movement::Scene for Play<'_, P> {
         ask_specials(&mut Acting::of(self, who, Whose::HANDED_ON), number, b"").is_some()
     }
 
-    fn trap(&mut self, who: CharacterId, _: Direction) -> bool {
-        let world = &self.game.world;
-        let is_trap = |item: &ItemId| {
-            let is = world.item(*item);
-            is.is_some_and(|is| is.kind.known() == Some(game::world::code::ItemKind::Trap))
-        };
-        let room = world.room_of(who).map(Place::Room);
-        if room.is_some_and(|room| world.items_in(room).any(|item| is_trap(&item))) {
-            self.is_missing(Part::Traps);
-        }
-        false
+    fn trap(&mut self, who: CharacterId, direction: Direction) -> bool {
+        traps::across(self, who, direction)
     }
 
     fn stumble(&mut self) -> Direction {
@@ -602,13 +590,8 @@ impl<P> movement::Scene for Play<'_, P> {
 impl<P> carrying::Scene for Play<'_, P> {}
 
 impl<P> Handling for Play<'_, P> {
-    fn springs(&mut self, _: CharacterId, item: ItemId) -> bool {
-        let is = self.game.world.item(item);
-        let is_set = |is: &Item| is.kind.known() == Some(ItemKind::Trap) && is.values[3] > 0;
-        if is.is_some_and(is_set) {
-            self.is_missing(Part::Traps);
-        }
-        false
+    fn springs(&mut self, who: CharacterId, item: ItemId) -> bool {
+        traps::taking(self, who, item)
     }
 
     fn handled(&mut self, who: CharacterId, item: ItemId, how: Handled) {
