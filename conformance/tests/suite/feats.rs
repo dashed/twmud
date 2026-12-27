@@ -2325,7 +2325,7 @@ fn friends_at_the_limit(server: &mut Program, seldom: &mut Seldom) {
     let angry = seed(|d| d.number(1, 101) <= 100 && d.number(1, 20) > 1 && d.number(1, 100) == 2);
     let druid = trained(Class::Druid, 2);
     beast.follows = Some(2);
-    let scene = in_a_field(vec![druid, beast, somebody()]);
+    let mut scene = in_a_field(vec![druid, beast, somebody()]);
     for (roll, draws) in [(missed, 2), (quiet, 3), (angry, 3), (success, 2)] {
         let (seen, said) = scene.server_reads(server, line, roll);
         assert_eq!(scene.ours_reads(line, roll), seen, "seed {roll}");
@@ -2370,6 +2370,17 @@ fn friends_at_the_limit(server: &mut Program, seldom: &mut Seldom) {
         assert_eq!(attacked, roll == angry);
         assert_eq!(seen.fights.contains(&(1, 0)), roll == angry);
     }
+
+    // The very roll that won the animal over cannot take it from a charm.
+    scene.people[1].under.push(CHARMED);
+    let (seen, said) = scene.server_reads(server, line, success);
+    assert_eq!(scene.ours_reads(line, success), seen);
+    assert!(seen.read_by(0).contains("already someone's friend!"));
+    let (actor, animal) = (&seen.people[0], &seen.people[1]);
+    assert_eq!((actor.mana, actor.waits, seen.drawn), (15, 0, 0));
+    assert_eq!(animal.leader, 2);
+    assert!(animal.affected.has(AffectFlags::CHARM));
+    seldom.notes(skill, &said, Vec::new());
 }
 
 fn with_followers(user: Person, target: Person, many: usize) -> Scene {
