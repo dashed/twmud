@@ -1,6 +1,9 @@
 //! The program packed with a recording owns its replay. The first seven
 //! bytes decide which protocol the launcher must speak to that program.
 
+pub mod host;
+pub mod launch;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Original {
     /// A failed or short write applies to whichever write comes next.
@@ -120,4 +123,62 @@ pub fn crowded(times: &[Duration], now: Duration) -> Vec<usize> {
         }
     }
     out
+}
+
+/// Which moment to go back to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum To {
+    Ago(Duration),
+    Undo,
+}
+
+/// The copy made closest to `ago` before `now`.
+pub fn nearest(
+    times: &[Duration],
+    now: Duration,
+    ago: Duration,
+) -> std::result::Result<usize, String> {
+    let age = |i: usize| now.saturating_sub(times[i]);
+    let best = (0..times.len()).min_by_key(|&i| age(i).abs_diff(ago));
+    let Some(best) = best else {
+        return Err("there is no moment to go back to yet; try again in a few seconds".into());
+    };
+    if ago > age(0) + Duration::from_secs(60) {
+        return Err(format!(
+            "the oldest moment to go back to is {} ago",
+            format_ago(age(0))
+        ));
+    }
+    Ok(best)
+}
+
+pub fn format_ago(ago: Duration) -> String {
+    match ago.as_secs() {
+        1 => "1 second".into(),
+        s @ 0..=119 => format!("{s} seconds"),
+        s if s % 60 == 0 => format!("{} minutes", s / 60),
+        s if s < 3600 => format!("{} min {} s", s / 60, s % 60),
+        s => format!("{} h {} min", s / 3600, s / 60 % 60),
+    }
+}
+
+pub const TOO_LATE: &str = "Time has gone back to before you connected. Connect again to play on.";
+
+impl To {
+    pub fn players(self, elapsed: Duration) -> String {
+        match self {
+            Self::Undo => "The rewind is undone. Time goes on where it was.".into(),
+            Self::Ago(_) => format!("Time goes back {}.", format_ago(elapsed)),
+        }
+    }
+
+    pub fn supervisor(self, elapsed: Duration) -> String {
+        match self {
+            Self::Undo => "undone: the game is where it was before the rewind".into(),
+            Self::Ago(_) => format!(
+                "went back {}; `tw rewind --undo` returns",
+                format_ago(elapsed)
+            ),
+        }
+    }
 }

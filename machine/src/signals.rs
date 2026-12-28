@@ -131,3 +131,12 @@ pub fn wake_pipe() -> io::Result<OwnedFd> {
     WAKE_FD.store(std::os::fd::IntoRawFd::into_raw_fd(write), Ordering::SeqCst);
     Ok(read)
 }
+
+/// Stop only the replay asking for a debugger, before its selected pulse.
+pub fn pause_replay() -> io::Result<()> {
+    // SAFETY: this is a valid signal number for the calling process.
+    match unsafe { libc::raise(libc::SIGSTOP) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}

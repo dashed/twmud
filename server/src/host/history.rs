@@ -12,14 +12,15 @@ use wire::{Line as Seat, Tag};
 
 pub mod branch;
 mod replay;
+mod watch;
 mod wire;
 
 pub(crate) use replay::Returning;
-pub use replay::{Playback, Step};
+pub use replay::{Finish, Playback, Step};
 pub use wire::{Cut, Recorded};
 
 const ABSENT: u64 = 0;
-const PRESENT: u64 = 1;
+use machine::recording::host::PRESENT;
 const LOST: u64 = 2;
 const GONE: u64 = u64::MAX;
 

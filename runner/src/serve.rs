@@ -28,13 +28,12 @@ use std::time::{Duration, Instant};
 use machine::signals;
 use savefile::Note;
 
-use crate::compile::TIMETRAVEL_LIB;
 use crate::compile::{self, Toolchain, Variant};
 use crate::confine::{self, Confinement};
 use crate::error::{Context, Error, Result};
 use crate::events::{self, V};
 use crate::memory::{self, Ceiling, FootprintLog};
-use crate::replay::Recording;
+use crate::replay::{Program, Recording};
 use crate::repo;
 use crate::rules::Rules;
 use crate::runtime::{self, DirLock, Recovery, Runtime};
@@ -425,20 +424,21 @@ impl Travel {
         Ok(self)
     }
 
-    /// Whether `binary` can: it needs the time travel library beside it, as `tw build`
-    /// puts it (a server given in TW_SERVER may have none).
+    /// The automatic setting requires support for both operations.
     pub fn available(binary: &Path) -> bool {
-        cfg!(target_os = "macos") && binary.with_file_name(TIMETRAVEL_LIB).is_file()
+        Program::of(binary) == Some(Program::Linked)
     }
 
-    /// Refuse what `binary` cannot do.
+    /// Refuse an unsupported program before preparing the world.
     pub fn check_binary(self, binary: &Path) -> Result<Travel> {
-        if self.any() && !Self::available(binary) {
-            return Err(Error::msg(format!(
-                "time travel and recording need the time travel library beside the server, \
-                 and {} has none",
-                binary.with_file_name(TIMETRAVEL_LIB).display()
-            )));
+        if self.any() {
+            let present = Program::of(binary);
+            if present.is_none() || (self.timeline && present != Some(Program::Linked)) {
+                return Err(Error::msg(format!(
+                    "{} does not support the requested recording or time travel",
+                    binary.display()
+                )));
+            }
         }
         Ok(self)
     }
@@ -513,12 +513,13 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
             return Ok(ExitCode::SUCCESS);
         }
         run += 1;
-        let (mut live, log_from) = server.start(run, &log_path, timeline.as_mut())?;
+        let (mut live, start) = server.start(run, &log_path, timeline.as_mut())?;
+        let log_from = start.log_from;
         let end = server.watch(
             &mut live,
             timeline.as_mut(),
             run,
-            log_from,
+            start,
             &log_path,
             footprints.as_mut(),
         )?;
@@ -642,6 +643,29 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
     }
 }
 
+struct Start {
+    log_from: u64,
+    recording: Option<Recording>,
+    failed: Option<Error>,
+}
+
+impl Start {
+    /// This also runs when a game writes its marker just before exiting.
+    fn ready(&mut self, log: &mut Option<LogScan>) -> bool {
+        if self.failed.is_some() || !log.as_mut().is_some_and(|scan| scan.saw(READY_MARKER)) {
+            return false;
+        }
+        if let Some(recording) = &self.recording
+            && let Err(why) = recording.confirm()
+        {
+            status!("{why}");
+            self.failed = Some(why);
+            return false;
+        }
+        true
+    }
+}
+
 impl Server {
     /// Start the server with its output appended to the log; returns where this run's
     /// output begins in the log.
@@ -650,7 +674,7 @@ impl Server {
         run: u32,
         log_path: &Path,
         timeline: Option<&mut Timeline>,
-    ) -> Result<(Process, u64)> {
+    ) -> Result<(Process, Start)> {
         // `prepare` recovered saves before the first run; a restart follows a crash
         // or a kill, which may have stopped a save halfway.
         if run > 1 {
@@ -721,7 +745,7 @@ impl Server {
         }
         let mut timeline = timeline;
         if let Some(t) = timeline.as_deref_mut() {
-            t.attach(&mut command, recording)?;
+            t.attach(&mut command, recording.clone())?;
         }
         // Last, so that nothing but the exec can still fail.
         events::emit_from(
@@ -742,7 +766,14 @@ impl Server {
         } else {
             status!("starting the server (run {run})");
         }
-        Ok((Process::started(child), log_from))
+        Ok((
+            Process::started(child),
+            Start {
+                log_from,
+                recording,
+                failed: None,
+            },
+        ))
     }
 
     fn watch(
@@ -750,11 +781,11 @@ impl Server {
         live: &mut Process,
         mut timeline: Option<&mut Timeline>,
         run: u32,
-        log_from: u64,
+        mut start: Start,
         log_path: &Path,
         mut footprints: Option<&mut FootprintLog>,
     ) -> Result<RunEnd> {
-        let mut log = LogScan::open(log_path, log_from);
+        let mut log = LogScan::open(log_path, start.log_from);
         let mut ready = false;
         // Signal count when we last acted on one: the first sends SIGTERM, later ones SIGKILL.
         let mut acted_on: Option<usize> = None;
@@ -778,7 +809,7 @@ impl Server {
                     t.end();
                 }
                 // It may have logged the marker just before exiting.
-                if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
+                if !ready && start.ready(&mut log) {
                     ready = true;
                     events::emit("server_ready", true, &[("server", V::I(live.pid().into()))]);
                 }
@@ -795,6 +826,9 @@ impl Server {
                         (how.0, V::I(how.1.into())),
                     ],
                 );
+                if let Some(why) = start.failed {
+                    return Err(why);
+                }
                 return Ok(match (acted_on, over) {
                     (Some(_), _) => RunEnd::Stopped {
                         status,
@@ -818,7 +852,11 @@ impl Server {
                 let _ = self.lock.record(Some(pid));
             }
             let received = signals::received();
-            if received > acted_on.unwrap_or(0) {
+            // The same shutdown path also handles an unconfirmed recording.
+            // Never drop a live child because a file was absent or unreadable.
+            if received > acted_on.unwrap_or(0)
+                || (start.failed.is_some() && acted_on.is_none() && over.is_none())
+            {
                 if acted_on.is_none() {
                     // No more ticks: the server must not wait for an answer while it stops.
                     if let Some(t) = timeline.as_deref_mut() {
@@ -931,7 +969,7 @@ impl Server {
                 }
             }
 
-            if !ready && log.as_mut().is_some_and(|l| l.saw(READY_MARKER)) {
+            if !ready && start.ready(&mut log) {
                 ready = true;
                 events::emit("server_ready", true, &[("server", V::I(pid.into()))]);
                 // Not announced once a stop is under way.

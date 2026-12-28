@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 use std::fs::{self, DirBuilder, File};
 use std::io::{self, IsTerminal, Read, Write};
 use std::ops::Range;
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -30,7 +30,9 @@ use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use machine::recording::{Format as RecordingFormat, Original as Format};
+use machine::recording::{
+    Format as RecordingFormat, Original as Format, launch::Replay as HostReplay,
+};
 use machine::signals;
 
 use crate::confine::{self, Confinement};
@@ -53,9 +55,88 @@ const NO_PASSWORDS_BEFORE: &str = "-n";
 
 // ---- Making a recording -------------------------------------------------------------------
 
+/// A Mac server either loads the original recorder or declares its
+/// own stream in its executable. A file left beside it proves neither.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Program {
+    Linked,
+    Host,
+}
+
+impl Program {
+    pub(crate) fn of(binary: &Path) -> Option<Self> {
+        if !cfg!(target_os = "macos") {
+            return None;
+        }
+        let info = Command::new("otool").arg("-l").arg(binary).output().ok()?;
+        if !info.status.success() {
+            return None;
+        }
+        Self::declared(
+            &String::from_utf8_lossy(&info.stdout),
+            binary.with_file_name(LIBRARY).is_file(),
+        )
+    }
+
+    fn declared(commands: &str, library: bool) -> Option<Self> {
+        let mut host = false;
+        let mut linked = false;
+        let mut section = false;
+        for line in commands.lines() {
+            let mut words = line.split_whitespace();
+            let (field, value) = (words.next(), words.next());
+            if section && (field, value) == (Some("segname"), Some("__TEXT")) {
+                host = true;
+            }
+            section = (field, value) == (Some("sectname"), Some("__twhost1"));
+            if field == Some("name")
+                && value.is_some_and(|path| {
+                    ["@loader_path/", "@executable_path/"]
+                        .iter()
+                        .any(|base| path.strip_prefix(*base) == Some(LIBRARY))
+                })
+            {
+                linked = true;
+            }
+        }
+        match (host, linked) {
+            (true, false) => Some(Self::Host),
+            (false, true) if library => Some(Self::Linked),
+            _ => None,
+        }
+    }
+
+    /// The game flushes this before announcing that it is ready.
+    fn confirms(self, mut file: impl Read) -> io::Result<bool> {
+        use machine::recording::host::{Header, Tag};
+        let mut header = [0; 7];
+        file.read_exact(&mut header)?;
+        let Some((format, _)) = RecordingFormat::split(&header) else {
+            return Ok(false);
+        };
+        match (self, format) {
+            (Self::Linked, RecordingFormat::Original(_)) => Ok(true),
+            (Self::Host, RecordingFormat::HostV1) => {
+                let first = Header::read(&mut file)?;
+                if first.ordinal != 0
+                    || first.tag != Tag::Started
+                    || first.line != 0
+                    || first.length != 8
+                {
+                    return Ok(false);
+                }
+                file.read_exact(&mut [0; 8])?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+}
+
 /// The recording of one run of the server.
 #[derive(Clone)]
 pub struct Recording {
+    program: Program,
     dir: PathBuf,
 }
 
@@ -65,6 +146,18 @@ impl Recording {
     /// server with them. Older recordings are deleted, except for the last few.
     pub fn begin(dir: &Path, lib: &Path, binary: &Path, options: &[&str]) -> Result<Recording> {
         needs_macos()?;
+        let program = Program::of(binary)
+            .ok_or_else(|| Error::msg(format!("{} cannot record a game", binary.display())))?;
+        Self::prepare(dir, lib, binary, options, program)
+    }
+
+    fn prepare(
+        dir: &Path,
+        lib: &Path,
+        binary: &Path,
+        options: &[&str],
+        program: Program,
+    ) -> Result<Self> {
         let all = dir.join("recordings");
         private_dir(&all)?;
         let mut runs = runs(&all);
@@ -76,16 +169,30 @@ impl Recording {
         let dir = all.join(run.to_string());
         private_dir(&dir)?;
         clone_tree(lib, &dir.join("lib"))?;
-        let beside = binary.parent().unwrap_or(Path::new("."));
-        for (from, to) in [
-            (binary.to_owned(), "server"),
-            (beside.join(LIBRARY), LIBRARY),
-        ] {
-            fs::copy(&from, dir.join(to)).context(format_args!("copying {}", from.display()))?;
+        fs::copy(binary, dir.join("server"))
+            .context(format_args!("copying {}", binary.display()))?;
+        if program == Program::Linked {
+            let from = binary.with_file_name(LIBRARY);
+            fs::copy(&from, dir.join(LIBRARY))
+                .context(format_args!("copying {}", from.display()))?;
         }
         let kept: String = options.iter().map(|o| format!("{o}\n")).collect();
         fs::write(dir.join(OPTIONS), kept).context("keeping the server's options")?;
-        Ok(Recording { dir })
+        Ok(Recording { program, dir })
+    }
+
+    pub(crate) fn confirm(&self) -> Result<()> {
+        let path = self.dir.join("1.rec");
+        let matches = File::open(&path)
+            .and_then(|file| self.program.confirms(file))
+            .context(format_args!("checking {}", path.display()))?;
+        if !matches {
+            return Err(Error::msg(format!(
+                "{} is not a recording by the selected server",
+                path.display()
+            )));
+        }
+        Ok(())
     }
 
     /// Make the server that `command` starts record itself.
@@ -95,15 +202,12 @@ impl Recording {
 
     /// Where the server goes on recording after it has been rewound.
     pub fn next_part(&self) -> PathBuf {
-        (2..)
-            .map(|n| self.dir.join(format!("{n}.rec")))
-            .find(|part| !part.exists())
-            .expect("an unused number")
+        machine::install::timeline::next_part(&self.dir).expect("an unused number")
     }
 }
 
 /// The library's file name, beside the server binary.
-pub const LIBRARY: &str = "libtwtime.dylib";
+pub const LIBRARY: &str = crate::compile::TIMETRAVEL_LIB;
 
 pub(crate) fn private_dir(dir: &Path) -> Result<()> {
     DirBuilder::new()
@@ -146,7 +250,7 @@ fn runs(dir: &Path) -> Vec<u32> {
 struct Session {
     clock: Vec<u64>,
     connections: usize,
-    format: Format,
+    format: RecordingFormat,
     /// Where the last whole entry ends. A replay that has used this much has used it all.
     complete: usize,
     /// In TWREC1, the pulses with a write that failed or was cut short. A replay may give that
@@ -309,8 +413,12 @@ pub fn entries(recording: &[u8]) -> Option<Vec<Entry>> {
 /// The whole recording that ends with `part`: the parts that it continues, up to where it
 /// left each of them, and then its own entries.
 fn join(part: &Path) -> Result<Vec<u8>> {
-    let not_ours = || Error::msg(format!("{} is not a recording", part.display()));
     let bytes = fs::read(part).context(format_args!("reading {}", part.display()))?;
+    join_bytes(part, bytes)
+}
+
+fn join_bytes(part: &Path, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let not_ours = || Error::msg(format!("{} is not a recording", part.display()));
     let own = header(&bytes).ok_or_else(not_ours)?;
     if own.parent.is_empty() {
         return Ok(bytes);
@@ -337,7 +445,7 @@ fn read(whole: &[u8]) -> Option<Session> {
     let mut session = Session {
         clock: vec![header.clock],
         connections: 0,
-        format: header.format,
+        format: RecordingFormat::Original(header.format),
         complete: whole.len() - header.entries.len(),
         unsure: Vec::new(),
     };
@@ -347,7 +455,7 @@ fn read(whole: &[u8]) -> Option<Session> {
                 .clock
                 .push(session.clock[session.clock.len() - 1] + entry.value),
             b'A' => session.connections += 1,
-            b'W' | b'X' if session.format == Format::One => {
+            b'W' | b'X' if session.format == RecordingFormat::Original(Format::One) => {
                 let pulse = session.pulses();
                 if session.unsure.last() != Some(&pulse) {
                     session.unsure.push(pulse);
@@ -412,9 +520,9 @@ impl Recorded {
     /// does not keep its options, the server ran with --no-passwords.
     fn open(dir: &Path, which: Option<&str>, no_passwords: bool) -> Result<Recorded> {
         let (run, part) = find(dir, which)?;
-        let whole = join(&part)?;
-        let not_ours = || Error::msg(format!("{} is not a recording", part.display()));
-        let session = read(&whole).ok_or_else(not_ours)?;
+        let (whole, session) = archive(&part)?;
+        let session =
+            session.ok_or_else(|| Error::msg(format!("{} is not a recording", part.display())))?;
         let kept = run.join(OPTIONS);
         let (options, options_kept) = match fs::read_to_string(&kept) {
             Ok(_) if no_passwords => {
@@ -424,7 +532,10 @@ impl Recorded {
                 )));
             }
             Ok(text) => (text.lines().map(str::to_owned).collect(), true),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            Err(e)
+                if e.kind() == io::ErrorKind::NotFound
+                    && session.format != RecordingFormat::HostV1 =>
+            {
                 let mut options: Vec<String> =
                     OPTIONS_BEFORE.iter().map(|&o| o.to_owned()).collect();
                 if no_passwords {
@@ -442,6 +553,18 @@ impl Recorded {
             options,
             options_kept,
         })
+    }
+}
+
+/// The archived Rust program has no listening argument. All data for
+/// this replay comes from the chosen branch and the fresh working copy.
+fn for_host(command: &mut Command, options: &[String], plan: &HostReplay) {
+    command.args(options);
+    for (key, value) in plan.variables() {
+        match value {
+            Some(value) => command.env(key, value),
+            None => command.env_remove(key),
+        };
     }
 }
 
@@ -483,6 +606,13 @@ impl Replay {
         let log = File::create(logs.join("server.log"))?;
 
         let binary = run.join("server");
+        if recorded.session.format == RecordingFormat::HostV1
+            && Program::of(&binary) != Some(Program::Host)
+        {
+            return Err(Error::msg(
+                "the archived server does not declare this recording format",
+            ));
+        }
         let insert = std::env::var_os("TW_REPLAY_INSERT");
         let mut command = if let Some(library) = &insert {
             // sandbox-exec would drop this variable.
@@ -501,6 +631,27 @@ impl Replay {
         let (ours, theirs) = UnixStream::pair()?;
         // Here: macOS refuses it once the other end has closed.
         ours.set_read_timeout(Some(Duration::from_millis(50)))?;
+        if recorded.session.format == RecordingFormat::HostV1 {
+            let plan = HostReplay {
+                session,
+                lib,
+                before: stop.and_then(std::num::NonZeroU64::new),
+                showing: watch.is_some(),
+            };
+            for_host(&mut command, &recorded.options, &plan);
+            // The archive supplies neither descriptor numbers nor addresses.
+            let viewer = match watch {
+                Some(view) => Stdio::from(OwnedFd::from(view.try_clone()?)),
+                None => Stdio::null(),
+            };
+            command
+                .current_dir(&logs)
+                .stdin(viewer)
+                .stdout(Stdio::from(OwnedFd::from(theirs)))
+                .stderr(log)
+                .process_group(0);
+            return Self::spawn(command, &binary, ours, replayed);
+        }
         let fd = theirs.as_raw_fd();
         let watch = watch.map_or(-1, AsRawFd::as_raw_fd);
         if watch >= 0 {
@@ -533,6 +684,15 @@ impl Replay {
         if let Some(pulse) = stop {
             command.env("TW_STOP_AT", pulse.to_string());
         }
+        Self::spawn(command, &binary, ours, replayed)
+    }
+
+    fn spawn(
+        mut command: Command,
+        binary: &Path,
+        ours: UnixStream,
+        replayed: PathBuf,
+    ) -> Result<Replay> {
         let server = command
             .spawn()
             .context(format_args!("starting {}", binary.display()))?;
@@ -598,6 +758,26 @@ impl Drop for Replay {
     }
 }
 
+/// An event stream is a complete branch from the first boot. Only
+/// original recordings may refer to another part of the archive.
+fn archive(part: &Path) -> Result<(Vec<u8>, Option<Session>)> {
+    let bytes = fs::read(part).context(format_args!("reading {}", part.display()))?;
+    if bytes.starts_with(RecordingFormat::HostV1.magic()) {
+        let session = machine::recording::host::Index::read(&bytes).map(|scan| Session {
+            clock: scan.clock,
+            connections: scan.connections,
+            format: RecordingFormat::HostV1,
+            complete: scan.complete,
+            unsure: Vec::new(),
+        });
+        Ok((bytes, session))
+    } else {
+        let whole = join_bytes(part, bytes)?;
+        let session = read(&whole);
+        Ok((whole, session))
+    }
+}
+
 /// `tw replay --list`.
 pub fn list(dir: &Path) -> Result<ExitCode> {
     needs_macos()?;
@@ -608,7 +788,7 @@ pub fn list(dir: &Path) -> Result<ExitCode> {
     }
     for run in runs {
         for part in parts(&all.join(run.to_string())) {
-            let session = join(&part).map(|whole| read(&whole));
+            let session = archive(&part).map(|(_, session)| session);
             let name = match part.file_stem().and_then(|s| s.to_str()) {
                 Some("1") | None => format!("{run}"),
                 Some(n) => format!("{run}.{n}"),
@@ -796,7 +976,7 @@ fn reported(
         Outcome::Ended {
             status,
             at: Some(at),
-        } if at.used >= session.complete as u64 => {
+        } if session.format != RecordingFormat::HostV1 && at.used >= session.complete as u64 => {
             status!(
                 "the server ended in the replay as well ({status}, {took:.1?}), at pulse {} \
                  where the recording ends; log: {log}",
@@ -818,7 +998,9 @@ fn reported(
             at.pulse,
             session.pulses()
         ))),
-        Outcome::Ended { status, at: None } if session.format == Format::One => {
+        Outcome::Ended { status, at: None }
+            if session.format == RecordingFormat::Original(Format::One) =>
+        {
             Err(Error::msg(format!(
                 "the server ended in the replay ({status}), but this recording was made before \
                  a replay could say where it ended, so whether the recording ends there too is \
@@ -988,7 +1170,7 @@ fn follow<W: Write>(
 
 /// What a replay sends while it is watched; runner/native/timetravel.c describes it.
 #[derive(Debug, PartialEq)]
-enum Record {
+pub enum Record {
     Hello,
     Opens(u64),
     Sent(u64, Vec<u8>),
@@ -1040,7 +1222,7 @@ impl Records {
 }
 
 /// The first record in `bytes`, and its length, if it is all there.
-fn record(bytes: &[u8]) -> Option<(Record, usize)> {
+pub fn record(bytes: &[u8]) -> Option<(Record, usize)> {
     let number = u64::from_ne_bytes(bytes.get(1..9)?.try_into().ok()?);
     let n = u32::from_ne_bytes(bytes.get(9..13)?.try_into().ok()?) as usize;
     let data = bytes.get(13..13 + n)?;
@@ -1349,6 +1531,58 @@ mod tests {
     /// A killed server may leave half an entry; everything before it counts.
     #[test]
     fn reads_every_kind_of_entry_and_stops_at_half_of_one() {
+        use machine::recording::host::{Header, Tag};
+        let section = "  sectname __twhost1\n   segname __TEXT";
+        let linked = "name @loader_path/libtwtime.dylib (offset 24)";
+        assert_eq!(Program::declared(section, false), Some(Program::Host));
+        assert_eq!(Program::declared(section, true), Some(Program::Host));
+        assert_eq!(Program::declared("", true), None);
+        assert_eq!(Program::declared(linked, false), None);
+        assert_eq!(Program::declared(linked, true), Some(Program::Linked));
+        assert_eq!(
+            Program::declared(&format!("{section}\n{linked}"), true),
+            None
+        );
+        let mut first = RecordingFormat::HostV1.magic().to_vec();
+        Header {
+            ordinal: 0,
+            tag: Tag::Started,
+            line: 0,
+            value: 17,
+            length: 8,
+        }
+        .write(&mut first)
+        .unwrap();
+        assert!(Program::Host.confirms(&first[..]).is_err());
+        first.extend([0; 8]);
+        assert!(Program::Host.confirms(&first[..]).unwrap());
+        assert!(!Program::Linked.confirms(&first[..]).unwrap());
+        for native in [MAGIC, MAGIC_1] {
+            assert!(Program::Linked.confirms(native).unwrap());
+            assert!(!Program::Host.confirms(native).unwrap());
+        }
+        use machine::recording::launch::Task;
+        let mut command = Command::new("archived-server");
+        let plan = HostReplay {
+            session: "session.rec".into(),
+            lib: "copy".into(),
+            before: std::num::NonZeroU64::new(3),
+            showing: true,
+        };
+        let flags = ["-a".to_owned(), "-n".to_owned()];
+        for_host(&mut command, &flags, &plan);
+        assert!(
+            command
+                .get_args()
+                .eq(flags.iter().map(std::ffi::OsStr::new))
+        );
+        let get = |key: &str| {
+            command
+                .get_envs()
+                .find(|(k, _)| *k == key)
+                .and_then(|(_, v)| v.map(|word| word.to_owned()))
+        };
+        assert_eq!(Task::read(get), Ok(Task::PlayBack(plan)));
         let different = file_of(RecordingFormat::HostV1.magic(), "", 0, &pulses(1));
         assert!(read(&different).is_none());
         assert_eq!(
@@ -1360,7 +1594,10 @@ mod tests {
             let whole = file_of(magic, "", 0, &entries);
             let session = read(&whole).unwrap();
             assert_eq!((session.pulses(), session.connections), (2, 2));
-            assert_eq!((session.format, session.complete), (format, whole.len()));
+            assert_eq!(
+                (session.format, session.complete),
+                (RecordingFormat::Original(format), whole.len())
+            );
             let mut last = 0;
             let start = file_of(magic, "", 0, b"").len();
             for end in start..whole.len() {
@@ -1438,6 +1675,12 @@ mod tests {
         // Before it began: the server could not even read the recording.
         let never = judge(ended(done(72 << 8), None), &two).unwrap_err();
         assert!(never.to_string().contains("did not begin"), "{never}");
+        // A Rust replay explicitly confirms a complete, matching end.
+        // Old progress alone cannot attest to that.
+        let mut host = recorded(Format::Two, true);
+        host.session.format = RecordingFormat::HostV1;
+        assert!(judge(ended(done(0), at(all, 10)), &host).is_err());
+        assert!(judge(Outcome::End, &host).is_ok());
         // An old library does not say where it ended.
         let one = recorded(Format::One, false);
         let unknown = judge(ended(done(6), None), &one).unwrap_err();
@@ -1583,8 +1826,14 @@ mod tests {
         fs::write(dir.join("server"), "").unwrap();
         fs::write(dir.join(LIBRARY), "").unwrap();
         for _ in 0..7 {
-            let made = Recording::begin(dir, &dir.join("lib"), &dir.join("server"), &["-a", "-n"])
-                .unwrap();
+            let made = Recording::prepare(
+                dir,
+                &dir.join("lib"),
+                &dir.join("server"),
+                &["-a", "-n"],
+                Program::Linked,
+            )
+            .unwrap();
             fs::write(made.dir.join("1.rec"), file("", 0, b"")).unwrap();
             assert_eq!(made.next_part(), made.dir.join("2.rec"));
         }

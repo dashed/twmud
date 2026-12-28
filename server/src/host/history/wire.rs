@@ -9,32 +9,15 @@ use game::client::Client;
 use game::pulse::recording::{Boundary, Event, Order};
 use machine::recording::Format;
 
-// Explicit tags are part of the format. A line number is its opening
-// event within this part. The time of a moment is a signed Unix second.
-macro_rules! tags {
-    ($($tag:ident = $code:literal),+ $(,)?) => {
-        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-        #[repr(u8)]
-        pub(super) enum Tag { $($tag = $code),+ }
+use machine::recording::host::Header;
+pub(super) use machine::recording::host::Tag;
 
-        impl Tag {
-            fn parse(code: u8) -> io::Result<Self> {
-                match code {
-                    $($code => Ok(Self::$tag),)+
-                    _ => Err(invalid("unknown host event")),
-                }
-            }
-        }
-    };
+trait Events {
+    fn event(self) -> Event;
+    fn seals(self) -> bool;
 }
 
-tags! {
-    Started = b'S', Before = b'B', Begin = b'P', Settled = b'F', Last = b'L', Stop = b'X', Ended = b'E',
-    Visitor = b'V', Show = b'W', Close = b'C', Arrival = b'A', Name = b'N', Reply = b'H',
-    Read = b'R', Write = b'O', Command = b'D', Alarm = b'!',
-}
-
-impl Tag {
+impl Events for Tag {
     fn event(self) -> Event {
         match self {
             Tag::Started => Event::Start,
@@ -44,6 +27,7 @@ impl Tag {
             Tag::Last => Event::Last,
             Tag::Stop => Event::Stop,
             Tag::Ended => Event::Ended,
+            Tag::Parked => Event::Parked,
             Tag::Command => Event::Command,
             Tag::Alarm
             | Tag::Visitor
@@ -60,7 +44,7 @@ impl Tag {
     fn seals(self) -> bool {
         matches!(
             self,
-            Self::Started | Self::Settled | Self::Last | Self::Ended
+            Self::Started | Self::Settled | Self::Last | Self::Ended | Self::Parked
         )
     }
 }
@@ -90,6 +74,18 @@ impl Cut {
     pub fn bytes(self) -> u64 {
         self.bytes
     }
+
+    /// The frozen game can later resume its original ordinal in a
+    /// different file. Only the part left behind gets this marker.
+    pub(super) fn marker(self) -> Header {
+        Header {
+            ordinal: self.at.resume().next_event(),
+            tag: Tag::Parked,
+            line: Line::HOST.0,
+            value: self.pulses(),
+            length: 0,
+        }
+    }
 }
 
 struct Stream<T> {
@@ -98,9 +94,6 @@ struct Stream<T> {
     at: u64,
     failed: Option<String>,
 }
-
-// Ordinal, tag, opening, value and length.
-const PREFIX: u64 = 8 + 1 + 8 + 8 + 4;
 
 impl<T> Stream<T> {
     fn new(file: T) -> Self {
@@ -141,7 +134,7 @@ impl<T> Stream<T> {
             .ok_or_else(|| invalid("event out of order"))?;
         self.at = self
             .at
-            .checked_add(PREFIX + len as u64)
+            .checked_add(Header::LENGTH + len as u64)
             .ok_or_else(|| invalid("recording too long"))?;
         Ok(())
     }
@@ -156,6 +149,12 @@ fn size(len: usize) -> io::Result<usize> {
     Ok(len)
 }
 
+// The same bytes declare the supported stream to the Mac launcher
+// before it runs a server and start each recording of this executable.
+#[cfg_attr(target_os = "macos", unsafe(link_section = "__TEXT,__twhost1"))]
+#[used]
+static HOST_HEADER: [u8; 7] = *Format::HostV1.magic();
+
 type Out = BufWriter<Box<dyn Write>>;
 
 #[derive(Clone)]
@@ -163,7 +162,7 @@ pub struct Recorded(Rc<RefCell<Stream<Out>>>);
 
 impl Recorded {
     pub(super) fn start(mut file: impl Write + 'static) -> io::Result<Self> {
-        file.write_all(Format::HostV1.magic())?;
+        file.write_all(&HOST_HEADER)?;
         let file: Out = BufWriter::new(Box::new(file));
         Ok(Self(Rc::new(RefCell::new(Stream::new(file)))))
     }
@@ -204,11 +203,14 @@ impl Recorded {
             let append = |out: &mut Stream<Out>| -> io::Result<()> {
                 let len = size(data.len())?;
                 out.accept(ordinal, tag, len)?;
-                out.file.write_all(&ordinal.to_le_bytes())?;
-                out.file.write_all(&[tag as u8])?;
-                out.file.write_all(&line.0.to_le_bytes())?;
-                out.file.write_all(&value.to_le_bytes())?;
-                out.file.write_all(&(len as u32).to_le_bytes())?;
+                Header {
+                    ordinal,
+                    tag,
+                    line: line.0,
+                    value,
+                    length: len as u32,
+                }
+                .write(&mut out.file)?;
                 out.file.write_all(data)?;
                 if tag.seals() {
                     out.file.flush()?;
@@ -216,6 +218,7 @@ impl Recorded {
                 Ok(())
             };
             if let Err(why) = append(&mut out) {
+                let _ = writeln!(io::stderr(), "recording stopped: {why}");
                 out.fail(why);
             }
         }
@@ -241,11 +244,15 @@ fn read<const N: usize>(file: &mut In) -> io::Result<[u8; N]> {
 
 impl Frame {
     fn read(file: &mut In) -> io::Result<Self> {
-        let ordinal = u64::from_le_bytes(read(file)?);
-        let tag = Tag::parse(read::<1>(file)?[0])?;
-        let line = Line(u64::from_le_bytes(read(file)?));
-        let value = u64::from_le_bytes(read(file)?);
-        let len = size(u32::from_le_bytes(read(file)?) as usize)?;
+        let Header {
+            ordinal,
+            tag,
+            line,
+            value,
+            length,
+        } = Header::read(file)?;
+        let line = Line(line);
+        let len = size(length as usize)?;
         let mut bytes = vec![0; len];
         file.read_exact(&mut bytes)?;
         Ok(Self {

@@ -4,6 +4,7 @@ use std::task::Poll;
 use game::calendar::UnixTime;
 use game::gods::shutdown::End;
 
+use super::watch::Window;
 use super::{ABSENT, Cut, GONE, Host, LOST, Line, Moment, NameReply, PRESENT, Read, Seat, Tag};
 use super::{observe, offered, who, wire::ReadBack};
 use crate::options::Options;
@@ -15,6 +16,7 @@ pub(crate) struct Returning(());
 struct Past {
     book: ReadBack,
     seat: Seat,
+    showing: Window,
 }
 
 // The visitor has one possible reply. The actual bytes are checked at
@@ -74,6 +76,7 @@ impl Host for Past {
             (
                 Self {
                     seat,
+                    showing: self.showing.opened(),
                     book: self.book.clone(),
                 },
                 address,
@@ -135,6 +138,7 @@ impl Line for Past {
                 return Err(io::ErrorKind::BrokenPipe.into());
             }
             if taken <= bytes.len() as u64 {
+                self.showing.sent(&bytes[..taken as usize]);
                 return Ok(taken as usize);
             }
         }
@@ -150,19 +154,46 @@ pub struct Playback {
     book: ReadBack,
 }
 
+/// Reaching the point where a branch was put aside must not cause
+/// shutdown, a logout, an auction settlement or an extra save.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Finish {
+    Ended(End),
+    Parked(Cut),
+}
+
 pub enum Step {
     Settled(Cut),
     Stopping,
-    Ended(End),
+    Ended(Finish),
 }
 
 impl Playback {
     pub fn start(file: impl io::Read + 'static, options: &Options<()>) -> Result<Self, String> {
+        Self::begin(file, options, Window::default())
+    }
+
+    /// Show only bytes accepted by the original clients.
+    pub fn watch(
+        file: impl io::Read + 'static,
+        options: &Options<()>,
+        viewer: impl io::Write + 'static,
+    ) -> Result<Self, String> {
+        Self::begin(file, options, Window::watch(viewer))
+    }
+
+    fn begin(
+        file: impl io::Read + 'static,
+        options: &Options<()>,
+        showing: Window,
+    ) -> Result<Self, String> {
         let book = ReadBack::open(file)?;
         let (Tag::Started, start) = book.peek()? else {
             return Err("the recording has no starting clock".into());
         };
+        showing.starts(start);
         let host = Past {
+            showing,
             book: book.clone(),
             seat: Seat::HOST,
         };
@@ -183,6 +214,7 @@ impl Playback {
                 let (Tag::Begin, at) = self.book.peek()? else {
                     return Err("the next pulse did not begin".into());
                 };
+                self.server.host.showing.begins(at);
                 self.server.pulse(UnixTime(at as i64));
                 self.book.status()?;
                 if self.server.is_over() {
@@ -195,7 +227,14 @@ impl Playback {
                 let why = crate::host::Closing::recorded(value).ok_or("unknown stop reason")?;
                 let ended = self.server.ends(why);
                 self.book.finished()?;
-                Ok(Step::Ended(ended))
+                Ok(Step::Ended(Finish::Ended(ended)))
+            }
+            (Tag::Parked, _) => {
+                let here = self.cut()?;
+                self.book
+                    .compare(Tag::Parked, Seat::HOST, here.pulses(), &[]);
+                self.book.finished()?;
+                Ok(Step::Ended(Finish::Parked(here)))
             }
             _ => Err("the game ended at another pulse".into()),
         }
@@ -204,7 +243,8 @@ impl Playback {
     fn through(&mut self, pulses: u64) -> Result<(), String> {
         while self.cut()?.pulses() < pulses {
             // Leave shutdown and a parked ending for a later finish.
-            if matches!(self.book.peek()?.0, Tag::Stop) || !matches!(self.step()?, Step::Settled(_))
+            if matches!(self.book.peek()?.0, Tag::Stop | Tag::Parked)
+                || !matches!(self.step()?, Step::Settled(_))
             {
                 return Err("the game ended before the chosen turn".into());
             }
@@ -246,7 +286,7 @@ impl Playback {
             .resume(Returning(()), host, |past| link(past.seat))
     }
 
-    pub fn finish(mut self) -> Result<End, String> {
+    pub fn finish(mut self) -> Result<Finish, String> {
         loop {
             if let Step::Ended(ended) = self.step()? {
                 return Ok(ended);

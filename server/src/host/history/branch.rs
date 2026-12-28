@@ -10,8 +10,8 @@ use std::rc::{Rc, Weak};
 use game::calendar::UnixTime;
 use game::gods::shutdown::End;
 use game::pulse::recording::{Budget, Claim, Present};
-use machine::install::timeline::{Candidate, Origin};
-use machine::recording::Exchanged;
+use machine::install::timeline::{Candidate, Origin, Part};
+use machine::recording::{Exchanged, To};
 
 use super::{Capturing, Cut, Host, Line, NameReply, Playback, Read, Recorded, Seat, record, who};
 use crate::options::Options;
@@ -106,12 +106,12 @@ struct Block {
 }
 
 #[derive(Clone)]
-struct Tape {
+struct Memory {
     room: Budget,
     blocks: Rc<RefCell<Vec<Rc<Block>>>>,
 }
 
-impl Write for Tape {
+impl Write for Memory {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if bytes.is_empty() {
             return Ok(0);
@@ -138,7 +138,7 @@ impl Write for Tape {
     }
 }
 
-impl Tape {
+impl Memory {
     fn empty(bytes: usize) -> Self {
         Self {
             room: Budget::new(bytes),
@@ -165,8 +165,8 @@ impl Tape {
         Err("the recording ended before the chosen turn".into())
     }
 
-    fn read(&self) -> Prefix {
-        Prefix {
+    fn read(&self) -> Pages {
+        Pages {
             at: 0,
             offset: 0,
             tape: self.clone(),
@@ -174,13 +174,13 @@ impl Tape {
     }
 }
 
-pub struct Prefix {
+struct Pages {
     at: usize,
     offset: usize,
-    tape: Tape,
+    tape: Memory,
 }
 
-impl io::Read for Prefix {
+impl io::Read for Pages {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         let blocks = self.tape.blocks.borrow();
         let Some(block) = blocks.get(self.at) else {
@@ -196,6 +196,95 @@ impl io::Read for Prefix {
         }
         Ok(n)
     }
+}
+
+pub type Prefix = Box<dyn io::Read>;
+
+#[derive(Clone)]
+enum Tape {
+    Memory(Memory),
+    Archive(Rc<RefCell<Part>>),
+}
+
+impl Write for Tape {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Memory(blocks) => blocks.write(bytes),
+            Self::Archive(archive) => archive.borrow_mut().write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Memory(blocks) => blocks.flush(),
+            Self::Archive(archive) => archive.borrow_mut().flush(),
+        }
+    }
+}
+
+impl Tape {
+    fn prefix(&self, at: Cut) -> Result<Self, String> {
+        match self {
+            Self::Memory(blocks) => Ok(Self::Memory(blocks.prefix(at)?)),
+            Self::Archive(archive) => {
+                let fresh = archive
+                    .borrow()
+                    .prefix(at.bytes())
+                    .map_err(|why| why.to_string())?;
+                Ok(Self::Archive(Rc::new(RefCell::new(fresh))))
+            }
+        }
+    }
+
+    fn read(&self) -> Result<Prefix, String> {
+        match self {
+            Self::Memory(blocks) => Ok(Box::new(blocks.read())),
+            Self::Archive(archive) => Ok(Box::new(
+                archive.borrow().open().map_err(|why| why.to_string())?,
+            )),
+        }
+    }
+
+    /// A replay has already prepared its copy. An undo resumes another
+    /// part and must take a fresh prefix, excluding its final marker.
+    fn ready(&self, at: Cut) -> Result<Option<Part>, String> {
+        if let Self::Archive(archive) = self
+            && !archive.borrow().pending()
+        {
+            return archive
+                .borrow()
+                .prefix(at.bytes())
+                .map(Some)
+                .map_err(|why| why.to_string());
+        }
+        Ok(None)
+    }
+
+    fn publish(&self, prepared: Option<Part>) -> io::Result<()> {
+        if let Self::Archive(archive) = self {
+            let mut active = archive.borrow_mut();
+            if let Some(copy) = prepared {
+                *active = copy;
+            }
+            return active.publish();
+        }
+        Ok(())
+    }
+
+    fn parked(&self, at: Cut) -> io::Result<()> {
+        if let Self::Archive(archive) = self {
+            return archive.borrow_mut().parked(at.bytes(), at.marker());
+        }
+        Ok(())
+    }
+}
+
+/// All four results are about a switch that has already happened.
+#[must_use]
+pub struct Changed {
+    pub files: Exchanged,
+    pub previous: io::Result<()>,
+    pub current: io::Result<()>,
 }
 
 /// A label is specific to one retained moment of one game, even if a
@@ -223,16 +312,74 @@ struct Playing<H: Host> {
     clock: UnixTime,
 }
 
+/// A reminder is sent by the host after it has moved the game and
+/// its files together. These messages are outside the played commands.
+struct Switched<L> {
+    receipt: Exchanged,
+    old: (Tape, Cut),
+    live: (Tape, Option<Part>),
+    previous: Vec<Rc<Contact<L>>>,
+    entered: Vec<Rc<Contact<L>>>,
+    message: String,
+}
+
+impl<L: Line> Switched<L> {
+    fn announce(self) -> Changed {
+        let previous = self.old.0.parked(self.old.1);
+        let current = self.live.0.publish(self.live.1);
+        let late = format!("\r\n*** {} ***\r\n", machine::recording::TOO_LATE);
+        for older in self.previous {
+            if !self.entered.iter().any(|kept| Rc::ptr_eq(kept, &older))
+                && let Some(mut client) = older.borrow_mut().take()
+            {
+                let _ = client.write(late.as_bytes());
+            }
+        }
+        let text = format!("\r\n*** {} ***\r\n", self.message);
+        for entered in self.entered {
+            if let Some(client) = entered.borrow_mut().as_mut() {
+                let _ = client.write(text.as_bytes());
+            }
+        }
+        Changed {
+            files: self.receipt,
+            previous,
+            current,
+        }
+    }
+}
+
+fn since(at: UnixTime) -> std::time::Duration {
+    std::time::Duration::from_secs(at.0.max(0) as u64)
+}
+
 impl<H: Host> Playing<H> {
     fn publish(
         from: &mut Self,
         to: &mut Self,
         prepared: Option<Candidate>,
-    ) -> Result<Exchanged, String> {
-        from.server.host.book.cut()?;
-        to.server.host.book.cut()?;
-        from.server.ready_to_resume()?;
-        to.server.ready_to_resume()?;
+    ) -> Result<Switched<H::Line>, String> {
+        let before = from.server.host.book.cut()?;
+        let after = to.server.host.book.cut()?;
+        let old = (from.tape.clone(), before);
+        let live = (to.tape.clone(), to.tape.ready(after)?);
+        let previous = from
+            .server
+            .lines_at_rest()?
+            .map(|one| Rc::clone(&one.live.held))
+            .collect();
+        let entered = to
+            .server
+            .lines_at_rest()?
+            .map(|one| Rc::clone(&one.live.held))
+            .collect();
+        let elapsed = since(from.clock).saturating_sub(since(to.clock));
+        let change = if prepared.is_some() {
+            To::Ago(elapsed)
+        } else {
+            To::Undo
+        };
+        let message = change.players(elapsed);
         let exchanged = from
             .server
             .game
@@ -246,7 +393,14 @@ impl<H: Host> Playing<H> {
             .map_err(|why| why.to_string())?;
         from.server.host.live.active.set(false);
         to.server.host.live.active.set(true);
-        Ok(exchanged)
+        Ok(Switched {
+            receipt: exchanged,
+            old,
+            live,
+            previous,
+            entered,
+            message,
+        })
     }
 }
 
@@ -268,15 +422,34 @@ impl<H: Host> Turns<H> {
         start: UnixTime,
         bytes: usize,
     ) -> Result<Self, String> {
+        Self::begin(host, first, start, Tape::Memory(Memory::empty(bytes)))
+    }
+
+    /// Explicit recording keeps its complete stream in the archive and
+    /// needs no second copy of the input in the rewind allowance.
+    pub fn recorded(
+        host: H,
+        first: Options<()>,
+        start: UnixTime,
+        part: Part,
+    ) -> Result<Self, String> {
+        Self::begin(
+            host,
+            first,
+            start,
+            Tape::Archive(Rc::new(RefCell::new(part))),
+        )
+    }
+
+    fn begin(host: H, first: Options<()>, start: UnixTime, tape: Tape) -> Result<Self, String> {
         let host = Rc::new(RefCell::new(host));
         let live = Listening {
             host: Rc::clone(&host),
             active: Rc::new(Cell::new(true)),
         };
-        let tape = Tape::empty(bytes);
         let (recorder, progress) = record(live, tape.clone()).map_err(|why| why.to_string())?;
-        let folder =
-            machine::install::timeline::Folder::hold(&first.lib).map_err(|why| why.to_string())?;
+        let folder = machine::install::timeline::Folder::hold(&first.lib)
+            .map_err(|why| why.to_string())?;
         let origin = Origin::capture(&first.lib).map_err(|why| why.to_string())?;
         let game = Server::begin(recorder, &first, start)?;
         progress.status()?;
@@ -311,10 +484,13 @@ impl<H: Host> Turns<H> {
 
     /// A loss of the history must be visible to the caller. Playing and
     /// saving the ordinary game never depend on the recorder.
-    pub fn bytes_left(&self) -> Result<usize, String> {
+    pub fn bytes_left(&self) -> Result<Option<usize>, String> {
         let playing = self.games.now();
         playing.server.host.book.status()?;
-        Ok(playing.tape.room.left())
+        Ok(match &playing.tape {
+            Tape::Memory(blocks) => Some(blocks.room.left()),
+            Tape::Archive(_) => None,
+        })
     }
 
     pub fn keep(&mut self) -> Result<When, String> {
@@ -339,10 +515,18 @@ impl<H: Host> Turns<H> {
         Ok(when)
     }
 
+    fn times(&self) -> Vec<std::time::Duration> {
+        self.retained.iter().map(|one| since(one.clock)).collect()
+    }
+
+    pub fn nearest(&self, ago: std::time::Duration) -> Result<When, String> {
+        let i = machine::recording::nearest(&self.times(), since(self.clock()), ago)?;
+        Ok(self.retained[i].when.clone())
+    }
+
     fn thin(&mut self) {
-        let stamp = |at: UnixTime| std::time::Duration::from_secs(at.0.max(0) as u64);
-        let times: Vec<_> = self.retained.iter().map(|one| stamp(one.clock)).collect();
-        for index in machine::recording::crowded(&times, stamp(self.clock()))
+        let times = self.times();
+        for index in machine::recording::crowded(&times, since(self.clock()))
             .into_iter()
             .rev()
         {
@@ -367,7 +551,7 @@ impl<H: Host> Turns<H> {
         true
     }
 
-    pub fn rewind(&mut self, when: &When) -> Result<Exchanged, String> {
+    pub fn rewind(&mut self, when: &When) -> Result<Changed, String> {
         let i = self
             .retained
             .iter()
@@ -390,7 +574,7 @@ impl<H: Host> Turns<H> {
         // Every fallible reconstruction step operates on the new copy.
         // The labels that survive a switch are on both timelines.
         let tape = self.games.now().tape.prefix(snapshot.at)?;
-        let mut playback = Playback::start(tape.read(), &options)?;
+        let mut playback = Playback::start(tape.read()?, &options)?;
         playback.to(snapshot.at)?;
         let book = Recorded::resume(tape.clone(), snapshot.at);
         let active = Rc::new(Cell::new(false));
@@ -431,17 +615,17 @@ impl<H: Host> Turns<H> {
             .rewind(next, |from, to| Playing::publish(from, to, Some(prepared)))?;
         self.retained.truncate(i);
         self.since = self.retained.len();
-        Ok(exchanged)
+        Ok(exchanged.announce())
     }
 
-    pub fn undo(&mut self) -> Result<Option<Exchanged>, String> {
+    pub fn undo(&mut self) -> Result<Option<Changed>, String> {
         let done = self
             .games
             .undo(|from, to| Playing::publish(from, to, None))?;
         if done.is_some() {
             self.retained.truncate(self.since);
         }
-        Ok(done)
+        Ok(done.map(Switched::announce))
     }
 
     /// The caller can check the final stream without writing any files.
@@ -453,7 +637,7 @@ impl<H: Host> Turns<H> {
             .host
             .book
             .finished()
-            .map(|()| active.tape.read());
+            .and_then(|()| active.tape.read());
         (end, result)
     }
 }

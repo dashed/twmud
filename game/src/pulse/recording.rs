@@ -24,6 +24,7 @@ pub enum Event {
     Last,
     Stop,
     Ended,
+    Parked,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,7 +68,7 @@ impl Order {
             (Phase::Playing, Event::Settled) => Phase::Between,
             (Phase::Playing, Event::Last) => Phase::Ending,
             (Phase::Between | Phase::Ending, Event::Stop) => Phase::Saving,
-            (Phase::Saving, Event::Ended) => Phase::Finished,
+            (Phase::Saving, Event::Ended) | (Phase::Between, Event::Parked) => Phase::Finished,
             _ => return None,
         };
         Some(Self {
@@ -330,6 +331,7 @@ mod proofs {
             fresh && matches!(phase, Phase::Ending | Phase::Between)
         );
         assert_eq!(permits(Event::Ended), fresh && phase == Phase::Saving);
+        assert_eq!(permits(Event::Parked), fresh && phase == Phase::Between);
         let accepted = host.after(observed, Event::Host);
         assert_eq!(accepted.is_some(), open && observed == n && n < u64::MAX);
         if let Some(after) = accepted {
@@ -348,6 +350,7 @@ mod proofs {
         );
         assert!(order.boundary().is_none());
         assert!(order.after(n, Event::Stop).is_none());
+        assert!(order.after(n, Event::Parked).is_none());
         let Some(done) = order.after(n, Event::Command) else {
             assert_eq!(n, u64::MAX);
             return;
@@ -358,6 +361,7 @@ mod proofs {
         if let Some(last) = done.after(done.next_event(), Event::Last) {
             assert!(last.boundary().is_none());
             assert!(last.after(last.next_event(), Event::BeforeWait).is_none());
+            assert!(last.after(last.next_event(), Event::Parked).is_none());
             if let Some(saving) = last.after(last.next_event(), Event::Stop) {
                 assert!(saving.boundary().is_none());
                 kani::cover!(true, "a partial final pulse permits shutdown only");
@@ -373,6 +377,12 @@ mod proofs {
             assert_eq!(resumed.next_event(), n + 2);
             assert!(resumed.after(n + 2, Event::Command).is_none());
             assert!(!resumed.finished());
+            if n < u64::MAX - 2 {
+                let parked = resumed.after(n + 2, Event::Parked).unwrap();
+                assert!(parked.finished() && parked.boundary().is_none());
+                assert!(parked.after(n + 3, Event::Stop).is_none());
+                kani::cover!(pulses > 0, "a branch ends without a shutdown save");
+            }
             if n <= u64::MAX - 4 {
                 let saving = resumed.after(n + 2, Event::Stop).unwrap();
                 assert!(!saving.finished() && saving.boundary().is_none());

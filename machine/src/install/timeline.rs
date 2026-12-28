@@ -166,3 +166,110 @@ pub fn next_name(kept: &Path, stamp: u64) -> io::Result<PathBuf> {
         }
     }
 }
+
+/// A recording starts another numbered part on every change of branch.
+/// The Mac can share the prefix without duplicating its file blocks.
+/// Each part stands alone, including after the previous part is parked.
+pub struct Part {
+    path: PathBuf,
+    file: fs::File,
+    pending: Option<PathBuf>,
+}
+
+pub fn next_part(dir: &Path) -> Option<PathBuf> {
+    (2..=u64::MAX)
+        .map(|n| dir.join(format!("{n}.rec")))
+        .find(|p| !p.exists())
+}
+
+impl Part {
+    pub fn first(path: &Path) -> io::Result<Self> {
+        let file = fs::File::create_new(path)?;
+        Ok(Self {
+            path: path.to_owned(),
+            file,
+            pending: None,
+        })
+    }
+
+    pub fn open(&self) -> io::Result<fs::File> {
+        fs::File::open(&self.path)
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// Reconstruct only from a flushed boundary in an existing part.
+    /// No new numbered part is visible before a successful exchange.
+    pub fn prefix(&self, limit: u64) -> io::Result<Self> {
+        #[cfg(not(target_os = "macos"))]
+        use io::Read;
+        use io::Seek;
+        let dir = self.path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let next = next_part(dir).ok_or(io::ErrorKind::AlreadyExists)?;
+        let path = next.with_extension("pending");
+        #[cfg(target_os = "macos")]
+        let file = {
+            clone_tree(&self.path, &path)?;
+            match fs::OpenOptions::new().write(true).open(&path) {
+                Ok(file) => file,
+                Err(why) => {
+                    let _ = super::remove(&path);
+                    return Err(why);
+                }
+            }
+        };
+        #[cfg(not(target_os = "macos"))]
+        let file = fs::File::create_new(&path)?;
+        let mut candidate = Self {
+            path,
+            file,
+            pending: Some(next),
+        };
+        #[cfg(not(target_os = "macos"))]
+        io::copy(&mut self.open()?.take(limit), &mut candidate.file)?;
+        if candidate.file.metadata()?.len() < limit {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        candidate.file.set_len(limit)?;
+        candidate.file.seek(io::SeekFrom::Start(limit))?;
+        candidate.file.sync_all()?;
+        Ok(candidate)
+    }
+
+    /// Follow the game after the exchange even on a later flush error.
+    /// Keep a failed publication under its temporary name for diagnosis.
+    pub fn publish(&mut self) -> io::Result<()> {
+        let next = self.pending.take().ok_or(io::ErrorKind::InvalidInput)?;
+        fs::rename(&self.path, &next)?;
+        self.path = next;
+        super::flush_folder_of(&self.path)
+    }
+
+    pub fn parked(&mut self, at: u64, marker: crate::recording::host::Header) -> io::Result<()> {
+        if self.file.metadata()?.len() != at {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        marker.write(&mut self.file)?;
+        self.file.sync_all()
+    }
+}
+
+impl io::Write for Part {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.file.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        if self.pending.is_some() {
+            let _ = super::remove(&self.path);
+        }
+    }
+}

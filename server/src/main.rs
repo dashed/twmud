@@ -2,7 +2,9 @@
 
 use std::process::ExitCode;
 
+use ::machine::recording::launch::{Replay, Task};
 use game::gods::shutdown::End;
+use server::host::history::{Finish, Playback, record};
 use server::host::machine::{self, Clock, Port};
 use server::missing;
 use server::options::{Options, USAGE};
@@ -16,6 +18,28 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    let recording = match Task::read(|key| std::env::var_os(key)) {
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
+        Ok(Task::Play) => None,
+        Ok(_) if !cfg!(target_os = "macos") => {
+            eprintln!("time travel and recording need macOS");
+            return ExitCode::FAILURE;
+        }
+        Ok(Task::PlayBack(job)) => {
+            return match replay(job, &words) {
+                Ok(how) => machine::exit_code(how),
+                Err(why) => {
+                    let _ = tell(format_args!("different 0 {why}"));
+                    eprintln!("{why}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Ok(Task::Record(path)) => Some(path),
+    };
     let options = match machine::options(words) {
         Ok(options) => options,
         Err(why) => {
@@ -23,7 +47,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&options) {
+    match run(&options, recording.as_deref()) {
         Ok(how) => machine::exit_code(how),
         Err(why) => {
             eprintln!("{why}");
@@ -32,11 +56,48 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(options: &Options) -> Result<End, String> {
+fn run(options: &Options, recording: Option<&std::path::Path>) -> Result<End, String> {
     machine::hears_signals()?;
     let port = Port::listen(options)?;
     let clock = Clock::start(machine::PULSE);
     let now = clock.started();
+    if let Some(path) = recording {
+        let file = server::files::new_recording(path)?;
+        let (host, progress) = record(port, file).map_err(|why| why.to_string())?;
+        let server = Server::begin(host, options, now)?;
+        progress.status()?;
+        return machine::plays(server, clock, machine::PATIENCE);
+    }
     let server = Server::begin(port, options, now)?;
     machine::plays(server, clock, machine::PATIENCE)
+}
+
+/// A replay is never passed to the live server's startup function.
+fn replay(job: Replay, flags: &[std::ffi::OsString]) -> Result<End, String> {
+    let options = Options::replay(job.lib, flags)?;
+    let source = server::files::recording(&job.session)?;
+    let mut play = if job.showing {
+        Playback::watch(source, &options, server::files::viewer()?)?
+    } else {
+        Playback::start(source, &options)?
+    };
+    if let Some(before) = job.before {
+        play.before(before)?;
+        tell(format_args!("stopped {before}"))?;
+        ::machine::signals::pause_replay().map_err(|why| why.to_string())?;
+    }
+    let how = match play.finish()? {
+        Finish::Ended(how) => how,
+        Finish::Parked(_) => End::Stops,
+    };
+    tell(format_args!("end"))?;
+    Ok(how)
+}
+
+fn tell(message: std::fmt::Arguments<'_>) -> Result<(), String> {
+    use std::io::Write;
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{message}")
+        .and_then(|()| out.flush())
+        .map_err(|why| why.to_string())
 }

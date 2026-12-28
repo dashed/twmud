@@ -326,12 +326,9 @@ enum Asked {
     GivenUp,
 }
 
-/// Which moment to go back to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum To {
-    Ago(Duration),
-    Undo,
-}
+pub use machine::recording::To;
+pub(crate) use machine::recording::format_ago;
+use machine::recording::nearest;
 
 impl Timeline {
     /// Prepare `dir` (the runtime directory, with the game's files in `lib`) and listen for
@@ -613,11 +610,8 @@ impl Timeline {
                 self.copies.remove(i)
             }
         };
-        let ago = format_ago(now.saturating_sub(past.game_time));
-        let text = match to {
-            To::Undo => "The rewind is undone. Time goes on where it was.".to_owned(),
-            To::Ago(_) => format!("Time goes back {ago}."),
-        };
+        let elapsed = now.saturating_sub(past.game_time);
+        let text = to.players(elapsed);
 
         let present = match self.exchange(live, &mut past, now, &text) {
             Ok(present) => present,
@@ -651,10 +645,7 @@ impl Timeline {
         self.line_began = self.serial;
         self.behind = real_time().saturating_sub(past.game_time);
         self.next_copy = Instant::now(); // so that this moment can be reached again
-        Ok(match to {
-            To::Undo => "undone: the game is where it was before the rewind".to_owned(),
-            To::Ago(_) => format!("went back {ago}; `tw rewind --undo` returns"),
-        })
+        Ok(to.supervisor(elapsed))
     }
 
     /// Swap the live server with `past`, and return it frozen.
@@ -668,8 +659,9 @@ impl Timeline {
         // 1. Freeze the present.
         self.log("rewind", &[past.name]);
         self.order(&format!(
-            "freeze {} Time has gone back to before you connected. Connect again to play on.",
-            past.shared
+            "freeze {} {}",
+            past.shared,
+            machine::recording::TOO_LATE
         ));
         let answer = match &self.control {
             Some(control) => receive_within(control, PATIENCE)?,
@@ -893,22 +885,6 @@ fn clear_copies(dir: &Path) -> Result<()> {
 
 use machine::recording::crowded;
 
-/// The copy made closest to `ago` before `now`.
-fn nearest(times: &[Duration], now: Duration, ago: Duration) -> std::result::Result<usize, String> {
-    let age = |i: usize| now.saturating_sub(times[i]);
-    let best = (0..times.len()).min_by_key(|&i| age(i).abs_diff(ago));
-    let Some(best) = best else {
-        return Err("there is no moment to go back to yet; try again in a few seconds".into());
-    };
-    if ago > age(0) + Duration::from_secs(60) {
-        return Err(format!(
-            "the oldest moment to go back to is {} ago",
-            format_ago(age(0))
-        ));
-    }
-    Ok(best)
-}
-
 /// `90`, `90s`, `5m`, `1h`, `1m30s`.
 pub fn parse_ago(text: &str) -> std::result::Result<Duration, String> {
     let wrong = || format!("{text:?} is not a time such as 30s, 5m or 1h");
@@ -939,16 +915,6 @@ pub fn parse_ago(text: &str) -> std::result::Result<Duration, String> {
         return Err(wrong());
     }
     Ok(Duration::from_secs(total))
-}
-
-pub(crate) fn format_ago(ago: Duration) -> String {
-    match ago.as_secs() {
-        1 => "1 second".into(),
-        s @ 0..=119 => format!("{s} seconds"),
-        s if s % 60 == 0 => format!("{} minutes", s / 60),
-        s if s < 3600 => format!("{} min {} s", s / 60, s % 60),
-        s => format!("{} h {} min", s / 3600, s / 60 % 60),
-    }
 }
 
 // ---- The other side: `tw timeline` and `tw rewind` ----------------------------------------

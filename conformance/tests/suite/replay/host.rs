@@ -5,7 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::rc::Rc;
 
@@ -14,7 +14,7 @@ use conformance::save::Save;
 use conformance::server::World;
 use game::calendar::UnixTime;
 use game::gods::shutdown::End;
-use server::host::history::{Playback, branch::Turns};
+use server::host::history::{Finish, Playback, branch::Turns};
 use server::host::{Host, Line, NameReply, Read, who::Pass};
 use server::options::Options;
 
@@ -57,7 +57,52 @@ impl Line for Player {
     }
 }
 
-struct Start(Option<Player>);
+struct Viewer(Rc<RefCell<Vec<u8>>>);
+
+impl io::Write for Viewer {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn watched(mut bytes: &[u8], clocks: &[u64]) -> [Vec<u8>; 2] {
+    use tw::replay::{Record, record};
+    let mut sent = [Vec::new(), Vec::new()];
+    let mut pulse = 0;
+    let mut opened = 0;
+    let mut closed = [false; 2];
+    let (hello, used) = record(bytes).unwrap();
+    assert_eq!(hello, Record::Hello);
+    bytes = &bytes[used..];
+    while !bytes.is_empty() {
+        let (one, used) = record(bytes).unwrap();
+        bytes = &bytes[used..];
+        match one {
+            Record::Opens(n) if n == opened + 1 => opened = n,
+            Record::Sent(n, text) if n <= opened && !closed[n as usize - 1] => {
+                sent[n as usize - 1].extend(text)
+            }
+            Record::Closes(n) if n <= opened && !closed[n as usize - 1] => {
+                closed[n as usize - 1] = true
+            }
+            Record::Pulse(n, at) => {
+                pulse += 1;
+                assert_eq!((n, at), (pulse as u64, clocks[pulse]));
+            }
+            _ => panic!("a different play session"),
+        }
+    }
+    assert_eq!((opened, closed), (2, [true; 2]));
+    assert_eq!(pulse + 1, clocks.len());
+    sent
+}
+
+struct Start(Rc<RefCell<Option<Player>>>);
 
 impl Host for Start {
     type Line = Player;
@@ -74,7 +119,11 @@ impl Host for Start {
     fn close_who(&mut self, _: Pass) {}
 
     fn accept(&mut self) -> io::Result<Option<(Player, Vec<u8>)>> {
-        Ok(self.0.take().map(|one| (one, b"192.0.2.1".to_vec())))
+        Ok(self
+            .0
+            .borrow_mut()
+            .take()
+            .map(|one| (one, b"192.0.2.1".to_vec())))
     }
 
     fn lookup(&mut self, _: &[u8]) -> Option<NameReply> {
@@ -99,6 +148,18 @@ fn check_save(path: &std::path::Path, mark: &[u8]) -> Vec<u8> {
 
 #[test]
 fn the_recorded_command_reaches_both_saves() {
+    play(false);
+    play(true);
+}
+
+fn changed(change: server::host::history::branch::Changed) {
+    change.files.published.unwrap();
+    change.files.parked.unwrap();
+    change.previous.unwrap();
+    change.current.unwrap();
+}
+
+fn play(archived: bool) {
     let mut hero = plain_character(NAME);
     hero.home = crate::gmcp::SQUARE as i32;
     hero.in_room = hero.home;
@@ -146,12 +207,29 @@ fn the_recorded_command_reaches_both_saves() {
         blocked: true,
     };
     let limit = 1 << 20;
-    let mut server = Turns::start(Start(Some(player)), options, now, limit).unwrap();
+    let incoming = Rc::new(RefCell::new(Some(player)));
+    let newcomer = Rc::new(RefCell::new(Vec::new()));
+    let start = Start(Rc::clone(&incoming));
+    let mut server = if archived {
+        let file = server::files::new_recording(&live.root.join("1.rec")).unwrap();
+        Turns::recorded(start, options, now, file)
+    } else {
+        Turns::start(start, options, now, limit)
+    }
+    .unwrap();
+    let available = |n: usize| -> Result<Option<usize>, String> { Ok((!archived).then_some(n)) };
     let mut first = None;
     for beat in 1..=24 {
         server.pulse(UnixTime(now.0 + (beat - 1) / 4), UnixTime(now.0 + beat / 4));
         if first.is_none() && turns.get() == 2 {
             first = Some((server.keep().unwrap(), server.clock(), saved(&live, b"1")));
+            *incoming.borrow_mut() = Some(Player {
+                lines: Rc::default(),
+                turns: Rc::default(),
+                output: Rc::clone(&newcomer),
+                blocked: false,
+                dropped: Rc::default(),
+            });
         }
     }
     let (at, then, before) = first.expect("the first save was reached");
@@ -163,10 +241,13 @@ fn the_recorded_command_reaches_both_saves() {
     assert!(later.0 > then.0);
     assert_eq!(turns.get(), 5);
     assert!(String::from_utf8_lossy(&output.borrow()).contains("mark: 2"));
+    let mut delivered = output.borrow().clone();
+    let welcome = newcomer.borrow().clone();
+    assert!(!welcome.is_empty());
     let second = saved(&live, b"2");
     let later_cut = server.keep().unwrap().cut();
     let remaining = limit - later_cut.bytes() as usize;
-    assert_eq!(server.bytes_left(), Ok(remaining));
+    assert_eq!(server.bytes_left(), available(remaining));
     fs::write(&marker, b"second turn").unwrap();
     // Failure to obtain the exact first files leaves the present alone.
     let first = history.join("before");
@@ -179,15 +260,29 @@ fn the_recorded_command_reaches_both_saves() {
     assert!(server.rewind(&at).is_err());
     fs::rename(&first, missing.with_file_name("other")).unwrap();
     fs::rename(&missing, &first).unwrap();
+    assert!(!live.root.join("2.rec").exists());
     assert!(server.undo().unwrap().is_none());
     assert_eq!(saved(&live, b"2"), second);
 
     assert_eq!(fs::read(&marker).unwrap(), b"second turn");
-    let changed = server.rewind(&at).unwrap();
-    changed.published.unwrap();
-    changed.parked.unwrap();
+    assert_eq!(*output.borrow(), delivered);
+    assert_eq!(*newcomer.borrow(), welcome);
+    let elapsed = (later.0 - then.0) as u64;
+    let chosen = server
+        .nearest(std::time::Duration::from_secs(elapsed))
+        .unwrap();
+    assert_eq!(chosen.cut(), at.cut());
+    let switch = server.rewind(&chosen).unwrap();
+    let unit = if elapsed == 1 { "second" } else { "seconds" };
+    let notice = format!("\r\n*** Time goes back {elapsed} {unit}. ***\r\n");
+    assert!(output.borrow().ends_with(notice.as_bytes()));
+    let lost =
+        b"\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n";
+    assert!(newcomer.borrow().ends_with(lost));
+    newcomer.borrow_mut().clear();
+    changed(switch);
     assert_eq!(server.clock(), then);
-    assert_eq!(server.bytes_left(), Ok(remaining));
+    assert_eq!(server.bytes_left(), available(remaining));
     assert_eq!(saved(&live, b"1"), before);
     let parked = kept.join(later.0.to_string());
     let name = live.save_path(NAME);
@@ -209,29 +304,39 @@ fn the_recorded_command_reaches_both_saves() {
     assert_eq!(check_save(&other, b"2"), second);
     assert_eq!(turns.get(), 5);
     output.borrow_mut().clear();
-    lines.borrow_mut().extend(["alias mark 3", "alias", "save"]);
+    lines
+        .borrow_mut()
+        .extend(["alias mark 3", "alias", "save", "alias mark 4", "alias"]);
     for beat in 1..=8 {
         server.pulse(
             UnixTime(then.0 + (beat - 1) / 4),
             UnixTime(then.0 + beat / 4),
         );
     }
-    assert_eq!(turns.get(), 8);
+    assert_eq!(turns.get(), 10);
     assert!(String::from_utf8_lossy(&output.borrow()).contains("mark: 3"));
+    // The branch has a later unsaved change. Parking or replaying it
+    // must not introduce a logout that would persist that change.
+    assert!(String::from_utf8_lossy(&output.borrow()).contains("mark: 4"));
     let third = saved(&live, b"3");
     let abandoned = server.keep().unwrap();
     let extra = (abandoned.cut().bytes() - at.cut().bytes()) as usize;
-    assert_eq!(server.bytes_left(), Ok(remaining - extra));
+    assert_eq!(server.bytes_left(), available(remaining - extra));
     let returned = server
         .undo()
         .unwrap()
         .expect("the second turn is still there");
-    returned.published.unwrap();
-    returned.parked.unwrap();
+    changed(returned);
+    assert!(
+        output
+            .borrow()
+            .ends_with(b"\r\n*** The rewind is undone. Time goes on where it was. ***\r\n")
+    );
+    assert!(newcomer.borrow().is_empty());
     assert_eq!(server.clock(), later);
     assert_eq!(saved(&live, b"2"), second);
     assert_eq!(check_save(&other, b"3"), third);
-    assert_eq!(server.bytes_left(), Ok(remaining - extra));
+    assert_eq!(server.bytes_left(), available(remaining - extra));
     assert_eq!(fs::read(&marker).unwrap(), b"second turn");
 
     let (copy, options) = game();
@@ -244,6 +349,7 @@ fn the_recorded_command_reaches_both_saves() {
 
     // A real disconnect must reach the game parked on the other side,
     // even though its representation of the player predates the loss.
+    delivered.extend_from_slice(&output.borrow());
     let acted = turns.get();
     dropped.set(true);
     server.pulse(later, later);
@@ -251,8 +357,7 @@ fn the_recorded_command_reaches_both_saves() {
     output.borrow_mut().clear();
     lines.borrow_mut().push_back("alias");
     let other = server.undo().unwrap().unwrap();
-    other.published.unwrap();
-    other.parked.unwrap();
+    changed(other);
     assert_eq!(saved(&live, b"3"), third);
     let back_then = server.clock();
     server.pulse(back_then, back_then);
@@ -260,8 +365,7 @@ fn the_recorded_command_reaches_both_saves() {
     assert_eq!(turns.get(), acted);
     assert_eq!(lines.borrow().front(), Some(&"alias"));
     let back = server.undo().unwrap().unwrap();
-    back.published.unwrap();
-    back.parked.unwrap();
+    changed(back);
     assert_eq!(server.clock(), later);
 
     // Giving up a label never spends the undo. Giving up that last
@@ -275,7 +379,7 @@ fn the_recorded_command_reaches_both_saves() {
     assert!(!server.discard_oldest());
     assert_eq!(
         server.bytes_left(),
-        Ok(limit - latest.cut().bytes() as usize)
+        available(limit - latest.cut().bytes() as usize)
     );
     assert!(server.undo().unwrap().is_none());
     assert!(parked.is_dir());
@@ -293,16 +397,81 @@ fn the_recorded_command_reaches_both_saves() {
     let (how, recording) = server.finish(server::host::Closing::Request);
     assert_eq!(how, End::Stops);
     let after = saved(&live, b"2");
-    io::copy(&mut recording.unwrap(), &mut File::create(&path).unwrap()).unwrap();
+    io::copy(
+        &mut recording.unwrap(),
+        &mut server::files::new_recording(&path).unwrap(),
+    )
+    .unwrap();
+    assert!(server::files::new_recording(&path).is_err());
 
-    let mut replay = Playback::start(File::open(&path).unwrap(), &options).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    if archived {
+        // The first game, the new branch, then three undos. In particular
+        // replay the discarded branch to its last real turn, without
+        // shutdown saving the still connected player.
+        assert_eq!(fs::read(live.root.join("5.rec")).unwrap(), bytes);
+        assert!(!live.root.join("6.rec").exists());
+        let (stopped, initial) = game();
+        let other = server::files::recording(&live.root.join("2.rec")).unwrap();
+        let mut branch = Playback::start(other, &initial).unwrap();
+        branch.to(at.cut()).unwrap();
+        assert_eq!(saved(&stopped, b"1"), before);
+        assert!(branch.before(std::num::NonZeroU64::MAX).is_err());
+        assert_eq!(branch.cut(), Ok(abandoned.cut()));
+        assert_eq!(branch.finish().unwrap(), Finish::Parked(abandoned.cut()));
+        assert_eq!(saved(&stopped, b"3"), third);
+        stopped.delete();
+    }
+    let index = machine::recording::host::Index::read(&bytes).unwrap();
+    assert_eq!(index.complete, bytes.len());
+    assert_eq!(index.connections, 2);
+    assert_eq!(index.clock.len(), latest.cut().pulses() as usize + 2);
+    assert_eq!(
+        index.clock[at.cut().pulses() as usize],
+        (then.0 - now.0) as u64 * 1_000_000
+    );
+    let short = machine::recording::host::Index::read(&bytes[..bytes.len() - 1]).unwrap();
+    assert!(short.complete < bytes.len() - 1);
+    let view = Rc::new(RefCell::new(Vec::new()));
+    use machine::recording::launch::{Replay, Task};
+    let plan = Replay {
+        lib: copy.lib(),
+        session: path.clone(),
+        before: std::num::NonZeroU64::new(at.cut().pulses() + 1),
+        showing: true,
+    };
+    let variables = plan.variables();
+    let setting = |key: &str| {
+        variables
+            .iter()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, v)| v.clone())
+    };
+    assert_eq!(Task::read(setting), Ok(Task::PlayBack(plan.clone())));
+    assert!(
+        Task::read(|key| if key == "TW_REPLAY_FILES" {
+            None
+        } else {
+            setting(key)
+        })
+        .is_err()
+    );
+    let mut replay = Playback::watch(
+        server::files::recording(&plan.session).unwrap(),
+        &options,
+        Viewer(Rc::clone(&view)),
+    )
+    .unwrap();
+    replay.before(plan.before.unwrap()).unwrap();
+    assert_eq!(replay.cut(), Ok(at.cut()));
     replay.to(at.cut()).unwrap();
     assert_eq!(saved(&copy, b"1"), before);
     // Asking for too much cannot close the game or run its shutdown saves.
     assert!(replay.before(std::num::NonZeroU64::MAX).is_err());
     assert_eq!(replay.cut(), Ok(last.cut()));
     assert_eq!(saved(&copy, b"2"), pending);
-    assert_eq!(replay.finish().unwrap(), End::Stops);
+    assert_eq!(replay.finish().unwrap(), Finish::Ended(End::Stops));
+    assert_eq!(watched(&view.borrow(), &index.clock), [delivered, welcome]);
     assert_eq!(saved(&copy, b"2"), after);
     assert_eq!(saved(&live, b"2"), after);
     // Discarding a branch never deletes a former present.

@@ -39,6 +39,28 @@ const BANS: &str = "ban.list";
 const STATS: &str = "stats";
 const CORPSE: &str = "corpsedata.dat";
 
+/// Only the launcher supplies pathnames for an explicit recording or
+/// a replay of a particular run. A new recording cannot replace a file.
+pub fn new_recording(path: &Path) -> Result<machine::install::timeline::Part, String> {
+    machine::install::timeline::Part::first(path)
+        .map_err(|why| format!("cannot start recording: {why}"))
+}
+
+pub fn recording(path: &Path) -> Result<impl Read + use<>, String> {
+    File::open(path).map_err(|why| format!("cannot read the recording: {why}"))
+}
+
+/// In replay mode the launcher passes its viewing socket on descriptor zero.
+/// No descriptor number from the recording is ever used.
+pub fn viewer() -> Result<impl Write, String> {
+    use std::os::fd::AsFd;
+    io::stdin()
+        .as_fd()
+        .try_clone_to_owned()
+        .map(File::from)
+        .map_err(|why| why.to_string())
+}
+
 /// The relative name used in messages about a player's save.
 pub fn player_file(name: &FileName) -> String {
     format!("{PLAYERS}/{}/{}", name.letter(), name.as_str())
