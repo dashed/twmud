@@ -1771,7 +1771,12 @@ fn world_with(label: &str, resets: &[&str]) -> World {
     }
     fs::write(&zones, kept).unwrap();
     // A story can add the first program of its kind.
-    for folder in ["progs/mobprogs", "progs/objprogs", "progs/roomprogs", "progs/zoneprogs"] {
+    for folder in [
+        "progs/mobprogs",
+        "progs/objprogs",
+        "progs/roomprogs",
+        "progs/zoneprogs",
+    ] {
         fs::create_dir_all(world.lib().join(folder)).unwrap();
     }
     // These reports are compared with the files in lib. A missing folder is an error for the gods.
@@ -2191,7 +2196,13 @@ fn city_with(label: &str, more: &[&str]) -> World {
     let monsters = ["M 0 545 1 3110", "M 0 3002 1 3010"];
     let things = [&*board, &weapons, &armor, &rest];
     let world = world_with(label, &[&monsters[..], more, &things].concat());
-    assert!(!world.lib().join(format!("{BOARD}.messages")).try_exists().unwrap());
+    assert!(
+        !world
+            .lib()
+            .join(format!("{BOARD}.messages"))
+            .try_exists()
+            .unwrap()
+    );
     fs::create_dir_all(world.lib().join("mail/p")).unwrap();
     edit(&world, "tinyworld.mob", DUMMY, toughen);
     edit(&world, "tinyworld.mob", HUNTER, toughen);
