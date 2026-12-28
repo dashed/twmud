@@ -1208,6 +1208,7 @@ fn both_do_what_the_model_of_logins_says() {
             agrees("logins_rust"),
             agrees("logins_both"),
             differs("logins_turned", "Character::leave", &["saved"]),
+            agrees("logins_edit"),
         ]);
 }
 

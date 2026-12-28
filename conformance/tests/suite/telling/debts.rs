@@ -5,7 +5,7 @@
 use conformance::disk::Fault;
 use conformance::mail::save_of;
 use conformance::playable::item;
-use conformance::save::Save;
+use conformance::save::{Affect, Save};
 use conformance::session::alone;
 use game::player::away;
 use game::save::FileName;
@@ -104,6 +104,16 @@ fn a_debt_is_paid_once() {
         unheard.type_flag = 23;
         unheard.value[0] = 17;
         old.objects = vec![known, unheard];
+        // The temporary reader also puts the last saved spell first.
+        old.affects = [1, 3]
+            .map(|kind| Affect {
+                kind,
+                duration: 7,
+                location: 0,
+                modifier: 0,
+                bitvector: 0,
+            })
+            .to_vec();
         ours.random = ours.random.keeping_all();
         ours.mail.files.all.insert(save_of("bob"), old.encode());
         let trace = Trace::new();
@@ -174,6 +184,8 @@ fn a_debt_is_paid_once() {
             .map(|one| one.short.as_slice())
             .collect();
         assert_eq!(in_order, [&b"a long sword"[..], b"thing 2", b"thing 1"]);
+        let spells: Vec<_> = file.affects.iter().map(|one| one.kind).collect();
+        assert_eq!(spells, [3, 1]);
         assert_eq!(ours.purses()[ANN], [600, 0], "{fails:?}");
         assert_eq!(ours.land.world.check(), [""; 0], "{fails:?}");
     }

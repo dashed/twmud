@@ -139,7 +139,7 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
 }
 
 /// All that they wear and carry and a save keeps.
-fn items(
+pub(super) fn items(
     world: &World,
     who: CharacterId,
     lost: &mut usize,

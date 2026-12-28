@@ -84,6 +84,11 @@ impl Writable {
         has_room.is_some()
     }
 
+    /// What remains of their effects after the whole save was read.
+    pub(crate) fn keeps_effects(&mut self, spells: &crate::effects::Effects) {
+        self.0.character.effects.0 = crate::effects::saved::in_save(spells);
+    }
+
     /// Their equipment and inventory in the order of the new save.
     pub(crate) fn items_mut(&mut self) -> &mut Items {
         &mut self.0.items

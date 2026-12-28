@@ -338,7 +338,11 @@ impl Logins {
     /// A step of the model. False, and nothing has happened, if it cannot be done.
     pub fn step(&mut self, action: &str, args: &[&str]) -> bool {
         let Some(live) = &self.live else {
-            return action == "enter" && self.enter();
+            return match (action, args) {
+                ("enter", []) => self.enter(),
+                ("edit", []) => self.edit(),
+                _ => false,
+            };
         };
         let is_there = |name: &str| live.holder(name).is_some();
         let has_place = |place| {
@@ -385,7 +389,7 @@ impl Logins {
                 self.ours = Ours::empty();
                 true
             }
-            ("enter", []) => false,
+            ("enter" | "edit", []) => false,
             _ => panic!("no such step: {action} {args:?}"),
         }
     }
@@ -404,6 +408,40 @@ impl Logins {
         true
     }
 
+    fn read_save(&self) -> game::save::Writable {
+        let file = fs::read(self.files.save_path(NAME)).unwrap();
+        let reading = game::save::read(&file).expect("the save of one of the servers");
+        reading.exact().expect("nothing to mend")
+    }
+
+    /// The synthetic character has left. The same side changes their password,
+    /// then the driver reads back everything the model knows of the file.
+    fn edit(&mut self) -> bool {
+        let save = self.read_save();
+        let before = save.save();
+        if before.items.is_empty() && before.character.effects.0.is_empty() {
+            return false;
+        }
+        let was = before.character.password.0.as_bytes();
+        let word = if was == crate::playable::hash("spring") {
+            "summer"
+        } else {
+            "spring"
+        };
+        let next = crate::playable::hash(word);
+        if self.in_rust {
+            let hash = game::session::Hash::of(&next).unwrap();
+            let change = game::session::Change::Password(&hash);
+            let changed = player::away::change(&self.ours.world, save, change).unwrap();
+            let _ = self.writes(changed);
+        } else {
+            let answer = self.server.ask(&format!("chpwd {NAME} {word}")).unwrap();
+            assert_eq!(answer, ["done"]);
+        }
+        assert!(self.read_save().save().character.password.0.as_bytes() == next);
+        true
+    }
+
     fn enter(&mut self) -> bool {
         self.in_rust ^= self.plays == Plays::Both;
         if !self.in_rust {
@@ -412,9 +450,7 @@ impl Logins {
             self.live = Some(Things::seen(&answer[1..]));
             return true;
         }
-        let file = fs::read(self.files.save_path(NAME)).unwrap();
-        let reading = game::save::read(&file).expect("the save of one of the servers");
-        let save = reading.exact().expect("nothing to mend");
+        let save = self.read_save();
         let theirs = arrival(NAME.as_bytes());
         let entered = player::enter(&mut parts(&mut self.ours.world, &mut Lowest), theirs, save);
         self.ours.came = Some(entered);

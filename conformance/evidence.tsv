@@ -234,6 +234,8 @@ saves	refused	doc-tests of savefile	record::Aliases - compile fail #1	ok	any
 saves	refused	doc-tests of savefile	items::Items - compile fail #1	ok	any
 logins	model	spec/logins.spock	any_logins	proved	any
 logins	model	spec/logins.spock	logins	ok	any
+logins	model	spec/logins.spock	logins_edited	ok	any
+logins	model	spec/logins.spock	bug_menu_keeps_order	step_property(Character::an_edit_turns_the_lists)	any
 logins	model	spec/logins.spock	bug_saves_what_is_seen	invariant(Character::a_save_has_their_own_numbers)	any
 logins	model	spec/logins.spock	bug_grows_at_each_login	invariant(Character::everything_counts_once)	any
 logins	model	spec/logins.spock	bug_stays_off	step_property(Character::a_save_is_not_noticed)	any

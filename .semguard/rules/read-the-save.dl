@@ -2,4 +2,14 @@
 % Reading for the menu also starts the saved effects. A return from play has no such timers.
 skips("game::save::reading::read").
 skips("game::player::account::account").
-ref(From, To, _, File, Line), skips(To), runs(From, _), within(From, "server")
+bad(From, File, Line) :- ref(From, To, _, File, Line), skips(To), within(From, "server").
+% A menu edit and an offline resurrection have to go through the full reader.
+% The payment path also keeps its effects, before putting the purchase first.
+bad(From, File, Line) :- ref(From, "game::player::away::write", _, File, Line),
+  within(From, "game::player"), From != "game::player::away::edited".
+bad(From, File, Line) :- ref(From, "game::player::enter::with_their_things", _, File, Line),
+  within(From, "game::player::away"), From != "game::player::away::for_an_edit".
+keeps(From, File, Line) :- rust:method_call(From, "keeps_effects", File, Line).
+keeps(From, File, Line) :- ref(From, "game::save::writable::Writable::keeps_effects", _, File, Line).
+bad(From, File, Line) :- keeps(From, File, Line), From != "game::player::away::for_an_edit".
+bad(From, File, Line), runs(From, _)

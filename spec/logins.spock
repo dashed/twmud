@@ -18,8 +18,8 @@
 // move, spec/character.spock which copy of a character counts, and spec/save.spock how a save reaches the
 // disk. Here a save is one step that does not fail.
 //
-// Writers of each field: `saved` is written by save and leave alone. enter makes `live`, leave and killed
-// end it, and every other step changes it.
+// Save and leave write the file. The extra menu model also writes it when somebody edits a
+// character who is away. Enter makes the live character, leave and killed end it.
 //
 // Left out: what is in something that no save keeps, and is lost with it; a second thing in a hand
 // that has a two-handed weapon in the other, and what does not fit any more where it was worn, which a
@@ -414,6 +414,63 @@ impl Character {
         }
     }
 
+    // A description or password changes while nobody plays. The game reads
+    // the whole character and writes the new file without entering the world.
+    action edit(self) -> Character {
+        require !self.plays;
+        require self.saved.at != {};
+        Character {
+            ..self,
+            saved: self.saved.read().written(),
+        }
+    }
+
+    // Leave the ordinary login walks unchanged. Here the last player to leave
+    // can change the file any number of times before entering again.
+    action through_menu(self) -> Character {
+        any {
+            any t: Thing,
+            p: Place {
+                self.come(t, p)
+            },
+            any t: Thing,
+            c: Thing {
+                self.put_inside(t, c)
+            },
+            any t: Thing {
+                self.hour(t)
+            },
+            self.leave(),
+            self.enter(),
+            self.edit(),
+        }
+    }
+
+    // Each list turns once. Only spells with no time left are gone.
+    fn an_edit_turns_the_lists(self, after: Character) -> Bool {
+        !self.plays
+        && !after.plays
+        ==> (
+            after.live == self.live
+            && after.saved == Things {
+                ..self.saved,
+                at:
+                    {
+                        (t, p) for t: Thing,
+                        p: Place if (t, p) in self.saved.at && !(t in self.saved.ending)
+                    },
+                before:
+                    {
+                        (x, y) for x: Thing,
+                        y: Thing if (y, x) in self.saved.before
+                        && !(x in self.saved.ending)
+                        && !(y in self.saved.ending)
+                    },
+                ending: {},
+            }
+        )
+    }
+
     // ---- What must hold ----
 
     // What is worn, and each spell, is in the numbers that are seen, once, and nothing else is.
@@ -657,6 +714,25 @@ model logins {
     ];
 }
 
+model logins_edited {
+    ..logins;
+    next = Character::through_menu;
+    step_properties = [
+        Character::an_edit_turns_the_lists,
+        Character::a_login_gives_all_of_it,
+        Character::what_was_inside_is_inside,
+        Character::a_login_turns_the_lists,
+    ];
+}
+
+model bug_menu_keeps_order {
+    ..logins_edited;
+    const MISTAKE = PutsAtTheEnd;
+    invariants = [];
+    step_properties = [Character::an_edit_turns_the_lists];
+    expect = step_property(Character::an_edit_turns_the_lists);
+}
+
 // ---- The real servers, driven by spock ----
 //
 // conformance/tests/suite/players.rs runs these. The driver does each step with a character in the
@@ -689,6 +765,13 @@ test logins_turned {
     ..logins_cpp;
     args = ["--turned"];
     expect = diverges;
+}
+
+// The server that wrote the last save does the edit. The other reads it on entry.
+test logins_edit {
+    ..logins_both;
+    model = logins_edited;
+    seeds = 30;
 }
 
 // ---- Deliberate mistakes ----

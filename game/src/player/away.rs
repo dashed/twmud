@@ -19,7 +19,7 @@ use crate::random::Random;
 use crate::save::{FileName, Holder, InFile, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Change, Name};
 use crate::world::live::money::{Outside, Purse, hand_or_pile};
-use crate::world::live::{Known, LotId, Place, Slot, Stale, World};
+use crate::world::live::{CharacterId, Item, Known, LotId, Place, Slot, Stale, World};
 
 /// Where the saves of players are, one file for each name. Nobody else changes them at the same time.
 pub trait Saves {
@@ -200,8 +200,8 @@ pub fn everybody_is_known(world: &mut World, known: Known) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plays;
 
-/// The save of somebody who is not in the world is written, as when a god changes a password or an
-/// auction ends: `SaveUnplayedChar` in recept.c.
+/// Write the file as given, for instance the first save of a new character.
+/// A change to an existing character goes through the whole reader first.
 pub fn write(world: &World, save: Writable) -> Result<ToWrite, Plays> {
     with_equipment(world, save, Equipment::default())
 }
@@ -214,11 +214,45 @@ fn with_equipment(world: &World, save: Writable, equipment: Equipment) -> Result
     Ok(ToWrite::new(save, equipment))
 }
 
-/// What somebody at the menu has changed goes into their save, and nothing else does: `chpwd` of the
-/// menu, and the text about themselves.
+/// LoadChar before SaveUnplayedChar. The last effect read is first again.
+/// Keep the original rent, time and other numbers of someone who never came in.
+fn for_an_edit(
+    save: &mut Writable,
+    make: impl FnMut(&crate::save::Item) -> Item,
+) -> (World, CharacterId) {
+    let (copy, who) = super::enter::with_their_things(save.save(), make);
+    if let Some(player) = copy.character(who) {
+        save.keeps_effects(player.causes().effects());
+    }
+    (copy, who)
+}
+
+/// Each carried list, including the contents of a bag, turns once on a full read.
+/// No item begins a turn or makes a sound in this temporary copy.
+fn edited(world: &World, mut save: Writable) -> Result<ToWrite, Plays> {
+    let count = save.save().items.len();
+    if count == 0 && save.save().character.effects.0.is_empty() {
+        return write(world, save);
+    }
+    let (copy, who) = for_an_edit(&mut save, item::to_look_at);
+    let mut list = Equipment::default();
+    let mut lost = 0;
+    let packed = super::leave::items(&copy, who, &mut lost, None, &mut list);
+    // Keep an old damaged inventory intact if it cannot be repacked whole.
+    if let Ok(items) = packed
+        && items.len() == count
+        && lost == 0
+    {
+        *save.items_mut() = items;
+        return with_equipment(world, save, list);
+    }
+    write(world, save)
+}
+
+/// A password or description changes while nobody plays.
 pub fn change(world: &World, mut save: Writable, change: Change<'_>) -> Result<ToWrite, Plays> {
     save.has_changed(change);
-    write(world, save)
+    edited(world, save)
 }
 
 /// Somebody brings them back from the dead while they are away: what their last death took is in their
@@ -227,7 +261,7 @@ pub(crate) fn undo_the_last_death(
     world: &World,
     mut save: Writable,
 ) -> Option<Result<ToWrite, Plays>> {
-    save.undo_the_last_death().then(|| write(world, save))
+    save.undo_the_last_death().then(|| edited(world, save))
 }
 
 /// Whoever is not in the game is to have what the auction owes them: `give_owed`. None if the save has no room
@@ -248,7 +282,7 @@ pub(crate) fn pay(
         let item = item::unpack(saved, parts, None, &mut Vec::new());
         newcomers::for_the_menu(item, parts)
     };
-    let (mut copy, who) = super::enter::with_their_things(save.save(), make);
+    let (mut copy, who) = for_an_edit(&mut save, make);
     let world = &mut *parts.world;
     let has = save.save().character.points.gold.max(0).unsigned_abs();
     let (fits, rest) = hand_or_pile(has, gold);

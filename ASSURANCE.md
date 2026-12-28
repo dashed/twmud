@@ -286,7 +286,7 @@ for review. `proved-is-used` also looks for callers of public functions in `rule
 | A7 | The fields of `Progress` are private. `levels-in-one-place` limits who can start a new one |
 | A11 | The readers of saves have the same limits as in A1 |
 | B1 | `rules::timers` owns the timers. `one-list-of-what-waits` checks that the heart schedules them through `Heart::hears` |
-| B2 | `World` changes the effects through `rules::effects`. Clippy restricts calls to `Effects::of_save`. `read-the-save` bars the server from skipping the saved effects at the menu. Kani checks the next hour and the end of one or two saved effects. The two servers compare the list and the wear-off message, entry and quitting |
+| B2 | `World` changes the effects through `rules::effects`. Clippy restricts calls to `Effects::of_save`. `read-the-save` bars the server from skipping the saved effects at the menu. It also checks who may put the effects of a temporary copy in a save and bars direct writes from the menu change and resurrection. Kani checks the next hour and the end of one or two saved effects. The two servers compare the list and the wear-off message, entry and quitting |
 | B4 | The number of a `Date` is private. `one-clock` limits clock readings to `server::host::machine` |
 | B5 | `same-every-time` checks that the server starts the one stream of random numbers |
 | B6 | `commands-through-interpret` checks the entry to commands. A reader checks whose authority a script or order uses |

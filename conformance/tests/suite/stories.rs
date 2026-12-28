@@ -1818,6 +1818,12 @@ fn comings_and_goings(seed: u64) -> History {
         }
         world
     }
+    // Either menu change reads the whole save before writing it.
+    let edit = if seed == SEEDS[0] {
+        [IDA, PASSWORD, "", "2", "Ida is here.", "@", "1"]
+    } else {
+        [IDA, PASSWORD, "", "4", "another", "another", "1"]
+    };
     let mut story = History::new("comings", seed, with_unfinished_saves)
         .player(CID, cid, false)
         .newcomer(ANN)
@@ -1856,9 +1862,27 @@ fn comings_and_goings(seed: u64) -> History {
         .step("cid has another home", &[(CID, "temple")], 3)
         .step("time passes", &[], 320)
         .step("cid goes", &[(CID, "quit")], 3)
-        .player(IDA, in_room(TEMPLE, IDA), false)
+        .player(
+            IDA,
+            Save {
+                affects: vec![
+                    blessing_for(0, 0),
+                    Affect {
+                        kind: Skill::Armor.number() as i16,
+                        ..blessing_for(0, 0)
+                    },
+                ],
+                objects: vec![item(1, -1), item(2, -1)],
+                ..in_room(TEMPLE, IDA)
+            },
+            false,
+        )
         .player(JAN, in_room(TEMPLE, JAN), false)
         .connects(JAN, &[JAN, PASSWORD, "", "2", "Jan is here.", "@", "0"])
+        .connects(IDA, &edit)
+        .step("ida sees her spells", &[(IDA, "affects")], 3)
+        .step("ida drops one", &[(IDA, "drop thing")], 3)
+        .step("ida looks again", &[(IDA, "inventory")], 3)
         .stop();
     // Jan writes a description at the menu. The two saves used to have the same name.
     let jan = story.players.iter_mut().find(|p| p.name == JAN).unwrap();
@@ -9762,6 +9786,9 @@ fn comings_and_goings_are_the_same() {
         // have a different name inside the file and do not count.
         // Each newcomer adds one name, even after connecting twice.
         &[
+            ("ida sees her spells", IDA, "Spell : 'bless'\n\rSpell : 'armor'"),
+            ("ida drops one", IDA, "You drop thing 1."),
+            ("ida looks again", IDA, "thing 2"),
             ("before bob", ANN, "Total number of registered players: 5\n"),
             (
                 "bob is still there",
