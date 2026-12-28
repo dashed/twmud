@@ -478,6 +478,7 @@ impl World {
         if let Some(shape) = self.characters.get_mut(monster).filter(|_| is_in) {
             self.monsters.loses(shape);
             shape.becomes_a_shape_of(&name, classes, state);
+            self.records_coins(monster);
         }
         if let Some(built) = built {
             self.is_built(monster, &built);

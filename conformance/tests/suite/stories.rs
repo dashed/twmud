@@ -9858,6 +9858,7 @@ fn messages(seed: u64) -> History {
         log_flags: 0,
         ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
     };
+    // An ordinary ratio of hit points when the wolf takes over.
     eve.points.max_hit = eve.points.hit;
     let story = History::new("messages", seed, city_of_gods);
     let [ann, bob, mut cid, mut god_player] = people([GUARDS, PARK, GUARDS, GUARDS]);
@@ -9890,13 +9891,6 @@ fn messages(seed: u64) -> History {
         .step("in the same body answers", &[(GOD, PASSWORD)], 5)
         .older_hangs_up(GOD, 2);
     let story = (after.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
-    // On login a god gets gold and rest replenishes mana. Start the spell
-    // with an empty purse and just the mana it leaves a wolf.
-    let story = story.step(
-        "her purse and mana",
-        &[(GOD, "@set gold propeve 0"), (GOD, "@set mana propeve 70")],
-        4,
-    );
     let story = story.step("eve is a wolf", &[(EVE, "cast 'polymorph self' wolf")], 27);
     let lines: Lines = &[
         (ANN, "page propeve are you a wolf"),
@@ -9904,7 +9898,13 @@ fn messages(seed: u64) -> History {
         (EVE, "page list"),
     ];
     let story = told(story, "for a god in a shape", lines);
-    let story = story.log_in(FAY).hangs_up(EVE, 5).log_in(EVE);
+    // Polymorph charges the wolf, but the body in the store still
+    // has its earlier mana and coin reading. A lost link saves the wolf.
+    let story = story
+        .step("before the link goes", &[(GOD, "stat 2.propeve")], 3)
+        .log_in(FAY)
+        .hangs_up(EVE, 5)
+        .log_in(EVE);
     told(
         story,
         "all is answered",
@@ -9919,6 +9919,17 @@ fn messages(seed: u64) -> History {
         "her waiting body",
         &[(GOD, "@set timer 2.propeve 37"), (GOD, "stat 2.propeve")],
         4,
+    )
+    // The shape has different amounts. Its waiting body only takes
+    // those values on the next save.
+    .step(
+        "before the wolf saves",
+        &[
+            (GOD, "@set mana propeve 123"),
+            (GOD, "@set gold propeve 1776"),
+            (GOD, "stat 2.propeve"),
+        ],
+        5,
     )
     .step("the wolf saves", &[(EVE, "save")], 3)
     .step(
@@ -12926,12 +12937,21 @@ fn a_message_is_for_whom_it_names() {
         ("propeve answers", EVE, "Last connected from: "),
         ("propeve answers", EVE, "    are you a wolf"),
         (comes, FAY, "    last"),
+        ("before the link goes", GOD, "Coins: [100000]"),
+        ("before the link goes", GOD, "Mana p.:[798/"),
         ("her waiting body", GOD, "Timer [37]"),
+        ("her waiting body", GOD, "Mana p.:[768/"),
+        ("before the wolf saves", GOD, "Coins: [100000]"),
+        ("before the wolf saves", GOD, "Mana p.:[768/"),
+        ("after the wolf saves", GOD, "Coins: [1776]"),
+        ("after the wolf saves", GOD, "Mana p.:[123/"),
         ("the wolf saves", EVE, "Saving."),
         ("after the wolf saves", GOD, "Timer [0]"),
         ("after the wolf saves", GOD, "Timer [18]"),
         ("eve comes back", EVE, "You return to your original form."),
         ("in her own body", GOD, "Timer [0]"),
+        ("in her own body", GOD, "Coins: [1776]"),
+        ("in her own body", GOD, "Mana p.:[123/"),
     ];
     let reads_not = [
         ("for no god", ANN, left),

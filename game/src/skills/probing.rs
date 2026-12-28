@@ -13,7 +13,6 @@ use crate::pulse::ROUND;
 use crate::recovery;
 use crate::telling::{Line, Pages, Stage, Telling};
 use crate::world::flags::{Immunities, Worded};
-use crate::world::live::money::Purse;
 use crate::world::live::{CharacterId, Place};
 
 /// No more than so many have waited for this in one room.
@@ -148,7 +147,9 @@ fn shows(stage: &mut (impl Played + Pages), who: CharacterId, whom: CharacterId)
     let runs = runs_when_hurt(world, whom);
     let experience = is.life().experience();
     let alignment = is.traits().alignment;
-    let gold = world.gold_in(Purse::Hand(whom)).unwrap_or(0);
+    let Some(gold) = world.coins_shown(whom) else {
+        return;
+    };
 
     let head = [b"Probing ", &name_of(world, whom)[..], b":\n\r\n\r"].concat();
     stage.tell(who, Line::Colored(&head));

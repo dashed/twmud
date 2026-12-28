@@ -256,6 +256,8 @@ pub struct Monster {
     skills: Option<Skills>,
     chosen: Chosen,
     gate: Option<gate::End>,
+    /// What a god sees on the waiting body after the latest SwitchStuff.
+    coins_in_store: super::money::Reading,
 }
 
 impl Monster {
@@ -281,6 +283,7 @@ impl Monster {
             skills: None,
             chosen: Chosen::default(),
             gate: None,
+            coins_in_store: Default::default(),
         }
     }
 }

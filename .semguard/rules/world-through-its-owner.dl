@@ -195,11 +195,18 @@ clock_owner("clear_idle", "game::world::live::World::reform").
 clock_owner("starts_idle_hour", "game::idle::hour").
 clock_owner("finishes_idle_hour", "game::idle::hour").
 clock_owner("learns_by_waiting", "game::idle::hour").
-owner(Op, M) :- clock_owner(Op, M).
+% A shape keeps a reading for the body in the store. Only Stat and
+% Probe read it. Payments and saves use the purses.
+body_owner(Op, M) :- clock_owner(Op, M).
+body_owner("records_coins", "game::world::live::World::shape_begins").
+body_owner("records_coins", "game::world::live::World::was_saved").
+body_owner("coins_shown", "game::gods::stat::of_somebody").
+body_owner("coins_shown", "game::skills::probing::shows").
+owner(Op, M) :- body_owner(Op, M).
 owned(Op) :- owner(Op, _).
 may(From, Op) :- owner(Op, M), within(From, M).
 checked(From, Op, File, Line) :- asks_world(From, Op, File, Line), owned(Op), !within(From, "game::world::live").
 % These method names are unique. Self calls inside World need no explicit world parameter.
-checked(From, Op, File, Line) :- clock_owner(Op, _), rust:method_call(From, Op, File, Line).
-checked(From, Op, File, Line) :- clock_owner(Op, _), of_world(To, Op), ref(From, To, _, File, Line).
+checked(From, Op, File, Line) :- body_owner(Op, _), rust:method_call(From, Op, File, Line).
+checked(From, Op, File, Line) :- body_owner(Op, _), of_world(To, Op), ref(From, To, _, File, Line).
 checked(From, Op, File, Line), runs(From, _), !may(From, Op)

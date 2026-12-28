@@ -4,7 +4,7 @@
 use game::calendar::UnixTime;
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Lasts};
-use game::world::live::money::{Outside, Purse};
+use game::world::live::money::{CannotPay, Outside, Purse};
 use game::world::live::{Condition, Place, Things};
 use game::world::making::exact_item;
 use game::world::number::{MonsterNumber, RoomNumber};
@@ -229,7 +229,9 @@ fn a_save_has_nothing_of_a_borrowed_monster() {
 #[test]
 fn a_body_has_a_save_unless_all_is_with_the_shape() {
     let (mut world, kinds) = all_kinds();
-    let own = arrives(&mut world, &plain_character(NAME));
+    let mut player = plain_character(NAME);
+    (player.points.gold, player.points.bank) = (91, 41);
+    let own = arrives(&mut world, &player);
     let other = world.new_monster(kinds[0], AT, &mut Lowest).unwrap();
     let have_saves = |world: &World| [own, other].map(|body| world.has_a_save(body));
     assert_eq!(
@@ -249,7 +251,19 @@ fn a_body_has_a_save_unless_all_is_with_the_shape() {
 
     let _ = world.take_shape(own, other, AT).unwrap();
     assert_eq!(have_saves(&world), [false, true], "it is a shape");
+
+    // A visible amount on the waiting body gives it no second purse.
+    let bank = Purse::Bank(own);
+    let waiting = Purse::Hand(own);
+    let hand = Purse::Hand(other);
+    assert_eq!(world.pay(waiting, bank, 1), Err(CannotPay::TooLittle));
+    world.pay(hand, bank, 11).unwrap();
+    let now = saved(&mut world, [own, other]);
+    assert_eq!((now.points.gold, now.points.bank), (80, 52));
+    assert_eq!(world.pay(waiting, bank, 1), Err(CannotPay::TooLittle));
+    assert_eq!(world.gold_in(hand), Some(80));
     let _ = world.come_back(other, AT).unwrap();
+    assert_eq!(world.gold_in(waiting), Some(80));
 
     let store = world.find_room(RoomNumber::STORAGE).unwrap();
     let _ = world.enter(own, store).unwrap();

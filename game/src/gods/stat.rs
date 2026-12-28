@@ -266,11 +266,10 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
         energy.movement(),
         most.movement
     ));
-    let money = world.money(other)?;
     sheet.line(format_args!(
         "AC:[{}/10]  Coins: [{}]  Exp: [{}]  Hitroll: [{}]  Damroll: [{}]",
         numbers.armor,
-        money.in_hand(),
+        world.coins_shown(other)?,
         life.experience(),
         numbers.hit_bonus,
         numbers.damage_bonus
@@ -316,7 +315,8 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
         "Items in inventory: {count}, Items in equipment: {worn}"
     ));
     if let Some(player) = player {
-        let (bank, practices) = (money.in_bank(), player.learned.practices);
+        let bank = world.money(other)?.in_bank();
+        let practices = player.learned.practices;
         sheet.line(format_args!(
             "Money in bank: {bank}.         Practices left: {practices}."
         ));

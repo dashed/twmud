@@ -734,6 +734,11 @@ player who goes on changing, and may promise this and no more:
   leaves the same corpse and the same save as in their own body. In Rust, generated players have the
   same save in both bodies, whatever comes to them. How much of their life goes along, their strength,
   gold and fights, are those of the C++ functions in 4,000 generated cases.
+  The messages story reads the waiting body's mana and coins before the link
+  goes, on return to the game and after a save. Only Stat and Probe read the
+  old amount. The shape can spend it and the waiting body cannot. Kani checks
+  the choice of hand and bank in `a_save_has_the_live_hand_and_the_owners_bank`.
+  The comparison of saves also pays into the bank from both bodies.
   Kani checks both idle counter advances and a reset from any count in
   `idle_hours_start_again`. Only `@set timer` may assign the count by hand,
   checked by `world-through-its-owner`. The two servers show the waiting

@@ -6,4 +6,11 @@ impl World {
         let assign = crate::world::live::World::is_idle_for; //~ world-through-its-owner
         assign(self, who, 18);
     }
+
+    fn planted_coins_in_the_world(&mut self, who: CharacterId) {
+        self.records_coins(who); //~ world-through-its-owner
+        let _ = self.coins_shown(who); //~ world-through-its-owner
+        let _ = crate::world::live::World::records_coins; //~ world-through-its-owner
+        let _ = crate::world::live::World::coins_shown; //~ world-through-its-owner
+    }
 }

@@ -66,7 +66,28 @@ pub struct Money {
     in_bank: u32,
 }
 
+/// A record for Stat and Probe. It has no way back into a purse.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Reading(u32);
+
+impl std::fmt::Display for Reading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.0, f)
+    }
+}
+
 impl Money {
+    pub(super) fn reading(self) -> Reading {
+        Reading(self.in_hand)
+    }
+
+    fn with_bank_of(self, own: Money) -> Money {
+        Money {
+            in_hand: self.in_hand,
+            in_bank: own.in_bank,
+        }
+    }
+
     /// Whoever has less than nothing has nothing. The C++ server lets a god buy what they cannot
     /// pay, and saves what they have then: see FIXES.md.
     pub fn new(in_hand: i32, in_bank: i32) -> Money {
@@ -506,10 +527,7 @@ impl World {
 
     /// What somebody has whose shape has it in hand. The bank knows only their own body.
     pub(super) fn money_of_both(&self, shape: CharacterId, own: CharacterId) -> Option<Money> {
-        Some(Money {
-            in_hand: self.money(shape)?.in_hand,
-            in_bank: self.money(own)?.in_bank,
-        })
+        Some(self.money(shape)?.with_bank_of(self.money(own)?))
     }
 
     /// What somebody has in hand goes along into another body: `SwitchStuff` in magicutils.c. The
@@ -574,6 +592,19 @@ impl World {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn a_save_has_the_live_hand_and_the_owners_bank() {
+        let own = Money::new(kani::any(), kani::any());
+        let acting = Money::new(kani::any(), kani::any());
+        let seen = own.reading();
+        let saved = acting.with_bank_of(own);
+        assert_eq!(saved.in_hand(), acting.in_hand());
+        assert_eq!(saved.in_bank(), own.in_bank());
+        assert_eq!(seen.0, own.in_hand());
+        assert_eq!(saved.reading().0, acting.in_hand());
+        kani::cover!(seen.0 != saved.in_hand() && own.in_bank() != acting.in_bank());
+    }
 
     fn all_the_coins(keep: fn(Option<Coins>) -> Option<Coins>) {
         let (has, paid): (u32, u32) = (kani::any(), kani::any());
