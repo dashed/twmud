@@ -18,8 +18,8 @@ use super::script::{Function, Literal, Parameter, Script};
 use super::text::find;
 use super::value::{Kind, Value};
 use super::world::{
-    Being, DeathIn, From, ItemNumber, ItemText, Origin, Owner, OwnerIn,
-    PLACES_TO_WEAR, ValueHere, ValueIn, World,
+    Being, DeathIn, From, ItemNumber, ItemText, Origin, Owner, OwnerIn, PLACES_TO_WEAR, ValueHere,
+    ValueIn, World,
 };
 use super::wrong::Wrong;
 

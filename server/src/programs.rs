@@ -355,7 +355,10 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn item_with_script(&self, item: Here<ItemId>) -> Option<number::ItemNumber> {
-        self.game.world.item_kinds().indexed_number(self.kind_of(item)?)
+        self.game
+            .world
+            .item_kinds()
+            .indexed_number(self.kind_of(item)?)
     }
 
     fn kind_of(&self, item: Here<ItemId>) -> Option<Self::ItemKind> {
