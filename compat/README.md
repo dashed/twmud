@@ -243,9 +243,10 @@ for changes already made.
   A list of murders that nobody has confirmed is not among them, although
   `spec_court.c` has the code for one: that file is not built (`OTHER_FILES` in
   the Makefile), and does not parse.
-- **The Rust server does not write `eqlist.d`.** Nothing reads it, and the C++ server
-  writes there only if somebody has made the folder: neither it nor `tw` does. Whoever
-  is deleted goes from there, too, in both.
+- **The lists in `eqlist.d` are optional.** Both servers write a list only when
+  somebody has made the folder for the first letter of the player's name.
+  The Rust server writes it once it knows which save is in place. A panic save
+  leaves it alone. Both servers remove the list when they delete the player.
 - **What goes from one player to another can be there twice, but never
   nowhere** (patch 0257). `post` writes the letter and then saves the sender
   without the item, `receive` saves the receiver with it and then deletes the

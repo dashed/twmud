@@ -19,6 +19,7 @@
 mod account;
 pub mod away;
 mod enter;
+mod equipment;
 mod first;
 pub(crate) mod item;
 mod leave;

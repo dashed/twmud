@@ -9,8 +9,8 @@ use std::fmt;
 
 use rules::install::{Disk, Failed, Step};
 
+use super::equipment::Equipment;
 use super::item;
-use super::leave::pack;
 use crate::last_corpse::{Apart, settle};
 use crate::mail::{self, Letters};
 use crate::newcomers::{self, Parts};
@@ -31,6 +31,8 @@ pub trait Saves {
     fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
     /// To put a new one in its place, which cannot have what is in the copy of the last corpse.
     fn new_save(&mut self, who: &FileName, apart: Apart) -> Self::Disk<'_>;
+    /// A readable list, if the operator keeps one. It is never read back into a save.
+    fn saved_equipment(&mut self, _who: &FileName, _save: &ToWrite) {}
     /// Takes it away, and what else there is of this player. If there is none, that is done.
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), Self::Error>;
     /// Takes the copy of the [last corpse](crate::last_corpse) away, so that not even a loss of power brings
@@ -51,6 +53,10 @@ impl<S: Saves> Saves for &mut S {
 
     fn new_save(&mut self, who: &FileName, apart: Apart) -> S::Disk<'_> {
         (**self).new_save(who, apart)
+    }
+
+    fn saved_equipment(&mut self, who: &FileName, save: &ToWrite) {
+        (**self).saved_equipment(who, save);
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), S::Error> {
@@ -78,11 +84,16 @@ impl<S: Saves> Saves for &mut S {
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "it has to go into their file"]
-pub struct ToWrite(Writable);
+pub struct ToWrite(Writable, Equipment);
 
 impl ToWrite {
-    pub(super) fn new(save: Writable) -> ToWrite {
-        ToWrite(save)
+    pub(super) fn new(save: Writable, equipment: Equipment) -> ToWrite {
+        ToWrite(save, equipment)
+    }
+
+    /// The readable equipment list of this save, in its original bytes.
+    pub fn write_equipment(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
+        self.1.write(&self.save().items, out)
     }
 
     pub fn save(&self) -> &Save {
@@ -108,6 +119,9 @@ impl ToWrite {
         };
         if file == InFile::This {
             found(world, self.save());
+            if let Some(name) = FileName::of(self.save().character.names.name.as_bytes()) {
+                files.saved_equipment(&name, &self);
+            }
         }
         done.map_err(|why| NotInstalled {
             save: Box::new(self),
@@ -180,11 +194,15 @@ pub struct Plays;
 /// The save of somebody who is not in the world is written, as when a god changes a password or an
 /// auction ends: `SaveUnplayedChar` in recept.c.
 pub fn write(world: &World, save: Writable) -> Result<ToWrite, Plays> {
+    with_equipment(world, save, Equipment::default())
+}
+
+fn with_equipment(world: &World, save: Writable, equipment: Equipment) -> Result<ToWrite, Plays> {
     let name = save.save().character.names.name.as_bytes();
     if world.find_player(&Name::saved(name.to_vec())).is_some() {
         return Err(Plays);
     }
-    Ok(ToWrite::new(save))
+    Ok(ToWrite::new(save, equipment))
 }
 
 /// What somebody at the menu has changed goes into their save, and nothing else does: `chpwd` of the
@@ -234,13 +252,16 @@ pub(crate) fn pay(
     }
     let expected = save.take_items().len() + new_items + usize::from(rest.is_some());
     let saved = save.items_mut();
+    let mut list = Equipment::default();
     for slot in Slot::ALL {
         let worn = copy.kept_in(Place::Worn(who, slot));
-        pack(&copy, worn, |_| Holder::Worn(slot), saved, &mut 0).ok()?;
+        list.pack(&copy, worn, |_| Holder::Worn(slot), saved, &mut 0)
+            .ok()?;
     }
     // obj_to_char puts the new item at the head of the carrying list.
-    pack(world, items, |_| Holder::Carried, saved, &mut 0).ok()?;
-    pack(
+    list.pack(world, items, |_| Holder::Carried, saved, &mut 0)
+        .ok()?;
+    list.pack(
         &copy,
         copy.kept_in(carried),
         |_| Holder::Carried,
@@ -251,7 +272,7 @@ pub(crate) fn pay(
     if saved.len() != expected {
         return None;
     }
-    let written = write(world, save).ok()?;
+    let written = with_equipment(world, save, list).ok()?;
     world.expects_to_see(lot, written.save())?;
     Some(written)
 }

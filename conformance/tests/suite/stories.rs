@@ -4604,6 +4604,14 @@ fn tell(history: &History) -> (Seen, Telling) {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     browser::check(name, &old_page, &new_page);
+    if name == "gifts" {
+        for side in [&there, &here] {
+            let list = fs::read(side.world.lib().join("eqlist.d/p/propgod")).unwrap();
+            let text = std::str::from_utf8(&list).unwrap();
+            assert!(text.contains("WIELD: ") && text.contains("HOLD: "));
+            assert!(text.contains(" --Contains:\na worn talisman on a thin silver chain - talisman\n"));
+        }
+    }
     if history.name == "gods" {
         let folder = here.world.lib().join("world");
         // Checking the space left writes nothing. Ending with @ writes an empty description.
@@ -6939,6 +6947,7 @@ fn gifts(seed: u64) -> History {
         for (file, text) in PROGRAMS_OF_GIFTS {
             fs::write(world.lib().join(file), text).unwrap();
         }
+        fs::create_dir_all(world.lib().join("eqlist.d/p")).unwrap();
         world
     }
     let mut ann = in_room(ROAD, ANN);
@@ -6952,7 +6961,19 @@ fn gifts(seed: u64) -> History {
     god.points.gold = 0;
     god.points.moves = 100;
     god.points.max_move = 100;
-    god.objects = vec![item(1, -1)];
+    god.objects = vec![
+        item(1, -1),
+        dagger(),
+        Object { name: b"brooch".to_vec(), ..item(2, HELD) },
+        // This world's usual bag number belongs to the two charms.
+        Object { vnum: 3_001, ..bag() },
+        Object {
+            owner: 4,
+            name: b"talisman".to_vec(),
+            short: b"a worn talisman on a thin silver chain".to_vec(),
+            ..item(8, -1)
+        },
+    ];
     History::new("gifts", seed, world)
         .player(GOD, god, false)
         .player(ANN, ann, false)

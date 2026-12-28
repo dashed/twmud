@@ -2,5 +2,10 @@
 % needs the current file length before it can show the line, and only if there is room.
 % A scan of all players only begins the reports of reading those players anew.
 opens("std::fs::OpenOptions::new"). opens("std::fs::File::options").
-opens(To), ref(From, To, _, File, Line), runs(From, _), within(From, "server"),
-From != "server::files::Files::append"
+% A readable list is replaced whole. It cannot append.
+list("server::files::Files::write_equipment_list").
+outside(From, File, Line) :- opens(To), ref(From, To, _, File, Line), within(From, "server"),
+    From != "server::files::Files::append", !list(From).
+outside(From, File, Line) :- list(From), rust:method_call(From, "append", File, Line).
+outside(From, File, Line) :- list(From), ref(From, "std::fs::OpenOptions::append", _, File, Line).
+outside(From, File, Line), runs(From, _)

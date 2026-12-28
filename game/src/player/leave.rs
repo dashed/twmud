@@ -9,14 +9,15 @@ use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
 use crate::save::{
-    Effects, Holder, ItemIndex, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
+    Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
 };
 use crate::session::Standing;
 use crate::world::live::player::Player;
-use crate::world::live::{About, At, Belonging, CharacterId, Condition, ItemId, Login, Place};
+use crate::world::live::{About, Belonging, CharacterId, Condition, ItemId, Login, Place};
 use crate::world::live::{ToSave, World};
 
-use super::{ToWrite, item, standing};
+use super::equipment::Equipment;
+use super::{ToWrite, standing};
 
 /// What is written down of somebody.
 #[derive(Debug, PartialEq)]
@@ -42,7 +43,6 @@ pub enum CannotSave {
 /// `was_saved` in [`live::player`](crate::world::live::player).
 pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
     let (save, lost) = write_down(world, who, room, now)?;
-    let save = ToWrite::new(save);
     Ok(Saved { save, lost })
 }
 
@@ -54,7 +54,7 @@ pub fn standing_of(world: &World, who: CharacterId) -> Option<Standing> {
 }
 
 /// The save, and how much of it is lost.
-type WrittenDown = Result<(Writable, usize), CannotSave>;
+type WrittenDown = Result<(ToWrite, usize), CannotSave>;
 
 fn write_down(world: &mut World, who: CharacterId, room: i32, now: i64) -> WrittenDown {
     if !world.was_saved(who, now) {
@@ -72,12 +72,13 @@ fn written(world: &World, who: CharacterId, room: i32, now: i64) -> WrittenDown 
     let names = names(to_save.about, login, player, &mut lost);
     let (password, more) = ShortText::cut(login.password().as_bytes());
     lost += more;
+    let mut list = Equipment::default();
     let save = Save {
         character: numbers(&to_save, names, Private(password), room),
-        items: items(world, to_save.has, &mut lost).map_err(CannotSave::Items)?,
+        items: items(world, to_save.has, &mut lost, &mut list).map_err(CannotSave::Items)?,
         aliases: player.settings.aliases.to_save(),
     };
-    Ok((Writable::of_the_world(save), lost))
+    Ok((ToWrite::new(Writable::of_the_world(save), list), lost))
 }
 
 fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Names {
@@ -95,13 +96,18 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
 }
 
 /// All that they wear and carry and a save keeps.
-fn items(world: &World, who: CharacterId, lost: &mut usize) -> Result<Items, NotPacked> {
+fn items(
+    world: &World,
+    who: CharacterId,
+    lost: &mut usize,
+    list: &mut Equipment,
+) -> Result<Items, NotPacked> {
     let mut items = Items::default();
     let holder = |place| match place {
         Place::Worn(_, slot) => Holder::Worn(slot),
         _ => Holder::Carried,
     };
-    pack(world, world.to_write_down(who), holder, &mut items, lost)?;
+    list.pack(world, world.to_write_down(who), holder, &mut items, lost)?;
     Ok(items)
 }
 
@@ -124,26 +130,7 @@ pub(crate) fn pack(
     items: &mut Items,
     lost: &mut usize,
 ) -> Result<(), NotPacked> {
-    // Where each is in the file, if the file has it.
-    let mut packed: Vec<Option<ItemIndex>> = Vec::new();
-    for Belonging { item, at, is_kept } in belongings {
-        if !is_kept {
-            packed.push(None);
-            continue;
-        }
-        let holder = match at {
-            At::Place(place) => holder(place),
-            At::Inside(bag) => {
-                let bag = packed.get(bag).copied().flatten();
-                Holder::In(bag.ok_or(NotPacked::Items(NotAdded::NoHolder))?)
-            }
-        };
-        let (saved, more) = item::to_save(world, item).ok_or(NotPacked::Gone(item))?;
-        *lost += more;
-        let index = items.add(holder, saved).map_err(NotPacked::Items)?;
-        packed.push(Some(index));
-    }
-    Ok(())
+    Equipment::default().pack(world, belongings, holder, items, lost)
 }
 
 /// The numbers as they are. Those that are wider in the game lose what a save has no room for.

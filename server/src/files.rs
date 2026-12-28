@@ -322,7 +322,7 @@ impl Files {
     }
 
     fn recorded(&self, now: UnixTime, name: &'static str, result: Result<(), AppendError>) {
-        // At most the eight fixed names can appear here.
+        // At most the nine fixed names can appear here.
         let mut failed = self.failed_reports.take();
         match result {
             Ok(()) => {
@@ -337,6 +337,48 @@ impl Files {
             Err(_) => {}
         }
         self.failed_reports.set(failed);
+    }
+
+    fn protect_report(file: &File, current: &fs::Metadata) -> io::Result<()> {
+        if !current.is_file() || current.nlink() != 1 {
+            return Err(io::Error::other(
+                "expected an ordinary, separate report",
+            ));
+        }
+        // Never widen an old permission. A previous report may have been readable by others.
+        if current.mode() & 0o077 != 0 {
+            let mut mode = current.permissions();
+            mode.set_mode(current.mode() & 0o600);
+            file.set_permissions(mode)?;
+        }
+        Ok(())
+    }
+
+    fn equipment_list(&self, name: &FileName) -> PathBuf {
+        self.lib.join(LISTS).join(name.letter()).join(name.as_str())
+    }
+
+    /// The operator may have provided a folder for this letter. A panic
+    /// save leaves the report from the last ordinary save alone.
+    fn write_equipment_list(&self, who: &FileName, save: &game::player::ToWrite) -> io::Result<()> {
+        if self.is_crash {
+            return Ok(());
+        }
+        let Some(file) = there(OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(machine::install::REPORT_FLAGS)
+            .open(self.equipment_list(who)))? else {
+            return Ok(());
+        };
+        // Open without truncating so that we can check the file first.
+        Self::protect_report(&file, &file.metadata()?)?;
+        file.set_len(0)?;
+        let mut out = io::BufWriter::new(file);
+        save.write_equipment(&mut out)?;
+        out.flush()
     }
 
     fn append(&self, addition: Addition<'_>) -> Result<(), AppendError> {
@@ -362,16 +404,8 @@ impl Files {
         options.read(matches!(&addition, Addition::Action(_)));
         let mut file = options.open(path).map_err(AppendError::Open)?;
         let current = file.metadata().map_err(AppendError::Write)?;
-        if private && (!current.is_file() || current.nlink() != 1) {
-            return Err(AppendError::Write(io::Error::other(
-                "expected an ordinary, separate report",
-            )));
-        }
-        // Never widen an old permission. A previous report may have been readable by others.
-        if private && current.mode() & 0o077 != 0 {
-            let mut mode = current.permissions();
-            mode.set_mode(current.mode() & 0o600);
-            file.set_permissions(mode).map_err(AppendError::Write)?;
+        if private {
+            Self::protect_report(&file, &current).map_err(AppendError::Write)?;
         }
         let line = match &addition {
             Addition::Collector => return Ok(()),
@@ -583,6 +617,11 @@ impl Saves for OfPlayers<'_> {
         self.files.place(who)
     }
 
+    fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {
+        let written = self.files.write_equipment_list(who, save);
+        self.files.recorded(self.now, LISTS, written.map_err(AppendError::Write));
+    }
+
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         let name = gone.of();
         // What a save that was cut short has left goes first: `tw` makes it the save when there is none.
@@ -590,8 +629,7 @@ impl Saves for OfPlayers<'_> {
         let unlink = |file: String| remove(&self.files.lib.join(&file)).map(|was| (file, was));
         self.copy = Some(unlink(god_file(name))?);
         self.save = Some(unlink(player_file(name))?);
-        let list = self.files.lib.join(LISTS).join(name.letter());
-        remove(&list.join(name.as_str())).map(drop)
+        remove(&self.files.equipment_list(name)).map(drop)
     }
 
     fn remove_corpse(&mut self, _: &Stale) -> io::Result<()> {
