@@ -268,7 +268,10 @@ impl<'a> Ours<'a> {
         }
         let land = &self.inner.land;
         for (who, &id) in land.characters.iter().enumerate() {
-            let room = land.world.room_of(id).map_or(-1, |r| land.room_number(r) as i64);
+            let room = land
+                .world
+                .room_of(id)
+                .map_or(-1, |r| land.room_number(r) as i64);
             self.noted.push(format!("room {who} {room}"));
         }
         self.lines()

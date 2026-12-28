@@ -104,7 +104,9 @@ fn spared(what: Disaster) -> &'static str {
     match what {
         Disaster::DarkCloud => "Someone inhales the dark cloud to save your precious mana.\n\r",
         Disaster::Volcano => "Someone diverts the lava flow.\n\r",
-        Disaster::Earthquake => "God pulls the heavy debris off your body, and heals your wounds!\n\r",
+        Disaster::Earthquake => {
+            "God pulls the heavy debris off your body, and heals your wounds!\n\r"
+        }
         Disaster::LightningStorm => "Someone diverts the lightning bolts.\n\r",
         Disaster::Tornado => "Someone keeps you rooted firmly to the ground.\n\r",
     }
@@ -135,7 +137,9 @@ fn carried(game: &mut impl Arrives, who: CharacterId) {
     game.act(&says("$n smashes to the ground."), To::Room);
     game.look(who);
     let world = game.world();
-    let kills = world.room(room).is_some_and(|r| r.flags.has(RoomFlags::DEATH));
+    let kills = world
+        .room(room)
+        .is_some_and(|r| r.flags.has(RoomFlags::DEATH));
     if world.room_of(who) == Some(room) && kills {
         game.die(who);
     }

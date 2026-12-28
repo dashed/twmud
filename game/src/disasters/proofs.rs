@@ -77,7 +77,12 @@ fn only_the_exposed_pay_and_the_storm_draws_each_cost() {
 #[kani::should_panic]
 fn sparing_a_sixteenth_level_hero_is_noticed() {
     let mut random = Draws::default();
-    let on = Exposed { connected: true, outdoors: true, level: 16, immortal: false };
+    let on = Exposed {
+        connected: true,
+        outdoors: true,
+        level: 16,
+        immortal: false,
+    };
     let got = impact(Disaster::DarkCloud, on, &mut random);
     kani::assume(random.hits[0].2 == 727);
     kani::cover!(matches!(got, Impact::Cloud(_)), "first unprotected level");
