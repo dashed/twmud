@@ -911,9 +911,12 @@ player who goes on changing, and may promise this and no more:
   has one, provided no god has reset or swept it. A manual reset keeps the old
   timer and can start the clock again, so another timer can be due as well.
   The comparison walks allow a manual reset or sweep with up to one timer
-  pending. The server has no such limit. For L5 the remaining work is to prove
-  the scheduling rules on the code for every history. `rules::timers` (B1) already
-  proves that each timer still due goes off once and on time.
+  pending. The server has no such limit. Kani checks the initial state and an
+  arbitrary turn of one zone, including a manual reset or sweep with any
+  representable number of timers pending. The proof counts requests to the
+  queue. It assumes delivery to the same zone, with the same rules. The loop
+  over zones, the world queue and dispatch in the server still rely on the
+  driven comparisons. B1 covers delivery once a timer reaches the heart.
   The C++ side runs `boot_db` itself up to the last zone, but without players, help and socials.
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
   The `zone` step of `spec/counts.spock` runs an actual item reset in each game, including when

@@ -662,6 +662,41 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
 #[test]
 fn both_servers_follow_the_model_of_zones() {
     let lib = small::write(&small::driven());
+    // A god can give a growing zone a second turn. A player delays the old timer even
+    // while the new age advances. This is the quiet zone of the model.
+    {
+        let quiet = ZoneNumber(1);
+        let mut both = Both::new(&lib, 1);
+        both.does(Step::Start);
+        both.does(Step::Player {
+            who: 1,
+            room: RoomNumber(room(1, 0).into()),
+            god: false,
+        });
+        for (step, age, waiting) in [
+            (Step::Hour, 1, 0),
+            (Step::Hour, 2, 0),
+            (Step::Hour, -1, 1),
+            (Step::Reset(quiet), 0, 1),
+            (Step::Hour, 1, 1),
+            (Step::Fire(quiet), 1, 1),
+            (Step::Hour, 2, 1),
+            (Step::Hour, -1, 2),
+            (Step::Hour, -1, 2),
+            (Step::Idle(1), -1, 2),
+            (Step::Fire(quiet), 0, 1),
+            (Step::Fire(quiet), 0, 0),
+        ] {
+            both.does(step);
+            let zones = both.does(Step::Zones);
+            assert!(zones[1].starts_with(&format!("zone 1 {age} 0 ")), "{step}");
+            let state = both.does(Step::State);
+            let there = state
+                .iter()
+                .filter(|line| line.starts_with("timer ") && line.ends_with(" zone 1"));
+            assert_eq!(there.count(), waiting, "{step}");
+        }
+    }
     let walks = spock_test("spec/zones_driven.slow")
         .driver("zones-driver", env!("CARGO_BIN_EXE_zones-driver"))
         .env("ZONES", program())

@@ -1590,6 +1590,10 @@ zones	live	suite	zones::resets::no_zone_falls_asleep_around_a_player	ok	any
 zones	proof	kani	game::zones::clock::proofs::a_zone_grows_until_it_is_too_old	proved	linux
 zones	proof	kani	game::zones::clock::proofs::only_a_zone_that_grows_gets_a_timer	proved	linux
 zones	proof	kani	game::zones::clock::proofs::players_are_left_alone	proved	linux
+zones	proof	kani	game::zones::clock::proofs::every_zone_starts_accounted_for	proved	linux
+zones	proof	kani	game::zones::clock::proofs::any_turn_keeps_the_zone_accounted_for	proved	linux
+zones	proof	kani	game::zones::clock::proofs::dropping_the_next_hour_is_noticed	refuted	linux
+zones	proof	kani	game::zones::clock::proofs::asking_twice_in_one_hour_is_noticed	refuted	linux
 zones	proof	kani	game::zones::limit::proofs::a_monster_does_not_come_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	linux
@@ -1599,8 +1603,8 @@ zones	proof	kani	equal::loading::keeping_the_long_level_here_is_noticed	refuted	
 zones	proof	kani	equal::loading::a_key_at_the_limit_there_is_noticed	refuted	linux
 zones	proof	kani	equal::loading::a_better_chance_there_is_noticed	refuted	linux
 zones	proof	kani	equal::loading::another_monster_there_is_noticed	refuted	linux
-zones	refused	doc-tests of game	zones::Waiting - compile fail #1	ok	any
-zones	refused	doc-tests of game	zones::Waiting - compile fail #2	ok	any
+zones	refused	doc-tests of game	zones::clock::Waiting - compile fail #1	ok	any
+zones	refused	doc-tests of game	zones::clock::Waiting - compile fail #2	ok	any
 zones	refused	doc-tests of game	zones::Going - compile fail #1	ok	any
 zones	refused	doc-tests of game	zones::Going - compile fail #2	ok	any
 zones	refused	doc-tests of game	sounds::Sounding - compile fail #1	ok	any

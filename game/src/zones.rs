@@ -7,8 +7,8 @@
 //! for the reset to finish before entering. All zones that can be swept start asleep.
 //!
 //! [`Zones`] says what happens when, and does it step by step: [`Zones::advance`]. It asks for the
-//! timers itself. Each [`Waiting`] goes off once. A manual reset can start the clock again
-//! with a timer still pending, so a zone can have more than one timer.
+//! timers itself, and only it can make a [`Waiting`]. A god who resets a zone while it waits
+//! leaves the earlier timer in place, so that zone can have more than one.
 //! It also keeps what has begun until it is over, so that nobody can leave a zone half reset.
 //!
 //! `spec/zones.spock` says what must hold of it, and `spec/waking.spock` who comes in when.
@@ -26,6 +26,7 @@ pub mod limit;
 pub mod reset;
 pub mod sweep;
 
+pub use clock::Waiting;
 use clock::{Due, Rules, State};
 use reset::{Reset, Start};
 use sweep::Sweep;
@@ -39,31 +40,6 @@ pub fn may_sweep(mode: i32, can_be_swept: bool, asleep: bool, empty: bool, has_v
         lifespan: 1,
     };
     State::when_due(rules, asleep, empty, has_void) == Due::Sweep
-}
-
-/// The timer of a zone that is due. Nobody else can make one:
-///
-/// ```compile_fail,E0423
-/// use game::{world::number::ZoneNumber, zones::Waiting};
-/// let mine = Waiting(ZoneNumber(1));
-/// ```
-///
-/// and it is spent when the zone gets its turn, so a zone cannot have two for one timer:
-///
-/// ```compile_fail,E0382
-/// use game::zones::Waiting;
-/// fn twice(waiting: Waiting) -> [Waiting; 2] {
-///     [waiting, waiting]
-/// }
-/// ```
-#[derive(Debug, PartialEq, Eq)]
-#[must_use]
-pub struct Waiting(ZoneNumber);
-
-impl Waiting {
-    pub fn zone(&self) -> ZoneNumber {
-        self.0
-    }
 }
 
 /// Something has begun, or was already there. Take its [`Event`]s from [`Zones::advance`] until there
@@ -229,16 +205,11 @@ impl Zones {
     /// An hour begins, with `Phase::Zones`: `zone_update`. Each zone that is too old now is due at
     /// some pulse of it.
     pub fn hour(&mut self, parts: &mut Parts<'_, impl Random>) {
-        // The server draws a pulse of the hour, and not how long to wait.
         debug_assert!(parts.much_comes(), "not a new hour");
         for (which, state) in self.states.iter_mut().enumerate() {
-            let (next, is_due) = state.after_an_hour(rules(&parts.world.zones()[which]));
-            *state = next;
-            if is_due {
-                let waiting = Waiting(ZoneNumber(which as u16));
-                let pulses = parts.random.number(0, 300);
-                parts.world.waits(pulses, waiting);
-            }
+            let zone = ZoneNumber(which as u16);
+            let rules = rules(&parts.world.zones()[which]);
+            state.hour(zone, rules, parts.random, parts.world);
         }
     }
 
@@ -253,37 +224,35 @@ impl Zones {
         empty: bool,
         parts: &mut Parts<'_, impl Random>,
     ) -> Going {
-        let zone = waiting.0;
+        let zone = waiting.zone();
         let world = &mut *parts.world;
         let Some(due) = when_due(world, zone, empty) else {
             return Going { from: 0 };
         };
-        match due {
-            Due::Reset => {
-                self.begin(zone, Start::Later, parts);
+        let state = &mut self.states[usize::from(zone.0)];
+        match due.fire(waiting, state, world) {
+            Due::Reset(_) => {
+                self.queue_reset(zone, Start::Later, parts);
             }
-            Due::Sweep => self.begin_sweep(zone, world),
-            // Somebody plays there. It is due again at the same pulse of the next hour.
-            Due::Later => {
-                world.waits(0, waiting);
-            }
+            Due::Sweep => self.queue_sweep(zone, world),
+            Due::Later => {}
         }
         Going { from: 0 }
     }
 
     /// The timer stays, if there is one.
     pub fn sweep(&mut self, zone: ZoneNumber, empty: bool, world: &mut World) -> Option<Going> {
-        if when_due(world, zone, empty)? != Due::Sweep {
+        let ready = when_due(world, zone, empty)?;
+        if !ready.sweep(&mut self.states[usize::from(zone.0)]) {
             return None;
         }
         let from = self.going.len();
-        self.begin_sweep(zone, world);
+        self.queue_sweep(zone, world);
         Some(Going { from })
     }
 
     #[expect(clippy::disallowed_methods, reason = "this is who says it")]
-    fn begin_sweep(&mut self, zone: ZoneNumber, world: &mut World) {
-        self.states[usize::from(zone.0)] = State::Rests;
+    fn queue_sweep(&mut self, zone: ZoneNumber, world: &mut World) {
         world.closes(zone);
         self.going.push(Step::Sweep(Sweep::new(zone, world)));
     }
@@ -314,9 +283,21 @@ impl Zones {
         self.going.iter().position(is_it)
     }
 
+    /// A reset at startup, on entering a sleeping zone or by hand. Keep any earlier timers.
+    fn begin(
+        &mut self,
+        zone: ZoneNumber,
+        start: Start,
+        parts: &mut Parts<'_, impl Random>,
+    ) -> usize {
+        let which = usize::from(zone.0);
+        self.states[which] = State::after_reset(rules(&parts.world.zones()[which]));
+        self.queue_reset(zone, start, parts)
+    }
+
     /// The place of the reset in [`Zones::going`]. It goes first, but not before a sweep of the same
     /// zone, which would take everything away again.
-    fn begin(
+    fn queue_reset(
         &mut self,
         zone: ZoneNumber,
         start: Start,
@@ -329,7 +310,6 @@ impl Zones {
             let more = parts.random.number(2 * HOUR, 8 * HOUR);
             self.cycles[which] = UnixTime(now.0 + i64::from(more));
         }
-        self.states[which] = State::after_reset(rules(&parts.world.zones()[which]));
         let is_swept = |step: &Step| matches!(step, Step::Sweep(sweep) if sweep.zone() == zone);
         let sweep = self.going.iter().position(is_swept);
         let at = sweep.unwrap_or(self.going.len());
@@ -342,10 +322,7 @@ impl Zones {
         all.map(|(which, (state, cycle))| {
             let zone = ZoneNumber(which as u16);
             let shown = Shown {
-                age: match state {
-                    State::Grows(age) => Some(*age),
-                    State::Rests => None,
-                },
+                age: state.age(),
                 is_asleep: world.is_asleep(zone),
                 cycle: *cycle,
             };
