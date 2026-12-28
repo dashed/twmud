@@ -571,6 +571,7 @@ These were not faults on the 32-bit Linux machines that the game was written for
 |---|---|---|
 | When a death notice and the menu arrived together, the browser could show the menu first. | The page receives game text and map updates in the order the server sent them, even when they arrive together. | [Text between messages](runner/src/telnet.rs) |
 | A player renamed by a god while standing still could be left with a blank map. | The browser saves the old map under the old name and asks once for the room under the new name. Each map keeps its own marks. | [A change of name in the same room](runner/tests/page.test.mjs) |
+| A door one character could not open could send a second character on the same page the long way round. | Each map remembers its own failed attempts. A different character can still try the door. | [Two maps at the same gate](runner/tests/page.test.mjs) |
 
 ## Only in the Rust server
 
