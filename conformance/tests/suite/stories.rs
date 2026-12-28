@@ -1797,7 +1797,28 @@ fn comings_and_goings(seed: u64) -> History {
         objects: vec![berserk_charm(HELD)],
         ..in_room(TEMPLE, CID)
     };
-    let mut story = History::new("comings", seed, empty_world)
+    fn with_unfinished_saves(label: &str) -> World {
+        let world = empty_world(label);
+        // Their characters are complete. One missing item, one missing
+        // alias, and a third character whose name does not match the file.
+        for (file, owner, left) in [
+            ("propgear", "propgear", 3),
+            ("propalias", "propalias", 1),
+            ("propother", "propnone", 1),
+        ] {
+            let mut save = in_room(TEMPLE, owner);
+            save.objects.clear();
+            save.aliases.clear();
+            let mut bytes = save.encode();
+            // The final three bytes are the object and alias counts.
+            let at = bytes.len() - left;
+            bytes[at] = 1;
+            assert!(game::save::read(&bytes).is_err());
+            fs::write(world.save_path(file), bytes).unwrap();
+        }
+        world
+    }
+    let mut story = History::new("comings", seed, with_unfinished_saves)
         .player(CID, cid, false)
         .newcomer(ANN)
         .newcomer(BOB)
@@ -9730,14 +9751,15 @@ fn comings_and_goings_are_the_same() {
     let not_yet = [];
     let told = tell_all(comings_and_goings, &not_yet);
     told.are_read_in(
-        // Cid and Ida are known from boot. Jan's save names Ida again.
+        // Cid, Ida, Gear and Alias are known from boot. Jan and Other
+        // have a different name inside the file and do not count.
         // Each newcomer adds one name, even after connecting twice.
         &[
-            ("before bob", ANN, "Total number of registered players: 3\n"),
+            ("before bob", ANN, "Total number of registered players: 5\n"),
             (
                 "bob is still there",
                 ANN,
-                "Total number of registered players: 4\n",
+                "Total number of registered players: 6\n",
             ),
         ],
         &[],

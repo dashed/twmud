@@ -6,6 +6,7 @@ use crate::notes::{self, Full};
 use crate::save::{self, Character, Damage, FileName, Item, LongText, Reading, Writable};
 use crate::session::Name;
 use crate::telling::{Connections, Stage};
+use crate::world::live::Known;
 use crate::world::template::{ItemTemplate, Table};
 
 /// Each report starts anew at a full list scan. Leave room even for a whole list of items
@@ -173,6 +174,38 @@ pub fn from_file(stage: &mut impl Stage, name: &Name, file: &[u8]) -> Result<Rea
     result
 }
 
+/// READ_PLAYER. Take a normal whole read first so that a payment receipt
+/// can be resolved. If a later list is damaged, allow the complete character
+/// to be observed but never make it into a save or a payment receipt.
+fn read_character<S: Reports + Stage, T>(
+    stage: &mut S,
+    part: Read,
+    owner: &Name,
+    file: &[u8],
+    see: impl FnOnce(&mut S, &Character, Option<LongText>) -> T,
+) -> Result<T, Damage> {
+    let read = from_file(stage, owner, file);
+    let visit = |who: &Character| {
+        for line in super::warnings(who) {
+            all_gods_read(stage, &line);
+        }
+        let inside = who.names.name.as_bytes();
+        player(stage, who, inside);
+        see(stage, who, Writable::replacement_name(inside, owner))
+    };
+    let damage = match read {
+        Ok(reading) => return Ok(visit(&reading.save().character)),
+        Err(why) => why,
+    };
+    let mut answer = None;
+    let _ = save::inspect(file, |seen| {
+        if part.rows(seen.alias_error.is_none(), seen.item_error.is_none()).player {
+            answer = Some(visit(seen.character));
+        }
+    });
+    answer.ok_or(damage)
+}
+
 /// Laston, Page and posting a letter ask only who is saved here. As in LoadChar,
 /// the report uses the stored name, the command uses the corrected one.
 pub fn look_up<T>(
@@ -182,29 +215,48 @@ pub fn look_up<T>(
     see: impl FnOnce(&Character, &LongText) -> T,
 ) -> Option<T> {
     let owner = Name::saved(name.as_str().as_bytes().to_vec());
-    let read = from_file(stage, &owner, file);
-    let visit = |who: &Character| {
-        for line in super::warnings(who) {
-            all_gods_read(stage, &line);
-        }
-        let inside = who.names.name.as_bytes();
-        player(stage, who, inside);
-        let corrected = Writable::replacement_name(inside, &owner);
+    let read = read_character(stage, Read::Character, &owner, file, |stage, who, corrected| {
         if corrected.is_some() {
-            other_name(stage, name, inside);
+            other_name(stage, name, who.names.name.as_bytes());
         }
         see(who, corrected.as_ref().unwrap_or(&who.names.name))
-    };
-    if let Ok(reading) = read {
-        return Some(visit(&reading.save().character));
-    }
-    // A cut item or alias leaves the character readable. This must not produce a Writable.
-    let mut answer = None;
-    let _ = save::inspect(file, |seen| answer = Some(visit(seen.character)));
-    if answer.is_none() {
+    });
+    if read.is_err() {
         could_not_read(stage, owner.as_bytes());
     }
-    answer
+    read.ok()
+}
+
+/// ReadPlayer skips a misnamed character. Only the complete character
+/// counts for the lists. This confers no right to enter the game.
+pub fn for_list(
+    stage: &mut (impl Reports + Stage),
+    known: &mut Known,
+    name: &Name,
+    label: &str,
+    file: &[u8],
+) -> bool {
+    let read = read_character(stage, Read::Lists, name, file, |_, who, corrected| {
+        if corrected.is_some() {
+            let start = format!("{label}: file contains wrong player (");
+            let line = super::reading_notice(&[start.as_bytes(), who.names.name.as_bytes(), b")"]);
+            return (false, line);
+        }
+        known.add_character(who);
+        let short = who.names.short_description.as_bytes();
+        (true, super::reading_notice(&[b"Loading Player: ", short]))
+    });
+    let (listed, line) = read.unwrap_or_else(|damage| {
+        let what = match damage.at.section {
+            save::Section::Header => "is not a player file",
+            save::Section::Character => "error 10 parsing player file",
+            save::Section::Items => "error 12 parsing player file",
+            save::Section::Aliases => "error 14 parsing player file",
+        };
+        (false, format!("{label}: {what}").into_bytes())
+    });
+    all_gods_read(stage, &line);
+    listed
 }
 
 /// The second read has the name used after the first correction, still with the saved host.
@@ -318,6 +370,10 @@ mod proofs {
             Read::Whole => assert!(rows.items == aliases && rows.player == (aliases && items)),
             Read::Equipment => assert!(!rows.player && !rows.items),
         }
+        kani::cover!(
+            part == Read::Lists && !items && !aliases && rows.player,
+            "a whole character with both lists damaged"
+        );
         kani::cover!(
             part == Read::Whole && rows.items && !rows.player,
             "whole items before damage"

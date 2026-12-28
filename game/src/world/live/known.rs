@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use super::World;
 use crate::class::Levels;
-use crate::save::Save;
+use crate::save::{Character, Save};
 
 /// What a save says of its player.
 #[derive(Clone, Debug)]
@@ -29,8 +29,7 @@ pub struct Renown {
 }
 
 impl Renown {
-    fn of(save: &Save) -> Renown {
-        let is = &save.character;
+    fn of(is: &Character) -> Renown {
         Renown {
             name: is.names.name.as_bytes().to_vec(),
             race: is.race,
@@ -53,7 +52,12 @@ pub struct Known(BTreeMap<Vec<u8>, Renown>);
 impl Known {
     /// This is in the save of its player now.
     pub fn add(&mut self, save: &Save) {
-        let is = Renown::of(save);
+        self.add_character(&save.character);
+    }
+
+    /// The lists need only a complete character, never equipment or aliases.
+    pub(crate) fn add_character(&mut self, who: &Character) {
+        let is = Renown::of(who);
         self.0.insert(is.name.to_ascii_lowercase(), is);
     }
 

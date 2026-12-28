@@ -254,19 +254,8 @@ impl<P> Play<'_, P> {
             self.game.world.item_kinds(),
             self,
         );
-        let reading = result.map_err(|damage| {
-            if part == Read::Lists {
-                let file = files::player_file(&file);
-                let what = match damage.at.section {
-                    save::Section::Header => "is not a player file",
-                    save::Section::Character => "error 10 parsing player file",
-                    save::Section::Items => "error 12 parsing player file",
-                    save::Section::Aliases => "error 14 parsing player file",
-                };
-                log::all_gods_read(self, &format!("{file}: {what}"));
-            } else {
-                readings::could_not_read(self, name.as_bytes());
-            }
+        let reading = result.map_err(|_| {
+            readings::could_not_read(self, name.as_bytes());
             Unreadable
         })?;
         // from_file has already put each loss in the log.
@@ -282,19 +271,10 @@ impl<P> Play<'_, P> {
                 log::all_gods_read(self, &line);
             }
         }
-        // LoadChar takes the name from the file before this save can be used
-        // at the menu. ReadPlayer leaves a misnamed save out of the lists.
+        // LoadChar takes the name from the file before this save can be used at the menu.
         let (save, other) = save.out_of(name);
         if let Some(other) = other {
-            let is = other.as_bytes();
-            if part == Read::Lists {
-                let file = files::player_file(&file);
-                let start = format!("{file}: file contains wrong player (");
-                let line = player::reading_notice(&[start.as_bytes(), is, b")"]);
-                log::all_gods_read(self, &line);
-                return Err(Unreadable);
-            }
-            readings::other_name(self, &file, is);
+            readings::other_name(self, &file, other.as_bytes());
         }
         Ok(Some(save))
     }
@@ -309,15 +289,11 @@ impl<P> Play<'_, P> {
         let mut known = Known::default();
         let mut count = 0_usize;
         for name in self.game.files.players()? {
-            // The log says why one cannot be read.
-            let Ok(Some(save)) = self.read_save(&name, Read::Lists) else {
-                continue;
-            };
-            let short = save.save().character.names.short_description.as_bytes();
-            let line = player::reading_notice(&[b"Loading Player: ", short]);
-            log::all_gods_read(self, &line);
-            known.add(save.save());
-            count += 1;
+            let Some(file) = FileName::of(name.as_bytes()) else { continue };
+            let Ok(Some(bytes)) = self.bytes_at(&name, &file) else { continue };
+            if readings::for_list(self, &mut known, &name, &files::player_file(&file), &bytes) {
+                count += 1;
+            }
         }
         if count != 0 {
             // Only saves of this version are read.
