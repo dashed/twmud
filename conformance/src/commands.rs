@@ -8,7 +8,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command as Process, Stdio};
 
 use game::commands::{
     Actor, Argument, Call, Command, CommandNumber, Groups, Handler, Hearers, Holder, Log, Outcome,
-    Rights, Scene, Speaker, Watched, Whose, Words, interpret, starts_at,
+    Rights, Scene, Speaker, Taker, Watched, Whose, Words, interpret, starts_at,
 };
 use game::save::{self, Alias, ShortText};
 use game::world::live::{Aliases, Slot};
@@ -400,6 +400,14 @@ pub fn interpreted(world: &World, line: &[u8]) -> (Outcome, Result) {
     (outcome, result)
 }
 
+/// As in interpreted, when a nested action in this callback requires recovery.
+pub fn interrupted_at(world: &World, line: &[u8], at: Taker) -> (Outcome, Vec<Event>) {
+    let mut port = Port::new(world);
+    port.stop_at = Some(at);
+    let outcome = interpret(&mut port, line, crate::typed::typed());
+    (outcome, port.result.events)
+}
+
 /// What the character is like: the fields of `char_data` that [`Change`] sets.
 struct Is {
     frozen: bool,
@@ -447,6 +455,8 @@ struct Port<'a> {
     is: Is,
     /// By holder, and room or place where it is worn: their numbers, in order.
     lists: BTreeMap<(Holder, usize), Vec<usize>>,
+    stop_at: Option<Taker>,
+    stopped: bool,
     result: Result,
 }
 
@@ -486,6 +496,8 @@ impl<'a> Port<'a> {
             aliases: Aliases::of_save(&aliases),
             is,
             lists,
+            stop_at: None,
+            stopped: false,
             result: Result::default(),
         }
     }
@@ -514,6 +526,10 @@ fn position(number: i64) -> Option<Position> {
 impl Hearers for Port<'_> {
     type Owner = usize;
     type List = (Holder, usize);
+
+    fn interrupted(&self) -> bool {
+        self.stopped
+    }
 
     fn speaker(&self) -> Option<Speaker> {
         Some(Speaker {
@@ -560,6 +576,7 @@ impl Hearers for Port<'_> {
             let list = self.lists.entry((Holder::Monsters, room)).or_default();
             list.insert(0, owner);
         }
+        self.stopped |= self.stop_at == Some(Taker::Program(self.world.owners[owner].holder));
         program.returns
     }
 }
@@ -602,6 +619,7 @@ impl Scene for Port<'_> {
         if let Some(change) = special.then {
             self.is.change(change);
         }
+        self.stopped |= self.stop_at == Some(Taker::Special(self.world.owners[owner].holder));
         special.takes
     }
 

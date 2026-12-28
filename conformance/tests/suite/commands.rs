@@ -734,6 +734,17 @@ fn any_two_have_their_turns_in_the_same_order() {
             // With -s these two programs still hear the line, but neither
             // compiled procedure takes it. Try every pair of answers.
             if *first == (Room, 0) && *second == (Monsters, 0) {
+                // In the normal comparison both pass the line on. In Rust
+                // a nested transfer can put a file on hold in either call.
+                if answers == 1 {
+                    for (at, how_many) in [(Taker::Program(Room), 0), (Taker::Special(Room), 1)] {
+                        let (done, events) =
+                            conformance::commands::interrupted_at(&world, b"kill", at);
+                        assert_eq!(done, Outcome::Taken(at));
+                        assert_eq!(events.iter().filter(asked).count(), how_many);
+                        assert!(!events.iter().any(|e| matches!(e, Event::Ran(..))));
+                    }
+                }
                 let mut plain = world;
                 plain.no_specials = true;
                 for handed in [false, true] {

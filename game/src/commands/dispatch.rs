@@ -87,6 +87,11 @@ pub trait Hearers {
     /// somebody's hands. A room is alone in its own, and so is what somebody wears at one place.
     type List: Copy + PartialEq;
 
+    /// A command heard on the way may itself have stopped play.
+    fn interrupted(&self) -> bool {
+        false
+    }
+
     /// The character, or nothing if they are no longer in the world.
     fn speaker(&self) -> Option<Speaker>;
 
@@ -328,19 +333,29 @@ pub fn answer<S: Hearers>(
                 if scene.list_of(owner) != Some(list) {
                     continue;
                 }
-                let answer = scene.program(owner, words).map(|number| number as i32);
-                if scene.speaker().is_none() {
-                    return Some((*holder, 1));
-                }
-                match answer {
-                    None => {}
-                    Some(-1) if audience == Audience::Items => {}
-                    Some(answer) => return Some((*holder, answer)),
+                let reply = scene.program(owner, words);
+                let present = scene.speaker().is_some();
+                if let Some(answer) = after_program(audience, reply, present, scene.interrupted()) {
+                    return Some((*holder, answer));
                 }
             }
         }
     }
     None
+}
+
+/// An interrupted line ends here, even when the program would have let it pass.
+fn after_program(
+    audience: Audience,
+    reply: Option<i64>,
+    present: bool,
+    interrupted: bool,
+) -> Option<i32> {
+    if !present || interrupted {
+        return Some(1);
+    }
+    let number = reply? as i32;
+    (audience != Audience::Items || number != -1).then_some(number)
 }
 
 enum Hearing {
@@ -380,7 +395,7 @@ pub fn ask_specials<S: Scene>(
         for list in scene.lists(holder) {
             let mut next = scene.members(list).first().copied();
             while let Some(owner) = next {
-                if scene.special(owner, number, argument) {
+                if scene.special(owner, number, argument) || scene.interrupted() {
                     return Some(holder);
                 }
                 next = match holder {
@@ -411,6 +426,26 @@ mod proofs {
         let somewhere = kani::any();
         let number = CommandNumber(kani::any());
         let next = hearing(assigned, somewhere, number);
+        let reply: Option<i64> = kani::any();
+        let present: bool = kani::any();
+        let interrupted: bool = kani::any();
+        let holder: u8 = kani::any();
+        let audience = match holder {
+            0 => Audience::Room,
+            1 => Audience::Monsters,
+            _ => Audience::Items,
+        };
+        let observed = after_program(audience, reply, present, interrupted);
+        if present && !interrupted {
+            let passed = reply.map(|n| n as i32);
+            let ignored = holder >= 2 && passed == Some(-1);
+            assert_eq!(observed, if ignored { None } else { passed });
+        } else {
+            assert!(observed == Some(1));
+        }
+        kani::cover!(present && interrupted && reply == Some(0));
+        kani::cover!(present && interrupted && holder >= 2 && reply == Some(-1));
+        kani::cover!(observed.is_none() && reply.is_some());
         let called = assigned || number.0 <= 6;
         assert_eq!(matches!(next, Hearing::Ask), assigned && somewhere);
         assert_eq!(matches!(next, Hearing::Place), called && !somewhere);

@@ -763,7 +763,8 @@ impl<P> movement::Arrives for Play<'_, P> {
 impl<P> movement::Scene for Play<'_, P> {
     fn special(&mut self, who: CharacterId, direction: Direction) -> bool {
         let number = CommandNumber::from(direction);
-        ask_specials(&mut Acting::of(self, who, Whose::HANDED_ON), number, b"").is_some()
+        self.game.files.reserved_player().is_some()
+            || ask_specials(&mut Acting::of(self, who, Whose::HANDED_ON), number, b"").is_some()
     }
 
     fn trap(&mut self, who: CharacterId, direction: Direction) -> bool {

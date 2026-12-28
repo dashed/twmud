@@ -68,7 +68,7 @@ impl<'a> Acting<'a> {
     }
 
     fn carries_out(&mut self, line: CommandLine<'_>) -> Option<Outcome> {
-        if self.play.game.files.reserved_player().is_some() {
+        if self.interrupted() {
             return None;
         }
         let whose = self.play.whose();
@@ -100,6 +100,10 @@ fn rights(is: &Character) -> Rights {
 impl Hearers for Acting<'_> {
     type Owner = Owner;
     type List = List;
+
+    fn interrupted(&self) -> bool {
+        self.play.game.files.reserved_player().is_some()
+    }
 
     fn speaker(&self) -> Option<Speaker> {
         let who = self.play.player();
@@ -241,7 +245,7 @@ impl Scene for Acting<'_> {
 
     fn run(&mut self, call: Call) {
         // A command heard by a program may already have put two names on hold.
-        if self.play.game.files.reserved_player().is_some() {
+        if self.interrupted() {
             return;
         }
         let handler = call.command().handler();
