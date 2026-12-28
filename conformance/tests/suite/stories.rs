@@ -6118,6 +6118,22 @@ endif
   SetVar(ch, \"ctf_team\", \"blue\")
   SetVar(ch, \"loaf\", GetObj(\"bread\"))
   SetVar(ch, \"self\", ch)
+  SetVar(ch, \"Total\", 73)
+  SetVar(ch, \"Known\", 0)
+  SetVar(ch, \"Parts\", 0)
+  SetVar(ch, \"Sign\", 0)
+  SetVar(ch, \"Spaces\", 0)
+  [
+  mpset var $ch ~TOTAL %10 - 4 - 1
+  mpset var $ch ~Tale A Mixed Tale
+  mpset var $ch ~coins 19.8
+  mpset var $ch ~mark %%old
+  mpset var $ch ~gap  8
+  mpset var $ch ~known A Mixed Tale
+  mpset var $ch ~parts 19.8
+  mpset var $ch ~sign %%old
+  mpset var $ch ~spaces  8
+  ]
   return 1
 }
 
@@ -6459,6 +6475,8 @@ fn programs(seed: u64) -> History {
             &[
                 (ANN, "pull the rope"),
                 (ANN, "vprint pull ~N_1~Ctf_Team:~loaf:~~:~unknown:~self"),
+                (ANN, "vprint pull ~total:~TALE:~coins:~mark:~GAP"),
+                (ANN, "vprint pull ~known:~parts:~sign:~spaces"),
                 (ANN, "sniff"),
                 (ANN, "knock"),
                 (BOB, "knock twice"),
@@ -10249,6 +10267,8 @@ fn programs_do_the_same() {
     told.are_read_in(
         &[
             ("a line is taken", ANN, "73blue:---:~::"),
+            ("a line is taken", ANN, "7::::"),
+            ("a line is taken", ANN, "A Mixed Tale:19:%old: 8"),
             ("the zone refuses", BOB, "Somebody is looking for you."),
             ("the zone refuses", ANN, "unable to find traces"),
             ("the tracker kneels", BOB, "Somebody is looking for you."),

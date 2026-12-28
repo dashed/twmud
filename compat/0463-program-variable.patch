@@ -1,0 +1,65 @@
+Keep only the variables that a monster can change
+
+A new name still leaves no variable with the victim. Do not allocate a
+variable for it. Stop at the end of a name with no value.
+
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -1299,10 +1299,10 @@
+       vict->player.qnum = program_number(vbuf);
+ 
+    if(!strcmp(command, "var")) {
+-      vbufp=one_argument(vbuf, vname)+1;
++      vbufp=one_argument(vbuf, vname);
++      if (*vbufp) ++vbufp;
+       Variable *vtmp;
+       char *vnamep=vname+1;
+-      long vn;
+       
+       if(vname[0] != '~') {
+ 	 log_msg("Illegal name format in mpset: no ~ at variable name");
+@@ -1313,30 +1313,19 @@
+ 	 if(!strcasecmp(vtmp->name, vnamep))
+ 	    break;
+       
+-      if(!vtmp) {
+-	 vtmp = new Variable;
+-	 vtmp->SetName(vnamep);
+-	 vtmp->next = vict->player.vars;
+-      }
+-      
+-      if((strlen(vbufp) == 1) || (*vbufp != '%')) {
+-	if(is_number(vbufp)) {
+-  	  vtmp->SetData(atol(vbufp));
+-	} else {
+-	  vtmp->SetData(vbufp);
+-	}
+-        return;
+-      }
+-      if(*vbufp == '%' && *(vbufp+1) == '%') {
+-	vtmp->SetData(vbufp+1);
+-	return;
+-      }
+-
+-      //format for var math = %<expr> (always use vprint for variables)
+-      
+-      vn=mvar_whole(MVarMath(ch, vbufp+1));
+-      vtmp->SetData(vn);
+-      return;
++      /* A new name never went on the list. Still evaluate an expression
++         for its messages, even when nobody will keep the answer. */
++      if (*vbufp == '%' && vbufp[1] && vbufp[1] != '%') {
++         long answer = mvar_whole(MVarMath(ch, vbufp+1));
++         if (vtmp) vtmp->SetData(answer);
++      } else if (vtmp) {
++         if (is_number(vbufp))
++            vtmp->SetData(atol(vbufp));
++         else if (*vbufp == '%' && vbufp[1] == '%')
++            vtmp->SetData(vbufp+1);
++         else
++            vtmp->SetData(vbufp);
++      }
+    }
+ }
+ 
