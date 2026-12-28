@@ -148,7 +148,7 @@ fn nobody_crashes_the_game_from_the_line_editor() {
 /// `help lineeditor`, command by command.
 #[test]
 fn the_line_editor_does_what_its_help_says() {
-    let mut game = Game::start(Build::Normal);
+    let mut both = Both::new(Game::start(Build::Normal));
     let deleted = "\n\r1 line(s) deleted.\n\r";
     let replaced = "\n\r1 line(s) replaced.\n\r";
     let inserted = "\n\rLine inserted...\n\r";
@@ -183,17 +183,32 @@ fn the_line_editor_does_what_its_help_says() {
         (".r 2 3 x", replaced, "one\n\r3 x\n\rthree\n\rfour\n\r"),
         (".r 2", replaced, "one\n\r\n\rthree\n\rfour\n\r"),
     ] {
-        let client = describing(&mut game);
-        for line in ["one", "two", "three", "four"] {
-            game.types(client, line);
+        both.start_again(1);
+        let client = comes_new(&mut both, "zorbane", &["x"]);
+        assert_eq!(both.at(client), Some(At::Menu));
+        let types = |both: &mut Both, line: &str| {
+            both.send(client, line.as_bytes());
+            both.pulse();
+        };
+        types(&mut both, "2");
+        assert_eq!(both.at(client), Some(At::Describing));
+        for line in ["one", "two", "three", "four", command] {
+            types(&mut both, line);
         }
-        let said = game.types(client, command).text();
+        let said = both.seen.clients[&client].text();
         let prompt = format!("{:02}] ", text.matches("\n\r").count() + 1);
         assert_eq!(said, format!("{answer}{prompt}"), "{command}");
-        let shown = game.types(client, ".v").text();
+        types(&mut both, ".v");
+        let shown = both.seen.clients[&client].text();
         assert_eq!(shown, format!("{text}{prompt}"), "{command}");
+
+        types(&mut both, ".s");
+        assert_eq!(both.at(client), Some(At::Menu));
+        both.compare_saves(&["zorbane"]);
+        let saved = unhex(&both.saved("zorbane")["description"]);
+        assert_eq!(saved, text.as_bytes(), "{command}");
     }
-    game.end();
+    both.game.end();
 }
 
 // ---- compat/0101 ----
