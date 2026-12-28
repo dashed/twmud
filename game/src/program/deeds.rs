@@ -6,7 +6,7 @@
 //! What a monster reads of its mistakes nobody sees. What a program gets wrong is in the log.
 
 use crate::channels::log::{self, Entry, Gods, Subject, all_gods_read};
-use crate::commands::{Whose, first_that_counts, halves, whole, whole_number};
+use crate::commands::{Whose, first_that_counts, halves, whole, whole_number, without_blanks};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
 use crate::following::Obeying;
@@ -446,7 +446,7 @@ fn send(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         return all_gods_read(game, "MPSEND with no arguments");
     }
     let (way, rest) = first_that_counts(argument);
-    let text = rest.trim_ascii_start();
+    let text = without_blanks(rest);
     if is_short_for(&way, "here") {
         let act = Act::new(Phrase::of_a_program(text), who).hidden();
         return game.act(&act, To::Room);
@@ -467,7 +467,7 @@ fn send(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let Some(whom) = whom else {
         return all_gods_read(game, "mprog: not a valid target");
     };
-    let text = Phrase::of_a_program(rest.trim_ascii_start());
+    let text = Phrase::of_a_program(without_blanks(rest));
     let act = Act::new(text, who).towards(whom).hidden();
     if is_short_for(&way, "char") {
         game.act(&act, To::Other);

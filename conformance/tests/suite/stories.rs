@@ -6354,8 +6354,8 @@ mpload o 3015
 mpload o 3022
 mpload m 546
 mpsend here A cold wind blows.
-mpsend around A wind goes by.
-mpsend char $n The wind is for you.
+mpsend around  \tA wind goes by.
+mpsend char $n  \tThe wind is for you.
 mpsend room $n The wind is for $n.
 mpat 3131 mpsend here Somebody was here.
 mpat $n say So you are $n.
@@ -11588,7 +11588,8 @@ fn programs_do_the_same() {
     told.are_read_in(
         &[
             ("what only monsters can", FAY, "You are paralyzed"),
-            ("what only monsters can", FAY, "A wind goes by."),
+            ("what only monsters can", FAY, "\tA wind goes by."),
+            ("what only monsters can", ANN, "\tThe wind is for you."),
             ("what only monsters can", ANN, "My sword is gone."),
             ("what only monsters can", ANN, "My visitor is gone."),
         ],
