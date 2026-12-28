@@ -15,7 +15,6 @@ use game::telling::{Attention, Telling};
 use game::world::flags::{AffectFlags, PlayerFlags};
 use game::world::live::{Aliases, Character, CharacterId, ItemId, Kind, Place, RoomId, Settled};
 use game::world::number::RoomNumber;
-use rules::position::Position;
 
 use crate::game::Called;
 use crate::handlers::{self, Given};
@@ -181,7 +180,7 @@ impl Scene for Acting<'_> {
             hidden: movement::hides(world, who),
             paralysed: has.has(AffectFlags::PARALYSIS),
             position: match self.dies {
-                Some(_) => Some(Position::Standing),
+                Some(_) => Some(moment::AT_DEATH),
                 None => is.life().position().known(),
             },
             watched,

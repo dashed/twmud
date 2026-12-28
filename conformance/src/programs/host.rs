@@ -837,7 +837,7 @@ fn field(what: CharacterNumber) -> Result<&'static str, &'static str> {
         CharacterNumber::Gold => "gold",
         CharacterNumber::Alignment => "align",
         CharacterNumber::Class => "class",
-        CharacterNumber::Position => "pos",
+        CharacterNumber::Position | CharacterNumber::SeenPosition => "pos",
         CharacterNumber::Sex => "sex",
         CharacterNumber::Trust => "trust",
         CharacterNumber::State => "mpstate",

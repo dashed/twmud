@@ -269,7 +269,10 @@ pub enum CharacterNumber {
     Alignment,
     /// The one that they are shown as.
     Class,
+    /// The actual position, for changes to hit points.
     Position,
+    /// What an older script sees, including a monster standing for its last words.
+    SeenPosition,
     Sex,
     /// What a god is allowed, or 0.
     Trust,

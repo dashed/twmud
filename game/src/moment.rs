@@ -81,6 +81,46 @@ impl Deaths<CharacterId> for World {
     }
 }
 
+/// A monster stands for its last words, without coming back to life.
+pub const AT_DEATH: Position = Position::Standing;
+
+/// What a program can see during a death. A reply can start another death.
+/// The speakers outside it still stand. This cannot let anyone act.
+#[derive(Clone, Copy)]
+pub struct LastWords<'a, T> {
+    speaker: Option<T>,
+    outside: Option<&'a LastWords<'a, T>>,
+}
+
+impl<T: Copy + Eq> LastWords<'_, T> {
+    pub const NONE: Self = Self {
+        speaker: None,
+        outside: None,
+    };
+
+    pub fn inside(&self) -> LastWords<'_, T> {
+        LastWords {
+            speaker: None,
+            outside: Some(self),
+        }
+    }
+
+    pub fn rises<W: Deaths<T> + ?Sized>(&mut self, world: &W, death: &W::Death) {
+        self.speaker = Some(world.who_died(death));
+    }
+
+    pub fn position(&self, who: T) -> Option<Position> {
+        let mut next = Some(self);
+        while let Some(words) = next {
+            if words.speaker == Some(who) {
+                return Some(AT_DEATH);
+            }
+            next = words.outside;
+        }
+        None
+    }
+}
+
 /// As long as nobody can leave. It ends with each [`Moment::last`].
 #[derive(Debug)]
 pub struct Moment(());
@@ -178,7 +218,7 @@ impl<T, D> Acting<'_, T, D> {
     pub fn position(&self, now: Option<Position>) -> Option<Position> {
         match self {
             Acting::Lives(_) => now,
-            Acting::Dies(_) => Some(Position::Standing),
+            Acting::Dies(_) => Some(AT_DEATH),
         }
     }
 }
@@ -230,7 +270,7 @@ impl<'moment, T: Copy> Last<'moment, T> {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{Acting, Deaths, Holds, Moment};
+    use super::{Acting, Deaths, Holds, LastWords, Moment};
     use rules::position::Position;
 
     /// What a world says of the one who is asked for.
@@ -260,6 +300,7 @@ mod proofs {
     /// Whoever lives does what they do as they are. Whoever is dead does nothing, but for whoever
     /// this death is of, who stands meanwhile.
     #[kani::proof]
+    #[kani::unwind(5)]
     fn only_a_death_that_is_told_has_last_words() {
         let world = OfOne {
             is_there: kani::any(),
@@ -289,6 +330,20 @@ mod proofs {
                 assert!(world.is_there && is_theirs);
                 assert!(dying.id() == who && *dying.death() == who);
                 assert!(position == Some(Some(Position::Standing)));
+                let none = LastWords::NONE;
+                let mut first = none.inside();
+                first.rises(&world, dying.death());
+                let (also, seen): (u8, u8) = (kani::any(), kani::any());
+                let mut reply = first.inside();
+                assert_eq!(reply.position(seen), (seen == who).then_some(Position::Standing));
+                reply.rises(&world, &also);
+                let both = seen == who || seen == also;
+                assert_eq!(reply.position(seen), both.then_some(Position::Standing));
+                assert_eq!(first.position(seen), (seen == who).then_some(Position::Standing));
+                assert!(none.position(seen).is_none());
+                kani::cover!(who != also && seen == who, "the first speaker");
+                kani::cover!(who != also && seen == also, "the second speaker");
+                kani::cover!(!both, "a witness");
             }
         }
     }

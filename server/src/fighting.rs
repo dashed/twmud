@@ -33,8 +33,12 @@ impl<P> Killing for Play<'_, P> {
         let begins = &mut moment::Moment::begins();
         match moment {
             Moment::Kills => programs.kill(self, begins, killer, death.who()),
-            Moment::Dies => programs.old().death(self, begins, death, Some(killer)),
-            Moment::DiesByScript => programs.death(self, begins, death, Some(killer)),
+            Moment::Dies => {
+                programs.old().death(&mut self.during_death(), begins, death, Some(killer))
+            }
+            Moment::DiesByScript => {
+                programs.death(&mut self.during_death(), begins, death, Some(killer))
+            }
         }
     }
 

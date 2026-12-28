@@ -173,6 +173,12 @@ impl<P> program::World for Play<'_, P> {
                 classes.map_or(0, |classes| classes.set.0.into())
             }
             CharacterNumber::Position => is.life().position().number().into(),
+            CharacterNumber::SeenPosition => self
+                .last_words
+                .position(who)
+                .map_or(is.life().position(), Into::into)
+                .number()
+                .into(),
             CharacterNumber::Sex => world
                 .numbers_of(who)
                 .map_or(0, |numbers| numbers.sex.into()),
@@ -494,8 +500,9 @@ impl<P> program::World for Play<'_, P> {
         self.game.world.get_up(who.id());
     }
 
-    /// Whoever does something of theirs asks [`game::moment::Acting::position`].
-    fn rises(&mut self, _: &Settled) {}
+    fn rises(&mut self, death: &Settled) {
+        self.last_words.rises(&self.game.world, death);
+    }
 
     fn heap_of_gold(&mut self, who: Here<CharacterId>, amount: i32) -> Option<ItemId> {
         let who = who.id();

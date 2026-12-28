@@ -6603,6 +6603,11 @@ const PROGRAMS_OF_FIGHTS: [(&str, &str); 16] = [
 >speech_prog p you have killed me, propann.
 mpkill weakling
 ~
+>speech_prog p remember me,
+if position($n) == 8
+  say I see you standing.
+endif
+~
 @
 ",
     ),
@@ -6669,7 +6674,9 @@ mpkill victim
         "mobprogs/victim.prg",
         "\
 >death_prog 100
-say You have killed me, $n.
+if position($i) == 8
+  say You have killed me, $n.
+endif
 ~
 @
 ",
@@ -11109,6 +11116,7 @@ fn programs_of_fights_do_the_same() {
         "The ring grows cold.",
         "You have killed me, ",
         "Remember me, ",
+        "I see you standing.",
         "That was ",
         "Nobody strikes a ghost.",
         "I am off.",

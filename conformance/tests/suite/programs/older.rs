@@ -323,6 +323,19 @@ fn a_trigger_starts_each_or_the_first() {
         let lines = run(&programs, trigger, Some(2));
         assert_eq!(lines, of(without_anna), "{trigger}");
     }
+    // Just this monster stands for its last words. Anna stays in her seat.
+    let last = "if position($i) == 8\nsay I stand\nendif\n\
+                if position($n) == 6\nsay You sit\nendif\n";
+    let history = [
+        Request::Old(DUMMY, "death_prog", "101".into(), last.into()),
+        Request::Mob(DUMMY, ROOM),
+        anna(),
+        Request::Set(2, "pos", "6".into()),
+        Request::Fire(Fire::Two("death", 1, 2)),
+    ];
+    let reached = both().same(1, &history);
+    assert_eq!(count(&reached, "say I stand"), 1);
+    assert_eq!(count(&reached, "say You sit"), 1);
     // Whoever sees them come greets them, and does not ask twice.
     let both_kinds = [
         says("all_greet_prog", "101", "any"),

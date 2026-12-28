@@ -26,7 +26,7 @@ use game::idle::{self, Absent};
 use game::leaving::Leaver;
 use game::looking::{self, Eyes};
 use game::mail::{self, Letters, Mailing};
-use game::moment::Moment;
+use game::moment::{LastWords, Moment};
 use game::monsters::Procedure;
 use game::monsters::{abilities, procedures};
 use game::movement::come_into;
@@ -74,6 +74,7 @@ use crate::texts::Texts;
 pub struct Play<'a, P = ()> {
     pub sessions: &'a mut Sessions,
     pub game: &'a mut Game,
+    pub(crate) last_words: LastWords<'a, CharacterId>,
     by: P,
 }
 
@@ -88,17 +89,29 @@ impl Game {
         Play {
             sessions,
             game: self,
+            last_words: LastWords::NONE,
             by: (),
         }
     }
 }
 
 impl<P> Play<'_, P> {
+    /// Last words are heard only during this death and whatever it starts.
+    pub(crate) fn during_death(&mut self) -> Play<'_> {
+        Play {
+            sessions: self.sessions,
+            game: self.game,
+            last_words: self.last_words.inside(),
+            by: (),
+        }
+    }
+
     /// Carry out one action in this body, whoever controls it.
     pub fn playing_as(&mut self, who: CharacterId, whose: Whose) -> Play<'_, Doer> {
         Play {
             sessions: self.sessions,
             game: self.game,
+            last_words: self.last_words,
             by: Doer { who, whose },
         }
     }
