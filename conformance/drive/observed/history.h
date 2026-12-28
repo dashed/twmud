@@ -40,7 +40,10 @@ void observed_entry(struct char_data *, const struct command_info *);
 #define srand(...) reset_draws(__VA_ARGS__)
 #define srandom(...) reset_draws(__VA_ARGS__)
 #define random() draw_for(__func__)
+/* Only the card game calls rand. The C++ library also declares it. */
+#ifdef HISTORY_RAND
 #define rand() ((int)draw_for(__func__))
+#endif
 #define accept(...) my_accept(__VA_ARGS__)
 #define gethostbyaddr(...) my_gethostbyaddr(__VA_ARGS__)
 #define close(...) my_close(__VA_ARGS__)
