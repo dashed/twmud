@@ -1,0 +1,7 @@
+% An out-of-order or repeated kind can be chosen by name without owning
+% the program loaded by number. Never use GetNum as its script key.
+lookup(F) :- symbol(F, function, "of"), defined_at(F, "game/src/program/old/trigger.rs", _).
+lookup(F) :- symbol(F, function, "script_of"), defined_at(F, "game/src/program/trigger.rs", _).
+raw(F, File, Line) :- rust:method_call(F, "number_of", File, Line).
+raw(F, File, Line) :- rust:method_call(F, "number_of_item", File, Line).
+lookup(F), raw(F, File, Line), runs(F, _)
