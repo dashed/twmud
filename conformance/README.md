@@ -319,6 +319,10 @@ grows when told to, and runs the clock of `tw` ten times as fast (`interpose/clo
 that a 30 second deadline takes 3. The driver, `src/bin/supervisor-driver.rs`, reports only
 what it sees from outside. With a `tw` whose lock does nothing, spock must stop at the step
 where a second one starts beside the first.
+With both ordinary games, `replay::two_players_keep_their_coins_across_servers`
+also asks the next game to start before its predecessor has stopped. In both directions
+the launcher must name the current owner and refuse. The same process and the same two
+saves must remain. Only after a clean stop can the other game start on those files.
 
 In the same runs `tw` logs its own steps (`TW_EVENTS`), and spock checks each log against the
 whole model, in which servers also end or hang by themselves. Two more runs are recorded for

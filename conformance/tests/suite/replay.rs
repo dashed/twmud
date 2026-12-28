@@ -115,7 +115,7 @@ impl Drop for Tw {
 }
 
 /// The lock belongs to this supervisor. Look at what its child is actually running.
-fn check_server(world: &World, supervisor: &Tw, expected: &Path) {
+fn check_server(world: &World, supervisor: &Tw, expected: &Path) -> i32 {
     let record = fs::read_to_string(world.root.join(tw::runtime::LOCK_FILE)).unwrap();
     let mut ids = record.lines();
     assert_eq!(ids.next().unwrap(), format!("tw {}", supervisor.child.id()));
@@ -136,6 +136,7 @@ fn check_server(world: &World, supervisor: &Tw, expected: &Path) {
         path.canonicalize().unwrap(),
         expected.canonicalize().unwrap()
     );
+    pid
 }
 
 /// The ordinary binaries trade places on one disposable world. One client
@@ -158,28 +159,52 @@ fn two_players_keep_their_coins_across_servers() {
         player.points.gold = 500;
         fs::write(world.save_path(name), player.encode()).unwrap();
     }
-    let portfolios = || {
-        NAMES.map(|name| {
-            Save::decode(&fs::read(world.save_path(name)).unwrap())
-                .unwrap()
-                .points
-                .gold
-        })
+    let files = || NAMES.map(|name| fs::read(world.save_path(name)).unwrap());
+    let portfolios = || files().map(|bytes| Save::decode(&bytes).unwrap().points.gold);
+    let [giver, recipient] = NAMES.map(|name| world.save_path(name));
+    let [before, _] = files();
+    let players = world.lib().join("players.d");
+    let kept = players.join(format!(".giving-kept-save-{}-{}", NAMES[0], NAMES[1]));
+    let staged = players.join(".incoming");
+    let link = giver.with_extension("giving");
+    let settled = || {
+        machine::install::ready(&world.lib()).unwrap();
+        for path in [&kept, &staged, &link] {
+            assert!(!path.try_exists().unwrap());
+        }
     };
-    for (round, binary) in [&rust, &cpp, &rust].into_iter().enumerate() {
+    let mut interrupted = None;
+    let order = [(&rust, "server"), (&cpp, "thievesworld"), (&rust, "server")];
+    for (round, (binary, name)) in order.iter().copied().enumerate() {
+        assert!(binary.ends_with(name), "{}", binary.display());
         let ports = Ports::reserve();
-        let launch = |command: &mut Command| {
+        let launch = |command: &mut Command, game: &Path| {
             command
                 .args(["serve", "--port", &ports.first.to_string()])
-                .env("TW_SERVER", binary);
+                .env("TW_SERVER", game);
         };
-        let mut serve = Tw::run(&world, "serve", launch);
+        let mut serve = Tw::run(&world, "serve", |cmd| launch(cmd, binary));
         serve.wait_until_it_says("server is ready");
-        check_server(&world, &serve, binary);
-        if round == 0 {
-            let mut other = Tw::run(&world, "other", launch);
-            other.wait_until_it_says("is in use");
+        let owner = check_server(&world, &serve, binary);
+        settled();
+        if let Some(expected) = interrupted.take() {
+            // The gift has to be complete before anybody logs in.
+            assert!(files() == expected, "the gift changed at startup");
+        }
+        // Try the same game as before, and each replacement before the handoff.
+        let again = (round == 0).then_some(binary);
+        let replacement = order.get(round + 1).map(|&(next, _)| next);
+        for next in again.into_iter().chain(replacement) {
+            let saved = files();
+            let mut other = Tw::run(&world, "other", |cmd| launch(cmd, next));
+            other.wait_until_it_says(&format!(
+                "is in use: another tw (pid {}) is using it",
+                serve.child.id()
+            ));
             assert!(!other.child.wait().unwrap().success());
+            assert_eq!(check_server(&world, &serve, binary), owner);
+            assert!(files() == saved, "a refused launch changed the players");
+            settled();
         }
         let mut ann = Client::open(ports.first, Parser::with_gmcp()).unwrap();
         ann.log_in(NAMES[0], PASSWORD);
@@ -203,10 +228,27 @@ fn two_players_keep_their_coins_across_servers() {
         bob.expect(&format!("You carry {} gold", balances[1]));
         assert_eq!(portfolios(), balances);
         assert!(bob.heard_no_panels());
+        let given = (round == 0).then(files);
         serve.interrupt();
-        serve.ends_well();
+        let stopped = serve.ends_well();
+        assert!(!stopped.contains("starting the server (run "), "{stopped}");
         assert_eq!(portfolios(), balances);
+        if let Some(given) = given {
+            // Recreate the cut after the recipient was installed. Use the
+            // two in-game files, before the final saves on a clean stop.
+            let _lock = tw::runtime::DirLock::acquire(&world.root).unwrap();
+            settled();
+            fs::write(&giver, &before).unwrap();
+            fs::write(&kept, &given[0]).unwrap();
+            fs::hard_link(&kept, &link).unwrap();
+            fs::write(&recipient, &given[1]).unwrap();
+            fs::hard_link(&recipient, &staged).unwrap();
+            assert_eq!(portfolios(), [500, balances[1]]);
+            assert!(machine::install::ready(&world.lib()).is_err());
+            interrupted = Some(given);
+        }
     }
+    assert!(interrupted.is_none());
     world.delete();
 }
 
