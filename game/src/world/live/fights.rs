@@ -20,6 +20,7 @@
 use rules::aims::{Aim, Aims, Beginning};
 use rules::position::Position;
 
+use super::super::flags::MonsterFlags;
 use super::super::number::Direction;
 use super::arena::Id;
 use super::rhythm::Rhythms;
@@ -58,8 +59,6 @@ pub enum Turn {
 pub(super) struct Fights {
     fights: Aims,
     charges: Aims,
-    /// Those who have attacked first, in no order.
-    aggressors: Vec<CharacterId>,
     /// Those who hold whom they fight, in no order.
     holders: Vec<CharacterId>,
     /// Which way whoever charges goes, in no order.
@@ -97,13 +96,16 @@ impl Fights {
             .retain(|one| *one != who && Some(*one) != captor);
     }
 
-    fn stop(&mut self, who: CharacterId, end: End) -> Option<CharacterId> {
+    /// Whom they fought and what they leave off, even on a stop without an opponent.
+    fn stop(&mut self, who: CharacterId, end: End) -> (Option<CharacterId>, MonsterFlags) {
         let whom = self.fights.stop(who.birth());
-        if end == End::Stop || whom.is_some() {
+        let off = if end == End::Stop || whom.is_some() {
             self.releases(who);
-            self.aggressors.retain(|one| *one != who);
-        }
-        whom.map(Id::new)
+            MonsterFlags::PATTACK
+        } else {
+            MonsterFlags::default()
+        };
+        (whom.map(Id::new), off)
     }
 }
 
@@ -144,9 +146,15 @@ impl World {
     /// let them. Nothing is held against them any more. Says whom they fought. Whoever fights nobody
     /// stays as they are.
     pub fn stop_fight(&mut self, who: CharacterId) -> Option<CharacterId> {
-        let whom = self.fights.stop(who, End::Stop)?;
+        let whom = self.finish_fight(who, End::Stop)?;
         self.get_up(who);
         Some(whom)
+    }
+
+    fn finish_fight(&mut self, who: CharacterId, end: End) -> Option<CharacterId> {
+        let (whom, off) = self.fights.stop(who, end);
+        self.leaves_off(who, off);
+        whom
     }
 
     /// They stand or sit on their mount, unless their wounds do not let them.
@@ -185,15 +193,16 @@ impl World {
     /// Somebody attacks somebody. If the other one has not attacked first, they have. That lasts until
     /// they stop fighting or leave: `ACT_PATTACK`.
     pub fn accuse(&mut self, who: CharacterId, whom: CharacterId) {
-        let known = self.is_aggressor(whom) || self.is_aggressor(who);
-        if !known && self.character(who).is_some() {
-            self.fights.aggressors.push(who);
+        if !self.is_aggressor(whom) {
+            self.takes_on(who, MonsterFlags::PATTACK);
         }
     }
 
-    /// Whether they are the one who attacked first.
+    /// Whether they count as having attacked first. A monster can come with this mark.
+    /// A program and a god read the same bit.
     pub fn is_aggressor(&self, who: CharacterId) -> bool {
-        self.fights.aggressors.contains(&who)
+        self.character(who)
+            .is_some_and(|is| is.traits().flags.has(MonsterFlags::PATTACK))
     }
 
     /// Somebody holds whom they fight from now on, who may be too badly hurt to fight back. False, and
@@ -307,22 +316,23 @@ impl World {
     /// The dead neither fight nor charge. If they fought, nothing is held against them any more, and
     /// they are not berserk.
     pub(super) fn disarm(&mut self, dead: CharacterId) {
-        self.disarm_for(dead, End::Death);
-    }
-
-    fn disarm_for(&mut self, who: CharacterId, end: End) {
-        if self.fights.stop(who, end).is_some()
-            && let Some(mut effects) = self.effects_mut(who)
+        if self.finish_fight(dead, End::Death).is_some()
+            && let Some(mut effects) = self.effects_mut(dead)
         {
             effects.calm_down();
         }
+        self.stop_charge(dead);
+    }
+
+    /// The mark is gone from whoever comes out of the world.
+    pub(super) fn disarm_leaver(&mut self, who: CharacterId) {
+        self.finish_fight(who, End::Stop);
         self.stop_charge(who);
     }
 
     /// Nobody fights or charges who is gone. Says who did fight them, from the newest in the game to
     /// the oldest, as the server goes through all: they stand now.
     pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Vec<CharacterId> {
-        self.disarm_for(gone, End::Stop);
         self.fights.rhythms.forget(gone);
         self.is_let_alone(gone)
     }
@@ -351,8 +361,6 @@ impl World {
             let bad = pairs(aims.all()).filter(|(who, whom)| !lives(*who) || !is_there(*whom));
             wrong.extend(bad.map(|(who, whom)| format!("{who:?} {what} {whom:?}")));
         }
-        let gone = (self.fights.aggressors.iter()).filter(|who| !is_there(**who));
-        wrong.extend(gone.map(|who| format!("{who:?} has attacked first")));
         let charge = pairs(self.fights.charges.all());
         let lost = charge.filter(|(who, _)| self.charges_to(*who).is_none());
         wrong.extend(lost.map(|(who, _)| format!("{who:?} charges nowhere")));

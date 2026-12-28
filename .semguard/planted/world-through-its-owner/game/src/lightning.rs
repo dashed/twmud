@@ -35,6 +35,8 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.spends_charge(who); //~ world-through-its-owner
     world.after_wave(planted()); //~ world-through-its-owner
     world.accuse(who, whom); //~ world-through-its-owner
+    world.takes_on(who, MonsterFlags::PATTACK); //~ world-through-its-owner
+    world.leaves_off(who, MonsterFlags::PATTACK); //~ world-through-its-owner
     world.builds(who, planted()); //~ world-through-its-owner
     world.comes_to_life(who); //~ world-through-its-owner
     world.calms_down(who); //~ world-through-its-owner

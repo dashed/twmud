@@ -964,7 +964,7 @@ fn a_whole_blow_is_as_in_the_server() {
 #[test]
 fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
     let mut server = server();
-    for (around, fights_back) in [(10, true), (11, false)] {
+    for (around, fights_back) in [(10, true), (11, false), (0, true)] {
         let mut people = vec![monster(); 2 + around];
         people[0].played = Some(Played {
             is_god: false,
@@ -974,6 +974,10 @@ fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
             learned: Vec::new(),
         });
         people[1].own.affected = AffectFlags::ILLUSION;
+        // The monster begins with ACT_PATTACK, like kinds 140 and 5409.
+        if around == 0 {
+            people[1].flags = people[1].flags.with(MonsterFlags::PATTACK);
+        }
         let setting = Setting {
             flags: RoomFlags(0),
             sector: Sector::Inside,
@@ -987,6 +991,23 @@ fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
         let mut ours = Ours::new(&setting);
         // The lowest of all draws: the blow lands on an illusion.
         ours.enter(&mut server, &[0; 80]);
+        if around == 0 {
+            // Through the first fight the monster counts as having begun it.
+            // After both stop, the player who starts the next one does.
+            for step in [
+                Step::Begins(0, 1),
+                Step::Begins(1, 0),
+                Step::Stops(0),
+                Step::Stops(1),
+            ] {
+                let other = theirs(&mut server, step, |_| None);
+                let result = ours.does(step);
+                assert_eq!(result, other, "{step:?}");
+                let first = |who: usize| result.then.people[who].as_ref().unwrap().attacked_first;
+                assert!(!first(0));
+                assert_eq!(first(1), step != Step::Stops(1));
+            }
+        }
         let begin = (0..around).map(|who| Step::Begins(2 + who, 0));
         for step in [Step::Begins(0, 1)].into_iter().chain(begin) {
             let theirs = theirs(&mut server, step, |_| None);
@@ -1000,6 +1021,8 @@ fn whoever_avoids_a_blow_fights_back_if_there_is_room() {
         assert!(Mark::Text(text).is_in(&ours.events), "{:?}", ours.events);
         let struck = ours.then.people[1].as_ref().expect("they live");
         assert_eq!(struck.fights, fights_back.then_some(0));
+        assert!(ours.then.people[0].as_ref().unwrap().attacked_first);
+        assert!(!struck.attacked_first);
     }
 }
 

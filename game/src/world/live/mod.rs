@@ -718,6 +718,7 @@ impl World {
     /// What nobody has taken from them by now ends with them.
     fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         self.remove_belongings(id);
+        self.disarm_leaver(id);
         let character = self.characters.remove(id)?;
         self.variables.forget(Owner::Character(id));
         self.monsters.loses(&character);

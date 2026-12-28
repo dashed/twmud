@@ -6879,7 +6879,7 @@ say I should be gone.
         "progs/objprogs/ring.prg",
         "\
 >fight_prog(100, me=$n, foe=$t) {
-  SendToChar(\"The ring grows warm for \" + GetName(foe) + \".\", me)
+  SendToChar(\"The ring grows warm for \" + GetName(foe) + \". Flags \" + Str(GetFlags(me, \"NPC\")) + \".\", me)
 }
 
 >remove_prog(100, me=$n) {
@@ -11186,12 +11186,13 @@ fn programs_of_fights(seed: u64) -> History {
     // Ann holds it only after the fight and its programs have been seen.
     ann.objects.push(berserk_charm(-1));
     // A god elsewhere hears of a killing and a saved corpse through the log.
-    let reader = Save {
+    let mut reader = Save {
         trust: 9,
         god_info: [1, -1],
         log_flags: 1 << 3,
         ..in_room(GUARDS, GOD)
     };
+    reader.flags |= PlayerFlags::CONTINUOUS.0 as i32;
     // Only 1 spares somebody in death_prog. In arena_prog any nonzero answer suffices.
     let makes: fn(&str) -> World = if seed == SEEDS[0] {
         |label| world(label, "1")
@@ -11239,6 +11240,7 @@ fn programs_of_fights(seed: u64) -> History {
             60,
         )
         .step("time passes", &[(ANN, "look")], 320)
+        .step("who began it", &[(GOD, "stat propann")], 4)
         .step("a charm", &[(ANN, "hold thing"), (GOD, "goto 0")], 4)
         // Transfer leaves the fight for the next round to end in the peaceful Void.
         .step("at peace in the Void", &[(GOD, "transfer propann")], 16)
@@ -11297,6 +11299,9 @@ fn programs_of_fights_do_the_same() {
     let menu = "Pick one: ";
     told.are_read_in(
         &[
+            // Ann, a player, struck the boxer first. Only ACT_PATTACK is set.
+            ("a fight goes on", ANN, "Flags 262144."),
+            ("who began it", GOD, "NPC flags: P-ATTACK"),
             ("fay dies", FAY, menu),
             ("dee dies", DEE, "The city sees to you."),
             ("a wolf", EVE, "You polymorph into"),
