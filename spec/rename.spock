@@ -1,0 +1,394 @@
+// One player changes their name, with any number of interruptions and retries.
+// The folder is locked. No other user can see intervening files. Initial bytes
+// and directory entries are durable. install.spock covers writing the intent.
+// Here one step publishes the complete record. No file is written in place.
+//
+// A failed operation may have taken effect. The next step in either case is
+// the same inspection as after a kill. A loss of power can undo each change
+// of name whose folder has not been flushed, independently of other folders.
+//
+// Driven in neither server: a command cannot choose what reaches disk.
+// `players::a_new_name_is_the_same_in_both_servers` compares names, saves and
+// letters. `keeping::a_kill_while_a_name_changes_loses_nobody` interrupts the
+// C++ server. `kani::rules::rename::proofs::two_cuts_and_a_quiet_boot` checks
+// the Rust recovery steps across two interruptions.
+
+const INTENT_FIRST: Bool;
+const SAVE_FIRST: Bool;
+const LETTERS_FIRST: Bool;
+const KEEP_STALE: Bool;
+const REMOVE_LAST: Bool;
+const TELL_LAST: Bool;
+
+// This slot describes one change. It cannot be a player or a letter.
+type Record =
+    | Missing
+    | Pending
+
+type File =
+    | Empty
+    | Player
+    | Stale
+
+type Answer =
+    | Undecided
+    | Former
+    | Latter
+
+type Stage =
+    | Order
+    | Ordered
+    | Grant
+    | Open
+    | Linked
+    | Mail
+    | Cleared
+    | Vacant
+    | Written
+    | Sure
+    | Dropped
+    | Settled
+    | Gone
+    | Stop
+    | Closed
+    | Report
+    | Done
+    | Down
+
+struct Entry {
+    now: File,
+    may: Set<File>,
+}
+
+fn durable(file: File) -> Entry {
+    Entry { now: file, may: {file} }
+}
+
+impl Entry {
+    fn put(self, file: File) -> Entry {
+        Entry { now: file, may: self.may | {file} }
+    }
+
+    fn flush(self) -> Entry {
+        durable(self.now)
+    }
+}
+
+struct Change {
+    at: Stage,
+    said: Answer,
+    // At some time the server may again make progress without interruption.
+    steady: Bool,
+    // Before the first step, whose letters there were at each name.
+    source: File,
+    destination: File,
+    mark: Record,
+    mark_may: Set<Record>,
+    old_save: Entry,
+    new_save: Entry,
+    old_mail: Entry,
+    new_mail: Entry,
+}
+
+impl Change {
+    action init() -> Change {
+        let source = one_of({Empty, Player});
+        let destination = one_of({Empty, Stale});
+        Change {
+            at: Order,
+            said: Undecided,
+            steady: false,
+            source: source,
+            destination: destination,
+            mark: Missing,
+            mark_may: {Missing},
+            old_save: durable(Player),
+            new_save: durable(Empty),
+            old_mail: durable(source),
+            new_mail: durable(destination),
+        }
+    }
+
+    action go(self) -> Change {
+        require self.at != Done;
+        match self.at {
+            Order => Self {
+                ..self,
+                at: Ordered,
+                mark: Pending,
+                mark_may: self.mark_may | {Pending},
+            },
+            Ordered => Self {
+                ..self,
+                at: Grant,
+                mark_may: if INTENT_FIRST { {self.mark} } else { self.mark_may },
+            },
+            // link the player's original file to the unoccupied destination.
+            Grant => Self {
+                ..self,
+                at: Linked,
+                new_save: self.new_save.put(Player),
+            },
+            // On restart, confirm the record (or its absence) before proceeding.
+            Down => Self {
+                ..self,
+                at: Open,
+                mark_may: {self.mark},
+            },
+            Open => Self {
+                ..self,
+                at: if self.mark == Missing { Report } else { Linked },
+            },
+            // If the new save never appeared, there are no other changes to undo.
+            Linked => Self {
+                ..self,
+                at: if self.new_save.now == Player { Mail } else { Stop },
+                new_save: if SAVE_FIRST { self.new_save.flush() } else { self.new_save },
+            },
+            // Already linked on a previous attempt is different from stale.
+            Mail => Self {
+                ..self,
+                at: Cleared,
+                new_mail:
+                    if self.new_mail.now == Stale && !KEEP_STALE {
+                        self.new_mail.put(Empty)
+                    } else {
+                        self.new_mail
+                    },
+            },
+            // Even an earlier attempt may have removed the former occupant's mail.
+            Cleared => Self {
+                ..self,
+                at: Vacant,
+                new_mail:
+                    if self.destination == Stale && self.new_mail.now == Empty {
+                        self.new_mail.flush()
+                    } else {
+                        self.new_mail
+                    },
+            },
+            // Link the letters when there are any at the old name.
+            Vacant => Self {
+                ..self,
+                at: Written,
+                new_mail:
+                    if self.old_mail.now == Player {
+                        self.new_mail.put(Player)
+                    } else {
+                        self.new_mail
+                    },
+            },
+            Written => Self {
+                ..self,
+                at: Sure,
+                new_mail: if LETTERS_FIRST { self.new_mail.flush() } else { self.new_mail },
+            },
+            Sure => Self {
+                ..self,
+                at: Dropped,
+                old_mail: self.old_mail.put(Empty),
+            },
+            Dropped => Self {
+                ..self,
+                at: Settled,
+                old_mail: self.old_mail.flush(),
+            },
+            Settled => Self {
+                ..self,
+                at: Gone,
+                old_save: self.old_save.put(Empty),
+            },
+            Gone => Self {
+                ..self,
+                at: Stop,
+                old_save: if REMOVE_LAST { self.old_save.flush() } else { self.old_save },
+            },
+            Stop => Self {
+                ..self,
+                at: Closed,
+                mark: Missing,
+                mark_may: self.mark_may | {Missing},
+            },
+            Closed => Self {
+                ..self,
+                at: Report,
+                mark_may: if TELL_LAST { {self.mark} } else { self.mark_may },
+            },
+            Report => Self {
+                ..self,
+                at: Done,
+                said: if self.new_save.now == Player { Latter } else { Former },
+            },
+            Done => self,
+        }
+    }
+
+    action kill(self) -> Change {
+        require !self.steady && self.at != Down;
+        Self {
+            ..self,
+            at: Down,
+        }
+    }
+
+    action power(self) -> Change {
+        require !self.steady;
+        let record = one_of(self.mark_may);
+        let old_save = one_of(self.old_save.may);
+        let new_save = one_of(self.new_save.may);
+        let old_mail = one_of(self.old_mail.may);
+        let new_mail = one_of(self.new_mail.may);
+        Self {
+            ..self,
+            at: Down,
+            mark: record,
+            mark_may: {record},
+            old_save: durable(old_save),
+            new_save: durable(new_save),
+            old_mail: durable(old_mail),
+            new_mail: durable(new_mail),
+        }
+    }
+
+    action quiet(self) -> Change {
+        require !self.steady;
+        Self {
+            ..self,
+            steady: true,
+        }
+    }
+
+    // The old game has finished moving the save and has yet to move the letters.
+    action old_game(self) -> Change {
+        require self.at == Order;
+        Self {
+            ..self,
+            at: Down,
+            old_save: durable(Empty),
+            new_save: durable(Player),
+        }
+    }
+
+    action next(self) -> Change {
+        any { self.go(), self.kill(), self.power(), self.quiet() }
+    }
+
+    fn before(self) -> Bool {
+        self.old_save.now == Player
+        && self.new_save.now == Empty
+        && self.old_mail.now == self.source
+        && self.new_mail.now == self.destination
+    }
+
+    fn after(self) -> Bool {
+        self.old_save.now == Empty
+        && self.new_save.now == Player
+        && self.old_mail.now == Empty
+        && self.new_mail.now == self.source
+    }
+
+    fn no_lost_files(self) -> Bool {
+        (self.old_save.now == Player || self.new_save.now == Player)
+        && (self.source == Player ==> self.old_mail.now == Player || self.new_mail.now == Player)
+    }
+
+    fn nothing_unmarked(self) -> Bool {
+        self.mark == Missing ==> self.before() || self.after()
+    }
+
+    fn safe_to_use(self) -> Bool {
+        self.at == Done
+        ==> self.mark == Missing
+        && self.mark_may == {Missing}
+        && ((self.said == Former && self.before()) || (self.said == Latter && self.after()))
+        && self.old_save == self.old_save.flush()
+        && self.new_save == self.new_save.flush()
+        && self.old_mail == self.old_mail.flush()
+        && self.new_mail == self.new_mail.flush()
+    }
+
+    fn word_kept(self) -> Bool {
+        (self.said == Former ==> self.before()) && (self.said == Latter ==> self.after())
+    }
+
+    fn a_restart_can_finish() -> Temporal {
+        leads_to(fn(s: Change) { s.steady }, fn(s: Change) { s.at == Done })
+    }
+}
+
+model name_and_mail {
+    const INTENT_FIRST = true;
+    const SAVE_FIRST = true;
+    const LETTERS_FIRST = true;
+    const KEEP_STALE = false;
+    const REMOVE_LAST = true;
+    const TELL_LAST = true;
+    init = Change::init;
+    next = Change::next;
+    invariants = [
+        Change::no_lost_files,
+        Change::nothing_unmarked,
+        Change::safe_to_use,
+        Change::word_kept,
+    ];
+    deadlock = false;
+}
+
+model a_quiet_start {
+    ..name_and_mail;
+    invariants = [];
+    properties = [Change::a_restart_can_finish];
+    fairness = [
+        weakly_fair(fn(s: Change) { s.quiet() }),
+        weakly_fair(fn(s: Change) { s.go() }),
+    ];
+}
+
+model original_save_ahead_of_letters {
+    ..name_and_mail;
+    next = Change::old_game;
+    invariants = [Change::nothing_unmarked];
+    expect = invariant(Change::nothing_unmarked);
+}
+
+model bug_no_intent {
+    ..name_and_mail;
+    const INTENT_FIRST = false;
+    invariants = [Change::nothing_unmarked];
+    expect = invariant(Change::nothing_unmarked);
+}
+
+model bug_save_unflushed {
+    ..name_and_mail;
+    const SAVE_FIRST = false;
+    invariants = [Change::no_lost_files];
+    expect = invariant(Change::no_lost_files);
+}
+
+model bug_letters_unflushed {
+    ..name_and_mail;
+    const LETTERS_FIRST = false;
+    invariants = [Change::no_lost_files];
+    expect = invariant(Change::no_lost_files);
+}
+
+model bug_stale_letters {
+    ..name_and_mail;
+    const KEEP_STALE = true;
+    invariants = [Change::nothing_unmarked];
+    expect = invariant(Change::nothing_unmarked);
+}
+
+model bug_old_name_after_power_loss {
+    ..name_and_mail;
+    const REMOVE_LAST = false;
+    invariants = [Change::nothing_unmarked];
+    expect = invariant(Change::nothing_unmarked);
+}
+
+model bug_the_record_comes_back {
+    ..name_and_mail;
+    const TELL_LAST = false;
+    invariants = [Change::safe_to_use];
+    expect = invariant(Change::safe_to_use);
+}

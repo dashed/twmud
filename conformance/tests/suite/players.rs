@@ -1,6 +1,6 @@
 //! A player who logs in, is saved and leaves, in the C++ server and in `game::player`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 
 use conformance::compile::{Build, driver};
@@ -23,7 +23,7 @@ use game::gods::Field;
 use game::leaving::{self, Leaver};
 use game::player::{self, Adjustment, Entered, ToWrite, away, enter, save};
 use game::save::FileName;
-use game::session::{Name, NotRenamed};
+use game::session::Name;
 use game::skills::Skill;
 use game::world::flags::AffectFlags;
 use game::world::live::money::Purse;
@@ -38,6 +38,7 @@ use crate::{cover, reaches, spock_test};
 mod bodies;
 mod hours;
 mod levels;
+mod rename;
 mod rent;
 
 use hours::Street;
@@ -766,20 +767,54 @@ fn a_new_name_is_the_same_in_both_servers() {
     let mut both = Both::start();
     let file = |name: &str| FileName::of(name.as_bytes()).unwrap();
     let [taken, free, old] = [TAKEN, FREE, NAME].map(file);
-    reaches(&["has another name"], 60, characters(), |save| {
-        let [first, other] = [NAME, TAKEN].map(|name| named(save.clone(), name).encode());
-        let mut files = BTreeMap::from([(old.clone(), first), (taken.clone(), other)]);
-        for (name, file) in &files {
-            fs::write(both.files.save_path(name.as_str()), file).unwrap();
+    use ephyra::gens;
+    use rename::{Store, letter};
+
+    let library = both.files.lib().to_path_buf();
+    let mail = |name| library.join(game::mail::file_name(name));
+    fs::create_dir_all(both.files.lib().join("mail/p")).unwrap();
+    let setup = (characters(), gens::bool(), gens::bool(), gens::bool());
+    let cases = ["has another name", "takes letters", "leaves none", "a restart"];
+    reaches(&cases, 60, setup, |(save, incoming, stale, interrupt)| {
+        let mut files = Store::default();
+        for name in [NAME, TAKEN] {
+            let bytes = named(save.clone(), name).encode();
+            files.saves.insert(file(name), bytes.into());
         }
-        let _ = fs::remove_file(both.files.save_path(free.as_str()));
-        let are_there = |files: &BTreeMap<FileName, Vec<u8>>, when: &str| {
+        if incoming {
+            files.letters.insert(old.clone(), letter(&old, 1));
+        }
+        if stale {
+            files.letters.insert(free.clone(), letter(&free, 2));
+        }
+        for name in [&old, &free, &taken] {
+            for (file, bytes) in [
+                (both.files.save_path(name.as_str()), files.saves.get(name)),
+                (mail(name), files.letters.get(name)),
+            ] {
+                if let Some(bytes) = bytes {
+                    fs::write(file, bytes).unwrap();
+                } else if file.try_exists().unwrap() {
+                    fs::remove_file(file).unwrap();
+                }
+            }
+        }
+        let are_there = |files: &Store, when: &str| {
             for name in [&taken, &free, &old] {
-                let there = fs::read(both.files.save_path(name.as_str())).ok();
-                assert!(there.as_ref() == files.get(name), "{when}: {name:?}");
+                for (file, bytes) in [
+                    (both.files.save_path(name.as_str()), files.saves.get(name)),
+                    (mail(name), files.letters.get(name)),
+                ] {
+                    let there = match fs::read(&file) {
+                        Ok(bytes) => Some(bytes),
+                        Err(why) if why.kind() == std::io::ErrorKind::NotFound => None,
+                        Err(why) => panic!("{}: {why}", file.display()),
+                    };
+                    assert!(there.as_deref() == bytes.map(|b| &b[..]), "{when}: {name:?}");
+                }
             }
         };
-        let (save, _) = game::save::read(&files[&old]).unwrap().accept_losses();
+        let (save, _) = game::save::read(&files.saves[&old]).unwrap().accept_losses();
         let (mut sessions, arrival) = alone(NAME.as_bytes());
         let entered = enter(&mut parts(&mut both.world, &mut Lowest), arrival, save);
         let (who, room) = (entered.who, entered.room);
@@ -814,14 +849,7 @@ fn a_new_name_is_the_same_in_both_servers() {
                 both.world.add_item(one, Place::Carried(who)).unwrap()
             });
             assert_eq!(there[0], expected);
-            let moves = |from: &FileName, to: &FileName| {
-                if files.contains_key(to) {
-                    return Err(NotRenamed::Taken);
-                }
-                let file = files.remove(from).ok_or(NotRenamed::Files(()))?;
-                files.insert(to.clone(), file);
-                Ok(())
-            };
+            let moves = |from: &FileName, to: &FileName| files.change(from, to, interrupt);
             let renamed = both
                 .world
                 .rename_player(who, new.as_bytes(), &mut sessions, moves);
@@ -843,10 +871,13 @@ fn a_new_name_is_the_same_in_both_servers() {
 
         assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
         let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
-        files.insert(free.clone(), left.saved.save.to_bytes().unwrap());
+        files.saves.insert(free.clone(), left.saved.save.to_bytes().unwrap().into());
         are_there(&files, "after a save");
         assert_eq!(both.world.check(), Vec::<String>::new());
         cover(true, "has another name");
+        cover(incoming, "takes letters");
+        cover(!incoming && stale, "leaves none");
+        cover(interrupt, "a restart");
     });
     both.stop();
 }

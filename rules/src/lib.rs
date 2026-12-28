@@ -37,6 +37,7 @@ pub mod morals;
 pub mod position;
 pub mod progress;
 pub mod recovery;
+pub mod rename;
 pub mod table;
 pub mod things;
 pub mod timers;

@@ -50,6 +50,15 @@ saves	model	spec/save.spock	bug_mending_never_ends	property(State::mending_ends)
 saves	model	spec/save.spock	limit_mending_needs_a_whole_recovery	property(State::mending_ends)	any
 saves	model	spec/save.spock	limit_autorun_leaves_it_cut	property(State::mending_ends)	any
 saves	model	spec/install.spock	install	proved	any
+saves	model	spec/rename.spock	name_and_mail	ok	any
+saves	model	spec/rename.spock	a_quiet_start	ok	any
+saves	model	spec/rename.spock	original_save_ahead_of_letters	invariant(Change::nothing_unmarked)	any
+saves	model	spec/rename.spock	bug_no_intent	invariant(Change::nothing_unmarked)	any
+saves	model	spec/rename.spock	bug_save_unflushed	invariant(Change::no_lost_files)	any
+saves	model	spec/rename.spock	bug_letters_unflushed	invariant(Change::no_lost_files)	any
+saves	model	spec/rename.spock	bug_stale_letters	invariant(Change::nothing_unmarked)	any
+saves	model	spec/rename.spock	bug_old_name_after_power_loss	invariant(Change::nothing_unmarked)	any
+saves	model	spec/rename.spock	bug_the_record_comes_back	invariant(Change::safe_to_use)	any
 saves	model	spec/install.spock	cpp_with_experience	ok	any
 saves	model	spec/install.spock	limit_experience_loses_power	invariant(Disk::whole_after_power_loss)	any
 saves	model	spec/install.spock	experience_ends_with_a_save	ok	any
@@ -143,6 +152,11 @@ saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_no
 saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	linux
 saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	linux
 saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
+saves	proof	kani	rules::rename::proofs::only_a_complete_name_can_be_used	proved	linux
+saves	proof	kani	rules::rename::proofs::a_different_move_cannot_be_finished	proved	linux
+saves	proof	kani	rules::rename::proofs::the_letters_follow_the_only_name	proved	linux
+saves	proof	kani	rules::rename::proofs::the_first_cut_can_always_be_resumed	proved	linux
+saves	proof	kani	rules::rename::proofs::two_cuts_and_a_quiet_boot	proved	linux
 saves	proof	kani	game::player::enter::proofs::only_a_login_resets_energy_and_gods_gold	proved	linux
 saves	proof	kani	game::player::item::proofs::no_number_is_cut	proved	linux
 saves	proof	kani	game::player::readings::proofs::only_complete_records_are_reported	proved	linux

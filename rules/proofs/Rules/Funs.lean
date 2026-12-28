@@ -114,9 +114,11 @@ def abilities.Limit.Insts.CoreCmpPartialEqLimit.eq
 /-- Trait implementation: [rules::abilities::{impl core::cmp::PartialEq<rules::abilities::Limit> for rules::abilities::Limit}]
  -/
 @[reducible]
-def abilities.Limit.Insts.CoreCmpPartialEqLimit : core.cmp.PartialEq
+impl_def abilities.Limit.Insts.CoreCmpPartialEqLimit : core.cmp.PartialEq
   abilities.Limit abilities.Limit := {
   eq := abilities.Limit.Insts.CoreCmpPartialEqLimit.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    abilities.Limit.Insts.CoreCmpPartialEqLimit
 }
 
 /-- Trait implementation: [rules::abilities::{impl core::marker::StructuralPartialEq for rules::abilities::Limit}]
@@ -222,9 +224,11 @@ def abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities.eq
 /-- Trait implementation: [rules::abilities::{impl core::cmp::PartialEq<rules::abilities::CutAbilities> for rules::abilities::CutAbilities}]
  -/
 @[reducible]
-def abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities :
+impl_def abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities :
   core.cmp.PartialEq abilities.CutAbilities abilities.CutAbilities := {
   eq := abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    abilities.CutAbilities.Insts.CoreCmpPartialEqCutAbilities
 }
 
 /-- Trait implementation: [rules::abilities::{impl core::marker::StructuralPartialEq for rules::abilities::CutAbilities}]
@@ -635,9 +639,10 @@ def aims.Aim.Insts.CoreCmpPartialEqAim.eq
 /-- Trait implementation: [rules::aims::{impl core::cmp::PartialEq<rules::aims::Aim> for rules::aims::Aim}]
  -/
 @[reducible]
-def aims.Aim.Insts.CoreCmpPartialEqAim : core.cmp.PartialEq aims.Aim aims.Aim
-  := {
+impl_def aims.Aim.Insts.CoreCmpPartialEqAim : core.cmp.PartialEq aims.Aim
+  aims.Aim := {
   eq := aims.Aim.Insts.CoreCmpPartialEqAim.eq
+  ne := core.cmp.PartialEq.ne.trait_default aims.Aim.Insts.CoreCmpPartialEqAim
 }
 
 /-- Trait implementation: [rules::aims::{impl core::marker::StructuralPartialEq for rules::aims::Aim}]
@@ -727,9 +732,11 @@ def aims.Beginning.Insts.CoreCmpPartialEqBeginning.eq
 /-- Trait implementation: [rules::aims::{impl core::cmp::PartialEq<rules::aims::Beginning> for rules::aims::Beginning}]
  -/
 @[reducible]
-def aims.Beginning.Insts.CoreCmpPartialEqBeginning : core.cmp.PartialEq
+impl_def aims.Beginning.Insts.CoreCmpPartialEqBeginning : core.cmp.PartialEq
   aims.Beginning aims.Beginning := {
   eq := aims.Beginning.Insts.CoreCmpPartialEqBeginning.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    aims.Beginning.Insts.CoreCmpPartialEqBeginning
 }
 
 /-- Trait implementation: [rules::aims::{impl core::marker::StructuralPartialEq for rules::aims::Beginning}]
@@ -1083,9 +1090,11 @@ def auction.Asked.Insts.CoreCmpPartialEqAsked.eq
 /-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Asked> for rules::auction::Asked}]
  -/
 @[reducible]
-def auction.Asked.Insts.CoreCmpPartialEqAsked : core.cmp.PartialEq
+impl_def auction.Asked.Insts.CoreCmpPartialEqAsked : core.cmp.PartialEq
   auction.Asked auction.Asked := {
   eq := auction.Asked.Insts.CoreCmpPartialEqAsked.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    auction.Asked.Insts.CoreCmpPartialEqAsked
 }
 
 /-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Asked}]
@@ -1188,9 +1197,11 @@ def auction.Refused.Insts.CoreCmpPartialEqRefused.eq
 /-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Refused> for rules::auction::Refused}]
  -/
 @[reducible]
-def auction.Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq
+impl_def auction.Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq
   auction.Refused auction.Refused := {
   eq := auction.Refused.Insts.CoreCmpPartialEqRefused.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    auction.Refused.Insts.CoreCmpPartialEqRefused
 }
 
 /-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Refused}]
@@ -1296,9 +1307,11 @@ def auction.Over.Insts.CoreCmpPartialEqOver.eq
 /-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Over> for rules::auction::Over}]
  -/
 @[reducible]
-def auction.Over.Insts.CoreCmpPartialEqOver : core.cmp.PartialEq auction.Over
-  auction.Over := {
+impl_def auction.Over.Insts.CoreCmpPartialEqOver : core.cmp.PartialEq
+  auction.Over auction.Over := {
   eq := auction.Over.Insts.CoreCmpPartialEqOver.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    auction.Over.Insts.CoreCmpPartialEqOver
 }
 
 /-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Over}]
@@ -1381,9 +1394,11 @@ def auction.Whose.Insts.CoreCmpPartialEqWhose.eq
 /-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::Whose> for rules::auction::Whose}]
  -/
 @[reducible]
-def auction.Whose.Insts.CoreCmpPartialEqWhose : core.cmp.PartialEq
+impl_def auction.Whose.Insts.CoreCmpPartialEqWhose : core.cmp.PartialEq
   auction.Whose auction.Whose := {
   eq := auction.Whose.Insts.CoreCmpPartialEqWhose.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    auction.Whose.Insts.CoreCmpPartialEqWhose
 }
 
 /-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::Whose}]
@@ -1456,9 +1471,11 @@ def auction.End.Insts.CoreCmpPartialEqEnd.eq
 /-- Trait implementation: [rules::auction::{impl core::cmp::PartialEq<rules::auction::End> for rules::auction::End}]
  -/
 @[reducible]
-def auction.End.Insts.CoreCmpPartialEqEnd : core.cmp.PartialEq auction.End
+impl_def auction.End.Insts.CoreCmpPartialEqEnd : core.cmp.PartialEq auction.End
   auction.End := {
   eq := auction.End.Insts.CoreCmpPartialEqEnd.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    auction.End.Insts.CoreCmpPartialEqEnd
 }
 
 /-- Trait implementation: [rules::auction::{impl core::marker::StructuralPartialEq for rules::auction::End}]
@@ -1604,9 +1621,11 @@ def blows.Striker.Insts.CoreCmpPartialEqStriker.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Striker> for rules::blows::Striker}]
  -/
 @[reducible]
-def blows.Striker.Insts.CoreCmpPartialEqStriker : core.cmp.PartialEq
+impl_def blows.Striker.Insts.CoreCmpPartialEqStriker : core.cmp.PartialEq
   blows.Striker blows.Striker := {
   eq := blows.Striker.Insts.CoreCmpPartialEqStriker.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Striker.Insts.CoreCmpPartialEqStriker
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Striker}]
@@ -1655,9 +1674,11 @@ def blows.Sight.Insts.CoreMarkerCopy : core.marker.Copy blows.Sight := {
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Sight> for rules::blows::Sight}]
  -/
 @[reducible]
-def blows.Sight.Insts.CoreCmpPartialEqSight : core.cmp.PartialEq blows.Sight
-  blows.Sight := {
+impl_def blows.Sight.Insts.CoreCmpPartialEqSight : core.cmp.PartialEq
+  blows.Sight blows.Sight := {
   eq := blows.Sight.Insts.CoreCmpPartialEqSight.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Sight.Insts.CoreCmpPartialEqSight
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Sight}]
@@ -1736,9 +1757,11 @@ def blows.Struck.Insts.CoreCmpPartialEqStruck.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Struck> for rules::blows::Struck}]
  -/
 @[reducible]
-def blows.Struck.Insts.CoreCmpPartialEqStruck : core.cmp.PartialEq blows.Struck
-  blows.Struck := {
+impl_def blows.Struck.Insts.CoreCmpPartialEqStruck : core.cmp.PartialEq
+  blows.Struck blows.Struck := {
   eq := blows.Struck.Insts.CoreCmpPartialEqStruck.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Struck.Insts.CoreCmpPartialEqStruck
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Struck}]
@@ -1904,9 +1927,11 @@ def blows.Harm.Insts.CoreCmpPartialEqHarm.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Harm> for rules::blows::Harm}]
  -/
 @[reducible]
-def blows.Harm.Insts.CoreCmpPartialEqHarm : core.cmp.PartialEq blows.Harm
+impl_def blows.Harm.Insts.CoreCmpPartialEqHarm : core.cmp.PartialEq blows.Harm
   blows.Harm := {
   eq := blows.Harm.Insts.CoreCmpPartialEqHarm.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Harm.Insts.CoreCmpPartialEqHarm
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Harm}]
@@ -2203,9 +2228,11 @@ def blows.Wards.Insts.CoreCmpPartialEqWards.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Wards> for rules::blows::Wards}]
  -/
 @[reducible]
-def blows.Wards.Insts.CoreCmpPartialEqWards : core.cmp.PartialEq blows.Wards
-  blows.Wards := {
+impl_def blows.Wards.Insts.CoreCmpPartialEqWards : core.cmp.PartialEq
+  blows.Wards blows.Wards := {
   eq := blows.Wards.Insts.CoreCmpPartialEqWards.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Wards.Insts.CoreCmpPartialEqWards
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Wards}]
@@ -2338,9 +2365,11 @@ def blows.Feels.Insts.CoreCmpPartialEqFeels.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Feels> for rules::blows::Feels}]
  -/
 @[reducible]
-def blows.Feels.Insts.CoreCmpPartialEqFeels : core.cmp.PartialEq blows.Feels
-  blows.Feels := {
+impl_def blows.Feels.Insts.CoreCmpPartialEqFeels : core.cmp.PartialEq
+  blows.Feels blows.Feels := {
   eq := blows.Feels.Insts.CoreCmpPartialEqFeels.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Feels.Insts.CoreCmpPartialEqFeels
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Feels}]
@@ -2476,9 +2505,11 @@ def blows.With.Insts.CoreCmpPartialEqWith.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::With> for rules::blows::With}]
  -/
 @[reducible]
-def blows.With.Insts.CoreCmpPartialEqWith : core.cmp.PartialEq blows.With
+impl_def blows.With.Insts.CoreCmpPartialEqWith : core.cmp.PartialEq blows.With
   blows.With := {
   eq := blows.With.Insts.CoreCmpPartialEqWith.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.With.Insts.CoreCmpPartialEqWith
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::With}]
@@ -2551,9 +2582,11 @@ def blows.Skin.Insts.CoreCmpPartialEqSkin.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Skin> for rules::blows::Skin}]
  -/
 @[reducible]
-def blows.Skin.Insts.CoreCmpPartialEqSkin : core.cmp.PartialEq blows.Skin
+impl_def blows.Skin.Insts.CoreCmpPartialEqSkin : core.cmp.PartialEq blows.Skin
   blows.Skin := {
   eq := blows.Skin.Insts.CoreCmpPartialEqSkin.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Skin.Insts.CoreCmpPartialEqSkin
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Skin}]
@@ -2823,9 +2856,11 @@ def blows.Landing.Insts.CoreCmpPartialEqLanding.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Landing> for rules::blows::Landing}]
  -/
 @[reducible]
-def blows.Landing.Insts.CoreCmpPartialEqLanding : core.cmp.PartialEq
+impl_def blows.Landing.Insts.CoreCmpPartialEqLanding : core.cmp.PartialEq
   blows.Landing blows.Landing := {
   eq := blows.Landing.Insts.CoreCmpPartialEqLanding.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Landing.Insts.CoreCmpPartialEqLanding
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Landing}]
@@ -2926,9 +2961,11 @@ def blows.Pace.Insts.CoreCmpPartialEqPace.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::Pace> for rules::blows::Pace}]
  -/
 @[reducible]
-def blows.Pace.Insts.CoreCmpPartialEqPace : core.cmp.PartialEq blows.Pace
+impl_def blows.Pace.Insts.CoreCmpPartialEqPace : core.cmp.PartialEq blows.Pace
   blows.Pace := {
   eq := blows.Pace.Insts.CoreCmpPartialEqPace.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.Pace.Insts.CoreCmpPartialEqPace
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::Pace}]
@@ -3045,9 +3082,11 @@ def blows.TwoHands.Insts.CoreCmpPartialEqTwoHands.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::TwoHands> for rules::blows::TwoHands}]
  -/
 @[reducible]
-def blows.TwoHands.Insts.CoreCmpPartialEqTwoHands : core.cmp.PartialEq
+impl_def blows.TwoHands.Insts.CoreCmpPartialEqTwoHands : core.cmp.PartialEq
   blows.TwoHands blows.TwoHands := {
   eq := blows.TwoHands.Insts.CoreCmpPartialEqTwoHands.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.TwoHands.Insts.CoreCmpPartialEqTwoHands
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::TwoHands}]
@@ -3124,9 +3163,11 @@ def blows.OffHand.Insts.CoreCmpPartialEqOffHand.eq
 /-- Trait implementation: [rules::blows::{impl core::cmp::PartialEq<rules::blows::OffHand> for rules::blows::OffHand}]
  -/
 @[reducible]
-def blows.OffHand.Insts.CoreCmpPartialEqOffHand : core.cmp.PartialEq
+impl_def blows.OffHand.Insts.CoreCmpPartialEqOffHand : core.cmp.PartialEq
   blows.OffHand blows.OffHand := {
   eq := blows.OffHand.Insts.CoreCmpPartialEqOffHand.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    blows.OffHand.Insts.CoreCmpPartialEqOffHand
 }
 
 /-- Trait implementation: [rules::blows::{impl core::marker::StructuralPartialEq for rules::blows::OffHand}]
@@ -3419,9 +3460,11 @@ def effects.change.Flags.Insts.CoreCmpPartialEqFlags.eq
 /-- Trait implementation: [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::Flags> for rules::effects::change::Flags}]
  -/
 @[reducible]
-def effects.change.Flags.Insts.CoreCmpPartialEqFlags : core.cmp.PartialEq
+impl_def effects.change.Flags.Insts.CoreCmpPartialEqFlags : core.cmp.PartialEq
   effects.change.Flags effects.change.Flags := {
   eq := effects.change.Flags.Insts.CoreCmpPartialEqFlags.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.change.Flags.Insts.CoreCmpPartialEqFlags
 }
 
 /-- Trait implementation: [rules::effects::change::{impl core::marker::StructuralPartialEq for rules::effects::change::Flags}]
@@ -3869,9 +3912,11 @@ def effects.change.Change.Insts.CoreCmpPartialEqChange.eq
 /-- Trait implementation: [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::Change> for rules::effects::change::Change}]
  -/
 @[reducible]
-def effects.change.Change.Insts.CoreCmpPartialEqChange : core.cmp.PartialEq
-  effects.change.Change effects.change.Change := {
+impl_def effects.change.Change.Insts.CoreCmpPartialEqChange :
+  core.cmp.PartialEq effects.change.Change effects.change.Change := {
   eq := effects.change.Change.Insts.CoreCmpPartialEqChange.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.change.Change.Insts.CoreCmpPartialEqChange
 }
 
 /-- Trait implementation: [rules::effects::change::{impl core::marker::StructuralPartialEq for rules::effects::change::Change}]
@@ -4122,9 +4167,11 @@ def effects.change.On.Insts.CoreCmpPartialEqOn.eq
 /-- Trait implementation: [rules::effects::change::{impl core::cmp::PartialEq<rules::effects::change::On> for rules::effects::change::On}]
  -/
 @[reducible]
-def effects.change.On.Insts.CoreCmpPartialEqOn : core.cmp.PartialEq
+impl_def effects.change.On.Insts.CoreCmpPartialEqOn : core.cmp.PartialEq
   effects.change.On effects.change.On := {
   eq := effects.change.On.Insts.CoreCmpPartialEqOn.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.change.On.Insts.CoreCmpPartialEqOn
 }
 
 /-- Trait implementation: [rules::effects::change::{impl core::marker::StructuralPartialEq for rules::effects::change::On}]
@@ -4406,9 +4453,11 @@ def effects.lasting.Hands.Insts.CoreCmpPartialEqHands.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Hands> for rules::effects::lasting::Hands}]
  -/
 @[reducible]
-def effects.lasting.Hands.Insts.CoreCmpPartialEqHands : core.cmp.PartialEq
+impl_def effects.lasting.Hands.Insts.CoreCmpPartialEqHands : core.cmp.PartialEq
   effects.lasting.Hands effects.lasting.Hands := {
   eq := effects.lasting.Hands.Insts.CoreCmpPartialEqHands.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Hands.Insts.CoreCmpPartialEqHands
 }
 
 /-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Form> for rules::effects::lasting::Form}::eq]:
@@ -4436,9 +4485,11 @@ def effects.lasting.Form.Insts.CoreCmpPartialEqForm.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Form> for rules::effects::lasting::Form}]
  -/
 @[reducible]
-def effects.lasting.Form.Insts.CoreCmpPartialEqForm : core.cmp.PartialEq
+impl_def effects.lasting.Form.Insts.CoreCmpPartialEqForm : core.cmp.PartialEq
   effects.lasting.Form effects.lasting.Form := {
   eq := effects.lasting.Form.Insts.CoreCmpPartialEqForm.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Form.Insts.CoreCmpPartialEqForm
 }
 
 /-- [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Lasts> for rules::effects::lasting::Lasts}::eq]:
@@ -4470,9 +4521,11 @@ def effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Lasts> for rules::effects::lasting::Lasts}]
  -/
 @[reducible]
-def effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts : core.cmp.PartialEq
+impl_def effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts : core.cmp.PartialEq
   effects.lasting.Lasts effects.lasting.Lasts := {
   eq := effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Lasts.Insts.CoreCmpPartialEqLasts
 }
 
 /-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Lasts}]
@@ -4657,9 +4710,11 @@ def effects.lasting.Caster.Insts.CoreCmpPartialEqCaster.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Caster> for rules::effects::lasting::Caster}]
  -/
 @[reducible]
-def effects.lasting.Caster.Insts.CoreCmpPartialEqCaster : core.cmp.PartialEq
-  effects.lasting.Caster effects.lasting.Caster := {
+impl_def effects.lasting.Caster.Insts.CoreCmpPartialEqCaster :
+  core.cmp.PartialEq effects.lasting.Caster effects.lasting.Caster := {
   eq := effects.lasting.Caster.Insts.CoreCmpPartialEqCaster.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Caster.Insts.CoreCmpPartialEqCaster
 }
 
 /-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Caster}]
@@ -4754,9 +4809,11 @@ def effects.lasting.Due.Insts.CoreCmpPartialEqDue.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Due> for rules::effects::lasting::Due}]
  -/
 @[reducible]
-def effects.lasting.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq
+impl_def effects.lasting.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq
   effects.lasting.Due effects.lasting.Due := {
   eq := effects.lasting.Due.Insts.CoreCmpPartialEqDue.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Due.Insts.CoreCmpPartialEqDue
 }
 
 /-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Due}]
@@ -4842,9 +4899,11 @@ def effects.lasting.Passed.Insts.CoreCmpPartialEqPassed.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Passed> for rules::effects::lasting::Passed}]
  -/
 @[reducible]
-def effects.lasting.Passed.Insts.CoreCmpPartialEqPassed : core.cmp.PartialEq
-  effects.lasting.Passed effects.lasting.Passed := {
+impl_def effects.lasting.Passed.Insts.CoreCmpPartialEqPassed :
+  core.cmp.PartialEq effects.lasting.Passed effects.lasting.Passed := {
   eq := effects.lasting.Passed.Insts.CoreCmpPartialEqPassed.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Passed.Insts.CoreCmpPartialEqPassed
 }
 
 /-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Passed}]
@@ -5187,9 +5246,11 @@ def effects.lasting.Kept.Insts.CoreCmpPartialEqKept.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Kept> for rules::effects::lasting::Kept}]
  -/
 @[reducible]
-def effects.lasting.Kept.Insts.CoreCmpPartialEqKept : core.cmp.PartialEq
+impl_def effects.lasting.Kept.Insts.CoreCmpPartialEqKept : core.cmp.PartialEq
   effects.lasting.Kept effects.lasting.Kept := {
   eq := effects.lasting.Kept.Insts.CoreCmpPartialEqKept.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Kept.Insts.CoreCmpPartialEqKept
 }
 
 /-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Kept}]
@@ -5290,9 +5351,11 @@ def effects.lasting.Joining.Insts.CoreCmpPartialEqJoining.eq
 /-- Trait implementation: [rules::effects::lasting::{impl core::cmp::PartialEq<rules::effects::lasting::Joining> for rules::effects::lasting::Joining}]
  -/
 @[reducible]
-def effects.lasting.Joining.Insts.CoreCmpPartialEqJoining : core.cmp.PartialEq
-  effects.lasting.Joining effects.lasting.Joining := {
+impl_def effects.lasting.Joining.Insts.CoreCmpPartialEqJoining :
+  core.cmp.PartialEq effects.lasting.Joining effects.lasting.Joining := {
   eq := effects.lasting.Joining.Insts.CoreCmpPartialEqJoining.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.lasting.Joining.Insts.CoreCmpPartialEqJoining
 }
 
 /-- Trait implementation: [rules::effects::lasting::{impl core::marker::StructuralPartialEq for rules::effects::lasting::Joining}]
@@ -5369,9 +5432,11 @@ def effects.EffectId.Insts.CoreCmpPartialEqEffectId.eq
 /-- Trait implementation: [rules::effects::{impl core::cmp::PartialEq<rules::effects::EffectId> for rules::effects::EffectId}]
  -/
 @[reducible]
-def effects.EffectId.Insts.CoreCmpPartialEqEffectId : core.cmp.PartialEq
+impl_def effects.EffectId.Insts.CoreCmpPartialEqEffectId : core.cmp.PartialEq
   effects.EffectId effects.EffectId := {
   eq := effects.EffectId.Insts.CoreCmpPartialEqEffectId.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.EffectId.Insts.CoreCmpPartialEqEffectId
 }
 
 /-- Trait implementation: [rules::effects::{impl core::marker::StructuralPartialEq for rules::effects::EffectId}]
@@ -6642,9 +6707,11 @@ def effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers.eq
 /-- Trait implementation: [rules::effects::numbers::{impl core::cmp::PartialEq<rules::effects::numbers::Numbers> for rules::effects::numbers::Numbers}]
  -/
 @[reducible]
-def effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers : core.cmp.PartialEq
-  effects.numbers.Numbers effects.numbers.Numbers := {
+impl_def effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers :
+  core.cmp.PartialEq effects.numbers.Numbers effects.numbers.Numbers := {
   eq := effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.numbers.Numbers.Insts.CoreCmpPartialEqNumbers
 }
 
 /-- Trait implementation: [rules::effects::numbers::{impl core::marker::StructuralPartialEq for rules::effects::numbers::Numbers}]
@@ -6705,9 +6772,11 @@ def effects.numbers.Strength.Insts.CoreDefaultDefault : core.default.Default
 /-- Trait implementation: [rules::effects::numbers::{impl core::cmp::PartialEq<rules::effects::numbers::Strength> for rules::effects::numbers::Strength}]
  -/
 @[reducible]
-def effects.numbers.Strength.Insts.CoreCmpPartialEqStrength :
+impl_def effects.numbers.Strength.Insts.CoreCmpPartialEqStrength :
   core.cmp.PartialEq effects.numbers.Strength effects.numbers.Strength := {
   eq := effects.numbers.Strength.Insts.CoreCmpPartialEqStrength.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    effects.numbers.Strength.Insts.CoreCmpPartialEqStrength
 }
 
 /-- Trait implementation: [rules::effects::numbers::{impl core::marker::StructuralPartialEq for rules::effects::numbers::Strength}]
@@ -7661,9 +7730,11 @@ def experience.Learner.Insts.CoreCmpPartialEqLearner.eq
 /-- Trait implementation: [rules::experience::{impl core::cmp::PartialEq<rules::experience::Learner> for rules::experience::Learner}]
  -/
 @[reducible]
-def experience.Learner.Insts.CoreCmpPartialEqLearner : core.cmp.PartialEq
+impl_def experience.Learner.Insts.CoreCmpPartialEqLearner : core.cmp.PartialEq
   experience.Learner experience.Learner := {
   eq := experience.Learner.Insts.CoreCmpPartialEqLearner.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    experience.Learner.Insts.CoreCmpPartialEqLearner
 }
 
 /-- Trait implementation: [rules::experience::{impl core::marker::StructuralPartialEq for rules::experience::Learner}]
@@ -7871,9 +7942,11 @@ def experience.Learned.Insts.CoreCmpPartialEqLearned.eq
 /-- Trait implementation: [rules::experience::{impl core::cmp::PartialEq<rules::experience::Learned> for rules::experience::Learned}]
  -/
 @[reducible]
-def experience.Learned.Insts.CoreCmpPartialEqLearned : core.cmp.PartialEq
+impl_def experience.Learned.Insts.CoreCmpPartialEqLearned : core.cmp.PartialEq
   experience.Learned experience.Learned := {
   eq := experience.Learned.Insts.CoreCmpPartialEqLearned.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    experience.Learned.Insts.CoreCmpPartialEqLearned
 }
 
 /-- Trait implementation: [rules::experience::{impl core::marker::StructuralPartialEq for rules::experience::Learned}]
@@ -8215,25 +8288,31 @@ def flags.MoreAffectFlags.Insts.CoreDefaultDefault : core.default.Default
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::AffectFlags> for rules::flags::AffectFlags}]
  -/
 @[reducible]
-def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags : core.cmp.PartialEq
-  flags.AffectFlags flags.AffectFlags := {
+impl_def flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags :
+  core.cmp.PartialEq flags.AffectFlags flags.AffectFlags := {
   eq := flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    flags.AffectFlags.Insts.CoreCmpPartialEqAffectFlags
 }
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunities> for rules::flags::Immunities}]
  -/
 @[reducible]
-def flags.Immunities.Insts.CoreCmpPartialEqImmunities : core.cmp.PartialEq
+impl_def flags.Immunities.Insts.CoreCmpPartialEqImmunities : core.cmp.PartialEq
   flags.Immunities flags.Immunities := {
   eq := flags.Immunities.Insts.CoreCmpPartialEqImmunities.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    flags.Immunities.Insts.CoreCmpPartialEqImmunities
 }
 
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::MoreAffectFlags> for rules::flags::MoreAffectFlags}]
  -/
 @[reducible]
-def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags :
+impl_def flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags :
   core.cmp.PartialEq flags.MoreAffectFlags flags.MoreAffectFlags := {
   eq := flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    flags.MoreAffectFlags.Insts.CoreCmpPartialEqMoreAffectFlags
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::AffectFlags}]
@@ -9006,9 +9085,11 @@ def flags.Immunity.Insts.CoreDefaultDefault : core.default.Default
 /-- Trait implementation: [rules::flags::{impl core::cmp::PartialEq<rules::flags::Immunity> for rules::flags::Immunity}]
  -/
 @[reducible]
-def flags.Immunity.Insts.CoreCmpPartialEqImmunity : core.cmp.PartialEq
+impl_def flags.Immunity.Insts.CoreCmpPartialEqImmunity : core.cmp.PartialEq
   flags.Immunity flags.Immunity := {
   eq := flags.Immunity.Insts.CoreCmpPartialEqImmunity.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    flags.Immunity.Insts.CoreCmpPartialEqImmunity
 }
 
 /-- Trait implementation: [rules::flags::{impl core::marker::StructuralPartialEq for rules::flags::Immunity}]
@@ -9092,9 +9173,11 @@ def gold.Account.Insts.CoreFmtDebug : core.fmt.Debug gold.Account := {
 /-- Trait implementation: [rules::handles::{impl core::cmp::PartialEq<rules::handles::Birth> for rules::handles::Birth}]
  -/
 @[reducible]
-def handles.Birth.Insts.CoreCmpPartialEqBirth : core.cmp.PartialEq
+impl_def handles.Birth.Insts.CoreCmpPartialEqBirth : core.cmp.PartialEq
   handles.Birth handles.Birth := {
   eq := handles.Birth.Insts.CoreCmpPartialEqBirth.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    handles.Birth.Insts.CoreCmpPartialEqBirth
 }
 
 /-- [rules::gold::{impl core::cmp::PartialEq<rules::gold::Account> for rules::gold::Account}::eq]:
@@ -9125,9 +9208,11 @@ def gold.Account.Insts.CoreCmpPartialEqAccount.eq
 /-- Trait implementation: [rules::gold::{impl core::cmp::PartialEq<rules::gold::Account> for rules::gold::Account}]
  -/
 @[reducible]
-def gold.Account.Insts.CoreCmpPartialEqAccount : core.cmp.PartialEq
+impl_def gold.Account.Insts.CoreCmpPartialEqAccount : core.cmp.PartialEq
   gold.Account gold.Account := {
   eq := gold.Account.Insts.CoreCmpPartialEqAccount.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    gold.Account.Insts.CoreCmpPartialEqAccount
 }
 
 /-- Trait implementation: [rules::gold::{impl core::marker::StructuralPartialEq for rules::gold::Account}]
@@ -9237,9 +9322,11 @@ def gold.CannotPay.Insts.CoreCmpPartialEqCannotPay.eq
 /-- Trait implementation: [rules::gold::{impl core::cmp::PartialEq<rules::gold::CannotPay> for rules::gold::CannotPay}]
  -/
 @[reducible]
-def gold.CannotPay.Insts.CoreCmpPartialEqCannotPay : core.cmp.PartialEq
+impl_def gold.CannotPay.Insts.CoreCmpPartialEqCannotPay : core.cmp.PartialEq
   gold.CannotPay gold.CannotPay := {
   eq := gold.CannotPay.Insts.CoreCmpPartialEqCannotPay.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    gold.CannotPay.Insts.CoreCmpPartialEqCannotPay
 }
 
 /-- Trait implementation: [rules::gold::{impl core::marker::StructuralPartialEq for rules::gold::CannotPay}]
@@ -9313,9 +9400,11 @@ def gold.CannotClose.Insts.CoreCmpPartialEqCannotClose.eq
 /-- Trait implementation: [rules::gold::{impl core::cmp::PartialEq<rules::gold::CannotClose> for rules::gold::CannotClose}]
  -/
 @[reducible]
-def gold.CannotClose.Insts.CoreCmpPartialEqCannotClose : core.cmp.PartialEq
-  gold.CannotClose gold.CannotClose := {
+impl_def gold.CannotClose.Insts.CoreCmpPartialEqCannotClose :
+  core.cmp.PartialEq gold.CannotClose gold.CannotClose := {
   eq := gold.CannotClose.Insts.CoreCmpPartialEqCannotClose.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    gold.CannotClose.Insts.CoreCmpPartialEqCannotClose
 }
 
 /-- Trait implementation: [rules::gold::{impl core::marker::StructuralPartialEq for rules::gold::CannotClose}]
@@ -10009,9 +10098,11 @@ def install.Installed.Insts.CoreCmpPartialEqInstalled.eq
 /-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::Installed> for rules::install::Installed}]
  -/
 @[reducible]
-def install.Installed.Insts.CoreCmpPartialEqInstalled : core.cmp.PartialEq
+impl_def install.Installed.Insts.CoreCmpPartialEqInstalled : core.cmp.PartialEq
   install.Installed install.Installed := {
   eq := install.Installed.Insts.CoreCmpPartialEqInstalled.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.Installed.Insts.CoreCmpPartialEqInstalled
 }
 
 /-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::Installed}]
@@ -10149,10 +10240,12 @@ def install.Failed.Insts.CoreCmpPartialEqFailed.eq
 /-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::Failed<E>> for rules::install::Failed<E>}]
  -/
 @[reducible]
-def install.Failed.Insts.CoreCmpPartialEqFailed {E : Type _}
+impl_def install.Failed.Insts.CoreCmpPartialEqFailed {E : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
   (install.Failed E) (install.Failed E) := {
   eq := install.Failed.Insts.CoreCmpPartialEqFailed.eq corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (install.Failed.Insts.CoreCmpPartialEqFailed corecmpPartialEqInst)
 }
 
 /-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::Failed<E>}]
@@ -10200,9 +10293,11 @@ def install.Step.Insts.CoreMarkerCopy : core.marker.Copy install.Step := {
 /-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::Step> for rules::install::Step}]
  -/
 @[reducible]
-def install.Step.Insts.CoreCmpPartialEqStep : core.cmp.PartialEq install.Step
-  install.Step := {
+impl_def install.Step.Insts.CoreCmpPartialEqStep : core.cmp.PartialEq
+  install.Step install.Step := {
   eq := install.Step.Insts.CoreCmpPartialEqStep.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.Step.Insts.CoreCmpPartialEqStep
 }
 
 /-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::Step}]
@@ -10372,11 +10467,13 @@ def install.KeptError.Insts.CoreCmpPartialEqKeptError.eq
 /-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::KeptError<E>> for rules::install::KeptError<E>}]
  -/
 @[reducible]
-def install.KeptError.Insts.CoreCmpPartialEqKeptError {E : Type _}
+impl_def install.KeptError.Insts.CoreCmpPartialEqKeptError {E : Type _}
   (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
   (install.KeptError E) (install.KeptError E) := {
   eq := install.KeptError.Insts.CoreCmpPartialEqKeptError.eq
     corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (install.KeptError.Insts.CoreCmpPartialEqKeptError corecmpPartialEqInst)
 }
 
 /-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::KeptError<E>}]
@@ -10582,9 +10679,11 @@ def position.Position.Insts.CoreCmpPartialEqPosition.eq
 /-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Position> for rules::position::Position}]
  -/
 @[reducible]
-def position.Position.Insts.CoreCmpPartialEqPosition : core.cmp.PartialEq
+impl_def position.Position.Insts.CoreCmpPartialEqPosition : core.cmp.PartialEq
   position.Position position.Position := {
   eq := position.Position.Insts.CoreCmpPartialEqPosition.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    position.Position.Insts.CoreCmpPartialEqPosition
 }
 
 /-- [rules::life::{impl core::cmp::PartialEq<rules::life::State> for rules::life::State}::eq]:
@@ -10617,9 +10716,11 @@ def life.Life.Insts.CoreCmpPartialEqLife.eq
 /-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Life> for rules::life::Life}]
  -/
 @[reducible]
-def life.Life.Insts.CoreCmpPartialEqLife : core.cmp.PartialEq life.Life
+impl_def life.Life.Insts.CoreCmpPartialEqLife : core.cmp.PartialEq life.Life
   life.Life := {
   eq := life.Life.Insts.CoreCmpPartialEqLife.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    life.Life.Insts.CoreCmpPartialEqLife
 }
 
 /-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Life}]
@@ -10668,9 +10769,11 @@ def life.State.Insts.CoreMarkerCopy : core.marker.Copy life.State := {
 /-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::State> for rules::life::State}]
  -/
 @[reducible]
-def life.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq life.State
+impl_def life.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq life.State
   life.State := {
   eq := life.State.Insts.CoreCmpPartialEqState.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    life.State.Insts.CoreCmpPartialEqState
 }
 
 /-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::State}]
@@ -10746,9 +10849,11 @@ def life.Outcome.Insts.CoreCmpPartialEqOutcome.eq
 /-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Outcome> for rules::life::Outcome}]
  -/
 @[reducible]
-def life.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
+impl_def life.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
   life.Outcome life.Outcome := {
   eq := life.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    life.Outcome.Insts.CoreCmpPartialEqOutcome
 }
 
 /-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Outcome}]
@@ -10819,9 +10924,11 @@ def life.Body.Insts.CoreCmpPartialEqBody.eq
 /-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Body> for rules::life::Body}]
  -/
 @[reducible]
-def life.Body.Insts.CoreCmpPartialEqBody : core.cmp.PartialEq life.Body
+impl_def life.Body.Insts.CoreCmpPartialEqBody : core.cmp.PartialEq life.Body
   life.Body := {
   eq := life.Body.Insts.CoreCmpPartialEqBody.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    life.Body.Insts.CoreCmpPartialEqBody
 }
 
 /-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Body}]
@@ -10894,9 +11001,11 @@ def life.Living.Insts.CoreCmpPartialEqLiving.eq
 /-- Trait implementation: [rules::life::{impl core::cmp::PartialEq<rules::life::Living> for rules::life::Living}]
  -/
 @[reducible]
-def life.Living.Insts.CoreCmpPartialEqLiving : core.cmp.PartialEq life.Living
-  life.Living := {
+impl_def life.Living.Insts.CoreCmpPartialEqLiving : core.cmp.PartialEq
+  life.Living life.Living := {
   eq := life.Living.Insts.CoreCmpPartialEqLiving.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    life.Living.Insts.CoreCmpPartialEqLiving
 }
 
 /-- Trait implementation: [rules::life::{impl core::marker::StructuralPartialEq for rules::life::Living}]
@@ -11517,9 +11626,11 @@ def morals.Side.Insts.CoreCmpPartialEqSide.eq
 /-- Trait implementation: [rules::morals::{impl core::cmp::PartialEq<rules::morals::Side> for rules::morals::Side}]
  -/
 @[reducible]
-def morals.Side.Insts.CoreCmpPartialEqSide : core.cmp.PartialEq morals.Side
-  morals.Side := {
+impl_def morals.Side.Insts.CoreCmpPartialEqSide : core.cmp.PartialEq
+  morals.Side morals.Side := {
   eq := morals.Side.Insts.CoreCmpPartialEqSide.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    morals.Side.Insts.CoreCmpPartialEqSide
 }
 
 /-- Trait implementation: [rules::morals::{impl core::marker::StructuralPartialEq for rules::morals::Side}]
@@ -11701,9 +11812,11 @@ def position.Condition.Insts.CoreCmpPartialEqCondition.eq
 /-- Trait implementation: [rules::position::{impl core::cmp::PartialEq<rules::position::Condition> for rules::position::Condition}]
  -/
 @[reducible]
-def position.Condition.Insts.CoreCmpPartialEqCondition : core.cmp.PartialEq
-  position.Condition position.Condition := {
+impl_def position.Condition.Insts.CoreCmpPartialEqCondition :
+  core.cmp.PartialEq position.Condition position.Condition := {
   eq := position.Condition.Insts.CoreCmpPartialEqCondition.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    position.Condition.Insts.CoreCmpPartialEqCondition
 }
 
 /-- Trait implementation: [rules::position::{impl core::marker::StructuralPartialEq for rules::position::Condition}]
@@ -11788,9 +11901,11 @@ def progress.Progress.Insts.CoreCmpPartialEqProgress.eq
 /-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::Progress> for rules::progress::Progress}]
  -/
 @[reducible]
-def progress.Progress.Insts.CoreCmpPartialEqProgress : core.cmp.PartialEq
+impl_def progress.Progress.Insts.CoreCmpPartialEqProgress : core.cmp.PartialEq
   progress.Progress progress.Progress := {
   eq := progress.Progress.Insts.CoreCmpPartialEqProgress.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    progress.Progress.Insts.CoreCmpPartialEqProgress
 }
 
 /-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::Progress}]
@@ -11891,9 +12006,11 @@ def progress.TooEarly.Insts.CoreCmpPartialEqTooEarly.eq
 /-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::TooEarly> for rules::progress::TooEarly}]
  -/
 @[reducible]
-def progress.TooEarly.Insts.CoreCmpPartialEqTooEarly : core.cmp.PartialEq
+impl_def progress.TooEarly.Insts.CoreCmpPartialEqTooEarly : core.cmp.PartialEq
   progress.TooEarly progress.TooEarly := {
   eq := progress.TooEarly.Insts.CoreCmpPartialEqTooEarly.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    progress.TooEarly.Insts.CoreCmpPartialEqTooEarly
 }
 
 /-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::TooEarly}]
@@ -11977,9 +12094,11 @@ def progress.Before.Insts.CoreCmpPartialEqBefore.eq
 /-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::Before> for rules::progress::Before}]
  -/
 @[reducible]
-def progress.Before.Insts.CoreCmpPartialEqBefore : core.cmp.PartialEq
+impl_def progress.Before.Insts.CoreCmpPartialEqBefore : core.cmp.PartialEq
   progress.Before progress.Before := {
   eq := progress.Before.Insts.CoreCmpPartialEqBefore.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    progress.Before.Insts.CoreCmpPartialEqBefore
 }
 
 /-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::Before}]
@@ -12062,9 +12181,11 @@ def progress.CannotRise.Insts.CoreCmpPartialEqCannotRise.eq
 /-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::CannotRise> for rules::progress::CannotRise}]
  -/
 @[reducible]
-def progress.CannotRise.Insts.CoreCmpPartialEqCannotRise : core.cmp.PartialEq
-  progress.CannotRise progress.CannotRise := {
+impl_def progress.CannotRise.Insts.CoreCmpPartialEqCannotRise :
+  core.cmp.PartialEq progress.CannotRise progress.CannotRise := {
   eq := progress.CannotRise.Insts.CoreCmpPartialEqCannotRise.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    progress.CannotRise.Insts.CoreCmpPartialEqCannotRise
 }
 
 /-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::CannotRise}]
@@ -12111,9 +12232,11 @@ def progress.Given.Insts.CoreCmpPartialEqGiven.eq
 /-- Trait implementation: [rules::progress::{impl core::cmp::PartialEq<rules::progress::Given> for rules::progress::Given}]
  -/
 @[reducible]
-def progress.Given.Insts.CoreCmpPartialEqGiven : core.cmp.PartialEq
+impl_def progress.Given.Insts.CoreCmpPartialEqGiven : core.cmp.PartialEq
   progress.Given progress.Given := {
   eq := progress.Given.Insts.CoreCmpPartialEqGiven.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    progress.Given.Insts.CoreCmpPartialEqGiven
 }
 
 /-- Trait implementation: [rules::progress::{impl core::marker::StructuralPartialEq for rules::progress::Given}]
@@ -12560,9 +12683,11 @@ def recovery.Found.Insts.CoreCmpPartialEqFound.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Found> for rules::recovery::Found}]
  -/
 @[reducible]
-def recovery.Found.Insts.CoreCmpPartialEqFound : core.cmp.PartialEq
+impl_def recovery.Found.Insts.CoreCmpPartialEqFound : core.cmp.PartialEq
   recovery.Found recovery.Found := {
   eq := recovery.Found.Insts.CoreCmpPartialEqFound.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Found.Insts.CoreCmpPartialEqFound
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Found}]
@@ -12634,9 +12759,11 @@ def recovery.Copy.Insts.CoreCmpPartialEqCopy.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Copy> for rules::recovery::Copy}]
  -/
 @[reducible]
-def recovery.Copy.Insts.CoreCmpPartialEqCopy : core.cmp.PartialEq recovery.Copy
-  recovery.Copy := {
+impl_def recovery.Copy.Insts.CoreCmpPartialEqCopy : core.cmp.PartialEq
+  recovery.Copy recovery.Copy := {
   eq := recovery.Copy.Insts.CoreCmpPartialEqCopy.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Copy.Insts.CoreCmpPartialEqCopy
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Copy}]
@@ -12739,9 +12866,11 @@ def recovery.Files.Insts.CoreCmpPartialEqFiles.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Files> for rules::recovery::Files}]
  -/
 @[reducible]
-def recovery.Files.Insts.CoreCmpPartialEqFiles : core.cmp.PartialEq
+impl_def recovery.Files.Insts.CoreCmpPartialEqFiles : core.cmp.PartialEq
   recovery.Files recovery.Files := {
   eq := recovery.Files.Insts.CoreCmpPartialEqFiles.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Files.Insts.CoreCmpPartialEqFiles
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Files}]
@@ -12822,9 +12951,11 @@ def recovery.Restored.Insts.CoreCmpPartialEqRestored.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Restored> for rules::recovery::Restored}]
  -/
 @[reducible]
-def recovery.Restored.Insts.CoreCmpPartialEqRestored : core.cmp.PartialEq
+impl_def recovery.Restored.Insts.CoreCmpPartialEqRestored : core.cmp.PartialEq
   recovery.Restored recovery.Restored := {
   eq := recovery.Restored.Insts.CoreCmpPartialEqRestored.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Restored.Insts.CoreCmpPartialEqRestored
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Restored}]
@@ -12900,9 +13031,11 @@ def recovery.Leftover.Insts.CoreCmpPartialEqLeftover.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Leftover> for rules::recovery::Leftover}]
  -/
 @[reducible]
-def recovery.Leftover.Insts.CoreCmpPartialEqLeftover : core.cmp.PartialEq
+impl_def recovery.Leftover.Insts.CoreCmpPartialEqLeftover : core.cmp.PartialEq
   recovery.Leftover recovery.Leftover := {
   eq := recovery.Leftover.Insts.CoreCmpPartialEqLeftover.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Leftover.Insts.CoreCmpPartialEqLeftover
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Leftover}]
@@ -12977,9 +13110,11 @@ def recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::CrashSave> for rules::recovery::CrashSave}]
  -/
 @[reducible]
-def recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave : core.cmp.PartialEq
-  recovery.CrashSave recovery.CrashSave := {
+impl_def recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave :
+  core.cmp.PartialEq recovery.CrashSave recovery.CrashSave := {
   eq := recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.CrashSave.Insts.CoreCmpPartialEqCrashSave
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::CrashSave}]
@@ -13065,9 +13200,11 @@ def recovery.Outcome.Insts.CoreCmpPartialEqOutcome.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Outcome> for rules::recovery::Outcome}]
  -/
 @[reducible]
-def recovery.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
+impl_def recovery.Outcome.Insts.CoreCmpPartialEqOutcome : core.cmp.PartialEq
   recovery.Outcome recovery.Outcome := {
   eq := recovery.Outcome.Insts.CoreCmpPartialEqOutcome.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Outcome.Insts.CoreCmpPartialEqOutcome
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Outcome}]
@@ -13170,9 +13307,11 @@ def recovery.Plan.Insts.CoreCmpPartialEqPlan.eq
 /-- Trait implementation: [rules::recovery::{impl core::cmp::PartialEq<rules::recovery::Plan> for rules::recovery::Plan}]
  -/
 @[reducible]
-def recovery.Plan.Insts.CoreCmpPartialEqPlan : core.cmp.PartialEq recovery.Plan
-  recovery.Plan := {
+impl_def recovery.Plan.Insts.CoreCmpPartialEqPlan : core.cmp.PartialEq
+  recovery.Plan recovery.Plan := {
   eq := recovery.Plan.Insts.CoreCmpPartialEqPlan.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    recovery.Plan.Insts.CoreCmpPartialEqPlan
 }
 
 /-- Trait implementation: [rules::recovery::{impl core::marker::StructuralPartialEq for rules::recovery::Plan}]
@@ -13403,6 +13542,1438 @@ def recovery.plan (files : recovery.Files) : Result recovery.Plan := do
         mended_aside := false
       }
 
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Pair}::clone]:
+
+    Visibility: public -/
+def rename.Pair.Insts.CoreCloneClone.clone
+  (self : rename.Pair) : Result rename.Pair := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Pair}]
+ -/
+@[reducible]
+def rename.Pair.Insts.CoreCloneClone : core.clone.Clone rename.Pair := {
+  clone := rename.Pair.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Pair}]
+ -/
+@[reducible]
+def rename.Pair.Insts.CoreMarkerCopy : core.marker.Copy rename.Pair := {
+  cloneInst := rename.Pair.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Pair> for rules::rename::Pair}::eq]:
+
+    Visibility: public -/
+def rename.Pair.Insts.CoreCmpPartialEqPair.eq
+  (self : rename.Pair) (other : rename.Pair) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Pair> for rules::rename::Pair}]
+ -/
+@[reducible]
+impl_def rename.Pair.Insts.CoreCmpPartialEqPair : core.cmp.PartialEq
+  rename.Pair rename.Pair := {
+  eq := rename.Pair.Insts.CoreCmpPartialEqPair.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.Pair.Insts.CoreCmpPartialEqPair
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Pair}]
+ -/
+@[reducible]
+def rename.Pair.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.Pair := {
+}
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Pair}]
+ -/
+@[reducible]
+impl_def rename.Pair.Insts.CoreCmpEq : core.cmp.Eq rename.Pair := {
+  partialEqInst := rename.Pair.Insts.CoreCmpPartialEqPair
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    rename.Pair.Insts.CoreCmpEq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Pair}::fmt]:
+
+    Visibility: public -/
+def rename.Pair.Insts.CoreFmtDebug.fmt
+  (self : rename.Pair) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | rename.Pair.Neither =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Neither Old New Same Separate") 0#usize
+  | rename.Pair.Old =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Neither Old New Same Separate") 8#usize
+  | rename.Pair.New =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Neither Old New Same Separate") 12#usize
+  | rename.Pair.Same =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Neither Old New Same Separate") 16#usize
+  | rename.Pair.Separate =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Neither Old New Same Separate") 21#usize
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Pair}]
+ -/
+@[reducible]
+def rename.Pair.Insts.CoreFmtDebug : core.fmt.Debug rename.Pair := {
+  fmt := rename.Pair.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Intent}::clone]:
+
+    Visibility: public -/
+def rename.Intent.Insts.CoreCloneClone.clone
+  (self : rename.Intent) : Result rename.Intent := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Intent}]
+ -/
+@[reducible]
+def rename.Intent.Insts.CoreCloneClone : core.clone.Clone rename.Intent := {
+  clone := rename.Intent.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Intent}]
+ -/
+@[reducible]
+def rename.Intent.Insts.CoreMarkerCopy : core.marker.Copy rename.Intent := {
+  cloneInst := rename.Intent.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Intent> for rules::rename::Intent}::eq]:
+
+    Visibility: public -/
+def rename.Intent.Insts.CoreCmpPartialEqIntent.eq
+  (self : rename.Intent) (other : rename.Intent) : Result Bool := do
+  if self.letters = other.letters
+  then ok (self.stale = other.stale)
+  else ok false
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Intent> for rules::rename::Intent}]
+ -/
+@[reducible]
+impl_def rename.Intent.Insts.CoreCmpPartialEqIntent : core.cmp.PartialEq
+  rename.Intent rename.Intent := {
+  eq := rename.Intent.Insts.CoreCmpPartialEqIntent.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.Intent.Insts.CoreCmpPartialEqIntent
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Intent}]
+ -/
+@[reducible]
+def rename.Intent.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.Intent := {
+}
+
+/-- [rules::rename::{impl core::cmp::Eq for rules::rename::Intent}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def rename.Intent.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : rename.Intent) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Intent}]
+ -/
+@[reducible]
+def rename.Intent.Insts.CoreCmpEq : core.cmp.Eq rename.Intent := {
+  partialEqInst := rename.Intent.Insts.CoreCmpPartialEqIntent
+  assert_fields_are_eq := rename.Intent.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Intent}::fmt]:
+
+    Visibility: public -/
+def rename.Intent.Insts.CoreFmtDebug.fmt
+  (self : rename.Intent) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.letters
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.stale
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Intent letters stale") dyn dyn1
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Intent}]
+ -/
+@[reducible]
+def rename.Intent.Insts.CoreFmtDebug : core.fmt.Debug rename.Intent := {
+  fmt := rename.Intent.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Next}::clone]:
+
+    Visibility: public -/
+def rename.Next.Insts.CoreCloneClone.clone
+  (self : rename.Next) : Result rename.Next := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Next}]
+ -/
+@[reducible]
+def rename.Next.Insts.CoreCloneClone : core.clone.Clone rename.Next := {
+  clone := rename.Next.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Next}]
+ -/
+@[reducible]
+def rename.Next.Insts.CoreMarkerCopy : core.marker.Copy rename.Next := {
+  cloneInst := rename.Next.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Next> for rules::rename::Next}::eq]:
+
+    Visibility: public -/
+def rename.Next.Insts.CoreCmpPartialEqNext.eq
+  (self : rename.Next) (other : rename.Next) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Next> for rules::rename::Next}]
+ -/
+@[reducible]
+impl_def rename.Next.Insts.CoreCmpPartialEqNext : core.cmp.PartialEq
+  rename.Next rename.Next := {
+  eq := rename.Next.Insts.CoreCmpPartialEqNext.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.Next.Insts.CoreCmpPartialEqNext
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Next}]
+ -/
+@[reducible]
+def rename.Next.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.Next := {
+}
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Next}]
+ -/
+@[reducible]
+impl_def rename.Next.Insts.CoreCmpEq : core.cmp.Eq rename.Next := {
+  partialEqInst := rename.Next.Insts.CoreCmpPartialEqNext
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    rename.Next.Insts.CoreCmpEq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Next}::fmt]:
+
+    Visibility: public -/
+def rename.Next.Insts.CoreFmtDebug.fmt
+  (self : rename.Next) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | rename.Next.KeepOld =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      0#usize
+  | rename.Next.RemoveStale =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      8#usize
+  | rename.Next.LinkLetters =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      20#usize
+  | rename.Next.RemoveOldLetters =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      32#usize
+  | rename.Next.RemoveOldSave =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      49#usize
+  | rename.Next.KeepNew =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      63#usize
+  | rename.Next.Stop =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "KeepOld RemoveStale LinkLetters RemoveOldLetters RemoveOldSave KeepNew Stop")
+      71#usize
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Next}]
+ -/
+@[reducible]
+def rename.Next.Insts.CoreFmtDebug : core.fmt.Debug rename.Next := {
+  fmt := rename.Next.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{rules::rename::Intent}::next]:
+ -/
+def rename.Intent.next
+  (self : rename.Intent) (save : rename.Pair) (letters : rename.Pair) :
+  Result rename.Next
+  := do
+  let initial ←
+    if self.letters
+    then if self.stale
+         then ok rename.Pair.Separate
+         else ok rename.Pair.Old
+    else if self.stale
+         then ok rename.Pair.New
+         else ok rename.Pair.Neither
+  let finished ←
+    if self.letters
+    then ok rename.Pair.New
+    else ok rename.Pair.Neither
+  match save with
+  | rename.Pair.Neither => ok rename.Next.Stop
+  | rename.Pair.Old =>
+    let b ← rename.Pair.Insts.CoreCmpPartialEqPair.eq letters initial
+    if b
+    then ok rename.Next.KeepOld
+    else ok rename.Next.Stop
+  | rename.Pair.New =>
+    let b ← rename.Pair.Insts.CoreCmpPartialEqPair.eq letters finished
+    if b
+    then ok rename.Next.KeepNew
+    else ok rename.Next.Stop
+  | rename.Pair.Same =>
+    let b ← rename.Pair.Insts.CoreCmpPartialEqPair.eq letters finished
+    if b
+    then ok rename.Next.RemoveOldSave
+    else
+      if self.stale
+      then
+        let b1 ← rename.Pair.Insts.CoreCmpPartialEqPair.eq letters initial
+        if b1
+        then ok rename.Next.RemoveStale
+        else
+          if self.letters
+          then
+            let b2 ←
+              rename.Pair.Insts.CoreCmpPartialEqPair.eq letters rename.Pair.Old
+            if b2
+            then ok rename.Next.LinkLetters
+            else
+              if self.letters
+              then
+                let b3 ←
+                  rename.Pair.Insts.CoreCmpPartialEqPair.eq letters
+                    rename.Pair.Same
+                if b3
+                then ok rename.Next.RemoveOldLetters
+                else ok rename.Next.Stop
+              else ok rename.Next.Stop
+          else
+            if self.letters
+            then
+              let b2 ←
+                rename.Pair.Insts.CoreCmpPartialEqPair.eq letters
+                  rename.Pair.Same
+              if b2
+              then ok rename.Next.RemoveOldLetters
+              else ok rename.Next.Stop
+            else ok rename.Next.Stop
+      else
+        if self.letters
+        then
+          let b1 ←
+            rename.Pair.Insts.CoreCmpPartialEqPair.eq letters rename.Pair.Old
+          if b1
+          then ok rename.Next.LinkLetters
+          else
+            if self.letters
+            then
+              let b2 ←
+                rename.Pair.Insts.CoreCmpPartialEqPair.eq letters
+                  rename.Pair.Same
+              if b2
+              then ok rename.Next.RemoveOldLetters
+              else ok rename.Next.Stop
+            else ok rename.Next.Stop
+        else
+          if self.letters
+          then
+            let b1 ←
+              rename.Pair.Insts.CoreCmpPartialEqPair.eq letters
+                rename.Pair.Same
+            if b1
+            then ok rename.Next.RemoveOldLetters
+            else ok rename.Next.Stop
+          else ok rename.Next.Stop
+  | rename.Pair.Separate => ok rename.Next.Stop
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Name}::clone]:
+
+    Visibility: public -/
+def rename.Name.Insts.CoreCloneClone.clone
+  (self : rename.Name) : Result rename.Name := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Name}]
+ -/
+@[reducible]
+def rename.Name.Insts.CoreCloneClone : core.clone.Clone rename.Name := {
+  clone := rename.Name.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Name}]
+ -/
+@[reducible]
+def rename.Name.Insts.CoreMarkerCopy : core.marker.Copy rename.Name := {
+  cloneInst := rename.Name.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Name> for rules::rename::Name}::eq]:
+
+    Visibility: public -/
+def rename.Name.Insts.CoreCmpPartialEqName.eq
+  (self : rename.Name) (other : rename.Name) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Name> for rules::rename::Name}]
+ -/
+@[reducible]
+impl_def rename.Name.Insts.CoreCmpPartialEqName : core.cmp.PartialEq
+  rename.Name rename.Name := {
+  eq := rename.Name.Insts.CoreCmpPartialEqName.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.Name.Insts.CoreCmpPartialEqName
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Name}]
+ -/
+@[reducible]
+def rename.Name.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.Name := {
+}
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Name}]
+ -/
+@[reducible]
+impl_def rename.Name.Insts.CoreCmpEq : core.cmp.Eq rename.Name := {
+  partialEqInst := rename.Name.Insts.CoreCmpPartialEqName
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    rename.Name.Insts.CoreCmpEq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Name}::fmt]:
+
+    Visibility: public -/
+def rename.Name.Insts.CoreFmtDebug.fmt
+  (self : rename.Name) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | rename.Name.Former => core.fmt.Formatter.write_str f (toStr "Former")
+  | rename.Name.Latter => core.fmt.Formatter.write_str f (toStr "Latter")
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Name}]
+ -/
+@[reducible]
+def rename.Name.Insts.CoreFmtDebug : core.fmt.Debug rename.Name := {
+  fmt := rename.Name.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Found}::clone]:
+
+    Visibility: public -/
+def rename.Found.Insts.CoreCloneClone.clone
+  (self : rename.Found) : Result rename.Found := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Found}]
+ -/
+@[reducible]
+def rename.Found.Insts.CoreCloneClone : core.clone.Clone rename.Found := {
+  clone := rename.Found.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Found}]
+ -/
+@[reducible]
+def rename.Found.Insts.CoreMarkerCopy : core.marker.Copy rename.Found := {
+  cloneInst := rename.Found.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Found> for rules::rename::Found}::eq]:
+
+    Visibility: public -/
+def rename.Found.Insts.CoreCmpPartialEqFound.eq
+  (self : rename.Found) (other : rename.Found) : Result Bool := do
+  let b ← rename.Pair.Insts.CoreCmpPartialEqPair.eq self.save other.save
+  if b
+  then rename.Pair.Insts.CoreCmpPartialEqPair.eq self.mail other.mail
+  else ok false
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Found> for rules::rename::Found}]
+ -/
+@[reducible]
+impl_def rename.Found.Insts.CoreCmpPartialEqFound : core.cmp.PartialEq
+  rename.Found rename.Found := {
+  eq := rename.Found.Insts.CoreCmpPartialEqFound.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.Found.Insts.CoreCmpPartialEqFound
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Found}]
+ -/
+@[reducible]
+def rename.Found.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.Found := {
+}
+
+/-- [rules::rename::{impl core::cmp::Eq for rules::rename::Found}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def rename.Found.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : rename.Found) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Found}]
+ -/
+@[reducible]
+def rename.Found.Insts.CoreCmpEq : core.cmp.Eq rename.Found := {
+  partialEqInst := rename.Found.Insts.CoreCmpPartialEqFound
+  assert_fields_are_eq := rename.Found.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Found}::fmt]:
+
+    Visibility: public -/
+def rename.Found.Insts.CoreFmtDebug.fmt
+  (self : rename.Found) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ rename.Pair.Insts.CoreFmtDebug self.save
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared rename.Pair.Insts.CoreFmtDebug) self.mail
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Found save mail") dyn
+    dyn1
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Found}]
+ -/
+@[reducible]
+def rename.Found.Insts.CoreFmtDebug : core.fmt.Debug rename.Found := {
+  fmt := rename.Found.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::File}::clone]:
+
+    Visibility: public -/
+def rename.File.Insts.CoreCloneClone.clone
+  (self : rename.File) : Result rename.File := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::File}]
+ -/
+@[reducible]
+def rename.File.Insts.CoreCloneClone : core.clone.Clone rename.File := {
+  clone := rename.File.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::File}]
+ -/
+@[reducible]
+def rename.File.Insts.CoreMarkerCopy : core.marker.Copy rename.File := {
+  cloneInst := rename.File.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::File> for rules::rename::File}::eq]:
+
+    Visibility: public -/
+def rename.File.Insts.CoreCmpPartialEqFile.eq
+  (self : rename.File) (other : rename.File) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::File> for rules::rename::File}]
+ -/
+@[reducible]
+impl_def rename.File.Insts.CoreCmpPartialEqFile : core.cmp.PartialEq
+  rename.File rename.File := {
+  eq := rename.File.Insts.CoreCmpPartialEqFile.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.File.Insts.CoreCmpPartialEqFile
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::File}]
+ -/
+@[reducible]
+def rename.File.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.File := {
+}
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::File}]
+ -/
+@[reducible]
+impl_def rename.File.Insts.CoreCmpEq : core.cmp.Eq rename.File := {
+  partialEqInst := rename.File.Insts.CoreCmpPartialEqFile
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    rename.File.Insts.CoreCmpEq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::File}::fmt]:
+
+    Visibility: public -/
+def rename.File.Insts.CoreFmtDebug.fmt
+  (self : rename.File) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | rename.File.Save => core.fmt.Formatter.write_str f (toStr "Save")
+  | rename.File.Mail => core.fmt.Formatter.write_str f (toStr "Mail")
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::File}]
+ -/
+@[reducible]
+def rename.File.Insts.CoreFmtDebug : core.fmt.Debug rename.File := {
+  fmt := rename.File.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Side}::clone]:
+
+    Visibility: public -/
+def rename.Side.Insts.CoreCloneClone.clone
+  (self : rename.Side) : Result rename.Side := do
+  ok self
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Side}]
+ -/
+@[reducible]
+def rename.Side.Insts.CoreCloneClone : core.clone.Clone rename.Side := {
+  clone := rename.Side.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Side}]
+ -/
+@[reducible]
+def rename.Side.Insts.CoreMarkerCopy : core.marker.Copy rename.Side := {
+  cloneInst := rename.Side.Insts.CoreCloneClone
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Side> for rules::rename::Side}::eq]:
+
+    Visibility: public -/
+def rename.Side.Insts.CoreCmpPartialEqSide.eq
+  (self : rename.Side) (other : rename.Side) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Side> for rules::rename::Side}]
+ -/
+@[reducible]
+impl_def rename.Side.Insts.CoreCmpPartialEqSide : core.cmp.PartialEq
+  rename.Side rename.Side := {
+  eq := rename.Side.Insts.CoreCmpPartialEqSide.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    rename.Side.Insts.CoreCmpPartialEqSide
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Side}]
+ -/
+@[reducible]
+def rename.Side.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq rename.Side := {
+}
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Side}]
+ -/
+@[reducible]
+impl_def rename.Side.Insts.CoreCmpEq : core.cmp.Eq rename.Side := {
+  partialEqInst := rename.Side.Insts.CoreCmpPartialEqSide
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    rename.Side.Insts.CoreCmpEq
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Side}::fmt]:
+
+    Visibility: public -/
+def rename.Side.Insts.CoreFmtDebug.fmt
+  (self : rename.Side) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | rename.Side.Former => core.fmt.Formatter.write_str f (toStr "Former")
+  | rename.Side.Latter => core.fmt.Formatter.write_str f (toStr "Latter")
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Side}]
+ -/
+@[reducible]
+def rename.Side.Insts.CoreFmtDebug : core.fmt.Debug rename.Side := {
+  fmt := rename.Side.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Halt<E>}::fmt]:
+
+    Visibility: public -/
+def rename.Halt.Insts.CoreFmtDebug.fmt
+  {E : Type _} (corefmtDebugInst : core.fmt.Debug E) (self : rename.Halt E)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | rename.Halt.Io __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Io") __self_01
+  | rename.Halt.OtherRecord =>
+    core.fmt.Formatter.write_str f (toStr "OtherRecord")
+  | rename.Halt.Unexpected __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared rename.Found.Insts.CoreFmtDebug) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Unexpected")
+      __self_01
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Halt<E>}]
+ -/
+@[reducible]
+def rename.Halt.Insts.CoreFmtDebug {E : Type _} (corefmtDebugInst :
+  core.fmt.Debug E) : core.fmt.Debug (rename.Halt E) := {
+  fmt := rename.Halt.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Halt<E>> for rules::rename::Halt<E>}::eq]:
+
+    Visibility: public -/
+def rename.Halt.Insts.CoreCmpPartialEqHalt.eq
+  {E : Type _} (corecmpPartialEqInst : core.cmp.PartialEq E E)
+  (self : rename.Halt E) (other : rename.Halt E) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | rename.Halt.Io __self_0 =>
+      match other with
+      | rename.Halt.Io __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | rename.Halt.OtherRecord => ok true
+      | rename.Halt.Unexpected _ => ok true
+    | rename.Halt.OtherRecord => ok true
+    | rename.Halt.Unexpected __self_0 =>
+      match other with
+      | rename.Halt.Io _ => ok true
+      | rename.Halt.OtherRecord => ok true
+      | rename.Halt.Unexpected __arg1_0 =>
+        rename.Found.Insts.CoreCmpPartialEqFound.eq __self_0 __arg1_0
+  else ok false
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Halt<E>> for rules::rename::Halt<E>}]
+ -/
+@[reducible]
+impl_def rename.Halt.Insts.CoreCmpPartialEqHalt {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
+  (rename.Halt E) (rename.Halt E) := {
+  eq := rename.Halt.Insts.CoreCmpPartialEqHalt.eq corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (rename.Halt.Insts.CoreCmpPartialEqHalt corecmpPartialEqInst)
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Halt<E>}]
+ -/
+@[reducible]
+def rename.Halt.Insts.CoreMarkerStructuralPartialEq {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) :
+  core.marker.StructuralPartialEq (rename.Halt E) := {
+}
+
+/-- [rules::rename::{impl core::cmp::Eq for rules::rename::Halt<E>}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def rename.Halt.Insts.CoreCmpEq.assert_fields_are_eq
+  {E : Type _} (corecmpEqInst : core.cmp.Eq E) (self : rename.Halt E) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Halt<E>}]
+ -/
+@[reducible]
+def rename.Halt.Insts.CoreCmpEq {E : Type _} (corecmpEqInst : core.cmp.Eq E) :
+  core.cmp.Eq (rename.Halt E) := {
+  partialEqInst := rename.Halt.Insts.CoreCmpPartialEqHalt
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := rename.Halt.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
+}
+
+/-- [rules::rename::Halt::Io]:
+ -/
+def rename.Halt.Io.constructor
+  {E : Type _} (t : E) : Result (rename.Halt E) := do
+  ok (rename.Halt.Io t)
+
+/-- [rules::rename::Halt::{impl core::ops::function::FnOnce<(E,), rules::rename::Halt<E>> for rules::rename::Halt::Io<E>}::call_once]:
+ -/
+def P.Insts.CoreOpsFunctionFnOnceTupleEHalt.call_once
+  {E : Type _} (f : E → Result (rename.Halt E)) (t : E) :
+  Result (rename.Halt E)
+  := do
+  rename.Halt.Io.constructor t
+
+/-- Trait implementation: [rules::rename::Halt::{impl core::ops::function::FnOnce<(E,), rules::rename::Halt<E>> for rules::rename::Halt::Io<E>}]
+ -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleEHalt (E : Type _) :
+  core.ops.function.FnOnce (E → Result (rename.Halt E)) E (rename.Halt E)
+  := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleEHalt.call_once
+}
+
+/-- [rules::rename::{impl core::clone::Clone for rules::rename::Pending<K>}::clone]:
+
+    Visibility: public -/
+def rename.Pending.Insts.CoreCloneClone.clone
+  {K : Type _} (corecloneCloneInst : core.clone.Clone K)
+  (self : rename.Pending K) :
+  Result (rename.Pending K)
+  := do
+  let t ← corecloneCloneInst.clone self.from
+  let t1 ← corecloneCloneInst.clone self.to
+  let i ← rename.Intent.Insts.CoreCloneClone.clone self.mail
+  ok { «from» := t, «to» := t1, mail := i }
+
+/-- Trait implementation: [rules::rename::{impl core::clone::Clone for rules::rename::Pending<K>}]
+ -/
+@[reducible]
+def rename.Pending.Insts.CoreCloneClone {K : Type _} (corecloneCloneInst :
+  core.clone.Clone K) : core.clone.Clone (rename.Pending K) := {
+  clone := rename.Pending.Insts.CoreCloneClone.clone corecloneCloneInst
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::Copy for rules::rename::Pending<K>}]
+ -/
+@[reducible]
+def rename.Pending.Insts.CoreMarkerCopy {K : Type _} (coremarkerCopyInst :
+  core.marker.Copy K) : core.marker.Copy (rename.Pending K) := {
+  cloneInst := rename.Pending.Insts.CoreCloneClone coremarkerCopyInst.cloneInst
+}
+
+/-- [rules::rename::{impl core::cmp::PartialEq<rules::rename::Pending<K>> for rules::rename::Pending<K>}::eq]:
+
+    Visibility: public -/
+def rename.Pending.Insts.CoreCmpPartialEqPending.eq
+  {K : Type _} (corecmpPartialEqInst : core.cmp.PartialEq K K)
+  (self : rename.Pending K) (other : rename.Pending K) :
+  Result Bool
+  := do
+  let b ← corecmpPartialEqInst.eq self.from other.from
+  if b
+  then
+    let b1 ← corecmpPartialEqInst.eq self.to other.to
+    if b1
+    then rename.Intent.Insts.CoreCmpPartialEqIntent.eq self.mail other.mail
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::PartialEq<rules::rename::Pending<K>> for rules::rename::Pending<K>}]
+ -/
+@[reducible]
+impl_def rename.Pending.Insts.CoreCmpPartialEqPending {K : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq K K) : core.cmp.PartialEq
+  (rename.Pending K) (rename.Pending K) := {
+  eq := rename.Pending.Insts.CoreCmpPartialEqPending.eq corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (rename.Pending.Insts.CoreCmpPartialEqPending corecmpPartialEqInst)
+}
+
+/-- Trait implementation: [rules::rename::{impl core::marker::StructuralPartialEq for rules::rename::Pending<K>}]
+ -/
+@[reducible]
+def rename.Pending.Insts.CoreMarkerStructuralPartialEq {K : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq K K) :
+  core.marker.StructuralPartialEq (rename.Pending K) := {
+}
+
+/-- [rules::rename::{impl core::cmp::Eq for rules::rename::Pending<K>}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def rename.Pending.Insts.CoreCmpEq.assert_fields_are_eq
+  {K : Type _} (corecmpEqInst : core.cmp.Eq K) (self : rename.Pending K) :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [rules::rename::{impl core::cmp::Eq for rules::rename::Pending<K>}]
+ -/
+@[reducible]
+def rename.Pending.Insts.CoreCmpEq {K : Type _} (corecmpEqInst : core.cmp.Eq K)
+  : core.cmp.Eq (rename.Pending K) := {
+  partialEqInst := rename.Pending.Insts.CoreCmpPartialEqPending
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq := rename.Pending.Insts.CoreCmpEq.assert_fields_are_eq
+    corecmpEqInst
+}
+
+/-- [rules::rename::{impl core::fmt::Debug for rules::rename::Pending<K>}::fmt]:
+
+    Visibility: public -/
+def rename.Pending.Insts.CoreFmtDebug.fmt
+  {K : Type _} (corefmtDebugInst : core.fmt.Debug K) (self : rename.Pending K)
+  (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ corefmtDebugInst self.from
+  let dyn1 := Dyn.mk _ corefmtDebugInst self.to
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared rename.Intent.Insts.CoreFmtDebug) self.mail
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Pending from to mail") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::rename::{impl core::fmt::Debug for rules::rename::Pending<K>}]
+ -/
+@[reducible]
+def rename.Pending.Insts.CoreFmtDebug {K : Type _} (corefmtDebugInst :
+  core.fmt.Debug K) : core.fmt.Debug (rename.Pending K) := {
+  fmt := rename.Pending.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::rename::{rules::rename::Pending<K>}::for_move]:
+
+    Visibility: public -/
+def rename.Pending.for_move
+  {K : Type _} (corecmpEqInst : core.cmp.Eq K) («from» : K) («to» : K)
+  (initial : rename.Found) :
+  Result (Option (rename.Pending K))
+  := do
+  let b ← corecmpEqInst.partialEqInst.eq «from» «to»
+  if b
+  then ok none
+  else
+    let b1 ←
+      core.cmp.PartialEq.ne.trait_default
+        rename.Pair.Insts.CoreCmpPartialEqPair initial.save rename.Pair.Old
+    if b1
+    then ok none
+    else
+      let b2 ←
+        rename.Pair.Insts.CoreCmpPartialEqPair.eq initial.mail rename.Pair.Same
+      if b2
+      then ok none
+      else
+        let (p, b3) ←
+          match initial.mail with
+          | rename.Pair.Neither => ok (rename.Pair.Neither, false)
+          | rename.Pair.Old => ok (rename.Pair.Old, true)
+          | rename.Pair.New => ok (rename.Pair.New, false)
+          | rename.Pair.Same => ok (rename.Pair.Same, false)
+          | rename.Pair.Separate => ok (rename.Pair.Separate, true)
+        match p with
+        | rename.Pair.Neither =>
+          ok (some
+            { «from», «to», mail := { letters := b3, stale := false } })
+        | rename.Pair.Old =>
+          ok (some
+            { «from», «to», mail := { letters := b3, stale := false } })
+        | rename.Pair.New =>
+          ok (some
+            { «from», «to», mail := { letters := b3, stale := true } })
+        | rename.Pair.Same =>
+          ok (some
+            { «from», «to», mail := { letters := b3, stale := false } })
+        | rename.Pair.Separate =>
+          ok (some
+            { «from», «to», mail := { letters := b3, stale := true } })
+
+/-- [rules::rename::{rules::rename::Pending<K>}::owns]:
+ -/
+def rename.Pending.owns
+  {K : Type _} {D : Type _} {Clause1_Error : Type _} (corecmpEqInst :
+  core.cmp.Eq K) (LockedInst : rename.Locked D K Clause1_Error)
+  (self : rename.Pending K) (disk : D) :
+  Result Bool
+  := do
+  let b ← corecmpEqInst.partialEqInst.ne self.from self.to
+  if b
+  then
+    let («from», «to») ← LockedInst.names disk
+    let b1 ←
+      core.cmp.impls.PartialEqShared.eq corecmpEqInst.partialEqInst «from»
+        self.from
+    if b1
+    then
+      core.cmp.impls.PartialEqShared.eq corecmpEqInst.partialEqInst «to»
+        self.to
+    else ok false
+  else ok false
+
+/-- [rules::rename::{rules::rename::Pending<K>}::choose]:
+ -/
+def rename.Pending.choose
+  {K : Type _} (corecmpEqInst : core.cmp.Eq K) (self : rename.Pending K)
+  (found : rename.Found) :
+  Result rename.Next
+  := do
+  rename.Intent.next self.mail found.save found.mail
+
+/-- [rules::rename::{rules::rename::Pending<K>}::finish]: loop body 0:
+ -/
+@[rust_loop_body]
+def rename.Pending.finish_loop.body
+  {K : Type _} {D : Type _} {Clause1_Error : Type _} (corecmpEqInst :
+  core.cmp.Eq K) (LockedInst : rename.Locked D K Clause1_Error)
+  (self : rename.Pending K) (disk : D) (left : Std.I32) :
+  Result (ControlFlow (D × Std.I32) ((core.result.Result rename.Name
+    (rename.Halt Clause1_Error)) × D))
+  := do
+  let (r, disk1) ← LockedInst.found disk
+  let r1 ←
+    core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+      Clause1_Error) r (rename.Halt.Io.constructor)
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let action ← rename.Pending.choose corecmpEqInst self val
+    match action with
+    | rename.Next.KeepOld =>
+      let (r2, disk2) ← LockedInst.«end» disk1
+      let r3 ←
+        core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+          Clause1_Error) r2 (rename.Halt.Io.constructor)
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (done (core.result.Result.Ok rename.Name.Former, disk2))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r4 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+            residual
+        ok (done (r4, disk2))
+    | rename.Next.RemoveStale =>
+      if left = 0#i32
+      then
+        ok (done (core.result.Result.Err (rename.Halt.Unexpected val), disk1))
+      else
+        let (r2, disk2) ←
+          LockedInst.remove disk1 rename.File.Mail rename.Side.Latter
+        let r3 ←
+          core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+            Clause1_Error) r2 (rename.Halt.Io.constructor)
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let left1 ← left - 1#i32
+          ok (cont (disk2, left1))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+              residual
+          ok (done (r4, disk2))
+    | rename.Next.LinkLetters =>
+      if left = 0#i32
+      then
+        ok (done (core.result.Result.Err (rename.Halt.Unexpected val), disk1))
+      else
+        if self.mail.stale
+        then
+          let (r2, disk2) ←
+            LockedInst.flush disk1 rename.File.Mail rename.Side.Latter
+          let r3 ←
+            core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+              Clause1_Error) r2 (rename.Halt.Io.constructor)
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let (r4, disk3) ← LockedInst.link disk2 rename.File.Mail
+            let r5 ←
+              core.result.Result.map_err
+                (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r4
+                (rename.Halt.Io.constructor)
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf2 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let left1 ← left - 1#i32
+              ok (cont (disk3, left1))
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r6 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  rename.Name (core.convert.FromSame (rename.Halt
+                  Clause1_Error)) residual
+              ok (done (r6, disk3))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+                residual
+            ok (done (r4, disk2))
+        else
+          let (r2, disk2) ← LockedInst.link disk1 rename.File.Mail
+          let r3 ←
+            core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+              Clause1_Error) r2 (rename.Halt.Io.constructor)
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let left1 ← left - 1#i32
+            ok (cont (disk2, left1))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+                residual
+            ok (done (r4, disk2))
+    | rename.Next.RemoveOldLetters =>
+      if left = 0#i32
+      then
+        ok (done (core.result.Result.Err (rename.Halt.Unexpected val), disk1))
+      else
+        let (r2, disk2) ←
+          LockedInst.flush disk1 rename.File.Mail rename.Side.Latter
+        let r3 ←
+          core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+            Clause1_Error) r2 (rename.Halt.Io.constructor)
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let (r4, disk3) ←
+            LockedInst.remove disk2 rename.File.Mail rename.Side.Former
+          let r5 ←
+            core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+              Clause1_Error) r4 (rename.Halt.Io.constructor)
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let left1 ← left - 1#i32
+            ok (cont (disk3, left1))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r6 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+                residual
+            ok (done (r6, disk3))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+              residual
+          ok (done (r4, disk2))
+    | rename.Next.RemoveOldSave =>
+      if left = 0#i32
+      then
+        ok (done (core.result.Result.Err (rename.Halt.Unexpected val), disk1))
+      else
+        if self.mail.letters
+        then
+          let (r2, disk2) ←
+            LockedInst.flush disk1 rename.File.Mail rename.Side.Former
+          let r3 ←
+            core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+              Clause1_Error) r2 (rename.Halt.Io.constructor)
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let (r4, disk3) ←
+              LockedInst.remove disk2 rename.File.Save rename.Side.Former
+            let r5 ←
+              core.result.Result.map_err
+                (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r4
+                (rename.Halt.Io.constructor)
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf2 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let left1 ← left - 1#i32
+              ok (cont (disk3, left1))
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r6 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  rename.Name (core.convert.FromSame (rename.Halt
+                  Clause1_Error)) residual
+              ok (done (r6, disk3))
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+                residual
+            ok (done (r4, disk2))
+        else
+          if self.mail.stale
+          then
+            let (r2, disk2) ←
+              LockedInst.flush disk1 rename.File.Mail rename.Side.Latter
+            let r3 ←
+              core.result.Result.map_err
+                (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r2
+                (rename.Halt.Io.constructor)
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let (r4, disk3) ←
+                LockedInst.remove disk2 rename.File.Save rename.Side.Former
+              let r5 ←
+                core.result.Result.map_err
+                  (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r4
+                  (rename.Halt.Io.constructor)
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let left1 ← left - 1#i32
+                ok (cont (disk3, left1))
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r6 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    rename.Name (core.convert.FromSame (rename.Halt
+                    Clause1_Error)) residual
+                ok (done (r6, disk3))
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  rename.Name (core.convert.FromSame (rename.Halt
+                  Clause1_Error)) residual
+              ok (done (r4, disk2))
+          else
+            let (r2, disk2) ←
+              LockedInst.remove disk1 rename.File.Save rename.Side.Former
+            let r3 ←
+              core.result.Result.map_err
+                (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r2
+                (rename.Halt.Io.constructor)
+            let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf1 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let left1 ← left - 1#i32
+              ok (cont (disk2, left1))
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  rename.Name (core.convert.FromSame (rename.Halt
+                  Clause1_Error)) residual
+              ok (done (r4, disk2))
+    | rename.Next.KeepNew =>
+      let (r2, disk2) ←
+        LockedInst.flush disk1 rename.File.Save rename.Side.Former
+      let r3 ←
+        core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+          Clause1_Error) r2 (rename.Halt.Io.constructor)
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (r4, disk3) ← LockedInst.«end» disk2
+        let r5 ←
+          core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+            Clause1_Error) r4 (rename.Halt.Io.constructor)
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (done (core.result.Result.Ok rename.Name.Latter, disk3))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r6 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+              residual
+          ok (done (r6, disk3))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r4 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+            residual
+        ok (done (r4, disk2))
+    | rename.Next.Stop =>
+      if left = 0#i32
+      then
+        ok (done (core.result.Result.Err (rename.Halt.Unexpected val), disk1))
+      else
+        ok (done (core.result.Result.Err (rename.Halt.Unexpected val), disk1))
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r2 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+        residual
+    ok (done (r2, disk1))
+
+/-- [rules::rename::{rules::rename::Pending<K>}::finish]: loop 0:
+ -/
+@[rust_loop]
+def rename.Pending.finish_loop
+  {K : Type _} {D : Type _} {Clause1_Error : Type _} (corecmpEqInst :
+  core.cmp.Eq K) (LockedInst : rename.Locked D K Clause1_Error)
+  (self : rename.Pending K) (disk : D) (left : Std.I32) :
+  Result ((core.result.Result rename.Name (rename.Halt Clause1_Error)) × D)
+  := do
+  loop
+    (fun (disk1, left1) => rename.Pending.finish_loop.body corecmpEqInst
+      LockedInst self disk1 left1)
+    (disk, left)
+
+/-- [rules::rename::{rules::rename::Pending<K>}::finish]:
+ -/
+def rename.Pending.finish
+  {K : Type _} {D : Type _} {Clause1_Error : Type _} (corecmpEqInst :
+  core.cmp.Eq K) (LockedInst : rename.Locked D K Clause1_Error)
+  (self : rename.Pending K) (disk : D) :
+  Result ((core.result.Result rename.Name (rename.Halt Clause1_Error)) × D)
+  := do
+  let (r, disk1) ← LockedInst.flush disk rename.File.Save rename.Side.Latter
+  let r1 ←
+    core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+      Clause1_Error) r (rename.Halt.Io.constructor)
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    rename.Pending.finish_loop corecmpEqInst LockedInst self disk1 4#i32
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r2 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+        residual
+    ok (r2, disk1)
+
+/-- [rules::rename::{rules::rename::Pending<K>}::change]:
+
+    Visibility: public -/
+def rename.Pending.change
+  {K : Type _} {D : Type _} {Clause1_Error : Type _} (corecmpEqInst :
+  core.cmp.Eq K) (LockedInst : rename.Locked D K Clause1_Error)
+  (self : rename.Pending K) (disk : D) :
+  Result ((core.result.Result rename.Name (rename.Halt Clause1_Error)) × D)
+  := do
+  let b ← rename.Pending.owns corecmpEqInst LockedInst self disk
+  if b
+  then
+    let (r, disk1) ← LockedInst.marked disk
+    let r1 ←
+      core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+        Clause1_Error) r (rename.Halt.Io.constructor)
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let b1 := core.option.Option.is_some val
+      if b1
+      then ok (core.result.Result.Err rename.Halt.OtherRecord, disk1)
+      else
+        let (r2, disk2) ← LockedInst.found disk1
+        let r3 ←
+          core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+            Clause1_Error) r2 (rename.Halt.Io.constructor)
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let n ← rename.Pending.choose corecmpEqInst self val1
+          let b2 ←
+            core.cmp.PartialEq.ne.trait_default
+              rename.Next.Insts.CoreCmpPartialEqNext n rename.Next.KeepOld
+          if b2
+          then ok (core.result.Result.Err (rename.Halt.Unexpected val1), disk2)
+          else
+            let (r4, disk3) ← LockedInst.begin disk2 self
+            let r5 ←
+              core.result.Result.map_err
+                (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r4
+                (rename.Halt.Io.constructor)
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf2 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let (r6, disk4) ← LockedInst.link disk3 rename.File.Save
+              let r7 ←
+                core.result.Result.map_err
+                  (P.Insts.CoreOpsFunctionFnOnceTupleEHalt Clause1_Error) r6
+                  (rename.Halt.Io.constructor)
+              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r7
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                rename.Pending.finish corecmpEqInst LockedInst self disk4
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r8 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    rename.Name (core.convert.FromSame (rename.Halt
+                    Clause1_Error)) residual
+                ok (r8, disk4)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r6 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  rename.Name (core.convert.FromSame (rename.Halt
+                  Clause1_Error)) residual
+              ok (r6, disk3)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+              residual
+          ok (r4, disk2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+          residual
+      ok (r2, disk1)
+  else ok (core.result.Result.Err rename.Halt.OtherRecord, disk)
+
+/-- [rules::rename::{rules::rename::Pending<K>}::resume]:
+
+    Visibility: public -/
+def rename.Pending.resume
+  {K : Type _} {D : Type _} {Clause1_Error : Type _} (corecmpEqInst :
+  core.cmp.Eq K) (LockedInst : rename.Locked D K Clause1_Error)
+  (self : rename.Pending K) (disk : D) :
+  Result ((core.result.Result rename.Name (rename.Halt Clause1_Error)) × D)
+  := do
+  let b ← rename.Pending.owns corecmpEqInst LockedInst self disk
+  if b
+  then
+    let (r, disk1) ← LockedInst.marked disk
+    let r1 ←
+      core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+        Clause1_Error) r (rename.Halt.Io.constructor)
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | none =>
+        let (r2, disk2) ← LockedInst.found disk1
+        let r3 ←
+          core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEHalt
+            Clause1_Error) r2 (rename.Halt.Io.constructor)
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let n ← rename.Pending.choose corecmpEqInst self val1
+          match n with
+          | rename.Next.KeepOld =>
+            ok (core.result.Result.Ok rename.Name.Former, disk2)
+          | rename.Next.RemoveStale =>
+            ok (core.result.Result.Err (rename.Halt.Unexpected val1), disk2)
+          | rename.Next.LinkLetters =>
+            ok (core.result.Result.Err (rename.Halt.Unexpected val1), disk2)
+          | rename.Next.RemoveOldLetters =>
+            ok (core.result.Result.Err (rename.Halt.Unexpected val1), disk2)
+          | rename.Next.RemoveOldSave =>
+            ok (core.result.Result.Err (rename.Halt.Unexpected val1), disk2)
+          | rename.Next.KeepNew =>
+            ok (core.result.Result.Ok rename.Name.Latter, disk2)
+          | rename.Next.Stop =>
+            ok (core.result.Result.Err (rename.Halt.Unexpected val1), disk2)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+              residual
+          ok (r4, disk2)
+      | some plan =>
+        let b1 ←
+          rename.Pending.Insts.CoreCmpPartialEqPending.eq
+            corecmpEqInst.partialEqInst plan self
+        if b1
+        then rename.Pending.finish corecmpEqInst LockedInst self disk1
+        else ok (core.result.Result.Err rename.Halt.OtherRecord, disk1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          rename.Name (core.convert.FromSame (rename.Halt Clause1_Error))
+          residual
+      ok (r2, disk1)
+  else ok (core.result.Result.Err rename.Halt.OtherRecord, disk)
+
 /-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
 
     Visibility: public -/
@@ -13519,9 +15090,11 @@ def things.Refused.Insts.CoreCmpPartialEqRefused.eq
 /-- Trait implementation: [rules::things::{impl core::cmp::PartialEq<rules::things::Refused> for rules::things::Refused}]
  -/
 @[reducible]
-def things.Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq
+impl_def things.Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq
   things.Refused things.Refused := {
   eq := things.Refused.Insts.CoreCmpPartialEqRefused.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    things.Refused.Insts.CoreCmpPartialEqRefused
 }
 
 /-- Trait implementation: [rules::things::{impl core::marker::StructuralPartialEq for rules::things::Refused}]
@@ -13659,9 +15232,11 @@ def within.Holder.Insts.CoreCmpPartialEqHolder.eq
 /-- Trait implementation: [rules::within::{impl core::cmp::PartialEq<rules::within::Holder> for rules::within::Holder}]
  -/
 @[reducible]
-def within.Holder.Insts.CoreCmpPartialEqHolder : core.cmp.PartialEq
+impl_def within.Holder.Insts.CoreCmpPartialEqHolder : core.cmp.PartialEq
   within.Holder within.Holder := {
   eq := within.Holder.Insts.CoreCmpPartialEqHolder.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    within.Holder.Insts.CoreCmpPartialEqHolder
 }
 
 /-- [rules::things::{impl core::cmp::PartialEq<rules::things::At> for rules::things::At}::eq]:
@@ -13699,9 +15274,11 @@ def things.Listed.Insts.CoreCmpPartialEqListed.eq
 /-- Trait implementation: [rules::things::{impl core::cmp::PartialEq<rules::things::Listed> for rules::things::Listed}]
  -/
 @[reducible]
-def things.Listed.Insts.CoreCmpPartialEqListed : core.cmp.PartialEq
+impl_def things.Listed.Insts.CoreCmpPartialEqListed : core.cmp.PartialEq
   things.Listed things.Listed := {
   eq := things.Listed.Insts.CoreCmpPartialEqListed.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    things.Listed.Insts.CoreCmpPartialEqListed
 }
 
 /-- Trait implementation: [rules::things::{impl core::marker::StructuralPartialEq for rules::things::Listed}]
@@ -13750,9 +15327,10 @@ def things.At.Insts.CoreMarkerCopy : core.marker.Copy things.At := {
 /-- Trait implementation: [rules::things::{impl core::cmp::PartialEq<rules::things::At> for rules::things::At}]
  -/
 @[reducible]
-def things.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq things.At things.At
-  := {
+impl_def things.At.Insts.CoreCmpPartialEqAt : core.cmp.PartialEq things.At
+  things.At := {
   eq := things.At.Insts.CoreCmpPartialEqAt.eq
+  ne := core.cmp.PartialEq.ne.trait_default things.At.Insts.CoreCmpPartialEqAt
 }
 
 /-- Trait implementation: [rules::things::{impl core::marker::StructuralPartialEq for rules::things::At}]
@@ -14693,9 +16271,11 @@ def timers.Due.Insts.CoreCmpPartialEqDue.eq
 /-- Trait implementation: [rules::timers::{impl core::cmp::PartialEq<rules::timers::Due> for rules::timers::Due}]
  -/
 @[reducible]
-def timers.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq timers.Due
+impl_def timers.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq timers.Due
   timers.Due := {
   eq := timers.Due.Insts.CoreCmpPartialEqDue.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    timers.Due.Insts.CoreCmpPartialEqDue
 }
 
 /-- Trait implementation: [rules::timers::{impl core::marker::StructuralPartialEq for rules::timers::Due}]
@@ -14772,9 +16352,11 @@ def timers.Timer.Insts.CoreCmpPartialEqTimer.eq
 /-- Trait implementation: [rules::timers::{impl core::cmp::PartialEq<rules::timers::Timer> for rules::timers::Timer}]
  -/
 @[reducible]
-def timers.Timer.Insts.CoreCmpPartialEqTimer : core.cmp.PartialEq timers.Timer
-  timers.Timer := {
+impl_def timers.Timer.Insts.CoreCmpPartialEqTimer : core.cmp.PartialEq
+  timers.Timer timers.Timer := {
   eq := timers.Timer.Insts.CoreCmpPartialEqTimer.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    timers.Timer.Insts.CoreCmpPartialEqTimer
 }
 
 /-- Trait implementation: [rules::timers::{impl core::marker::StructuralPartialEq for rules::timers::Timer}]
@@ -15156,9 +16738,11 @@ def votes.Lead.Insts.CoreCmpPartialEqLead.eq
 /-- Trait implementation: [rules::votes::{impl core::cmp::PartialEq<rules::votes::Lead> for rules::votes::Lead}]
  -/
 @[reducible]
-def votes.Lead.Insts.CoreCmpPartialEqLead : core.cmp.PartialEq votes.Lead
+impl_def votes.Lead.Insts.CoreCmpPartialEqLead : core.cmp.PartialEq votes.Lead
   votes.Lead := {
   eq := votes.Lead.Insts.CoreCmpPartialEqLead.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    votes.Lead.Insts.CoreCmpPartialEqLead
 }
 
 /-- Trait implementation: [rules::votes::{impl core::marker::StructuralPartialEq for rules::votes::Lead}]
@@ -15381,9 +16965,11 @@ def within.Circle.Insts.CoreCmpPartialEqCircle.eq
 /-- Trait implementation: [rules::within::{impl core::cmp::PartialEq<rules::within::Circle> for rules::within::Circle}]
  -/
 @[reducible]
-def within.Circle.Insts.CoreCmpPartialEqCircle : core.cmp.PartialEq
+impl_def within.Circle.Insts.CoreCmpPartialEqCircle : core.cmp.PartialEq
   within.Circle within.Circle := {
   eq := within.Circle.Insts.CoreCmpPartialEqCircle.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    within.Circle.Insts.CoreCmpPartialEqCircle
 }
 
 /-- Trait implementation: [rules::within::{impl core::marker::StructuralPartialEq for rules::within::Circle}]

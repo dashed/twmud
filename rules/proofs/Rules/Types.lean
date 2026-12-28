@@ -753,6 +753,105 @@ structure recovery.Plan where
   outcome : recovery.Outcome
   mended_aside : Bool
 
+/-- [rules::rename::Pair]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive rename.Pair where
+| Neither : rename.Pair
+| Old : rename.Pair
+| New : rename.Pair
+| Same : rename.Pair
+| Separate : rename.Pair
+
+/-- [rules::rename::Intent]
+
+    Visibility: public -/
+structure rename.Intent where
+  letters : Bool
+  stale : Bool
+
+/-- [rules::rename::Next]
+ -/
+@[discriminant isize]
+inductive rename.Next where
+| KeepOld : rename.Next
+| RemoveStale : rename.Next
+| LinkLetters : rename.Next
+| RemoveOldLetters : rename.Next
+| RemoveOldSave : rename.Next
+| KeepNew : rename.Next
+| Stop : rename.Next
+
+/-- [rules::rename::Name]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive rename.Name where
+| Former : rename.Name
+| Latter : rename.Name
+
+/-- [rules::rename::Found]
+
+    Visibility: public -/
+structure rename.Found where
+  save : rename.Pair
+  mail : rename.Pair
+
+/-- [rules::rename::File]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive rename.File where
+| Save : rename.File
+| Mail : rename.File
+
+/-- [rules::rename::Side]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive rename.Side where
+| Former : rename.Side
+| Latter : rename.Side
+
+/-- [rules::rename::Pending]
+
+    Visibility: public -/
+structure rename.Pending (K : Type _) where
+  «from» : K
+  «to» : K
+  mail : rename.Intent
+
+/-- Trait declaration: [rules::rename::Locked]
+
+    Visibility: public -/
+structure rename.Locked (Self : Type _) (Self_Key : Type _) (Self_Error :
+  Type _) where
+  corecmpEqInst : core.cmp.Eq Self_Key
+  names : Self → Result (Self_Key × Self_Key)
+  marked : Self → Result ((core.result.Result (Option (rename.Pending
+    Self_Key)) Self_Error) × Self)
+  begin : Self → rename.Pending Self_Key → Result ((core.result.Result Unit
+    Self_Error) × Self)
+  «end» : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  found : Self → Result ((core.result.Result rename.Found Self_Error) ×
+    Self)
+  link : Self → rename.File → Result ((core.result.Result Unit Self_Error)
+    × Self)
+  flush : Self → rename.File → rename.Side → Result ((core.result.Result
+    Unit Self_Error) × Self)
+  remove : Self → rename.File → rename.Side → Result ((core.result.Result
+    Unit Self_Error) × Self)
+
+/-- [rules::rename::Halt]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive rename.Halt (E : Type _) where
+| Io : E → rename.Halt E
+| OtherRecord : rename.Halt E
+| Unexpected : rename.Found → rename.Halt E
+
 /-- [rules::things::Refused]
 
     Visibility: public -/
