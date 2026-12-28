@@ -32,8 +32,16 @@ fn every_letter_has_one_bounded_spelling() {
 /// The whole notice goes after the unfinished part, or after a fresh
 /// room when the first message was taken in full. A prompt must wait.
 #[kani::proof]
-#[kani::unwind(18)]
+#[kani::unwind(8)]
 fn a_death_cannot_cut_a_panel_in_two() {
+    // One concrete cut for each possible prefix. This keeps the lengths
+    // of the two remaining slices known while checking their contents.
+    for taken in 0..=6 {
+        after(taken);
+    }
+}
+
+fn after(taken: usize) {
     use super::{Client, Death, Message, Panel, Terminal};
     let mut terminal = Terminal::default();
     let mut client = Client::greeted();
@@ -47,8 +55,7 @@ fn a_death_cannot_cut_a_panel_in_two() {
     let first = panel(65);
     let bytes = first.bytes.clone();
     client.update(&mut terminal, first);
-    let taken: usize = kani::any();
-    kani::assume(taken <= bytes.len());
+    assert!(taken <= bytes.len());
     assert_eq!(client.took(taken), 0);
     let death = Death {
         here: panel(66),
