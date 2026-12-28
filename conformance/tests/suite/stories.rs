@@ -9218,6 +9218,12 @@ fn whoever_is_purged(seed: u64) -> History {
             &[(DEE, "load m 3064"), (FAY, "goto propdee")],
         ),
         ("fay is a drunk", &[(FAY, "switch drunk"), (FAY, "look")]),
+        // A god of the highest trust still hears who started listening
+        // while in a body that has no trust of its own.
+        (
+            "dee hears fay",
+            &[(DEE, "snoop drunk"), (DEE, "snoop propdee")],
+        ),
         (
             "fay is a drunk that goes",
             &[(DEE, "purge drunk"), (DEE, "look"), (DEE, "load m 3064")],
@@ -13971,6 +13977,7 @@ fn whoever_is_purged_leaves_the_same() {
         ("monsters and things", DEE, "The world is cleaner."),
         ("more like one", DEE, "There was "),
         ("fay is a drunk", FAY, "*H:"),
+        ("dee hears fay", FAY, "started snooping you."),
         ("fay is a drunk that goes", FAY, "molecules"),
         ("fay is there", FAY, "H:"),
         // It stands there without her.
