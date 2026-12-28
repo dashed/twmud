@@ -122,9 +122,9 @@ impl<'a, D> WhileDying<'a, D> {
 }
 
 impl<'a> WhileDying<'a> {
-    /// Coming out of a shape has already used up its last words.
-    /// On the flag field they are still the words of this very body.
-    pub(crate) fn for_zone(death: &'a Settled) -> Self {
+    /// The shape still speaks as its followers part. Coming out of it consumes
+    /// its last words. A shape that remains can still speak to the zone.
+    pub(crate) fn from_speech(death: &'a Settled) -> Self {
         Self::with_speaker(death, death.speaker())
     }
 }
@@ -469,7 +469,7 @@ mod proofs {
                     let stays: bool = kani::any();
                     let now = crate::calendar::UnixTime(kani::any());
                     let (death, sent) = super::Settled::at_zone_for_proof(speaker, now, stays);
-                    let remaining = WhileDying::for_zone(&death).finish();
+                    let remaining = WhileDying::from_speech(&death).finish();
                     assert_eq!(remaining, if stays { speaker } else { None });
                     assert_eq!(
                         sent.map(|(points, time)| (points.points(), time)),

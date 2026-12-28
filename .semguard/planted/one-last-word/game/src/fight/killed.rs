@@ -8,6 +8,6 @@ fn planted_later_strength(death: Settled, now: crate::calendar::UnixTime) -> Set
     Settled::after_words(death, None, now) //~ one-last-word
 }
 
-fn planted_zone_too_soon(death: &Settled) {
-    let _ = WhileDying::for_zone(death); //~ one-last-word
+fn planted_another_view(death: &Settled) {
+    let _ = WhileDying::from_speech(death); //~ one-last-word
 }

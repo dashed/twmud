@@ -10,6 +10,10 @@ use game::{decay, looking, presence, recovery};
 use crate::play::Play;
 
 impl<P> Dying for Play<'_, P> {
+    fn parts_during(&mut self, body: CharacterId, during: &WhileDying<'_>) {
+        game::following::part(&mut self.during_death(during), body);
+    }
+
     fn spares(&mut self, during: &WhileDying<'_>) -> bool {
         self.during_death(during)
             .zone_says(OfZone::Death, during.death.who())

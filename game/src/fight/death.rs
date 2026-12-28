@@ -48,6 +48,8 @@ pub trait Dying: Making + Saving + Sweeps + crate::actions::FileLog {
     /// lose nothing, as in an arena: only for a 1, and no other number that a program gives back. No
     /// program takes a player out of the game who is dying.
     fn spares(&mut self, during: &WhileDying<'_>) -> bool;
+    /// The shape hears its last followers before the player leaves it.
+    fn parts_during(&mut self, body: CharacterId, during: &WhileDying<'_>);
     /// The one for a player who has died in an arena, and lives again: `zprog_arena_trigger`. True if
     /// it has seen to them, for any number but 0. They may have left the game after it.
     fn sees_to(&mut self, who: CharacterId) -> bool;
@@ -103,7 +105,7 @@ pub fn dies(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
         false => comes_home(scene, death).spared(),
     };
     let who = death.who();
-    let is_spared = is_player(scene.world(), who) && scene.spares(&WhileDying::for_zone(&death));
+    let is_spared = is_player(scene.world(), who) && scene.spares(&WhileDying::from_speech(&death));
     let world = scene.world();
     let is_murdered = death.is_for_the_morgue() && world.is_free_for_all();
     if is_spared || plays && (is_arena(world, who) || is_murdered) {
@@ -131,17 +133,20 @@ fn goes_on_as_a_shape(world: &World, who: CharacterId) -> bool {
 /// Whoever died in a shape is in their own body: `back_to_go`. Whoever follows the shape or fights it
 /// does so no longer.
 fn comes_home(scene: &mut impl Dying, death: Settled) -> AtHome {
-    shape_parts(scene, death.who());
+    shape_parts(scene, death.who(), Some(&WhileDying::from_speech(&death)));
     let (death, back) = scene.world_mut().comes_home(death);
     shape_is_gone(scene, back);
     death
 }
 
-fn shape_parts(scene: &mut impl Dying, who: CharacterId) {
+fn shape_parts(scene: &mut impl Dying, who: CharacterId, during: Option<&WhileDying<'_>>) {
     let world = scene.world();
     let body = world.body_of(world.who_is(who));
     if world.character(body).is_some_and(|is| is.is_shape()) {
-        following::part(scene, body);
+        match during {
+            Some(words) => scene.parts_during(body, words),
+            None => following::part(scene, body),
+        }
     }
 }
 
@@ -296,7 +301,7 @@ pub fn dies_in_a_trap(scene: &mut impl Dying, who: CharacterId, now: UnixTime) {
     }
 
     cries(scene, who);
-    shape_parts(scene, who);
+    shape_parts(scene, who, None);
     let (who, back) = scene.world_mut().come_back_to_leave(who, now);
     shape_is_gone(scene, back);
     if let Some(laid) = scene.world_mut().lay_down(who) {

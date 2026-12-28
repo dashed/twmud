@@ -254,6 +254,10 @@ impl game::actions::FileLog for Ours<'_> {
 }
 
 impl Dying for Ours<'_> {
+    fn parts_during(&mut self, body: CharacterId, _: &WhileDying<'_>) {
+        game::following::part(self, body);
+    }
+
     fn spares(&mut self, during: &WhileDying<'_>) -> bool {
         let who = during.death.who();
         self.part("zone_death", vec![self.number(who)]);
