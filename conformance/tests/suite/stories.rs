@@ -15146,8 +15146,21 @@ fn gateways_pets_and_wishes_do_the_same() {
         }),
         "no lasting pair was crossed both ways before one end was removed"
     );
+    // These three items all answer through one Rust procedure. Each one needs a view
+    // and a crossing of its own, in addition to the bad destinations.
     gateways.are_read_in(
         &[
+            (
+                "not these",
+                ANN,
+                "This portal is experiencing technical difficulties.",
+            ),
+            ("mirror", BOB, "As you gaze into the mirror,"),
+            ("mirror", ANN, "You step through the mirror."),
+            ("pool", BOB, "As you gaze into the pool,"),
+            ("pool", ANN, "You wade into the pool of stones."),
+            ("portal", BOB, "As you gaze into the portal,"),
+            ("portal", ANN, "You step through the portal."),
             ("on the street", EVE, "tosses you onto the street."),
             ("on the street", EVE, "You stand up"),
             ("on the street", HAL, "onto the street."),
@@ -15254,6 +15267,18 @@ fn gateways_pets_and_wishes_do_the_same() {
         ],
         &[("no orc for sale", BOB, " - an orc")],
     );
+    // Ann prays twice. The same loaf has two labels for her and none for Bob.
+    for telling in &wished.tellings {
+        let ann = &telling.read[&("prayers".to_owned(), ANN.to_owned())];
+        let bob = &telling.read[&("prayers".to_owned(), BOB.to_owned())];
+        let light = "You notice a faint light in Odin's eye.";
+        let gift = "loaf of bread slowly fades into existence.";
+        assert_eq!(ann.matches(light).count(), 2);
+        assert!(!bob.contains(light));
+        assert_eq!(ann.matches(gift).count(), 4);
+        assert_eq!(bob.matches(gift).count(), 4);
+        assert_eq!(ann.matches("gold and you are").count(), 2);
+    }
     wished.are_read(&[
         "a prayer to Odin.",
         "You notice a faint light in Odin's eye.",
