@@ -367,7 +367,7 @@ fn prepares(scene: &mut impl Scene, who: CharacterId, habit: Habit) -> Result<Pr
     let spell = match habit.does {
         Does::Best(says, spells, against_many) => {
             scene.act(&Act::new(says, who).hidden(), To::Room);
-            let has_many = scene.world().attackers(who).count() > 1;
+            let has_many = scene.world().attacker_count(who) > 1;
             let suits = |spell: &Skill| has_many && level >= least_level(*spell);
             against_many
                 .filter(suits)

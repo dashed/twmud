@@ -359,9 +359,7 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
         stop(scene, who);
     }
     // They lie there still, and may not notice it.
-    let mut attackers: Vec<_> = scene.world().attackers(who).collect();
-    attackers.sort_unstable_by(|one, other| other.cmp(one));
-    for attacker in attackers {
+    for attacker in scene.world().attackers_by_age(who) {
         stop(scene, attacker);
     }
     let left = scene.world_mut().starts_again(laid);

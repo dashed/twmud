@@ -69,7 +69,7 @@ pub(super) fn push(stage: &mut impl Played, mut able: Able<'_>) {
     if world.opponent(me).is_some() {
         return stage.tell(me, "You're too busy fighting to try and push someone!\n\r");
     }
-    if world.attackers(whom).next().is_some() {
+    if world.attacker_count(whom) > 0 {
         return stage.tell(me, "You can't get close enough to them to push!\n\r");
     }
     if world.mount(me).is_some() {

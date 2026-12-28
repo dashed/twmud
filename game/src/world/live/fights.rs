@@ -4,7 +4,8 @@
 //! how many attack them. Here it is written down once, in an [`Aims`], which has the rules: each
 //! fights one or nobody, and whoever began last strikes first. A round is part of it, so that
 //! nobody has two turns in one or is passed over, whoever begins, stops, dies or leaves while it goes
-//! on.
+//! on. The server also has a number for how crowded a fight is. It can forget some of the
+//! attackers after a Heroic Rescue. See [`Uncounted`].
 //!
 //! The dead fight nobody, and nobody fights who is gone. Somebody can still aim at the dead, until
 //! there is a corpse, or at somebody in another room. Their next turn ends such a fight
@@ -64,6 +65,28 @@ pub(super) struct Fights {
     /// Which way whoever charges goes, in no order.
     ways: Vec<(CharacterId, Direction)>,
     pub(super) rhythms: Rhythms,
+    /// Only for those around whom more have fought than the server can count.
+    uncounted: Vec<(CharacterId, Uncounted)>,
+}
+
+/// The server adds one up to 127, but takes one away for *every* stop, down to zero.
+/// Thus after 128 have begun and one has stopped, 127 fight but only 126 count.
+/// While nobody stops, the list alone and the last shortfall suffice.
+#[derive(Clone, Copy, Debug, Default)]
+struct Uncounted(usize);
+
+impl Uncounted {
+    const MOST: usize = i8::MAX as usize;
+
+    fn counted(self, fighting: usize) -> usize {
+        fighting.saturating_sub(self.0).min(Self::MOST)
+    }
+
+    /// One was just removed from the list, so its old length fits.
+    fn after_stop(self, left: usize) -> Self {
+        let counted = self.counted(left + 1).saturating_sub(1);
+        Self(left - counted)
+    }
 }
 
 /// Who aims at whom, from the last who began to the first.
@@ -81,6 +104,34 @@ enum End {
 }
 
 impl Fights {
+    fn attackers(&self, whom: CharacterId) -> impl Iterator<Item = CharacterId> {
+        let all = pairs(self.fights.all());
+        all.filter_map(move |(who, at)| (at == whom).then_some(who))
+    }
+
+    fn missed(&self, whom: CharacterId) -> Uncounted {
+        self.uncounted
+            .iter()
+            .find_map(|(at, missed)| (*at == whom).then_some(*missed))
+            .unwrap_or_default()
+    }
+
+    fn attacker_count(&self, whom: CharacterId) -> usize {
+        self.missed(whom).counted(self.attackers(whom).count())
+    }
+
+    fn one_fewer(&mut self, whom: CharacterId) {
+        if self.fights.len() < Uncounted::MOST && self.uncounted.is_empty() {
+            return;
+        }
+        let left = self.attackers(whom).count();
+        let missed = self.missed(whom).after_stop(left);
+        self.uncounted.retain(|(at, _)| *at != whom);
+        if missed.0 != 0 {
+            self.uncounted.push((whom, missed));
+        }
+    }
+
     fn opponent(&self, who: CharacterId) -> Option<CharacterId> {
         self.fights.at(who.birth()).map(Id::new)
     }
@@ -99,6 +150,9 @@ impl Fights {
     /// Whom they fought and what they leave off, even on a stop without an opponent.
     fn stop(&mut self, who: CharacterId, end: End) -> (Option<CharacterId>, MonsterFlags) {
         let whom = self.fights.stop(who.birth());
+        if let Some(at) = whom {
+            self.one_fewer(Id::new(at));
+        }
         let off = if end == End::Stop || whom.is_some() {
             self.releases(who);
             MonsterFlags::PATTACK
@@ -120,10 +174,14 @@ impl World {
         pairs(self.fights.fights.all())
     }
 
-    /// Those who fight somebody. Whoever began last is first.
+    /// Everyone who fights somebody, even if the server lost count. Whoever began last is first.
     pub fn attackers(&self, whom: CharacterId) -> impl Iterator<Item = CharacterId> {
-        let at = self.fights().filter(move |(_, other)| *other == whom);
-        at.map(|(who, _)| who)
+        self.fights.attackers(whom)
+    }
+
+    /// What counts for a blow, spell or skill. For the people themselves see [`World::attackers`].
+    pub fn attacker_count(&self, whom: CharacterId) -> usize {
+        self.fights.attacker_count(whom)
     }
 
     /// Somebody begins to fight somebody. They have a turn from the next round on, before all who
@@ -357,6 +415,11 @@ impl World {
         ] {
             let bad = pairs(aims.all()).filter(|(who, whom)| !lives(*who) || !is_there(*whom));
             wrong.extend(bad.map(|(who, whom)| format!("{who:?} {what} {whom:?}")));
+        }
+        for &(whom, missed) in &self.fights.uncounted {
+            if missed.0 == 0 || missed.0 > self.attackers(whom).count() {
+                wrong.push(format!("wrong number fighting {whom:?}"));
+            }
         }
         let charge = pairs(self.fights.charges.all());
         let lost = charge.filter(|(who, _)| self.charges_to(*who).is_none());

@@ -67,11 +67,11 @@ pub fn strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: B
         }
         Comes::Avoided => {
             let world = scene.world();
-            if world.attackers(by).count() < 11 && world.opponent(who).is_none() {
+            if world.attacker_count(by) < 11 && world.opponent(who).is_none() {
                 begin(scene, who, by);
             }
             let world = scene.world();
-            if world.attackers(who).count() < 6 && world.opponent(by).is_none() {
+            if world.attacker_count(who) < 6 && world.opponent(by).is_none() {
                 begin(scene, by, who);
             }
         }
@@ -129,12 +129,12 @@ fn can_strike(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> bool
     }
 
     let fights_them = world.opponent(by) == Some(who);
-    if !fights_them && world.attackers(who).count() >= ROOM {
+    if !fights_them && world.attacker_count(who) >= ROOM {
         scene.tell(by, "You can't attack them,  no room!\n\r");
         return false;
     }
     let is_their_fight = fights_them || world.opponent(who) == Some(by);
-    if !is_their_fight && world.attackers(by).count() >= ROOM {
+    if !is_their_fight && world.attacker_count(by) >= ROOM {
         scene.tell(by, "There are too many other people in the way.\n\r");
         return false;
     }
@@ -266,7 +266,7 @@ fn comes(scene: &mut impl Scene, by: CharacterId, who: CharacterId) -> Comes {
         level: theirs,
         armor: world.numbers_of(who).map_or(0, |has| has.armor),
         dexterity: dexterity(who),
-        attackers: world.attackers(who).count() as u32,
+        attackers: world.attacker_count(who) as u32,
     };
     match hits(scene.random(), striker, struck) {
         true => Comes::Hit,

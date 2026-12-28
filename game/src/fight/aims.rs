@@ -138,7 +138,7 @@ pub(crate) fn stabs(stage: &mut impl Magic, who: CharacterId, whom: CharacterId,
         is_busy,
         sees_them,
     };
-    let attackers = world.attackers(whom).count() as i32;
+    let attackers = world.attacker_count(whom) as i32;
     let comes = stab.comes_to(attackers, |by, more| is_safe(stage, whom, who, by, more));
     let Some((blow, tires)) = comes else {
         return;
@@ -164,6 +164,6 @@ fn is_safe(
 /// Whether somebody who was struck from behind turns on whoever did it. Nobody can who is held.
 pub(crate) fn is_infuriated(stage: &mut impl Magic, who: CharacterId) -> bool {
     let world = stage.world();
-    let attackers = world.attackers(who).count() as i32;
+    let attackers = world.attacker_count(who) as i32;
     world.captor(who).is_none() && infuriates(attackers, stage.random())
 }

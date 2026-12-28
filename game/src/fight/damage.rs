@@ -635,7 +635,7 @@ pub fn strikes_back(scene: &mut impl Stage, who: CharacterId, by: CharacterId) {
     let world = scene.world_mut();
     world.accuse(by, who);
     let is_free = world.opponent(who).is_none() && is_up(world, who);
-    if is_free && world.attackers(by).count() <= MOST_TO_FIGHT_BACK {
+    if is_free && world.attacker_count(by) <= MOST_TO_FIGHT_BACK {
         begin(scene, who, by);
     }
 }

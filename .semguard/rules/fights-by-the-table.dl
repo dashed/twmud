@@ -15,4 +15,7 @@ goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use",
 % Only an aura can ask what a blow would do before delivering it.
 goes_around(From, File, Line) :- rust:method_call(From, "feels_aura", File, Line), !within(From, "game::skills::auras").
 goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", endsWith(To, "::FeelsAura::feels_aura"), !within(From, "game::skills::auras").
+% All attackers are for the end of a fight. A blow or a skill sees the server's attacker_count.
+goes_around(From, File, Line) :- rust:method_call(From, "attackers", File, Line), !within(From, "game::world::live::fights").
+goes_around(From, File, Line) :- ref(From, To, Kind, File, Line), Kind != "use", endsWith(To, "::World::attackers"), !within(From, "game::world::live::fights").
 goes_around(From, File, Line), runs(From, _)

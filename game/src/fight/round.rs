@@ -207,7 +207,7 @@ fn blows(scene: &mut impl Scene, who: CharacterId) {
 
 /// Whom somebody turns to whose opponent is gone.
 fn another(scene: &impl Scene, who: CharacterId) -> Option<CharacterId> {
-    let has_room = |whom: &CharacterId| scene.world().attackers(*whom).count() < CROWD;
+    let has_room = |whom: &CharacterId| scene.world().attacker_count(*whom) < CROWD;
     let hated = whom::hated(scene, who).filter(has_room);
     hated.or_else(|| whom::attacker(scene.world(), who).filter(has_room))
 }

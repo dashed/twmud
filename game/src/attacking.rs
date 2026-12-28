@@ -170,7 +170,7 @@ pub fn assist(scene: &mut (impl Strikes + Peace), who: CharacterId, argument: &[
         _ if friend == who => Some("Oh, by all means, help yourself...\n\r"),
         Some(whom) if whom == friend => Some("That would be counterproductive?\n\r"),
         Some(_) => Some("You have your hands full right now\n\r"),
-        None if world.attackers(friend).count() >= MOST_AROUND => {
+        None if world.attacker_count(friend) >= MOST_AROUND => {
             Some("You can't get close enough to them to assist!\n\r")
         }
         None => None,

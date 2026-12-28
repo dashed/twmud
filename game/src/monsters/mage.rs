@@ -244,7 +244,7 @@ pub(super) fn turn(scene: &mut (impl Played + Obeying + Scene)) -> Result<Proced
         most: scene.most(who).hit_points,
         aggressive: is.traits().flags.has(MonsterFlags::AGGRESSIVE),
         evil: is.traits().alignment <= -350,
-        several: world.attackers(who).count() > 2,
+        several: world.attacker_count(who) > 2,
         in_shape: is.is_shape(),
         attacked_by_target: world.opponent(target) == Some(who),
     };

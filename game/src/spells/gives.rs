@@ -2033,7 +2033,7 @@ fn is_so(stage: &mut impl Magic, both: &Both, what: If) -> bool {
             one.is_none_or(|one| one.energy().movement() < least)
         }
         If::UnderWater => is_under_water(stage, both.working.caster),
-        If::Crowded(who, least) => world.attackers(both.who(who)).count() >= least,
+        If::Crowded(who, least) => world.attacker_count(both.who(who)) >= least,
         If::Wears(who, slot) => world.worn(both.who(who), slot).is_some(),
         If::IsMonster(who) => {
             let one = world.character(both.who(who));

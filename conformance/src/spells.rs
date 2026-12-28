@@ -1677,6 +1677,31 @@ impl Scene {
         ours.seen()
     }
 
+    /// The actual opponents and the number used for a blow, after the rescue, after one leaves,
+    /// with just one left and after the rescuer goes back into their own body.
+    pub fn after_rescue(&self, first: usize, leaves: usize) -> [(usize, usize); 4] {
+        let mut ours = Ours::new(self, 0);
+        ours.reads("hrescue");
+        let rescuer = ours.ids[0];
+        let counts = |world: &World, who| {
+            (world.attackers(who).count(), world.attacker_count(who))
+        };
+        let before = counts(&ours.world, rescuer);
+        let _ = ours.world.extract_unsaved(ours.ids[leaves], Things::Go).unwrap();
+        let after = counts(&ours.world, rescuer);
+        for &who in &ours.ids[first + 1..leaves] {
+            assert_eq!(ours.world.stop_fight(who), Some(rescuer));
+        }
+        let last = counts(&ours.world, rescuer);
+        let own = ours.owns[0];
+        shapes::come_back(&mut ours, rescuer);
+        assert!(ours.world.character(rescuer).is_none());
+        assert!(ours.world.attackers(rescuer).next().is_none());
+        let passed = counts(&ours.world, own);
+        assert_eq!(ours.world.opponent(ours.ids[first]), (passed.0 == 1).then_some(own));
+        [before, after, last, passed]
+    }
+
     /// The same with `game::commands`, `game::spells` and `game::skills`.
     pub fn ours_reads(&self, line: &str, seed: u64) -> Seen {
         let mut ours = Ours::new(self, seed);
@@ -4017,7 +4042,7 @@ impl Magic for Ours<'_> {
         }));
         let position = self.world.character(who).unwrap().life().position();
         let is_able = position.number() > Coded::from(Position::Stunned).number();
-        if is_able && self.world.attackers(whom).count() < 6 {
+        if is_able && self.world.attacker_count(whom) < 6 {
             let _ = self.world.start_fight(who, whom);
         }
     }

@@ -253,7 +253,7 @@ impl Walker {
             position: is.life().position().known(),
             moves: is.energy().movement().into(),
             drunk: is.conditions().of(Condition::Drunk).into(),
-            attackers: scene.world().attackers(who).count(),
+            attackers: scene.world().attacker_count(who),
         })
     }
 

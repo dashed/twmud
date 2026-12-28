@@ -113,11 +113,82 @@ fn step(wish: Wish, rust: &Rust, riding: &[Who], going: bool) -> Option<Step> {
     }
 }
 
+/// Four monsters per friend fit in an ordinary fight. One Heroic Rescue brings them all
+/// against the Paladin. The combat driver runs both the skill and the real set_fighting.
+fn heroic_rescue(server: &mut Server) {
+    use conformance::combat::{Answer, number::ACT_ISNPC};
+    use conformance::spells::{KINDS, in_a_field, somebody};
+    use game::skills::Skill;
+    use game::world::flags::AffectFlags;
+
+    const FRIENDS: usize = 32;
+    let group = AffectFlags::GROUP;
+    let skill = Skill::HeroicRescue.number();
+    for attackers in [127, 128] {
+        server.set("new");
+        server.set("room 0 0");
+        let last = FRIENDS + attackers;
+        let mut people = Vec::new();
+        for who in 0..=last {
+            server.set("character 0");
+            let mut one = somebody();
+            one.is_also(Class::Warrior, 1);
+            if who <= FRIENDS {
+                if who == 0 {
+                    one.is_also(Class::Paladin, 9);
+                    one = one.in_shape_of(KINDS[0].0);
+                    one.knows.push((Skill::HeroicRescue, 101));
+                    server.set(format_args!("be 0 class {}", one.classes.set.0));
+                    server.set(format_args!("be 0 level_{} 9", Class::Paladin as u8));
+                    server.set(format_args!("be 0 skill_{skill} 101"));
+                } else {
+                    one.follows = Some(0);
+                    server.set(format_args!("follow {who} 0"));
+                }
+                one.affected = group;
+                server.set(format_args!("be {who} affected {}", group.0));
+            } else {
+                let friend = (who - 1) % FRIENDS + 1;
+                one = one.into_monster();
+                one.is_away = true;
+                one.fights = Some(friend);
+                server.set(format_args!("be {who} body {ACT_ISNPC}"));
+                server.set(format_args!("aims {who} {friend}"));
+            }
+            people.push(one);
+        }
+        let counts = |answer: Answer, at: usize| {
+            let seen = answer.seen;
+            let number = usize::try_from(seen.body(at).attackers).unwrap();
+            let fighting = seen.combat.iter().flatten().filter(|id| seen.body(**id).fights == Some(at));
+            (fighting.count(), number)
+        };
+        let first = FRIENDS + 1;
+        let before = counts(server.does(format_args!("skill 0 0 {skill}")), 0);
+        let after = counts(server.does(format_args!("leave {last}")), 0);
+        assert_eq!([before, after], [(attackers, 127), (attackers - 1, 126)]);
+        let left = counts(server.does(format_args!("last 0 {first}")), 0);
+
+        // Only the fights pass from one body to another here. The server needs no player file.
+        let own = last + 1;
+        server.set("character 0");
+        let answer = server.does(format_args!("pass 0 {own}"));
+        let counted = usize::from(attackers == 127);
+        assert!(answer.seen.characters[0].is_none());
+        assert_eq!(answer.seen.body(first).fights, (counted == 1).then_some(own));
+        let passed = counts(answer, own);
+        assert_eq!([left, passed], [(1, counted), (counted, counted)]);
+        let ours = in_a_field(people).after_rescue(first, last);
+        assert_eq!(ours, [before, after, left, passed], "Heroic Rescue with {attackers} attackers");
+    }
+}
+
 /// People come, go, ride and fight in both. After each step the same ones fight the same ones in the
 /// same order, in the same positions, and the same ones wait for their turn.
 #[test]
 fn people_fight_as_in_the_server() {
     let mut server = Some(Server::new(program()));
+    heroic_rescue(server.as_mut().unwrap());
     let outcomes = [
         LEAVES, BEGINS, STOPS, APART, BACK, SADDLE, LONG, CHARGED, ANOTHER,
     ];

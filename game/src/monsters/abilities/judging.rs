@@ -55,7 +55,7 @@ fn side(scene: &impl Scene, id: CharacterId) -> Option<Side> {
         mana: energy.mana(),
         movement: energy.movement(),
         most_movement: most.movement,
-        attackers: world.attackers(id).count(),
+        attackers: world.attacker_count(id),
         fights: world.opponent(id).is_some(),
         rides: world.mount(id).is_some(),
         weapon: weapon_kind(world, id),

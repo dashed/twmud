@@ -10,3 +10,7 @@ fn planted_turn(scene: &mut impl crate::spells::working::Magic, who: CharacterId
     crate::spells::working::turns_on(scene, who, whom);
     let _ = crate::fight::aims::weapon_kind(scene.world(), who);
 }
+fn planted_count(world: &World, who: CharacterId) {
+    let _ = world.attackers(who).count(); //~ fights-by-the-table
+    let _ = world.attacker_count(who);
+}

@@ -297,7 +297,7 @@ fn finds(
         evil,
         good,
         friend.life().hit_points(),
-        world.attackers(good).count(),
+        world.attacker_count(good),
     ))
 }
 

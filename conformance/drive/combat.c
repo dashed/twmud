@@ -85,8 +85,8 @@
  *                           the kinds in this file, and whoever died leaves by extract_dead_char.
  *                           Without it an item of no kind stands for both, and they are just gone
  *   chaos N, killable N     CHAOS and PKILLABLE, until `new`
- *   follow C LEADER, mount C MOUNT, hold C OTHER. Who fights and who charges comes only of what the
- *                           server does: start and shot, below
+ *   follow C LEADER, mount C MOUNT, hold C OTHER
+ *   aims C OTHER            set_fighting for an ordinary monster, before any messages or draws
  *   choices N...            what the next draws choose: the number N % size of those from the
  *                           lowest on. When there are none left, a generator of its own goes on
  *   then N gone C           what comes of the event number N, from 0: a program may end somebody,
@@ -129,9 +129,11 @@
  *   bash C D                do_bash: C at D, whom they fight
  *   unseat C                Dismount, so that they sit where they had a mount
  *   consider C OTHER        do_consider
- *   skill C OTHER N         do_thrust, do_pinch or do_stun, by the number of the skill: C at OTHER
+ *   skill C OTHER N         do_thrust, do_pinch, do_stun or do_heroic_rescue (which ignores OTHER)
  *   eye C D                 StatTeller: what the palmreader C does in a round to D, whom they fight
  *   burst C                 do_doorbash: C breaks open the door to the north
+ *   last C OTHER            all but OTHER stop fighting C
+ *   pass C OTHER            trans_fights from C to OTHER, then extract_char on C
  *   leave C                 extract_char
  *   take I C                out of the item in which it is, as with get
  *   dissolve I              the time of a player's corpse is over: pc_corpse_timer
@@ -835,6 +837,9 @@ void do_pinch(struct char_data *, char *, int);
 void do_stun(struct char_data *, char *, int);
 void Dismount(struct char_data *, struct char_data *, int);
 
+/* act.wizard.c */
+void trans_fights(struct char_data *, struct char_data *);
+
 /* ---- An hour is the server's own: give_regens ---- */
 
 /* Whose hit points come back: only for them is the most asked with hit_limit. */
@@ -1473,7 +1478,10 @@ static bool sets(const char *kind)
         is_whole_death = true;
     } else if (!strcmp(kind, "chaos")) CHAOS = given();
     else if (!strcmp(kind, "killable")) PKILLABLE = given();
-    else if (!strcmp(kind, "follow")) {
+    else if (!strcmp(kind, "aims")) {
+        struct char_data *ch = somebody();
+        set_fighting(ch, somebody());
+    } else if (!strcmp(kind, "follow")) {
         struct char_data *ch = somebody();
         silent = true;
         add_follower(ch, somebody(), 1);
@@ -1593,6 +1601,7 @@ static bool plays(const char *kind)
         ch = somebody(); other = somebody(); thing = something(); n = given(); range = given();
     } else if (!strcmp(kind, "start") || !strcmp(kind, "charge") || !strcmp(kind, "shoot")
                || !strcmp(kind, "paralyze") || !strcmp(kind, "bash")
+               || !strcmp(kind, "last") || !strcmp(kind, "pass")
                || !strcmp(kind, "consider") || !strcmp(kind, "eye")) {
         ch = somebody(); other = somebody();
     }
@@ -1638,6 +1647,15 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "poison")) drain_life_pulse(n);
     else if (!strcmp(kind, "start")) set_fighting(ch, other);
     else if (!strcmp(kind, "stop")) stop_fighting(ch);
+    else if (!strcmp(kind, "last")) {
+        for (int i = 0; i < characters; i++)
+            if (who[i] && who[i] != other && who[i]->specials.fighting == ch)
+                stop_fighting(who[i]);
+    }
+    else if (!strcmp(kind, "pass")) {
+        trans_fights(ch, other);
+        leave_the_world(ch);
+    }
     else if (!strcmp(kind, "regenerate")) {
         char nothing[] = "";
         answers = regenerator(ch, 0, 0, nothing, SPEC_IDLE);
@@ -1665,6 +1683,7 @@ static bool plays(const char *kind)
         else if (type == SKILL_THRUST) do_thrust(ch, name, 0);
         else if (type == SKILL_PINCH) do_pinch(ch, name, 0);
         else if (type == SKILL_STUN) do_stun(ch, name, 0);
+        else if (type == SKILL_HEROIC_RESCUE) do_heroic_rescue(ch, name, 0);
         else exit(2);
     } else if (!strcmp(kind, "unseat")) Dismount(ch, MOUNTED(ch), POSITION_SITTING);
     else if (!strcmp(kind, "eye")) {

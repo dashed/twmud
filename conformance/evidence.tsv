@@ -627,6 +627,8 @@ fights	model	spec/fights.spock	bug_dies_fighting	invariant(Fights::only_those_th
 fights	model	spec/fights.spock	bug_leaves_them_aiming	invariant(Fights::only_those_there)	any
 fights	model	spec/fights.spock	bug_a_round_without_end	property(Fights::every_round_ends)	any
 fights	proof	kani	game::world::live::fights::proofs::a_captive_need_not_fight_back	proved	linux
+fights	proof	kani	game::world::live::fights::proofs::a_shortfall_stays_with_its_body	proved	linux
+fights	proof	kani	game::world::live::fights::proofs::the_count_follows_each_arrival_and_departure	proved	linux
 fights	proof	lean	rules::aims::new_is_empty	proved	linux
 fights	proof	lean	rules::aims::at_says_whom	proved	linux
 fights	proof	lean	rules::aims::last_at_is_the_last	proved	linux

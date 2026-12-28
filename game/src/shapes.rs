@@ -272,6 +272,9 @@ fn fights_go_along(game: &mut impl Stage, from: CharacterId, to: CharacterId) {
     if let Some(whom) = game.world().opponent(from) {
         fight::stop(game, from);
         fight::begin(game, to, whom);
+    } else if game.world().attacker_count(from) == 0 {
+        // trans_fights returns early even when a crowd has left someone uncounted.
+        return;
     }
     for who in game.world().attackers_by_age(from) {
         fight::stop(game, who);
