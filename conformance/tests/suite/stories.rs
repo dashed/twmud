@@ -4684,6 +4684,10 @@ fn tell(history: &History) -> (Seen, Telling) {
                 let Ok(Value::Save(save)) = result else {
                     return None;
                 };
+                if step == "two orcs get bread" {
+                    // The save has his full health, even with the torch in hand.
+                    assert_eq!(save.points.hit, 2_027);
+                }
                 Some((step, save.home))
             });
             assert_eq!(
@@ -7303,7 +7307,12 @@ fn gifts(seed: u64) -> History {
     ];
     let mut bob = knows(in_room(ROAD, BOB), Class::Mage, &[Skill::PolymorphSelf]);
     (bob.points.mana, bob.points.max_mana) = (900, 900);
-    bob.objects = vec![torch()];
+    // The orc wears this when the bread arrives. Its light adds hit
+    // points only while worn, so the order of saving and changing shape matters.
+    const APPLY_HIT: i16 = 13;
+    let mut light = torch();
+    light.affects[0] = (APPLY_HIT, 1_000);
+    bob.objects = vec![light];
     let [_, _, _, mut god] = people([ROAD; 4]);
     god.points.exp = 0;
     god.points.gold = 0;
@@ -11961,6 +11970,7 @@ fn gifts_do_the_same() {
             ("a note on the orc", ANN, "The note went with the orc."),
             ("a note on the orc", BOB, "The orc lives in 3131."),
             ("a note on the orc", BOB, "My own home is 3111."),
+            ("two orcs get bread", BOB, "and hold it."),
             ("one is gone with it", ANN, "His saved home is 3131."),
             ("out of the orc", BOB, "You return to your original form."),
         ],
