@@ -4,10 +4,10 @@
 use std::io::{BufRead, Read};
 
 use super::super::text::Text;
-use super::{Files, Reloaded};
 use super::reader::{Findings, Reader, TEXT};
 use super::report::{LoadError, Note, Oddity, Problem, Record};
 use super::table::starts;
+use super::{Files, Reloaded};
 
 const NEWS: &str = Notice::News.file();
 const POLICY: &str = "policy";
@@ -146,7 +146,10 @@ fn read_page(mut file: impl BufRead, room: usize) -> (Text, Reloaded) {
             Ok(0) | Err(_) => return (text.into(), Reloaded::Whole),
             Ok(_) => {}
         }
-        let end = line.iter().position(|byte| *byte == 0).unwrap_or(line.len());
+        let end = line
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(line.len());
         if !add_if_it_fits(&mut text, &line[..end], room) {
             return (text.into(), Reloaded::Short);
         }
