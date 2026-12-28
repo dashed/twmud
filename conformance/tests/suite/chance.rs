@@ -135,6 +135,17 @@ fn a_property_says_what_it_did() {
     let unknown = on(On::Macos, &BTreeSet::new(), &ran);
     assert!(unknown[0].contains("the source has none there"));
 
+    // A replay token needs its seed, and no outcome can occur in more cases than ran.
+    let mut broken = property.clone();
+    broken.seeds.clear();
+    assert!(matches!(judge(&[broken]).as_slice(), [problem] if problem.contains("no seed")));
+    let mut empty = property.clone();
+    (empty.asked, empty.ran) = (0, 0);
+    assert!(matches!(judge(&[empty]).as_slice(), [problem] if problem.contains("no cases requested")));
+    let mut too_many = property.clone();
+    too_many.outcomes.insert("rare".into(), property.ran + 1);
+    assert!(matches!(judge(&[too_many]).as_slice(), [problem] if problem.contains("more cases than ran")));
+
     // What came up seldom is named, and is no problem.
     let mut seldom = property.clone();
     seldom.test = "another::test".into();

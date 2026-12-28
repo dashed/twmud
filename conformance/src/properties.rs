@@ -96,10 +96,16 @@ impl Property {
         } = self;
         if self.replay {
             Some(format!("{at}: {test}: a case of another run, done again"))
+        } else if *asked == 0 {
+            Some(format!("{at}: {test}: no cases requested"))
         } else if ran < asked {
             Some(format!(
                 "{at}: {test}: {ran} cases, and it asks for {asked}"
             ))
+        } else if self.seeds.is_empty() {
+            Some(format!("{at}: {test}: no seed"))
+        } else if self.outcomes.values().any(|count| count > ran) {
+            Some(format!("{at}: {test}: an outcome in more cases than ran"))
         } else {
             None
         }
