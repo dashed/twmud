@@ -256,6 +256,11 @@ fn two_players_keep_their_coins_across_servers() {
         assert_eq!(portfolios(), balances);
         assert!(bob.heard_no_panels());
         let given = (round == 0).then(files);
+        if round + 1 == order.len() {
+            // The final ordinary Rust executable, with the real clock
+            // and launcher, must also follow one full generated walk.
+            let _ = crate::login::walk(&world, || Client::connect(ports.first).unwrap(), 0);
+        }
         serve.interrupt();
         let stopped = serve.ends_well();
         crate::supervisor::played(&events, launcher, owner);

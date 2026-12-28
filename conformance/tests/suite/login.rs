@@ -54,7 +54,8 @@ struct Seat {
 }
 
 struct Table<'a> {
-    server: &'a Server<'a>,
+    world: &'a World,
+    connect: &'a dyn Fn() -> Client,
     /// Makes the names of this walk's characters its own.
     letter: char,
     seats: [Seat; 2],
@@ -64,16 +65,22 @@ struct Table<'a> {
     trace: Vec<Value>,
 }
 
-fn start(world: &World) -> Server<'_> {
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, 10_000));
+fn start(world: &World, build: Build) -> Server<'_> {
+    let mut server = world.launch(build, |command| {
+        if build == Build::Port {
+            assert!(Path::new(command.get_program()).ends_with("rust-server"));
+        }
+        World::hurry(command, 10_000);
+    });
     assert!(server.wait_until_ready(), "{}", tail(&world.log(), 30));
     server
 }
 
 impl<'a> Table<'a> {
-    fn new(server: &'a Server<'a>, letter: char) -> Table<'a> {
+    fn new(world: &'a World, connect: &'a dyn Fn() -> Client, letter: char) -> Table<'a> {
         let mut table = Table {
-            server,
+            world,
+            connect,
             letter,
             seats: Default::default(),
             saved: HashMap::new(),
@@ -121,7 +128,7 @@ impl<'a> Table<'a> {
                 start.elapsed() < Duration::from_secs(20),
                 "no known prompt after {line:?}:\n{}\n{}",
                 tail(&client.transcript(), 12),
-                tail(&self.server.world.log(), 5)
+                tail(&self.world.log(), 5)
             );
         };
     }
@@ -136,29 +143,29 @@ impl<'a> Table<'a> {
         }
     }
 
-    /// Break the link, and wait until the server has seen it. Which of these it logs depends
-    /// on whether text was still unread, and on whether it was reading or writing.
+    /// Wait for the departure reported by close_socket and the Rust
+    /// sessions. A failed read can be earlier than this change of state.
     fn drop_link(&mut self, seat: usize) {
         let seen = |world: &World| {
             let log = world.log();
             [
-                "EOF encountered on socket read",
-                "Read1 - ERROR",
-                "Write to socket",
+                "Losing descriptor without char.",
+                "Losing player: ",
+                "Closing link to: ",
             ]
             .map(|line| log.matches(line).count())
             .iter()
             .sum::<usize>()
         };
-        let before = seen(self.server.world);
+        let before = seen(self.world);
         self.seats[seat].client = None;
         let start = Instant::now();
-        while seen(self.server.world) == before {
+        while seen(self.world) == before {
             assert!(
                 start.elapsed() < Duration::from_secs(20),
                 "the broken link of a player at {} went unseen:\n{}",
                 self.seats[seat].at,
-                tail(&self.server.world.log(), 12),
+                tail(&self.world.log(), 12),
             );
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -214,7 +221,7 @@ impl<'a> Table<'a> {
         let loaded = self.seats[seat].password.clone();
         match action {
             "Connect" => {
-                let client = self.server.connect();
+                let client = (self.connect)();
                 self.seats[seat] = Seat {
                     client: Some(client),
                     at: "name",
@@ -315,15 +322,19 @@ fn conform(dir: &Path, trace: &[Value]) -> (Option<i32>, String) {
     )
 }
 
-fn walk(server: &Server, seed: u64) -> Vec<Value> {
+fn steps(world: &World, connect: impl Fn() -> Client, seed: u64) -> Vec<Value> {
     let g = &mut Source::new(seed, 30);
-    let mut table = Table::new(server, (b'a' + (seed % WALKS) as u8) as char);
+    let mut table = Table::new(world, &connect, (b'a' + (seed % WALKS) as u8) as char);
     for _ in 0..STEPS {
         let seat = g.index(2);
         table.step(g, seat);
     }
-    let trace = table.finish();
-    let (status, report) = conform(&server.world.root, &trace);
+    table.finish()
+}
+
+pub(super) fn walk(world: &World, connect: impl Fn() -> Client, seed: u64) -> Vec<Value> {
+    let trace = steps(world, connect, seed);
+    let (status, report) = conform(&world.root, &trace);
     let lines: Vec<String> = trace.iter().map(Value::to_string).collect();
     assert_eq!(
         status,
@@ -338,10 +349,27 @@ fn walks() -> Vec<Vec<Value>> {
     let jobs: Vec<Box<dyn FnOnce() -> Vec<Vec<Value>> + Send>> = (0..SERVERS)
         .map(|i| {
             Box::new(move || {
-                let world = World::new("login");
-                let server = start(&world);
+                let world = World::for_client("login");
+                let server = start(&world, Build::Normal);
                 let seeds = i * WALKS..(i + 1) * WALKS;
-                let traces = seeds.map(|seed| walk(&server, seed)).collect();
+                let traces: Vec<_> = seeds
+                    .clone()
+                    .map(|seed| walk(&world, || server.connect(), seed))
+                    .collect();
+                server.stop();
+                world.delete();
+
+                // The exact traces above passed the login chart. Compare
+                // every step without launching the checker a second time.
+                let world = World::for_client("login-port");
+                let server = start(&world, Build::Port);
+                for (seed, expected) in seeds.zip(&traces) {
+                    assert_eq!(
+                        &steps(&world, || server.connect(), seed),
+                        expected,
+                        "Rust walk {seed}"
+                    );
+                }
                 server.stop();
                 world.delete();
                 traces
@@ -396,9 +424,10 @@ fn logins_conform() {
 /// The check can fail: these say that something else happened than what did.
 #[test]
 fn wrong_logins_are_rejected() {
-    let world = World::new("login");
-    let server = start(&world);
-    let mut table = Table::new(&server, 'a');
+    let world = World::for_client("login");
+    let server = start(&world, Build::Normal);
+    let connect = || server.connect();
+    let mut table = Table::new(&world, &connect, 'a');
     for (action, seat) in [
         ("Connect", 0),
         ("GiveName", 0),
@@ -464,7 +493,7 @@ const ANSWERS: [&str; 3] = ["(Y/N)? ", "Enter Password:", "file cannot be read."
 /// file: there is none.
 #[test]
 fn a_name_in_the_making_is_taken() {
-    let world = World::new("making");
+    let world = World::for_client("making");
     let server = world.start();
     let (mut you, mut other) = (server.connect(), server.connect());
     you.send("propbob");
@@ -479,7 +508,7 @@ fn a_name_in_the_making_is_taken() {
 /// After "no" to "did I get that right", the name is free for someone else.
 #[test]
 fn a_refused_name_is_free_again() {
-    let world = World::new("refused");
+    let world = World::for_client("refused");
     let mut server = world.launch(Build::Sanitize, |command| {
         command.env("ASAN_OPTIONS", "halt_on_error=0:detect_leaks=0");
     });
