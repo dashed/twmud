@@ -247,6 +247,11 @@ impl Making for Ours<'_> {
     }
 }
 
+// This driver compares the fight. The two servers compare the spell file in the stories.
+impl game::actions::FileLog for Ours<'_> {
+    fn file_log(&mut self, _: game::actions::Action<'_>) {}
+}
+
 impl Dying for Ours<'_> {
     fn spares(&mut self, who: CharacterId) -> bool {
         self.part("zone_death", vec![self.number(who)]);

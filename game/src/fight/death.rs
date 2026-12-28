@@ -25,6 +25,7 @@ use crate::rent::Rates;
 use crate::save::InFile;
 use crate::session::Account;
 use crate::skills::Skill;
+use crate::spells::working::{Goal, Source, Working};
 use crate::spells::{dispel_all, together};
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::ItemKind;
@@ -39,7 +40,7 @@ use crate::world::number::{Direction, ItemNumber, RoomNumber};
 use crate::zones::Sweeps;
 
 /// What a death asks of the rest of the game. Each belongs to the part that is named.
-pub trait Dying: Making + Saving + Sweeps {
+pub trait Dying: Making + Saving + Sweeps + crate::actions::FileLog {
     // Programs.
 
     /// The program of the zone for a player who dies there: `zprog_death_trigger`. True if they are to
@@ -398,6 +399,13 @@ fn fights_no_more(scene: &mut impl Dying, who: CharacterId) {
 
 /// `RemAllAffects`: as if they had cast it on themselves. What else holds them ends without a word.
 fn everything_ends(scene: &mut impl Dying, who: CharacterId) {
+    scene.file_log(crate::actions::Action::Cast(Working {
+        spell: Skill::DispelMagic,
+        level: u8::MAX,
+        source: Source::Spell,
+        caster: who,
+        on: Some(Goal::Somebody(who)),
+    }));
     if dispel_all(scene, who) && !is_player(scene.world(), who) {
         begin(scene, who, who);
     }
