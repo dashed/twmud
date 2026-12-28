@@ -69,12 +69,17 @@ impl Tw {
 
     fn wait_until_it_says(&mut self, text: &str) {
         let start = Instant::now();
-        while !self.said().contains(text) {
+        loop {
+            // A second launcher can report the lock and exit between polls.
+            // If it has ended, read what it wrote right up to the end.
             let ended = self.child.try_wait().unwrap();
+            let said = self.said();
+            if said.contains(text) {
+                return;
+            }
             assert!(
                 ended.is_none() && start.elapsed() < Duration::from_secs(40),
-                "tw never said {text:?} ({ended:?}):\n{}",
-                self.said()
+                "tw never said {text:?} ({ended:?}):\n{said}"
             );
             sleep(Duration::from_millis(20));
         }
@@ -107,6 +112,102 @@ impl Drop for Tw {
             }
         }
     }
+}
+
+/// The lock belongs to this supervisor. Look at what its child is actually running.
+fn check_server(world: &World, supervisor: &Tw, expected: &Path) {
+    let record = fs::read_to_string(world.root.join(tw::runtime::LOCK_FILE)).unwrap();
+    let mut ids = record.lines();
+    assert_eq!(ids.next().unwrap(), format!("tw {}", supervisor.child.id()));
+    let pid: i32 = ids
+        .next()
+        .unwrap()
+        .strip_prefix("server ")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(pid > 0 && ids.next().is_none());
+    #[cfg(target_os = "linux")]
+    let path = fs::read_link(format!("/proc/{pid}/exe")).unwrap();
+    #[cfg(target_os = "macos")]
+    let path = crate::timeline::program(pid).expect("the running game");
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    assert_eq!(
+        path.canonicalize().unwrap(),
+        expected.canonicalize().unwrap()
+    );
+}
+
+/// The ordinary binaries trade places on one disposable world. One client
+/// asks for GMCP, one declines. Both play through a save and the next boot.
+#[test]
+fn two_players_keep_their_coins_across_servers() {
+    use crate::gmcp::{SQUARE, first_panels, wait_for_room};
+    use conformance::playable::plain_character;
+    use conformance::save::Save;
+    let rust = crate::supervisor::game_binary();
+    let cpp = compile::server(Build::Normal);
+    let world = World::for_client("two-players");
+    const NAMES: [&str; 2] = ["propann", "propbob"];
+    for name in NAMES {
+        let mut player = plain_character(name);
+        player.home = SQUARE as i32;
+        player.in_room = player.home;
+        player.flags = 0;
+        player.conditions = [0, 24, 24];
+        player.points.gold = 500;
+        fs::write(world.save_path(name), player.encode()).unwrap();
+    }
+    let portfolios = || {
+        NAMES.map(|name| {
+            Save::decode(&fs::read(world.save_path(name)).unwrap())
+                .unwrap()
+                .points
+                .gold
+        })
+    };
+    for (round, binary) in [&rust, &cpp, &rust].into_iter().enumerate() {
+        let ports = Ports::reserve();
+        let launch = |command: &mut Command| {
+            command
+                .args(["serve", "--port", &ports.first.to_string()])
+                .env("TW_SERVER", binary);
+        };
+        let mut serve = Tw::run(&world, "serve", launch);
+        serve.wait_until_it_says("server is ready");
+        check_server(&world, &serve, binary);
+        if round == 0 {
+            let mut other = Tw::run(&world, "other", launch);
+            other.wait_until_it_says("is in use");
+            assert!(!other.child.wait().unwrap().success());
+        }
+        let mut ann = Client::open(ports.first, Parser::with_gmcp()).unwrap();
+        ann.log_in(NAMES[0], PASSWORD);
+        ann.enter_game();
+        let mut bob = Client::watching_refusal(ports.first).unwrap();
+        bob.log_in(NAMES[1], PASSWORD);
+        bob.enter_game();
+        wait_for_room(&mut ann, SQUARE);
+        ann.send("give 17 coins propbob");
+        ann.expect("Ok.");
+        bob.expect(" gives you 17 gold coins.");
+
+        // Both saves are due at the end of give. A shutdown also saves
+        // everybody, so check the transfer now and again after the stop.
+        let paid = 17 * (round as i32 + 1);
+        let balances = [500 - paid, 500 + paid];
+        ann.send("gold");
+        bob.send("gold");
+        ann.expect(&format!("You carry {} gold", balances[0]));
+        assert_eq!(first_panels(&ann, "Propann")["num"], SQUARE);
+        bob.expect(&format!("You carry {} gold", balances[1]));
+        assert_eq!(portfolios(), balances);
+        assert!(bob.heard_no_panels());
+        serve.interrupt();
+        serve.ends_well();
+        assert_eq!(portfolios(), balances);
+    }
+    world.delete();
 }
 
 /// Replay the recording with the file recorder in the server. `broken` is the operation

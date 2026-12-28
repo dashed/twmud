@@ -26,18 +26,25 @@ const AT_ONCE: usize = 5;
 /// starts `tw` at that moment finds none.
 pub fn tw() -> PathBuf {
     static TW: OnceLock<PathBuf> = OnceLock::new();
-    TW.get_or_init(build_tw).clone()
+    TW.get_or_init(|| build("tw")).clone()
 }
 
-fn build_tw() -> PathBuf {
+/// Build the ordinary server, with no test clock or replacement host.
+pub(super) fn game_binary() -> PathBuf {
+    static SERVER: OnceLock<PathBuf> = OnceLock::new();
+    SERVER.get_or_init(|| build("server")).clone()
+}
+
+fn build(name: &str) -> PathBuf {
     let output = Command::new(env!("CARGO"))
         .args([
             "build",
             "-q",
             "-p",
-            "tw",
+            name,
             "--bin",
-            "tw",
+            name,
+            "--locked",
             "--message-format=json",
         ])
         .current_dir(repo())
@@ -45,7 +52,7 @@ fn build_tw() -> PathBuf {
         .expect("run cargo");
     assert!(
         output.status.success(),
-        "could not build tw: {}",
+        "could not build {name}: {}",
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout)

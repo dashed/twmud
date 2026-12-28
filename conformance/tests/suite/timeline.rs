@@ -408,7 +408,7 @@ fn group(pgid: i32) -> Vec<i32> {
     pids
 }
 
-fn program(pid: i32) -> Option<PathBuf> {
+pub(super) fn program(pid: i32) -> Option<PathBuf> {
     let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     // SAFETY: the buffer is as large as we say.
     let n = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
