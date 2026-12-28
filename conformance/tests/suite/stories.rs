@@ -4698,7 +4698,12 @@ fn tell(history: &History) -> (Seen, Telling) {
                 Ok(Value::Draws(draws)) if at.step_name == "the bell answers" => Some(draws),
                 _ => None,
             });
-            let asked = |bounds| made.clone().flatten().filter(|d| d.between == Some(bounds)).count();
+            let asked = |bounds| {
+                made.clone()
+                    .flatten()
+                    .filter(|d| d.between == Some(bounds))
+                    .count()
+            };
             assert_eq!(asked((0, SOUNDING[1].2)), 2, "edit and count");
             assert_eq!(asked((0, 199)), 0, "no turn");
         }
@@ -10378,7 +10383,11 @@ fn things_sound_from_the_same_pulse_on() {
             ("no aura", GOD, " spevent "),
             ("no trap", GOD, " spevent "),
             ("ordinary timers", GOD, " charm\n\r"),
-            ("the bell answers", BOB, "Your description could not be changed."),
+            (
+                "the bell answers",
+                BOB,
+                "Your description could not be changed.",
+            ),
         ],
     );
     let steps = ["ann comes in", "bob comes in", "cid comes in"];
