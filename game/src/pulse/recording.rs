@@ -88,9 +88,202 @@ impl Order {
     }
 }
 
+/// Every game on a timeline shares one bound on retained input and events.
+/// Keep the claim inside the shared block, so its last reader releases it.
+#[derive(Clone)]
+pub struct Budget(std::rc::Rc<std::cell::Cell<usize>>);
+
+#[must_use]
+pub struct Claim {
+    budget: Budget,
+    bytes: usize,
+}
+
+impl Budget {
+    pub fn new(bytes: usize) -> Self {
+        Self(std::rc::Rc::new(std::cell::Cell::new(bytes)))
+    }
+
+    pub fn left(&self) -> usize {
+        self.0.get()
+    }
+
+    pub fn claim(&self, bytes: usize) -> Option<Claim> {
+        self.0.set(self.left().checked_sub(bytes)?);
+        Some(Claim {
+            budget: self.clone(),
+            bytes,
+        })
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.budget.0.set(self.budget.left() + self.bytes);
+    }
+}
+
+/// One running game. A rewind keeps the present as its one undo.
+/// An undo exchanges the two. A new rewind replaces the old undo.
+pub struct Present<T> {
+    now: T,
+    before: Option<T>,
+}
+
+impl<T> Present<T> {
+    pub fn first(now: T) -> Self {
+        Self { now, before: None }
+    }
+
+    pub fn now(&self) -> &T {
+        &self.now
+    }
+
+    pub fn play(&mut self) -> &mut T {
+        &mut self.now
+    }
+
+    pub fn before(&self) -> Option<&T> {
+        self.before.as_ref()
+    }
+
+    /// Release a parked game only after the older moments are gone.
+    pub fn discard_undo(&mut self) -> bool {
+        self.before.take().is_some()
+    }
+
+    /// The callback owns publication of both directories. A rejection
+    /// leaves them alone. A completed exchange may report that a later
+    /// flush failed. The running game must follow that exchange either way.
+    pub fn rewind<A, E>(
+        &mut self,
+        mut next: T,
+        publish: impl FnOnce(&mut T, &mut T) -> Result<A, E>,
+    ) -> Result<A, E> {
+        let acknowledgement = publish(&mut self.now, &mut next)?;
+        self.before = Some(std::mem::replace(&mut self.now, next));
+        Ok(acknowledgement)
+    }
+
+    pub fn undo<A, E>(
+        &mut self,
+        publish: impl FnOnce(&mut T, &mut T) -> Result<A, E>,
+    ) -> Result<Option<A>, E> {
+        let Some(before) = &mut self.before else {
+            return Ok(None);
+        };
+        let acknowledgement = publish(&mut self.now, before)?;
+        std::mem::swap(&mut self.now, before);
+        Ok(Some(acknowledgement))
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Arbitrary byte counts. Two branches share a prefix and only the
+    /// last reader gives it back. A refused write cannot spend anything.
+    #[kani::proof]
+    fn shared_turns_count_once() {
+        let cap: usize = kani::any();
+        let prefix: usize = kani::any();
+        let tail: usize = kani::any();
+        let available = Budget::new(cap);
+        let first = available.claim(prefix).map(std::rc::Rc::new);
+        let second = first.clone();
+        let charged = if prefix <= cap { prefix } else { 0 };
+        assert_eq!(first.is_some(), prefix <= cap);
+        assert_eq!(available.left(), cap - charged);
+        let more = available.claim(tail);
+        assert_eq!(more.is_some(), tail <= cap - charged);
+        let used = if more.is_some() { tail } else { 0 };
+        drop(first);
+        assert_eq!(available.left(), cap - charged - used);
+        kani::cover!(
+            charged > 0 && tail > 0 && more.is_some() && available.left() == 0,
+            "two branches use the whole allowance"
+        );
+        kani::cover!(
+            charged > 0 && more.is_none() && available.left() > 0,
+            "the last write does not fit"
+        );
+        if kani::any() {
+            drop(second);
+            assert_eq!(available.left(), cap - used);
+            drop(more);
+        } else {
+            drop(more);
+            assert_eq!(available.left(), cap - charged);
+            drop(second);
+        }
+        assert_eq!(available.left(), cap);
+    }
+
+    #[kani::proof]
+    fn the_present_changes_only_with_its_files() {
+        let now: u16 = kani::any();
+        let before: Option<u16> = kani::any();
+        let next: u16 = kani::any();
+        let mut game = Present { now, before };
+        let mut visible = now;
+        let switched: bool = kani::any();
+        let synced: bool = kani::any();
+        let change = game.rewind(next, |old, new| {
+            assert_eq!((*old, *new), (visible, next));
+            if switched {
+                visible = *new;
+                Ok(synced)
+            } else {
+                Err(())
+            }
+        });
+        assert_eq!(change, if switched { Ok(synced) } else { Err(()) });
+        assert_eq!(*game.now(), visible);
+        let back = if switched { Some(now) } else { before };
+        assert_eq!(game.before, back);
+
+        let previous = visible;
+        let can_swap: bool = kani::any();
+        let durable: bool = kani::any();
+        let mut asked = false;
+        let result = game.undo(|old, new| {
+            asked = true;
+            assert_eq!((*old, Some(*new)), (visible, back));
+            if can_swap {
+                visible = *new;
+                Ok(durable)
+            } else {
+                Err(())
+            }
+        });
+        assert_eq!(asked, back.is_some());
+        assert_eq!(*game.now(), visible);
+        match back {
+            None => assert_eq!(result, Ok(None)),
+            Some(_) if !can_swap => {
+                assert_eq!(result, Err(()));
+                assert_eq!(game.before, back);
+                kani::cover!(!switched, "both operations fail and the old undo survives");
+            }
+            Some(returned) => {
+                assert_eq!(result, Ok(Some(durable)));
+                assert_eq!(visible, returned);
+                assert_eq!(game.before, Some(previous));
+                assert_eq!(game.undo(|_, _| Ok::<_, ()>(())), Ok(Some(())));
+                assert_eq!(*game.now(), previous);
+                assert!(game.discard_undo());
+                assert!(!game.discard_undo());
+                assert_eq!(game.undo(|_, _| Err::<(), _>(())), Ok(None));
+                assert_eq!(*game.now(), previous);
+                kani::cover!(switched && previous != returned, "a rewind and two undos");
+                kani::cover!(
+                    switched && !synced && !durable,
+                    "a failed flush follows each exchange"
+                );
+            }
+        }
+    }
 
     /// A step of any pulse. Removing or repeating an action can never
     /// turn the rest of that pulse into an accepted continuation.

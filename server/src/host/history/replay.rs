@@ -9,6 +9,9 @@ use super::{observe, offered, who, wire::ReadBack};
 use crate::options::Options;
 use crate::server::Server;
 
+/// Only a replay resumed between whole turns can change the host.
+pub(crate) struct Returning(());
+
 struct Past {
     book: ReadBack,
     seat: Seat,
@@ -228,6 +231,19 @@ impl Playback {
             return Err("the recording does not reach that boundary".into());
         }
         Ok(())
+    }
+
+    pub(super) fn resume<H: Host>(
+        self,
+        at: Cut,
+        host: H,
+        mut link: impl FnMut(Seat) -> Result<H::Line, String>,
+    ) -> Result<Server<H>, String> {
+        if self.cut()? != at {
+            return Err("the chosen turn was not reached".into());
+        }
+        self.server
+            .resume(Returning(()), host, |past| link(past.seat))
     }
 
     pub fn finish(mut self) -> Result<End, String> {

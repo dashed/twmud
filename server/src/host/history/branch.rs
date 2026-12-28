@@ -1,0 +1,459 @@
+//! Prepare an independent game from the same complete starting files.
+//! The live game owns every connection through the entire replay. Only a
+//! successful directory exchange transfers play. No process is forked.
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::io::{self, Write};
+use std::rc::{Rc, Weak};
+
+use game::calendar::UnixTime;
+use game::gods::shutdown::End;
+use game::pulse::recording::{Budget, Claim, Present};
+use machine::install::timeline::{Candidate, Origin};
+use machine::recording::Exchanged;
+
+use super::{Capturing, Cut, Host, Line, NameReply, Playback, Read, Recorded, Seat, record, who};
+use crate::options::Options;
+use crate::server::Server;
+
+type Contact<L> = RefCell<Option<L>>;
+
+/// While the old present is parked it must neither read nor close a line
+/// active in the new present. A real disconnect, however, applies to both.
+struct Link<L> {
+    held: Rc<Contact<L>>,
+    active: Rc<Cell<bool>>,
+}
+
+impl<L> Drop for Link<L> {
+    fn drop(&mut self) {
+        if self.active.get() {
+            drop(self.held.borrow_mut().take());
+        }
+    }
+}
+
+impl<L: Line> Line for Link<L> {
+    fn read(&mut self, most: usize) -> Read {
+        self.held
+            .borrow_mut()
+            .as_mut()
+            .map_or(Read::Gone, |line| line.read(most))
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.held
+            .borrow_mut()
+            .as_mut()
+            .ok_or(io::ErrorKind::BrokenPipe)?
+            .write(bytes)
+    }
+
+    fn acted(&mut self) {
+        if let Some(line) = self.held.borrow_mut().as_mut() {
+            line.acted();
+        }
+    }
+}
+
+struct Listening<H> {
+    host: Rc<RefCell<H>>,
+    active: Rc<Cell<bool>>,
+}
+
+impl<H: Host> Host for Listening<H> {
+    type Line = Link<H::Line>;
+    type Visitor = H::Visitor;
+
+    fn alarm(&mut self) -> bool {
+        self.host.borrow_mut().alarm()
+    }
+
+    fn accept_who(&mut self, pass: who::Pass) -> io::Result<Option<(Self::Visitor, Vec<u8>)>> {
+        self.host.borrow_mut().accept_who(pass)
+    }
+
+    fn close_who(&mut self, pass: who::Pass) {
+        self.host.borrow_mut().close_who(pass);
+    }
+
+    fn accept(&mut self) -> io::Result<Option<(Self::Line, Vec<u8>)>> {
+        let opened = self.host.borrow_mut().accept()?;
+        Ok(opened.map(|(line, address)| {
+            let client = Link {
+                held: Rc::new(RefCell::new(Some(line))),
+                active: Rc::clone(&self.active),
+            };
+            (client, address)
+        }))
+    }
+
+    fn lookup(&mut self, address: &[u8]) -> Option<NameReply> {
+        self.host.borrow_mut().lookup(address)
+    }
+
+    fn crashes(&mut self) {
+        self.host.borrow_mut().crashes();
+    }
+}
+
+/// Each flush ends at a block boundary. A rewind shares all prior
+/// blocks and starts appending to a separate list.
+struct Block {
+    _held: Claim,
+    bytes: Vec<u8>,
+}
+
+#[derive(Clone)]
+struct Tape {
+    room: Budget,
+    blocks: Rc<RefCell<Vec<Rc<Block>>>>,
+}
+
+impl Write for Tape {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        let held = self
+            .room
+            .claim(bytes.len())
+            .ok_or_else(|| io::Error::other("no room for another turn in the rewind history"))?;
+        let mut data = Vec::new();
+        data.try_reserve_exact(bytes.len())
+            .map_err(io::Error::other)?;
+        data.extend_from_slice(bytes);
+        let mut blocks = self.blocks.borrow_mut();
+        blocks.try_reserve(1).map_err(io::Error::other)?;
+        blocks.push(Rc::new(Block {
+            _held: held,
+            bytes: data,
+        }));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Tape {
+    fn empty(bytes: usize) -> Self {
+        Self {
+            room: Budget::new(bytes),
+            blocks: Rc::default(),
+        }
+    }
+
+    fn prefix(&self, cut: Cut) -> Result<Self, String> {
+        let mut count = usize::try_from(cut.bytes()).map_err(|why| why.to_string())?;
+        let mut kept = Vec::new();
+        for block in self.blocks.borrow().iter() {
+            count = count
+                .checked_sub(block.bytes.len())
+                .ok_or("that moment splits a recorded event")?;
+            kept.try_reserve(1).map_err(|why| why.to_string())?;
+            kept.push(Rc::clone(block));
+            if count == 0 {
+                return Ok(Self {
+                    room: self.room.clone(),
+                    blocks: Rc::new(RefCell::new(kept)),
+                });
+            }
+        }
+        Err("the recording ended before the chosen turn".into())
+    }
+
+    fn read(&self) -> Prefix {
+        Prefix {
+            at: 0,
+            offset: 0,
+            tape: self.clone(),
+        }
+    }
+}
+
+pub struct Prefix {
+    at: usize,
+    offset: usize,
+    tape: Tape,
+}
+
+impl io::Read for Prefix {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let blocks = self.tape.blocks.borrow();
+        let Some(block) = blocks.get(self.at) else {
+            return Ok(0);
+        };
+        let rest = &block.bytes[self.offset..];
+        let n = buffer.len().min(rest.len());
+        buffer[..n].copy_from_slice(&rest[..n]);
+        self.offset += n;
+        if self.offset == block.bytes.len() {
+            self.at += 1;
+            self.offset = 0;
+        }
+        Ok(n)
+    }
+}
+
+/// A label is specific to one retained moment of one game, even if a
+/// different branch reaches the same pulse and the same byte count.
+#[derive(Clone)]
+pub struct When(Rc<()>, Cut);
+
+impl When {
+    pub fn cut(&self) -> Cut {
+        self.1
+    }
+}
+
+struct Snapshot<L> {
+    when: When,
+    at: Cut,
+    clock: UnixTime,
+    contacts: BTreeMap<Seat, Weak<Contact<L>>>,
+}
+
+struct Playing<H: Host> {
+    folder: machine::install::timeline::Folder,
+    server: Server<Capturing<Listening<H>>>,
+    tape: Tape,
+    clock: UnixTime,
+}
+
+impl<H: Host> Playing<H> {
+    fn publish(
+        from: &mut Self,
+        to: &mut Self,
+        prepared: Option<Candidate>,
+    ) -> Result<Exchanged, String> {
+        from.server.host.book.cut()?;
+        to.server.host.book.cut()?;
+        from.server.ready_to_resume()?;
+        to.server.ready_to_resume()?;
+        let exchanged = from
+            .server
+            .game
+            .files
+            .exchange(
+                &mut to.server.game.files,
+                &from.folder,
+                &to.folder,
+                prepared.map(|copy| (copy, from.clock)),
+            )
+            .map_err(|why| why.to_string())?;
+        from.server.host.live.active.set(false);
+        to.server.host.live.active.set(true);
+        Ok(exchanged)
+    }
+}
+
+/// The caller supplies the clocks. Every reconstructed game runs
+/// from the same first files, frozen before the original boot.
+pub struct Turns<H: Host> {
+    host: Rc<RefCell<H>>,
+    first: Options<()>,
+    origin: Origin,
+    games: Present<Playing<H>>,
+    retained: Vec<Snapshot<H::Line>>,
+    since: usize,
+}
+
+impl<H: Host> Turns<H> {
+    pub fn start(
+        host: H,
+        first: Options<()>,
+        start: UnixTime,
+        bytes: usize,
+    ) -> Result<Self, String> {
+        let host = Rc::new(RefCell::new(host));
+        let live = Listening {
+            host: Rc::clone(&host),
+            active: Rc::new(Cell::new(true)),
+        };
+        let tape = Tape::empty(bytes);
+        let (recorder, progress) = record(live, tape.clone()).map_err(|why| why.to_string())?;
+        let folder = machine::install::timeline::Folder::hold(&first.lib)
+            .map_err(|why| why.to_string())?;
+        let origin = Origin::capture(&first.lib).map_err(|why| why.to_string())?;
+        let game = Server::begin(recorder, &first, start)?;
+        progress.status()?;
+        Ok(Self {
+            host,
+            first,
+            origin,
+            games: Present::first(Playing {
+                folder,
+                server: game,
+                tape,
+                clock: start,
+            }),
+            retained: Vec::new(),
+            since: 0,
+        })
+    }
+
+    pub fn clock(&self) -> UnixTime {
+        self.games.now().clock
+    }
+
+    pub fn pulse(&mut self, before: UnixTime, now: UnixTime) {
+        let here = self.games.play();
+        if here.server.is_over() {
+            return;
+        }
+        here.server.before_wait(before);
+        here.server.pulse(now);
+        here.clock = now;
+    }
+
+    /// A loss of the history must be visible to the caller. Playing and
+    /// saving the ordinary game never depend on the recorder.
+    pub fn bytes_left(&self) -> Result<usize, String> {
+        let playing = self.games.now();
+        playing.server.host.book.status()?;
+        Ok(playing.tape.room.left())
+    }
+
+    pub fn keep(&mut self) -> Result<When, String> {
+        let current = self.games.now();
+        let at = current.server.host.book.cut()?;
+        if self.retained.last().is_some_and(|last| last.at == at) {
+            return Err("this turn is already kept".into());
+        }
+        let contacts = current
+            .server
+            .lines_at_rest()?
+            .map(|connection| (connection.seat, Rc::downgrade(&connection.live.held)))
+            .collect();
+        let when = When(Rc::new(()), at);
+        self.retained.push(Snapshot {
+            when: when.clone(),
+            at,
+            clock: current.clock,
+            contacts,
+        });
+        self.thin();
+        Ok(when)
+    }
+
+    fn thin(&mut self) {
+        let stamp = |at: UnixTime| std::time::Duration::from_secs(at.0.max(0) as u64);
+        let times: Vec<_> = self.retained.iter().map(|one| stamp(one.clock)).collect();
+        for index in machine::recording::crowded(&times, stamp(self.clock()))
+            .into_iter()
+            .rev()
+        {
+            self.discard(index);
+        }
+    }
+
+    fn discard(&mut self, index: usize) {
+        self.retained.remove(index);
+        if index < self.since {
+            self.since -= 1;
+        }
+    }
+
+    /// As in the original supervisor, discard moments oldest first,
+    /// then the undo. Neither operation removes a former present's files.
+    pub fn discard_oldest(&mut self) -> bool {
+        if self.retained.is_empty() {
+            return self.games.discard_undo();
+        }
+        self.discard(0);
+        true
+    }
+
+    pub fn rewind(&mut self, when: &When) -> Result<Exchanged, String> {
+        let i = self
+            .retained
+            .iter()
+            .position(|mark| Rc::ptr_eq(&mark.when.0, &when.0))
+            .ok_or("that moment is no longer available")?;
+        let snapshot = &self.retained[i];
+        let mut options = self.first.clone();
+        let prepared = self.origin.prepare().map_err(|why| why.to_string())?;
+        options.lib = prepared.path().to_owned();
+        let old = std::iter::once(self.games.now()).chain(self.games.before());
+        for existing in old {
+            existing
+                .server
+                .game
+                .files
+                .separate(&options.lib)
+                .map_err(|why| why.to_string())?;
+        }
+
+        // Every fallible reconstruction step operates on the new copy.
+        // The labels that survive a switch are on both timelines.
+        let tape = self.games.now().tape.prefix(snapshot.at)?;
+        let mut playback = Playback::start(tape.read(), &options)?;
+        playback.to(snapshot.at)?;
+        let book = Recorded::resume(tape.clone(), snapshot.at);
+        let active = Rc::new(Cell::new(false));
+        let live = Listening {
+            host: Rc::clone(&self.host),
+            active: Rc::clone(&active),
+        };
+        let recorder = Capturing {
+            live,
+            book: book.clone(),
+            seat: Seat::HOST,
+        };
+        let mut contacts = snapshot.contacts.clone();
+        let game = playback.resume(snapshot.at, recorder, |seat| {
+            let old = contacts.remove(&seat).ok_or("a connection was not there")?;
+            let held = old.upgrade().unwrap_or_default();
+            let live = Link {
+                held,
+                active: Rc::clone(&active),
+            };
+            Ok(Capturing {
+                live,
+                book: book.clone(),
+                seat,
+            })
+        })?;
+        if !contacts.is_empty() {
+            return Err("a recorded connection is missing".into());
+        }
+        let next = Playing {
+            folder: prepared.folder(),
+            server: game,
+            tape,
+            clock: snapshot.clock,
+        };
+        let exchanged = self
+            .games
+            .rewind(next, |from, to| Playing::publish(from, to, Some(prepared)))?;
+        self.retained.truncate(i);
+        self.since = self.retained.len();
+        Ok(exchanged)
+    }
+
+    pub fn undo(&mut self) -> Result<Option<Exchanged>, String> {
+        let done = self
+            .games
+            .undo(|from, to| Playing::publish(from, to, None))?;
+        if done.is_some() {
+            self.retained.truncate(self.since);
+        }
+        Ok(done)
+    }
+
+    /// The caller can check the final stream without writing any files.
+    pub fn finish(mut self, why: crate::host::Closing) -> (End, Result<Prefix, String>) {
+        let active = self.games.play();
+        let end = active.server.ends(why);
+        let result = active
+            .server
+            .host
+            .book
+            .finished()
+            .map(|()| active.tape.read());
+        (end, result)
+    }
+}

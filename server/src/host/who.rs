@@ -36,6 +36,16 @@ impl<L: Visitor> Check<L> {
         }
     }
 
+    pub(crate) fn when_closed<T>(&self) -> Option<Check<T>> {
+        if self.waiting.is_some() {
+            return None;
+        }
+        Some(Check {
+            listener: self.listener.when_closed()?,
+            waiting: None,
+        })
+    }
+
     /// The hostname policy belongs to these sessions. The default is
     /// numeric and a requested name never holds up a game pulse.
     pub fn before_wait<H: Host<Visitor = L>, G: Telling>(

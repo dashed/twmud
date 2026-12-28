@@ -116,19 +116,11 @@ pub(crate) fn private_dir(dir: &Path) -> Result<()> {
 /// Copy a directory in one call. The files share their blocks until one of them changes.
 #[cfg(target_os = "macos")]
 fn clone_tree(from: &Path, to: &Path) -> Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let name =
-        |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
-    let (source, target) = (name(from)?, name(to)?);
-    // SAFETY: both are valid C strings for the length of the call.
-    match unsafe { libc::clonefile(source.as_ptr(), target.as_ptr(), 0) } {
-        0 => Ok(()),
-        _ => Err(io::Error::last_os_error()).context(format_args!(
-            "copying {} to {}",
-            from.display(),
-            to.display()
-        )),
-    }
+    machine::install::timeline::clone_tree(from, to).context(format_args!(
+        "copying {} to {}",
+        from.display(),
+        to.display()
+    ))
 }
 
 #[cfg(not(target_os = "macos"))]

@@ -58,6 +58,14 @@ impl<L> Listener<L> {
         Self(State::Listening)
     }
 
+    /// Rebinding a replay must never give it another listener.
+    pub fn when_closed<T>(&self) -> Option<Listener<T>> {
+        match self.0 {
+            State::Closed => Some(Listener(State::Closed)),
+            _ => None,
+        }
+    }
+
     /// Once before normal admissions on each pass through the game loop.
     /// True exactly once, when it is time to close the listener.
     #[must_use]
@@ -198,6 +206,7 @@ mod proofs {
     fn only_a_failed_accept_gets_another_turn() {
         let released = Cell::new(0);
         let mut listener = Listener::opened();
+        assert!(listener.when_closed::<()>().is_none());
         let now = UnixTime(kani::any());
         let next = UnixTime(kani::any_where(|second| *second > now.0));
         let retry = kani::any();
@@ -216,6 +225,7 @@ mod proofs {
             offered
         }));
         assert!(called);
+        assert!(listener.when_closed::<()>().is_none());
         let polls = Cell::new(0);
         let no_more = || {
             polls.set(polls.get() + 1);
@@ -229,14 +239,24 @@ mod proofs {
             if queued {
                 let soon = UnixTime(kani::any_where(|second| *second <= now.0));
                 assert!(!listener.advance(soon, no_more));
+                assert!(listener.when_closed::<()>().is_none());
                 assert!(!listener.advance(next, no_more));
                 assert_eq!(released.get(), 0);
+                assert!(listener.when_closed::<()>().is_none());
                 assert!(!listener.advance(next, no_more));
                 assert_eq!(released.get(), 1);
+                assert!(listener.when_closed::<()>().is_none());
             }
             assert!(listener.advance(next, no_more));
         }
         assert_eq!(released.get(), u8::from(queued));
+        // A replay cannot inherit an open listener or take a second visitor.
+        let mut resumed = listener.when_closed::<()>().unwrap();
+        assert!(!resumed.advance(next, || {
+            polls.set(polls.get() + 1);
+            Arrival::Again
+        }));
+        assert!(!resumed.finish());
         assert!(!listener.advance(next, no_more));
         assert!(!listener.finish());
         assert_eq!(polls.get(), 0);

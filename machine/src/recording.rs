@@ -42,3 +42,82 @@ pub fn fingerprint(bytes: impl IntoIterator<Item = u8>) -> u64 {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     })
 }
+
+/// Publish a checkpoint with one directory exchange. Only a successful
+/// exchange permits the owner to advance the live game. Never simulate
+/// this with two renames.
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_env = "gnu")))]
+pub fn exchange(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let name = |p: &std::path::Path| {
+        std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(std::io::Error::other)
+    };
+    let (a, b) = (name(a)?, name(b)?);
+    // SAFETY: both are valid C strings for the duration of this call.
+    #[cfg(target_os = "macos")]
+    let result = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) };
+    // SAFETY: the same arguments on Linux. Only an atomic exchange is accepted.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    let result = unsafe {
+        libc::renameat2(
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    match result {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+#[cfg(not(any(target_os = "macos", all(target_os = "linux", target_env = "gnu"))))]
+pub fn exchange(_a: &std::path::Path, _b: &std::path::Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// Both names changed even if either folder could not be flushed.
+#[must_use]
+pub struct Exchanged {
+    pub published: std::io::Result<()>,
+    pub parked: std::io::Result<()>,
+}
+
+pub fn exchange_and_flush(
+    active: &std::path::Path,
+    kept: &std::path::Path,
+) -> std::io::Result<Exchanged> {
+    exchange(active, kept)?;
+    Ok(Exchanged {
+        published: crate::install::flush_folder_of(active),
+        parked: crate::install::flush_folder_of(kept),
+    })
+}
+
+use std::time::Duration;
+
+/// Up to this age, keep the oldest copy of each stretch of this length (in seconds).
+const KEEP: [(u64, u64); 3] = [(2 * 60, 1), (15 * 60, 60), (60 * 60, 5 * 60)];
+
+/// The copies to let go, given when each was made (oldest first).
+pub fn crowded(times: &[Duration], now: Duration) -> Vec<usize> {
+    let mut out = Vec::new();
+    for (i, time) in times.iter().enumerate() {
+        let age = now.saturating_sub(*time).as_secs();
+        let keep = KEEP.iter().find(|(up_to, _)| age <= *up_to);
+        let stretch = |t: &Duration, length: u64| t.as_secs() / length;
+        let crowded = match keep {
+            None => true,
+            Some((_, 1)) => false,
+            Some((_, length)) => times[..i]
+                .iter()
+                .any(|older| stretch(older, *length) == stretch(time, *length)),
+        };
+        if crowded {
+            out.push(i);
+        }
+    }
+    out
+}

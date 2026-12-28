@@ -216,6 +216,63 @@ impl<H: Host> Server<H> {
         Ok(server)
     }
 
+    /// A snapshot must never lose a pending lookup or reopen a listener.
+    /// Keep playing until another boundary if one still owns a line.
+    pub(crate) fn ready_to_resume(&self) -> Result<(), String> {
+        if self.arriving.is_some() || self.who.when_closed::<std::convert::Infallible>().is_none() {
+            return Err("an arrival is still being handled".into());
+        }
+        if self.is_over() {
+            return Err("the game is ending".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn lines_at_rest(&self) -> Result<impl Iterator<Item = &H::Line>, String> {
+        self.ready_to_resume()?;
+        Ok(self.connections.values().map(|one| &one.line))
+    }
+
+    /// The replay is complete up to a recorded boundary. Move the
+    /// existing clients, pending commands and world together. Only
+    /// replay can provide the authority to resume.
+    pub(crate) fn resume<K: Host>(
+        self,
+        _: crate::host::history::Returning,
+        host: K,
+        mut connect: impl FnMut(H::Line) -> Result<K::Line, String>,
+    ) -> Result<Server<K>, String> {
+        if self.arriving.is_some() || self.is_over() {
+            return Err("the game cannot resume at this turn".into());
+        }
+        let who = self.who.when_closed().ok_or("a visit is still open")?;
+        let mut connections = BTreeMap::new();
+        for (id, line) in self.connections {
+            connections.insert(
+                id,
+                Connection {
+                    line: connect(line.line)?,
+                    host: line.host,
+                    typing: line.typing,
+                    lines: line.lines,
+                    is_prompted: line.is_prompted,
+                    is_new: line.is_new,
+                },
+            );
+        }
+        Ok(Server {
+            host,
+            who,
+            sessions: self.sessions,
+            game: self.game,
+            connections,
+            arriving: None,
+            greetings: self.greetings,
+            cannot_write_addresses: self.cannot_write_addresses,
+            cannot_let_in: self.cannot_let_in,
+        })
+    }
+
     /// What has been drawn so far can be told by where these are.
     pub fn random(&self) -> &Generators {
         &self.game.random

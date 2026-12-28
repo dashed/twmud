@@ -783,10 +783,7 @@ impl Timeline {
             return Ok(());
         }
         let stamp = real_time().as_secs();
-        let to = (0..)
-            .map(|n| rewound.join(format!("{stamp}{}", ".again".repeat(n))))
-            .find(|p| !p.exists())
-            .expect("an unused name");
+        let to = machine::install::timeline::next_name(&rewound, stamp)?;
         fs::rename(&moment.files, &to).context(format_args!("creating {}", to.display()))?;
         moment.files = to;
         Ok(())
@@ -863,24 +860,7 @@ fn real_time() -> Duration {
         .unwrap_or_default()
 }
 
-/// Exchange two directories in one step.
-#[cfg(target_os = "macos")]
-fn swap(a: &Path, b: &Path) -> io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let name =
-        |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
-    let (a, b) = (name(a)?, name(b)?);
-    // SAFETY: both are valid C strings for the length of the call.
-    match unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) } {
-        0 => Ok(()),
-        _ => Err(io::Error::last_os_error()),
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-fn swap(_a: &Path, _b: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
-}
+use machine::recording::exchange as swap;
 
 /// Delete a directory without making the game wait.
 fn remove_in_background(dir: PathBuf) {
@@ -911,29 +891,7 @@ fn clear_copies(dir: &Path) -> Result<()> {
 
 // ---- Which moments to keep ----------------------------------------------------------------
 
-/// Up to this age, keep the oldest copy of each stretch of this length (in seconds).
-const KEEP: [(u64, u64); 3] = [(2 * 60, 1), (15 * 60, 60), (60 * 60, 5 * 60)];
-
-/// The copies to let go, given when each was made (oldest first).
-fn crowded(times: &[Duration], now: Duration) -> Vec<usize> {
-    let mut out = Vec::new();
-    for (i, time) in times.iter().enumerate() {
-        let age = now.saturating_sub(*time).as_secs();
-        let keep = KEEP.iter().find(|(up_to, _)| age <= *up_to);
-        let stretch = |t: &Duration, length: u64| t.as_secs() / length;
-        let crowded = match keep {
-            None => true,
-            Some((_, 1)) => false,
-            Some((_, length)) => times[..i]
-                .iter()
-                .any(|older| stretch(older, *length) == stretch(time, *length)),
-        };
-        if crowded {
-            out.push(i);
-        }
-    }
-    out
-}
+use machine::recording::crowded;
 
 /// The copy made closest to `ago` before `now`.
 fn nearest(times: &[Duration], now: Duration, ago: Duration) -> std::result::Result<usize, String> {

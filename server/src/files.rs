@@ -178,6 +178,43 @@ impl Files {
         Ok(names)
     }
 
+    /// Preparing the past must not write over this game or its undo.
+    pub(crate) fn separate(&self, copy: &Path) -> io::Result<()> {
+        let own = self.lib.canonicalize()?;
+        let copy = copy.canonicalize()?;
+        if own.starts_with(&copy) || copy.starts_with(own) {
+            return Err(io::Error::other("the game needs a separate folder"));
+        }
+        Ok(())
+    }
+
+    /// Only between pulses, with two independently recovered directories.
+    pub(crate) fn exchange(
+        &mut self,
+        next: &mut Self,
+        active: &machine::install::timeline::Folder,
+        returning: &machine::install::timeline::Folder,
+        prepared: Option<(machine::install::timeline::Candidate, UnixTime)>,
+    ) -> io::Result<machine::recording::Exchanged> {
+        if self.is_crash
+            || next.is_crash
+            || self.changing.who().is_some()
+            || next.changing.who().is_some()
+        {
+            return Err(held());
+        }
+        active.check(&self.lib)?;
+        returning.check(&next.lib)?;
+        self.names_are_settled()?;
+        next.names_are_settled()?;
+        if let Some((copy, stamp)) = prepared {
+            next.lib = copy.shelve(&next.lib, stamp.0.max(0) as u64)?;
+        }
+        let receipt = machine::recording::exchange_and_flush(&self.lib, &next.lib)?;
+        std::mem::swap(&mut self.lib, &mut next.lib);
+        Ok(receipt)
+    }
+
     pub fn reserved_player(&self) -> Option<CharacterId> {
         self.changing.who()
     }

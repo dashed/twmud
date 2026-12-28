@@ -69,7 +69,7 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct Line(u64);
 
 impl Line {
@@ -166,6 +166,18 @@ impl Recorded {
         file.write_all(Format::HostV1.magic())?;
         let file: Out = BufWriter::new(Box::new(file));
         Ok(Self(Rc::new(RefCell::new(Stream::new(file)))))
+    }
+
+    /// Only the checked prefix owner continues a history. The caller
+    /// has already copied exactly that prefix into the new stream.
+    pub(super) fn resume(file: impl Write + 'static, at: Cut) -> Self {
+        let file: Out = BufWriter::new(Box::new(file));
+        Self(Rc::new(RefCell::new(Stream {
+            file,
+            order: at.at.resume(),
+            at: at.bytes,
+            failed: None,
+        })))
     }
 
     pub fn status(&self) -> Result<(), String> {

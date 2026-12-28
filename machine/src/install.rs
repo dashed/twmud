@@ -13,6 +13,7 @@ pub mod collection;
 pub mod handover;
 mod link;
 pub mod rename;
+pub mod timeline;
 
 /// These are the bytes the OS takes, including on recovery before the game starts.
 trait OnDisk {
@@ -184,7 +185,7 @@ fn regular(path: &Path) -> io::Result<Option<Metadata>> {
     }
 }
 
-fn flush_folder_of(file: &Path) -> io::Result<()> {
+pub(crate) fn flush_folder_of(file: &Path) -> io::Result<()> {
     // Without one it is the topmost folder itself.
     File::open(file.parent().unwrap_or(file))?.sync_all()
 }

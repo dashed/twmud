@@ -10,9 +10,11 @@ use machine::recording::fingerprint;
 use super::{Host, Line, Moment, NameReply, Read, who};
 use wire::{Line as Seat, Tag};
 
+pub mod branch;
 mod replay;
 mod wire;
 
+pub(crate) use replay::Returning;
 pub use replay::{Playback, Step};
 pub use wire::{Cut, Recorded};
 
