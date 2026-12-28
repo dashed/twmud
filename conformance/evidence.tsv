@@ -2173,6 +2173,7 @@ programs	live	suite	program_list::a_god_reads_all_programs	ok	linux
 programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
+programs	proof	kani	game::program::running::proofs::programs_change_only_between_turns	proved	linux
 programs	proof	kani	game::program::running::proofs::what_somebody_types_does_not_count	proved	linux
 programs	proof	kani	game::world::live::character::numbers::proofs::only_a_number_that_fits	proved	linux
 programs	proof	kani	game::world::live::character::numbers::proofs::division_keeps_the_old_number_if_needed	proved	linux

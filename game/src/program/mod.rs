@@ -52,6 +52,7 @@ mod world;
 mod wrong;
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::world::number::{self, MonsterNumber, RoomNumber, ZoneNumber};
@@ -105,6 +106,65 @@ type Scripts<Number> = BTreeMap<Number, Arc<Script>>;
 pub struct Problems {
     pub old: Vec<old::Problem>,
     pub new: Vec<Problem>,
+}
+
+/// The two refusals a god receives directly. What happens when reading a
+/// file is told instead to the log and the gods who asked to read it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotReread {
+    Running,
+    NoNumberOrName,
+}
+
+/// The installed programs. A reader can keep a snapshot during a command.
+/// A snapshot cannot replace the functions that the next command runs.
+pub struct Current(Rc<Programs>);
+
+impl Current {
+    pub fn at_start(texts: &template::Programs) -> (Current, Problems) {
+        let (programs, problems) = Programs::read(texts);
+        (Current(Rc::new(programs)), problems)
+    }
+
+    pub fn snapshot(&self) -> Rc<Programs> {
+        Rc::clone(&self.0)
+    }
+
+    /// Change the programs between turns. For each new script the listing
+    /// and the executable functions with their constants change together.
+    /// The older language, live variables and memories of acts stay in place.
+    pub fn reread(
+        &mut self,
+        world: &mut crate::world::live::World,
+        file: template::ProgramFile<'_>,
+        files: impl FnOnce() -> template::Files,
+    ) -> Result<Vec<Vec<u8>>, CannotReread> {
+        let current = &mut self.0;
+        let between = current.running.between(|| {
+            let owners = template::Owners {
+                monsters: world.monster_kinds(),
+                items: world.item_kinds(),
+                rooms: &|number| world.find_room(number).is_some(),
+                zones: world.zones(),
+            };
+            let (texts, log) = owners.reread(file, files)?;
+            if texts == template::Programs::default() {
+                return Some((None, log));
+            }
+            let mut next = current.with(&texts);
+            world.changes_programs(texts);
+            next.rooms
+                .retain(|number, _| world.programs().rooms.contains_key(number));
+            Some((Some(Rc::new(next)), log))
+        });
+        let (next, log) = between
+            .ok_or(CannotReread::Running)?
+            .ok_or(CannotReread::NoNumberOrName)?;
+        if let Some(next) = next {
+            *current = next;
+        }
+        Ok(log)
+    }
 }
 
 impl Programs {

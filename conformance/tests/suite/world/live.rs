@@ -462,14 +462,25 @@ fn items_are_counted_as_they_come_and_go() {
 /// A room is found by its number until it goes, and two never have the same one.
 #[test]
 fn a_number_has_one_room() {
+    use game::program::{Current, Programs};
+    use game::world::number::ZoneNumber;
+    use game::world::template::ProgramFile;
+    use std::sync::Arc;
     let mut files = files(&lib());
     files.insert("progs/roomprog.ini", b"1 bell\n2 bell\n".to_vec());
+    files.insert(
+        "mobprogs/none.prg",
+        b">speech_prog p peal\nsay I hear you.\n~\n@\n".to_vec(),
+    );
     files.insert(
         "progs/roomprogs/bell.prg",
         b">command_prog(knock) { return 1 }\n".to_vec(),
     );
     let mut world = World::new(template::load(&files).unwrap().definitions);
     let id = world.find_room(RoomNumber(1)).unwrap();
+    let (mut current, _) = Current::at_start(world.programs());
+    let at_start = current.snapshot();
+
     let room = world.room(id).unwrap().clone();
     assert_eq!(world.enter_room(room.clone()), Err(NumberTaken(id)));
     // Not while somebody or something is there.
@@ -509,6 +520,66 @@ fn a_number_has_one_room() {
     // A successful one also takes its program. The number can be used again.
     let scripts: Vec<_> = world.programs().rooms.keys().copied().collect();
     assert_eq!(scripts, [RoomNumber(2)]);
+
+    // A different list cannot give the new room its predecessor’s script.
+    let mut zones = template::Files::default();
+    zones.insert("progs/zoneprog.ini", b"8 town\n9 town\n".to_vec());
+    zones.insert(
+        "progs/zoneprogs/town.prg",
+        b">here() { return 1 }\n".to_vec(),
+    );
+    let lines = current
+        .reread(&mut world, ProgramFile::Zones, || zones)
+        .unwrap();
+    let compiled = current.snapshot();
+    assert_eq!(lines[2], b"  ->Assigning to zone 'Town'");
+    assert_eq!(lines[4], b"Couldn't find a zone w/ room #9");
+    assert_eq!(compiled.zones[&ZoneNumber(0)].functions()[0].name, b"here");
+    assert!(!compiled.rooms.contains_key(&RoomNumber(1)));
+    assert!(at_start.rooms.contains_key(&RoomNumber(1)));
+
+    // Reading a list does not bring back every old script. A missing file
+    // keeps the previous one, and where a number is repeated the last file wins.
+    let mut read = |file, files| current.reread(&mut world, file, || files).unwrap();
+    let mut change = template::Files::default();
+    change.insert(
+        "progs/roomprog.ini",
+        b"2 missing\n1 bell\n1 other\n1 missing\n".to_vec(),
+    );
+    change.insert(
+        "progs/roomprogs/bell.prg",
+        b">one() { return 1 }\n".to_vec(),
+    );
+    change.insert(
+        "progs/roomprogs/other.prg",
+        b"#define NEW 2\n>two() { return NEW }\n".to_vec(),
+    );
+    let lines = read(ProgramFile::Rooms, change);
+    assert_eq!(lines.len(), 5);
+    assert_eq!(lines[0], b"Starting roomprog read");
+    assert_eq!(lines[1], lines[4]);
+    assert_eq!(lines[3], b"Reading roomprog2 file 'other'");
+    let lines = read(ProgramFile::Items, template::Files::default());
+    assert_eq!(lines[1], b"Couldn't find objprog ini file!");
+    let mut quiet = template::Files::default();
+    quiet.insert("progs/mobprogs/quiet.prg", Vec::new());
+    let lines = read(ProgramFile::Monster(b"3 quiet"), quiet);
+    assert_eq!(lines[1], b"No functions found in file!");
+    let compiled = current.snapshot();
+    assert!(compiled.monsters[&WOLF].functions().is_empty());
+    assert!(compiled.old().has(WOLF, template::Trigger::Speech));
+    assert!(Arc::ptr_eq(
+        &compiled.rooms[&RoomNumber(2)],
+        &at_start.rooms[&RoomNumber(2)]
+    ));
+    let now = &compiled.rooms[&RoomNumber(1)];
+    assert_eq!(now.constants().len(), 1);
+    assert_eq!(now.functions().len(), 1);
+    assert_eq!(now.functions()[0].name, b"two");
+    let (listed, _) = Programs::read(world.programs());
+    assert_eq!(compiled.rooms, listed.rooms);
+    assert_eq!(compiled.zones, listed.zones);
+    assert_eq!(compiled.monsters, listed.monsters);
     let numbers = world.rooms().map(|(_, room)| room.number().0);
     assert_eq!(numbers.collect::<Vec<_>>(), [1, 2]);
     fits(&world);

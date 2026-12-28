@@ -63,6 +63,8 @@ owner("join_gates", "game::gateways::gates"). owner("gate_stays", "game::gateway
 owner("resembles", "game::newcomers::monster_like").
 owner("remodels", "game::gods::tinkering::fiddle").
 owner("remove_room", "game::gods::building::changes").
+% A program can be changed only between turns, along with what a god reads of it.
+owner("changes_programs", "game::program::Current::reread").
 % Items (B1): a new one that makes sounds has its first timer, and so has what comes out of a save.
 owner("add_item", "game::newcomers::Rolled::put").
 % The world's accounts change when an item gains a property or the pawnshop pays for it.

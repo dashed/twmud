@@ -137,6 +137,28 @@ impl Files {
         files
     }
 
+    /// Read only the program files below `progs`. Neither an argument
+    /// to a command nor an include is ever passed to the filesystem.
+    pub(crate) fn programs(&self) -> template::Files {
+        let mut files = template::Files::default();
+        let folder = self.lib.join("progs");
+        let mut names = Vec::new();
+        if !folder.symlink_metadata().is_ok_and(|entry| entry.is_dir())
+            || add_names(&mut names, &folder, "progs/").is_err()
+        {
+            return files;
+        }
+        for name in names {
+            let path = self.lib.join(&name);
+            if path.symlink_metadata().is_ok_and(|entry| entry.is_file())
+                && let Ok(bytes) = fs::read(&path)
+            {
+                files.insert(name, bytes);
+            }
+        }
+        files
+    }
+
     /// The names that a normal startup reads.
     pub fn names(&self) -> io::Result<Vec<String>> {
         let mut names = Vec::new();

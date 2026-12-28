@@ -1,5 +1,7 @@
 //! Which lines start a program: the first arguments of a `command_prog`, in `mobprog2.c`.
 
+pub use crate::world::template::MOST_WORDS;
+
 /// An argument in the head of a program, as its file has it: `$n` of `ch=$n` is one too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Argument<'a> {
@@ -8,9 +10,6 @@ pub enum Argument<'a> {
     /// A name without a value.
     Nothing,
 }
-
-/// The arguments that the head of a program has room for.
-pub const MOST_WORDS: usize = 32;
 
 /// Whether a line that begins with `word` starts a program with these arguments, and the place
 /// of the argument that made it start, which the program gets as `$m`.

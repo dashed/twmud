@@ -61,6 +61,7 @@ fn planted_tinkering(world: &mut crate::world::live::World, who: CharacterId, it
     world.resembles(who, planted()); //~ world-through-its-owner
     world.remodels(item, |_| {}); //~ world-through-its-owner
     let _ = world.remove_room(room); //~ world-through-its-owner
+    world.changes_programs(planted()); //~ world-through-its-owner
 }
 fn planted_stage(stage: &mut impl Stage, who: CharacterId) {
     stage.world_mut().hunts_on(who); //~ world-through-its-owner

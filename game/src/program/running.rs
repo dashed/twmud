@@ -49,6 +49,12 @@ pub(super) enum Steps {
 }
 
 impl Running {
+    /// Only between turns may a god replace a program. This includes a request
+    /// that would change all programs of an owner, including a function still in use.
+    pub(super) fn between<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
+        (self.depth.get() == 0).then(read)
+    }
+
     /// One program more, if so many can run.
     pub fn starts(&self) -> Option<Turn<'_>> {
         let depth = self.depth.get();
@@ -99,6 +105,31 @@ impl Running {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Both starting a turn and finishing one change whether the file can be read.
+    /// The callback does not even open a file while a turn is still active.
+    #[kani::proof]
+    fn programs_change_only_between_turns() {
+        let depth: u32 = kani::any();
+        let running = Running {
+            depth: Cell::new(depth),
+            levels: Cell::new(kani::any()),
+            steps: Cell::new(kani::any()),
+        };
+        let mut read = 0;
+        let starts = running.starts();
+        assert_eq!(starts.is_some(), depth < MOST_PROGRAMS);
+        assert!(running.between(|| read += 1).is_none());
+        assert_eq!(read, 0);
+        drop(starts);
+        assert_eq!(running.depth.get(), depth);
+        let accepted = running.between(|| read += 1).is_some();
+        assert_eq!(accepted, depth == 0);
+        assert_eq!(read, if depth == 0 { 1 } else { 0 });
+        kani::cover!(accepted, "the only turn ended");
+        kani::cover!(depth == 1, "the caller is still running");
+        kani::cover!(depth == MOST_PROGRAMS, "the refusal left the counter alone");
+    }
 
     /// A line made from variables counts even outside a program. Plain player input keeps
     /// its existing limit. A completed command gives back exactly the level that it used.

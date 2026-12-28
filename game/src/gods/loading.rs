@@ -1,8 +1,7 @@
 //! `load`: a god brings a monster or an item into the world, by the number of its kind or by its name.
 //! `do_make` in act.wizard.c. And `duplicate`, which brings more like a monster that is there: `do_dup`.
 //!
-//! A god can also bring a player without a link and read rooms or texts anew.
-//! Only programs read again from their files still return [`NotYet`].
+//! A god can also bring a player without a link and read rooms, texts and programs anew.
 
 use super::building::{Reading, from_load};
 use super::listings::listed;
@@ -14,18 +13,15 @@ use crate::commands::{Group, begins, first_that_counts, halves, number, whole, w
 use crate::find::{self, People, Wanted};
 use crate::movement::come_into;
 use crate::newcomers::{self, Making};
+use crate::program::CannotReread;
 use crate::session::{CannotLoad, Name};
 use crate::telling::{Act, Telling, To};
 use crate::world::live::{Character, CharacterId, Count, Place, World};
 use crate::world::making::Chosen;
 use crate::world::number::{ItemNumber, MonsterNumber};
-use crate::world::template::{LoadError, Notice, Page, Reloaded, TextFile};
+use crate::world::template::{LoadError, Notice, Page, ProgramFile, Reloaded, TextFile};
 use crate::world::trust::{GREAT_GOD, LORD};
 use crate::zones::Sweeps;
-
-/// What was asked for is not ported.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NotYet;
 
 /// A god has to have been given [`Group::Oload`] for these, whether they may be loaded or not: a board,
 /// a sword that dances, what quests are about.
@@ -44,6 +40,9 @@ enum How {
 
 /// What `load player` and `load file` ask of the server.
 pub trait Loading: Making + Sweeps + Reading {
+    /// Replace the functions and constants of these owners between turns.
+    fn reread_programs(&mut self, which: ProgramFile<'_>) -> Result<Vec<Vec<u8>>, CannotReread>;
+
     /// Read only this file. Keep the table that was there if the new one cannot be read.
     fn reread(&mut self, file: TextFile) -> Result<Reloaded, LoadError>;
 
@@ -54,10 +53,10 @@ pub trait Loading: Making + Sweeps + Reading {
 
 /// `load mobile`, `load object` and the like. In a shape and in a borrowed monster a god does nothing
 /// by it.
-pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) -> Result<(), NotYet> {
+pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) {
     let world = game.world();
     if is_a_monster(world, who) {
-        return Ok(());
+        return;
     }
     let (what, rest) = first_that_counts(argument);
     let (how, behind) = first_that_counts(rest);
@@ -67,14 +66,14 @@ pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) -> Resul
     let (word, finish) = if how == b"random" && !behind.is_empty() {
         if !has_all {
             game.tell(who, "You just don't have the skills quite yet.\n\r");
-            return Ok(());
+            return;
         }
         let (name, rest) = first_that_counts(behind);
         let property = match requested(rest) {
             Ok(property) => property,
             Err(why) => {
                 game.tell(who, why);
-                return Ok(());
+                return;
             }
         };
         let name_of_god = game.world().name_of(who).unwrap_or_default();
@@ -110,7 +109,6 @@ pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) -> Resul
         let usage = usage(world, who);
         game.tell(who, &usage);
     }
-    Ok(())
 }
 
 /// The property is a number, a whole name (some have several words), or
@@ -150,7 +148,7 @@ fn requested(argument: &[u8]) -> Result<Chosen, &'static str> {
     Err("That chaos load couldn't be found.\n\r")
 }
 
-fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) -> Result<(), NotYet> {
+fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) {
     use TextFile::{Actions, Messages, Page as Plain, Poses, Topics};
 
     const USAGE: &str = concat!(
@@ -159,8 +157,7 @@ fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) -> Result<(), No
         "  credits, message, news, policy, poses, twstory, mobprog2, objprog2, roomprog2, zoneprog2 or imotd\n\r",
     );
     if word.is_empty() {
-        game.tell(who, USAGE);
-        return Ok(());
+        return game.tell(who, USAGE);
     }
 
     // One word that counts, but any fill words in front still belong to the name.
@@ -194,16 +191,32 @@ fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) -> Result<(), No
         (Poses, "Poses re-loaded.\n\r")
     } else if is("twstory") {
         (Plain(Page::Story), "TWStory re-loaded.\n\r")
-    } else if is("mobprog2")
-        || is("objprog2")
-        || is("roomprog2")
-        || is("zoneprog2")
-        || is("smobprog2")
-    {
-        return Err(NotYet);
     } else {
-        game.tell(who, "I don't recognize that name.\n\r");
-        return Ok(());
+        let which = if is("mobprog2") {
+            ProgramFile::Monsters
+        } else if is("objprog2") {
+            ProgramFile::Items
+        } else if is("roomprog2") {
+            ProgramFile::Rooms
+        } else if is("zoneprog2") {
+            ProgramFile::Zones
+        } else if is("smobprog2") {
+            ProgramFile::Monster(behind)
+        } else {
+            return game.tell(who, "I don't recognize that name.\n\r");
+        };
+        match game.reread_programs(which) {
+            Ok(messages) => {
+                for message in messages {
+                    all_gods_read(game, &message);
+                }
+            }
+            Err(CannotReread::Running) => game.tell(who, "A program is still running.\n\r"),
+            Err(CannotReread::NoNumberOrName) => {
+                game.tell(who, "Couldn't break apart arguments! (long, string)\n\r")
+            }
+        }
+        return;
     };
     let name = file.name();
     match game.reread(file) {
@@ -220,7 +233,6 @@ fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) -> Result<(), No
             game.tell(who, &format!("{line}\n\r"));
         }
     }
-    Ok(())
 }
 
 fn player(game: &mut impl Loading, who: CharacterId, word: &[u8]) {

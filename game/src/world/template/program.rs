@@ -12,7 +12,7 @@ use super::super::text::Text;
 use super::super::variables::LONGEST_NAME;
 use super::reader::{Findings, LIST_LINE, PROGRAM_LINE, Reader, is_space, number, without_space};
 use super::report::{LoadError, Oddity, Place, Problem, Reference, Target};
-use super::{Definitions, Files};
+use super::{Definitions, Files, ItemTemplate, MonsterTemplate, Table, Zone};
 
 /// What has a program, and which.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -153,6 +153,13 @@ impl Function {
 
 /// What is between the commas, without the space in front. Nothing is behind the last comma.
 pub fn parameters(text: &[u8]) -> impl Iterator<Item = &[u8]> {
+    all_parameters(text).take(MOST_WORDS)
+}
+
+/// The arguments that the head of a program has room for.
+pub const MOST_WORDS: usize = 32;
+
+fn all_parameters(text: &[u8]) -> impl Iterator<Item = &[u8]> {
     let mut rest = text;
     std::iter::from_fn(move || {
         rest = without_space(rest);
@@ -180,32 +187,25 @@ pub(super) fn load<'a>(
         old: old_programs(files, world, findings)?,
         ..Programs::default()
     };
-    let monster = |number: i64| {
-        let number = MonsterNumber(number as i32);
-        let known = world.monsters.find(number).is_some();
-        known.then_some(number).ok_or(Target::Monster(number))
+    let mut reading = Reading {
+        files,
+        programs: &mut programs,
+        owners: Owners {
+            monsters: &world.monsters,
+            items: &world.items,
+            rooms: &|number| world.rooms.contains_key(&number),
+            zones: &world.zones,
+        },
+        report: None,
     };
-    let item = |number: i64| {
-        let number = ItemNumber(number as i32);
-        let known = world.items.find(number).is_some();
-        known.then_some(number).ok_or(Target::Item(number))
-    };
-    let room = |number: i64| {
-        let number = RoomNumber(number);
-        let known = world.rooms.contains_key(&number);
-        known.then_some(number).ok_or(Target::Room(number))
-    };
-    // The one with this room, unless it is the last room of its zone: that gives the next one.
-    let zone = |number: i64| {
-        let number = RoomNumber(number);
-        let zone = world.zones.iter().position(|zone| zone.last_room > number);
-        zone.map(|zone| ZoneNumber(zone as u16))
-            .ok_or(Target::ZoneOf(number))
-    };
-    programs.monsters = scripts(files, "mob", monster, findings)?;
-    programs.items = scripts(files, "obj", item, findings)?;
-    programs.zones = scripts(files, "zone", zone, findings)?;
-    programs.rooms = scripts(files, "room", room, findings)?;
+    for kind in [
+        ProgramFile::Monsters,
+        ProgramFile::Items,
+        ProgramFile::Zones,
+        ProgramFile::Rooms,
+    ] {
+        reading.index(kind, findings)?;
+    }
     Ok(programs)
 }
 
@@ -332,47 +332,284 @@ fn old_program(file: &mut Reader) -> Option<OldProgram> {
 
 // ---- The newer kind ----
 
-/// Reads a list of numbers and the names of their programs, and the programs. `target` finds
-/// what a number of the list is.
-fn scripts<'a, N: Copy + Ord>(
-    files: &'a Files,
-    kind: &str,
-    target: impl Fn(i64) -> Result<N, Target>,
-    findings: &mut Findings<'a>,
-) -> Result<BTreeMap<N, Script>, LoadError> {
-    let mut scripts = BTreeMap::<N, Script>::new();
-    let directory = format!("progs/{kind}progs");
-    let list = format!("progs/{kind}prog.ini");
-    let mut list = Reader::open(files, &list, findings)?;
-    let mut entries = Vec::new();
-    while let Some(line) = list.next_line(LIST_LINE) {
-        let word = number(line).map(|(number, rest)| (number, without_space(rest)));
-        let Some((number, word @ [_, ..])) = word else {
-            list.skipped(line);
-            continue;
-        };
-        let end = word.iter().position(|byte| is_space(*byte));
-        let word = String::from_utf8_lossy(&word[..end.unwrap_or(word.len())]);
-        let Some(name) = file_name(&directory, &word).filter(|name| files.get(name).is_some())
-        else {
-            list.note(Oddity::NoProgram(format!("{directory}/{word}.prg")));
-            continue;
-        };
-        match target(number) {
-            Ok(target) => entries.push((target, name)),
-            Err(target) => list.dangling(Reference::Program, target),
+/// Which list a god wants to read again or, for just one monster kind,
+/// the rest of the line with its number and the name of the program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProgramFile<'a> {
+    Monsters,
+    Items,
+    Rooms,
+    Zones,
+    Monster(&'a [u8]),
+}
+
+impl ProgramFile<'_> {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Monsters | Self::Monster(_) => "mob",
+            Self::Items => "obj",
+            Self::Rooms => "room",
+            Self::Zones => "zone",
         }
     }
-    for (target, name) in entries {
-        let mut splitter = Splitter {
-            files,
+}
+
+/// The same tables at startup and when reading a file again. Rooms may have
+/// been built or removed since the files were read.
+pub(crate) struct Owners<'a> {
+    pub monsters: &'a Table<MonsterTemplate>,
+    pub items: &'a Table<ItemTemplate>,
+    pub rooms: &'a dyn Fn(RoomNumber) -> bool,
+    pub zones: &'a [Zone],
+}
+
+struct Reading<'a, 'r> {
+    files: &'a Files,
+    programs: &'r mut Programs,
+    owners: Owners<'r>,
+    /// During a reload, what the gods are told in the order of the files.
+    report: Option<&'r mut Vec<Vec<u8>>>,
+}
+
+/// The number and the first word after it (`%ld %s`). Both requests for one
+/// monster and rows of an index read them this way.
+fn row(line: &[u8]) -> Option<(i64, &[u8])> {
+    let (number, rest) = number(line)?;
+    let word = without_space(rest);
+    let end = word.iter().position(|byte| is_space(*byte));
+    let name = &word[..end.unwrap_or(word.len())];
+    (!name.is_empty()).then_some((number, name))
+}
+
+impl<'a> Reading<'a, '_> {
+    fn index(
+        &mut self,
+        kind: ProgramFile<'_>,
+        findings: &mut Findings<'a>,
+    ) -> Result<(), LoadError> {
+        let name = kind.name();
+        let list = format!("progs/{name}prog.ini");
+        if let Some(lines) = &mut self.report {
+            lines.push(format!("Starting {name}prog read").into_bytes());
+        }
+        let mut list = Reader::open(self.files, &list, findings)?;
+        // The findings about the index come before those about its files.
+        let mut inside = Findings::default();
+        while let Some(line) = list.next_line(LIST_LINE) {
+            let Some((number, word)) = row(line) else {
+                list.skipped(line);
+                continue;
+            };
+            self.entry(kind, number, word, Some(&mut list), &mut inside)?;
+        }
+        findings.notes.extend(inside.notes);
+        findings.wanted.extend(inside.wanted);
+        Ok(())
+    }
+
+    fn entry(
+        &mut self,
+        kind: ProgramFile<'_>,
+        number: i64,
+        word: &[u8],
+        list: Option<&mut Reader<'a, '_>>,
+        findings: &mut Findings<'a>,
+    ) -> Result<(), LoadError> {
+        let directory = format!("progs/{}progs", kind.name());
+        let mut report = Report {
+            lines: self.report.as_deref_mut(),
+            kind: kind.name(),
+            zone: None,
+        };
+        let target = file_name(&directory, &String::from_utf8_lossy(word));
+        let Some(name) = target.filter(|name| self.files.get(name).is_some()) else {
+            if let Some(list) = list {
+                let name = String::from_utf8_lossy(word);
+                list.note(Oddity::NoProgram(format!("{directory}/{name}.prg")));
+            }
+            report.missing(word);
+            return Ok(());
+        };
+        report.line(&[
+            b"Reading ",
+            kind.name().as_bytes(),
+            b"prog2 file '",
+            word,
+            b"'",
+        ]);
+        let script = self.owners.script(kind, number, self.programs, &mut report);
+        let script = match script {
+            Ok(script) => script,
+            Err(wanted) => {
+                if let Some(list) = list {
+                    list.dangling(Reference::Program, wanted);
+                }
+                let line = match wanted {
+                    Target::ZoneOf(_) => format!("Couldn't find a zone w/ room #{number}"),
+                    _ => format!(
+                        "Invalid vnum supplied in {}prog2.ini: {number}",
+                        kind.name()
+                    ),
+                };
+                report.line(&[line.as_bytes()]);
+                return Ok(());
+            }
+        };
+        // At boot all files for one owner are joined. On reload each root
+        // replaces its predecessor, even in a list naming the owner twice.
+        if report.lines.is_some() {
+            *script = Script::default();
+        }
+        Splitter {
+            files: self.files,
             directory: &directory,
             open: Vec::new(),
-            script: scripts.entry(target).or_default(),
-        };
-        splitter.file(name, findings)?;
+            script,
+            report,
+        }
+        .file(name, findings)
     }
-    Ok(scripts)
+}
+
+impl Owners<'_> {
+    fn script<'b>(
+        &self,
+        kind: ProgramFile<'_>,
+        number: i64,
+        changes: &'b mut Programs,
+        report: &mut Report<'_>,
+    ) -> Result<&'b mut Script, Target> {
+        Ok(match kind {
+            ProgramFile::Monsters | ProgramFile::Monster(_) => {
+                let number = MonsterNumber(number as i32);
+                self.monsters.find(number).ok_or(Target::Monster(number))?;
+                changes.monsters.entry(number).or_default()
+            }
+            ProgramFile::Items => {
+                let number = ItemNumber(number as i32);
+                self.items.find(number).ok_or(Target::Item(number))?;
+                changes.items.entry(number).or_default()
+            }
+            ProgramFile::Rooms => {
+                let number = RoomNumber(number);
+                if !(self.rooms)(number) {
+                    return Err(Target::Room(number));
+                }
+                changes.rooms.entry(number).or_default()
+            }
+            ProgramFile::Zones => {
+                // A last room belongs to the next zone in this index.
+                let room = RoomNumber(number);
+                let at = self
+                    .zones
+                    .iter()
+                    .position(|zone| zone.last_room > room)
+                    .ok_or(Target::ZoneOf(room))?;
+                if report.lines.is_some() {
+                    report.zone = Some(self.zones[at].name.as_bytes().to_vec());
+                }
+                changes.zones.entry(ZoneNumber(at as u16)).or_default()
+            }
+        })
+    }
+
+    /// The owner, including every included file, is the unit of replacement.
+    pub(crate) fn reread(
+        self,
+        file: ProgramFile<'_>,
+        files: impl FnOnce() -> Files,
+    ) -> Option<(Programs, Vec<Vec<u8>>)> {
+        let one = match file {
+            ProgramFile::Monster(line) => Some(row(line)?),
+            _ => None,
+        };
+        let mut files = files();
+        for (name, bytes) in &mut files.by_name {
+            if bytes.contains(&0) {
+                // Reads have a fixed size. After an embedded zero the rest of
+                // that read vanishes. An index still reads the next one separately.
+                let mut visible = Vec::new();
+                for line in bytes.split_inclusive(|byte| *byte == b'\n') {
+                    for chunk in line.chunks(LIST_LINE - 1) {
+                        if let Some(at) = chunk.iter().position(|byte| *byte == 0) {
+                            visible.extend_from_slice(&chunk[..at]);
+                            if name.ends_with(".ini") {
+                                visible.push(b'\n');
+                            }
+                        } else {
+                            visible.extend_from_slice(chunk);
+                        }
+                    }
+                }
+                *bytes = visible;
+            }
+        }
+        let mut programs = Programs::default();
+        let mut lines = Vec::new();
+        let mut reading = Reading {
+            files: &files,
+            owners: self,
+            programs: &mut programs,
+            report: Some(&mut lines),
+        };
+        let mut findings = Findings::default();
+        let result = match one {
+            None => reading.index(file, &mut findings),
+            Some((n, name)) => reading.entry(file, n, name, None, &mut findings),
+        };
+        if let Err(why) = result {
+            let line = match why.problem {
+                Problem::NoFile => format!("Couldn't find {}prog ini file!", file.name()),
+                _ => why.to_string(),
+            };
+            lines.push(line.into_bytes());
+        }
+        Some((programs, lines))
+    }
+}
+
+/// The indexes use `log_msg` and each script uses `mlog` without a caller.
+struct Report<'a> {
+    lines: Option<&'a mut Vec<Vec<u8>>>,
+    kind: &'static str,
+    zone: Option<Vec<u8>>,
+}
+
+impl Report<'_> {
+    fn line(&mut self, parts: &[&[u8]]) {
+        if let Some(lines) = &mut self.lines {
+            Self::record(lines, parts);
+        }
+    }
+
+    fn record(lines: &mut Vec<Vec<u8>>, parts: &[&[u8]]) {
+        let mut line = parts.concat();
+        line.truncate(4095);
+        lines.push(line);
+    }
+
+    fn path(&self, word: &[u8]) -> Vec<u8> {
+        let mut path = [
+            b"../lib/progs/",
+            self.kind.as_bytes(),
+            b"progs/",
+            word,
+            b".prg",
+        ]
+        .concat();
+        path.truncate(LIST_LINE - 1);
+        path
+    }
+
+    fn missing(&mut self, word: &[u8]) {
+        self.line(&[
+            b"Couldn't read ",
+            self.kind.as_bytes(),
+            b"prog2 file '",
+            &self.path(word),
+            b"'",
+        ]);
+    }
 }
 
 /// The program `word` in a directory. It may be in another one, such as `../include/string`. The
@@ -401,11 +638,17 @@ struct Splitter<'a, 's> {
     /// The files that are being read, each because the one before includes it.
     open: Vec<String>,
     script: &'s mut Script,
+    report: Report<'s>,
 }
 
 impl<'a> Splitter<'a, '_> {
     fn file(&mut self, name: String, findings: &mut Findings<'a>) -> Result<(), LoadError> {
         let mut file = Reader::open(self.files, &name, findings)?;
+        if let Some(zone) = &self.report.zone
+            && let Some(lines) = &mut self.report.lines
+        {
+            Report::record(lines, &[b"  ->Assigning to zone '", zone, b"'"]);
+        }
         self.open.push(name);
         let text = file.all();
         let mut at = 0;
@@ -416,12 +659,27 @@ impl<'a> Splitter<'a, '_> {
             let went_on = if text[next] == b'#' {
                 self.directive(text, at, &mut file)?
             } else {
-                match function(text, at, file.place()) {
+                match function(text, at, file.place(), &mut self.report) {
                     Err(why) => Err(why),
                     Ok((function, _)) if self.is_taken(&function) => {
+                        self.report.line(&[
+                            b"Duplicate function name! (",
+                            function.name.as_bytes(),
+                            b")",
+                        ]);
                         Err("a function has the name of another one")
                     }
                     Ok((function, end)) => {
+                        if all_parameters(function.parameters.as_bytes())
+                            .nth(MOST_WORDS)
+                            .is_some()
+                        {
+                            self.report.line(&[
+                                b"Too many arguments (",
+                                function.name.as_bytes(),
+                                b")",
+                            ]);
+                        }
                         self.script.functions.insert(0, function);
                         Ok(end)
                     }
@@ -434,6 +692,9 @@ impl<'a> Splitter<'a, '_> {
                     break;
                 }
             }
+        }
+        if at == 0 {
+            self.report.line(&[b"No functions found in file!"]);
         }
         self.open.pop();
         Ok(())
@@ -458,6 +719,7 @@ impl<'a> Splitter<'a, '_> {
         let end = find(text, start, |byte| matches!(byte, b'\n' | b'\r')).unwrap_or(text.len());
         let line = without_blanks(&text[start..end], end < text.len());
         if line.len() > LONGEST_DIRECTIVE {
+            self.report.line(&[b"Line of a # statement too long!"]);
             file.note(Oddity::DirectiveLeftOut("it is too long"));
             return Ok(Ok(end));
         }
@@ -465,22 +727,36 @@ impl<'a> Splitter<'a, '_> {
         let rest = without_space(rest);
         if command.eq_ignore_ascii_case(b"include") {
             if rest.len() > LONGEST_NAME {
+                self.report.line(&[b"File name too long in # statement!"]);
                 let why = "the name of its file is too long";
                 file.note(Oddity::DirectiveLeftOut(why));
                 return Ok(Ok(end));
             }
+            self.report.line(&[
+                &[b' '; MOST_INCLUDES][..self.open.len()],
+                b"-->Including file '",
+                rest,
+                b".prg'",
+            ]);
             let included = String::from_utf8_lossy(rest);
             let name = file_name(self.directory, &included);
             match name.filter(|name| self.files.get(name).is_some()) {
-                Some(name) if self.open.contains(&name) => {
-                    file.note(Oddity::DirectiveLeftOut("the file includes itself"));
-                }
                 Some(_) if self.open.len() == MOST_INCLUDES => {
                     let why = "more than 10 files include each other";
                     file.note(Oddity::DirectiveLeftOut(why));
+                    self.report
+                        .line(&[b"More than 10 files include each other!"]);
+                    self.report.missing(rest);
+                }
+                Some(name) if self.open.contains(&name) => {
+                    file.note(Oddity::DirectiveLeftOut("the file includes itself"));
+                    self.report
+                        .line(&[b"'", &self.report.path(rest), b"' includes itself!"]);
+                    self.report.missing(rest);
                 }
                 Some(name) => self.file(name, file.findings)?,
                 None => {
+                    self.report.missing(rest);
                     let name = format!("{}/{included}.prg", self.directory);
                     file.note(Oddity::NoProgram(name));
                 }
@@ -488,6 +764,7 @@ impl<'a> Splitter<'a, '_> {
         } else if command.eq_ignore_ascii_case(b"define") {
             let (name, expression) = word(rest);
             if name.len() > LONGEST_NAME {
+                self.report.line(&[b"Name of a constant too long!"]);
                 let why = "the name of its constant is too long";
                 file.note(Oddity::DirectiveLeftOut(why));
                 return Ok(Ok(end));
@@ -503,6 +780,8 @@ impl<'a> Splitter<'a, '_> {
                 });
             }
         } else {
+            self.report
+                .line(&[b"Illegal command in # statement: ", command]);
             file.skipped(&text[start - 1..end]);
         }
         Ok(Ok(end))
@@ -529,22 +808,47 @@ const LONGEST_PARAMETERS: usize = 254;
 const LONGEST_CODE: usize = 4095;
 
 /// Reads `name (parameters) { code }` behind a `>`, which is at `at`, and gives where it ends.
-fn function(text: &[u8], start: usize, at: Place) -> Result<(Function, usize), &'static str> {
+fn function(
+    text: &[u8],
+    start: usize,
+    at: Place,
+    report: &mut Report<'_>,
+) -> Result<(Function, usize), &'static str> {
     let (name, rest) = word(without_space(&text[start..]));
     if rest.is_empty() {
+        report.line(&[b"No function name found!"]);
         return Err("a function has no name");
     }
     if name.len() > LONGEST_NAME {
+        report.line(&[b"Function name too long!"]);
         return Err("the name of a function is too long");
     }
     let rest = without_space(rest);
-    let parameters = between(rest, b'(', b')').ok_or("a function has no parameters")?;
+    let parameters = between(rest, b'(', b')').ok_or_else(|| {
+        if rest.starts_with(b"(") {
+            report.line(&[b"Mis-matched ()'s"]);
+            report.line(&[name, b" <-- has an error"]);
+        } else {
+            report.line(&[b"No function args found! (", name, b")"]);
+        }
+        "a function has no parameters"
+    })?;
     if parameters.len() + 2 > LONGEST_PARAMETERS {
+        report.line(&[b"Function args too long! (", name, b")"]);
         return Err("the parameters of a function are too long");
     }
     let rest = without_space(&rest[parameters.len() + 2..]);
-    let code = between(rest, b'{', b'}').ok_or("a function has no code")?;
+    let code = between(rest, b'{', b'}').ok_or_else(|| {
+        if rest.starts_with(b"{") {
+            report.line(&[b"Mis-matched {}'s"]);
+            report.line(&[name, b" <-- has an error"]);
+        } else {
+            report.line(&[b"No function code found! (", name, b")"]);
+        }
+        "a function has no code"
+    })?;
     if code.len() + 2 > LONGEST_CODE {
+        report.line(&[b"Function code too long! (", name, b")"]);
         return Err("the code of a function is too long");
     }
     let before_code = &text[start..text.len() - rest.len()];

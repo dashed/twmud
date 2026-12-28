@@ -8515,6 +8515,40 @@ fn whoever_is_purged(seed: u64) -> History {
         let bell =
             ">command_prog(knock, ch=$n) {\n SendToChar(\"The bell rings.\", ch)\n return 1\n}\n";
         give_room_script(&world, 3111, "bell", bell);
+        let files = world.lib();
+        // A monster remembers how many times it has rung, even when a god
+        // changes its program. There are two files for it at startup.
+        let write = |name, text| fs::write(files.join(name), text).unwrap();
+        write("progs/mobprog.ini", "545 begin\n545 brass\n");
+        write(
+            "progs/mobprogs/begin.prg",
+            ">command_prog(startq, me=$t, ch=$n) {\n SetVar(me, \"tolls\", 1)\n \
+             DoWith(ch) {\n [\n load file smobprog2 545\n ]\n }\n \
+             SendToChar(\"The first stroke.\", ch)\n return 1\n}\n",
+        );
+        write(
+            "progs/mobprogs/brass.prg",
+            "#define METAL \"Brass \"\n#include strike\n",
+        );
+        write(
+            "progs/mobprogs/silver.prg",
+            "#define METAL \"Silver \"\n#include strike\n",
+        );
+        write(
+            "progs/mobprogs/strike.prg",
+            ">command_prog(sniff, me=$t, ch=$n) {\n %n = GetVar(me, \"tolls\") + 1\n SetVar(me, \"tolls\", n)\n SendToChar(METAL + Str(n), ch)\n return 1\n}\n",
+        );
+        write("progs/objprog.ini", "3022 quiet\n3022 steel\n");
+        write(
+            "progs/objprogs/quiet.prg",
+            ">command_prog(hum, ch=$n) {\n SendToChar(\"The sword whispers.\", ch)\n return 1\n}\n",
+        );
+        write(
+            "progs/objprogs/steel.prg",
+            ">command_prog(clap, ch=$n) {\n SendToChar(\"The sword sings.\", ch)\n return 1\n}\n",
+        );
+        write("progs/zoneprog.ini", "3111 quarter\n");
+        write("progs/zoneprogs/quarter.prg", ">district() { return 1 }\n");
         // When Ann is sent to the Void it wakes. Its command brings another monster
         // into the room that is being taken away, ahead of the secretary.
         let zones = world.lib().join("tinyworld.zon");
@@ -8628,6 +8662,53 @@ fn whoever_is_purged(seed: u64) -> History {
                 (DEE, "goto 3111"),
                 (DEE, "knock"),
                 (DEE, "rpstat 3111"),
+                (DEE, "goto propbob"),
+            ],
+        ),
+        (
+            "the bell returns",
+            &[
+                (DEE, "goto 3111"),
+                (DEE, "setlog error"),
+                (DEE, "load file roomprog2"),
+                (DEE, "rpstat 3111"),
+                (DEE, "knock"),
+                (DEE, "load m 545"),
+                (DEE, "startq"),
+                (DEE, "sniff"),
+            ],
+        ),
+        (
+            "silver",
+            &[
+                (DEE, "load file smobprog2 545"),
+                (DEE, "load file smobprog2 545 silver"),
+                (DEE, "sniff"),
+                (DEE, "load file smobprog2 545 missing"),
+                (DEE, "sniff"),
+                (DEE, "mpstat 545"),
+            ],
+        ),
+        (
+            "brass",
+            &[
+                (DEE, "load file mob"),
+                (DEE, "startq"),
+                (DEE, "sniff"),
+                (DEE, "mpstat 545"),
+                (DEE, "load o 3022"),
+                (DEE, "hum"),
+            ],
+        ),
+        (
+            "steel",
+            &[
+                (DEE, "load file objp"),
+                (DEE, "hum"),
+                (DEE, "clap"),
+                (DEE, "opstat 3022"),
+                (DEE, "load file zon"),
+                (DEE, "setlog none"),
                 (DEE, "goto propbob"),
             ],
         ),
@@ -11804,37 +11885,6 @@ fn gods_read_of_the_log_what_they_want() {
 /// as their connection is closed first.
 #[test]
 fn whoever_is_purged_leaves_the_same() {
-    // Ask with just a number, so neither attempt can change a file.
-    // Inside the program the refusal must take precedence over parsing.
-    let [_, _, _, god] = people([GUARDS; 4]);
-    let history = History::new("between-turns", SEEDS[0], |label| {
-        let world = city_of_gods(label);
-        let bell = ">command_prog(knock, ch=$n) {\n \
-                    DoWith(ch) {\n [\n load file smobprog2 545\n ]\n }\n \
-                    SendToChar(\"The first stroke.\", ch)\n return 1\n}\n";
-        give_room_script(&world, 3111, "bell", bell);
-        world
-    })
-    .player(GOD, god, false)
-    .log_in(GOD)
-    .step("to the bell", &[(GOD, "goto 3111")], 4)
-    .step("during the turn", &[(GOD, "knock")], 4)
-    .step("after the turn", &[(GOD, "load file smobprog2 545")], 4)
-    .stop();
-    let there = record(&history, &Side::of(Build::Normal));
-    let read = |step: &str| {
-        let at = history.steps.iter().position(|s| s.name == step).unwrap();
-        there.text_of(GOD, at)
-    };
-    let during = read("during the turn");
-    let after = read("after the turn");
-    there.world.delete();
-    let incomplete = "Couldn't break apart arguments!";
-    let running = "A program is still running.";
-    assert!(after.contains(incomplete) && !after.contains(running), "{after}");
-    assert!(during.contains("The first stroke."), "{during}");
-    assert!(during.contains(running) && !during.contains(incomplete), "{during}");
-
     let not_yet = [];
     let told = tell_all(whoever_is_purged, &not_yet);
     for one in &told.tellings {
@@ -11877,6 +11927,29 @@ fn whoever_is_purged_leaves_the_same() {
         ("a room fills", DEE, "The bell rings."),
         ("a room fills", DEE, "Roomprogs2:"),
         ("it is gone", DEE, "Has no roomprogams2 attached to it."),
+        ("the bell returns", DEE, "[Starting roomprog read]"),
+        ("the bell returns", DEE, "Roomprogs2:"),
+        ("the bell returns", DEE, "The bell rings."),
+        ("the bell returns", DEE, "A program is still running."),
+        ("the bell returns", DEE, "The first stroke."),
+        ("the bell returns", DEE, "Brass 2"),
+        ("silver", DEE, "Couldn't break apart arguments!"),
+        ("silver", DEE, "[Reading mobprog2 file 'silver']"),
+        ("silver", DEE, "[ -->Including file 'strike.prg']"),
+        ("silver", DEE, "Silver 3"),
+        (
+            "silver",
+            DEE,
+            "[Couldn't read mobprog2 file '../lib/progs/mobprogs/missing.prg']",
+        ),
+        ("silver", DEE, "Silver 4"),
+        ("brass", DEE, "[Starting mobprog read]"),
+        ("brass", DEE, "Brass 5"),
+        ("brass", DEE, "The sword whispers."),
+        ("steel", DEE, "[Reading objprog2 file 'steel']"),
+        ("steel", DEE, "The sword sings."),
+        ("steel", DEE, "[Reading zoneprog2 file 'quarter']"),
+        ("steel", DEE, "[  ->Assigning to zone '"),
         ("a room goes", ANN, "fluid fountain"),
         ("a room goes", DEE, "A drunk tumbles into the Void."),
         ("a room goes", DEE, "The secretary tumbles into the Void."),
@@ -11909,7 +11982,15 @@ fn whoever_is_purged_leaves_the_same() {
             "Sorry, but you cannot do that here!",
         ),
     ];
-    told.are_read_in(&reads, &[("it is gone", DEE, "The bell rings.")]);
+    told.are_read_in(
+        &reads,
+        &[
+            ("it is gone", DEE, "The bell rings."),
+            ("silver", DEE, "[Starting mobprog read]"),
+            ("brass", DEE, "The first stroke."),
+            ("steel", DEE, "The sword whispers."),
+        ],
+    );
 }
 
 #[test]

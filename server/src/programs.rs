@@ -57,7 +57,7 @@ impl<P> hunt::Tracking for Play<'_, P> {
 impl<P> Play<'_, P> {
     /// Whatever happens hands itself to all programs that wait for it.
     pub fn programs(&self) -> Rc<Programs> {
-        Rc::clone(&self.game.programs)
+        self.game.programs.snapshot()
     }
 
     /// Somebody hears a line before it is a command: the programs of `owner` for it.

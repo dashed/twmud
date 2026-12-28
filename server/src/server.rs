@@ -19,7 +19,7 @@ use game::gods::shutdown::End;
 use game::gods::snoop;
 use game::idle::{self, Absent};
 use game::lightning::Lightning;
-use game::program::{Memory, Programs};
+use game::program::{Current, Memory};
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
@@ -109,7 +109,7 @@ impl<H: Host> Server<H> {
             ("rooms", written.rooms.len()),
             ("zones", written.zones.len()),
         ];
-        let (programs, problems) = Programs::read(written);
+        let (programs, problems) = Current::at_start(written);
         let world = options.world(loaded.definitions);
         let door = Door {
             locked: options.locked,
@@ -137,7 +137,7 @@ impl<H: Host> Server<H> {
             random,
             lightning: Lightning::default(),
             texts: Rc::new(texts),
-            programs: Rc::new(programs),
+            programs,
             memory: Memory::default(),
             bans: bans.unwrap_or_default(),
             boards: Boards::default(),

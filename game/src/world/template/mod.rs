@@ -1,5 +1,5 @@
 //! What the files say about the world: its rooms, its zones, and the kinds of monsters and items.
-//! Nothing here is in the game yet, and nothing here changes while it runs.
+//! Startup and later reads use the same file formats.
 //!
 //! [`load`] reads it all, or gives an error that says where: there is never half a world. What it
 //! can read and is odd is in the [`Note`]s.
@@ -29,7 +29,10 @@ pub use deed::{Blow, Deed, Deeds, Pose, Posed, Shown, Social, Towards, WithCodes
 pub(crate) use item::with_the_place_of_a_light;
 pub use item::{Effect, ItemTemplate, MOST_EFFECTS};
 pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
-pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger, parameters};
+pub(crate) use program::Owners;
+pub use program::{
+    Constant, Function, MOST_WORDS, OldProgram, ProgramFile, Programs, Script, Trigger, parameters,
+};
 pub use reload::{Reloaded, TextFile};
 pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Target};
 pub(super) use room::empty;

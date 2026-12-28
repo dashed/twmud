@@ -353,7 +353,7 @@ impl<P> Connections for Play<'_, P> {
         let Some(number) = self.game.world.numbered_monster(who) else {
             return false;
         };
-        self.game.programs.old().has(number, Trigger::Act)
+        self.programs().old().has(number, Trigger::Act)
     }
 
     fn noticed(&mut self, who: CharacterId, what: Noticed) {

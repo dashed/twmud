@@ -5,11 +5,10 @@ use game::commands::{Call, CommandNumber, Handler};
 use game::doors::{self, Work};
 use game::following::{self, Manner};
 use game::gods::last_on::laston;
-use game::gods::loading::{self, NotYet};
 use game::gods::purging::{self, How};
 use game::gods::{
-    admission, building, events, favors, gaps, judging, links, listings, messages, meteor, places,
-    powers, raising, seen, setting, show, shutdown, snoop, stat, strings, system, through,
+    admission, building, events, favors, gaps, judging, links, listings, loading, messages, meteor,
+    places, powers, raising, seen, setting, show, shutdown, snoop, stat, strings, system, through,
     tinkering,
 };
 use game::hunt::Tracked;
@@ -33,7 +32,6 @@ use game::{
     settings, shapes, tag, tells, votes, wearing, who,
 };
 
-use crate::missing::Part;
 use crate::play::{Doer, Play};
 
 /// What whoever types a command reads that nothing does yet.
@@ -269,12 +267,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Logall => |play, given| admission::logall(play, given.who, given.argument),
         Handler::Look => |play, given| looking::look(play, given.who, given.argument),
         Handler::Lose => |play, given| following::lose(play, given.who, given.argument),
-        Handler::Make => |play, given| {
-            if let Err(NotYet) = loading::load(play, given.who, given.argument) {
-                play.is_missing(Part::Loading);
-                play.tell(given.who, MISSING);
-            }
-        },
+        Handler::Make => |play, given| loading::load(play, given.who, given.argument),
         Handler::Mask => |play, given| settings::mask(play, given.who),
         Handler::Meditation => uses_a_skill,
         Handler::Melt => uses_a_skill,

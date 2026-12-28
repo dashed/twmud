@@ -24,7 +24,7 @@ use game::notices::Ready;
 use game::player::away::{self, Deleted, Plays};
 use game::player::readings::{self, Read};
 use game::player::{self, NotInstalled};
-use game::program::{Memory, Programs};
+use game::program::{CannotReread, Current, Memory};
 use game::pulse::Heart;
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
@@ -38,7 +38,7 @@ use game::telling::Telling;
 use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, ItemId, Known, RoomId, Timer, World};
 use game::world::number::RoomNumber;
-use game::world::template::{LoadError, Notice, Reloaded, TextFile};
+use game::world::template::{LoadError, Notice, ProgramFile, Reloaded, TextFile};
 use game::world::text::Text;
 use game::zones::Zones;
 use game::{auction, find, guilds, last_corpse, presence};
@@ -81,7 +81,7 @@ pub struct Game {
     pub lightning: Lightning,
     pub texts: Rc<Texts>,
     /// Those of monsters, items, rooms and zones.
-    pub programs: Rc<Programs>,
+    pub programs: Current,
     pub memory: Memory,
     pub bans: Bans,
     pub boards: Boards,
@@ -195,6 +195,12 @@ impl<P> readings::Reports for Play<'_, P> {
 }
 
 impl<P> Loading for Play<'_, P> {
+    fn reread_programs(&mut self, file: ProgramFile<'_>) -> Result<Vec<Vec<u8>>, CannotReread> {
+        let game = &mut *self.game;
+        game.programs
+            .reread(&mut game.world, file, || game.files.programs())
+    }
+
     fn reread(&mut self, file: TextFile) -> Result<Reloaded, LoadError> {
         let from = self.game.files.text(file);
         Rc::make_mut(&mut self.game.texts).reread(file, &from)

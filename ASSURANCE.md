@@ -99,6 +99,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
 | `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
 | `room-programs` | Both script lookup and the start of each function call `room_with_script`. A rebuilt room can have the same number without owning the old script (A13) |
+| `one-program-table` | Only startup installs the programs. A live reload changes the installed scripts and the builder listings together between turns |
 | `index-programs` | Neither language looks up an attached program by the bare number read from a character or item. A repeated number can identify a different entry (A13) |
 | `assigned-procedures` | Items reach their procedure through `assigned_item`. The monster lookup checks `numbered_monster` and the kind. A gift reaches a teacher through the same lookup. Only the comparison driver can choose a turn from the list independently of the actor. Two file entries with one number can have different procedures (B13) |
 | `monster-turns` | Idle and fighting monsters reach their procedure through the same call. Only the monster routines can choose an ability table, and the server acts as that monster when it uses one (B13, B19) |
@@ -731,6 +732,10 @@ player who goes on changing, and may promise this and no more:
   servers, and only the C++ one lets others have somebody do things who is dying. On a running C++ one
   32 scenes take somebody out in the middle of a fight, a spell or a command. Both servers do the same
   in generated programs where people leave with one or more of the first commands.
+  `Current` owns the installed scripts. Readers can hold the programs over a command.
+  For changes between turns, Kani checks the running counter and when the callback may
+  read a replacement. The room and purge histories compare the functions and constants
+  in use with the listings after a reload and check what a monster remembers of its own.
 - **Missing:** the world of the game behind that trait: a list of its own that says who is there would
   be a way around it. And whatever else does one thing after the other, such as fights and skills,
   asks by hand today.

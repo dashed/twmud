@@ -338,7 +338,7 @@ impl World {
         world
     }
 
-    // ---- What does not change ----
+    // ---- The tables of the world ----
 
     pub fn zones(&self) -> &[Zone] {
         &self.zones
@@ -352,6 +352,15 @@ impl World {
 
     pub fn shops(&self) -> &[Shop] {
         &self.shops
+    }
+
+    /// Only owners with a replacement file change. Kept in step with the
+    /// programs that actually run by `crate::program::Current::reread`.
+    pub(crate) fn changes_programs(&mut self, fresh: Programs) {
+        self.programs.monsters.extend(fresh.monsters);
+        self.programs.items.extend(fresh.items);
+        self.programs.rooms.extend(fresh.rooms);
+        self.programs.zones.extend(fresh.zones);
     }
 
     pub fn programs(&self) -> &Programs {

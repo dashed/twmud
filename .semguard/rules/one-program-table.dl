@@ -1,0 +1,4 @@
+% Startup installs the programs. A live replacement must update this very table
+% through Current::reread, which also changes what the builders can list.
+ref(From, "game::program::Current::at_start", Kind, File, Line), Kind != "use",
+runs(From, _), !within(From, "server::server::Server::start")
