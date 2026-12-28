@@ -50,6 +50,7 @@ pub fn worked() -> Duration {
         usage
     };
     let time = usage.ru_utime;
+    // The microseconds in a timeval are 32 bits on macOS and 64 on Linux.
     Duration::from_secs(time.tv_sec.unsigned_abs())
-        + Duration::from_micros(time.tv_usec.unsigned_abs())
+        + Duration::from_micros(time.tv_usec.unsigned_abs() as _)
 }
