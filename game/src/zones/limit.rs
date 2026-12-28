@@ -104,7 +104,10 @@ mod proofs {
             released && total.in_game == 2 && seen == 1 && limit == 2,
             "its follower too"
         );
-        kani::cover!(indexed && taken && kind == number && seen == 1, "already taken");
+        kani::cover!(
+            indexed && taken && kind == number && seen == 1,
+            "already taken"
+        );
         kani::cover!(!indexed && kind == number && seen == 1, "no indexed body");
         kani::cover!(indexed && kind != number && seen == 1, "another kind");
     }

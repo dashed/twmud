@@ -10614,8 +10614,16 @@ fn visitors(seed: u64) -> History {
         .step("breakfast", &[(GOD, "get bread")], 5)
         .player(CID, cid, false)
         .log_in(CID)
-        .step("no more bread", &[(GOD, "get bread"), (CID, "drop sample")], 5)
-        .step("a wolf", &[(CID, "shift sample"), (CID, "shift sample")], 60)
+        .step(
+            "no more bread",
+            &[(GOD, "get bread"), (CID, "drop sample")],
+            5,
+        )
+        .step(
+            "a wolf",
+            &[(CID, "shift sample"), (CID, "shift sample")],
+            60,
+        )
         .step("the pack", &[(GOD, "get bread"), (CID, "return")], 5)
         // A visit starts the timer. Clearing its fields changes where it takes
         // everybody on the last stroke, even when that destination is the Void.
