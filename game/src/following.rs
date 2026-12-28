@@ -162,11 +162,7 @@ pub fn stop_all(game: &mut impl Stage, who: CharacterId) {
     });
 }
 
-fn stop_in_order(
-    game: &mut impl Stage,
-    who: CharacterId,
-    order: impl FnOnce(&mut [CharacterId]),
-) {
+fn stop_in_order(game: &mut impl Stage, who: CharacterId, order: impl FnOnce(&mut [CharacterId])) {
     stop(game, who);
     let mut followers: Vec<_> = game.world().followers(who).collect();
     order(&mut followers);

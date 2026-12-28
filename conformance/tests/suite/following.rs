@@ -800,7 +800,10 @@ fn a_leader_has_place_for_so_many() {
             assert_eq!(follows(who), n + 1);
         }
         assert_eq!(follows(most + 1), most);
-        assert!(ours.loses_link(0) == server.loses_link(0), "the partings differ");
+        assert!(
+            ours.loses_link(0) == server.loses_link(0),
+            "the partings differ"
+        );
         assert_eq!(ours.company(), server.company());
     }
 }
