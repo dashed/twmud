@@ -11311,7 +11311,11 @@ fn programs_of_fights(seed: u64) -> History {
             &[(GOD, "goto 3112"), (GOD, "force bystander follow propgod")],
             8,
         )
-        .step("an orc fights", &[(IDA, "cast 'polymorph self' orc"); 4], 75)
+        .step(
+            "an orc fights",
+            &[(IDA, "cast 'polymorph self' orc"); 4],
+            75,
+        )
         .step("ready to fight", &[(IDA, "wear all")], 8)
         .step("the follower takes a ring", &[(IDA, "hit bystander")], 100)
         .stop()
@@ -11372,7 +11376,11 @@ fn programs_of_fights_do_the_same() {
             ("still a wolf", GUS, "You return to your original form."),
             ("the attacker follows", GOD, "starts following you."),
             ("an orc fights", IDA, "You polymorph into"),
-            ("the follower takes a ring", IDA, "The orc speaks at full strength."),
+            (
+                "the follower takes a ring",
+                IDA,
+                "The orc speaks at full strength.",
+            ),
             ("the follower takes a ring", IDA, "The ring heard the orc."),
             ("the follower takes a ring", IDA, "The ring gives me seven."),
             ("the follower takes a ring", IDA, "The city heard the ring."),

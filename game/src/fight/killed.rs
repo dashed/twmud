@@ -353,7 +353,8 @@ fn takes_two(scene: &mut impl Killing, killer: CharacterId, during: &WhileDying<
         }
         tries -= 1;
         // What they cannot let go of stays with them, and a program can have done anything with it.
-        if !lets_go(scene, during, slot) || scene.world().place(item) != Some(Place::Carried(dead)) {
+        if !lets_go(scene, during, slot) || scene.world().place(item) != Some(Place::Carried(dead))
+        {
             continue;
         }
         if scene.world_mut().put(item, Place::Carried(killer)).is_err() {

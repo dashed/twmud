@@ -48,7 +48,8 @@ impl<P> Killing for Play<'_, P> {
 
     fn is_taken_off(&mut self, item: ItemId, during: &WhileDying<'_>) {
         let by = during.death.who();
-        self.during_death(during).handled(by, item, Handled::Removed);
+        self.during_death(during)
+            .handled(by, item, Handled::Removed);
     }
 
     fn takes_out_of(&mut self, who: CharacterId, what: Loot, remains: ItemId) {
