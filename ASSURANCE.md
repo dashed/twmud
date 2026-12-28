@@ -1260,6 +1260,8 @@ player who goes on changing, and may promise this and no more:
   changed. In one history of `slayings_with_a_sounding_corpse_template` the servers in C++, Rust
   and C++ again use the same files after clean stops. The comparison with three starts in C++
   checks a bag with a key in it, the removal of the copy, the first reset and the room timers.
+  After each restart a builder reads the saved Ford back into the world. The next visit
+  shows its new name. The room file and its backup keep the exit and both clock settings.
   That a copy has each thing of the corpse once, and in the bag that it was in, Lean proves: it is
   the list of a save (A1). Why this is a part only: a thing can still be there a second time if somebody
   kills the server between the copy and the first save of whoever died that works, which can be long after a

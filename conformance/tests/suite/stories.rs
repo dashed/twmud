@@ -11739,6 +11739,7 @@ fn slayings_with_a_sounding_corpse_template() {
     }
     fn cold(label: &str) -> World {
         let world = with_sounds(label);
+        fs::create_dir_all(world.lib().join("world")).unwrap();
         edit(&world, "tinyworld.zon", 480, |zone| {
             assert!(zone.contains("3147 10 6"));
             zone.replace("3147 10 6", &format!("3147 10 1\nO 0 {BREAD} -1 {PARK}"))
@@ -11800,6 +11801,9 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
     let load = format!("load o full {BOARD}");
     let board = [(GOD, load.as_str()), (GOD, "drop board")];
     let clocks = [(GOD, "events p river"), (GOD, "events p teleport")];
+    let write = (GOD, "rsave 3112 3112 crossing");
+    let from_first = [clocks[0], clocks[1], (GOD, "rload 3112 3112 crossing")];
+    let from_second = [clocks[0], clocks[1], (GOD, "load room 3112 3112 crossing")];
     let ford = [(GOD, "goto 3112"), (GOD, "get bread"), (GOD, "goto 3110")];
     let history = History::new("the-ford", SEEDS[0], setup)
         .counting_saves()
@@ -11824,12 +11828,14 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
                 (GOD, "look east from the ford"),
                 (GOD, "@"),
                 (GOD, "read 1"),
+                (GOD, "at 3112 edit name West Ford"),
+                write,
             ],
             8,
         )
         .restart()
         .log_in(GOD)
-        .step("no timers", &clocks, 4)
+        .step("no timers", &from_first, 4)
         .step(
             "her things",
             &[
@@ -11867,12 +11873,14 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
                 (GOD, "look west from the ford"),
                 (GOD, "@"),
                 (GOD, "read 2"),
+                (GOD, "at 3112 edit name East Ford"),
+                write,
             ],
             9,
         )
         .restart()
         .log_in(GOD)
-        .step("no timers again", &clocks, 4)
+        .step("no timers again", &from_second, 4)
         .step(
             "one bag",
             &[(GOD, "look"), (GOD, "look in bag"), (GOD, "news")],
@@ -11909,6 +11917,15 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         assert!(reply.contains("The ford is open."));
         let news = fs::read(game.world.lib().join("news")).unwrap();
         assert_eq!(news, b"The ford is open.\n\r");
+
+        // The middle server replaced the room file. The old room, its
+        // working exit and both clock settings must be in the backup.
+        let rooms = game.world.lib().join("world");
+        let before = fs::read_to_string(rooms.join("crossing.bak")).unwrap();
+        let after = fs::read_to_string(rooms.join("crossing")).unwrap();
+        assert!(before.starts_with("#3112\nWest Ford~\nA short way down.~\n"));
+        assert!(before.ends_with(" 8 -1 117 3110 1 7 110 1\nD1\n~\n~\n0 -1 3110\nS\n"));
+        assert_eq!(after, before.replacen("West Ford", "East Ford", 1));
     }
     if let Some(first) = findings(&original, &mixed).first() {
         panic!("{first}");
@@ -11950,6 +11967,17 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
     };
     let text = |step: &str| heard(GOD, step);
     the_chart_comes_back(&mixed, &heard);
+    // Each new process read the ordinary world at boot. Only reopening
+    // this builder file can give the Ford the name from the last game.
+    assert!(text("nobody woke it").contains("West Ford"));
+    assert!(text("the zone woke again").contains("East Ford"));
+    for step in ["first notice", "second notice"] {
+        let reply = text(step);
+        assert!(
+            reply.contains("Saving") && reply.contains("Done"),
+            "{reply}"
+        );
+    }
     for (step, times) in [
         ("two timers", 1),
         ("no timers", 0),
