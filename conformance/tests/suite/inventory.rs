@@ -85,7 +85,7 @@ fn wrong_evidence(row: &Row) -> Option<String> {
             if row.coverage != Coverage::Changed || !row.evidence.iter().any(|e| e == TABLE) {
                 return Some("the table comparison must show the deliberate omission".into());
             }
-        } else if !row.evidence.iter().any(|e| e.starts_with("stories::")) {
+        } else if !row.evidence.iter().any(|e| crate::evidence::observes_pair(e)) {
             return Some("no paired story exercises this spelling".into());
         }
     }
@@ -105,7 +105,7 @@ fn wrong_evidence(row: &Row) -> Option<String> {
     };
     let test = row.evidence.iter().find(|t| wrong(t))?;
     Some(format!(
-        "its evidence {test} is no test of the default suite, or does not call shows_commands"
+        "its evidence {test} is no test of the default suite, or reports no commands"
     ))
 }
 

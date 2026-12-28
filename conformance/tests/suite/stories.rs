@@ -4656,7 +4656,7 @@ fn paired<'a>(all: impl IntoIterator<Item = &'a Told>) -> Paired {
 }
 
 impl Paired {
-    fn shows_commands(&self, test: &str) {
+    fn shows_paired_commands(&self, test: &str) {
         conformance::inventory::check_commands(test, &self.0);
         // --show-output reports registered names only, never player input.
         let words: Vec<_> = self.0.iter().collect();
@@ -11226,7 +11226,7 @@ fn the_other_names_do_the_same() {
     for word in names.chain(["'", "slay", "shadow"]) {
         assert!(both.0.contains(word), "no pair for {word}");
     }
-    both.shows_commands("stories::the_other_names_do_the_same");
+    both.shows_paired_commands("stories::the_other_names_do_the_same");
     all.are_read_in(
         &[
             ("in the room", BOB, "the green bell"),
@@ -11258,13 +11258,13 @@ fn the_other_names_do_the_same() {
 fn skills_do_the_same() {
     let combat = [ATTACKS, FIRE_AURA, THE_DUEL].concat();
     uses_do_the_same([(skills, SKILLS), (attacks, &combat)])
-        .shows_commands("stories::skills_do_the_same");
+        .shows_paired_commands("stories::skills_do_the_same");
 }
 
 #[test]
 fn throws_and_holds_do_the_same() {
     uses_do_the_same([(throws, THROWS), (holds, HOLDS)])
-        .shows_commands("stories::throws_and_holds_do_the_same");
+        .shows_paired_commands("stories::throws_and_holds_do_the_same");
 }
 
 /// Count a new player after their first save, with one monster in the world.
@@ -11514,7 +11514,7 @@ fn commands_do_the_same() {
          an entry in COMMANDS or OF_GODS, in conformance/tests/suite/stories.rs, or in SKILLS or \
          ATTACKS if it is a skill. If it has one, it was refused there."
     );
-    both.shows_commands("stories::commands_do_the_same");
+    both.shows_paired_commands("stories::commands_do_the_same");
 }
 
 /// Each coin and each thing is somebody's, and each reads what they read there.
@@ -11928,7 +11928,7 @@ fn arms_do_the_same() {
         "You pull free from the sticky webbing!",
     ];
     let told = tell_all(arms, &not_yet);
-    paired([&told]).shows_commands("stories::arms_do_the_same");
+    paired([&told]).shows_paired_commands("stories::arms_do_the_same");
     told.are_read(&texts);
 }
 
@@ -12885,7 +12885,7 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = [];
     let told = tell_all(programs, &not_yet);
-    paired([&told]).shows_commands("stories::programs_do_the_same");
+    paired([&told]).shows_paired_commands("stories::programs_do_the_same");
     // A number in a weather program is an hour. The same monster remembers two
     // o'clock when three strikes. The one waiting for 100 never speaks.
     for telling in &told.tellings {
@@ -13567,7 +13567,7 @@ fn only_a_player_can_be_a_god() {
 #[test]
 fn commands_of_gods_do_the_same() {
     let both = check_gods(SEEDS[0]);
-    both.shows_commands("stories::commands_of_gods_do_the_same");
+    both.shows_paired_commands("stories::commands_of_gods_do_the_same");
 }
 
 #[test]
@@ -13800,7 +13800,7 @@ fn load_keeps_the_kind_chosen_by_name() {
 
 #[test]
 fn commands_of_gods_do_the_same_again() {
-    check_gods(SEEDS[1]).shows_commands("stories::commands_of_gods_do_the_same_again");
+    check_gods(SEEDS[1]).shows_paired_commands("stories::commands_of_gods_do_the_same_again");
 }
 
 fn check_gods(seed: u64) -> Paired {
@@ -15011,7 +15011,7 @@ impl Witnesses {
 #[test]
 fn procedures_do_the_same() {
     let [told, visit] = Witnesses::Trade.tell([trade, visiting_mallune]);
-    paired([&told, &visit]).shows_commands("stories::procedures_do_the_same");
+    paired([&told, &visit]).shows_paired_commands("stories::procedures_do_the_same");
     for telling in &told.tellings {
         let chests = &telling.read[&("the chests".to_owned(), ANN.to_owned())];
         assert_eq!(chests.matches("Now now, that would be greedy!").count(), 2);
@@ -15156,7 +15156,7 @@ fn procedures_do_the_same() {
 fn gateways_pets_and_wishes_do_the_same() {
     let [gateways, bought, wished] = Witnesses::Magic.tell([ways_to_other_rooms, pets, wishes]);
     paired([&gateways, &bought, &wished])
-        .shows_commands("stories::gateways_pets_and_wishes_do_the_same");
+        .shows_paired_commands("stories::gateways_pets_and_wishes_do_the_same");
     assert!(
         gateways.tellings.iter().any(|one| {
             let there = &one.read[&("still here".to_owned(), GOD.to_owned())];
@@ -15333,7 +15333,7 @@ fn monsters_and_other_bodies_do_the_same() {
         at_the_office,
     ]);
     paired([&bodies, &monsters, &wraith, &office])
-        .shows_commands("stories::monsters_and_other_bodies_do_the_same");
+        .shows_paired_commands("stories::monsters_and_other_bodies_do_the_same");
     office.are_read_in(
         &[
             ("before seven", GOD, "the office is open"),

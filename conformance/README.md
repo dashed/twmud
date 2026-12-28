@@ -666,8 +666,9 @@ entry, and its kind and name say which: 11 indices belong to two commands each, 
 `sweep` as evidence says only that the handler ran on a line of nonsense and overflowed nothing,
 so the row stays `unobserved`. A command that is refused, or taken by a program or a special
 procedure before its handler, does not count as run: `interpose/inventory.cc` notes the handlers
-that players reach, and each test named as evidence for a command calls `shows_commands`, which
-fails if the handler did not run there.
+that players reach. A C++ comparison reports its commands with `shows_commands`. A story
+that compares both servers calls `shows_paired_commands` in the test named as evidence.
+For each spelling it credits, both servers ran that command in every telling of a history.
 
 The build says which rows of these kinds there are: `command`, `script word` (a word that a
 program takes before the game looks for a command), and those that end in `special`, `program` or

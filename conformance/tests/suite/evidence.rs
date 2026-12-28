@@ -166,6 +166,7 @@ enum Witness {
     OtherSystem,
     Linux,
     Commands,
+    Paired,
 }
 
 /// Only names found while walking the suite can serve as witnesses.
@@ -178,10 +179,15 @@ fn tests_here() -> &'static BTreeMap<String, Witness> {
 #[cfg(target_os = "linux")]
 pub(super) fn observes(name: &str, command: bool) -> bool {
     match tests_here().get(name) {
-        Some(Witness::Commands) => true,
+        Some(Witness::Commands | Witness::Paired) => true,
         Some(Witness::Linux) => !command,
         Some(Witness::OtherSystem) | None => false,
     }
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn observes_pair(name: &str) -> bool {
+    matches!(tests_here().get(name), Some(Witness::Paired))
 }
 
 fn read_tests() -> BTreeMap<String, Witness> {
@@ -220,8 +226,17 @@ fn read_tests() -> BTreeMap<String, Witness> {
                     !(mac || linux) || !both.contains(&id),
                     "{id} is required on both systems but only built on one"
                 );
+                // A paired story reports from its own test. Another test
+                // in the same file may have run a different seed.
+                let call = format!(".shows_paired_commands(\"{id}\");");
+                let body = rest.lines().take_while(|line| !line.starts_with('}'));
+                let paired = body
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                    .any(|line| line.trim_end().ends_with(&call));
                 let witness = if mac || attributes.contains("ignore") {
                     Witness::OtherSystem
+                } else if paired {
+                    Witness::Paired
                 } else if text.contains(&format!("shows_commands(\"{id}\")")) {
                     Witness::Commands
                 } else {
