@@ -570,15 +570,27 @@ impl World {
     /// Have the server note the commands whose handlers players reach in this world, for
     /// [`World::handled`].
     pub fn watch(&self, command: &mut Command, build: Build) {
-        if WATCHES {
+        if WATCHES || build == Build::Observed {
             let file = self.root.join("handled");
-            insert(command, build, "INVENTORY_HANDLED", &file);
+            if build == Build::Observed {
+                command.env("INVENTORY_HANDLED", &file);
+                command.env("INVENTORY_MONSTERS", self.root.join("handled-by-monsters"));
+            } else {
+                insert(command, build, "INVENTORY_HANDLED", &file);
+            }
         }
     }
 
     /// The commands whose handlers have run for a player, on servers that were watched.
     pub fn handled(&self) -> BTreeSet<String> {
         let text = fs::read_to_string(self.root.join("handled")).unwrap_or_default();
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// Entries reached by monsters in the reference game. Never count them as player input.
+    pub fn handled_by_monsters(&self) -> BTreeSet<String> {
+        let path = self.root.join("handled-by-monsters");
+        let text = fs::read_to_string(path).expect("a monster reached a handler");
         text.lines().map(str::to_owned).collect()
     }
 

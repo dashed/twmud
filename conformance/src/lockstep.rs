@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use game::random::generators::Given;
+use game::random::generators::{Given, Library};
 use rules_bridge::KEPT;
 
 use crate::compile::{self, Build};
@@ -100,6 +100,8 @@ pub struct Draw {
     pub between: Option<(i32, i32)>,
     /// Where: addresses in its program, the innermost first.
     pub callers: [u64; 2],
+    /// In the observed test build a bare draw says its caller by name.
+    named: Option<Box<str>>,
 }
 
 /// What one client received in a pulse.
@@ -159,6 +161,29 @@ struct Connection {
     is_gone: bool,
 }
 
+/// A C++ game on another system will not get the same numbers from its C
+/// library. Supply only the raw draws. The choice of when and between which
+/// bounds to draw remains the game's, as does the whole second generator.
+struct Input {
+    seed: u32,
+    library: Option<Library>,
+}
+
+impl Input {
+    fn give(&mut self, stream: &mut UnixStream, first: bool, words: usize) {
+        assert!((1..=1024).contains(&words));
+        if first {
+            self.library = Some(Library::seeded(self.seed));
+        }
+        let library = self.library.as_mut().expect("a seed before the first block");
+        let mut block = Vec::with_capacity(words * 4);
+        for _ in 0..words {
+            block.extend_from_slice(&library.draw().to_ne_bytes());
+        }
+        stream.write_all(&block).expect("a block of random draws");
+    }
+}
+
 pub struct Held<'w> {
     server: Server<'w>,
     strangers: bool,
@@ -166,6 +191,7 @@ pub struct Held<'w> {
     connections: Vec<Connection>,
     /// Which counts the server reports.
     counts: Vec<Count>,
+    input: Option<Input>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -176,7 +202,7 @@ enum Count {
 
 /// The counts that the server's program has, each with its address and how many numbers it is.
 fn counts_in(build: Build) -> Vec<(Count, u64, usize)> {
-    if build == Build::Port {
+    if matches!(build, Build::Port | Build::Observed) {
         return Vec::new();
     }
     let all = [
@@ -206,7 +232,12 @@ impl<'w> Held<'w> {
         options: &[&str],
     ) -> (Held<'w>, Report) {
         static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
-        let socket = world.root.join("lockstep");
+        // Long history names and the Mac temporary directory can exhaust sun_path.
+        let socket = if cfg!(target_os = "macos") {
+            crate::scratch_for_process("pulse").join("s")
+        } else {
+            world.root.join("lockstep")
+        };
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).unwrap();
         let counts = counts_in(build);
@@ -214,6 +245,8 @@ impl<'w> Held<'w> {
         let mut server = world.launch_with(build, options, |command| {
             if build != Build::Port {
                 world.watch(command, build);
+            }
+            if !matches!(build, Build::Port | Build::Observed) {
                 crate::insert(
                     command,
                     LIBRARY.get_or_init(|| crate::interposer("lockstep")),
@@ -224,15 +257,17 @@ impl<'w> Held<'w> {
                 .env("LOCKSTEP_TIME", outside.time.to_string())
                 .env("LOCKSTEP_SEED", outside.seed.to_string())
                 .env("TZ", "UTC");
-            names_bounds(command, build);
-            // Where xrand.c keeps the state of its generator. The server in Rust says it by itself.
-            if let Some(address) = address(build, "rgiState") {
-                command.env("LOCKSTEP_SECOND", format!("{address:x}"));
+            if !matches!(build, Build::Port | Build::Observed) {
+                names_bounds(command, build);
+                // The other builds report the second generator themselves.
+                if let Some(address) = address(build, "rgiState") {
+                    command.env("LOCKSTEP_SECOND", format!("{address:x}"));
+                }
+                let places = counts
+                    .iter()
+                    .map(|(_, at, length)| format!("{at:x}:{length} "));
+                command.env("LOCKSTEP_COUNTS", places.collect::<String>());
             }
-            let places = counts
-                .iter()
-                .map(|(_, at, length)| format!("{at:x}:{length} "));
-            command.env("LOCKSTEP_COUNTS", places.collect::<String>());
             if let Some(fault) = fault {
                 command.env("LOCKSTEP_FAULT", fault.to_string());
             }
@@ -258,7 +293,15 @@ impl<'w> Held<'w> {
             strangers: fault.is_some_and(|f| matches!(f.kind, Kind::Stranger)),
             channel: BufReader::new(channel),
             connections: Vec::new(),
-            counts: counts.iter().map(|(count, ..)| *count).collect(),
+            counts: if build == Build::Observed {
+                vec![Count::Cpp]
+            } else {
+                counts.iter().map(|(count, ..)| *count).collect()
+            },
+            input: (build == Build::Observed).then(|| Input {
+                seed: outside.seed,
+                library: None,
+            }),
         };
         let report = held.report();
         (held, report)
@@ -359,6 +402,24 @@ impl<'w> Held<'w> {
             }
             let mut words = line.split_whitespace();
             match words.next() {
+                Some(request @ ("seed" | "more")) => {
+                    let input = self.input.as_mut().expect("only the observed C++ game");
+                    let count = words.next().unwrap().parse().unwrap();
+                    assert!(words.next().is_none());
+                    input.give(self.channel.get_mut(), request == "seed", count);
+                }
+                Some("direct") => {
+                    assert!(self.input.is_some() && between.is_none());
+                    let bits = u32::from_str_radix(words.next().unwrap(), 16).unwrap();
+                    let name = words.next().unwrap();
+                    assert!(words.next().is_none());
+                    draws.push(Draw {
+                        given: Given::Bits(bits),
+                        between: None,
+                        callers: [0; 2],
+                        named: Some(name.into()),
+                    });
+                }
                 Some("between") => {
                     let mut numbers = words.map(|w| w.parse().unwrap());
                     between = numbers.next().zip(numbers.next());
@@ -374,6 +435,7 @@ impl<'w> Held<'w> {
                         },
                         between: between.take(),
                         callers: [next(), next()],
+                        named: None,
                     });
                 }
                 Some("connection") => {
@@ -582,6 +644,12 @@ pub fn places(build: Build, draws: &[&Draw]) -> HashMap<u64, Arc<Place>> {
 
 impl Draw {
     pub fn place(&self, places: &HashMap<u64, Arc<Place>>) -> Arc<Place> {
+        if let Some(function) = &self.named {
+            return Arc::new(Place {
+                function: function.to_string(),
+                line: "?".to_owned(),
+            });
+        }
         let mut callers = self.callers.iter().map(|a| &places[a]);
         let outside = callers.find(|p| !p.line.starts_with("util_num.c:"));
         outside

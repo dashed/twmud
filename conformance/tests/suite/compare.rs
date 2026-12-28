@@ -315,11 +315,28 @@ fn plain(text: &str) -> String {
     })
 }
 
+/// The C++ test build used on the Mac must itself agree with the
+/// ordinary Linux server. Check the calls and actual dispatches too.
+fn observed_game(history: &History, reference: &Record) {
+    let game = record(history, &Side::of(Build::Observed));
+    if let Some(first) = findings(reference, &game).first() {
+        panic!("{first}");
+    }
+    assert_eq!(reference.calls, game.calls);
+    assert!(game.calls.iter().any(|one| one.cpp.is_some()));
+    let ran = reference.world.handled();
+    assert!(!ran.is_empty());
+    assert_eq!(ran, game.world.handled());
+    draws_from_the_library(&game, history.seed as u32);
+    game.world.delete();
+}
+
 #[test]
 fn two_players_walk_talk_and_save_the_same() {
     for seed in seeds(1..=1) {
         let history = walk(seed);
         let record = same(&history, "compare::two_players_walk_talk_and_save_the_same");
+        observed_game(&history, &record);
         // It did what it is there for.
         for (who, step, text) in [
             (BOB, "ann speaks", "Propann says 'hello there'"),
@@ -344,6 +361,7 @@ fn a_fight_goes_the_same() {
     for seed in seeds(1..=1) {
         let history = fight(seed);
         let record = same(&history, "compare::a_fight_goes_the_same");
+        observed_game(&history, &record);
         let steps = history.steps.iter().map(|step| &step.name);
         let seen: String = steps
             .clone()

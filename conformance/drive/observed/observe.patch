@@ -1,0 +1,75 @@
+--- a/src/interpreter.c
++++ b/src/interpreter.c
+@@ -238,3 +238,5 @@
+ {
++  observing_line(argument);
+   do_line(ch, argument, 1, TRUE);
++  observing_line(NULL);
+ }
+@@ -421,2 +423,3 @@
+ 
++      observed_entry(ch, cmd);
+       (*cmd->command_pointer)(ch, arg, cmd->index);
+--- a/src/xrand.c
++++ b/src/xrand.c
+@@ -11,3 +11,3 @@
+  */
+-int number_range( int from, int to )
++int observed_range( int from, int to )
+ {
+@@ -31,3 +31,3 @@
+  */
+-int number_percent( void )
++int observed_percent( void )
+ {
+@@ -48,2 +48,4 @@
+ static  int     rgiState[2+55];
++
++extern "C" const int *observed_state() { return rgiState; }
+ 
+--- a/src/util_num.c
++++ b/src/util_num.c
+@@ -22,3 +22,3 @@
+ /* creates a random number in interval [from;to] */
+-int number(int from, int to) 
++int observed_number(int from, int to)
+ {
+@@ -31,3 +31,3 @@
+ /* simulates dice roll */
+-int dice(int number, int size) 
++int observed_dice(int number, int size)
+ {
+--- a/src/find.c
++++ b/src/find.c
+@@ -91,3 +91,3 @@
+ /* search a room for a char, and return a pointer if found..  */
+-struct char_data *get_char_room(char *name, int room)
++struct char_data *observed_get_char_room(char *name, int room)
+ {
+@@ -118,3 +118,3 @@
+ /* search all over the world for a char, and return a pointer if found */
+-struct char_data *get_char(char *name)
++struct char_data *observed_get_char(char *name)
+ {
+@@ -162,3 +162,3 @@
+    *********************************************************************** */
+-struct char_data *get_char_room_vis(struct char_data *ch, char *name)
++struct char_data *observed_get_char_room_vis(struct char_data *ch, char *name)
+ {
+@@ -191,3 +191,3 @@
+    being in the same room... */
+-struct char_data *get_char_vis_world(struct char_data *ch, char *name,
++struct char_data *observed_get_char_vis_world(struct char_data *ch, char *name,
+ 				     int *count)
+@@ -222,3 +222,3 @@
+ 
+-struct char_data *get_char_vis(struct char_data *ch, char *name)
++struct char_data *observed_get_char_vis(struct char_data *ch, char *name)
+ {
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -1494,3 +1494,3 @@
+ 
+-struct char_data *get_char_linear(struct char_data *ch, const char *arg,
++struct char_data *observed_get_char_linear(struct char_data *ch, const char *arg,
+ 				  int *rf, int *df)

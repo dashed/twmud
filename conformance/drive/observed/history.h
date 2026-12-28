@@ -1,0 +1,54 @@
+/* Inputs for the C++ game in one compared history. The driver itself calls
+ * the ordinary library functions. Only the game is compiled with this header
+ * included before its own source. */
+#ifndef TWMUD_HISTORY_H
+#define TWMUD_HISTORY_H
+
+#include <netdb.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+int my_select(int, fd_set *, fd_set *, fd_set *, struct timeval *);
+int my_gettimeofday(struct timeval *, void *);
+time_t my_time(time_t *);
+void reset_draws(unsigned);
+long draw_for(const char *);
+int my_accept(int, struct sockaddr *, socklen_t *);
+struct hostent *my_gethostbyaddr(const void *, socklen_t, int);
+int my_close(int);
+ssize_t my_read(int, void *, size_t);
+ssize_t my_write(int, const void *, size_t);
+int my_rename(const char *, const char *);
+const int *observed_state(void);
+#ifdef __cplusplus
+}
+
+void observing_line(const char *);
+void observed_entry(struct char_data *, const struct command_info *);
+
+#define select(...) my_select(__VA_ARGS__)
+#define gettimeofday(...) my_gettimeofday(__VA_ARGS__)
+#define time(...) my_time(__VA_ARGS__)
+#define srand(...) reset_draws(__VA_ARGS__)
+#define srandom(...) reset_draws(__VA_ARGS__)
+#define random() draw_for(__func__)
+#define rand() ((int)draw_for(__func__))
+#define accept(...) my_accept(__VA_ARGS__)
+#define gethostbyaddr(...) my_gethostbyaddr(__VA_ARGS__)
+#define close(...) my_close(__VA_ARGS__)
+/* A hero also has a method called read. Only comm.c receives a player's input. */
+#ifdef HISTORY_READ
+#define read(...) my_read(__VA_ARGS__)
+#endif
+#define write(...) my_write(__VA_ARGS__)
+#define rename(...) my_rename(__VA_ARGS__)
+#endif
+#endif

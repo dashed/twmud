@@ -20,6 +20,8 @@ use crate::repo;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Build {
     Normal,
+    /// The same patched C++ game with direct observations in the private build.
+    Observed,
     /// With AddressSanitizer and UndefinedBehaviorSanitizer.
     Sanitize,
     /// Only the patches before 0014, which changed the order in which a save replaces the
@@ -50,7 +52,7 @@ impl Build {
     /// The build that differs from this one only in who decides the rules.
     fn with_cpp_rules(self) -> Build {
         match self {
-            Build::Rust => Build::Normal,
+            Build::Rust | Build::Observed => Build::Normal,
             Build::Both => Build::Sanitize,
             _ => self,
         }
@@ -115,10 +117,14 @@ fn variables(build: Build) -> Vec<String> {
         "LD=clang++".into(),
         "SYMBOLS=-g".into(),
         format!("SYS_CFLAGS={flags}"),
-        format!(
-            "LIBRARIES=-Wl,-needed_library,{TIME_TRAVEL}{}",
-            rust_library(build)
-        ),
+        if build == Build::Observed {
+            "LIBRARIES=".into()
+        } else {
+            format!(
+                "LIBRARIES=-Wl,-needed_library,{TIME_TRAVEL}{}",
+                rust_library(build)
+            )
+        },
         define(build),
     ]
 }
@@ -358,8 +364,15 @@ pub fn server(build: Build) -> PathBuf {
         return built.unwrap_or_else(|e| panic!("tw build: {e}")).binary;
     }
 
-    let sources = list(&repo().join("src"), &["c", "h", "Makefile"]);
+    let mut sources = list(&repo().join("src"), &["c", "h", "Makefile"]);
     let mut patches = list(&repo().join("compat"), &["patch"]);
+    if build == Build::Observed {
+        let observations = repo().join("conformance/drive/observed");
+        sources.extend(list(&observations, &["h", "cc", "mk"]));
+        sources.push(repo().join("conformance/interpose/lockstep.c"));
+        // Applied last, only to the copy compiled for these histories.
+        patches.push(observations.join("observe.patch"));
+    }
     if build == Build::OldSaveOrder {
         // Without the later one, some starts crash while they read the zones.
         patches.retain(|p| {
@@ -396,7 +409,7 @@ pub fn server(build: Build) -> PathBuf {
             .current_dir(&staging)
             .env("GIT_CEILING_DIRECTORIES", &builds));
     }
-    if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") && build != Build::Observed {
         let mut cc = Command::new("cc");
         if build == Build::Sanitize {
             cc.arg("-DTW_SANITIZE"); // it then leaves malloc alone
@@ -408,10 +421,14 @@ pub fn server(build: Build) -> PathBuf {
             .arg(&time_travel)
             .current_dir(staging.join("src")));
     }
-    run(Command::new("make")
-        .args(["-j6", "thievesworld"])
-        .args(&variables)
-        .current_dir(staging.join("src")));
+    let mut make = Command::new("make");
+    make.arg("-j6");
+    if build == Build::Observed {
+        make.args(["-f", "observe.mk", "observed"]);
+    } else {
+        make.arg("thievesworld");
+    }
+    run(make.args(&variables).current_dir(staging.join("src")));
     finish(build, &staging, &done);
     binary
 }

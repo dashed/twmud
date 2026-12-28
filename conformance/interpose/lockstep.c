@@ -1,5 +1,7 @@
 /* Loaded into the server (interpose.h), to run it one pulse at a time and to make two runs with
- * the same input the same. src/lockstep.rs is the other end. Linux only so far.
+ * the same input the same. src/lockstep.rs is the other end. The observed
+ * test build calls the clock directly. Its 'seed N' and 'more N' request N
+ * native uint32_t values on the same host. A 'direct' draw names its caller.
  *
  * LOCKSTEP_SOCKET   the harness listens here; without it, this library does nothing
  * LOCKSTEP_TIME     the Unix time at which the server starts. Each pulse adds a quarter of a
@@ -41,9 +43,7 @@
  * list. spec/lockstep.spock shows what goes wrong otherwise. */
 
 #include <errno.h>
-#include <execinfo.h>
 #include <fcntl.h>
-#include <link.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -59,21 +59,34 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef OBSERVED_GAME
+/* The copy linked for a history calls these entries directly. */
+#include "history.h"
+#include <stdint.h>
+#define HISTORY_ENTRY
+#define REAL(f) f
+#else
+#include <execinfo.h>
+#include <link.h>
 #include "interpose.h"
+#define HISTORY_ENTRY static
+#endif
 
 enum { MAX_CONNECTIONS = 64, CALLERS = 2, PULSES_PER_SECOND = 4, PATIENCE_MS = 20000 };
 
 static FILE *to_harness, *from_harness;
 static unsigned long pulse;
 static time_t start;
-static unsigned seed;
 static const int *second; /* rgiState */
 enum { SECOND_LENGTH = 2 + 55 };
 static struct {
     const unsigned long *at;
     int length;
 } counts[4];
+#ifndef OBSERVED_GAME
+static unsigned seed;
 static ElfW(Addr) program, program_end;
+#endif
 
 static struct {
     int fd;
@@ -105,6 +118,7 @@ static void give_up(const char *what)
     _exit(1);
 }
 
+#ifndef OBSERVED_GAME
 static int range_of(struct dl_phdr_info *info, size_t size, void *unused)
 {
     (void)size, (void)unused;
@@ -114,6 +128,7 @@ static int range_of(struct dl_phdr_info *info, size_t size, void *unused)
             program_end = program + info->dlpi_phdr[i].p_vaddr + info->dlpi_phdr[i].p_memsz;
     return 1; /* the program comes first */
 }
+#endif
 
 static void read_fault(void)
 {
@@ -128,6 +143,7 @@ static void read_fault(void)
         sscanf(text, "%199s %ld", fault.path, &fault.offset);
 }
 
+#ifndef OBSERVED_GAME
 static void read_counts(const char *text)
 {
     unsigned long at;
@@ -138,6 +154,7 @@ static void read_counts(const char *text)
         text += used;
     }
 }
+#endif
 
 /* Whether to make a fault of this kind now. It is made once. */
 static int make(const char *kind, int here)
@@ -149,17 +166,26 @@ static int make(const char *kind, int here)
 
 __attribute__((constructor)) static void set_up(void)
 {
-    const char *path = getenv("LOCKSTEP_SOCKET"), *state = getenv("LOCKSTEP_SECOND");
+    const char *path = getenv("LOCKSTEP_SOCKET");
     struct sockaddr_un address = {.sun_family = AF_UNIX};
-    void *warm[1];
     if (!path) return;
     start = atol(getenv("LOCKSTEP_TIME"));
+#ifdef OBSERVED_GAME
+    extern unsigned long cpp_position_calls;
+    second = observed_state();
+    counts[0].at = &cpp_position_calls;
+    counts[0].length = 1;
+#else
+    const char *state = getenv("LOCKSTEP_SECOND");
+    void *warm[1];
     seed = strtoul(getenv("LOCKSTEP_SEED"), 0, 10);
     dl_iterate_phdr(range_of, 0);
     if (state) second = (const int *)(program + strtoul(state, 0, 16));
     read_counts(getenv("LOCKSTEP_COUNTS"));
-    read_fault();
     backtrace(warm, 1); /* the first call loads a library */
+#endif
+    read_fault();
+    if (strlen(path) >= sizeof address.sun_path) give_up("socket name too long");
     snprintf(address.sun_path, sizeof address.sun_path, "%s", path);
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0 || connect(fd, (struct sockaddr *)&address, sizeof address) != 0)
@@ -272,7 +298,7 @@ static void stop(int listener)
     if (make("crash", 1)) raise(SIGSEGV);
 }
 
-static int my_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout)
+HISTORY_ENTRY int my_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *timeout)
 {
     int listener = -1, ready;
     if (!to_harness) return REAL(select)(n, r, w, e, timeout);
@@ -291,7 +317,7 @@ static int my_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tim
     return ready;
 }
 
-static int my_gettimeofday(struct timeval *t, void *zone)
+HISTORY_ENTRY int my_gettimeofday(struct timeval *t, void *zone)
 {
     if (!to_harness) return REAL(gettimeofday)(t, zone);
     t->tv_sec = start + pulse / PULSES_PER_SECOND;
@@ -299,16 +325,18 @@ static int my_gettimeofday(struct timeval *t, void *zone)
     return 0;
 }
 
-static time_t my_time(time_t *out)
+HISTORY_ENTRY time_t my_time(time_t *out)
 {
     time_t now = to_harness ? (time_t)(start + pulse / PULSES_PER_SECOND) : REAL(time)(0);
     if (out) *out = now;
     return now;
 }
 
+#ifndef OBSERVED_GAME
 static void my_srandom(unsigned wanted) { REAL(srandom)(to_harness ? seed : wanted); }
 
 static void my_srand(unsigned wanted) { REAL(srand)(to_harness ? seed : wanted); }
+#endif
 
 /* What asked.cc knows of the numbers that random() gives next. */
 static struct {
@@ -326,6 +354,10 @@ void draws_anything(void) { bounds.known = 0; }
 
 static void say_drawn(const char *how, long value)
 {
+#ifdef OBSERVED_GAME
+    if (bounds.known) fprintf(to_harness, "between %d %d\n", bounds.from, bounds.to);
+    fprintf(to_harness, "%s %lx\n", how, value);
+#else
     /* Two frames are of this library, two of asked.cc, and ASan's own `backtrace` adds more. */
     void *frames[CALLERS + 6];
     int count, callers = 0;
@@ -340,6 +372,7 @@ static void say_drawn(const char *how, long value)
         callers++;
     }
     fprintf(to_harness, "\n");
+#endif
 }
 
 void drew_second(int value, int from, int to)
@@ -350,6 +383,41 @@ void drew_second(int value, int from, int to)
     draws_anything();
 }
 
+#ifdef OBSERVED_GAME
+/* The test's clock also supplies the bits of the game's library generator.
+ * Ask for a block at a time. Announce a fresh seed even if a partial block
+ * remains. The game still chooses the bounds and uses its own second source. */
+enum { BLOCK = 512 };
+static uint32_t bits[BLOCK];
+static unsigned next_bit = BLOCK;
+static int fresh;
+
+int history_playing(void) { return to_harness && pulse > 0; }
+
+void reset_draws(unsigned unused)
+{
+    (void)unused;
+    next_bit = BLOCK;
+    fresh = 1;
+}
+
+long draw_for(const char *who)
+{
+    if (!to_harness) give_up("no input for a draw");
+    if (make("draw", 1)) (void)draw_for(who);
+    if (next_bit == BLOCK) {
+        fprintf(to_harness, "%s %d\n", fresh ? "seed" : "more", BLOCK);
+        if (fflush(to_harness) || fread(bits, sizeof *bits, BLOCK, from_harness) != BLOCK)
+            give_up("no more random numbers");
+        next_bit = 0;
+        fresh = 0;
+    }
+    unsigned long value = bits[next_bit++];
+    if (bounds.known) say_drawn("draw", value);
+    else fprintf(to_harness, "direct %lx %s\n", value, who);
+    return (long)value;
+}
+#else
 static long drawn(long value)
 {
     if (to_harness) say_drawn("draw", value);
@@ -363,8 +431,9 @@ static long my_random(void)
 }
 
 static int my_rand(void) { return (int)drawn(REAL(rand)()); }
+#endif
 
-static int my_accept(int s, struct sockaddr *address, socklen_t *length)
+HISTORY_ENTRY int my_accept(int s, struct sockaddr *address, socklen_t *length)
 {
     int fd = arriving;
     if (!to_harness) return REAL(accept)(s, address, length);
@@ -375,7 +444,7 @@ static int my_accept(int s, struct sockaddr *address, socklen_t *length)
 }
 
 /* Only the clocked game. No name service outside the harness is involved. */
-static struct hostent *my_gethostbyaddr(const void *address, socklen_t size, int kind)
+HISTORY_ENTRY struct hostent *my_gethostbyaddr(const void *address, socklen_t size, int kind)
 {
     static char name[] = "caller.example.east.west.south.north.central.marketplace.sanctuary.example";
     static struct hostent reply = { .h_name = name };
@@ -383,13 +452,13 @@ static struct hostent *my_gethostbyaddr(const void *address, socklen_t size, int
     return &reply;
 }
 
-static int my_close(int fd)
+HISTORY_ENTRY int my_close(int fd)
 {
     connections[connection_of(fd)].open = 0;
     return REAL(close)(fd);
 }
 
-static ssize_t my_read(int fd, void *to, size_t n)
+HISTORY_ENTRY ssize_t my_read(int fd, void *to, size_t n)
 {
     int from = connection_of(fd);
     ssize_t done = REAL(read)(fd, to, n);
@@ -397,7 +466,7 @@ static ssize_t my_read(int fd, void *to, size_t n)
     return done;
 }
 
-static ssize_t my_write(int fd, const void *bytes, size_t n)
+HISTORY_ENTRY ssize_t my_write(int fd, const void *bytes, size_t n)
 {
     int to = connection_of(fd);
     if (to && to == fault.from &&
@@ -410,7 +479,7 @@ static ssize_t my_write(int fd, const void *bytes, size_t n)
     return done;
 }
 
-static int my_rename(const char *from, const char *to)
+HISTORY_ENTRY int my_rename(const char *from, const char *to)
 {
     int result = REAL(rename)(from, to);
     int here = result == 0 && fault.path[0] && strcmp(to, fault.path) == 0;
@@ -426,6 +495,7 @@ static int my_rename(const char *from, const char *to)
     return result;
 }
 
+#ifndef OBSERVED_GAME
 INTERPOSE(my_select, select);
 INTERPOSE(my_gettimeofday, gettimeofday);
 INTERPOSE(my_time, time);
@@ -439,3 +509,4 @@ INTERPOSE(my_close, close);
 INTERPOSE(my_read, read);
 INTERPOSE(my_write, write);
 INTERPOSE(my_rename, rename);
+#endif
