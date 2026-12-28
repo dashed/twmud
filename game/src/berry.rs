@@ -50,8 +50,8 @@ pub fn hears(
     game.tell(who, TASTES);
     channels::speak(game, who, Channel::Shout, SHOUT);
     game.act(&Act::new(IS_SEEN, who).hidden(), To::Room);
-    // The log says why somebody stays where they are.
-    if let Some(plane) = game.world().find_room(PLANE)
+    // char_to_room sends them to the Void if the plane is gone.
+    if let Some(plane) = game.world().find_room_or_void(PLANE)
         && come_into(game, who, plane).is_ok()
     {
         looking::look(game, who, b"");

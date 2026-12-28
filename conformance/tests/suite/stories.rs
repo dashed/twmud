@@ -7552,6 +7552,16 @@ fn ways_to_other_rooms(seed: u64) -> History {
             ],
             10,
         )
+        .step(
+            "a berry without the plane",
+            &[
+                (HAL, "purge room 7601"),
+                (HAL, "load o 552"),
+                (HAL, "eat berry"),
+            ],
+            6,
+        )
+        .step("after the berry", &[(HAL, "look room")], 3)
         .stop()
 }
 
@@ -13735,6 +13745,18 @@ fn gateways_pets_and_wishes_do_the_same() {
                 HAL,
                 "This color pool is experiencing technical difficulties.",
             ),
+            ("a berry", CID, "My, that berry had an unusual taste!"),
+            (
+                "a berry without the plane",
+                HAL,
+                "My, that berry had an unusual taste!",
+            ),
+            (
+                "a berry without the plane",
+                HAL,
+                "You are floating in nothing!!!",
+            ),
+            ("after the berry", HAL, "You are floating in nothing!!!"),
         ],
         &[],
     );
