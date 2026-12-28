@@ -13500,7 +13500,6 @@ fn commands_of_gods_do_the_same() {
 
 #[test]
 fn instazone_accepts_a_given_name_without_a_short_description() {
-
     // SetShort can leave a player with a name to log in by and no short description.
     // The latter would make an empty file name. Giving one still works.
     let blank = |seed| {
