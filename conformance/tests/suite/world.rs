@@ -459,9 +459,32 @@ fn a_world_is_only_what_its_files_say() {
             assert_eq!(one, expected);
         }
     };
-    let opt = server::options::Options::read(["-s", "1025"].map(Into::into)).unwrap();
+    // main.c allows the directory and address to follow their letters
+    // directly. Both spellings should load this same little world.
+    let mut folder = std::ffi::OsString::from("-d");
+    folder.push(&lib);
+    let opt =
+        server::options::Options::read(["-s".into(), folder, "-b127.0.0.2".into(), "1025".into()])
+            .unwrap();
+    let split = server::options::Options::read([
+        "-s".into(),
+        "-d".into(),
+        lib.clone().into_os_string(),
+        "-b".into(),
+        "127.0.0.2".into(),
+        "1025".into(),
+    ])
+    .unwrap();
+    assert_eq!(opt, split);
+    assert_eq!(opt.lib, lib);
+    assert_eq!(opt.address.octets(), [127, 0, 0, 2]);
+    // The directory argument is a path, even if it is not UTF-8.
+    use std::os::unix::ffi::OsStrExt;
+    let raw = std::ffi::OsStr::from_bytes(b"-ddir\xff");
+    let bytes = server::options::Options::read([raw.into(), "1025".into()]).unwrap();
+    assert_eq!(bytes.lib.as_os_str().as_bytes(), b"dir\xff");
     let usual = server::options::Options::read(["1025".into()]).unwrap();
-    let disk = server::files::Files::of(&lib);
+    let disk = server::files::Files::of(&opt.lib);
     let read = disk.of_the_world(usual.specials).unwrap();
     assert!(read.get(SHOPS).is_some());
     compare("begins", template::load(&read).unwrap().definitions);

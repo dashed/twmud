@@ -1,7 +1,8 @@
 //! What the server is told as it starts: `main` in main.c.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::net::Ipv4Addr;
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use game::world::live::World;
@@ -53,25 +54,32 @@ impl Options {
         };
         let mut words = words.into_iter();
         while let Some(word) = words.next() {
-            let mut next = || {
-                words
-                    .next()
-                    .ok_or("Something has to follow the last option.")
+            let mut value = |attached: &[u8]| {
+                if attached.is_empty() {
+                    words
+                        .next()
+                        .ok_or("Something has to follow the last option.")
+                } else {
+                    Ok(OsStr::from_bytes(attached).to_owned())
+                }
             };
-            match word.to_str() {
-                Some("-a") => options.asks_gods = false,
-                Some("-n") => options.passwords = false,
-                Some("-s") => options.specials = Specials::Suppressed,
-                Some("-w") => options.locked = true,
-                Some("-x") => options.chaos = true,
-                Some("-d") => options.lib = next()?.into(),
-                Some("-b") => {
-                    let word = next()?.into_string().ok();
+            match word.as_bytes() {
+                b"-a" => options.asks_gods = false,
+                b"-n" => options.passwords = false,
+                b"-s" => options.specials = Specials::Suppressed,
+                b"-w" => options.locked = true,
+                b"-x" => options.chaos = true,
+                [b'-', b'd', folder @ ..] => options.lib = value(folder)?.into(),
+                [b'-', b'b', address @ ..] => {
+                    let word = value(address)?.into_string().ok();
                     let is = word.and_then(|word| word.parse().ok());
                     options.address = is.ok_or("An IPv4 address has to follow -b.")?;
                 }
-                Some(word) if port.is_none() => {
-                    let is = word.parse().ok().filter(|port: &u16| *port > 1024);
+                _ if port.is_none() => {
+                    let is = word
+                        .to_str()
+                        .and_then(|s| s.parse().ok())
+                        .filter(|port: &u16| *port > 1024);
                     port = Some(is.ok_or("The port has to be a number above 1024.")?);
                 }
                 _ => return Err(format!("What is {}?", word.display())),
