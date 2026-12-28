@@ -254,6 +254,7 @@ test field_rust {
 test replaces_just_the_number {
     ..field_rust;
     args = ["--field-old"];
+    expect = diverges;
 }
 
 model bug_both_write {

@@ -398,6 +398,7 @@ fn one_can_drink_what_nobody_knows() {
 #[test]
 fn a_god_may_change_a_room_while_somebody_reads() {
     let mut scene = two_rooms(vec![somebody("Alia"), somebody("Zeus")]);
+    scene.land.characters[1].groups = 1 << game::commands::Group::Redit as u8;
     let line = "Here is written what happened.\n\r";
     scene.land.rooms[0].extras = vec![Extra {
         keywords: "wall".into(),
@@ -407,7 +408,8 @@ fn a_god_may_change_a_room_while_somebody_reads() {
     server.lay_out(&scene);
     let mut events = server.say(&does(0, "look", " at wall"));
     // They get an editor for the text, and the old one is gone.
-    assert!(!server.say(&does(1, "edit", " extra wall")).is_empty());
+    let edit = server.say(&does(1, "edit", " extra wall"));
+    assert_eq!(text_for(1, &edit), "Modifying description.\n\r");
     events.extend(server.next_page(0));
     let read = text_for(0, &events);
     assert_eq!(read.matches("what happened").count(), 30, "{read}");
