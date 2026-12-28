@@ -1004,10 +1004,11 @@ impl<P> Mailing for Play<'_, P> {
             return Recovering;
         }
         let installed = request.save(self);
+        let now = self.game.heart.now();
         let (owner, warning) = match self
             .game
             .files
-            .ends_collection(installed, &mut self.game.world)
+            .ends_collection(installed, &mut self.game.world, now)
         {
             Ok(answer) => answer,
             Err(why) => {

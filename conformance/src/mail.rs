@@ -71,6 +71,13 @@ impl Saves for Files {
         self.new_file(save_of(who.as_str()))
     }
 
+    fn saved_equipment(&mut self, who: &FileName, save: &ToWrite) {
+        if let Some(list) = self.all.get_mut(&format!("list/{}", who.as_str())) {
+            list.clear();
+            save.write_equipment(list).unwrap();
+        }
+    }
+
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
         Files::delete(self, &save_of(gone.of().as_str()))
     }

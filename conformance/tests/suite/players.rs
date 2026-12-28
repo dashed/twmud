@@ -1013,6 +1013,8 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
     let last = |world: &World| world.known().all().next().unwrap().logon;
     for installed in [false, true] {
         let mut disk = OnADisk::default();
+        let list = format!("list/{}", to.as_str());
+        disk.all.insert(list.clone(), b"previous".to_vec());
         disk.all.insert(path.clone(), save.encode());
         disk.fault = Some(conformance::disk::Fault::SwapUnchecked(
             path.clone(),
@@ -1033,6 +1035,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
         let failed = written.save.install(&mut world, &mut disk).unwrap_err();
         assert_eq!(failed.file, game::save::InFile::Unknown);
         held.unconfirmed_save(failed);
+        assert_eq!(disk.all[&list], b"previous");
         assert_eq!(last(&world), i64::from(LEFT.1));
         assert!(held.awaiting_collection() == Some(*to));
         use rules::install::collection::Owner;
@@ -1042,8 +1045,20 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
             Owner::Previous
         };
         let mut returned = false;
-        held.resolve_collection(&to, owner, &mut world, |_| returned = true);
+        let report = held.resolve_collection(&to, owner, &mut world, |_| returned = true);
+        assert_eq!(report.is_some(), installed);
+        if let Some(report) = report {
+            report.report(&mut disk);
+        }
+        let again = held.resolve_collection(&to, owner, &mut world, |_| unreachable!());
+        assert!(again.is_none());
         assert_eq!(returned, !installed);
+        let text = std::str::from_utf8(&disk.all[&list]).unwrap();
+        if installed {
+            assert!(text.contains("thing 1") && text.contains("thing 2"));
+        } else {
+            assert_eq!(text, "previous");
+        }
         assert_eq!(count(&world), (2, 0));
         let saved = Save::decode(&disk.all[&path]).unwrap();
         assert_eq!(saved.logon, if installed { LEFT.1 + 1 } else { LEFT.1 });

@@ -194,6 +194,7 @@ impl Files {
         &mut self,
         receipt: mail::Receipt,
         world: &mut World,
+        now: UnixTime,
     ) -> Result<
         (rules::install::collection::Owner, Option<collection::Cause>),
         (collection::Cause, collection::Cause),
@@ -206,9 +207,12 @@ impl Files {
         };
         let saved = receipt.installed().is_some_and(|saved| to.eq(saved.of()));
         let result = collection::settle(&self.lib, &to, saved);
-        if let Ok((owner, _)) = &result {
-            self.changing
-                .resolve_collection(&to, *owner, world, |world| receipt.take_back(world));
+        if let Ok((owner, _)) = &result
+            && let Some(list) = self
+                .changing
+                .resolve_collection(&to, *owner, world, |world| receipt.take_back(world))
+        {
+            list.report(&mut self.of_players(now));
         }
         result
     }

@@ -4,6 +4,7 @@ request(From, File, Line) :- ref(From, To, _, File, Line), endsWith(To, "::saved
 write_list(From, File, Line) :- rust:method_call(From, "write_equipment_list", File, Line).
 write_list(From, File, Line) :- ref(From, "server::files::Files::write_equipment_list", _, File, Line).
 outside(From, File, Line) :- request(From, File, Line),
+    From != "game::player::renaming::ReceivedList::report",
     From != "game::player::away::ToWrite::install",
     !endsWith(From, " as game::player::away::Saves>::saved_equipment").
 outside(From, File, Line) :- write_list(From, File, Line),

@@ -199,6 +199,18 @@ impl<S> HeldNames<S> {
     }
 }
 
+/// Only the list can still be written. The player save cannot be installed again.
+#[must_use]
+pub struct ReceivedList(Box<ToWrite>);
+
+impl ReceivedList {
+    pub fn report(self, files: &mut impl away::Saves) {
+        if let Some(name) = FileName::of(self.0.save().character.names.name.as_bytes()) {
+            files.saved_equipment(&name, &self.0);
+        }
+    }
+}
+
 // Only the owner of the file can supply the actual save or update the world.
 impl HeldNames {
     /// The save owner could not tell which file won. Only the receipt
@@ -215,14 +227,17 @@ impl HeldNames {
         owner: Owner,
         world: &mut World,
         take_back: impl FnOnce(&mut World),
-    ) {
+    ) -> Option<ReceivedList> {
+        let mut list = None;
         self.resolve(name, owner, |_, save| {
             if owner == Owner::Previous {
                 take_back(world);
             } else if let Some(save) = save {
                 away::found(world, save.save());
+                list = Some(ReceivedList(save));
             }
         });
+        list
     }
 }
 
