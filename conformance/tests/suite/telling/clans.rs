@@ -706,7 +706,9 @@ fn a_clan_sells_the_same_copies() {
                 cover(is_there(text), outcome);
             }
             if is_there("You buy ") {
-                let [(before, _), (after, all)] = [&had, &has].map(|state| &state.0[visit.who]);
+                let [(before, prior), (after, all)] = [&had, &has].map(|state| &state.0[visit.who]);
+                assert_eq!(all.len(), prior.len() + 1);
+                assert_eq!(before - after, i64::from(all[0].cost.max(0)));
                 assert_eq!(all[0].rent, -1);
                 cover(before == after, "a copy that costs nothing");
                 cover(all[0].cost > 5_000, "one that luck would change");
