@@ -607,7 +607,10 @@ impl Run {
                 let name = format!("rewind {ago}s");
                 let (ok, said) = self.serve.rewind(&[&format!("{ago}s")]);
                 assert!(ok, "{name}: {said}");
-                (name, self.one_live().and_then(|()| self.travelled(false, &said)))
+                (
+                    name,
+                    self.one_live().and_then(|()| self.travelled(false, &said)),
+                )
             }
             Step::Undo => {
                 let (ok, said) = self.serve.rewind(&["--undo"]);
@@ -1113,9 +1116,16 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
     run.take(Step::LogIn).unwrap();
     run.take(Step::Rewind(60)).unwrap();
     assert!(run.current.is_none());
-    let left = "\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n";
+    let left =
+        "\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n";
     assert!(run.connections[0].wait_for(&[left], GREETING).is_some());
-    for step in [Step::Undo, Step::Copy, Step::Rewind(0), Step::Play, Step::Save] {
+    for step in [
+        Step::Undo,
+        Step::Copy,
+        Step::Rewind(0),
+        Step::Play,
+        Step::Save,
+    ] {
         run.take(step).unwrap();
     }
     let heard = run.connections[0].transcript();
