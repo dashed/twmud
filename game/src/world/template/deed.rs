@@ -235,11 +235,9 @@ pub(super) fn poses(file: &mut Reader) -> Result<Vec<Pose>, LoadError> {
 pub(super) fn blows(file: &mut Reader) -> Result<Vec<Blow>, LoadError> {
     let mut blows = Vec::new();
     loop {
-        match file.scan_word() {
-            // The server looks at no more of the word.
+        match file.scan_word_up_to(WORD - 1) {
             Some([b'M', ..]) => {}
-            Some(end) if end.len() < WORD => return Ok(blows),
-            Some(_) => return Err(file.error(Problem::TextTooLong(WORD))),
+            Some(_) => return Ok(blows),
             None => return Err(file.error(Problem::EndsIn("the blows"))),
         }
         let attack = file.scan("the attack of a blow")?;

@@ -256,6 +256,20 @@ fn no_damaged_file_ends_a_running_server() {
         assert_eq!(read_again(&mut rust, file), Ok(Reloaded::Whole));
     }
 
+    // The marker takes at most 99 bytes. The number can be right behind it.
+    // The first byte of the next word ends the file, however long that word is.
+    let marker = "M".to_string() + &"x".repeat(98);
+    let messages = marker + "73\n" + &"text~\n".repeat(12) + &"x".repeat(100);
+    fs::write(lib.join("messages"), messages).unwrap();
+    assert!(types("load", " file message").contains("re-loaded."));
+    assert_eq!(read_again(&mut rust, TextFile::Messages), Ok(Reloaded::Whole));
+    assert_eq!(rust.deeds.blows.len(), 1);
+    assert_eq!(rust.deeds.blows[0].attack, 73);
+    assert_eq!(
+        Some(describe(&rust.deeds)),
+        read_by_the_server(&driver("telling", Build::Normal), &lib)
+    );
+
     // The topics of the help stay, too, when their file is gone.
     let topics = lib.join("help_table");
     let load = " file helptable";

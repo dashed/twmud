@@ -392,7 +392,13 @@ impl<'a, 'f> Reader<'a, 'f> {
 
     /// A word, or nothing at the end of the file: `%s`.
     pub fn scan_word(&mut self) -> Option<&'a [u8]> {
+        self.scan_word_up_to(self.bytes.len())
+    }
+
+    /// Like `%99s`: any suffix is for the next field, even without a space.
+    pub fn scan_word_up_to(&mut self, width: usize) -> Option<&'a [u8]> {
         let rest = self.scan_from();
+        let rest = &rest[..rest.len().min(width)];
         let end = rest.iter().position(|byte| is_space(*byte));
         let word = &rest[..end.unwrap_or(rest.len())];
         self.at += word.len();
