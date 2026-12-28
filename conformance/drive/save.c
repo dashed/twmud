@@ -27,10 +27,11 @@
  *                        Answers "done", or "refused" for a number that no guild can have
  *   excluded NUMBER      excluded_item: whether an inn does not count such an item. 1 if so
  *
- * And what changes that number, for spec/counts.spock. Each is answered with "done". What lies about is
- * in no room here.
+ * And what changes that number, for spec/counts.spock. Only the reset says more than "done".
+ * What lies about is in no room here.
  *
  *   make KIND            make_object. It lies about
+ *   zone KIND MOST       one O command in reset_zone. Answers "made" or "full"
  *   end KIND             extract_obj, of one that lies about
  *   take KIND, drop KIND     obj_to_char and obj_from_char
  *   destroy              whoever plays is deleted, as do_zap does it
@@ -80,6 +81,21 @@
 #include "spells.h"
 #include "spelltab.h"
 #include "utility.h"
+
+/* For a reset in the counts model, each item gets its ordinary properties and
+   the percentile roll is one. All other requests keep the original generator. */
+#define number_range rolled_range
+#define number_percent rolled_percent
+#include "xrand.c"
+#undef number_percent
+#undef number_range
+static bool counting_a_reset;
+int number_percent(void) { return counting_a_reset ? 1 : rolled_percent(); }
+int number_range(int from, int to)
+{
+    if (!counting_a_reset) return rolled_range(from, to);
+    return from == 1 && to == 1000 ? to : from;
+}
 
 extern struct Guild guilds[];
 
@@ -521,13 +537,61 @@ static void rent(struct char_data *ch)
 /* A god, who is nowhere. */
 static struct char_data god;
 
+/* One reset, with only the requested command. What stays goes among the other
+   items which lie about. Leave the game in the same room and zone as before. */
+static bool reset_for_counts(int kind, int most)
+{
+    enum { COUNT_ROOM = 3001 };
+    static struct room_data room;
+    static struct zone_data area;
+    static struct reset_com orders[2];
+    struct room_data *old_room = room_db[COUNT_ROOM];
+    struct zone_data *old_zones = zone_table;
+    room_num old_top = top_of_world;
+    int old_last = top_of_zone_table;
+
+    room.number = COUNT_ROOM;
+    room_db[COUNT_ROOM] = &room;
+    top_of_world = COUNT_ROOM;
+    area.top = COUNT_ROOM;
+    area.cmd = orders;
+    zone_table = &area;
+    top_of_zone_table = 0;
+    orders[0].command = 'O';
+    orders[0].arg1 = real_object(kind);
+    orders[0].arg2 = most;
+    orders[0].arg3 = COUNT_ROOM;
+    orders[1].command = 'S';
+    if (room.contents || orders[0].arg1 < 0) exit(3);
+
+    counting_a_reset = true;
+    reset_zone(0, 0);
+    counting_a_reset = false;
+    bool made = room.contents != NULL;
+    if (made != (orders[0].last_cmd != 0)) exit(3);
+    if (made) {
+        if (kind_of(room.contents) != kind || room.contents->in_room != COUNT_ROOM) exit(3);
+        obj_from_room(room.contents);
+        if (room.contents) exit(3);
+    }
+    top_of_zone_table = old_last;
+    zone_table = old_zones;
+    top_of_world = old_top;
+    room_db[COUNT_ROOM] = old_room;
+    return made;
+}
+
 static bool counts(struct char_data *&ch, const char *line)
 {
     static char name[64], rest[256];
-    int kind;
+    int kind, most;
     struct char_data *saved;
     struct obj_data *o;
 
+    if (sscanf(line, "zone %d %d", &kind, &most) == 2) {
+        puts(reset_for_counts(kind, most) ? "made" : "full");
+        return true;
+    }
     if (sscanf(line, "make %d", &kind) == 1) make_object(kind, VIRTUAL | NORAND);
     else if (sscanf(line, "end %d", &kind) == 1) extract_obj(lies_about(kind, 0));
     else if (ch && sscanf(line, "take %d", &kind) == 1) obj_to_char(lies_about(kind, 0), ch);

@@ -2,9 +2,10 @@
 // its limit, so a number that is too high keeps the kind out of the world, and one that is too low lets
 // it come too often.
 //
-// The rule: a kind counts as many as there are in the world, and in the saves of players who are not in
-// the world, if those were written since the server started. What is in a save of before does not count
-// until its owner comes: the server does not read all saves at its start.
+// This model starts as an ordinary server does. It reads the list of players, leaving their saved
+// items out of the initial counts. An item counts while it is in the world or in a save written
+// since startup whose owner is away. An explicit -p also counts saved items at startup. That path
+// is outside this model.
 //
 // Source: make_object and extract_obj in src/db.object.c, UnderLimit there, extract_char in
 // src/handler.c, enters_world, count_save, uncount_save, SaveUnplayedChar and DelChar in src/recept.c,
@@ -522,6 +523,8 @@ model witness_waits_for_who_is_away {
 //
 // conformance/tests/suite/players.rs runs these. The driver does each step in the server, asks it for
 // its numbers, and reads the save with the other reader of the format.
+// A zone step runs a reset with a single item command. The draws are fixed so an
+// eligible item stays. A key needs a limit of two as it counts before the check.
 
 test counts_cpp {
     model = counts;
@@ -544,6 +547,19 @@ test counts_forgets {
     ..counts_cpp;
     args = ["--forgets"];
     expect = diverges;
+}
+
+// Every command of the synthetic world has one less than it should allow.
+test counts_short {
+    ..counts_cpp;
+    args = ["--short"];
+    expect = refused_enabled;
+}
+
+test counts_short_cpp {
+    ..counts_cpp;
+    args = ["--short-cpp"];
+    expect = refused_enabled;
 }
 
 // ---- What the original did ----

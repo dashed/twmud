@@ -2,7 +2,7 @@
 //! spec/counts.spock. The steps are in `conformance::counts`.
 //!
 //! `--cpp` is the C++ server, through the program that `SAVE` names (`drive/save.c`), and `--rust` is
-//! `game`. `--forgets` is the Rust one with a mistake that spock must notice.
+//! `game`. The other modes have mistakes that spock must notice.
 
 use conformance::counts::{Counts, Who};
 use conformance::saved::Server;
@@ -13,6 +13,8 @@ fn main() {
         Some("--cpp") => Who::Cpp,
         Some("--rust") => Who::Rust,
         Some("--forgets") => Who::Forgets,
+        Some("--short") => Who::Short,
+        Some("--short-cpp") => Who::ShortCpp,
         mode => panic!("no such mode: {mode:?}"),
     };
     let program = std::env::var_os("SAVE").expect("SAVE is not set");

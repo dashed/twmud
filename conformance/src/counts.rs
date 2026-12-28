@@ -12,11 +12,12 @@ use game::last_corpse::Apart;
 use game::mail::{Done, Letters};
 use game::player::away;
 use game::player::{self, ToWrite};
+use game::random::Random;
 use game::save::{FileName, Installed, Writable};
 use game::world::live::{CharacterId, ItemId, Place as Where, Things as WithThings, World};
-use game::world::making;
-use game::world::number::{ItemNumber, RoomNumber};
-use game::world::template::Definitions;
+use game::world::number::{ItemNumber, RoomNumber, ZoneNumber};
+use game::world::template::{Action, Command, Definitions};
+use game::zones::{Event, Zones, reset};
 use machine::install::Place;
 use serde_json::{Value, json};
 
@@ -38,10 +39,18 @@ const NOW: i32 = 1_900_000_000;
 const KINDS: [(&str, i32, bool); 3] = [
     ("sword", 3021, true),
     ("ring", 3020, true),
-    ("key", 80, false),
+    ("key", KEY, false),
 ];
 /// `LIMIT` in the model.
 const LIMIT: i32 = 1;
+
+const KEY: i32 = 80;
+
+/// These two weapons stay up to their limit. A key stays only below it.
+/// The fixture allows one of each, as in the model.
+fn most(kind: i32) -> i32 {
+    LIMIT + i32::from(kind == KEY)
+}
 
 fn number_of(kind: &str) -> (i32, bool) {
     let found = KINDS.iter().find(|(name, _, _)| *name == kind);
@@ -66,7 +75,7 @@ trait Side {
     fn fits(&self) {}
 
     fn number(&mut self, kind: i32) -> Number;
-    fn make(&mut self, kind: i32);
+    fn zone(&mut self, kind: i32) -> bool;
     fn end(&mut self, kind: i32);
     fn pick_up(&mut self, kind: i32);
     fn put_down(&mut self, kind: i32);
@@ -85,11 +94,14 @@ trait Side {
 
 // ---- The C++ server ----
 
-struct Cpp(Server);
+struct Cpp {
+    server: Server,
+    short: bool,
+}
 
 impl Cpp {
     fn asks(&mut self, request: &str, answer: &str) {
-        let said = self.0.ask(request).unwrap();
+        let said = self.server.ask(request).unwrap();
         assert_eq!(said[0], answer, "{request}");
     }
 
@@ -100,7 +112,7 @@ impl Cpp {
 
 impl Side for Cpp {
     fn number(&mut self, kind: i32) -> Number {
-        let answer = self.0.ask(&format!("counts {kind}")).unwrap();
+        let answer = self.server.ask(&format!("counts {kind}")).unwrap();
         let numbers = answer[0].strip_prefix("counts\t").unwrap();
         let mut numbers = numbers.split(' ').map(|n| n.parse().unwrap());
         let mut next = || numbers.next().unwrap();
@@ -112,8 +124,14 @@ impl Side for Cpp {
         }
     }
 
-    fn make(&mut self, kind: i32) {
-        self.does(&format!("make {kind}"));
+    fn zone(&mut self, kind: i32) -> bool {
+        let limit = most(kind) - i32::from(self.short);
+        let reply = self.server.ask(&format!("zone {kind} {limit}")).unwrap();
+        match reply[0].as_str() {
+            "made" => true,
+            "full" => false,
+            other => panic!("a reset said {other:?}"),
+        }
     }
 
     fn end(&mut self, kind: i32) {
@@ -138,7 +156,7 @@ impl Side for Cpp {
 
     fn enter(&mut self, pays: bool) -> bool {
         let how = if pays { "rich" } else { "poor" };
-        let answer = self.0.ask(&format!("login {NAME} {how}")).unwrap();
+        let answer = self.server.ask(&format!("login {NAME} {how}")).unwrap();
         answer[0] == "read"
     }
 
@@ -194,8 +212,43 @@ impl Letters for Folder {
     }
 }
 
+/// The floor objects have their ordinary properties. As in the C++ driver,
+/// the percentile roll for the reset is always one.
+struct ForZone;
+
+impl Random for ForZone {
+    fn number(&mut self, from: i32, _: i32) -> i32 {
+        from
+    }
+
+    fn number_range(&mut self, from: i32, to: i32) -> i32 {
+        if (from, to) == (1, 1000) { to } else { from }
+    }
+}
+
+/// A sleeping zone for each command. A reset touches only the one requested.
+fn with_commands(short: bool) -> Definitions {
+    let mut lib = shipped_items(&[ROOM]);
+    let template = lib.zones.last().unwrap().clone();
+    for (_, kind, _) in KINDS {
+        let mut zone = template.clone();
+        zone.can_swap = true;
+        zone.commands.push(Command {
+            only_after: 0,
+            action: Action::Item {
+                item: ItemNumber(kind),
+                limit: most(kind) - i32::from(short),
+                room: ROOM,
+            },
+        });
+        lib.zones.push(zone);
+    }
+    lib
+}
+
 struct Rust {
     files: Folder,
+    zones: Zones,
     /// As it is after a start.
     fresh: Definitions,
     world: World,
@@ -262,10 +315,22 @@ impl Side for Rust {
         }
     }
 
-    fn make(&mut self, kind: i32) {
-        let template = self.world.item_kinds().find(ItemNumber(kind)).unwrap();
-        let item = making::exact_item(template, &mut Lowest);
-        self.world.add_item(item, self.floor()).unwrap();
+    fn zone(&mut self, kind: i32) -> bool {
+        let offset = KINDS.iter().position(|&(_, n, _)| n == kind).unwrap();
+        let index = self.world.zones().len() - KINDS.len() + offset;
+        let zone = ZoneNumber(index.try_into().unwrap());
+        let floor = self.floor();
+        let there = |world: &World| world.items_in(floor).count();
+        let before = there(&self.world);
+        let mut draw = ForZone;
+        let mut parts = parts(&mut self.world, &mut draw);
+        let going = self.zones.reset(zone, &mut parts);
+        let begins = reset::Event::Begins(zone, reset::Start::Later);
+        assert_eq!(self.zones.advance(&going, &mut parts), Some(Event::Reset(begins)));
+        assert_eq!(self.zones.advance(&going, &mut parts), None);
+        let after = there(&self.world);
+        assert!(after == before || after == before + 1);
+        after > before
     }
 
     fn end(&mut self, kind: i32) {
@@ -352,6 +417,13 @@ impl Side for Rust {
     fn restart(&mut self) {
         self.world = World::new(self.fresh.clone());
         self.who = None;
+        self.zones = Zones::new(&self.world);
+        let going = self.zones.start();
+        let mut draw = ForZone;
+        let mut parts = parts(&mut self.world, &mut draw);
+        while let Some(event) = self.zones.advance(&going, &mut parts) {
+            assert!(matches!(event, Event::Reset(reset::Event::Begins(_, reset::Start::First))));
+        }
     }
 }
 
@@ -372,6 +444,9 @@ pub struct Counts {
 pub enum Who {
     Cpp,
     Rust,
+    /// The reset allows one fewer of each kind.
+    Short,
+    ShortCpp,
     /// The Rust one, with a mistake: see [`Rust::forgets`].
     Forgets,
 }
@@ -380,16 +455,21 @@ impl Counts {
     /// `start` begins the C++ server (`drive/save.c`) in a folder.
     pub fn new(who: Who, start: impl FnOnce(&server::World) -> Server) -> Counts {
         let folder = server::World::new("counts");
-        let side: Box<dyn Side> = if who == Who::Cpp {
-            let mut cpp = Cpp(start(&folder));
+        let side: Box<dyn Side> = if matches!(who, Who::Cpp | Who::ShortCpp) {
+            let mut cpp = Cpp {
+                server: start(&folder),
+                short: who == Who::ShortCpp,
+            };
             cpp.does("fresh");
             Box::new(cpp)
         } else {
             // Each look at the numbers goes through all that there is.
-            let lib = shipped_items(&[ROOM]);
+            let lib = with_commands(who == Who::Short);
+            let world = World::new(lib.clone());
             Box::new(Rust {
                 files: Folder(folder.lib()),
-                world: World::new(lib.clone()),
+                zones: Zones::new(&world),
+                world,
                 fresh: lib,
                 who: None,
                 forgets: who == Who::Forgets,
@@ -500,8 +580,18 @@ impl Counts {
         let away = !self.plays && known;
         let has = args.first().map(|kind| self.believed[*kind]);
         let (kind, kept) = args.first().map_or((0, false), |kind| number_of(kind));
+        if action == "zone" {
+            // The server decides, even on a disabled step. A refused attempt
+            // has to leave the counts and the things on the floor unchanged.
+            let before = self.state();
+            let took = self.side.zone(kind);
+            self.looks();
+            if !took {
+                assert_eq!(self.state(), before);
+            }
+            return took;
+        }
         let can = match action {
-            "zone" => has.unwrap().believed < LIMIT,
             "end" => has.unwrap().others > 0,
             "take" => self.plays && has.unwrap().others > 0,
             "drop" => self.plays && has.unwrap().live > 0,
@@ -518,7 +608,6 @@ impl Counts {
             return false;
         }
         match action {
-            "zone" => self.side.make(kind),
             "end" => self.side.end(kind),
             "take" => self.side.pick_up(kind),
             "drop" => self.side.put_down(kind),

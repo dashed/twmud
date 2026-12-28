@@ -13,7 +13,7 @@ use conformance::players::lines;
 use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
 use conformance::server;
-use conformance::spock::{agrees, differs};
+use conformance::spock::{agrees, differs, refuses};
 use conformance::world::{parts, shipped, shipped_items};
 use ephyra::Source;
 use game::calendar::UnixTime;
@@ -1297,6 +1297,8 @@ fn both_do_what_the_model_of_counts_says() {
             agrees("counts_cpp"),
             agrees("counts_rust"),
             differs("counts_forgets", "State::delete", &["number"]),
+            refuses("counts_short", "State::zone"),
+            refuses("counts_short_cpp", "State::zone"),
         ]);
 }
 
