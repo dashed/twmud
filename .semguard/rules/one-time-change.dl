@@ -1,0 +1,13 @@
+% Only the supervisor exchanging frozen processes can swap directories directly.
+% In the Rust game Files checks both names and flushes both directories.
+% Playing checks both boundaries before asking Files to move anything.
+allows("machine::recording::exchange", "tw::timeline::Timeline::exchange").
+allows("machine::recording::exchange", "machine::recording::exchange_and_flush").
+allows("machine::recording::exchange_and_flush", "server::files::Files::exchange").
+allows("server::files::Files::exchange", "server::host::history::branch::Playing::publish").
+moves(To) :- allows(To, _).
+outside(F, File, Line) :- moves(To), ref(F, To, Kind, File, Line), Kind != "use", Kind != "method",
+  !allows(To, F).
+outside(F, File, Line) :- rust:method_call(F, "exchange", File, Line), runs(F, "server"),
+  !allows("server::files::Files::exchange", F).
+outside(F, File, Line), ships(F, _)
