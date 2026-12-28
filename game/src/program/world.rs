@@ -169,7 +169,7 @@ pub trait World:
     fn put_flags(&mut self, who: Here<Self::Character>, flags: CharacterFlags);
     /// They have so many hit points from now on, or what is nearest to that of what they can have,
     /// and get up if they lay there wounded. A program neither kills anybody nor brings back the
-    /// dead: there is no [`Living`](rules::life::Living) for that.
+    /// dead. A dying speaker can show points until the death programs finish.
     fn give_hit_points(&mut self, who: Here<Self::Character>, asked: i64);
     fn put_mana(&mut self, who: Here<Self::Character>, mana: i16);
     /// They have no more experience than this from now on, and no less than none:
@@ -269,10 +269,8 @@ pub enum CharacterNumber {
     Alignment,
     /// The one that they are shown as.
     Class,
-    /// The actual position, for changes to hit points.
+    /// What both languages see, including a monster standing for its last words.
     Position,
-    /// What an older script sees, including a monster standing for its last words.
-    SeenPosition,
     Sex,
     /// What a god is allowed, or 0.
     Trust,

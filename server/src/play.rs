@@ -26,7 +26,7 @@ use game::idle::{self, Absent};
 use game::leaving::Leaver;
 use game::looking::{self, Eyes};
 use game::mail::{self, Letters, Mailing};
-use game::moment::{LastWords, Moment};
+use game::moment::{LastWords, Moment, WhileDying};
 use game::monsters::Procedure;
 use game::monsters::{abilities, procedures};
 use game::movement::come_into;
@@ -97,11 +97,12 @@ impl Game {
 
 impl<P> Play<'_, P> {
     /// Last words are heard only during this death and whatever it starts.
-    pub(crate) fn during_death(&mut self) -> Play<'_> {
+    pub(crate) fn during_death<'a>(&'a mut self, during: &'a WhileDying<'_>) -> Play<'a> {
+        let last_words = self.last_words.inside(&self.game.world, during);
         Play {
             sessions: self.sessions,
             game: self.game,
-            last_words: self.last_words.inside(),
+            last_words,
             by: (),
         }
     }

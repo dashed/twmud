@@ -6668,6 +6668,9 @@ mpkill weakling
 >speech_prog p remember me,
 if position($n) == 8
   say I see you standing.
+  if health($n) > 0
+    say I still see some life.
+  endif
 endif
 ~
 @
@@ -6724,6 +6727,10 @@ mpkill victim
   ]
 }
 
+>speech_prog(killed, ch=$n) {
+  SetFlags(ch, \"HP\", 2)
+}
+
 >kill_prog(100, dead=$n) {
   [
   say That was $dead.
@@ -6746,10 +6753,17 @@ endif
     (
         "progs/mobprogs/victim.prg",
         "\
->death_prog(100, foe=$n) {
+>death_prog(100, foe=$n, me=$t) {
+  if(GetFlags(me, \"HP\") == 2) {
+    SendToChar(\"The first goodbye left two points.\", foe)
+  }
   [
   say Remember me, $foe.
   ]
+  SetFlags(me, \"HP\", 1)
+  if(GetFlags(me, \"HP\") == 1) {
+    SendToChar(\"The dying speaker counted one point.\", foe)
+  }
 }
 ",
     ),
@@ -11156,6 +11170,16 @@ fn gods_in_what_goes_come_back_first() {
 fn programs_of_fights_do_the_same() {
     let not_yet = [];
     let told = tell_all(programs_of_fights, &not_yet);
+    let first = "The first goodbye left two points.";
+    let point = "The dying speaker counted one point.";
+    told.are_read_in(
+        &[
+            ("one is killed", ANN, first),
+            ("one is killed", ANN, "I still see some life."),
+            ("one is killed", ANN, point),
+        ],
+        &[("one is killed", BOB, first), ("one is killed", BOB, point)],
+    );
     let menu = "Pick one: ";
     told.are_read_in(
         &[

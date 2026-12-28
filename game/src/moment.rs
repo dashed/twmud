@@ -36,8 +36,10 @@
 //!   takes a [`Last`].
 //! - One that lets somebody do something of their own takes an [`Acting`].
 
+use std::cell::Cell;
 use std::marker::PhantomData;
 
+use rules::life::Living;
 use rules::position::Position;
 
 use crate::world::live::{CharacterId, ItemId, Settled, World};
@@ -84,40 +86,86 @@ impl Deaths<CharacterId> for World {
 /// A monster stands for its last words, without coming back to life.
 pub const AT_DEATH: Position = Position::Standing;
 
+/// From the first program of a killing until the last. Both languages
+/// see the same number of hit points. It never changes the life that ended.
+pub struct WhileDying<'a, D = Settled> {
+    pub death: &'a D,
+    points: Cell<Option<Living>>,
+}
+
+impl<'a, D> WhileDying<'a, D> {
+    pub(crate) fn new(death: &'a D) -> Self {
+        Self {
+            death,
+            points: Cell::new(None),
+        }
+    }
+}
+
 /// What a program can see during a death. A reply can start another death.
 /// The speakers outside it still stand. This cannot let anyone act.
 #[derive(Clone, Copy)]
 pub struct LastWords<'a, T> {
-    speaker: Option<T>,
+    speaker: Option<(T, &'a Cell<Option<Living>>)>,
+    standing: bool,
     outside: Option<&'a LastWords<'a, T>>,
 }
 
 impl<T: Copy + Eq> LastWords<'_, T> {
     pub const NONE: Self = Self {
         speaker: None,
+        standing: false,
         outside: None,
     };
 
-    pub fn inside(&self) -> LastWords<'_, T> {
+    pub fn inside<'a, W: Deaths<T> + ?Sized>(
+        &'a self,
+        world: &W,
+        during: &'a WhileDying<'_, W::Death>,
+    ) -> LastWords<'a, T> {
         LastWords {
-            speaker: None,
+            speaker: Some((world.who_died(during.death), &during.points)),
+            standing: false,
             outside: Some(self),
         }
     }
 
     pub fn rises<W: Deaths<T> + ?Sized>(&mut self, world: &W, death: &W::Death) {
-        self.speaker = Some(world.who_died(death));
+        if self.speaker.is_some_and(|(who, _)| who == world.who_died(death)) {
+            self.standing = true;
+        }
     }
 
-    pub fn position(&self, who: T) -> Option<Position> {
+    fn shown(&self, who: T) -> Option<&Cell<Option<Living>>> {
         let mut next = Some(self);
         while let Some(words) = next {
-            if words.speaker == Some(who) {
-                return Some(AT_DEATH);
+            if words.standing
+                && let Some((speaker, points)) = words.speaker
+                && speaker == who
+            {
+                return Some(points);
             }
             next = words.outside;
         }
         None
+    }
+
+    pub fn position(&self, who: T) -> Option<Position> {
+        self.shown(who).map(|_| AT_DEATH)
+    }
+
+    pub fn hit_points(&self, who: T) -> Option<i32> {
+        self.shown(who)?.get().map(Living::points)
+    }
+
+    /// Only the standing speaker gets a number for the rest of the programs.
+    /// For anybody else the request still goes to the world.
+    pub fn gives(&self, who: T, asked: i64, most: impl FnOnce() -> i32) -> bool {
+        let Some(points) = self.shown(who) else {
+            return false;
+        };
+        points.set(Some(Living::nearest(asked, most())));
+        true
     }
 }
 
@@ -270,7 +318,8 @@ impl<'moment, T: Copy> Last<'moment, T> {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{Acting, Deaths, Holds, LastWords, Moment};
+    use super::{Acting, Deaths, Holds, LastWords, Moment, WhileDying};
+    use rules::life::Living;
     use rules::position::Position;
 
     /// What a world says of the one who is asked for.
@@ -331,10 +380,14 @@ mod proofs {
                 assert!(dying.id() == who && *dying.death() == who);
                 assert!(position == Some(Some(Position::Standing)));
                 let none = LastWords::NONE;
-                let mut first = none.inside();
+                let during = WhileDying::new(dying.death());
+                let mut first = none.inside(&world, &during);
+                assert!(!first.gives(who, 1, || 1));
                 first.rises(&world, dying.death());
+                assert!(first.hit_points(who).is_none());
                 let (also, seen): (u8, u8) = (kani::any(), kani::any());
-                let mut reply = first.inside();
+                let other = WhileDying::new(&also);
+                let mut reply = first.inside(&world, &other);
                 assert_eq!(
                     reply.position(seen),
                     (seen == who).then_some(Position::Standing)
@@ -347,6 +400,27 @@ mod proofs {
                     (seen == who).then_some(Position::Standing)
                 );
                 assert!(none.position(seen).is_none());
+                if who != also {
+                    let (asked, most) = (kani::any(), kani::any());
+                    let shown = Living::nearest(asked, most).points();
+                    assert!(reply.gives(also, 2, || 2));
+                    assert_eq!(reply.gives(seen, asked, || most), both);
+                    let left = (seen == who).then_some(shown);
+                    assert_eq!(first.hit_points(who), left);
+                    assert!(first.hit_points(also).is_none());
+                    let inner = if seen == also { shown } else { 2 };
+                    assert_eq!(reply.hit_points(also), Some(inner));
+                    // The other language sees what the first one left.
+                    let mut next = none.inside(&world, &during);
+                    next.rises(&world, dying.death());
+                    assert_eq!(next.hit_points(who), left);
+                    assert!(none.hit_points(seen).is_none());
+                    // Even the same character's next death starts afresh.
+                    let new = WhileDying::new(dying.death());
+                    let mut later = none.inside(&world, &new);
+                    later.rises(&world, dying.death());
+                    assert!(later.hit_points(who).is_none());
+                }
                 kani::cover!(who != also && seen == who, "the first speaker");
                 kani::cover!(who != also && seen == also, "the second speaker");
                 kani::cover!(!both, "a witness");

@@ -767,6 +767,9 @@ player who goes on changing, and may promise this and no more:
   now use the same operations on a small world. A trace number keeps its original handle even
   after the character or item leaves. The trace still supplies their other properties. The
   programs comparison also checks what a monster sees when the item and its owner have gone.
+  Both languages can see the hit points a program gives a monster during its last words.
+  The fight history compares a reply and both readings. Kani checks the same temporary
+  value across the two callbacks and a nested death. The life itself stays dead.
 - **Missing** Other sequences in the game, including fights and skills, still have to ask about
   each continuation. The program walks use one real world for presence and the trace for other
   properties. They do not prove every effect of a command in the server.

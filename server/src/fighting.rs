@@ -4,11 +4,12 @@
 use game::actions::{Action, FileLog};
 use game::carrying::{self, Handling};
 use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
+use game::moment::WhileDying;
 use game::monsters::{Scene, procedures};
 use game::program::Handled;
 use game::scraps::{self, Harm};
 use game::spells::{self, LetsOut, Unleashed};
-use game::world::live::{CharacterId, Gone, Here, ItemId, Settled};
+use game::world::live::{CharacterId, Gone, Here, ItemId};
 use game::world::number::Direction;
 use game::world::template;
 use game::{attacking, following, moment, movement};
@@ -28,18 +29,19 @@ impl<P> Flees for Play<'_, P> {
 }
 
 impl<P> Killing for Play<'_, P> {
-    fn runs(&mut self, moment: Moment, death: &Settled, killer: CharacterId) {
+    fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId) {
+        let death = during.death;
         let programs = self.programs();
         let begins = &mut moment::Moment::begins();
         match moment {
             Moment::Kills => programs.kill(self, begins, killer, death.who()),
             Moment::Dies => {
-                programs
-                    .old()
-                    .death(&mut self.during_death(), begins, death, Some(killer))
+                let mut play = self.during_death(during);
+                programs.old().death(&mut play, begins, death, Some(killer))
             }
             Moment::DiesByScript => {
-                programs.death(&mut self.during_death(), begins, death, Some(killer))
+                let mut play = self.during_death(during);
+                programs.death(&mut play, begins, death, Some(killer))
             }
         }
     }

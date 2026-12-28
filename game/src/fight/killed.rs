@@ -9,6 +9,7 @@ use crate::carrying::Loot;
 use crate::channels::log::all_gods_read;
 use crate::channels::{Channel, Listening, Voice, who_hears};
 use crate::learning::by_a_kill;
+use crate::moment::WhileDying;
 use crate::random::Random;
 use crate::slot::Slot;
 use crate::sounds::is_deaf;
@@ -32,8 +33,8 @@ pub trait Killing: Dying + Listening {
     /// A monster may have a program for this. Either of the two may have left the game after it.
     ///
     /// Whoever dies says their last words in it, though nobody else can do anything without hit points.
-    /// That they are dying, and that their death is still being told, is what `death` shows.
-    fn runs(&mut self, moment: Moment, death: &Settled, killer: CharacterId);
+    /// `during.death` shows that the game is still being told of this death.
+    fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId);
     /// The programs of an item that somebody no longer has on: `oprog_remove_trigger`.
     fn is_taken_off(&mut self, item: ItemId, by: CharacterId);
     /// They take this out of what is left of somebody: [`carrying::loots`](crate::carrying::loots).
@@ -65,10 +66,13 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     };
     let loot = !by_a_player && wants_loot(scene.world(), killer, who);
 
-    scene.runs(Moment::Kills, &death, killer);
-    scene.runs(Moment::Dies, &death, killer);
-    cries(scene, who);
-    scene.runs(Moment::DiesByScript, &death, killer);
+    {
+        let during = WhileDying::new(&death);
+        scene.runs(Moment::Kills, &during, killer);
+        scene.runs(Moment::Dies, &during, killer);
+        cries(scene, who);
+        scene.runs(Moment::DiesByScript, &during, killer);
+    }
     if scene.world().character(who).is_none() {
         return;
     }

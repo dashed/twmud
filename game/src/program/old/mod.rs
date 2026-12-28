@@ -737,7 +737,7 @@ const QUANTITIES: [(&str, Quantity); 9] = [
     ("mpstate", Quantity::Of(CharacterNumber::State)),
     ("inroom", Quantity::Room),
     ("sex", Quantity::Of(CharacterNumber::Sex)),
-    ("position", Quantity::Of(CharacterNumber::SeenPosition)),
+    ("position", Quantity::Of(CharacterNumber::Position)),
     ("level", Quantity::Of(CharacterNumber::Level)),
     ("class", Quantity::Of(CharacterNumber::Class)),
     ("goldamt", Quantity::Of(CharacterNumber::Gold)),

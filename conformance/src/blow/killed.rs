@@ -3,6 +3,7 @@
 
 use game::channels::Listening;
 use game::fight::{self, Killing, Loot, Moment};
+use game::moment::WhileDying;
 use game::world::live::{CharacterId, ItemId, Place, Settled, Things};
 
 use super::{Flight, Ours};
@@ -33,7 +34,8 @@ impl Ours<'_> {
 }
 
 impl Killing for Ours<'_> {
-    fn runs(&mut self, moment: Moment, death: &Settled, killer: CharacterId) {
+    fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId) {
+        let death = during.death;
         let dead = death.who();
         let (name, who, other) = match moment {
             Moment::Kills => ("kill2", killer, dead),

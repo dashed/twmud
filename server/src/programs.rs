@@ -155,7 +155,11 @@ impl<P> program::World for Play<'_, P> {
             CharacterNumber::Affections => flags().affected.0 as i64,
             CharacterNumber::MoreAffections => flags().more.0 as i64,
             CharacterNumber::Level => is.life().level().into(),
-            CharacterNumber::Hit => is.life().hit_points().into(),
+            CharacterNumber::Hit => self
+                .last_words
+                .hit_points(who)
+                .unwrap_or_else(|| is.life().hit_points())
+                .into(),
             CharacterNumber::Mana => is.energy().mana().into(),
             CharacterNumber::MostHit => world.most_hit_points(who, self.game.heart.now()).into(),
             CharacterNumber::MostMana => {
@@ -172,8 +176,7 @@ impl<P> program::World for Play<'_, P> {
                 let classes = world.classes_of(who);
                 classes.map_or(0, |classes| classes.set.0.into())
             }
-            CharacterNumber::Position => is.life().position().number().into(),
-            CharacterNumber::SeenPosition => self
+            CharacterNumber::Position => self
                 .last_words
                 .position(who)
                 .map_or(is.life().position(), Into::into)
@@ -473,7 +476,11 @@ impl<P> program::World for Play<'_, P> {
 
     fn give_hit_points(&mut self, who: Here<CharacterId>, asked: i64) {
         let now = self.game.heart.now();
-        self.game.world.give_hit_points(who.id(), asked, now);
+        let who = who.id();
+        let world = &mut self.game.world;
+        if !self.last_words.gives(who, asked, || world.most_hit_points(who, now)) {
+            world.give_hit_points(who, asked, now);
+        }
     }
 
     fn put_mana(&mut self, who: Here<CharacterId>, mana: i16) {
