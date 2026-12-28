@@ -474,12 +474,19 @@ mod proofs {
         let last = world.is_there && world.is_dead && own;
         kani::cover!(last, "the guest hears the dying monster");
         kani::cover!(
-            world.is_there && world.is_dead && active && rose && owner != speaker && actor == speaker,
+            world.is_there
+                && world.is_dead
+                && active
+                && rose
+                && owner != speaker
+                && actor == speaker,
             "another greeting tries to speak through the monster"
         );
         match acts {
             None => assert!(!world.is_there || world.is_dead && !own),
-            Some(Acting::Lives(who)) => assert!(world.is_there && !world.is_dead && who.id() == actor),
+            Some(Acting::Lives(who)) => {
+                assert!(world.is_there && !world.is_dead && who.id() == actor)
+            }
             Some(Acting::Dies(who)) => assert!(last && who.id() == speaker),
         }
     }
