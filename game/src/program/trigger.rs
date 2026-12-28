@@ -6,7 +6,7 @@
 
 use crate::commands::{Argument, MOST_WORDS, Words, starts_at};
 use crate::find::is_named;
-use crate::moment::{Here, Moment};
+use crate::moment::{Here, Moment, WhileDying};
 use crate::random::{Chances, Random};
 
 use super::Programs;
@@ -362,13 +362,24 @@ impl Programs {
     }
 
     /// Somebody comes into the room.
-    pub fn greet<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
+    pub fn greet<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        during: Option<&WhileDying<'_, DeathIn<W>>>,
+    ) {
         const BOTH: &[Trigger] = &[Trigger::AllGreet, Trigger::Greet];
         for_those_around(world, moment, who, |world, moment, monster| {
             let here = moment.here(world, monster)?;
             let greets =
                 monster != who && world.is(here, Being::Awake) && world.enemy_of(here).is_none();
-            let mut start = greets.then(|| self.monster(world, moment, monster))??;
+            if !greets {
+                return None;
+            }
+            let death = during.and_then(|program| program.greeter(world, here));
+            let mut start = self.monster(world, moment, monster)?;
+            start.death = death;
             start.each(BOTH, |look, function| {
                 let who = look.who(who)?;
                 let hidden = function.trigger == Some(Trigger::Greet)

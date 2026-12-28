@@ -2333,6 +2333,8 @@ programs	refused	doc-tests of game	world::live::character::habits::Habits - comp
 programs	live	doc-tests of game	program::world::World #1	ok	any
 programs	proof	kani	game::moment::proofs::only_a_death_that_is_told_has_last_words	proved	linux
 programs	proof	kani	game::moment::proofs::taking_a_seat_does_not_revive_a_speaker	proved	linux
+programs	proof	kani	game::moment::proofs::only_a_speakers_own_greeting_can_continue_its_last_words	proved	linux
+programs	proof	kani	game::moment::proofs::lending_the_speaker_to_another_greeting_is_noticed	refuted	linux
 programs	refused	doc-tests of game	sight::View - compile fail #1	ok	any
 programs	proof	kani	game::program::proofs::a_replacement_gets_neither_a_variable_nor_last_words	proved	linux
 programs	proof	kani	game::program::proofs::another_person_in_the_variable_is_noticed	refuted	linux

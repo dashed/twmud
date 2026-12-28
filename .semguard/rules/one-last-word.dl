@@ -37,4 +37,8 @@ hears("game/src/telling.rs").
 hears("server/src/programs.rs").
 again(F, File, Line) :- hears(File), runs(F, _),
   ref(F, "game::world::live::World::is_awake", K, File, Line), K != "use".
+% Only a monster's death programs can lend that death to a nested greeting.
+starts_program(F) :- symbol(F, function, "runs"), defined_at(F, "server/src/fighting.rs", _).
+again(F, File, Line) :- ref(F, "server::play::Play::death_program", K, File, Line),
+  K != "use", runs(F, _), !starts_program(F).
 again(F, File, Line)

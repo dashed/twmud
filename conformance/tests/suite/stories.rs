@@ -6659,10 +6659,10 @@ endif
 ];
 
 /// The programs of [`programs_of_fights`]: of monsters in both languages, and of a ring.
-const PROGRAMS_OF_FIGHTS: [(&str, &str); 19] = [
+const PROGRAMS_OF_FIGHTS: [(&str, &str); 20] = [
     (
         "mobprogs/mobprog.ini",
-        "545 boxer\n546 victim\n549 ghost\n550 victim\n552 mourner\n",
+        "545 boxer\n546 victim\n549 ghost\n550 victim\n552 mourner\n553 welcome\n",
     ),
     (
         "progs/mobprog.ini",
@@ -6812,6 +6812,15 @@ endif
 ",
     ),
     (
+        "mobprogs/welcome.prg",
+        "\
+>all_greet_prog 101
+say My old welcome still carries.
+~
+@
+",
+    ),
+    (
         "progs/mobprogs/welcome.prg",
         "\
 >death_prog(100, me=$t) {
@@ -6840,6 +6849,11 @@ endif
 
 >all_greet_prog(100, visitor=$n) {
   SendToChar(\"A last welcome.\", visitor)
+  if(GetName(visitor) == \"propgod\") {
+    [
+    say I still have a voice.
+    ]
+  }
 }
 ",
     ),
@@ -11507,8 +11521,13 @@ fn programs_of_fights_do_the_same() {
         assert!(guest.contains(" is in top form."), "{guest}");
         let (_, passing) = guest.split_once("Helen is sitting here.").expect(guest);
         let (awake, sleeping) = passing.split_once("Helen is sleeping here.").expect(guest);
-        assert!(awake.contains("A last welcome."), "{guest}");
+        let (old, after) = awake.split_once("A last welcome.").expect(guest);
+        assert!(old.contains("My old welcome still carries."), "{guest}");
+        assert_eq!(guest.matches("My old welcome still carries.").count(), 1);
+        assert!(after.contains("I still have a voice."), "{guest}");
+        assert_eq!(guest.matches("I still have a voice.").count(), 1, "{guest}");
         assert!(!sleeping.contains("A last welcome."), "{guest}");
+        assert!(!sleeping.contains("I still have a voice."), "{guest}");
         assert_eq!(guest.matches("A last welcome.").count(), 1, "{guest}");
         let read = &one.read[&("the follower takes a ring".to_owned(), IDA.to_owned())];
         assert!(!read.contains("umm, dead."), "{read}");

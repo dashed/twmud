@@ -7,7 +7,7 @@ use super::super::world::{Being, CharacterNumber, DeathIn, ItemText, NOWHERE, Wo
 use super::run::{Cast, Target, contains, run};
 use super::{OldProgram, OldTrees};
 use crate::commands::first_that_counts;
-use crate::moment::{Here, Moment};
+use crate::moment::{Here, Moment, WhileDying};
 use crate::random::Random as _;
 use crate::world::number::MonsterNumber;
 use crate::world::template::Trigger;
@@ -355,7 +355,13 @@ impl<'a> OldPrograms<'a> {
     }
 
     /// Somebody comes into the room.
-    pub fn greet<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
+    pub fn greet<W: World + ?Sized>(
+        &self,
+        world: &mut W,
+        moment: &mut Moment,
+        who: W::Character,
+        during: Option<&WhileDying<'_, DeathIn<W>>>,
+    ) {
         for_those_around(world, moment, who, |world, moment, monster| {
             let (here, comes) = (moment.here(world, monster)?, moment.here(world, who)?);
             if monster == who || !world.is(here, Being::Monster) {
@@ -372,7 +378,11 @@ impl<'a> OldPrograms<'a> {
             } else {
                 Trigger::AllGreet
             };
-            self.percent(world, moment, trigger, others(monster, Some(who)));
+            let cast = Cast {
+                death: during.and_then(|program| program.greeter(world, here)),
+                ..others(monster, Some(who))
+            };
+            self.percent(world, moment, trigger, cast);
             Some(())
         });
     }

@@ -666,10 +666,10 @@ impl<'a> Host<'a> {
             Fire::Who(name, who) => {
                 let who = self.there(*who)?;
                 match *name {
-                    "greet2" => programs.greet(self, moment, who),
+                    "greet2" => programs.greet(self, moment, who, None),
                     "random2" => programs.random(self, moment, who),
                     "entry2" => programs.entry(self, moment, who),
-                    "greet" => old.greet(self, moment, who),
+                    "greet" => old.greet(self, moment, who, None),
                     "random" => old.random(self, moment, who),
                     "entry" => old.entry(self, moment, who),
                     "acts" => old.react(self, moment, who),

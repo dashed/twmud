@@ -118,6 +118,19 @@ impl<'a, D> WhileDying<'a, D> {
         }
     }
 
+    /// A visitor can return in the middle of the monster's last program.
+    /// Only that monster can take its death into its own greeting. The
+    /// interpreter still checks who does each command, including DoWith.
+    pub(crate) fn greeter<T: Copy + Eq>(
+        &self,
+        world: &(impl Deaths<T, Death = D> + ?Sized),
+        owner: Here<'_, T>,
+    ) -> Option<&D> {
+        let who = owner.id();
+        (who == world.who_died(self.death) && world.is_dead(who) && self.speaker.get().is_some())
+            .then_some(self.death)
+    }
+
     pub(crate) fn finish(self) -> Option<Speech> {
         self.speaker.into_inner()
     }
@@ -433,6 +446,53 @@ mod proofs {
         fn is_dead(&self, _: u8) -> bool {
             self.is_dead
         }
+    }
+
+    /// The visitor, the owner of the greeting and the body that does the
+    /// line need not be the same. Even the right body needs its own program.
+    fn nested_greeting(other_owner: bool) {
+        let world = OfOne {
+            is_there: kani::any(),
+            is_dead: kani::any(),
+        };
+        let (speaker, owner, actor): (u8, u8, u8) = (kani::any(), kani::any(), kani::any());
+        let during = WhileDying::new(&speaker);
+        let rose: bool = kani::any();
+        if rose {
+            let none = LastWords::NONE;
+            let mut first = none.inside(&world, &during);
+            first.rises(&world, &speaker);
+        }
+        let active: bool = kani::any();
+        let mut moment = Moment::begins();
+        let death = active.then_some(&during).and_then(|program| {
+            let here = moment.here(&world, if other_owner { speaker } else { owner })?;
+            program.greeter(&world, here)
+        });
+        let own = active && rose && owner == speaker && actor == speaker;
+        let acts = moment.acting(&world, actor, death);
+        let last = world.is_there && world.is_dead && own;
+        kani::cover!(last, "the guest hears the dying monster");
+        kani::cover!(
+            world.is_there && world.is_dead && active && rose && owner != speaker && actor == speaker,
+            "another greeting tries to speak through the monster"
+        );
+        match acts {
+            None => assert!(!world.is_there || world.is_dead && !own),
+            Some(Acting::Lives(who)) => assert!(world.is_there && !world.is_dead && who.id() == actor),
+            Some(Acting::Dies(who)) => assert!(last && who.id() == speaker),
+        }
+    }
+
+    #[kani::proof]
+    fn only_a_speakers_own_greeting_can_continue_its_last_words() {
+        nested_greeting(false);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn lending_the_speaker_to_another_greeting_is_noticed() {
+        nested_greeting(true);
     }
 
     /// Whoever lives does what they do as they are. Whoever is dead does nothing, but for whoever

@@ -75,6 +75,9 @@ pub struct Play<'a, P = ()> {
     pub sessions: &'a mut Sessions,
     pub game: &'a mut Game,
     pub(crate) last_words: LastWords<'a, CharacterId>,
+    /// Only while the monster runs its own death program. A visitor can
+    /// return before it ends, even when the visitor did the last command.
+    greeting: Option<&'a WhileDying<'a>>,
     by: P,
 }
 
@@ -90,6 +93,7 @@ impl Game {
             sessions,
             game: self,
             last_words: LastWords::NONE,
+            greeting: None,
             by: (),
         }
     }
@@ -103,8 +107,15 @@ impl<P> Play<'_, P> {
             sessions: self.sessions,
             game: self.game,
             last_words,
+            greeting: None,
             by: (),
         }
+    }
+
+    pub(crate) fn death_program<'a>(&'a mut self, during: &'a WhileDying<'_>) -> Play<'a> {
+        let mut play = self.during_death(during);
+        play.greeting = Some(during);
+        play
     }
 
     /// Carry out one action in this body, whoever controls it.
@@ -113,6 +124,7 @@ impl<P> Play<'_, P> {
             sessions: self.sessions,
             game: self.game,
             last_words: self.last_words,
+            greeting: self.greeting,
             by: Doer { who, whose },
         }
     }
@@ -771,8 +783,9 @@ impl<P> movement::Scene for Play<'_, P> {
 
     fn run_greetings(&mut self, who: CharacterId) {
         let (programs, moment) = (self.programs(), &mut Moment::begins());
-        programs.old().greet(self, moment, who);
-        programs.greet(self, moment, who);
+        let greeting = self.greeting;
+        programs.old().greet(self, moment, who, greeting);
+        programs.greet(self, moment, who, greeting);
     }
 }
 

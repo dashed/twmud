@@ -92,7 +92,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `builder-files` | Instazone and Rsave alone send records to their writers. Only the two installation protocols may finish a staged file. The rule checks who calls each step. The proof checks their order |
 | `whole-saves-in-tw` | `tw`, which mends a save that was cut off, gives a god their powers and sets a password, puts only a `Whole` save in the place of a character's file (A1). A backup is a copy of any file, damaged or not, and no server reads it |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), except in a constant, where the compiler stops. The 33 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
-| `one-last-word` | Only `fight::killed` starts the shared view of a monster's last words and gives the final number to the death. Only posture commands move the speaker during a program. They use the same reported position as Score and Look. Room acts and program triggers ask who is awake during that speech. |
+| `one-last-word` | Only `fight::killed` starts the shared view of a monster's last words and gives the final number to the death. Only posture commands move the speaker during a program. They use the same reported position as Score and Look. Only the two death programs pass a death into a greeting. Room acts and program triggers ask who is awake during that speech. |
 | `one-way-for-lines` | Only `server::acting` carries out a line, of a player or of a program. There commands are counted, so a program that starts itself ends |
 | `proved-is-used` | What ships calls each public function of `rules`: what is proved is what runs, and no comparison is about something that the game does not do |
 | `proof-reaches-its-cases` | Each proof with Kani has a `kani::cover!`, itself or in what it calls. `conformance/prove.sh` then makes sure that each case was reached, so that no proof is about nothing |
@@ -795,6 +795,11 @@ player who goes on changing, and may promise this and no more:
   and hearing positions and the reported pose and hit points, with
   and without a mount and temporary points, including a nested reply.
   Neither sitting nor standing gives the dead another turn.
+  A visitor returns while a monster sits in its last program and again
+  while it sleeps. The fight history compares both languages' replies.
+  Kani checks the owner of the greeting and the actor of each line,
+  including when another owner tries to use the speaker in `DoWith`.
+  The history checks the time of the visit and which greetings start.
 - **Missing** Other sequences in the game, including fights and skills, still have to ask about
   each continuation. The program walks use one real world for presence and the trace for other
   properties. They do not prove every effect of a command in the server.
