@@ -436,6 +436,8 @@ fn gods_read_the_same_of_everything() {
         body: ACT_ISNPC,
         level: 130,
         sex: 2,
+        hit_points: Some(100),
+        most_hit_points: 100,
         ..somebody("a wolf")
     };
     let mut high = scene(vec![seer, wolf]);
