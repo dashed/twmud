@@ -10,6 +10,7 @@
  *
  *   texts                  the texts that the server has read at its start, each on a line:
  *                          motd, imotd, story
+ *   greeting               read the next greeting without a connection
  *   making                 the tables of char_create.c: see making() below
  *   new SEED               start again: nobody is connected, and nobody has a character. The
  *                          random numbers for line number N of client C come from SEED, C and N
@@ -1023,6 +1024,10 @@ static void answer(char *request)
         put_text("motd", motd);
         put_text("imotd", imotd);
         put_text("story", story);
+        return;
+    } else if (IS("greeting", 0)) {
+        load_next_greet();
+        put_text("greeting", greeting);
         return;
     } else if (IS("making", 0)) {
         making();

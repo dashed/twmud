@@ -1,8 +1,10 @@
 //! What is read of the texts that players only look at, such as the news and the help: `boot_db` in
 //! db.c, `build_help_index` in modify.c and db.zonehelp.c.
 
+use std::io::{BufRead, Read};
+
 use super::super::text::Text;
-use super::Files;
+use super::{Files, Reloaded};
 use super::reader::{Findings, Reader, TEXT};
 use super::report::{LoadError, Note, Oddity, Problem, Record};
 use super::table::starts;
@@ -18,7 +20,7 @@ const BACKGROUND: &str = "story";
 const HELP: &str = "help";
 pub(super) const TOPICS: &str = "help_table";
 const GUIDES: &str = "tinyworld.hlp";
-const FILES: [&str; 11] = [
+pub(super) const FILES: [&str; 11] = [
     NEWS,
     POLICY,
     CREDITS,
@@ -32,16 +34,35 @@ const FILES: [&str; 11] = [
     GUIDES,
 ];
 
-pub(super) fn is_wanted(name: &str) -> bool {
-    let number = name
-        .strip_prefix("greeting/")
-        .and_then(|number| number.parse().ok());
-    FILES.contains(&name) || number.is_some_and(|number| greeting(number) == name)
-}
+/// The number last tried by load_next_greet. Zero before anybody has come.
+#[derive(Default)]
+pub struct Greetings(usize);
 
-/// There can be any number of them, from 1 on, up to the first that is missing.
-fn greeting(number: usize) -> String {
-    format!("greeting/{number}")
+impl Greetings {
+    fn choose<T>(&mut self, mut read: impl FnMut(usize, bool) -> Option<T>) -> Option<T> {
+        self.0 = self.0.checked_add(1).unwrap_or(1);
+        read(self.0, false).or_else(|| {
+            self.0 = 1;
+            read(1, true)
+        })
+    }
+
+    /// The file is read when the next player arrives. Only a failed open starts a new round.
+    /// On that second try the old game discards even the lines that fit if the file is too big.
+    pub fn greet<R: BufRead>(
+        &mut self,
+        mut open: impl FnMut(&str, bool) -> Option<R>,
+    ) -> (Text, Option<String>) {
+        self.choose(|n, again| {
+            let name = format!("greeting/{n}");
+            let (mut text, size) = read_page(open(&name, again)?, TEXT * 8);
+            if again && size == Reloaded::Short {
+                text = Text::default();
+            }
+            Some((text, size.warning(&name)))
+        })
+        .unwrap_or_default()
+    }
 }
 
 /// Those that gods change while the server runs: [`notices`](crate::notices).
@@ -99,20 +120,8 @@ impl Page {
 
     /// `file_to_string` clears the page even if the file is missing, and stops before
     /// the first line that has no room. A long line comes in pieces of TEXT - 1 bytes.
-    pub(super) fn reread(self, writings: &mut Writings, bytes: &[u8]) -> super::Reloaded {
-        let mut text = Vec::new();
-        let mut length = super::Reloaded::Whole;
-        let lines = bytes.split_inclusive(|byte| *byte == b'\n');
-        for line in lines.flat_map(|line| line.chunks(TEXT - 1)) {
-            let end = line
-                .iter()
-                .position(|byte| *byte == 0)
-                .unwrap_or(line.len());
-            if !add_if_it_fits(&mut text, &line[..end], self.capacity()) {
-                length = super::Reloaded::Short;
-                break;
-            }
-        }
+    pub(super) fn reread(self, writings: &mut Writings, bytes: &[u8]) -> Reloaded {
+        let (text, length) = read_page(bytes, self.capacity());
         let page = match self {
             Self::Notice(notice) => writings.of_notice(notice),
             Self::Policy => &mut writings.policy,
@@ -121,8 +130,26 @@ impl Page {
             Self::Story => &mut writings.story,
             Self::Help => &mut writings.help,
         };
-        *page = text.into();
+        *page = text;
         length
+    }
+}
+
+/// file_to_string in util_str.c. fgets stops at a newline or the end of one buffer.
+fn read_page(mut file: impl BufRead, room: usize) -> (Text, Reloaded) {
+    let mut text = Vec::new();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let mut part = Read::take(&mut file, (TEXT - 1) as u64);
+        match part.read_until(b'\n', &mut line) {
+            Ok(0) | Err(_) => return (text.into(), Reloaded::Whole),
+            Ok(_) => {}
+        }
+        let end = line.iter().position(|byte| *byte == 0).unwrap_or(line.len());
+        if !add_if_it_fits(&mut text, &line[..end], room) {
+            return (text.into(), Reloaded::Short);
+        }
     }
 }
 
@@ -141,6 +168,37 @@ fn add_if_it_fits(text: &mut Vec<u8>, line: &[u8], room: usize) -> bool {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// One try, then exactly one more if that number is missing. Even if both fail,
+    /// the next player will be offered number two.
+    #[kani::proof]
+    fn a_missing_greeting_returns_to_the_first() {
+        let last: usize = kani::any();
+        let (found, first): (bool, bool) = kani::any();
+        let mut order = Greetings(last);
+        let mut attempts = 0;
+        let got = order.choose(|number, again| {
+            attempts += 1;
+            assert_eq!(again, attempts == 2);
+            if again {
+                assert_eq!(number, 1);
+                first.then_some(number)
+            } else {
+                assert_eq!(number, if last == usize::MAX { 1 } else { last + 1 });
+                found.then_some(number)
+            }
+        });
+        assert_eq!(attempts, if found { 1 } else { 2 });
+        assert_eq!(got.is_some(), found || first);
+        if found {
+            assert_eq!(got, Some(order.0));
+        } else {
+            assert_eq!(order.choose(|n, _| Some(n)), Some(2));
+        }
+        kani::cover!(last == 0 && found);
+        kani::cover!(last == 2 && !found && first);
+        kani::cover!(!found && !first);
+    }
 
     /// A page grows by a whole line and the carriage return, leaving room for the end.
     #[kani::proof]
@@ -192,9 +250,6 @@ pub struct Writings {
     pub background: Text,
     /// What `help` shows to whoever asks for nothing.
     pub help: Text,
-    /// What somebody reads who connects, one after the other: `load_next_greet` in db.c. There can be
-    /// none.
-    pub greetings: Vec<Text>,
     /// In the order of the file.
     pub topics: Vec<Topic>,
     /// What there is to say about the zones, in the order of the file.
@@ -223,10 +278,6 @@ impl Writings {
         let story = whole(STORY)?;
         let background = whole(BACKGROUND)?;
         let help = whole(HELP)?;
-        let mut greetings = Vec::new();
-        while files.get(&greeting(greetings.len() + 1)).is_some() {
-            greetings.push(whole(&greeting(greetings.len() + 1))?);
-        }
         let topics = topics(&mut Reader::open(files, TOPICS, &mut findings)?, At::Start)?;
         let guides = guides(&mut Reader::open(files, GUIDES, &mut findings)?)?;
         Ok(Writings {
@@ -239,7 +290,6 @@ impl Writings {
             story,
             background,
             help,
-            greetings,
             topics,
             guides,
             notes: findings.notes,

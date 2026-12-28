@@ -23,6 +23,7 @@ use game::save::{FileName, Installed};
 use game::session::Name;
 use game::world::live::Stale;
 use game::world::template::{self, Notice, TextFile};
+use game::world::text::Text;
 use machine::install::{Place, remove};
 use rules::install::{Failed, KeptError, Step, install, keeping_previous};
 
@@ -88,6 +89,19 @@ impl Files {
             files.insert(name, bytes);
         }
         Ok(files)
+    }
+
+    /// One greeting, or the first again when there are no more.
+    pub fn greet(&self, order: &mut template::Greetings) -> (Text, Option<String>) {
+        order.greet(|name, again| match File::open(self.lib.join(name)) {
+            Ok(file) => Some(io::BufReader::new(file)),
+            Err(why) => {
+                if again {
+                    let _ = writeln!(io::stderr(), "{name}: {why}");
+                }
+                None
+            }
+        })
     }
 
     /// One file of texts a god asks to read again. Only these fixed names are opened.

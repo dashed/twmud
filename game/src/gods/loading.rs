@@ -207,9 +207,10 @@ fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) -> Result<(), No
     };
     let name = file.name();
     match game.reread(file) {
-        Ok(Reloaded::Whole) => game.tell(who, told),
-        Ok(Reloaded::Short) => {
-            all_gods_read(game, &format!("file_to_string: \"{name}\" to big"));
+        Ok(size) => {
+            if let Some(warning) = size.warning(name) {
+                all_gods_read(game, &warning);
+            }
             game.tell(who, told);
         }
         Err(why) => {

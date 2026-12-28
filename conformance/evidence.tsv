@@ -346,6 +346,7 @@ login	live	suite	session::a_group_without_anybody_is_forgotten	ok	any
 login	live	suite	session::a_name_that_nobody_has_ignores_nobody	ok	any
 login	live	suite	session::a_list_with_somebody_who_is_gone_is_read	ok	any
 login	live	suite	session::the_tables_of_new_characters_are_the_servers	ok	any
+login	live	suite	session::greetings_follow_the_files	ok	any
 login	live	suite	session::logins_go_the_same_way	ok	any
 login	live	suite	session::an_old_list_does_no_harm	ok	any
 login	live	suite	session::a_list_lacks_somebody_and_has_somebody_who_is_gone	ok	any
@@ -1273,6 +1274,7 @@ world	proof	kani	game::world::template::reader::proofs::an_i8_has_the_lower_bits
 world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bits	proved	linux
 world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	linux
 world	proof	kani	game::world::template::writing::proofs::a_line_goes_in_whole_or_stays_out	proved	linux
+world	proof	kani	game::world::template::writing::proofs::a_missing_greeting_returns_to_the_first	proved	linux
 world	proof	lean	rules::table::new_is_empty	proved	linux
 world	proof	lean	rules::table::get_gives_what_is_there	proved	linux
 world	proof	lean	rules::table::insert_changes_one_key	proved	linux

@@ -37,7 +37,7 @@ pub use room::{Exit, ExitText, LAST_ROOM, River, Room, RoomDescription, RoomTrai
 pub(crate) use room::{ReadRoom, read_rooms};
 pub use shop::{Hours, Message, Messages, Shop};
 pub use table::{KindRef, Numbered, Table};
-pub use writing::{Guide, Notice, Page, Topic, Writings};
+pub use writing::{Greetings, Guide, Notice, Page, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
 /// The size of one line of numbers, including its terminating zero.
@@ -80,7 +80,7 @@ const ITEMS: &str = "tinyworld.obj";
 const SHOPS: &str = "tinyworld.shp";
 
 /// Below the folder of the world, only these and what is in them have files that are wanted.
-const FOLDERS: [&str; 3] = ["mobprogs", "progs", "greeting"];
+const FOLDERS: [&str; 2] = ["mobprogs", "progs"];
 
 impl Files {
     pub fn for_game(specials: Specials) -> Self {
@@ -120,7 +120,7 @@ impl Files {
         let is_program = name.ends_with(".prg") || name.ends_with(".ini");
         let of_programs = name.starts_with("mobprogs/") || name.starts_with("progs/");
         let of_the_world = [ROOMS, ZONES, MONSTERS, ITEMS, SHOPS].contains(&name);
-        let of_texts = deed::FILES.contains(&name) || writing::is_wanted(name);
+        let of_texts = deed::FILES.contains(&name) || writing::FILES.contains(&name);
         of_the_world || of_texts || is_program && of_programs
     }
 }

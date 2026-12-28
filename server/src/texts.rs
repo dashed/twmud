@@ -30,13 +30,6 @@ impl Texts {
         Ok(got)
     }
 
-    /// What the n-th one who connects reads first. They follow each other: `load_next_greet`.
-    pub fn greeting(&self, n: usize) -> &[u8] {
-        let greetings = &self.writings.greetings;
-        let greeting = n.checked_rem(greetings.len()).map(|at| &greetings[at]);
-        greeting.map_or(b"", Text::as_bytes)
-    }
-
     /// What somebody reads as they come in.
     pub fn today(&self, for_gods: bool) -> &Text {
         match for_gods {

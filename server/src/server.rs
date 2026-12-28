@@ -11,7 +11,7 @@ use game::bans::Banned;
 use game::boards::Boards;
 use game::calendar::UnixTime;
 use game::calendar::hour::{Calendar, Event as Hour};
-use game::channels::log::{Entry, Gods, Subject, logs};
+use game::channels::log::{Entry, Gods, Subject, all_gods_read, logs};
 use game::client::{self, Client};
 use game::commands::{Typed, TypedLine, Typing};
 use game::gods::messages::Messages;
@@ -57,8 +57,7 @@ pub struct Server<H: Host> {
     connections: BTreeMap<Id, Connection<H::Line>>,
     /// At most one connection is waiting for its name, before any site check or greeting.
     arriving: Option<Arrival<H::Line>>,
-    /// How many have connected.
-    greeted: usize,
+    greetings: template::Greetings,
     /// `trackchar.list` could not be written in this hour.
     cannot_write_addresses: bool,
     /// [`Host::accept`] failed in the last pulse, and the log has it.
@@ -125,7 +124,6 @@ impl<H: Host> Server<H> {
         let bans = files.bans().map_err(|why| failed(&why))?;
         let story = texts.writings.background.as_bytes().to_vec();
         let has_bans = bans.is_some();
-        let greets = !texts.writings.greetings.is_empty();
         let is_absent = |note: &&Note| matches!(note.oddity, Oddity::NoProgram(_));
         let absent = loaded.notes.iter().filter(is_absent).count();
         let mut game = Game {
@@ -179,9 +177,6 @@ impl<H: Host> Server<H> {
             .join(", ");
         let programs = format!("Programs: {have}. Files that are not there: {absent}.");
         game.log(programs.as_bytes());
-        if !greets {
-            game.log(b"There is no greeting/1: nobody is greeted.");
-        }
         if !has_bans {
             game.log(b"There is no ban.list: nobody is banned.");
         }
@@ -199,7 +194,7 @@ impl<H: Host> Server<H> {
             game,
             connections: BTreeMap::new(),
             arriving: None,
-            greeted: 0,
+            greetings: template::Greetings::default(),
             cannot_write_addresses: false,
             cannot_let_in: false,
         };
@@ -395,11 +390,11 @@ impl<H: Host> Server<H> {
         self.game
             .log(format!("New connection from [{from}]").as_bytes());
         self.game.is_missing(Part::Gmcp);
-        let texts = Rc::clone(&self.game.texts);
-        let sent = self
-            .sessions
-            .connect(host.clone(), texts.greeting(self.greeted));
-        self.greeted += 1;
+        let (greeting, warning) = self.game.files.greet(&mut self.greetings);
+        if let Some(warning) = warning {
+            all_gods_read(&mut self.play(), &warning);
+        }
+        let sent = self.sessions.connect(host.clone(), greeting.as_bytes());
         self.game.clients.insert(sent.to, Client::greeted());
         let connection = Connection {
             line,

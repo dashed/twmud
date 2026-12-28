@@ -19,6 +19,12 @@ pub enum Reloaded {
     Short,
 }
 
+impl Reloaded {
+    pub fn warning(self, name: &str) -> Option<String> {
+        (self == Self::Short).then(|| format!("file_to_string: \"{name}\" to big"))
+    }
+}
+
 impl TextFile {
     /// The name below the folder of the world. Nothing typed is a file name.
     pub const fn name(self) -> &'static str {

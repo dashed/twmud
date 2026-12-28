@@ -903,6 +903,46 @@ fn whoever_takes_over_can_be_beside_somebody_without_a_name() {
 
 // ---- game::session ----
 
+/// No connections here. For a connection in Both, the session itself is handed the
+/// greeting read by the C++ driver. Here both servers have to choose it and read it.
+#[test]
+fn greetings_follow_the_files() {
+    let mut game = Game::start(Build::Normal);
+    let lib = game.lib();
+    let dir = lib.join("greeting");
+    if dir.exists() {
+        fs::rename(&dir, lib.join("old-greetings")).unwrap();
+    }
+    fs::create_dir(&dir).unwrap();
+    let first = dir.join("1");
+    let second = dir.join("2");
+    fs::write(&first, b"Welcome!\n\n").unwrap();
+    fs::write(&second, b"The other one.\n").unwrap();
+
+    let files = server::files::Files::of(&lib);
+    let mut order = game::world::template::Greetings::default();
+    let mut compare = || {
+        let reply = game.ask("greeting");
+        let there = unhex(reply[0].strip_prefix("greeting ").unwrap());
+        let (here, _) = files.greet(&mut order);
+        assert!(here.as_bytes() == there, "the next greeting differs");
+    };
+    compare();
+    fs::write(&second, b"Tonight!\nTomorrow").unwrap();
+    compare();
+    fs::write(&first, b"A change.\n").unwrap();
+    compare(); // no third one
+    fs::remove_file(&second).unwrap();
+    fs::remove_file(&first).unwrap();
+    compare(); // neither the second nor the first
+    let long = vec![b'x'; 8 * 4096];
+    fs::write(&second, &long).unwrap();
+    compare(); // the second one is tried again, with room for part of it
+    fs::write(&first, &long).unwrap();
+    compare(); // too long on returning to the first, which leaves it empty
+    game.end();
+}
+
 /// Entry by entry, in the same order: what each race asks for, changes and can be, and what each
 /// class asks for.
 #[test]
