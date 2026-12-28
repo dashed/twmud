@@ -1005,18 +1005,19 @@ impl<P> Mailing for Play<'_, P> {
         }
         let installed = request.save(self);
         let now = self.game.heart.now();
-        let (owner, warning) = match self
-            .game
-            .files
-            .ends_collection(installed, &mut self.game.world, now)
-        {
-            Ok(answer) => answer,
-            Err(why) => {
-                self.game
-                    .log(format!("A collection needs recovery: {why:?}").as_bytes());
-                return Recovering;
-            }
-        };
+        let (owner, warning) =
+            match self
+                .game
+                .files
+                .ends_collection(installed, &mut self.game.world, now)
+            {
+                Ok(answer) => answer,
+                Err(why) => {
+                    self.game
+                        .log(format!("A collection needs recovery: {why:?}").as_bytes());
+                    return Recovering;
+                }
+            };
         match warning {
             Some(Unfinished::Action(error)) => mail::not_removed(self, &to, &error.cause()),
             Some(why) => the_file_has(self, &format!("Finished a collection after: {why:?}")),
