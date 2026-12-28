@@ -142,17 +142,16 @@ fn everybody_sees_the_same_things() {
     things_are_seen_the_same(sees_item);
 }
 
-fn rooms_are_seen_the_same(rule: impl Fn(&Looks, Option<Position>, Light) -> bool) {
+fn rooms_are_seen_the_same(rule: impl Fn(&Looks, Coded<Position>, Light) -> bool) {
     let own = Eyes::anybody();
-    // Nobody has a number below 0. Some monsters have 10, which is no position.
-    kani::assume(own.position >= 0);
     let there = unsafe { cpp_sees_room(&own) } != 0;
-    let position = Coded::from_number(own.position).known();
+    let position = Coded::from_number(own.position);
     let here = own
         .light()
         .is_some_and(|light| rule(&own.looks(), position, light));
     assert!(here == (there && own.is_somewhere));
-    kani::cover!(there && position.is_none(), "in no position");
+    kani::cover!(here && own.position == 10, "above the named positions");
+    kani::cover!(own.is_somewhere && !there && own.position < 0, "below the named positions");
     kani::cover!(there && own.is_night && !own.is_lit, "in the dark");
 }
 
@@ -168,7 +167,11 @@ fn everybody_sees_the_same_rooms() {
 #[kani::should_panic]
 fn a_room_seen_by_the_stunned_here_is_noticed() {
     rooms_are_seen_the_same(|viewer, position, light| {
-        let position = position.filter(|is| *is != Position::Stunned);
+        let position = if position == Position::Stunned.into() {
+            Position::Standing.into()
+        } else {
+            position
+        };
         sees_room(viewer, position, light)
     });
 }

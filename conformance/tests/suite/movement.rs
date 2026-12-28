@@ -1107,7 +1107,17 @@ fn everybody_sees_whom_they_see_in_the_server() {
             }
         }
     }
+    // A monster's file can give a position outside either end of the list.
+    for position in [-1, 10] {
+        land.characters.push(Character {
+            body: ACT_ISNPC | ACT_IMMORTAL,
+            position,
+            level: 1,
+            ..Character::new(0)
+        });
+    }
     let (theirs, ours) = (server.sights(&land), sights(&land));
+    assert!(theirs.room.ends_with(&[false, true]));
     assert_eq!(ours, theirs);
     println!("{asked:?} and {} more", ours.sees.len().pow(2));
 }

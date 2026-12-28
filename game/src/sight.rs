@@ -5,6 +5,7 @@ use rules::position::Position;
 use crate::class::Class;
 use crate::commands::{Group, Groups};
 use crate::moment::{Deaths, Holds};
+use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, ItemId, Light, RoomId, Settled, World};
 use crate::world::trust::Trust;
@@ -137,7 +138,7 @@ pub fn can_see_room(view: &impl View, who: CharacterId) -> bool {
     let Some(looks) = Looks::new(view, who) else {
         return false;
     };
-    sees_room(&looks, is.life().position().known(), view.light(room))
+    sees_room(&looks, is.life().position(), view.light(room))
 }
 
 /// See [`Character::is_player`].
@@ -248,10 +249,10 @@ pub fn sees(viewer: &Looks, light: Option<Light>, other: &Looks, others: Option<
     viewer.infravision || (light.shows_people() && others.shows_people())
 }
 
-/// Whether somebody sees the room around them. No
-/// position is known for a number above all those that have a name, and whoever has one is awake.
-pub fn sees_room(viewer: &Looks, position: Option<Position>, light: Light) -> bool {
-    let awake = position.is_none_or(|position| position > Position::Sleeping);
+/// Whether somebody sees the room around them. Even a position without
+/// a name counts by its number, as in gmcp.c.
+pub fn sees_room(viewer: &Looks, position: Coded<Position>, light: Light) -> bool {
+    let awake = position.is_above(Position::Sleeping);
     awake
         && !viewer.blind
         && (light.shows_people() || viewer.immortal || viewer.great_sight || viewer.true_sight)
