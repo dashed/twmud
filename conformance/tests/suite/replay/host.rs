@@ -214,9 +214,9 @@ fn play(archived: bool) {
     };
     let (live, options) = game();
     let path = live.root.join("turn.rec");
-    let history = live.root.join("timeline");
+    let copies = live.root.join("timeline");
     let kept = live.root.join("rewound");
-    fs::create_dir(&history).unwrap();
+    fs::create_dir(&copies).unwrap();
     fs::create_dir(&kept).unwrap();
     // A file that no command reads must come from the right game too.
     let marker = live.lib().join("which_copy");
@@ -303,8 +303,8 @@ fn play(archived: bool) {
     assert_eq!(server.bytes_left(), available(remaining));
     fs::write(&marker, b"second turn").unwrap();
     // Failure to obtain the exact first files leaves the present alone.
-    let first = history.join("before");
-    let missing = history.join("missing");
+    let first = copies.join("before");
+    let missing = copies.join("missing");
     fs::rename(&first, &missing).unwrap();
     let elapsed = (later.0 - then.0) as u64;
     let request = Request::from_client(&format!("ago {elapsed}")).unwrap();
