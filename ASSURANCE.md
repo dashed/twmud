@@ -918,7 +918,7 @@ player who goes on changing, and may promise this and no more:
 - **B8** An item counts from `add_item` to `remove_item`, and no caller is asked whether it does.
   The `zone` step of `spec/counts.spock` runs an actual item reset in each game, including when
   there are too many. The drivers ask each game what stayed and check the counts after a refusal.
-  The rolls in these histories favour an eligible item. The `limits` pair separately checks every
+  The rolls in these histories favour an eligible item. The `loading` pair separately checks every
   percentile draw and whether the same number is drawn in both games.
   What is in a save counts while its owner is away. The world keeps what the file of each player has,
   also while they play, and only `player::away` changes that: `ToWrite::install`, which writes the file,
