@@ -23,7 +23,8 @@ const WALKS: u64 = 5;
 const STEPS: usize = 60;
 
 /// What the end of the screen says about where a connection is, in the spec's words.
-const PROMPTS: [(&str, &str); 15] = [
+const PROMPTS: [(&str, &str); 16] = [
+    ("PRESS RETURN: ", "motd"),
     ("wish to be known? ", "name"),
     ("Name: ", "name"),
     ("what IS it, then? ", "name"),
@@ -69,6 +70,9 @@ fn start(world: &World, build: Build) -> Server<'_> {
     let mut server = world.launch(build, |command| {
         if build == Build::Port {
             assert!(Path::new(command.get_program()).ends_with("rust-server"));
+            // pace.c waits a full interval after the work of each turn.
+            // Catching up after a long monster turn can starve the clients.
+            command.env("PACE_SPACED", "1");
         }
         World::hurry(command, 10_000);
     });
@@ -115,13 +119,11 @@ impl<'a> Table<'a> {
             }
             let texts = PROMPTS.map(|(text, _)| text);
             if let Some((i, _)) = client.wait_for(&texts, Duration::from_millis(100)) {
-                break PROMPTS[i].1;
-            }
-            // Before the menu comes the message of the day.
-            if client
-                .wait_for(&["PRESS RETURN: "], Duration::ZERO)
-                .is_some()
-            {
+                if PROMPTS[i].1 != "motd" {
+                    break PROMPTS[i].1;
+                }
+                // Acknowledge the message of the day as soon as it arrives.
+                // The walk is at the menu only once it sees the menu prompt.
                 client.send("");
             }
             assert!(
@@ -345,34 +347,40 @@ pub(super) fn walk(world: &World, connect: impl Fn() -> Client, seed: u64) -> Ve
     trace
 }
 
+fn histories(first: u64, build: Build) -> Vec<Vec<Value>> {
+    let world = World::for_client("login");
+    let server = start(&world, build);
+    let traces = (first..first + WALKS)
+        .map(|seed| {
+            if build == Build::Port {
+                steps(&world, || server.connect(), seed)
+            } else {
+                walk(&world, || server.connect(), seed)
+            }
+        })
+        .collect();
+    server.stop();
+    world.delete();
+    traces
+}
+
 fn walks() -> Vec<Vec<Value>> {
     let jobs: Vec<Box<dyn FnOnce() -> Vec<Vec<Value>> + Send>> = (0..SERVERS)
         .map(|i| {
             Box::new(move || {
-                let world = World::for_client("login");
-                let server = start(&world, Build::Normal);
-                let seeds = i * WALKS..(i + 1) * WALKS;
-                let traces: Vec<_> = seeds
-                    .clone()
-                    .map(|seed| walk(&world, || server.connect(), seed))
-                    .collect();
-                server.stop();
-                world.delete();
-
-                // The exact traces above passed the login chart. Compare
-                // every step without launching the checker a second time.
-                let world = World::for_client("login-port");
-                let server = start(&world, Build::Port);
-                for (seed, expected) in seeds.zip(&traces) {
-                    assert_eq!(
-                        &steps(&world, || server.connect(), seed),
-                        expected,
-                        "Rust walk {seed}"
-                    );
-                }
-                server.stop();
-                world.delete();
-                traces
+                let first = i * WALKS;
+                std::thread::scope(|scope| {
+                    let rust = scope.spawn(|| histories(first, Build::Port));
+                    let traces = histories(first, Build::Normal);
+                    // The reference traces passed the chart. Compare every
+                    // step without launching the checker a second time.
+                    let observed = rust.join().unwrap();
+                    assert_eq!(observed.len(), traces.len());
+                    for (offset, (got, expected)) in observed.iter().zip(&traces).enumerate() {
+                        assert_eq!(got, expected, "Rust walk {}", first + offset as u64);
+                    }
+                    traces
+                })
             }) as Box<_>
         })
         .collect();

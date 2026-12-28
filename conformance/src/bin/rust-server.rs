@@ -132,9 +132,9 @@ fn main() -> Result<ExitCode, String> {
     let patience = number("PATIENCE_MS").map_or(machine::PATIENCE, Duration::from_millis);
     machine::hears_signals()?;
     let port = Hangs(Port::listen(&options)?);
-    // The slow-reader comparison measures 120 whole waits, even
-    // when the scheduler has delayed the server or its first turn.
-    let clock = if env::var_os("SLOW_FILE").is_some() {
+    // The slow reader measures 120 whole waits. A login walk asks for
+    // the same clock as its C++ peer, even after a delayed turn.
+    let clock = if env::var_os("SLOW_FILE").is_some() || env::var_os("PACE_SPACED").is_some() {
         Clock::spaced(pulse)
     } else {
         Clock::start(pulse)
