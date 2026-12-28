@@ -366,7 +366,8 @@ impl ReadBack {
             && (value != number || data != bytes)
         {
             if matches!(tag, Tag::Settled | Tag::Last | Tag::Ended)
-                && data.get(..data.len().saturating_sub(8)) != bytes.get(..bytes.len().saturating_sub(8))
+                && data.get(..data.len().saturating_sub(8))
+                    != bytes.get(..bytes.len().saturating_sub(8))
             {
                 self.fail("a player save had a different outcome");
             } else {

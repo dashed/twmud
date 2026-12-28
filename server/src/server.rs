@@ -313,7 +313,8 @@ impl<H: Host> Server<H> {
         self.host.observes(Moment::Stop(why));
         let how = self.finish(why);
         let saves = self.game.saves.settled_saves();
-        self.host.observes(Moment::Ended(how, &self.game.random, saves));
+        self.host
+            .observes(Moment::Ended(how, &self.game.random, saves));
         how
     }
 
