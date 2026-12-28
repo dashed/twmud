@@ -222,7 +222,19 @@ impl Server for Cpp {
         };
         let seen = self.game.ask("marked").into_iter().map(|line| {
             let words: Vec<_> = line.split(' ').collect();
-            let ["is", name, player, shape, link, own, into, team, town, things] = words[..] else {
+            let [
+                "is",
+                name,
+                player,
+                shape,
+                link,
+                own,
+                into,
+                team,
+                town,
+                things,
+            ] = words[..]
+            else {
                 panic!("not a body: {line}");
             };
             Seen {
