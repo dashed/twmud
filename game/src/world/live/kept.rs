@@ -71,7 +71,10 @@ impl World {
         if own == who {
             kept
         } else {
-            handed_on(&kept, own, &self.to_keep(own))
+            let waiting = self.to_keep(own);
+            let mut all = Vec::with_capacity(kept.len() + waiting.len());
+            handed_on(&kept, own, &waiting, |one| all.push(one));
+            all
         }
     }
 
@@ -134,11 +137,15 @@ fn carried_and_worn(who: CharacterId) -> impl Iterator<Item = Place> {
 
 /// What the shape hands over goes at the front of the pack in reverse order,
 /// between what the waiting body wears and what it already carries.
-fn handed_on(kept: &[Belonging], to: CharacterId, waiting: &[Belonging]) -> Vec<Belonging> {
-    let mut all = Vec::with_capacity(waiting.len() + kept.len());
+fn handed_on(
+    kept: &[Belonging],
+    to: CharacterId,
+    waiting: &[Belonging],
+    mut write: impl FnMut(Belonging),
+) {
     let mut carried = 0;
     while carried < waiting.len() && !matches!(waiting[carried].at, At::Place(Place::Carried(_))) {
-        all.push(waiting[carried]);
+        write(waiting[carried]);
         carried += 1;
     }
 
@@ -148,9 +155,9 @@ fn handed_on(kept: &[Belonging], to: CharacterId, waiting: &[Belonging]) -> Vec<
         while stood > 0 && matches!(kept[stood].at, At::Inside(_)) {
             stood -= 1;
         }
-        let stands = all.len();
+        let stands = carried + (kept.len() - end);
         for &one in &kept[stood..end] {
-            all.push(Belonging {
+            write(Belonging {
                 at: match one.at {
                     At::Place(_) => At::Place(Place::Carried(to)),
                     At::Inside(bag) => inside(bag, stood, stands),
@@ -161,14 +168,13 @@ fn handed_on(kept: &[Belonging], to: CharacterId, waiting: &[Belonging]) -> Vec<
         end = stood;
     }
 
-    let stands = all.len();
+    let stands = carried + kept.len();
     for mut one in waiting[carried..].iter().copied() {
         if let At::Inside(bag) = one.at {
             one.at = inside(bag, carried, stands);
         }
-        all.push(one);
+        write(one);
     }
-    all
 }
 
 /// The list keeps each bag and its contents together, at a new position.
@@ -226,7 +232,13 @@ mod proofs {
         };
         let with_shape = [carried, other];
         let own_count = 1 + usize::from(where_is == 0);
-        let saved = handed_on(&with_shape[..3 - own_count], own, &waiting[..own_count]);
+        let mut saved = [by; 3];
+        let mut written = 0;
+        let moving = &with_shape[..3 - own_count];
+        handed_on(moving, own, &waiting[..own_count], |one| {
+            saved[written] = one;
+            written += 1;
+        });
         let position = |here: bool| match (held, here) {
             (true, true) => 0,
             (true, false) => 1 + usize::from(where_is == 0),
@@ -236,7 +248,7 @@ mod proofs {
         let own_at = position(true);
         let pack = position(false);
         let from = pack + usize::from(where_is > 1);
-        assert!(saved.len() == 3);
+        assert!(written == 3);
         assert!(saved[own_at] == by);
         assert!(saved[from] == has(second, own, false));
         if where_is <= 1 {
