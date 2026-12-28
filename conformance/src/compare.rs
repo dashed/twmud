@@ -325,6 +325,8 @@ pub struct Side {
     pub build: Build,
     /// The one that starts after it, on what it left.
     pub then: Build,
+    /// After one turn with the other server, the original starts again.
+    back: bool,
     /// Its pulse is one of the history.
     pub fault: Option<Fault>,
 }
@@ -338,7 +340,15 @@ impl Side {
         Side {
             build,
             then,
+            back: false,
             fault: None,
+        }
+    }
+
+    pub fn changing_back(build: Build, then: Build) -> Side {
+        Side {
+            back: true,
+            ..Side::changing(build, then)
         }
     }
 
@@ -621,6 +631,7 @@ pub fn with_pages(
     let mut log = String::new();
     // The pulse before the first one of the server that runs.
     let mut started = 0;
+    let mut next = side.then;
     for (n, step) in history.steps.iter().enumerate() {
         r.step = n;
         let mut running = true;
@@ -673,7 +684,10 @@ pub fn with_pages(
                 r.report(report);
                 outside.time += (r.pulse - started) / PULSES_PER_SECOND;
                 outside.seed = outside.seed.wrapping_add(1);
-                r.build = side.then;
+                r.build = next;
+                if side.back {
+                    next = side.build;
+                }
             }
         }
         for n in 0..step.pulses {
@@ -829,6 +843,7 @@ fn bound(history: &History, side: &Side, world: &World) -> Vec<(&'static str, St
         // Its directory has a hash of the sources, the patches in order and the flags.
         ("server", program(side.build)),
         ("server after a restart", program(side.then)),
+        ("then the original again", side.back.to_string()),
         (
             "compiler",
             run("g++", &["--version"])

@@ -1237,7 +1237,10 @@ player who goes on changing, and may promise this and no more:
   since 0368. Shown: `spec/last_corpse.spock`, proved for any number of people, things and corpses, with a
   kill or a loss of power after any step and a disk that refuses; both servers with the same file, byte by
   byte, through generated deaths, thefts and starts; and both with a copy that ends anywhere or has any byte
-  changed. That a copy has each thing of the corpse once, and in the bag that it was in, Lean proves: it is
+  changed. In one history of `slayings_with_a_sounding_corpse_template` the servers in C++, Rust
+  and C++ again use the same files after clean stops. The comparison with three starts in C++
+  checks a bag with a key in it, the removal of the copy, the first reset and the room timers.
+  That a copy has each thing of the corpse once, and in the bag that it was in, Lean proves: it is
   the list of a save (A1). Why this is a part only: a thing can still be there a second time if somebody
   kills the server between the copy and the first save of whoever died that works, which can be long after a
   full disk, or while the disk refuses to remove the copy, which the log says; and if somebody else has it in

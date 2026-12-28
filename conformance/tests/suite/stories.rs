@@ -11542,8 +11542,22 @@ fn slayings_with_a_sounding_corpse_template() {
         });
         world
     }
+    fn cold(label: &str) -> World {
+        let world = with_sounds(label);
+        edit(&world, "tinyworld.zon", 480, |zone| {
+            assert!(zone.contains("3147 10 6"));
+            zone.replace("3147 10 6", &format!("3147 10 1\nO 0 {BREAD} -1 {PARK}"))
+        });
+        edit(&world, "tinyworld.wld", PARK, |_| {
+            format!(
+                "#{PARK}\nFord~\nA short way down.~\n134 8 -1 117 {GUARDS} 1 7 110 1\nD1\n~\n~\n0 -1 {GUARDS}\nS\n"
+            )
+        });
+        world
+    }
     let not_yet = [];
     let sounding = tell_all(|seed| slayings(seed, with_sounds), &not_yet);
+    another_server_carries_on(cold);
     // The timer draws even if nothing is heard.
     for telling in &sounding.tellings {
         assert!(telling.drawn.contains(&("time passes".to_owned(), (0, 5))));
@@ -11557,6 +11571,134 @@ fn slayings_with_a_sounding_corpse_template() {
             assert_eq!(heard(45), copy, "{step}");
         }
     }
+}
+
+/// One extra history on the same files through two changes of server.
+/// A removed copy stays removed. An empty zone starts asleep each time,
+/// and the two appointments on the Ford begin only on its next visit.
+fn another_server_carries_on(setup: fn(&str) -> World) {
+    let mut ann = in_room(GUARDS, ANN);
+    ann.points.gold = 1_000;
+    let sack = bag();
+    let inside = Object {
+        owner: sack.ident,
+        ident: 5,
+        ..key()
+    };
+    ann.objects = vec![sack, inside];
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, GOD)
+    };
+    let clocks = [(GOD, "events p river"), (GOD, "events p teleport")];
+    let ford = [(GOD, "goto 3112"), (GOD, "get bread"), (GOD, "goto 3110")];
+    let history = History::new("the-ford", SEEDS[0], setup)
+        .counting_saves()
+        .player(ANN, ann, false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(GOD)
+        .step(
+            "the body",
+            &[(GOD, "kill propann"), (GOD, "look in corpse")],
+            5,
+        )
+        .step("the zone woke", &ford, 5)
+        .step("two timers", &clocks, 4)
+        .restart()
+        .log_in(GOD)
+        .step("no timers", &clocks, 4)
+        .step(
+            "her things",
+            &[(GOD, "get bag corpse"), (GOD, "look in bag")],
+            5,
+        )
+        .step("nobody woke it", &ford, 5)
+        .step("two new timers", &clocks, 4)
+        .restart()
+        .log_in(GOD)
+        .step("no timers again", &clocks, 4)
+        .step("one bag", &[(GOD, "look"), (GOD, "look in bag")], 5)
+        .log_in(ANN)
+        .step("ann comes too", &[(GOD, "transfer propann")], 3)
+        .step("the zone woke again", &ford, 5)
+        .stop();
+
+    names_nobody_by_half(&history);
+    let original = record(&history, &Side::of(Build::Normal));
+    let mixed = record(&history, &Side::changing_back(Build::Normal, Build::Port));
+    if let Some(first) = findings(&original, &mixed).first() {
+        panic!("{first}");
+    }
+    // C++ reports the counter in the position rule. The Rust executable
+    // reports the commands it carried out instead.
+    let mut cpp: Vec<_> = mixed.calls.iter().map(|one| one.cpp.is_some()).collect();
+    cpp.dedup();
+    assert_eq!(cpp, [true, false, true]);
+    assert!(mixed.calls.iter().all(|one| one.rust.is_none()));
+    assert!(!mixed.seen.called.is_empty());
+    assert!(mixed.seen.missing.is_empty());
+    let copies: Vec<_> = mixed
+        .observed
+        .iter()
+        .filter_map(|(at, result)| {
+            if at.field != conformance::corpse::COPY
+                || !matches!(
+                    at.step_name.as_str(),
+                    "the body" | "the server starts again" | "her things" | "one bag"
+                )
+            {
+                return None;
+            }
+            match result {
+                Ok(Value::Said(state)) => Some(state.as_str()),
+                _ => None,
+            }
+        })
+        .collect();
+    assert_eq!(copies, ["a copy", "a copy", "none", "none", "none"]);
+    let text = |step: &str| {
+        let at = history
+            .steps
+            .iter()
+            .position(|one| one.name == step)
+            .unwrap();
+        mixed.text_of(GOD, at)
+    };
+    for (step, times) in [
+        ("two timers", 1),
+        ("no timers", 0),
+        ("two new timers", 1),
+        ("no timers again", 0),
+    ] {
+        let read = text(step);
+        assert_eq!(read.matches("Pulse Events: (").count(), 2, "{step}: {read}");
+        for label in [" river 3112", " teleport 3112"] {
+            assert_eq!(read.matches(label).count(), times, "{step}: {read}");
+        }
+    }
+    for (step, wakes) in [
+        ("the zone woke", true),
+        ("nobody woke it", false),
+        ("the zone woke again", true),
+    ] {
+        let read = text(step);
+        assert_eq!(
+            read.contains("You get a loaf of bread"),
+            wakes,
+            "{step}: {read}"
+        );
+    }
+    assert!(text("her things").contains(" from the corpse of "));
+    for step in ["her things", "one bag"] {
+        let read = text(step);
+        assert!(read.contains("thing 0"), "{step}: {read}");
+    }
+    assert!(!text("one bag").contains("The corpse of Propann is lying here."));
+    original.world.delete();
+    mixed.world.delete();
 }
 
 #[test]
