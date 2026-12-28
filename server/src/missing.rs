@@ -29,7 +29,6 @@ parts! {
     Gmcp "the map and the health of the client (GMCP)",
     ListOfKillings "the file of who has killed whom",
     Loading "a god loads programs from their files (`load`)",
-    ProgramNumbers "a program sets a variable of somebody (`mpset var`)",
     Renaming "a god gives a player a new name (string char NAME name)",
     SpecialProcedures "what some monsters do in their turns",
     Whod "a second port says who plays (WHOD)",

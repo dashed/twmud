@@ -6,18 +6,23 @@ use crate::commands::only_a_number;
 use crate::telling::{Connections, Telling};
 use crate::world::live::CharacterId;
 
-pub fn calculate(game: &mut impl Connections, who: CharacterId, argument: &[u8]) {
-    let expression: Vec<_> = argument
+/// `MVarMath` rounds to a float, both for the player who asks and for a monster
+/// writing the result to a variable.
+pub(crate) fn evaluated(game: &mut impl Connections, who: CharacterId, expression: &[u8]) -> f32 {
+    let expression: Vec<_> = expression
         .iter()
         .copied()
         .filter(|byte| *byte != b' ')
         .collect();
-    if expression.is_empty() {
+    let mut tell = |message: &[u8]| game.tell(who, message);
+    eval(&mut tell, 1, b"0", b'+', &expression) as f32
+}
+
+pub fn calculate(game: &mut impl Connections, who: CharacterId, argument: &[u8]) {
+    if argument.iter().all(|byte| *byte == b' ') {
         return game.tell(who, "You must type in an expression to calculate.\n\r");
     }
-    let mut tell = |message: &[u8]| game.tell(who, message);
-    // MVarMath rounds to a float before do_calculate prints it to six places.
-    let answer = eval(&mut tell, 1, b"0", b'+', &expression) as f32;
+    let answer = evaluated(game, who, argument);
     let printed = if answer.is_nan() && answer.is_sign_negative() {
         "-nan".to_owned()
     } else if answer.is_nan() {

@@ -34,7 +34,6 @@ use game::{effects::change::Flags, fight, hunt, movement::come_into, recovery};
 
 use crate::acting::Acting;
 use crate::game::Game;
-use crate::missing::Part;
 use crate::play::Play;
 
 type Here<'moment, T> = moment::Here<'moment, T>;
@@ -728,7 +727,12 @@ impl<P> deeds::Scene for Play<'_, P> {
         }
     }
 
-    fn keeps_no_number(&mut self) {
-        self.is_missing(Part::ProgramNumbers);
+    fn writes_variable(&mut self, who: CharacterId, name: &[u8], value: ValueIn<Self>) {
+        if let Some(here) = Moment::begins().here(self, who) {
+            let owner = Owner::Character(here);
+            if program::World::variables(self, owner).get(name).is_some() {
+                program::World::set_variable(self, owner, name, value);
+            }
+        }
     }
 }

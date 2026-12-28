@@ -21,6 +21,8 @@ use crate::world::live::{self, CharacterId, Feeling, ItemId, Kind, Place, RoomId
 use crate::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
 use rules::position::Position;
 
+use super::Value;
+
 /// Which of these commands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
@@ -53,8 +55,13 @@ pub trait Scene: movement::Scene + Obeying + Strikes + Making + crate::decay::Fa
     /// They do what this line says. If they die, it is one of their last words.
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]);
 
-    /// A program wants a variable kept with somebody.
-    fn keeps_no_number(&mut self);
+    /// Leave this with them for programs in either language, just as `SetVar` does.
+    fn writes_variable(
+        &mut self,
+        who: CharacterId,
+        name: &[u8],
+        value: Value<CharacterId, ItemId, RoomId>,
+    );
 }
 
 /// The home of a monster that has none.
@@ -528,10 +535,7 @@ fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
             let note = live::Note::Quest(super::text::small_number(value));
             return game.world_mut().writes_number(whom, note);
         }
-        b"var" => {
-            game.keeps_no_number();
-            return complain(game, who, "mpset: not ported yet");
-        }
+        b"var" => return variable(game, who, whom, value),
         _ => return,
     }
     let enemy = game.world().opponent(whom);
@@ -541,4 +545,24 @@ fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
         game.world_mut().nobody_feels(Feeling::Hate, enemy);
         fight::stop(game, whom);
     }
+}
+
+/// Only the first space behind a variable name goes away. A second one belongs
+/// to the text, even if a number follows it. A doubled percent sign gives one.
+fn variable(game: &mut impl Scene, who: CharacterId, whom: CharacterId, words: &[u8]) {
+    let (name, rest) = first_that_counts(words);
+    let Some(name) = name.strip_prefix(b"~") else {
+        return all_gods_read(game, "Illegal name format in mpset: no ~ at variable name");
+    };
+    let value = match rest.get(1..).unwrap_or_default() {
+        [b'%', rest @ ..] if rest.starts_with(b"%") => Value::text(rest),
+        [b'%', expr @ ..] if !expr.is_empty() => {
+            Value::Number(crate::asking::evaluated(game, who, expr) as i64)
+        }
+        digits if super::is_number(digits) => {
+            Value::Number(super::text::number(digits).unwrap_or(0))
+        }
+        text => Value::text(text),
+    };
+    game.writes_variable(whom, name, value);
 }

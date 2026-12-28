@@ -6,6 +6,7 @@ mod calculation;
 mod world;
 
 pub use calculation::calculate;
+pub(crate) use calculation::evaluated;
 pub use world::world;
 
 use crate::calendar::Shown;
