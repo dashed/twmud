@@ -275,8 +275,9 @@ struct Moment {
     wake: UnixStream,
     /// Where its files are: under timeline/ until it has run, then under rewound/.
     files: PathBuf,
-    /// How many connections the game had ever taken.
-    connections: u32,
+    /// Arrivals shared with the present. On either side of an undo,
+    /// the same next number can belong to a different visitor.
+    shared: u32,
     /// The time in the game, which a rewind sets back.
     game_time: Duration,
     /// Copies are numbered in the order they are taken. The undo has the number of the last
@@ -521,7 +522,7 @@ impl Timeline {
                     process,
                     wake,
                     files,
-                    connections: connections.parse().unwrap_or(0),
+                    shared: connections.parse().unwrap_or(0),
                     game_time: self.game_time(),
                     serial: self.serial,
                     logged: false,
@@ -668,17 +669,17 @@ impl Timeline {
         self.log("rewind", &[past.name]);
         self.order(&format!(
             "freeze {} Time has gone back to before you connected. Connect again to play on.",
-            past.connections
+            past.shared
         ));
         let answer = match &self.control {
             Some(control) => receive_within(control, PATIENCE)?,
             None => None,
         };
-        let (wake, connections) = match answer {
+        let wake = match answer {
             Some(Message {
                 words,
                 passed: Some(wake),
-            }) if words[0] == "frozen" => (wake, words[3].parse().unwrap_or(u32::MAX)),
+            }) if words[0] == "frozen" => wake,
             Some(message) => {
                 self.log("give_up_on_present", &[]);
                 self.log("returned", &[]);
@@ -758,7 +759,7 @@ impl Timeline {
             process,
             wake,
             files: past.files.clone(),
-            connections,
+            shared: past.shared,
             game_time: now,
             serial: self.serial,
             logged: false,

@@ -132,6 +132,24 @@ fn build(dir: &Path) -> PathBuf {
 struct Player(BufReader<TcpStream>);
 
 impl Player {
+    fn connect(port: u16) -> Self {
+        let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        Self(BufReader::new(stream))
+    }
+
+    fn was_warned(&mut self) {
+        let mut line = String::new();
+        assert!(self.0.read_line(&mut line).unwrap() > 0, "disconnected");
+        assert!(self.0.read_line(&mut line).unwrap() > 0, "disconnected");
+        assert_eq!(
+            line,
+            "\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n"
+        );
+    }
+
     /// The count that the game answers, after what it says about time.
     fn types(&mut self, line: &str) -> u32 {
         writeln!(self.0.get_mut(), "{line}").unwrap();
@@ -237,11 +255,7 @@ fn start(name: &str) -> (Folder, Run, Player, u16) {
         run.go_on(Duration::from_millis(10));
     }
     assert!(run.rewind(To::Undo).is_err(), "there is nothing to undo");
-    let stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    (folder, run, Player(BufReader::new(stream)), port)
+    (folder, run, Player::connect(port), port)
 }
 
 #[test]
@@ -307,7 +321,7 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
 /// goes back on this line, never on the other.
 #[test]
 fn after_an_undo_a_rewind_stays_on_its_line_of_time() {
-    let (_folder, mut run, mut player, _) = start("lines");
+    let (_folder, mut run, mut player, port) = start("lines");
     assert_eq!(player.types("+"), 1);
     run.go_on(Duration::from_millis(1500));
     assert_eq!(player.types("+"), 2);
@@ -332,6 +346,20 @@ fn after_an_undo_a_rewind_stays_on_its_line_of_time() {
         n <= 2,
         "went back to {n}, on the line of time that the undo left"
     );
+
+    // Each game has a second visitor. They have the same number,
+    // but neither was there when the games parted.
+    let mut here = Player::connect(port);
+    assert_eq!(here.types("?"), n);
+    run.rewind(To::Undo).unwrap();
+    let mut there = Player::connect(port);
+    assert_eq!(there.types("?"), 2);
+    run.rewind(To::Undo).unwrap();
+    here.was_warned();
+    assert_eq!(here.types("?"), n);
+    run.rewind(To::Undo).unwrap();
+    there.was_warned();
+    assert_eq!(there.types("?"), 2);
 }
 
 /// The game crashes on `!` from a new connection, and the recording ends there.

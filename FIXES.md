@@ -566,6 +566,14 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A client that takes GMCP is told when its character dies, and in which room. The page marked the room by guessing: after `quit` and another line typed at once it marked a safe one, and after a death trap the room before it. | [0077](compat/0077-gmcp-death.patch) |
 | `tw serve --rules rust` has the rules of the game that are ported to Rust decide instead of the C++ ones: so far, what hit points make of a character's position, from dead to standing. You cannot notice a difference, and without the option nothing changes. | [0078](compat/0078-rust-position-rule.patch) |
 
+### A warning after a rewind
+
+On macOS, two players could each be the second arrival in their own game,
+one before a rewind and the other after. On undo, one could miss the warning
+that their game had been put aside. The warning now goes to both players
+in turn. Each can play again when their own game returns.
+See `after_an_undo_a_rewind_stays_on_its_line_of_time`.
+
 ## In the web client
 
 | What was wrong | What happens now | Test |
