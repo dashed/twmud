@@ -329,13 +329,15 @@ impl Lines<'_> {
 
 /// What the first monster of each kind has as it is made, a line for each, as `world begins SEED` says it.
 pub fn beginners(world: Definitions, seed: u64) -> Vec<String> {
-    let kinds: Vec<MonsterNumber> = world.monsters.iter().map(|kind| kind.number).collect();
+    let kinds: Vec<_> = world.monsters.iter().map(|kind| kind.entry()).collect();
     let mut world = World::new(world);
-    let beginner = |kind: MonsterNumber| {
-        let mut random = Seeded::new(seed.wrapping_add_signed(kind.0.into()));
-        let Ok(who) = newcomers::monster(kind, &mut parts(&mut world, &mut random)) else {
-            return format!("{} is not found", kind.0);
+    let beginner = |entry: template::KindRef<MonsterNumber>| {
+        // print_beginner skips an entry if real_mobile would find another one.
+        let Some(kind) = world.monster_kinds().indexed_number(entry) else {
+            return format!("{} is not found", entry.number().0);
         };
+        let mut random = Seeded::new(seed.wrapping_add_signed(kind.0.into()));
+        let who = newcomers::monster(entry, &mut parts(&mut world, &mut random)).unwrap();
         let is = world.character(who).unwrap();
         let numbers = world.numbers_of(who).unwrap();
         let classes = world.classes_of(who).unwrap();

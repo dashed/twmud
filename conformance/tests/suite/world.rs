@@ -432,11 +432,10 @@ fn a_world_is_only_what_its_files_say() {
 
     // With -s the shop file is skipped. Programs still load, and
     // the flagged shifter begins with the numbers of its ordinary kind.
-    let mut little = live::lib();
+    let mut little = live::with_monsters(&[3, 1505, 1505, 5432]);
     for (file, bytes) in &mut little.0 {
         if file == "tinyworld.mob" {
             *bytes = String::from_utf8_lossy(bytes)
-                .replace("#4\n", "#5432\n")
                 .replace("0 0 0 S", "1 0 0 S")
                 .into_bytes();
         }
@@ -445,6 +444,8 @@ fn a_world_is_only_what_its_files_say() {
     let original = run(Build::Normal, &lib, &["plain".into(), "7".into()], 20);
     let (_, after) = original.out.split_once("begins\n").unwrap();
     let (theirs, _) = after.split_once("done\n").unwrap();
+    // Only the entry reachable by number begins here.
+    assert_eq!(theirs.matches("1505 is not found").count(), 1);
     let opt = server::options::Options::read(["-s", "1025"].map(Into::into)).unwrap();
     let usual = server::options::Options::read(["1025".into()]).unwrap();
     let disk = server::files::Files::of(&lib);

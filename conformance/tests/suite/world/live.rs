@@ -52,11 +52,16 @@ pub const SWORD: ItemNumber = ItemNumber(5);
 
 /// Two rooms, two kinds of monsters and two kinds of items.
 pub fn lib() -> Lib {
+    with_monsters(&[3, 4])
+}
+
+pub(super) fn with_monsters(kinds: &[i32]) -> Lib {
     let monster = |number| {
         format!(
             "#{number}\nwolf~\na wolf~\nA wolf.\n~\nGrey.\n~\n0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
         )
     };
+    let monsters: String = kinds.iter().copied().map(monster).collect();
     let item = |number| {
         format!("#{number}\nsword~\na sword~\nA sword.~\n~\n12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n")
     };
@@ -70,7 +75,7 @@ pub fn lib() -> Lib {
             "tinyworld.wld",
             "#1\nA~\n~\n0 0 0\nD0\n~\n~\n0 -1 2\nS\n#2\nB~\n~\n0 0 0\nS\n$~\n".into(),
         ),
-        file("tinyworld.mob", format!("{}{}$~\n", monster(3), monster(4))),
+        file("tinyworld.mob", monsters + "$~\n"),
         file("tinyworld.obj", format!("{}{}$~\n", item(1), item(5))),
         file("tinyworld.shp", "$~\n".into()),
         file("mobprogs/mobprog.ini", "3 none".into()),
