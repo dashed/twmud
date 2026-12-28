@@ -419,7 +419,7 @@ impl Server for Rust {
     fn rename(&mut self, name: &str, new: &str) -> bool {
         let old = Name::saved(name.as_bytes().to_vec());
         let (saves, writes_over) = (&mut self.saves.0, self.mistake == Mistake::WritesOver);
-        let renamed = self.sessions.rename(&old, new.as_bytes(), |old, new| {
+        let renamed = self.sessions.rename_seat(&old, new.as_bytes(), |old, new| {
             if saves.contains_key(&key(new)) && !writes_over {
                 return Err(NotRenamed::Taken);
             }

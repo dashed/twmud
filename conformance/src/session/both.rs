@@ -848,7 +848,7 @@ impl Both {
 
     fn renames(&mut self, name: &Name, new: &str) -> bool {
         let saves = &mut self.facts.saves;
-        let renamed = self.sessions.rename(name, new.as_bytes(), |old, new| {
+        let renamed = self.sessions.rename_seat(name, new.as_bytes(), |old, new| {
             if saves.contains_key(new) {
                 return Err(NotRenamed::Taken);
             }

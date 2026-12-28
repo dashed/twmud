@@ -186,7 +186,7 @@ impl Arrival {
 /// A player has another name: their body is controlled under it, and what was kept under the old one
 /// has moved. The world spends this to call them so, in
 /// [`rename_player`](crate::world::live::World::rename_player). Only
-/// [`Sessions::rename`](super::Sessions::rename) makes one:
+/// [`Sessions::rename_seat`](super::Sessions::rename_seat) makes one:
 ///
 /// ```compile_fail,E0451
 /// use game::session::{Name, NewName};

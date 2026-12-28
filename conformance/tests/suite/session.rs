@@ -2275,7 +2275,7 @@ fn nobody_gets_the_name_of_a_body_without_a_link() {
         let _arrival = sessions.load(name.clone()).unwrap();
     }
     let mut gets = |new: &[u8]| {
-        let renamed = sessions.rename(&ann, new, |_, _| Ok::<_, NotRenamed<()>>(()));
+        let renamed = sessions.rename_seat(&ann, new, |_, _| Ok::<_, NotRenamed<()>>(()));
         renamed.map(|name| name.new_name().clone())
     };
     assert_eq!(gets(b"ben"), Err(NotRenamed::Taken));

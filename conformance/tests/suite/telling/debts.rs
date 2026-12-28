@@ -246,20 +246,58 @@ fn a_debt_goes_with_the_save() {
 /// Whoever sells is owed the gold under the name that they have by then.
 #[test]
 fn a_sale_follows_a_new_name() {
-    let scene = a_sale();
-    let mut ours = Ours::new(&scene);
-    begins(&mut ours);
-    let ann = ours.land.characters[ANN];
-    let (mut sessions, _) = alone(b"ann");
-    let moves = |_: &FileName, _: &FileName| Ok::<_, NotRenamed<()>>(());
-    let renamed = ours
-        .land
-        .world
-        .rename_player(ann, b"zoe", &mut sessions, moves);
-    renamed.unwrap();
-    for _ in 0..ROUNDS {
+    use game::player::renaming::Request;
+
+    for waits in [false, true] {
+        let scene = a_sale();
+        let mut ours = Ours::new(&scene);
+        begins(&mut ours);
+        let ann = ours.land.characters[ANN];
+        let (mut sessions, _) = alone(b"ann");
+        let free = |_: &FileName| Ok::<_, ()>(false);
+        let moves = |_: &FileName, _: &FileName| Ok::<_, NotRenamed<()>>(());
+        Request::check(&ours.land.world, &sessions, ann, b"zoe", free)
+            .unwrap()
+            .pay(&mut ours)
+            .change(&mut ours.land.world, &mut sessions, moves)
+            .unwrap();
+        if waits {
+            ours.mail.cannot_save = Some(InFile::Last);
+        }
+        for _ in 0..ROUNDS {
+            assert!(ours.land.world.for_sale().is_some());
+            ours.has_a_round();
+        }
+        assert_eq!(ours.purses()[ANN], [600, 0]);
+        if !waits {
+            assert_eq!(saved(&ours), (400, 1));
+            continue;
+        }
+
+        // A second refusal has made Bob wait for two more tries.
         ours.has_a_round();
+        ours.mail.cannot_save = None;
+        let taken = |_: &FileName| Ok::<_, ()>(true);
+        let ask = Request::check(&ours.land.world, &sessions, ann, b"bob", taken);
+        assert!(matches!(ask, Err(NotRenamed::Taken)));
+        Request::check(&ours.land.world, &sessions, ann, b"ZOE", taken)
+            .unwrap()
+            .pay(&mut ours)
+            .change(&mut ours.land.world, &mut sessions, moves)
+            .unwrap();
+        // Neither the occupied name nor a change of capitals paid anybody.
+        // The first real attempt counts once, even though its file cannot move.
+        for (next, count) in [(b"pia", 0), (b"liz", 1)] {
+            let after = Request::check(&ours.land.world, &sessions, ann, next, free)
+                .unwrap()
+                .pay(&mut ours);
+            assert_eq!(saved(&ours), (400, count));
+            let fail = |_: &FileName, _: &FileName| Err(NotRenamed::Files(()));
+            let result = after.change(&mut ours.land.world, &mut sessions, fail);
+            assert_eq!(result, Err(NotRenamed::Files(())));
+            assert_eq!(ours.land.world.name_of(ann), Some(&b"ZOE"[..]));
+        }
+        assert_eq!((swords(&ours), ours.purses()[ANN]), (0, [600, 0]));
+        assert_eq!(ours.land.world.check(), [""; 0]);
     }
-    assert_eq!(ours.purses()[ANN], [600, 0]);
-    assert_eq!(saved(&ours), (400, 1));
 }

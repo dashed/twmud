@@ -276,10 +276,15 @@ fn reads(game: &mut impl Auctioning, player: &Name, line: Line<'_>) {
     }
 }
 
+/// Every 20 seconds and before a player's file gets another name.
+pub(crate) fn pay_what_is_owed(game: &mut impl Auctioning) {
+    pays_what_is_owed(game, false);
+}
+
 /// Every 20 seconds. First everybody gets what they are owed, and then the sale is a round nearer to its
 /// end.
 pub fn round(game: &mut impl Auctioning) {
-    pays_what_is_owed(game, false);
+    pay_what_is_owed(game);
     let Some(rounds) = game.world_mut().another_round() else {
         return;
     };

@@ -23,6 +23,7 @@ mod first;
 pub(crate) mod item;
 mod leave;
 pub mod readings;
+pub mod renaming;
 pub mod saving;
 
 pub(crate) use crate::world::trust::MOST_TRUST;

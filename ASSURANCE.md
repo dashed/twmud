@@ -82,6 +82,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `game-is-quiet` | `game`, `rules` and `savefile` touch no file, clock, network, process or thread. So the game answers the same when it is asked the same, which the proofs and the comparisons with the C++ server take for granted |
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
+| `one-name-change` | Only `AfterPayments::change` gives a player a new name after checking which auction payments have to be made |
 | `gone-for-good` | Only `machine::install::remove` takes a file away in the server, and it flushes the folder, so a save, a letter or a corpse that is gone does not come back (B20) |
 | `files-that-grow` | Only `Files::append` writes behind what a file has. `game::notes::Line`, `game::player::readings::Entry` and `game::actions::Line` show their line only if it fits after what is there. Only reports on reads start anew on a scan of all players. The Rust server also limits each action file to 256 MiB. A line that would put the file over the limit stays out. The server reports this once until a write succeeds |
 | `builder-files` | Instazone and Rsave alone send records to their writers. Only the two installation protocols may finish a staged file. The rule checks who calls each step. The proof checks their order |

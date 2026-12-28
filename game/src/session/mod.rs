@@ -448,6 +448,8 @@ pub enum NotRenamed<E> {
     Taken,
     /// No file can have one of the names.
     NoFile,
+    /// The old name must stay until an auction payment through its file can be checked.
+    AwaitingPayment,
     /// What is kept under their name could not move. It is as it was.
     Files(E),
 }
@@ -684,6 +686,15 @@ impl Sessions {
         Ok(self.adrift.load(body))
     }
 
+    /// Check before paying auction debts and again when the name changes.
+    pub(crate) fn proposed_name<E>(&self, body: &Name, new: &[u8]) -> Result<Name, NotRenamed<E>> {
+        let new = Name::typed(new).ok_or(NotRenamed::NotAName)?.capital();
+        if *body != new && (self.users(&new).next().is_some() || self.adrift.has(&new)) {
+            return Err(NotRenamed::Taken);
+        }
+        Ok(new)
+    }
+
     /// A god gives the player of this body another name: `string char NAME name NEW`. `moves` puts
     /// what is kept under the old name under the new one, in one step, and refuses if somebody has
     /// that. It comes before any change here, so if it fails nothing has changed anywhere. It is not
@@ -691,17 +702,14 @@ impl Sessions {
     ///
     /// Use [`World::rename_player`](crate::world::live::World::rename_player), which does this too, and
     /// then [`Sessions::tells_of_addresses`].
-    pub fn rename<E>(
+    pub fn rename_seat<E>(
         &mut self,
         body: &Name,
         new: &[u8],
         moves: impl FnOnce(&Name, &Name) -> Result<(), NotRenamed<E>>,
     ) -> Result<NewName, NotRenamed<E>> {
-        let new = Name::typed(new).ok_or(NotRenamed::NotAName)?.capital();
+        let new = self.proposed_name(body, new)?;
         let another = *body != new;
-        if another && (self.users(&new).next().is_some() || self.adrift.has(&new)) {
-            return Err(NotRenamed::Taken);
-        }
         let mut adrift = self.adrift.take(body);
         let mut played = self
             .all

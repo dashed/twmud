@@ -112,6 +112,10 @@ impl World {
         sessions: &mut Sessions,
         moves: impl FnOnce(&FileName, &FileName) -> Result<(), NotRenamed<E>>,
     ) -> Result<(), NotRenamed<E>> {
+        let pending = self
+            .character(who)
+            .and_then(|is| is.login())
+            .is_some_and(|login| self.payment_pending(login.name()));
         let character = self.characters.get_mut(who);
         let (about, login) = match character.map(|one| (&mut one.about, &mut one.who)) {
             Some((about, Who::Player(login, _))) => (about, login),
@@ -121,7 +125,10 @@ impl World {
         };
         let file = |name: &Name| FileName::of(name.as_bytes()).ok_or(NotRenamed::NoFile);
         let mut moved = None;
-        let new = sessions.rename(&login.name, new, |old, new| {
+        let new = sessions.rename_seat(&login.name, new, |old, new| {
+            if pending {
+                return Err(NotRenamed::AwaitingPayment);
+            }
             let (old, new) = (file(old)?, file(new)?);
             moves(&old, &new)?;
             moved = Some((old, new));

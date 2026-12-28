@@ -525,14 +525,22 @@ impl World {
         owed.attempt.begins(Receipt::of(save))
     }
 
+    fn unconfirmed(&self, name: &Name) -> Option<(LotId, &Attempt)> {
+        self.lots.iter().find_map(|(id, _)| {
+            let owed = self.owed(id)?;
+            (&owed.to == name && owed.attempt.waiting()).then_some((id, &owed.attempt))
+        })
+    }
+
+    /// The name inside a save is part of the evidence of a payment.
+    pub(super) fn payment_pending(&self, name: &Name) -> bool {
+        self.unconfirmed(name).is_some()
+    }
+
     /// The first good read after an uncertain swap, including a login or a change at the menu.
     /// True if the save has the payment and the world has to count it from now on.
     pub(crate) fn sees_payment(&mut self, name: &Name, save: &Save) -> bool {
-        let found = self.lots.iter().find_map(|(id, _)| {
-            let owed = self.owed(id)?;
-            (&owed.to == name && owed.attempt.waiting()).then_some((id, &owed.attempt))
-        });
-        let Some((lot, attempt)) = found else {
+        let Some((lot, attempt)) = self.unconfirmed(name) else {
             return false;
         };
         let same = save

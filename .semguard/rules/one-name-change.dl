@@ -1,0 +1,9 @@
+% The session drivers play without a world. In the server the world changes the seat
+% and uses the returned name to update the body and its belongings in the same step.
+seat(From, File, Line) :- rust:method_call(From, "rename_seat", File, Line).
+seat(From, File, Line) :- ref(From, "game::session::Sessions::rename_seat", _, File, Line).
+outside(From, File, Line) :- seat(From, File, Line), !of_world(From, "rename_player").
+% A new name goes through the auction payment sweep before moving any file.
+outside(From, File, Line) :- asks_world(From, "rename_player", File, Line),
+  From != "game::player::renaming::AfterPayments::change".
+outside(From, File, Line), ships(From, _)
