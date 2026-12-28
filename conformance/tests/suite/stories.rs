@@ -10326,7 +10326,11 @@ fn gifts_do_the_same() {
             ("the small orc", GOD, "looks at thing 1 curiously."),
             ("still in hand", GOD, "thing 1"),
             ("the right charm", GOD, "You need to be more experienced"),
-            ("the other charm", GOD, "Thank you, but that's useless to me."),
+            (
+                "the other charm",
+                GOD,
+                "Thank you, but that's useless to me.",
+            ),
             ("the other owl", GOD, "You give a red charm to a blue owl"),
             ("keeps the gift", GOD, "a blue charm"),
         ],
