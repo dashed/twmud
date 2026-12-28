@@ -13,7 +13,15 @@ part=${1:?which part} parts=${2:?of how many}
 suite=(cargo test -p conformance --locked --no-fail-fast --test suite --)
 # Quiet, so that cargo names the program only once: when it runs.
 listed=$(CARGO_TERM_QUIET=true "${suite[@]}" --list --format terse)
-mapfile -t tests < <(sed -n 's/: test$//p' <<< "$listed" | LC_ALL=C sort)
+# Both groups check the same save recordings. Sort them together so
+# one process can make those recordings once. Only the sort key changes.
+mapfile -t tests < <(
+  awk 'sub(/: test$/, "") {
+    key = $0
+    sub(/^save_trace::/, "install::server::", key)
+    print key "\t" $0
+  }' <<< "$listed" | LC_ALL=C sort | cut -f2-
+)
 all=${#tests[@]}
 # A list that was not understood would leave tests out in silence.
 [ "$all" -gt 0 ] && [ "$all" = "$(grep -c . <<< "$listed")" ] || { echo "suite-part: what is this list?" >&2; exit 1; }
