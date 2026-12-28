@@ -500,6 +500,23 @@ fn a_world_is_only_what_its_files_say() {
     );
     assert!(!usual.locked);
     assert!(closed.locked && !closed.asks_gods);
+    assert!(!usual.lawful && !usual.count_saves);
+    let mut heard = Vec::new();
+    let words = ["-p".into(), raw.into(), "-l".into(), "1025".into()];
+    let options = server::options::Options::read_with(words, |line| heard.push(line))
+        .unwrap()
+        .once_listening();
+    assert_eq!(
+        heard,
+        ["Loading pfiles and generating logs.\n", "Lawful mode selected."]
+    );
+    assert!(options.lawful && options.count_saves);
+    assert_eq!(options.lib, bytes.lib);
+    let recorded = server::options::Options::replay(bytes.lib.clone(), &["-p", "-l"]).unwrap();
+    assert_eq!(options, recorded);
+    for other in [raw, std::ffi::OsStr::new("-b127.0.0.1"), "1025".as_ref()] {
+        assert!(server::options::Options::replay(bytes.lib.clone(), &[other]).is_err());
+    }
     let disk = server::files::Files::of(&opt.lib);
     let read = disk.of_the_world(usual.specials).unwrap();
     assert!(read.get(SHOPS).is_some());
