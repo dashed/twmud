@@ -20,13 +20,14 @@ use game::mail::{self, Done, Letters};
 use game::notes::{End, Full, Line, Note};
 use game::player::away::{Saves, ToDelete};
 use game::player::readings;
+use game::player::renaming::HeldNames;
 use game::save::{FileName, Installed};
-use game::session::Name;
-use game::world::live::Stale;
+use game::session::{Name, NotRenamed};
+use game::world::live::{CharacterId, Stale};
 use game::world::template::{self, Notice, TextFile};
 use game::world::text::Text;
-use machine::install::{Place, remove};
-use rules::install::{Failed, KeptError, Step, install, keeping_previous};
+use machine::install::{Place, remove, rename};
+use rules::install::{Disk, Failed, KeptError, Step, install, keeping_previous};
 
 const PLAYERS: &str = "players.d";
 const GODS: &str = "gods.d";
@@ -47,7 +48,12 @@ fn god_file(name: &FileName) -> String {
     format!("{GODS}/{}/{}", name.letter(), name.as_str())
 }
 
+fn held() -> io::Error {
+    io::Error::other("a name change needs recovery")
+}
+
 pub struct Files {
+    changing: HeldNames,
     lib: PathBuf,
     /// Say once when a report cannot be written, then once at the next failure after recovery.
     failed_reports: Cell<BTreeSet<&'static str>>,
@@ -92,6 +98,7 @@ impl Files {
             lib: lib.to_owned(),
             failed_reports: Cell::default(),
             is_crash: false,
+            changing: HeldNames::default(),
         }
     }
 
@@ -171,8 +178,62 @@ impl Files {
         Ok(names)
     }
 
+    pub fn changing_name(&self) -> Option<CharacterId> {
+        self.changing.who()
+    }
+
+    pub fn name_result(&mut self, result: &Result<(), NotRenamed<String>>) {
+        self.changing.answered(result);
+    }
+
+    fn available(&self, name: &FileName) -> io::Result<()> {
+        if !self.changing.available(name) {
+            return Err(held());
+        }
+        Ok(())
+    }
+
+    pub fn has_player_file(&self, name: &FileName) -> io::Result<bool> {
+        self.available(name)?;
+        there(fs::symlink_metadata(self.place(name).name)).map(|it| it.is_some())
+    }
+
+    pub fn move_name(
+        &mut self,
+        who: CharacterId,
+        old: &FileName,
+        new: &FileName,
+        god: bool,
+        now: UnixTime,
+    ) -> Result<rename::Answer, rename::Unsettled> {
+        if !self.changing.hold(who, old, new) {
+            return Err(rename::Unsettled { first: held(), again: None });
+        }
+        let moved = rename::change(&self.lib, old, new)?;
+        if matches!(moved, rename::Answer::Changed(_)) {
+            // Neither the old list nor a god's copy decides who plays.
+            // A successful save makes the god a fresh copy.
+            if god {
+                let from = self.lib.join(god_file(old));
+                let to = self.lib.join(god_file(new));
+                if let Err(why) = rename::move_copy(&from, &to) {
+                    log(now, format!("Could not move a god's copy: {why}").as_bytes());
+                }
+            }
+            if let Err(why) = self.discard_list(old) {
+                log(now, format!("Could not remove the old equipment list: {why}").as_bytes());
+            }
+        }
+        Ok(moved)
+    }
+
+    fn discard_list(&self, name: &FileName) -> io::Result<()> {
+        remove(&self.equipment_list(name)).map(drop)
+    }
+
     /// The file of this player, if there is one.
     pub fn load(&self, name: &FileName) -> io::Result<Option<Vec<u8>>> {
+        self.available(name)?;
         there(fs::read(self.place(name).name))
     }
 
@@ -603,19 +664,53 @@ pub struct OfPlayers<'a> {
     save: Option<(String, bool)>,
 }
 
+/// An enclosing command can still be returning after a name change
+/// failed. No write can begin at either name while the owner is in doubt.
+pub struct PlayerFile(Option<Place>);
+
+impl PlayerFile {
+    fn place(&mut self) -> io::Result<&mut Place> {
+        self.0.as_mut().ok_or_else(held)
+    }
+}
+
+impl Disk for PlayerFile {
+    type Error = io::Error;
+
+    fn create(&mut self) -> io::Result<()> {
+        self.place()?.create()
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.place()?.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.place()?.flush()
+    }
+
+    fn swap(&mut self) -> io::Result<()> {
+        self.place()?.swap()
+    }
+
+    fn flush_folder(&mut self) -> io::Result<()> {
+        self.place()?.flush_folder()
+    }
+}
+
 impl Saves for OfPlayers<'_> {
     type Error = io::Error;
     type Disk<'a>
-        = Place
+        = PlayerFile
     where
         Self: 'a;
 
     fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
-        there(fs::read(self.files.place(who).name))
+        self.files.load(who)
     }
 
-    fn new_save(&mut self, who: &FileName, _: Apart) -> Place {
-        self.files.place(who)
+    fn new_save(&mut self, who: &FileName, _: Apart) -> PlayerFile {
+        PlayerFile(self.files.changing.available(who).then(|| self.files.place(who)))
     }
 
     fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {
@@ -626,12 +721,13 @@ impl Saves for OfPlayers<'_> {
 
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         let name = gone.of();
+        self.files.available(name)?;
         // What a save that was cut short has left goes first: `tw` makes it the save when there is none.
         remove(&self.files.place(name).new)?;
         let unlink = |file: String| remove(&self.files.lib.join(&file)).map(|was| (file, was));
         self.copy = Some(unlink(god_file(name))?);
         self.save = Some(unlink(player_file(name))?);
-        remove(&self.files.equipment_list(name)).map(drop)
+        self.files.discard_list(name)
     }
 
     fn remove_corpse(&mut self, _: &Stale) -> io::Result<()> {
@@ -649,8 +745,8 @@ impl Corpses for OfPlayers<'_> {
         there(fs::read(self.files.place_of(CORPSE).name))
     }
 
-    fn new_corpse(&mut self) -> Place {
-        self.files.place_of(CORPSE)
+    fn new_corpse(&mut self) -> PlayerFile {
+        PlayerFile(Some(self.files.place_of(CORPSE)))
     }
 }
 
@@ -671,18 +767,20 @@ impl OfPlayers<'_> {
 
 impl Letters for OfPlayers<'_> {
     fn read(&mut self, to: &FileName) -> io::Result<Option<Vec<u8>>> {
+        self.files.available(to)?;
         there(fs::read(self.name(to, "")))
     }
 
-    fn disk(&mut self, to: &FileName, _: Apart) -> Place {
-        Place {
+    fn disk(&mut self, to: &FileName, _: Apart) -> PlayerFile {
+        PlayerFile(self.files.changing.available(to).then(|| Place {
             name: self.name(to, ""),
             new: self.name(to, ".tmp"),
             from: None,
-        }
+        }))
     }
 
     fn delete(&mut self, letters: Done) -> io::Result<()> {
+        self.files.available(letters.of())?;
         remove(&self.name(letters.of(), "")).map(drop)
     }
 }

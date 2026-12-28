@@ -323,6 +323,18 @@ pub fn change(lib: &Path, old: &FileName, new: &FileName) -> Result<Answer, Unse
     }
 }
 
+/// Move a secondary copy without overwriting a different one. A failure
+/// can leave an extra copy. It cannot change who owns the playable save.
+pub fn move_copy(from: &Path, to: &Path) -> io::Result<()> {
+    let Some(meta) = regular(from)? else { return Ok(()) };
+    if meta.nlink() != 1 {
+        return Err(unexpected());
+    }
+    fs::hard_link(from, to)?;
+    flush_folder_of(to)?;
+    remove(from).map(drop)
+}
+
 /// A server started without the runner must never treat an unfinished
 /// transaction as two unrelated saves.
 pub fn ready(lib: &Path) -> io::Result<()> {

@@ -437,7 +437,7 @@ pub enum CannotLoad {
     IsAtTheMenu,
 }
 
-/// Why a player keeps their name.
+/// Why a new name has not been confirmed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotRenamed<E> {
     /// Nobody can be called so: see [`Name::typed`].
@@ -452,6 +452,8 @@ pub enum NotRenamed<E> {
     AwaitingPayment,
     /// What is kept under their name could not move. It is as it was.
     Files(E),
+    /// Neither name is available until the files agree. No answer yet.
+    Unsettled(E),
 }
 
 /// All connections, and what they are in the middle of.
@@ -695,10 +697,10 @@ impl Sessions {
         Ok(new)
     }
 
-    /// A god gives the player of this body another name: `string char NAME name NEW`. `moves` puts
-    /// what is kept under the old name under the new one, in one step, and refuses if somebody has
-    /// that. It comes before any change here, so if it fails nothing has changed anywhere. It is not
-    /// asked if only capital letters change.
+    /// A god gives the player of this body another name with `string char NAME name NEW`.
+    /// The seat changes only after `moves` confirms the new name. A refusal keeps the old
+    /// one. [`NotRenamed::Unsettled`] keeps both names out of use until recovery.
+    /// A change of capitals alone moves no file.
     ///
     /// Use [`World::rename_player`](crate::world::live::World::rename_player), which does this too, and
     /// then [`Sessions::tells_of_addresses`].

@@ -222,14 +222,20 @@ impl<H: Host> Server<H> {
         (&self.game.called, &self.game.missing)
     }
 
-    /// Whether somebody in the game wants no more pulses.
+    /// Somebody wants no more pulses, or a name change needs recovery.
     pub fn is_over(&self) -> bool {
-        self.game.end.is_some()
+        self.game.end.is_some() || self.game.files.changing_name().is_some()
     }
 
-    /// The server is to end, because somebody in the game wants that, or the machine. Everybody is saved,
-    /// and all connections are closed.
+    /// A normal end settles the auction and saves everybody. With an unresolved
+    /// name, leave its files to recovery and save the other players separately.
     pub fn ends(&mut self) -> End {
+        if self.game.files.changing_name().is_some() {
+            // Neither the auction nor a departure can use a disputed name.
+            // Keep the other players beside their saves and ask for recovery.
+            self.saves_beside();
+            return self.game.end.unwrap_or(End::StartsAgain);
+        }
         if !self.is_over() {
             self.game
                 .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
@@ -259,6 +265,9 @@ impl<H: Host> Server<H> {
 
     /// All that is done four times in a second, once. It begins now.
     pub fn pulse(&mut self, now: UnixTime) {
+        if self.game.files.changing_name().is_some() {
+            return;
+        }
         self.game.heart.begin(now);
         if self.game.stats.alarm(now) {
             // signals.c uses the log of errors. Only the time in the file is written differently.
@@ -280,6 +289,9 @@ impl<H: Host> Server<H> {
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),
             }
+            if self.game.files.changing_name().is_some() {
+                return;
+            }
             self.game.settles_the_corpse();
             self.last_words();
             for id in std::mem::take(&mut self.game.deaths) {
@@ -294,7 +306,7 @@ impl<H: Host> Server<H> {
             Phase::Input => self.takes_input(),
             Phase::Commands => {
                 self.carries_out();
-                if !self.cannot_write_addresses {
+                if !self.cannot_write_addresses && self.game.files.changing_name().is_none() {
                     self.writes_addresses();
                 }
             }
@@ -475,6 +487,9 @@ impl<H: Host> Server<H> {
             let client = self.game.clients.get_mut(&id);
             if let Some(line) = client.and_then(Client::turn) {
                 self.obeys(id, &line);
+                if self.game.files.changing_name().is_some() {
+                    return;
+                }
                 self.last_words();
             }
         }

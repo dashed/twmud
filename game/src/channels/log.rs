@@ -28,6 +28,11 @@ pub fn not_written(file: impl Display, failed: &Failed<impl Display>) -> String 
     format!("Can't {step} {file}.tmp: {why}")
 }
 
+/// RenameChar reports an unsuccessful move in the same words as the system.
+pub fn not_renamed(from: impl Display, to: impl Display, why: &impl Display) -> String {
+    format!("Can't rename({from}, {to}): {}", failure(why))
+}
+
 /// Like strerror, with no error number behind the reason.
 pub(crate) fn failure(why: &impl Display) -> String {
     let mut why = why.to_string();

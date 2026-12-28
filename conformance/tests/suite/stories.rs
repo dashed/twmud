@@ -7641,7 +7641,13 @@ fn auction(seed: u64) -> History {
         log_flags: 0,
         ..with_gold(GOD, 0)
     };
-    let world = |label: &str| city_with(label, &["M 0 3002 1 3010"]);
+    let world = |label: &str| {
+        let w = city_with(label, &["M 0 3002 1 3010"]);
+        let lists = w.lib().join("eqlist.d/p");
+        fs::create_dir_all(&lists).unwrap();
+        fs::write(lists.join(ANN), b"the old list\n").unwrap();
+        w
+    };
     let fellow = Save {
         trust: 3,
         god_info: [1, -1],
@@ -7714,6 +7720,14 @@ fn auction(seed: u64) -> History {
         .step(
             "more is bid",
             &[
+                // One line from each player per pulse. On the second pulse
+                // the seller already has the new name and still cannot bid.
+                (GOD, "string char propann name Azalea"),
+                (GOD, "string char azalea name Two words"),
+                (GOD, "string char azalea name Propbob"),
+                (GOD, "string char azalea name Propann"),
+                (ANN, "gold"),
+                (ANN, "auction bid 600"),
                 (CID, "auction bid 299"),
                 (CID, "auction bid 300"),
                 (CID, "auction bid 400"),
@@ -7798,7 +7812,17 @@ fn auction(seed: u64) -> History {
         .step("sold at the menu", &[], 4 * ROUND)
         .step("done writing", end, 2)
         .step("what a god receives", &[(DEE, "1"), (DEE, "inventory")], 5)
-        .step("the last sale", &[(ANN, "auction thing 7")], 2)
+        // The extra copy of a god moves too. Neither the old list nor a
+        // spare copy under the temporary name may remain when the game ends.
+        .step(
+            "the last sale",
+            &[
+                (ANN, "auction thing 7"),
+                (GOD, "string char propdee name Apropknot"),
+                (GOD, "string char apropknot name Propdee"),
+            ],
+            2,
+        )
         .step("the game ends", &[(BOB, "auction bid 200")], 2)
         .stop()
 }
@@ -10420,6 +10444,11 @@ fn an_auction_ends_the_same() {
             ("a sale", BOB, "Bid how much?"),
             ("a sale", BOB, "You must bid at least 100"),
             ("a sale", BOB, "You don't have that much money!"),
+            ("more is bid", GOD, "You have changed the name of a player."),
+            ("more is bid", GOD, "That's not a legal character name!"),
+            ("more is bid", GOD, "There is already a player by that name."),
+            ("more is bid", ANN, "Saving."),
+            ("more is bid", ANN, "bid on your own item"),
             ("more is bid", CID, "A bid of 400 gold"),
             ("it is sold", CID, "hands you thing 8"),
             ("it is sold", BOB, "sold to Propcid for 400"),
@@ -10459,6 +10488,7 @@ fn an_auction_ends_the_same() {
             ("sold at the menu", ANN, "sold to Propdee for 500"),
             ("sold at the menu", DEE, "hands you thing 3."),
             ("what a god receives", DEE, "thing 3"),
+            ("the last sale", DEE, "Saving."),
             ("the game ends", ANN, "A bid of 200 gold"),
         ],
         &[
@@ -10473,6 +10503,12 @@ fn an_auction_ends_the_same() {
             ("what the dead have bought", CID, "thing 8"),
         ],
     );
+    told.are_logged(&[
+        "Propann is called Azalea now.",
+        "Azalea is called Propann now.",
+        "Propdee is called Apropknot now.",
+        "Apropknot is called Propdee now.",
+    ]);
 }
 
 #[test]

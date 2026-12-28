@@ -70,6 +70,9 @@ impl<'a> Acting<'a> {
     }
 
     fn carries_out(&mut self, line: CommandLine<'_>) -> Option<Outcome> {
+        if self.play.game.files.changing_name().is_some() {
+            return None;
+        }
         let whose = self.play.whose();
         let programs = self.play.programs();
         let _level = programs.room_for_a_command(&mut self.play, &line)?;
@@ -237,6 +240,10 @@ impl Scene for Acting<'_> {
     }
 
     fn run(&mut self, call: Call) {
+        // A command heard by a program may already have put two names on hold.
+        if self.play.game.files.changing_name().is_some() {
+            return;
+        }
         let handler = call.command().handler();
         let given = Given {
             who: self.play.player(),

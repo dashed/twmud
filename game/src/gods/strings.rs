@@ -6,17 +6,20 @@ use crate::commands::{begins, first_that_counts, whole};
 use crate::find::{self, People, Things, Wanted};
 use crate::session::Surface;
 use crate::session::surface::At;
-use crate::telling::{Attention, Stage, Telling};
+use crate::channels::log::all_gods_read;
+use crate::player::saving::{Saving, save};
+use crate::session::NotRenamed;
+use crate::telling::{Attention, Telling};
 use crate::world::live::{Character, CharacterId, ItemId};
 use crate::world::template::{Extra, ROOM_TEXT as MAX_TEXT_LENGTH};
 use crate::world::text::Text;
 use crate::world::trust::{IMPLEMENTOR, LORD, Title};
 
-pub trait Scene: Stage {
+pub trait Scene: Saving {
     fn begins(&mut self, who: CharacterId, on: Surface, most: usize);
 
     /// Changing a player's name must also move their files.
-    fn renaming(&mut self, who: CharacterId);
+    fn renaming(&mut self, to: CharacterId, text: &[u8]) -> Result<(), NotRenamed<String>>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,7 +153,29 @@ fn person(game: &mut impl Scene, who: CharacterId, to: CharacterId, field: Field
     let change = change(field, Body::of(target), trust(world, who), text.is_empty());
     let on = match change {
         Err(why) => return game.tell(who, why),
-        Ok(Change::PlayerName) => return game.renaming(who),
+        Ok(Change::PlayerName) => {
+            let old = target.name().to_vec();
+            let reply = match game.renaming(to, text) {
+                Ok(()) => {
+                    let new = game.world().name_of(to).unwrap_or_default();
+                    let line = [old.as_slice(), b" is called ", new, b" now."].concat();
+                    all_gods_read(game, &line);
+                    // The file already belongs to them even if this save fails.
+                    save(game, to, true);
+                    "WARNING: You have changed the name of a player.\n\r"
+                }
+                Err(NotRenamed::Unsettled(_)) => return,
+                Err(NotRenamed::NotAName) => "That's not a legal character name!",
+                Err(NotRenamed::Taken) => "There is already a player by that name.\n\r",
+                Err(why) => {
+                    if let NotRenamed::Files(line) = why {
+                        all_gods_read(game, &line);
+                    }
+                    "Their save cannot be renamed, so they keep their name.\n\r"
+                }
+            };
+            return game.tell(who, reply);
+        }
         Ok(Change::MonsterName) => {
             let words = cut(game, who, field, text);
             if game.world_mut().name_monster(to, words.into()) {

@@ -152,6 +152,7 @@ saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_no
 saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	linux
 saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	linux
 saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
+saves	proof	kani	game::player::renaming::proofs::neither_name_can_be_used_while_in_doubt	proved	linux
 saves	proof	kani	rules::name::proofs::a_bad_spelling_gets_no_file	proved	linux
 saves	proof	kani	rules::name::proofs::every_good_name_is_lowercase	proved	linux
 saves	proof	kani	rules::name::proofs::the_letters_and_their_folder	proved	linux

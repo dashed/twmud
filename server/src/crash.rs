@@ -1,7 +1,8 @@
 //! Something has gone wrong that nobody has thought of: `panic_save` in act.other.c.
 //!
-//! Nobody knows then what is still right in the world. So everybody is saved beside their last save and
-//! never over it, each for themselves, and the server ends. `tw` compares both saves at the next start.
+//! A crash leaves a separate save beside each player's last one. Any player
+//! whose name is changing keeps their original file for recovery alone.
+//! `tw` settles the name and compares the other saves at the next start.
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -42,18 +43,25 @@ impl<H: Host> Server<H> {
         }
     }
 
-    /// Saves everybody, whatever is broken, and ends the program.
+    /// Saves what can be saved and ends the program.
     pub fn crashes(mut self) -> ! {
         self.host.crashes();
         self.saves_what_is_left();
         process::abort()
     }
 
-    fn saves_what_is_left(&mut self) {
+    pub(crate) fn saves_beside(&mut self) {
         self.game.files.saves_beside();
-        self.game
-            .log(b"Something is broken. Everybody is saved in panic.d, and the server ends.");
+        if self.game.files.changing_name().is_some() {
+            self.game.log(b"A name change is unfinished. Only the other players go in panic.d.");
+        } else {
+            self.game
+                .log(b"Something is broken. Everybody is saved in panic.d, and the server ends.");
+        }
         for who in alone(|| players(&self.game.world)).unwrap_or_default() {
+            if self.game.files.changing_name() == Some(who) {
+                continue;
+            }
             let why = match alone(|| keep(&mut self.play(), who, IN_THE_GAME)) {
                 Some(Ok(_)) => continue,
                 Some(Err(file)) => format!("the file there has: {file:?}"),
@@ -62,6 +70,10 @@ impl<H: Host> Server<H> {
             self.game
                 .log(format!("Somebody is not saved in panic.d: {why}").as_bytes());
         }
+    }
+
+    fn saves_what_is_left(&mut self) {
+        self.saves_beside();
         // There may be no time left for this, and it matters less than the saves.
         self.game.log(b"What was typed last:");
         for line in &self.game.last_lines.lines {

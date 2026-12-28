@@ -33,6 +33,7 @@ use game::movement::come_into;
 use game::notes::{End, Line, Note, Notes};
 use game::notices::{Publishing, Ready};
 use game::player::away::Deleted;
+use game::player::renaming::Request;
 use game::player::saving;
 use game::player::{self, ToWrite};
 use game::program;
@@ -41,7 +42,7 @@ use game::pulse::Heart;
 use game::random::{Chances, Random};
 use game::save::{InFile, Installed, Writable};
 use game::session::{
-    Account, Id, Name, Outside, Pager, Rank, Reader, Sent, Sessions, Standing, Surface,
+    Account, Id, Name, NotRenamed, Outside, Pager, Rank, Reader, Sent, Sessions, Standing, Surface,
 };
 use game::sight::View;
 use game::skills::{Played, Skill};
@@ -58,6 +59,7 @@ use game::{
     newcomers::{Making, Parts},
     presence, recovery, sounds, speech,
 };
+use machine::install::rename::Answer;
 use rules::install::Disk;
 
 use crate::acting::Acting;
@@ -539,9 +541,51 @@ impl<P> strings::Scene for Play<'_, P> {
         });
     }
 
-    fn renaming(&mut self, who: CharacterId) {
-        self.is_missing(Part::Renaming);
-        self.tell(who, crate::handlers::MISSING);
+    fn renaming(&mut self, to: CharacterId, text: &[u8]) -> Result<(), NotRenamed<String>> {
+        let request = Request::check(&self.game.world, self.sessions, to, text, |file| {
+            // PlayerFileExists only offers a name known to be free.
+            let used = match self.game.files.has_player_file(file) {
+                Ok(used) => used,
+                Err(why) => {
+                    self.game.log(format!("Cannot check player file: {why}").as_bytes());
+                    true
+                }
+            };
+            Ok(used)
+        })?;
+        let paid = request.pay(self);
+        let god = self.game.world.player_of(to).is_some_and(|p| p.rank.trust > 0);
+        let now = self.game.heart.now();
+        let Game { world, files, .. } = self.game;
+        let mut recovered = None;
+        let result = paid.change(world, self.sessions, |old, new| {
+            match files.move_name(to, old, new, god, now) {
+                Ok(Answer::Taken) => Err(NotRenamed::Taken),
+                Ok(Answer::Changed(warning)) => {
+                    recovered = warning;
+                    Ok(())
+                }
+                Ok(Answer::Kept(why)) => {
+                    let from = crate::files::player_file(old);
+                    let to = crate::files::player_file(new);
+                    let line = game::channels::log::not_renamed(from, to, &why);
+                    Err(NotRenamed::Files(line))
+                }
+                // Do not allow another command or save of either name.
+                Err(why) => Err(NotRenamed::Unsettled(format!("Name change needs recovery: {why:?}"))),
+            }
+        });
+        files.name_result(&result);
+        if let Err(NotRenamed::Unsettled(why)) = &result {
+            self.game.log(why.as_bytes());
+            return result;
+        }
+        result?;
+        if let Some(why) = recovered {
+            self.game.log(format!("Finished a name change after: {why}").as_bytes());
+        }
+        self.sessions.tells_of_addresses(self.game);
+        Ok(())
     }
 }
 

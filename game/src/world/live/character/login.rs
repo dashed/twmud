@@ -94,14 +94,13 @@ impl World {
         all.find_map(|(id, is)| (is.login()?.name() == name).then_some(id))
     }
 
-    /// A god gives a player another name (`RenameChar` in recept.c, compat/0178). It changes in the
-    /// world, for whoever controls the body, and for the files, or nowhere:
+    /// A god gives a player another name (`RenameChar` in recept.c, compat/0178).
+    /// The body and its seat change only when `moves` confirms the name and mail.
+    /// During the transfer both names can be links to the same save. An interrupted
+    /// transfer has to be settled before anybody plays under either name.
     ///
-    /// `moves` puts the save of the one name in the place of the other in one step, so that there is
-    /// one of them whenever the server dies, and with it all else that is kept under a name, such as
-    /// letters. It has to refuse if somebody has the new name already. Until the next save the old
-    /// name is still in the file, and [`Writable::out_of`](crate::save::Writable::out_of) goes by
-    /// that of the file. So save them now; nothing is lost if that fails.
+    /// The moved save can still say the former name. [`Writable::out_of`](crate::save::Writable::out_of)
+    /// takes the name from the file. The next ordinary save writes it inside too.
     ///
     /// No save counts for somebody who plays, so nothing changes in what is there of each item. What is
     /// in their letters counts on, and letters that somebody of the new name has left behind are gone.

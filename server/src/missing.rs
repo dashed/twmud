@@ -25,7 +25,6 @@ macro_rules! parts {
 }
 
 parts! {
-    Renaming "a god gives a player a new name (string char NAME name)",
     Whod "the brief opening at startup of the second port (WHOD is off)",
 }
 

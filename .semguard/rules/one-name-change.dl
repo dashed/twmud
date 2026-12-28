@@ -3,10 +3,27 @@
 seat(From, File, Line) :- rust:method_call(From, "rename_seat", File, Line).
 seat(From, File, Line) :- ref(From, "game::session::Sessions::rename_seat", _, File, Line).
 outside(From, File, Line) :- seat(From, File, Line), !of_world(From, "rename_player").
-% A new name goes through the auction payment sweep before moving any file.
+% A change of name has one payment sweep and one file reservation.
+% Only the launcher resolves an unfinished transfer before loading the world.
+switches(From, File, Line) :- ref(From, "machine::install::rename::change", _, File, Line).
+switches(From, File, Line) :- ref(From, "machine::install::rename::move_copy", _, File, Line).
+name_step("move_name"). name_step("name_result").
+stepping(From, File, Line) :- name_step(Name), rust:method_call(From, Name, File, Line).
+stepping(From, File, Line) :- name_step(Name), symbol(To, function, Name),
+  startsWith(To, "server::files::Files::"), ref(From, To, _, File, Line).
+% Inside the file adapter only the move can reserve a new name or release both.
+move_owner("hold", "server::files::Files::move_name").
+move_owner("answered", "server::files::Files::name_result").
+held(From, Owner, File, Line) :- move_owner(Name, Owner), within(From, "server"),
+  rust:method_call(From, Name, File, Line).
+held(From, Owner, File, Line) :- move_owner(Name, Owner), symbol(To, function, Name),
+  startsWith(To, "game::player::renaming::HeldNames::"), ref(From, To, _, File, Line).
+outside(From, File, Line) :- held(From, Owner, File, Line), From != Owner.
+in_string(F) :- symbol(F, function, "renaming"), within(F, "server::play").
+outside(From, File, Line) :- switches(From, File, Line), From != "server::files::Files::move_name".
+outside(From, File, Line) :- stepping(From, File, Line), !in_string(From).
 outside(From, File, Line) :- asks_world(From, "rename_player", File, Line),
   From != "game::player::renaming::AfterPayments::change".
 outside(From, File, Line) :- ref(From, "machine::install::rename::resume", _, File, Line),
   From != "tw::runtime::recover_saves".
-outside(From, File, Line) :- ref(From, "machine::install::rename::change", _, File, Line).
 outside(From, File, Line), ships(From, _)
