@@ -632,7 +632,9 @@ refused, it does too much: what goes through thousands of cases is mostly about 
 for all of them. On the list are also some that take three quarters of a minute, as the machines differ.
 
 The time that a test waits counts too, so `suite-part.sh` builds the C++ servers before the first one:
-`src/bin/servers.rs`.
+`src/bin/servers.rs`. When a selection only needs the ordinary build, run
+`cargo run -p conformance --locked --bin servers -- --normal`. A test that requests a different
+build still gets it on demand, and the time it waits still counts.
 
 ## The inventory
 
