@@ -175,7 +175,10 @@ impl Input {
         if first {
             self.library = Some(Library::seeded(self.seed));
         }
-        let library = self.library.as_mut().expect("a seed before the first block");
+        let library = self
+            .library
+            .as_mut()
+            .expect("a seed before the first block");
         let mut block = Vec::with_capacity(words * 4);
         for _ in 0..words {
             block.extend_from_slice(&library.draw().to_ne_bytes());
