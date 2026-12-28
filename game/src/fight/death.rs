@@ -376,13 +376,16 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
 }
 
 /// Somebody is taken out of where they died, or would have died, to this room. If there is none of
-/// this number, or its zone does not wake, they come to the portal. `char_to_room` refuses nobody: it
-/// takes room 0 where even that is missing. Here they stay where they are then, and the log says so.
+/// this number, or its zone does not wake, they come to the portal. When even that room
+/// is missing, `char_to_room` takes them to the Void.
 pub(super) fn is_taken_to(scene: &mut (impl Stage + Sweeps), who: CharacterId, home: RoomNumber) {
-    for number in [home, RoomNumber::PORTAL] {
-        if let Some(room) = scene.world().find_room(number)
-            && come_into(scene, who, room).is_ok()
-        {
+    let world = scene.world();
+    let rooms = [
+        world.find_room(home),
+        world.find_room_or_void(RoomNumber::PORTAL),
+    ];
+    for room in rooms.into_iter().flatten() {
+        if come_into(scene, who, room).is_ok() {
             return;
         }
     }

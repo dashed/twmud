@@ -11369,6 +11369,7 @@ fn is_for_programs(what: &Called) -> bool {
 ///
 /// The zone has programs for the players who die in it. It spares two, and sees to one of them. The other
 /// wakes up in the temple. The third one is dead, leaves a corpse, and reads the menu.
+/// Another is spared after the temple is gone, and wakes up in the Void.
 ///
 /// The victims are as weak as the one of [`fights`], so they die whatever is drawn.
 fn programs_of_fights(seed: u64) -> History {
@@ -11590,8 +11591,13 @@ fn programs_of_fights(seed: u64) -> History {
             )
             .step(&format!("the wolf pays {turn}"), &[(JAN, "explode")], 27);
     }
-    // The guest passes the same speaker twice, first seated and then asleep.
     story
+        .step("the temple goes", &[(GOD, "purge room 3001")], 5)
+        .player(HAL, weak(HAL), false)
+        .log_in(HAL)
+        .step("hal is spared", &[(HAL, "hit bystander")], 100)
+        .step("hal looks", &[(HAL, "look room")], 4)
+        // The guest passes the same speaker twice, first seated and then asleep.
         .step(
             "a guest in the park",
             &[(GOD, "goto 3112"), (GOD, "load m 545"), (GOD, "load m 553")],
@@ -11685,6 +11691,9 @@ fn programs_of_fights_do_the_same() {
                 "You stop following Propgod.",
             ),
             ("eve dies", EVE, "A man in black appears before you"),
+            ("hal is spared", HAL, "A man in black appears before you"),
+            ("hal is spared", HAL, "You are floating in nothing!!!"),
+            ("hal looks", HAL, "You are floating in nothing!!!"),
             ("fay dies", GOD, "[Propfay killed by "),
             (
                 "fay dies",
@@ -11695,6 +11704,9 @@ fn programs_of_fights_do_the_same() {
         &[
             ("dee dies", DEE, menu),
             ("eve dies", EVE, menu),
+            ("eve dies", EVE, "You are floating in nothing!!!"),
+            ("hal is spared", HAL, menu),
+            ("hal is spared", HAL, "The city sees to you."),
             ("dee dies", DEE, "A man in black appears before you"),
             ("eve dies", EVE, "The city sees to you."),
         ],
