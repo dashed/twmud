@@ -12454,10 +12454,12 @@ fn keys_at_start(counting: bool) {
         // The second item ends too soon. The first gets a report line
         // with -p but is never counted.
         let mut belle = in_room(GUARDS, "belle");
-        belle.objects = vec![key(), bag()];
+        belle.objects = vec![key()];
         belle.aliases.clear();
-        let mut bytes = belle.encode();
-        bytes.truncate(bytes.len() - 2);
+        // Keep the aliases readable. A full load then reaches the key.
+        let (mut bytes, fields) = belle.encode_with_fields();
+        let count = fields.iter().find(|f| f.name == "object count").unwrap();
+        bytes[count.start] = 2;
         assert!(game::save::read(&bytes).is_err());
         fs::write(world.save_path("belle"), bytes).unwrap();
         world
@@ -12531,6 +12533,8 @@ fn keys_at_start(counting: bool) {
             &[(GOD, "load player iris"), (GOD, "get all")],
             5,
         )
+        .step("broken aliases", &[(GOD, "load player amber")], 3)
+        .step("cut after a key", &[(GOD, "load player belle")], 3)
         .stop();
     let there = record(&history, &Side::of(Build::Normal));
     let here = record(&history, &Side::of(Build::Port));
@@ -12594,6 +12598,21 @@ fn keys_at_start(counting: bool) {
             if counting { 1 } else { 2 },
             "{after}"
         );
+        for (step, turns) in [("broken aliases", 0), ("cut after a key", 1)] {
+            let read = text(GOD, step);
+            assert!(read.contains("No player by that name."), "{step} {read}");
+            let made = story
+                .observed
+                .iter()
+                .filter_map(|(at, seen)| match seen {
+                    Ok(Value::Draws(draws)) if at.step_name == step => Some(draws),
+                    _ => None,
+                })
+                .flatten()
+                .filter(|draw| draw.between == Some((0, 199)))
+                .count();
+            assert_eq!(made, turns, "{step}");
+        }
         let lines = |file: &str, name: &[u8]| {
             let log = fs::read(story.world.lib().join(file)).unwrap();
             log.split(|b| *b == b'\n')
@@ -12611,7 +12630,7 @@ fn keys_at_start(counting: bool) {
         );
         assert_eq!(
             lines("OBJECTSBYPLAYER.LOG", b"Belle "),
-            usize::from(counting)
+            1 + usize::from(counting)
         );
     }
     for file in [

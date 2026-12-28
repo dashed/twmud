@@ -27,8 +27,10 @@ pub enum Read {
     ListsWithItems,
     /// `count_save` and `UpdateCharFull` also take the items.
     Count,
-    /// `READ_ALL` includes aliases.
+    /// READ_ALL with READ_TO_LOOK, for editing or a resurrection.
     Whole,
+    /// READ_ALL without READ_TO_LOOK, for loading or a payment.
+    Load,
     /// `READ_SECOND` or just `READ_ALIASES`. Wait until the rent has been settled.
     Equipment,
 }
@@ -116,12 +118,15 @@ impl Read {
     }
 
     pub fn takes_items(self) -> bool {
-        matches!(self, Self::Whole | Self::Count | Self::ListsWithItems)
+        matches!(
+            self,
+            Self::Whole | Self::Load | Self::Count | Self::ListsWithItems
+        )
     }
 
-    /// Only the first list pass omits READ_TO_LOOK.
+    /// Which of the briefly made items get a turn, even before a read fails.
     fn draws_turn(self, known: bool) -> bool {
-        known && self == Self::ListsWithItems
+        known && matches!(self, Self::ListsWithItems | Self::Load)
     }
 
     // A reference per complete item at most. Name-only reads never collect an inventory.
@@ -134,7 +139,11 @@ impl Read {
     }
 
     fn rows(self, aliases: bool, items: bool) -> Rows {
-        let proceeds = self != Self::Equipment && (self != Self::Whole || aliases);
+        let proceeds = match self {
+            Self::Equipment => false,
+            Self::Whole | Self::Load => aliases,
+            _ => true,
+        };
         Rows {
             items: proceeds && self.takes_items(),
             player: proceeds && (!self.takes_items() || items),
@@ -159,14 +168,48 @@ pub fn observe(
             part.rows(true, true)
                 .write(reports, kinds, who, name, items);
         }
-        Err(file) => {
-            let _ = save::inspect(file, |seen| {
-                let rows = part.rows(seen.alias_error.is_none(), seen.item_error.is_none());
-                let name = seen.character.names.name.as_bytes();
-                let items = seen.items.map(|(.., item)| item);
-                rows.write(reports, kinds, seen.character, name, items);
-            });
-        }
+        Err(file) => before_damage(file, part, |rows, who, items| {
+            rows.write(reports, kinds, who, who.names.name.as_bytes(), items.into_iter());
+        }),
+    }
+}
+
+fn before_damage(
+    file: &[u8],
+    part: Read,
+    see: impl FnOnce(Rows, &Character, Vec<&Item>),
+) {
+    let _ = save::inspect(file, |seen| {
+        let rows = part.rows(seen.alias_error.is_none(), seen.item_error.is_none());
+        let items = part.selected(seen.items.map(|(.., item)| item));
+        see(rows, seen.character, items);
+    });
+}
+
+/// A successful load makes the items at entry or payment. On failure, getobjects
+/// still made each complete item it reached before abandoning the whole save.
+pub fn after_read(
+    stage: &mut (impl Reports + Making),
+    part: Read,
+    read: Result<&Reading, &[u8]>,
+) {
+    if let (Read::Load, Err(file)) = (part, read) {
+        before_damage(file, part, |rows, who, items| {
+            if rows.items {
+                for one in &items {
+                    makes_briefly(stage, who, one, part);
+                }
+            }
+            rows.write(
+                stage,
+                stage.world().item_kinds(),
+                who,
+                who.names.name.as_bytes(),
+                items.into_iter(),
+            );
+        });
+    } else {
+        observe(read, part, stage.world().item_kinds(), stage);
     }
 }
 
@@ -556,6 +599,7 @@ mod proofs {
             2 => Read::Count,
             3 => Read::Whole,
             4 => Read::ListsWithItems,
+            5 => Read::Load,
             _ => Read::Equipment,
         };
         let rows = part.rows(aliases, items);
@@ -564,6 +608,12 @@ mod proofs {
         let first = Read::list(counting);
         assert_eq!(first.draws_turn(known), counting && known);
         assert!(!Read::Count.draws_turn(known));
+        assert!(!Read::Whole.draws_turn(known));
+        assert_eq!(Read::Load.draws_turn(known), known);
+        assert_eq!(
+            Read::Load.rows(aliases, items).items && Read::Load.draws_turn(known),
+            aliases && known
+        );
         let listing = first.rows(aliases, items);
         assert_eq!(listing.items, counting);
         assert_eq!(listing.player, !counting || items);
@@ -578,12 +628,18 @@ mod proofs {
         match part {
             Read::Character | Read::Lists => assert!(rows.player && !rows.items),
             Read::Count | Read::ListsWithItems => assert!(rows.items && rows.player == items),
-            Read::Whole => assert!(rows.items == aliases && rows.player == (aliases && items)),
+            Read::Whole | Read::Load => {
+                assert!(rows.items == aliases && rows.player == (aliases && items))
+            }
             Read::Equipment => assert!(!rows.player && !rows.items),
         }
         kani::cover!(
             part == Read::Lists && !items && !aliases && rows.player,
             "a whole character with both lists damaged"
+        );
+        kani::cover!(
+            part == Read::Load && !items && rows.items && part.draws_turn(known),
+            "a known item before a failed load"
         );
         kani::cover!(
             part == Read::Whole && rows.items && !rows.player,

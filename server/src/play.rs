@@ -1038,7 +1038,7 @@ impl<P> decay::Fading for Play<'_, P> {
 
 impl<P> Auctioning for Play<'_, P> {
     fn save_of(&mut self, player: &Name) -> Option<Writable> {
-        Play::whole_save(self, player).ok()?
+        self.load_save(player).ok()?
     }
 
     fn tells_at_the_menu(

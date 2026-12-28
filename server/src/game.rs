@@ -210,7 +210,7 @@ impl<P> Loading for Play<'_, P> {
     ) -> Result<Option<CharacterId>, CannotLoad> {
         self.sessions.may_load(name)?;
         // LoadChar(READ_ALL) already reports the equipment and corrects any other name.
-        let Ok(Some(save)) = self.whole_save(name) else {
+        let Ok(Some(save)) = self.load_save(name) else {
             return Ok(None);
         };
         // They come without rent, rest, an immediate save or a start as a beginner.
@@ -278,6 +278,11 @@ impl<P> Play<'_, P> {
         self.read_save(name, Read::Whole)
     }
 
+    /// Both Load Player and a payment at the menu take READ_ALL without READ_TO_LOOK.
+    pub(crate) fn load_save(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
+        self.read_save(name, Read::Load)
+    }
+
     fn bytes_at(&mut self, name: &Name, file: &FileName) -> Result<Option<Vec<u8>>, Unreadable> {
         let read = self.game.files.load(file);
         self.bytes_for(name, read)
@@ -304,12 +309,7 @@ impl<P> Play<'_, P> {
         let bytes = self.bytes_at(name, &file)?;
         let Some(bytes) = bytes else { return Ok(None) };
         let result = readings::from_file(self, name, &bytes);
-        readings::observe(
-            result.as_ref().map_err(|_| bytes.as_slice()),
-            part,
-            self.game.world.item_kinds(),
-            self,
-        );
+        readings::after_read(self, part, result.as_ref().map_err(|_| bytes.as_slice()));
         let reading = result.map_err(|_| {
             readings::could_not_read(self, name.as_bytes());
             Unreadable
