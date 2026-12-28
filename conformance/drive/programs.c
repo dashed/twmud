@@ -182,12 +182,24 @@ static void add(const char *format, ...)
     va_end(arguments);
     if (text_end >= text + LONGEST) abort();
 }
+/* These bytes are written again for each comparison, even if the description is unchanged. */
+static void add_hex(const char *bytes)
+{
+    static const char digits[] = "0123456789abcdef";
+    for (; *bytes; bytes++) {
+        const unsigned char byte = (unsigned char)*bytes;
+        if (text + LONGEST - text_end < 3) abort();
+        *text_end++ = digits[byte >> 4];
+        *text_end++ = digits[byte & 15];
+    }
+    *text_end = 0;
+}
 static void add_text(const char *name, const char *bytes)
 {
     add(" %s=", name);
     if (!bytes) add("none");
     else if (!*bytes) add("-");
-    for (; bytes && *bytes; bytes++) add("%02x", (unsigned char)*bytes);
+    else add_hex(bytes);
 }
 
 static void add_value(Variable *v)
@@ -196,7 +208,7 @@ static void add_value(Variable *v)
     switch (v->type) {
     case 0: add("%ld", v->Value()); break;
     case 1:
-        for (const char *c = v->CValue(); *c; c++) add("%02x", (unsigned char)*c);
+        add_hex(v->CValue());
         break;
     case 2: add("%ld", who((struct char_data *)v->Value())); break;
     case 3: add("%ld", which((struct obj_data *)v->Value())); break;
@@ -211,7 +223,7 @@ static void add_variables(Variable *v)
 {
     add(" vars=");
     for (; v; v = v->next) {
-        for (const char *c = v->name; *c; c++) add("%02x", (unsigned char)*c);
+        add_hex(v->name);
         add(":");
         add_value(v);
         add(",");
