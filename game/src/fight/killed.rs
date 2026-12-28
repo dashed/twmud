@@ -47,7 +47,8 @@ pub trait Killing: Dying + Listening {
 }
 
 /// Somebody has died by the hand of somebody.
-pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId) {
+pub(super) fn killed(scene: &mut impl Killing, mut death: Death, killer: CharacterId) {
+    super::too_few(scene, usize::from(death.take_short_stop()));
     let who = death.who();
     if scene.world().opponent(who).is_some() {
         stop(scene, who);

@@ -718,7 +718,7 @@ impl World {
     /// What nobody has taken from them by now ends with them.
     fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         self.remove_belongings(id);
-        self.disarm_leaver(id);
+        let too_few = self.disarm_leaver(id);
         let character = self.characters.remove(id)?;
         self.variables.forget(Owner::Character(id));
         self.monsters.loses(&character);
@@ -731,7 +731,9 @@ impl World {
         }
         self.leaves_the_minds(id, &character);
         let money = self.takes_along(id, to);
-        Some((character, self.forget_character(id, money)))
+        let mut left = self.forget_character(id, money);
+        left.ends.too_few += usize::from(too_few);
+        Some((character, left))
     }
 
     /// The newest monster of a kind: `get_char_num` in find.c.

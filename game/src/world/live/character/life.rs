@@ -40,7 +40,7 @@
 //!
 //! ```compile_fail,E0451
 //! fn kill(who: game::world::live::CharacterId) -> game::world::live::Death {
-//!     game::world::live::Death { who, attacked_first: false }
+//!     game::world::live::Death { who, attacked_first: false, too_few: false }
 //! }
 //! ```
 //!
@@ -129,6 +129,7 @@ const INSTEAD: [RoomNumber; 2] = [RoomNumber::PORTAL, RoomNumber::VOID];
 pub struct Death {
     who: CharacterId,
     attacked_first: bool,
+    too_few: bool,
 }
 
 /// Nobody gets experience for this death any more. [`World::bury`] or [`World::revive`] is next.
@@ -137,6 +138,7 @@ pub struct Death {
 pub struct Settled {
     who: CharacterId,
     attacked_first: bool,
+    too_few: bool,
     for_the_morgue: bool,
     last_words: Option<(Speech, UnixTime)>,
 }
@@ -189,11 +191,18 @@ impl Death {
         self.who
     }
 
+    /// A killing blow reports this before the last words. A death without a killer
+    /// leaves it for the one who sees to the death.
+    pub(crate) fn take_short_stop(&mut self) -> bool {
+        std::mem::take(&mut self.too_few)
+    }
+
     /// Nobody gets experience for it: in the arena, or when it was the weather.
     pub fn unrewarded(self) -> Settled {
         Settled {
             who: self.who,
             attacked_first: self.attacked_first,
+            too_few: self.too_few,
             for_the_morgue: false,
             last_words: None,
         }
@@ -203,6 +212,10 @@ impl Death {
 impl Settled {
     pub fn who(&self) -> CharacterId {
         self.who
+    }
+
+    pub(crate) fn stopped_at_zero(&self) -> bool {
+        self.too_few
     }
 
     pub(crate) fn after_words(mut self, shown: Option<Speech>, now: UnixTime) -> Self {
@@ -1011,9 +1024,12 @@ impl World {
         }
         self.is_as_born(who);
         self.is_hunted_no_more(who);
+        let rooms = self.end_rites(who);
+        let (attackers, too_few) = self.is_let_alone(who);
         let ends = EndsWithThem {
-            rooms: self.end_rites(who),
-            attackers: self.is_let_alone(who),
+            rooms,
+            attackers,
+            too_few,
         };
         self.take_position(who, Position::Standing);
         ends
@@ -1082,10 +1098,11 @@ impl World {
         match outcome {
             Outcome::Died => {
                 let attacked_first = self.is_aggressor(who);
-                self.disarm(who);
+                let too_few = self.disarm(who);
                 Some(Death {
                     who,
                     attacked_first,
+                    too_few,
                 })
             }
             Outcome::Nothing => None,
@@ -1123,6 +1140,7 @@ mod proofs {
             let died = Death {
                 who: CharacterId::for_proof(),
                 attacked_first: kani::any(),
+                too_few: kani::any(),
             };
             let mut settled = died.unrewarded().after_words(speaker, now);
             if kani::any() {

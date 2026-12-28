@@ -170,6 +170,11 @@ pub fn begin(scene: &mut impl Stage, who: CharacterId, whom: CharacterId) {
     if world.start_fight(who, whom).is_err() {
         return;
     }
+    if world.too_many_attackers(whom) {
+        let text = "more than 126 people attacking one target";
+        logs(scene, Entry::new(Subject::Programs, Gods::All, text));
+    }
+    let world = scene.world_mut();
     if let Some(mut effects) = world.effects_mut(who) {
         effects.wake_up();
     }
@@ -190,14 +195,24 @@ pub fn stop(scene: &mut impl Stage, who: CharacterId) {
             scene.act(&Act::new("$n comes to $s senses.\n\r", who), To::Room);
         }
     }
-    let world = scene.world_mut();
-    if world.stop_fight(who).is_none() {
-        world.get_up(who);
+    match scene.world_mut().stop_with_notice(who) {
+        None => scene.world_mut().get_up(who),
+        Some((_, true)) => too_few(scene, 1),
+        Some((_, false)) => {}
+    }
+}
+
+/// Each stop at zero gets its own entry, including stops caused by a departure.
+pub(crate) fn too_few(scene: &mut impl Stage, times: usize) {
+    for _ in 0..times {
+        let text = "too few people attacking";
+        logs(scene, Entry::new(Subject::Programs, Gods::All, text));
     }
 }
 
 /// Somebody has left. It is over for all who fought them, and for what their magic did to rooms.
 pub fn stop_all(scene: &mut impl Stage, ends: EndsWithThem) {
+    too_few(scene, ends.too_few);
     let (attackers, rooms) = ends.into_parts();
     for room in rooms {
         together::is_itself_again(scene, room);

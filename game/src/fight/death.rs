@@ -96,6 +96,7 @@ const SATED: i32 = 24;
 /// loses nothing and wakes up at the portal. Everybody else leaves the game, and what this gives back:
 /// a corpse with all that they had, which may lie elsewhere than they died.
 pub fn dies(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
+    super::too_few(scene, usize::from(death.stopped_at_zero()));
     let died = death.who();
     let world = scene.world();
     let plays = is_player(world, world.who_is(died));
@@ -202,6 +203,7 @@ fn is_gone(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
 /// A god has ended them with a word. They lose nothing but what they carry, no arena and no program
 /// saves them, and what nobody can rent with is in the corpse, too.
 pub fn is_slain(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
+    super::too_few(scene, usize::from(death.stopped_at_zero()));
     let death = comes_home(scene, death);
     let lost = scene.world_mut().loses_nothing(death);
     leaves_all(scene, lost)

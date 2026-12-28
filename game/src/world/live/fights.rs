@@ -82,6 +82,11 @@ impl Uncounted {
         fighting.saturating_sub(self.0).min(Self::MOST)
     }
 
+    /// A successful start just added one more than the counter can hold.
+    fn too_many(self, now: usize) -> bool {
+        now.saturating_sub(self.0) > Self::MOST
+    }
+
     /// One was just removed from the list, so its old length fits.
     fn after_stop(self, left: usize) -> Self {
         let counted = self.counted(left + 1).saturating_sub(1);
@@ -120,16 +125,19 @@ impl Fights {
         self.missed(whom).counted(self.attackers(whom).count())
     }
 
-    fn one_fewer(&mut self, whom: CharacterId) {
+    /// Whether this stop found a counter already at zero.
+    fn one_fewer(&mut self, whom: CharacterId) -> bool {
         if self.fights.len() < Uncounted::MOST && self.uncounted.is_empty() {
-            return;
+            return false;
         }
         let left = self.attackers(whom).count();
-        let missed = self.missed(whom).after_stop(left);
+        let before = self.missed(whom);
+        let missed = before.after_stop(left);
         self.uncounted.retain(|(at, _)| *at != whom);
         if missed.0 != 0 {
             self.uncounted.push((whom, missed));
         }
+        before.counted(left + 1) == 0
     }
 
     fn opponent(&self, who: CharacterId) -> Option<CharacterId> {
@@ -147,19 +155,18 @@ impl Fights {
             .retain(|one| *one != who && Some(*one) != captor);
     }
 
-    /// Whom they fought and what they leave off, even on a stop without an opponent.
-    fn stop(&mut self, who: CharacterId, end: End) -> (Option<CharacterId>, MonsterFlags) {
-        let whom = self.fights.stop(who.birth());
-        if let Some(at) = whom {
-            self.one_fewer(Id::new(at));
-        }
+    /// Whom they fought and whether the count was already zero. Also what they leave off,
+    /// even on a stop without an opponent.
+    fn stop(&mut self, who: CharacterId, end: End) -> (Option<(CharacterId, bool)>, MonsterFlags) {
+        let whom = self.fights.stop(who.birth()).map(Id::new);
+        let ended = whom.map(|at| (at, self.one_fewer(at)));
         let off = if end == End::Stop || whom.is_some() {
             self.releases(who);
             MonsterFlags::PATTACK
         } else {
             MonsterFlags::default()
         };
-        (whom.map(Id::new), off)
+        (ended, off)
     }
 }
 
@@ -184,6 +191,12 @@ impl World {
         self.fights.attacker_count(whom)
     }
 
+    /// Whether the last successful start at this target went past the counter.
+    pub(crate) fn too_many_attackers(&self, whom: CharacterId) -> bool {
+        self.fights.fights.len() > Uncounted::MOST
+            && self.fights.missed(whom).too_many(self.attackers(whom).count())
+    }
+
     /// Somebody begins to fight somebody. They have a turn from the next round on, before all who
     /// began earlier.
     pub fn start_fight(&mut self, who: CharacterId, whom: CharacterId) -> Result<(), CannotAim> {
@@ -204,12 +217,17 @@ impl World {
     /// let them. Nothing is held against them any more. Says whom they fought. Whoever fights nobody
     /// stays as they are.
     pub fn stop_fight(&mut self, who: CharacterId) -> Option<CharacterId> {
-        let whom = self.finish_fight(who, End::Stop)?;
-        self.get_up(who);
-        Some(whom)
+        self.stop_with_notice(who).map(|(whom, _)| whom)
     }
 
-    fn finish_fight(&mut self, who: CharacterId, end: End) -> Option<CharacterId> {
+    /// The game must tell the gods about a stop when the count was already zero.
+    pub(crate) fn stop_with_notice(&mut self, who: CharacterId) -> Option<(CharacterId, bool)> {
+        let ended = self.finish_fight(who, End::Stop)?;
+        self.get_up(who);
+        Some(ended)
+    }
+
+    fn finish_fight(&mut self, who: CharacterId, end: End) -> Option<(CharacterId, bool)> {
         let (whom, off) = self.fights.stop(who, end);
         self.leaves_off(who, off);
         whom
@@ -370,38 +388,45 @@ impl World {
 
     /// The dead neither fight nor charge. If they fought, nothing is held against them any more, and
     /// they are not berserk.
-    pub(super) fn disarm(&mut self, dead: CharacterId) {
-        if self.finish_fight(dead, End::Death).is_some()
+    pub(super) fn disarm(&mut self, dead: CharacterId) -> bool {
+        let stopped = self.finish_fight(dead, End::Death);
+        if stopped.is_some()
             && let Some(mut effects) = self.effects_mut(dead)
         {
             effects.calm_down();
         }
         self.stop_charge(dead);
+        stopped.is_some_and(|(_, too_few)| too_few)
     }
 
     /// The mark is gone from whoever comes out of the world.
-    pub(super) fn disarm_leaver(&mut self, who: CharacterId) {
-        self.finish_fight(who, End::Stop);
+    pub(super) fn disarm_leaver(&mut self, who: CharacterId) -> bool {
+        let stopped = self.finish_fight(who, End::Stop);
         self.stop_charge(who);
+        stopped.is_some_and(|(_, too_few)| too_few)
     }
 
     /// Nobody fights or charges who is gone. Says who did fight them, from the newest in the game to
     /// the oldest, as the server goes through all: they stand now.
-    pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> Vec<CharacterId> {
+    pub(super) fn forget_opponent(&mut self, gone: CharacterId) -> (Vec<CharacterId>, usize) {
         self.fights.rhythms.forget(gone);
         self.is_let_alone(gone)
     }
 
-    /// Nobody fights them any more, or is on the way to. Says who did fight them.
-    pub(super) fn is_let_alone(&mut self, whom: CharacterId) -> Vec<CharacterId> {
+    /// Nobody fights them or is on the way to them. Says who did fight them and how many
+    /// stops came after the count fell to zero.
+    pub(super) fn is_let_alone(&mut self, whom: CharacterId) -> (Vec<CharacterId>, usize) {
         while let Some(who) = self.fights.charges.last_at(whom.birth()) {
             self.stop_charge(Id::new(who));
         }
         let attackers = self.attackers_by_age(whom);
+        let mut too_few = 0;
         for who in &attackers {
-            self.stop_fight(*who);
+            if let Some((_, true)) = self.stop_with_notice(*who) {
+                too_few += 1;
+            }
         }
-        attackers
+        (attackers, too_few)
     }
 
     /// What does not fit, for [`World::check`].

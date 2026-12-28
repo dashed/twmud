@@ -263,6 +263,8 @@ pub struct EndsWithThem {
     /// Whoever fought them, from the newest in the game to the oldest. They fight nobody now, and stand. But
     /// whoever was berserk still is.
     pub(super) attackers: Vec<CharacterId>,
+    /// Stops to report to the program log because the target's count was already zero.
+    pub(crate) too_few: usize,
     /// The rooms that were forests by them, and are what they were again.
     pub(super) rooms: Vec<RoomId>,
 }
@@ -280,6 +282,7 @@ impl EndsWithThem {
 
     fn and(mut self, others: EndsWithThem) -> EndsWithThem {
         self.attackers.extend(others.attackers);
+        self.too_few += others.too_few;
         self.rooms.extend(others.rooms);
         self
     }
@@ -833,9 +836,12 @@ impl World {
         if let Some(rider) = rider {
             self.take_position(rider, Position::Standing);
         }
+        let rooms = self.end_rites(character);
+        let (attackers, too_few) = self.forget_opponent(character);
         let ends = EndsWithThem {
-            rooms: self.end_rites(character),
-            attackers: self.forget_opponent(character),
+            rooms,
+            attackers,
+            too_few,
         };
         Left {
             followers,

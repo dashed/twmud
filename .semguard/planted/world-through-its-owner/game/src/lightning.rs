@@ -29,6 +29,8 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     let _ = world.charm(who, whom, Charm::ForGood); //~ world-through-its-owner
     let _ = world.start_fight(who, whom); //~ world-through-its-owner
     world.stop_fight(who); //~ world-through-its-owner
+    let _ = world.stop_with_notice(who); //~ world-through-its-owner
+    let _ = world.too_many_attackers(whom); //~ world-through-its-owner
     world.sends_pulse(who); //~ world-through-its-owner
     world.leaves_energy(who, who, planted()); //~ world-through-its-owner
     world.takes_charges(who, true); //~ world-through-its-owner

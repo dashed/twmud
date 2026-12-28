@@ -263,7 +263,12 @@ fn returns(
         }
         fights_go_along(game, shape, own);
     }
-    Ok(game.world_mut().shape_ends(returned))
+    let back = game.world_mut().shape_ends(returned);
+    if let Some(from) = &back.from {
+        // trans_fights may leave fights for extract_char to stop.
+        fight::too_few(game, from.left.ends.too_few);
+    }
+    Ok(back)
 }
 
 /// Somebody goes on fighting in another body, and whoever fights them fights that one, from the newest

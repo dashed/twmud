@@ -43,6 +43,7 @@ fn a_captive_need_not_fight_back() {
     }
     let (other, off) = fights.stop(who, end);
     assert!(other.is_some() == fought);
+    assert!(!other.is_some_and(|(_, too_few)| too_few));
     let before = MonsterFlags(kani::any());
     let bit = MonsterFlags::PATTACK;
     let after = before.without(off);
@@ -64,7 +65,7 @@ fn a_captive_need_not_fight_back() {
     // The holder stops, then begins again. The third attacker keeps their turn.
     // The holder waits for the next round and must take a fresh hold.
     if who == holder && !death {
-        assert!(other == Some(captive));
+        assert!(other == Some((captive, false)));
         let round = &mut fights.fights;
         assert!(round.begin(holder.birth(), captive.birth()) == Beginning::Begun);
         if fights_back && !taken {
@@ -104,6 +105,7 @@ fn the_count_follows_each_arrival_and_departure() {
     if let Some(more) = fighting.checked_add(1) {
         let expected = if count <= 126 { count + 1 } else { count };
         assert!(missed.counted(more) == expected);
+        assert!(missed.too_many(more) == (count == 127));
     }
     if fighting != 0 {
         let left = fighting - 1;
@@ -146,7 +148,7 @@ fn a_shortfall_stays_with_its_body() {
     assert!(fights.attacker_count(own) == before);
     assert!(fights.attacker_count(shape) == 1);
     let end = if kani::any() { End::Death } else { End::Stop };
-    assert!(fights.stop(first, end).0 == Some(shape));
+    assert!(fights.stop(first, end).0 == Some((shape, false)));
     assert!(fights.stop(first, End::Stop).0.is_none());
     assert!(fights.attacker_count(shape) == 0);
     assert!(fights.opponent(last) == Some(shape));
@@ -154,7 +156,7 @@ fn a_shortfall_stays_with_its_body() {
     assert!(fights.attacker_count(own) == before);
 
     // Either the opponent goes over to the own body, or leaves the fight altogether.
-    assert!(fights.stop(last, End::Stop).0 == Some(shape));
+    assert!(fights.stop(last, End::Stop).0 == Some((shape, true)));
     assert!(fights.missed(shape).0 == 0);
     assert!(fights.attackers(shape).next().is_none());
     let moves = kani::any::<bool>();
@@ -164,9 +166,9 @@ fn a_shortfall_stays_with_its_body() {
     assert!(fights.attacker_count(own) == before + usize::from(moves));
     assert!(fights.opponent(other) == Some(own));
     assert!(fights.opponent(last) == moves.then_some(own));
-    assert!(fights.stop(other, End::Stop).0 == Some(own));
+    assert!(fights.stop(other, End::Stop).0 == Some((own, !moves && crowded)));
     if moves {
-        assert!(fights.stop(last, End::Stop).0 == Some(own));
+        assert!(fights.stop(last, End::Stop).0 == Some((own, crowded)));
     }
     assert!(fights.fights.is_empty());
     assert!(fights.uncounted.is_empty());
