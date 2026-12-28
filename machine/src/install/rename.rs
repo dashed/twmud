@@ -13,6 +13,10 @@ use rules::rename::{File, Found, Halt, Intent, Locked, Name, Pair, Pending, Side
 const MARK: &str = ".name-change";
 const BYTES: usize = 2 + 2 * FileName::LONGEST;
 
+fn missing() -> io::Error {
+    io::Error::from_raw_os_error(libc::ENOENT)
+}
+
 fn unexpected() -> io::Error {
     io::Error::new(
         ErrorKind::InvalidData,
@@ -129,8 +133,8 @@ impl Paths<'_> {
         // Both player folders are needed even when one name is gone.
         // Mail folders are optional unless mail must change hands.
         if file == File::Save || a.is_some() {
-            let source = from.ok_or_else(unexpected)?;
-            let target = to.ok_or_else(unexpected)?;
+            let source = from.ok_or_else(missing)?;
+            let target = to.ok_or_else(missing)?;
             if source.dev() != target.dev() {
                 return Err(io::Error::other("the folders are on different disks"));
             }
@@ -294,6 +298,9 @@ pub fn change(lib: &Path, old: &FileName, new: &FileName) -> Result<Answer, Unse
     };
     if old == new || matches!(before.save, Pair::Separate | Pair::Same | Pair::New) {
         return Ok(Answer::Taken);
+    }
+    if before.save == Pair::Neither {
+        return Ok(Answer::Kept(missing()));
     }
     let Some(plan) = Pending::for_move(*old, *new, before) else {
         return Ok(Answer::Kept(unexpected()));

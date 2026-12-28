@@ -55,13 +55,18 @@ pub(super) fn change(
     let [save, other, mail, stale] = before();
     assert!(save.is_some());
     if other.is_none() && mail.is_some() && stale.is_none() {
+        // An absent save keeps the system reason for the god's log.
+        let absent = FileName::of(b"PropAbsent").unwrap();
+        let moved = rename::change(lib, &absent, new).unwrap();
+        assert!(matches!(moved, Answer::Kept(why) if why.kind() == ErrorKind::NotFound
+            && why.raw_os_error().is_some()));
         // Only this case's empty destination for letters is unavailable.
         let target = lib.join(new.mail());
         let folder = target.parent().unwrap();
         let original = before();
         fs::remove_dir(folder).unwrap();
         let moved = rename::change(lib, old, new).unwrap();
-        assert!(matches!(moved, Answer::Kept(_)));
+        assert!(matches!(moved, Answer::Kept(why) if why.kind() == ErrorKind::NotFound));
         rename::ready(lib).unwrap();
         assert_eq!(before(), original);
         fs::create_dir(folder).unwrap();
