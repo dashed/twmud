@@ -111,6 +111,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // Bob is offline. Both packages must wait for him.
     ("two of a number", "post redbell propbob"),
     ("two of a number", "post bluebell propbob"),
+    ("ends", "post thing propcid"),
     ("the log", "post clasp propjan"),
     ("the log", "post ribbon propbob"),
     ("gods", "auth propgus wait  a bit"),
@@ -6067,10 +6068,11 @@ fn ends(seed: u64) -> History {
     let cid = under(CID, Skill::Sleep, 0, 0, AffectFlags::SLEEP);
     // They never throw what they need against a paralysis.
     let hal = under(HAL, Skill::Curse, 20, 100, AffectFlags(0));
-    let bob = Save {
+    let mut bob = Save {
         objects: vec![item(1, -1)],
         ..in_room(GUARDS, BOB)
     };
+    bob.points.gold = 2_000;
     let story = History::new("ends", seed, city)
         .player(ANN, in_room(BANK, ANN), false)
         .player(BOB, bob, false)
@@ -6154,11 +6156,53 @@ fn ends(seed: u64) -> History {
         .step("in a minute", &[(GOD, "shutdown timed 1")], 241)
         .ends("the time has come", &[(BOB, "look")])
         .log_in(ANN)
+        .log_in(BOB)
         .log_in(GOD)
-        .ends("a god starts it again", &[(GOD, "shutdown reboot")])
+        .step(
+            "a letter waits",
+            &[
+                (BOB, "post thing propcid"),
+                (GOD, "guild gm propann 2"),
+                (GOD, "qcontrol activate"),
+            ],
+            5,
+        )
+        .log_in(CID)
+        .step(
+            "before the day away",
+            &[(CID, "affects"), (ANN, "channels"), (ANN, "guild help")],
+            4,
+        )
+        .ends_after(
+            "a god starts it again",
+            &[(GOD, "shutdown reboot")],
+            24 * 60 * 60,
+        )
         .log_in(GOD)
+        .log_in(ANN)
+        .log_in(CID)
+        .step("the notice", &[(GOD, "goto 2638"), (GOD, "read 1")], 4)
+        .step(
+            "the next day",
+            &[
+                (ANN, "channels"),
+                (ANN, "guild help"),
+                (ANN, "guild list"),
+                (CID, "affects"),
+                (CID, "check"),
+                (CID, "receive"),
+                (CID, "check"),
+            ],
+            7,
+        )
         .ends("a god stops it", &[(GOD, "shutdown")])
         .log_in(BOB)
+        .log_in(CID)
+        .step(
+            "one delivery",
+            &[(CID, "check"), (CID, "inventory"), (BOB, "inventory")],
+            4,
+        )
         .stop()
 }
 
@@ -12088,11 +12132,35 @@ fn the_game_ends_when_a_god_says_so() {
         (everybody, ANN, "Rebooting..."),
         (everybody, GOD, "in 0.0 minutes."),
         (everybody, BOB, "has been canceled."),
+        (
+            "a letter waits",
+            BOB,
+            "She smiles and melts into the earth.",
+        ),
+        ("a letter waits", GOD, "Ok, they're now a guildmaster."),
+        ("before the day away", CID, "Spell : 'sleep'"),
+        ("before the day away", ANN, "quest     "),
+        ("before the day away", ANN, "guild desc [slot number]"),
+        ("the notice", GOD, "look after yourselves"),
+        ("the next day", ANN, "guild desc [slot number]"),
+        ("the next day", ANN, "Total guilds: 0 of 25"),
+        (
+            "the next day",
+            CID,
+            "You have nothing affecting you at this time.",
+        ),
+        ("the next day", CID, "You have 1 items waiting in storage."),
+        ("the next day", CID, "She hands you thing 1 from "),
+        ("one delivery", CID, "Nope... nothing for you."),
+        // Two copies would be listed as a heap, without the armor's condition.
+        ("one delivery", CID, "thing 1 (excellent condition)"),
     ];
     // Without the patch an early warning came, and whoever could not move got up.
     let reads_not = [
         (everybody, HAL, "forced you to 'wake'"),
         ("in twelve minutes", DEE, "[Automatic shutdown started by"),
+        ("the next day", ANN, "quest     "),
+        ("one delivery", BOB, "thing 1"),
     ];
     told.are_read_in(&reads, &reads_not);
     told.are_logged(&[

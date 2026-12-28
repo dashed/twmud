@@ -48,7 +48,8 @@ pub struct Player {
 }
 
 pub enum Act {
-    Start,
+    /// Seconds since the previous server stopped, or zero at the first start.
+    Start(u64),
     Connect(String),
     /// The connection that they made last is gone.
     HangUp(String),
@@ -119,7 +120,7 @@ impl History {
             first_name_trial: None,
             count_saves: false,
         }
-        .then("the server starts", Act::Start, 0)
+        .then("the server starts", Act::Start(0), 0)
     }
 
     /// The optional `-p` startup on this history alone.
@@ -256,7 +257,8 @@ impl History {
 
     /// The server is asked to stop, saves everyone, and starts again.
     pub fn restart(self) -> History {
-        self.stop().then("the server starts again", Act::Start, 0)
+        self.stop()
+            .then("the server starts again", Act::Start(DOWN), 0)
     }
 
     /// Something breaks in the server, and it saves everybody beside their last save.
@@ -266,10 +268,18 @@ impl History {
 
     /// These lines have the server end by itself, or its time has come. It starts again.
     pub fn ends(self, name: &str, typed: &[(&str, &str)]) -> History {
+        self.ends_after(name, typed, DOWN)
+    }
+
+    /// The same end, with this much time away before the next start.
+    pub fn ends_after(self, name: &str, typed: &[(&str, &str)], seconds: u64) -> History {
         let typed = typed.iter();
         let typed = typed.map(|(who, line)| (who.to_string(), line.to_string()));
-        self.then(name, Act::End(typed.collect()), 0)
-            .then("the server starts again", Act::Start, 0)
+        self.then(name, Act::End(typed.collect()), 0).then(
+            "the server starts again",
+            Act::Start(seconds),
+            0,
+        )
     }
 
     pub fn stop(self) -> History {
@@ -611,7 +621,8 @@ pub fn with_pages(
         r.step = n;
         let mut running = true;
         match &step.act {
-            Act::Start => {
+            Act::Start(seconds) => {
+                outside.time += *seconds;
                 // This server counts from 0. A fault of an earlier one is not made again.
                 let fault = side.fault.clone().filter(|f| f.pulse > r.pulse);
                 let fault = fault.map(|f| Fault {
@@ -656,7 +667,7 @@ pub fn with_pages(
                     _ => held.stop(),
                 };
                 r.report(report);
-                outside.time += (r.pulse - started) / PULSES_PER_SECOND + DOWN;
+                outside.time += (r.pulse - started) / PULSES_PER_SECOND;
                 outside.seed = outside.seed.wrapping_add(1);
                 r.build = side.then;
             }
