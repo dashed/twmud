@@ -182,6 +182,12 @@ def main():
     if phase == "new":
         print(json.dumps(now, indent=1))
         assert all(now.values()), "a command showed nothing"
+        if sys.argv[4:5] == ["--panels"]:
+            # The same failed put or wear before and after a handoff would also agree.
+            assert now["look in bag"].count("a load of bread") == 1, now
+            heads = [line for line in now["equipment"] if line.startswith("[ 6] <worn on head>")]
+            assert len(heads) == 1 and "helmet" in heads[0], now
+            assert "hail: say Well met" in now["alias"] and "bye: wave" in now["alias"], now
         with open(seen, "w") as file:
             json.dump(now, file)
     with open(seen) as file:
