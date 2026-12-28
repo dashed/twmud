@@ -718,7 +718,7 @@ impl<'a> Host<'a> {
                 "give2" => programs.give(self, moment, Who(*first), Who(*second), What(*third)),
                 "give" => old.give(self, moment, Who(*first), Who(*second), What(*third)),
                 "bribe" => old.bribe(self, moment, Who(*first), Who(*second), *third as i32),
-                "spell" => old.spell(self, moment, Who(*first), Who(*second), *third as i32),
+                "spell" => old.spell(self, moment, Who(*first), Who(*second), *third as i32, None),
                 _ => panic!("{name}?"),
             },
             Fire::Said(name, who, said) => {

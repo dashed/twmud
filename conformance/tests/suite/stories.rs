@@ -6818,6 +6818,9 @@ endif
 >all_greet_prog 101
 say My old welcome still carries.
 ~
+>spell_prog all
+say I heard that spell.
+~
 @
 ",
     ),
@@ -6833,6 +6836,7 @@ say My old welcome still carries.
   DoWith(guest) {
     [
     look victim
+    cast 'armor' victim
     east
     west
     ]
@@ -11520,7 +11524,12 @@ fn programs_of_fights_do_the_same() {
         assert!(heard.contains(text), "{heard}");
         let guest = &one.read[&("a last welcome".to_owned(), GOD.to_owned())];
         assert!(guest.contains(" is in top form."), "{guest}");
-        let (_, passing) = guest.split_once("Helen is sitting here.").expect(guest);
+        let (cast, passing) = guest.split_once("Helen is sitting here.").expect(guest);
+        let (works, reply) = cast.split_once("is less vulnerable now.").expect(guest);
+        assert!(works.contains("Ok."), "{guest}");
+        assert!(reply.contains("I heard that spell."), "{guest}");
+        assert_eq!(guest.matches("I heard that spell.").count(), 1, "{guest}");
+        assert!(!guest.contains("The magic fizzles against the dead body"), "{guest}");
         let (awake, sleeping) = passing.split_once("Helen is sleeping here.").expect(guest);
         let (old, after) = awake.split_once("A last welcome.").expect(guest);
         assert!(old.contains("My old welcome still carries."), "{guest}");

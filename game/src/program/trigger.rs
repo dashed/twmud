@@ -377,7 +377,7 @@ impl Programs {
             if !greets {
                 return None;
             }
-            let death = during.and_then(|program| program.greeter(world, here));
+            let death = during.and_then(|program| program.answering(world, here));
             let mut start = self.monster(world, moment, monster)?;
             start.death = death;
             start.each(BOTH, |look, function| {

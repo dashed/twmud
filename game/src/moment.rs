@@ -118,10 +118,10 @@ impl<'a, D> WhileDying<'a, D> {
         }
     }
 
-    /// A visitor can return in the middle of the monster's last program.
-    /// Only that monster can take its death into its own greeting. The
+    /// A monster can greet a visitor or answer a spell in its last program.
+    /// Only that monster can take its death into its own reply. The
     /// interpreter still checks who does each command, including DoWith.
-    pub(crate) fn greeter<T: Copy + Eq>(
+    pub(crate) fn answering<T: Copy + Eq>(
         &self,
         world: &(impl Deaths<T, Death = D> + ?Sized),
         owner: Here<'_, T>,
@@ -467,7 +467,7 @@ mod proofs {
         let mut moment = Moment::begins();
         let death = active.then_some(&during).and_then(|program| {
             let here = moment.here(&world, if other_owner { speaker } else { owner })?;
-            program.greeter(&world, here)
+            program.answering(&world, here)
         });
         let own = active && rose && owner == speaker && actor == speaker;
         let acts = moment.acting(&world, actor, death);
@@ -571,6 +571,10 @@ mod proofs {
                 assert_eq!(none.awake(seen, now, signs), up && free);
                 assert_eq!(first.awake(seen, now, signs), (up || seen == who) && free);
                 assert_eq!(reply.awake(seen, now, signs), (up || both) && free);
+                // GET_POS(target) == POSITION_DEAD in spell_parser.c and skills.c.
+                let target = reply.report(seen, now, 0).position;
+                assert_eq!(target == Position::Dead.into(), now.number() == 0 && !both);
+                kani::cover!(now.number() == 0 && both && !free, "target cannot answer");
                 kani::cover!(both && !up && !free, "a paralysed speaker");
                 kani::cover!(seen == who && who != also && !up && free, "the outer voice");
                 if who != also {
@@ -691,6 +695,7 @@ mod proofs {
         );
         assert_eq!(reply.command_position(&world, who, None, dead), dead);
         let shown = reply.shown_position(who, Position::Dead.into());
+        assert_ne!(shown, Position::Dead.into());
         assert_eq!(shown.known(), Some(at));
         let wounds: i32 = kani::any();
         let report = reply.report(who, Position::Dead.into(), wounds);

@@ -55,7 +55,7 @@ pub trait Connections: View {
     fn keep(&mut self, line: LogLine<'_>);
 }
 
-/// The same account of a person for Score, Look and the posture commands.
+/// The same account of a person for Score, Look, posture commands and spell targets.
 pub(crate) fn reported(game: &impl Connections, who: CharacterId) -> Option<Reported> {
     let life = game.world().character(who)?.life();
     Some(

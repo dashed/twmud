@@ -37,7 +37,11 @@ hears("game/src/telling.rs").
 hears("server/src/programs.rs").
 again(F, File, Line) :- hears(File), runs(F, _),
   ref(F, "game::world::live::World::is_awake", K, File, Line), K != "use".
-% Only a monster's death programs can lend that death to a nested greeting.
+% Whether a spell fizzles on a body depends on the position it shows.
+% The caster still has to meet the ordinary requirements for casting.
+again(F, File, Line) :- symbol(F, function, "is_dead"), File = "game/src/spells/caster.rs",
+  ref(F, Part, K, File, Line), K != "use", body(Part), runs(F, _).
+% Only a monster's death programs can lend that death to a nested reply.
 starts_program(F) :- symbol(F, function, "runs"), defined_at(F, "server/src/fighting.rs", _).
 again(F, File, Line) :- ref(F, "server::play::Play::death_program", K, File, Line),
   K != "use", runs(F, _), !starts_program(F).

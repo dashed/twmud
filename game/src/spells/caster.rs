@@ -11,7 +11,7 @@ use crate::effects::change::On;
 use crate::fight::Means;
 use crate::skills::{Learning, Played, Skill, UserScene as _};
 use crate::slot::Slot;
-use crate::telling::{Line, Telling};
+use crate::telling::{Line, Telling, reported};
 use crate::world::code::ItemKind;
 use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, ItemTraits, World};
@@ -84,8 +84,7 @@ impl<S: Played> Scene for S {
     }
 
     fn is_dead(&self, who: CharacterId) -> bool {
-        let who = self.world().character(who);
-        who.is_some_and(|who| who.life().position() == Position::Dead.into())
+        reported(self, who).is_some_and(|target| target.position == Position::Dead.into())
     }
 
     fn is_magic_free(&self) -> bool {

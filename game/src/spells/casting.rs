@@ -422,6 +422,7 @@ pub trait Scene: UserScene {
     /// The one who casts, as they are now. None if they are gone.
     fn caster(&self) -> Option<Caster>;
 
+    /// Only a target showing the dead position makes this cast fizzle.
     fn is_dead(&self, who: CharacterId) -> bool;
 
     /// No magic works in this room. Gods do not ask.

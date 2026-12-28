@@ -76,8 +76,8 @@ pub struct Play<'a, P = ()> {
     pub game: &'a mut Game,
     pub(crate) last_words: LastWords<'a, CharacterId>,
     /// Only while the monster runs its own death program. A visitor can
-    /// return before it ends, even when the visitor did the last command.
-    greeting: Option<&'a WhileDying<'a>>,
+    /// return or cast a spell before it ends.
+    speaker: Option<&'a WhileDying<'a>>,
     by: P,
 }
 
@@ -93,7 +93,7 @@ impl Game {
             sessions,
             game: self,
             last_words: LastWords::NONE,
-            greeting: None,
+            speaker: None,
             by: (),
         }
     }
@@ -107,14 +107,14 @@ impl<P> Play<'_, P> {
             sessions: self.sessions,
             game: self.game,
             last_words,
-            greeting: None,
+            speaker: None,
             by: (),
         }
     }
 
     pub(crate) fn death_program<'a>(&'a mut self, during: &'a WhileDying<'_>) -> Play<'a> {
         let mut play = self.during_death(during);
-        play.greeting = Some(during);
+        play.speaker = Some(during);
         play
     }
 
@@ -124,7 +124,7 @@ impl<P> Play<'_, P> {
             sessions: self.sessions,
             game: self.game,
             last_words: self.last_words,
-            greeting: self.greeting,
+            speaker: self.speaker,
             by: Doer { who, whose },
         }
     }
@@ -783,7 +783,7 @@ impl<P> movement::Scene for Play<'_, P> {
 
     fn run_greetings(&mut self, who: CharacterId) {
         let (programs, moment) = (self.programs(), &mut Moment::begins());
-        let greeting = self.greeting;
+        let greeting = self.speaker;
         programs.old().greet(self, moment, who, greeting);
         programs.greet(self, moment, who, greeting);
     }
@@ -899,9 +899,10 @@ impl<P> Magic for Play<'_, P> {
 
     fn notices(&mut self, monster: CharacterId, caster: CharacterId, spell: Means) {
         let (programs, moment) = (self.programs(), &mut Moment::begins());
+        let speaker = self.speaker;
         programs
             .old()
-            .spell(self, moment, monster, caster, spell.number());
+            .spell(self, moment, monster, caster, spell.number(), speaker);
     }
 }
 

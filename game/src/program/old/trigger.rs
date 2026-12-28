@@ -379,7 +379,7 @@ impl<'a> OldPrograms<'a> {
                 Trigger::AllGreet
             };
             let cast = Cast {
-                death: during.and_then(|program| program.greeter(world, here)),
+                death: during.and_then(|program| program.answering(world, here)),
                 ..others(monster, Some(who))
             };
             self.percent(world, moment, trigger, cast);
@@ -442,6 +442,7 @@ impl<'a> OldPrograms<'a> {
         monster: W::Character,
         caster: W::Character,
         spell: i32,
+        during: Option<&WhileDying<'_, DeathIn<W>>>,
     ) {
         let Some(here) = moment.here(world, monster) else {
             return;
@@ -450,24 +451,22 @@ impl<'a> OldPrograms<'a> {
         if monster == caster || world.place_of(here) == NOWHERE || !is_awake {
             return;
         }
-        self.each(
-            world,
-            moment,
-            Trigger::Spell,
-            others(monster, Some(caster)),
-            |_, program| {
-                let word = first_that_counts(&program.argument).0;
-                Wanted::if_true(match &word[..] {
-                    _ if small_number(&word) == spell => true,
-                    b"all" => true,
-                    b"offensive" => SpellKind::Offensive.has(spell),
-                    b"defensive" => !SpellKind::Offensive.has(spell),
-                    b"areafx" => SpellKind::OnAnArea.has(spell),
-                    b"heal" => SpellKind::Healing.has(spell),
-                    _ => false,
-                })
-            },
-        );
+        let cast = Cast {
+            death: during.and_then(|program| program.answering(world, here)),
+            ..others(monster, Some(caster))
+        };
+        self.each(world, moment, Trigger::Spell, cast, |_, program| {
+            let word = first_that_counts(&program.argument).0;
+            Wanted::if_true(match &word[..] {
+                _ if small_number(&word) == spell => true,
+                b"all" => true,
+                b"offensive" => SpellKind::Offensive.has(spell),
+                b"defensive" => !SpellKind::Offensive.has(spell),
+                b"areafx" => SpellKind::OnAnArea.has(spell),
+                b"heal" => SpellKind::Healing.has(spell),
+                _ => false,
+            })
+        });
     }
 
     /// An hour of the day begins. The hours go from 1 to 24.
