@@ -245,6 +245,7 @@ fn an_aura_does_the_same_as_in_the_server() {
     let mut server = rig();
     energy(&mut server);
     charges(&mut server);
+    upkeep(&mut server);
     server.tell("replaces_target");
     reaches(&outcomes, 2_000, encounters, |both| {
         for (scene, all, seed) in both {
@@ -269,6 +270,18 @@ fn an_aura_does_the_same_as_in_the_server() {
         .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains("create an ice aura")));
     assert!(ice, "{:?}", active.events);
     assert_eq!(scene.ours_reads("aura ice", 4), active);
+
+    // The last name ends the list. Nobody can start an aura by that name.
+    let all = [Next::Types("aura error".to_owned()), Next::Pulses(80)];
+    let seen = scene.server_goes_on(&mut server, &all, 4);
+    assert_eq!(scene.ours_goes_on(&all, 4), seen);
+    assert_eq!(seen.len(), 2);
+    assert!(seen.iter().all(|one| one.rites.is_empty()));
+    let listed = seen[0]
+        .events
+        .iter()
+        .any(|e| matches!(e, Event::Reads { who: 0, text } if text.contains(TEXTS[33])));
+    assert!(listed, "{:?}", seen[0].events);
 
     // A replacement under the same number is a different room. If the
     // original is still there its zone now is the one that counts.
@@ -315,6 +328,55 @@ fn an_aura_does_the_same_as_in_the_server() {
     assert_eq!(theirs[1].things.len(), 1);
     assert_eq!(theirs[1].things[0].number, -1);
     assert_eq!(scene.ours_goes_on(&all, 4), theirs);
+}
+
+/// Four payments cover creation and nine beats. The next one must end it,
+/// with one notice, even after another interval has passed.
+fn upkeep(server: &mut conformance::drive::Program) {
+    for (name, price, gap) in [
+        ("fire", 5, 20),
+        ("ice", 10, 24),
+        ("acid", 15, 28),
+        ("decompose", 5, 20),
+        ("protection", 10, 20),
+        ("lightning", 20, 28),
+        ("reflection", 15, 20),
+        ("nova", 25, 28),
+    ] {
+        let mut me = somebody();
+        me.is_also(Class::Paladin, 100);
+        me.knows = vec![(Skill::Aura, 100)];
+        me.mana = price * 4;
+        let scene = in_a_field(vec![me]);
+        let all = [
+            Next::Types(format!("aura {name}")),
+            // The first beat always comes at twenty. Catch the third and ninth.
+            Next::Pulses(19 + 2 * gap),
+            Next::Pulses(1),
+            Next::Pulses(6 * gap - 1),
+            Next::Pulses(1),
+            Next::Pulses(gap - 1),
+            Next::Pulses(1),
+            Next::Pulses(gap),
+        ];
+        let seen = scene.server_goes_on(server, &all, 4);
+        assert_eq!(scene.ours_goes_on(&all, 4), seen, "{name}");
+        assert_eq!(seen.len(), all.len(), "{name}");
+        let runs_out = format!("You no longer have enough mana to upkeep your {name} aura.");
+        for (i, paid) in [1, 1, 2, 3, 4, 4, 4, 4].into_iter().enumerate() {
+            let one = &seen[i];
+            assert_eq!(
+                one.people[0].mana,
+                i64::from(price) * (4 - paid),
+                "{name} {i}"
+            );
+            assert_eq!(one.rites.len(), usize::from(i < 6), "{name} {i}");
+            let notices = one.events.iter().filter(
+                |event| matches!(event, Event::Reads { who: 0, text } if text.contains(&runs_out)),
+            );
+            assert_eq!(notices.count(), usize::from(i == 6), "{name} {i}");
+        }
+    }
 }
 
 /// What remains after a spell, who may claim it, and how the charges leave in a kick.
