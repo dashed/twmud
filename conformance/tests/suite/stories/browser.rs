@@ -122,7 +122,11 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
         assert_eq!(next["num"], json!(lit.then_some(374)));
         assert_eq!(died["kind"], "died");
         assert_eq!(died["num"], 374);
-        let room = died["map"].as_array().unwrap().iter().find(|room| room["num"] == 374);
+        let room = died["map"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|room| room["num"] == 374);
         if lit {
             let at = room.expect("the visible trap is on the map");
             assert_eq!(at["note"], "You died here.");
@@ -134,7 +138,10 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
         let death_at = events.iter().position(|v| v["kind"] == "died").unwrap();
         let menu = &events[death_at + 1];
         assert_eq!(menu["kind"], "menu");
-        assert_eq!(menu["label"], json!({"zone":"", "name":"Not in the game", "exits":""}));
+        assert_eq!(
+            menu["label"],
+            json!({"zone":"", "name":"Not in the game", "exits":""})
+        );
         if !lit {
             assert_eq!(
                 next["label"],
@@ -168,8 +175,15 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
     } else if name == "trade" {
         // city_with replaces every way out of these rooms.
         for (room, exits) in [(BANK, "down"), (GROCER, "up, down"), (PAWNSHOP, "up, down")] {
-            let shown = of("room").find(|v| v["num"] == room).expect("a stop on the trade route");
-            let here = shown["map"].as_array().unwrap().iter().find(|v| v["num"] == room).unwrap();
+            let shown = of("room")
+                .find(|v| v["num"] == room)
+                .expect("a stop on the trade route");
+            let here = shown["map"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v["num"] == room)
+                .unwrap();
             assert_eq!(shown["label"]["exits"], format!("Exits: {exits}"));
             assert_eq!(shown["label"]["name"], here["name"]);
             // The map keeps a shorter zone name than the panel may show.
