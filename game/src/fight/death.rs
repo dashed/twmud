@@ -15,6 +15,7 @@ use crate::decay::{How, Origin};
 use crate::effects::race;
 use crate::following;
 use crate::leaving::{self, Leaver};
+use crate::moment::WhileDying;
 use crate::morgue;
 use crate::movement::come_into;
 use crate::newcomers::{self, Finish, Making, Parts};
@@ -46,7 +47,7 @@ pub trait Dying: Making + Saving + Sweeps + crate::actions::FileLog {
     /// The program of the zone for a player who dies there: `zprog_death_trigger`. True if they are to
     /// lose nothing, as in an arena: only for a 1, and no other number that a program gives back. No
     /// program takes a player out of the game who is dying.
-    fn spares(&mut self, who: CharacterId) -> bool;
+    fn spares(&mut self, during: &WhileDying<'_>) -> bool;
     /// The one for a player who has died in an arena, and lives again: `zprog_arena_trigger`. True if
     /// it has seen to them, for any number but 0. They may have left the game after it.
     fn sees_to(&mut self, who: CharacterId) -> bool;
@@ -102,7 +103,7 @@ pub fn dies(scene: &mut impl Dying, death: Settled) -> Option<ItemId> {
         false => comes_home(scene, death).spared(),
     };
     let who = death.who();
-    let is_spared = is_player(scene.world(), who) && scene.spares(who);
+    let is_spared = is_player(scene.world(), who) && scene.spares(&WhileDying::for_zone(&death));
     let world = scene.world();
     let is_murdered = death.is_for_the_morgue() && world.is_free_for_all();
     if is_spared || plays && (is_arena(world, who) || is_murdered) {

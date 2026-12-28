@@ -91,6 +91,7 @@ use super::{Character, CharacterId, Energy, Who, World};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::race;
+use crate::moment::Standing;
 use crate::random::Random;
 use crate::save::{Installed, LongText, record};
 
@@ -137,7 +138,7 @@ pub struct Settled {
     who: CharacterId,
     attacked_first: bool,
     for_the_morgue: bool,
-    last_points: Option<(Living, UnixTime)>,
+    last_words: Option<(Standing, UnixTime)>,
 }
 
 /// Whoever died is in their own body, where they died: [`World::comes_home`]. They lose something for it
@@ -194,7 +195,7 @@ impl Death {
             who: self.who,
             attacked_first: self.attacked_first,
             for_the_morgue: false,
-            last_points: None,
+            last_words: None,
         }
     }
 }
@@ -204,10 +205,18 @@ impl Settled {
         self.who
     }
 
-    /// Only a shape going back to its own body can pass these points on.
-    pub(crate) fn after_words(mut self, shown: Option<Living>, now: UnixTime) -> Self {
-        self.last_points = shown.map(|points| (points, now));
+    pub(crate) fn after_words(mut self, shown: Option<Standing>, now: UnixTime) -> Self {
+        self.last_words = shown.map(|speaker| (speaker, now));
         self
+    }
+
+    pub(crate) fn speaker(&self) -> Option<Standing> {
+        self.last_words.map(|(speaker, _)| speaker)
+    }
+
+    fn points_for_return(&mut self) -> Option<(Living, UnixTime)> {
+        let (speaker, now) = self.last_words.take()?;
+        Some((speaker.points()?, now))
     }
 
     /// Whether they had begun the fight in which they died: [`World::is_aggressor`].
@@ -771,7 +780,7 @@ impl World {
     /// their own body. Nothing changes for anybody else.
     pub fn comes_home(&mut self, mut death: Settled) -> (AtHome, Option<Back>) {
         let died = death.who;
-        let shown = death.last_points.take();
+        let shown = death.points_for_return();
         let is_alone = self.who_is(died) == died && self.body_of(died) == died;
         if self.character(died).is_none() || is_alone {
             return (AtHome(death), None);
@@ -1091,6 +1100,25 @@ impl World {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    impl Settled {
+        pub(crate) fn at_zone_for_proof(
+            speaker: Option<Standing>,
+            now: UnixTime,
+            stays: bool,
+        ) -> (Self, Option<(Living, UnixTime)>) {
+            let died = Death {
+                who: CharacterId::for_proof(),
+                attacked_first: kani::any(),
+            };
+            let mut settled = died.unrewarded().after_words(speaker, now);
+            if kani::any() {
+                settled = settled.for_the_morgue();
+            }
+            let sent = if stays { None } else { settled.points_for_return() };
+            (settled, sent)
+        }
+    }
 
     #[kani::proof]
     fn a_player_from_a_save_stands_until_the_first_change() {

@@ -779,6 +779,10 @@ player who goes on changing, and may promise this and no more:
   as on an ordinary return. The fight history compares that number and the one hit
   point the arena sees next. Kani checks that the start at one also holds for a
   body already alive when the shape died.
+  On the flag field a shape stays. The same history checks the zone reading the
+  wolf's points, giving it seven, and seeing one when the arena answers. Kani
+  checks the same transfer on the death, including after marking a murder.
+  Returning consumes the view once. Staying on the field leaves it for the zone.
 - **Missing** Other sequences in the game, including fights and skills, still have to ask about
   each continuation. The program walks use one real world for presence and the trace for other
   properties. They do not prove every effect of a command in the server.

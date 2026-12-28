@@ -86,23 +86,46 @@ impl Deaths<CharacterId> for World {
 /// A monster stands for its last words, without coming back to life.
 pub const AT_DEATH: Position = Position::Standing;
 
+/// Only a monster that stood for a program can still be standing when
+/// the zone speaks. It may have stood without being given hit points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Standing(Option<Living>);
+
+impl Standing {
+    pub(crate) fn points(self) -> Option<Living> {
+        self.0
+    }
+}
+
 /// From the first program of a killing until the last. Both languages
 /// see the same number of hit points. It never changes the life that ended.
 pub struct WhileDying<'a, D = Settled> {
     pub death: &'a D,
-    points: Cell<Option<Living>>,
+    speaker: Cell<Option<Standing>>,
 }
 
 impl<'a, D> WhileDying<'a, D> {
     pub(crate) fn new(death: &'a D) -> Self {
+        Self::with_speaker(death, None)
+    }
+
+    fn with_speaker(death: &'a D, speaker: Option<Standing>) -> Self {
         Self {
             death,
-            points: Cell::new(None),
+            speaker: Cell::new(speaker),
         }
     }
 
-    pub(crate) fn finish(self) -> Option<Living> {
-        self.points.into_inner()
+    pub(crate) fn finish(self) -> Option<Standing> {
+        self.speaker.into_inner()
+    }
+}
+
+impl<'a> WhileDying<'a> {
+    /// Coming out of a shape has already used up its last words.
+    /// On the flag field they are still the words of this very body.
+    pub(crate) fn for_zone(death: &'a Settled) -> Self {
+        Self::with_speaker(death, death.speaker())
     }
 }
 
@@ -110,15 +133,13 @@ impl<'a, D> WhileDying<'a, D> {
 /// The speakers outside it still stand. This cannot let anyone act.
 #[derive(Clone, Copy)]
 pub struct LastWords<'a, T> {
-    speaker: Option<(T, &'a Cell<Option<Living>>)>,
-    standing: bool,
+    speaker: Option<(T, &'a Cell<Option<Standing>>)>,
     outside: Option<&'a LastWords<'a, T>>,
 }
 
 impl<T: Copy + Eq> LastWords<'_, T> {
     pub const NONE: Self = Self {
         speaker: None,
-        standing: false,
         outside: None,
     };
 
@@ -128,27 +149,26 @@ impl<T: Copy + Eq> LastWords<'_, T> {
         during: &'a WhileDying<'_, W::Death>,
     ) -> LastWords<'a, T> {
         LastWords {
-            speaker: Some((world.who_died(during.death), &during.points)),
-            standing: false,
+            speaker: Some((world.who_died(during.death), &during.speaker)),
             outside: Some(self),
         }
     }
 
     pub fn rises<W: Deaths<T> + ?Sized>(&mut self, world: &W, death: &W::Death) {
-        if self
-            .speaker
-            .is_some_and(|(who, _)| who == world.who_died(death))
+        if let Some((who, speaker)) = self.speaker
+            && who == world.who_died(death)
+            && speaker.get().is_none()
         {
-            self.standing = true;
+            speaker.set(Some(Standing(None)));
         }
     }
 
-    fn shown(&self, who: T) -> Option<&Cell<Option<Living>>> {
+    fn shown(&self, who: T) -> Option<&Cell<Option<Standing>>> {
         let mut next = Some(self);
         while let Some(words) = next {
-            if words.standing
-                && let Some((speaker, points)) = words.speaker
+            if let Some((speaker, points)) = words.speaker
                 && speaker == who
+                && points.get().is_some()
             {
                 return Some(points);
             }
@@ -162,7 +182,7 @@ impl<T: Copy + Eq> LastWords<'_, T> {
     }
 
     pub fn hit_points(&self, who: T) -> Option<i32> {
-        self.shown(who)?.get().map(Living::points)
+        self.shown(who)?.get()?.points().map(Living::points)
     }
 
     /// Only the standing speaker gets a number for the rest of the programs.
@@ -171,7 +191,7 @@ impl<T: Copy + Eq> LastWords<'_, T> {
         let Some(points) = self.shown(who) else {
             return false;
         };
-        points.set(Some(Living::nearest(asked, most())));
+        points.set(Some(Standing(Some(Living::nearest(asked, most())))));
         true
     }
 }
@@ -427,9 +447,30 @@ mod proofs {
                     let mut later = none.inside(&world, &new);
                     later.rises(&world, dying.death());
                     assert!(later.hit_points(who).is_none());
-                    assert!(new.finish().is_none());
-                    assert_eq!(other.finish().map(Living::points), Some(inner));
-                    assert_eq!(during.finish().map(Living::points), left);
+                    assert!(new.finish().unwrap().points().is_none());
+                    assert_eq!(other.finish().unwrap().points().unwrap().points(), inner);
+                    let speaker = during.finish();
+                    assert_eq!(speaker.unwrap().points().map(Living::points), left);
+
+                    // The zone can ask again only if the same shape remains.
+                    let stays: bool = kani::any();
+                    let now = crate::calendar::UnixTime(kani::any());
+                    let (death, sent) = super::Settled::at_zone_for_proof(speaker, now, stays);
+                    let remaining = WhileDying::for_zone(&death).finish();
+                    assert_eq!(remaining, if stays { speaker } else { None });
+                    assert_eq!(
+                        sent.map(|(points, time)| (points.points(), time)),
+                        left.filter(|_| !stays).map(|points| (points, now))
+                    );
+                    let at_zone = WhileDying::with_speaker(dying.death(), remaining);
+                    let zone = none.inside(&world, &at_zone);
+                    assert_eq!(zone.hit_points(who), left.filter(|_| stays));
+                    assert_eq!(zone.gives(who, 7, || 7), stays);
+                    assert_eq!(zone.hit_points(who), stays.then_some(7));
+                    assert!(zone.hit_points(also).is_none());
+                    assert!(none.hit_points(who).is_none());
+                    kani::cover!(stays && seen == who, "the flag field");
+                    kani::cover!(!stays && seen == who, "back in their own body");
                 }
                 kani::cover!(who != also && seen == who, "the first speaker");
                 kani::cover!(who != also && seen == also, "the second speaker");

@@ -9,4 +9,10 @@ uses_part(F, Part, File, Line) :- ref(F, Part, Kind, File, Line),
 telling(F) :- symbol(F, function, "killed"), defined_at(F, "game/src/fight/killed.rs", _).
 again(F, File, Line) :- uses_part(F, _, File, Line), !telling(F).
 again(F, File, Line) :- uses_part(F, Part, File, Line), uses_part(F, Part, File, Other), Line != Other.
+% The zone gets that view once, after any return from a shape.
+zone_view(F, File, Line) :- ref(F, "game::moment::WhileDying::for_zone", K, File, Line),
+  K != "use", runs(F, _).
+zone_answer(F) :- symbol(F, function, "dies"), defined_at(F, "game/src/fight/death.rs", _).
+again(F, File, Line) :- zone_view(F, File, Line), !zone_answer(F).
+again(F, File, Line) :- zone_view(F, File, Line), zone_view(F, File, Other), Line != Other.
 again(F, File, Line)

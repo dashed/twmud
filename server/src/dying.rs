@@ -1,6 +1,7 @@
 //! What a death asks of the rest of the game, as [`Play`] sees to it.
 
 use game::fight::{Dying, Most};
+use game::moment::WhileDying;
 use game::program::OfZone;
 use game::session::Account;
 use game::world::live::{CharacterId, ItemId, RoomId};
@@ -9,8 +10,10 @@ use game::{decay, looking, presence, recovery};
 use crate::play::Play;
 
 impl<P> Dying for Play<'_, P> {
-    fn spares(&mut self, who: CharacterId) -> bool {
-        self.zone_says(OfZone::Death, who) == 1
+    fn spares(&mut self, during: &WhileDying<'_>) -> bool {
+        self.during_death(during)
+            .zone_says(OfZone::Death, during.death.who())
+            == 1
     }
 
     fn sees_to(&mut self, who: CharacterId) -> bool {

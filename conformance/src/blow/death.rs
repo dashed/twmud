@@ -7,6 +7,7 @@ use game::calendar::{Clock, UnixTime};
 use game::channels::Blocked;
 use game::decay::{self, How};
 use game::fight::{Dying, Most};
+use game::moment::WhileDying;
 use game::newcomers::{Making, Parts};
 use game::player::ToWrite;
 use game::player::saving::Saving;
@@ -253,7 +254,8 @@ impl game::actions::FileLog for Ours<'_> {
 }
 
 impl Dying for Ours<'_> {
-    fn spares(&mut self, who: CharacterId) -> bool {
+    fn spares(&mut self, during: &WhileDying<'_>) -> bool {
+        let who = during.death.who();
         self.part("zone_death", vec![self.number(who)]);
         self.estate(who).spares
     }

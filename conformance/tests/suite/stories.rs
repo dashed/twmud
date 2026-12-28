@@ -6686,7 +6686,7 @@ const PROGRAMS_OF_FIGHTS: [(&str, &str); 17] = [
     ),
     ("progs/objprog.ini", "1597 ring\n"),
     ("progs/roomprog.ini", "3106 cafe\n"),
-    ("progs/zoneprog.ini", "3106 city\n"),
+    ("progs/zoneprog.ini", "3106 city\n33300 city\n"),
     (
         "mobprogs/mourner.prg",
         "\
@@ -6708,6 +6708,16 @@ endif
         "progs/zoneprogs/city.prg",
         "\
 >death_prog(ch=$n) {
+  if(GetName(ch) == \"propgus\") {
+    SendToChar(\"On the field I have \" + Str(GetFlags(ch, \"HP\")) + \" points.\", ch)
+    if(GetFlags(ch, \"HP\") > 1) {
+      SendToChar(\"I kept the wolf's strength on the field.\", ch)
+    }
+    SetFlags(ch, \"HP\", 7)
+    if(GetFlags(ch, \"HP\") == 7) {
+      SendToChar(\"The field gives me seven.\", ch)
+    }
+  }
   if(GetName(ch) == \"propeve\") {
     SendToChar(\"In my own body I have \" + Str(GetFlags(ch, \"HP\")) + \" points.\", ch)
     if(GetFlags(ch, \"HP\") > 1) {
@@ -6722,6 +6732,11 @@ endif
 }
 
 >arena_prog(ch=$n) {
+  if(GetName(ch) == \"propgus\") {
+    if(GetFlags(ch, \"HP\") == 1) {
+      SendToChar(\"I wake with one point on the field.\", ch)
+    }
+  }
   if(GetName(ch) == \"propeve\") {
     if(GetFlags(ch, \"HP\") == 1) {
       SendToChar(\"I wake with one point.\", ch)
@@ -11128,6 +11143,10 @@ fn programs_of_fights(seed: u64) -> History {
         edit(&world, "tinyworld.wld", CAFE, |room| {
             with_ways(room, "012345", &[])
         });
+        // A shape survives only in arena rooms 33300 through 33399.
+        edit(&world, "tinyworld.wld", 33300, |_| {
+            "#33300\nThe Field~\nA game of flags.~\n0 32776 0\nS\n".to_owned()
+        });
         for (file, text) in PROGRAMS_OF_FIGHTS {
             let text = text.replace("ARENA_ANSWER", answer);
             fs::write(world.lib().join(file), text).unwrap();
@@ -11171,6 +11190,8 @@ fn programs_of_fights(seed: u64) -> History {
     };
     let mut eve = expert(PARK, EVE, Class::Mage, &[Skill::PolymorphSelf]);
     (eve.points.hit, eve.points.max_hit) = (4, 500);
+    let mut gus = expert(PARK, GUS, Class::Mage, &[Skill::PolymorphSelf]);
+    (gus.points.hit, gus.points.max_hit) = (4, 500);
     History::new("programs-of-fights", seed, makes)
         .player(GOD, reader, false)
         .player(ANN, ann, false)
@@ -11211,6 +11232,16 @@ fn programs_of_fights(seed: u64) -> History {
         .step("a charm", &[(ANN, "hold thing"), (GOD, "goto 0")], 4)
         // Transfer leaves the fight for the next round to end in the peaceful Void.
         .step("at peace in the Void", &[(GOD, "transfer propann")], 16)
+        .player(GUS, gus, false)
+        .log_in(GUS)
+        .step(
+            "on the field",
+            &[(GOD, "goto 33300"), (GOD, "transfer propgus"), (GOD, "load m 552")],
+            8,
+        )
+        .step("a field wolf", &[(GUS, "cast 'polymorph self' wolf"); 3], 65)
+        .step("a wolf stays", &[(GUS, "hit bystander")], 100)
+        .step("still a wolf", &[(GUS, "return")], 8)
         .stop()
 }
 
@@ -11254,6 +11285,12 @@ fn programs_of_fights_do_the_same() {
             ("eve dies", EVE, "The wolf speaks at full strength."),
             ("eve dies", EVE, "I kept the wolf's strength."),
             ("eve dies", EVE, "I wake with one point."),
+            ("a field wolf", GUS, "You polymorph into"),
+            ("a wolf stays", GUS, "The wolf speaks at full strength."),
+            ("a wolf stays", GUS, "I kept the wolf's strength on the field."),
+            ("a wolf stays", GUS, "The field gives me seven."),
+            ("a wolf stays", GUS, "I wake with one point on the field."),
+            ("still a wolf", GUS, "You return to your original form."),
             ("eve dies", EVE, "A man in black appears before you"),
             ("fay dies", GOD, "[Propfay killed by "),
             (
@@ -11297,7 +11334,7 @@ fn programs_of_fights_do_the_same() {
         "somebody who was purged goes on"
     );
     let read = "Programs: older language: monsters 5, newer one: monsters 6, items 1, rooms 1, \
-                zones 1. Files that are not there: 0.";
+                zones 2. Files that are not there: 0.";
     told.are_logged(&[read]);
 }
 
