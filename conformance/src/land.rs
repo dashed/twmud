@@ -146,7 +146,7 @@ pub struct Character {
     /// The position in which a monster is as it is described.
     pub at_rest: i64,
     pub alignment: i64,
-    /// None is some, and enough for every position. Then there is no most, either.
+    /// Without a pair, start with 100 of 100 as in `new_character` in `drive/land.h`.
     pub hit_points: Option<i32>,
     pub most_hit_points: i64,
     /// The second word of what they are affected by.
@@ -183,7 +183,7 @@ impl Character {
     }
 
     fn hit_points(&self) -> i32 {
-        let some = self.hit_points.unwrap_or(5);
+        let some = self.hit_points.unwrap_or(100);
         self.vitals.map_or(some, |vitals| vitals.hit_points)
     }
 
@@ -977,7 +977,10 @@ impl<'a> Ours<'a> {
                 // Older than anybody in the game, as in the server.
                 let own = Numbers {
                     born: 0,
-                    most_hit_points: is.most_hit_points as i32,
+                    most_hit_points: match is.hit_points {
+                        Some(_) => is.most_hit_points as i32,
+                        None => is.hit_points(),
+                    },
                     ..*player.causes.own()
                 };
                 let own_flags = OwnFlags::OfRecord(Flags::default());

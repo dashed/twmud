@@ -428,6 +428,7 @@ fn gods_read_the_same_of_everything() {
     let mut server = Server::new(program());
     // A monster can have a higher level than any mortal. A god can still ask its score.
     let seer = Character {
+        words: "seer".into(),
         trust: 9,
         ..somebody("Seer")
     };
@@ -436,19 +437,26 @@ fn gods_read_the_same_of_everything() {
         body: ACT_ISNPC,
         level: 130,
         sex: 2,
-        hit_points: Some(100),
-        most_hit_points: 100,
         ..somebody("a wolf")
     };
     let mut high = scene(vec![seer, wolf]);
     high.connections = vec![Some(GOD)];
     high.land.ask_monsters();
     let mut ours = both(&mut server, &high, 1);
+    // Both start with 100 of 100. A player's age raises the limit a little.
+    let look = does(GOD, "look", " at seer");
+    let read = super::looking::shown(&mut server, &mut ours, &look);
+    let [Event::Read(GOD, text)] = read.as_slice() else {
+        panic!("the god alone looks");
+    };
+    assert!(String::from_utf8_lossy(text.as_bytes()).contains(" is barely scratched."));
     let read = player(&mut server, &mut ours, GOD, " score wolf");
     let [Event::Read(GOD, text)] = read.as_slice() else {
         panic!("the god alone reads the score");
     };
-    assert!(String::from_utf8_lossy(text.as_bytes()).contains("a level 130 Lady Slaver"));
+    let score = String::from_utf8_lossy(text.as_bytes());
+    assert!(score.contains("a level 130 Lady Slaver"));
+    assert!(score.contains("100(100) hit"));
 
     for trust in [5, 6, 7, 8, 9] {
         let mut scene = examining(trust);
