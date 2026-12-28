@@ -10,6 +10,10 @@ on:
         description: What to run
         default: "cargo test -p conformance --locked --test suite -- world::"
         required: true
+      macos:
+        description: Run on a Mac for tests that need it
+        type: boolean
+        default: false
 
 run-name: "Try: ${{ inputs.command }}"
 
@@ -24,7 +28,7 @@ jobs:
   # The name of the job in ci.yml, whose cache this one takes.
   conformance:
     name: Try
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.macos && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: never

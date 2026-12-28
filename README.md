@@ -577,8 +577,10 @@ public.
 
 [.github/workflows/try.yml](.github/workflows/try.yml) runs one command on a
 branch, started by hand (`gh workflow run try.yml --ref BRANCH -f command=…`).
-It is for the tests of the part that you work on. What goes to `main` needs all
-of the above.
+The default is Linux. Add `-f macos=true` to run a command on a Mac, for
+example `-f command="cargo test -p tw --locked --test timeline"` to try
+rewind and undo. A run of Try covers just the command you give it. What
+goes to `main` needs all of the above.
 
 ### What only a Mac checks
 
