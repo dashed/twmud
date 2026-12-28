@@ -36,6 +36,7 @@ use crate::acting::Acting;
 use crate::crash::LastLines;
 use crate::files::Files;
 use crate::game::{Called, Game};
+use crate::host::who::Check;
 use crate::host::{Host, Line, NameReply, Read};
 use crate::missing::Asked;
 use crate::options::Options;
@@ -52,6 +53,7 @@ type Arrival<L> = (L, Hostname<NameReply>);
 
 pub struct Server<H: Host> {
     pub(crate) host: H,
+    who: Check<H::Visitor>,
     sessions: Sessions,
     pub(crate) game: Game,
     connections: BTreeMap<Id, Connection<H::Line>>,
@@ -193,6 +195,7 @@ impl<H: Host> Server<H> {
         sessions.read_addresses(&addresses.unwrap_or_default(), &mut game);
         let mut server = Server {
             host,
+            who: Check::opened(),
             sessions,
             game,
             connections: BTreeMap::new(),
@@ -246,6 +249,8 @@ impl<H: Host> Server<H> {
         for id in self.newest_first() {
             self.loses(id);
         }
+        self.who
+            .finish(&mut self.host, &mut self.game.play(&mut self.sessions));
         self.writes_addresses();
         for (what, count) in self.game.missing.iter() {
             self.game
@@ -261,6 +266,15 @@ impl<H: Host> Server<H> {
 
     pub(crate) fn play(&mut self) -> Play<'_> {
         self.game.play(&mut self.sessions)
+    }
+
+    /// Before waiting for a pulse. A visitor can be served before the
+    /// very first player arrives.
+    pub fn before_wait(&mut self, now: UnixTime) {
+        let mut play = self.game.play(&mut self.sessions);
+        self.who.before_wait(now, &mut self.host, &mut play, |play, address, host| {
+            play.sessions.hostname(address, |from| host.lookup(from))
+        });
     }
 
     /// All that is done four times in a second, once. It begins now.

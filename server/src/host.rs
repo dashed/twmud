@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::task::Poll;
 
 pub mod machine;
+pub mod who;
 
 /// One answer for one arrival. The server can only ask whether it is ready.
 pub struct NameReply(Receiver<Option<Vec<u8>>>);
@@ -26,6 +27,16 @@ impl NameReply {
 
 pub trait Host {
     type Line: Line;
+    type Visitor: who::Visitor;
+
+    /// A check of the temporary listener before the game waits.
+    ///
+    /// # Errors
+    ///
+    /// A failed accept leaves it open for the next pass.
+    fn accept_who(&mut self, pass: who::Pass) -> io::Result<Option<(Self::Visitor, Vec<u8>)>>;
+
+    fn close_who(&mut self, pass: who::Pass);
 
     /// Somebody who has connected, and from where. The server lets in one in each pulse.
     ///

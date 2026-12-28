@@ -1,5 +1,7 @@
 //! Who plays: `do_who` in act.info.c, which serves `who` and `whozone`.
 
+pub mod startup;
+
 use std::io::Write;
 
 use crate::color::{CYAN, NORMAL, RED};

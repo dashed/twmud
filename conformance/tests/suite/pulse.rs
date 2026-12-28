@@ -28,6 +28,8 @@ use serde_json::{Value, json};
 
 use crate::{cover, not_in_the_model, reaches, spock_test};
 
+mod whod;
+
 /// `drive/pulse.c`, with the objects of the real server.
 fn program() -> &'static Path {
     static DRIVER: OnceLock<PathBuf> = OnceLock::new();

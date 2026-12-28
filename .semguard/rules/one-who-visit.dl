@@ -1,0 +1,6 @@
+% Only startup creates the one check that can admit a WHO visitor or close
+% that listener. A Pass is private to the check. A new check would get its
+% own permit and could serve a second visitor before the first has left.
+ref(From, "server::host::who::Check::opened", Kind, File, Line),
+  Kind != "use", Kind != "method", runs(From, _),
+  !within(From, "server::server::Server::start")

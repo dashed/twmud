@@ -78,6 +78,18 @@ struct Hangs(Port);
 
 impl Host for Hangs {
     type Line = Tested;
+    type Visitor = <Port as Host>::Visitor;
+
+    fn accept_who(
+        &mut self,
+        pass: server::host::who::Pass,
+    ) -> io::Result<Option<(Self::Visitor, Vec<u8>)>> {
+        self.0.accept_who(pass)
+    }
+
+    fn close_who(&mut self, pass: server::host::who::Pass) {
+        self.0.close_who(pass);
+    }
 
     fn accept(&mut self) -> io::Result<Option<(Tested, Vec<u8>)>> {
         let accepted = self.0.accept()?;

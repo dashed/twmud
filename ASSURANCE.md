@@ -81,6 +81,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 |---|---|
 | `game-is-quiet` | `game`, `rules` and `savefile` touch no file, clock, network, process or thread. So the game answers the same when it is asked the same, which the proofs and the comparisons with the C++ server take for granted |
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
+| `one-who-visit` | Only `Server::start` opens the startup check. Only that check holds the permit to accept a WHO visitor or close the listener |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
 | `one-name-change` | A change of player name goes through the auction payment sweep and the file reservation. Only the launcher settles an interrupted transfer on startup |
 | `gone-for-good` | Only `machine::install::remove` takes a file away in the server, and it flushes the folder, so a save, a letter or a corpse that is gone does not come back (B20) |

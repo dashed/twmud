@@ -42,7 +42,7 @@ impl Options {
     pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
         let mut port = None;
         let mut options = Options {
-            address: Ipv4Addr::UNSPECIFIED,
+            address: Ipv4Addr::LOCALHOST,
             port: 0,
             lib: PathBuf::from("lib"),
             asks_gods: true,

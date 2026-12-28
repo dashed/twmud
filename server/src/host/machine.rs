@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use game::calendar::UnixTime;
 use game::gods::shutdown::End;
+use game::who::startup::{self, CannotOpen};
 use machine::{signals, worked};
 
 use super::{Host, Line, NameReply, Read};
@@ -22,20 +23,32 @@ pub const PULSE: Duration = Duration::from_millis(250);
 /// Where the clients of a server connect.
 pub struct Port {
     listener: TcpListener,
+    who: Option<TcpListener>,
     resolver: machine::Resolver,
 }
 
 impl Port {
     /// # Errors
     ///
-    /// Somebody else has the port.
+    /// One of the two ports is unavailable.
     pub fn listen(options: &Options) -> Result<Port, String> {
-        let at = (options.address, options.port);
-        let failed = |why| format!("Cannot listen on {} port {}: {why}", at.0, at.1);
-        let port = TcpListener::bind(at).map_err(failed)?;
-        port.set_nonblocking(true).map_err(failed)?;
+        let listen = |number| {
+            let at = (options.address, number);
+            let failed = |why| format!("Cannot listen on {} port {}: {why}", at.0, at.1);
+            let port = TcpListener::bind(at).map_err(failed)?;
+            port.set_nonblocking(true).map_err(failed)?;
+            Ok(port)
+        };
+        let announce = |line: &str| crate::files::log(seconds(since_1970()), line.as_bytes());
+        let ports = startup::open(options.port, announce, listen);
+        let (listener, who) = match ports {
+            Ok(ports) => ports,
+            Err(CannotOpen::NoNextPort) => return Err("The next port must exist.".to_owned()),
+            Err(CannotOpen::Host(why)) => return Err(why),
+        };
         Ok(Port {
-            listener: port,
+            listener,
+            who: Some(who),
             resolver: machine::Resolver::default(),
         })
     }
@@ -85,6 +98,7 @@ pub fn plays<H: Host>(
     watches(Arc::clone(&pulses), patience).map_err(|why| format!("Cannot watch: {why}"))?;
     let (server, ended) = server.or_crashes(|server| {
         while !is_to_end() && !server.is_over() {
+            server.before_wait(seconds(since_1970()));
             let now = clock.next_pulse();
             if signals::aborted() {
                 return None;
@@ -173,17 +187,52 @@ fn seconds(since: Duration) -> UnixTime {
     UnixTime(since.as_secs().cast_signed())
 }
 
+/// A visitor can receive only the one reply. The game never reads this stream.
+pub struct Visitor(TcpStream);
+
+impl super::who::Visitor for Visitor {
+    fn send(&mut self, text: &[u8]) {
+        // A short write or a failure did not make the old server try twice.
+        let _ = io::Write::write(&mut self.0, text);
+    }
+}
+
+fn arrival(
+    listener: &TcpListener,
+    absent: impl Fn(&io::Error) -> bool,
+) -> io::Result<Option<(TcpStream, Vec<u8>)>> {
+    let (line, from) = match listener.accept() {
+        Err(why) if absent(&why) => return Ok(None),
+        accepted => accepted?,
+    };
+    line.set_nonblocking(true)?;
+    Ok(Some((line, from.ip().to_string().into_bytes())))
+}
+
 impl Host for Port {
     type Line = TcpStream;
+    type Visitor = Visitor;
+
+    fn accept_who(
+        &mut self,
+        _: super::who::Pass,
+    ) -> io::Result<Option<(Visitor, Vec<u8>)>> {
+        let Some(listener) = &self.who else {
+            return Ok(None);
+        };
+        let accepted = arrival(listener, |why| why.kind() == ErrorKind::WouldBlock)?;
+        Ok(accepted.map(|(line, from)| (Visitor(line), from)))
+    }
+
+    fn close_who(&mut self, _: super::who::Pass) {
+        self.who = None;
+    }
 
     fn accept(&mut self) -> io::Result<Option<(TcpStream, Vec<u8>)>> {
-        let (line, from) = match self.listener.accept() {
-            // Whoever is gone again before they were let in was never here.
-            Err(e) if waits(&e) || e.kind() == ErrorKind::ConnectionAborted => return Ok(None),
-            accepted => accepted?,
-        };
-        line.set_nonblocking(true)?;
-        Ok(Some((line, from.ip().to_string().into_bytes())))
+        // Whoever is gone again before they were let in was never here.
+        arrival(&self.listener, |why| {
+            waits(why) || why.kind() == ErrorKind::ConnectionAborted
+        })
     }
 
     fn lookup(&mut self, address: &[u8]) -> Option<NameReply> {

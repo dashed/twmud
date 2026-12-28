@@ -1,0 +1,100 @@
+// Startup WHO. Collapse silent clock ticks and the later hangup into
+// finish. Kani checks their exact order. Here the live question is
+// whether waiting for a name could admit someone else.
+//
+// Driven in neither server: the system decides which visitor is waiting.
+// `pulse::whod::the_first_wait` compares the C++ and Rust replies and plays
+// the observed polls, waits and closes through this model. The faulty model
+// gives the number of waits that would admit a second visitor.
+
+const POLL_AGAIN: Bool;
+
+type Phase =
+    | Open
+    | Retry
+    | Looking
+    | Done
+    | Shut
+
+struct Visit {
+    phase: Phase,
+    polls: Nat,
+    waits: Nat,
+    answers: Nat,
+    closes: Nat,
+}
+
+impl Visit {
+    action init() -> Visit {
+        Visit { phase: Open, polls: 0, waits: 0, answers: 0, closes: 0 }
+    }
+
+    action idle(self) -> Visit {
+        require self.phase == Open;
+        Self {
+            ..self,
+            phase: Done,
+            polls: 1,
+        }
+    }
+
+    action refused(self) -> Visit {
+        require self.phase == Open;
+        Self {
+            ..self,
+            phase: Retry,
+            polls: 1,
+        }
+    }
+
+    action pending(self) -> Visit {
+        require self.phase == Retry || self.phase == Looking;
+        require self.waits < 2;
+        let poll = self.phase == Retry || POLL_AGAIN;
+        Self {
+            ..self,
+            phase: Looking,
+            waits: self.waits + 1,
+            polls: if poll { self.polls + 1 } else { self.polls },
+        }
+    }
+
+    action reply(self) -> Visit {
+        require self.phase == Open || self.phase == Retry || self.phase == Looking;
+        Self {
+            ..self,
+            phase: Done,
+            polls: if self.phase == Looking { self.polls } else { self.polls + 1 },
+            answers: self.answers + 1,
+        }
+    }
+
+    action finish(self) -> Visit {
+        Self {
+            ..self,
+            phase: Shut,
+            closes: 1,
+        }
+    }
+
+    action next(self) -> Visit {
+        any { self.idle(), self.refused(), self.pending(), self.reply(), self.finish() }
+    }
+
+    fn one_visitor(self) -> Bool {
+        self.polls <= 2 && self.answers <= 1 && (self.waits == 0 || self.polls == 2)
+    }
+}
+
+model startup {
+    const POLL_AGAIN = false;
+    init = Visit::init;
+    next = Visit::next;
+    invariants = [Visit::one_visitor];
+}
+
+model bug_polls_while_waiting {
+    ..startup;
+    const POLL_AGAIN = true;
+    expect = invariant(Visit::one_visitor);
+}

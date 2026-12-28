@@ -54,6 +54,17 @@ struct Counted {
 
 impl Host for Held {
     type Line = Counted;
+    type Visitor = std::convert::Infallible;
+
+    // The harness gives the original game an empty initial poll.
+    fn accept_who(
+        &mut self,
+        _: server::host::who::Pass,
+    ) -> io::Result<Option<(Self::Visitor, Vec<u8>)>> {
+        Ok(None)
+    }
+
+    fn close_who(&mut self, _: server::host::who::Pass) {}
 
     fn accept(&mut self) -> io::Result<Option<(Counted, Vec<u8>)>> {
         let mut shared = self.0.borrow_mut();
@@ -259,6 +270,7 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<End, String> {
     let mut server = Server::start(Held(shared), options, UnixTime(start), random)?;
     let mut pulse = 0;
     while !machine::is_to_end() && !server.is_over() {
+        server.before_wait(UnixTime(start + pulse / PULSES_PER_SECOND as i64));
         harness.report(&server, "stop");
         if !harness.waits() {
             return Err("the harness is gone".to_owned());
