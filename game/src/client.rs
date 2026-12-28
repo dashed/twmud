@@ -255,7 +255,10 @@ mod proofs {
         let word: u8 = kani::any();
         client.show(&[pending]);
         let last = kani::any::<bool>();
-        assert_eq!(client.add(ends(if last { vec![word] } else { Vec::new() })), last);
+        assert_eq!(
+            client.add(ends(if last { vec![word] } else { Vec::new() })),
+            last
+        );
         assert!(client.has_ended() && client.is_finished() == !last);
         if last {
             assert!(client.unread() == [pending]);
