@@ -176,11 +176,13 @@ impl World {
         }
     }
 
-    /// They play from here now.
-    pub fn plays_from(&mut self, body: CharacterId, host: &[u8]) {
-        if let Some(player) = self.player_mut(body) {
-            player.account.host = Private(ShortText::cut(host).0);
-        }
+    /// They play from here now. `update_hostname` remembers the player
+    /// on the line even when they are in a borrowed monster.
+    pub fn plays_from(&mut self, body: CharacterId, host: &[u8]) -> Option<Private> {
+        let own = self.who_is(body);
+        let player = self.player_mut(own)?;
+        let here = Private(ShortText::cut(host).0);
+        Some(std::mem::replace(&mut player.account.host, here))
     }
 
     /// They have left the inn, which kept what is theirs: the flag `HOUSED`.

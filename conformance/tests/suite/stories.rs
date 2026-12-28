@@ -9803,6 +9803,8 @@ fn messages(seed: u64) -> History {
                 (GOD, "laston propcid"),
             ],
         ),
+    ];
+    let after: &[(&str, Lines)] = &[
         ("a god is back", &[(GOD, "return")]),
         (
             "it is answered",
@@ -9852,6 +9854,13 @@ fn messages(seed: u64) -> History {
         .log_in(EVE)
         .connects(DEE, &[DEE]);
     let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
+    // Replace the connection while still in the borrowed body. Keep
+    // this reply separate from the first welcome and its own notice.
+    let story = story
+        .connects(GOD, &[GOD])
+        .step("in the same body answers", &[(GOD, PASSWORD)], 5)
+        .older_hangs_up(GOD, 2);
+    let story = (after.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
     let story = story.step("eve is a wolf", &[(EVE, "cast 'polymorph self' wolf")], 27);
     let lines: Lines = &[
         (ANN, "page propeve are you a wolf"),
@@ -12791,6 +12800,10 @@ fn a_message_is_for_whom_it_names() {
             "[Page: Propann propgod is it you]",
         ),
         ("for a god in a monster", GOD, "What would a mob care"),
+        ("in the same body answers", GOD, "Csocketed."),
+        ("in the same body answers", GOD, "Reconnecting."),
+        ("in the same body answers", GOD, "    is it you"),
+        ("in the same body answers", GOD, "Last connected from: "),
         ("it is answered", GOD, "No appropriate pages."),
         ("it is taken back", ANN, "No appropriate pages."),
         // Else she would read all that follows in her own body.
@@ -12812,6 +12825,7 @@ fn a_message_is_for_whom_it_names() {
         ("for no god", GOD, "Object (V) 32060"),
         ("for no god", EVE, "logged in from"),
         ("for a god in a monster", GOD, "logged in from"),
+        ("in the same body answers", GOD, "PRESS RETURN"),
         ("a mortal asks", BOB, "No appropriate pages."),
         ("gods ask", EVE, "propfay"),
         ("propfay connects", DEE, "Page"),

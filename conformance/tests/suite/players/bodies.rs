@@ -240,6 +240,10 @@ fn a_body_has_a_save_unless_all_is_with_the_shape() {
 
     world.borrow(own, other).unwrap();
     assert_eq!(have_saves(&world), [true, true], "a god has borrowed it");
+    let before = saved(&mut world, [own, other]);
+    let previous = world.plays_from(other, b"here.invalid").unwrap();
+    assert!(previous.0.as_bytes() == before.hostname);
+    assert!(saved(&mut world, [own, other]).hostname == b"here.invalid");
     let _ = world.come_back(other, AT).unwrap();
     assert_eq!(have_saves(&world), [true, false], "the god is back");
 

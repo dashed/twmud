@@ -105,7 +105,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
     if let Some(mut effects) = world.effects_mut(who) {
         effects.was_away(now.0 - left.0);
     }
-    world.plays_from(who, host);
+    let _ = world.plays_from(who, host);
     game.begins_to_read(who);
     game.tell(who, bill.text.as_slice());
     let slept = from.is_one().then_some(RoomNumber(from.0));
@@ -281,7 +281,6 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId, from: Returning<'_>) -> 
     let hidden = Gods::From(world.unseen_below(who).into());
     logs(game, Entry::new(Subject::Connections, hidden, &line));
     game.reads_messages(who);
-    let before = game.world().player_of(who)?.account.host.0.clone();
-    game.world_mut().plays_from(who, from.host);
+    let before = game.world_mut().plays_from(who, from.host)?.0;
     Some(before.as_bytes().to_vec()).filter(|host| !host.is_empty())
 }
