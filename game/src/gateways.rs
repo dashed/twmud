@@ -24,7 +24,7 @@ pub enum Gateway {
     /// It leads there, and everybody who comes out of it is seen.
     Thing(&'static Texts, RoomNumber),
     /// This monster is a pool, and leads to one of these rooms, each time to another one.
-    Pool(CharacterId, &'static [i64; 5]),
+    Pool(CharacterId, usize),
 }
 
 /// What is read at one that is a thing.
@@ -32,6 +32,8 @@ pub struct Texts {
     /// How somebody has to call it.
     word: &'static [u8],
     name: &'static str,
+    /// When a thing has a different name in the log than in the message to a visitor.
+    in_log: Option<&'static str>,
     gazes: &'static str,
     /// To the others in the room.
     is_seen_to_gaze: &'static str,
@@ -44,6 +46,7 @@ pub struct Texts {
 const PORTAL: Texts = Texts {
     word: b"portal",
     name: "portal",
+    in_log: None,
     gazes: "As you gaze into the portal, you become mesmerized by the swirling lights.\n\r",
     is_seen_to_gaze: "$n gazes into the swirling lights and color of the portal.",
     enters: "You step through the portal.\n\r",
@@ -54,6 +57,7 @@ const PORTAL: Texts = Texts {
 const MIRROR: Texts = Texts {
     word: b"mirror",
     name: "mirror",
+    in_log: None,
     gazes: "As you gaze into the mirror, you become mesmerized by the swirling lights.\n\r",
     is_seen_to_gaze: "$n gazes into the swirling lights and color of the mirror.",
     enters: "You step through the mirror.\n\r",
@@ -64,6 +68,7 @@ const MIRROR: Texts = Texts {
 const STONES: Texts = Texts {
     word: b"pool",
     name: "stone pool",
+    in_log: Some("stones"),
     gazes: "As you gaze into the pool, you become mesmerized by the swirling lights.\n\r",
     is_seen_to_gaze: "$n gazes into the swirling lights and colors of the stone pool.",
     enters: "You wade into the pool of stones.\n\r",
@@ -75,6 +80,7 @@ const STONES: Texts = Texts {
 const POOL: Texts = Texts {
     word: b"pool",
     name: "color pool",
+    in_log: None,
     gazes: STONES.gazes,
     is_seen_to_gaze: "$n gazes into the swirling lights and color of the pool.",
     enters: "You slowly wade into the shimmering lights of the pool...\n\r\
@@ -129,7 +135,7 @@ impl Gateway {
             return None;
         };
         let place = usize::try_from(kind.checked_sub(FIRST_POOL)?).ok()?;
-        Some(Gateway::Pool(who, EXITS.get(place)?))
+        (place < EXITS.len()).then_some(Gateway::Pool(who, place))
     }
 
     /// Where it leads now, if that is what somebody calls it. A pool draws that.
@@ -141,7 +147,8 @@ impl Gateway {
     ) -> Option<(&'static Texts, RoomNumber)> {
         match self {
             Gateway::Thing(texts, to) => (name == texts.word).then_some((texts, to)),
-            Gateway::Pool(pool, exits) => {
+            Gateway::Pool(pool, place) => {
+                let exits = EXITS.get(place)?;
                 let is_meant = !name.is_empty()
                     && find::person(scene, who, Wanted::read(name), People::Here) == Some(pool);
                 if !is_meant {
@@ -172,10 +179,19 @@ pub fn hears(
         return false;
     };
     let Some(room) = scene.world().find_room(to) else {
-        all_gods_read(
-            scene,
-            &format!("illegal room {} for {} target.", to.0, texts.name),
-        );
+        let note = match gateway {
+            Gateway::Pool(_, place) => {
+                format!(
+                    "illegal room in color pools at index {place}, room {}.",
+                    to.0
+                )
+            }
+            Gateway::Thing(..) => {
+                let name = texts.in_log.unwrap_or(texts.name);
+                format!("illegal room {} for {name} target.", to.0)
+            }
+        };
+        all_gods_read(scene, &note);
         let text = format!(
             "This {} is experiencing technical difficulties.\n\r",
             texts.name

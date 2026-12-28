@@ -7528,6 +7528,30 @@ fn ways_to_other_rooms(seed: u64) -> History {
         .log_in(EVE)
         .step("the guardian", &[(HAL, "load m 32200")], 2)
         .step("on the street", &[(EVE, "up"), (EVE, "stand")], 5)
+        .step(
+            "stones with no way out",
+            &[
+                (HAL, "setlog all"),
+                (HAL, "goto 30036"),
+                (HAL, "purge room 30006"),
+                (HAL, "look at pool"),
+            ],
+            7,
+        )
+        .step(
+            "the colors have no way out",
+            &[
+                (HAL, "goto 1820"),
+                // Whatever the draw, the Hades pool has lost that exit.
+                (HAL, "purge room 13776"),
+                (HAL, "purge room 13759"),
+                (HAL, "purge room 13760"),
+                (HAL, "purge room 13757"),
+                (HAL, "purge room 13762"),
+                (HAL, "enter hades"),
+            ],
+            10,
+        )
         .stop()
 }
 
@@ -13615,6 +13639,26 @@ fn gateways_pets_and_wishes_do_the_same() {
             ("on the street", EVE, "tosses you onto the street."),
             ("on the street", EVE, "You stand up"),
             ("on the street", HAL, "onto the street."),
+            (
+                "stones with no way out",
+                HAL,
+                "illegal room 30006 for stones target.",
+            ),
+            (
+                "stones with no way out",
+                HAL,
+                "This stone pool is experiencing technical difficulties.",
+            ),
+            (
+                "the colors have no way out",
+                HAL,
+                "illegal room in color pools at index 4, room ",
+            ),
+            (
+                "the colors have no way out",
+                HAL,
+                "This color pool is experiencing technical difficulties.",
+            ),
         ],
         &[],
     );
@@ -13650,6 +13694,11 @@ fn gateways_pets_and_wishes_do_the_same() {
             one.read[&("a window".to_owned(), FAY.to_owned())].contains("Park Cafe")
         })
     );
+    gateways.are_logged(&[
+        "illegal room 99 for portal target.",
+        "illegal room 30006 for stones target.",
+        "illegal room in color pools at index 4, room ",
+    ]);
     bought.are_read(&[
         " - a beagle",
         " - a mercenary",
