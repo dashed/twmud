@@ -54,9 +54,9 @@ fn invalid(message: &'static str) -> io::Error {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Line(u64);
+pub(super) struct Seat(u64);
 
-impl Line {
+impl Seat {
     pub(super) const HOST: Self = Self(0);
 }
 
@@ -81,7 +81,7 @@ impl Cut {
         Header {
             ordinal: self.at.resume().next_event(),
             tag: Tag::Parked,
-            line: Line::HOST.0,
+            line: Seat::HOST.0,
             value: self.pulses(),
             length: 0,
         }
@@ -196,7 +196,7 @@ impl Recorded {
         Ok(())
     }
 
-    pub(super) fn note(&self, tag: Tag, line: Line, value: u64, data: &[u8]) -> Line {
+    pub(super) fn note(&self, tag: Tag, line: Seat, value: u64, data: &[u8]) -> Seat {
         let mut out = self.0.borrow_mut();
         let ordinal = out.order.next_event();
         if out.failed.is_none() {
@@ -222,7 +222,7 @@ impl Recorded {
                 out.fail(why);
             }
         }
-        Line(ordinal)
+        Seat(ordinal)
     }
 }
 
@@ -231,7 +231,7 @@ type In = BufReader<Box<dyn Read>>;
 struct Frame {
     ordinal: u64,
     tag: Tag,
-    line: Line,
+    line: Seat,
     value: u64,
     bytes: Vec<u8>,
 }
@@ -251,7 +251,7 @@ impl Frame {
             value,
             length,
         } = Header::read(file)?;
-        let line = Line(line);
+        let line = Seat(line);
         let len = size(length as usize)?;
         let mut bytes = vec![0; len];
         file.read_exact(&mut bytes)?;
@@ -318,7 +318,7 @@ impl ReadBack {
             .ok_or_else(|| "no next event".into())
     }
 
-    pub(super) fn take(&self, tag: Tag, line: Line) -> Option<(Line, u64, Vec<u8>)> {
+    pub(super) fn take(&self, tag: Tag, line: Seat) -> Option<(Seat, u64, Vec<u8>)> {
         self.peek().ok()?;
         let mut input = self.0.borrow_mut();
         let frame = input.pending.take()?;
@@ -332,10 +332,10 @@ impl ReadBack {
             input.stream.fail(why);
             return None;
         }
-        Some((Line(frame.ordinal), frame.value, frame.bytes))
+        Some((Seat(frame.ordinal), frame.value, frame.bytes))
     }
 
-    pub(super) fn compare(&self, tag: Tag, line: Line, value: u64, data: &[u8]) {
+    pub(super) fn compare(&self, tag: Tag, line: Seat, value: u64, data: &[u8]) {
         if let Some((_, number, bytes)) = self.take(tag, line)
             && (value != number || data != bytes)
         {

@@ -8,7 +8,7 @@ use game::random::generators::Generators;
 use machine::recording::fingerprint;
 
 use super::{Host, Line, Moment, NameReply, Read, who};
-use wire::{Line as Seat, Tag};
+use wire::{Seat, Tag};
 
 pub mod branch;
 mod replay;
