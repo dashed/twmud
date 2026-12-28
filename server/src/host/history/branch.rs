@@ -597,7 +597,10 @@ impl<H: Host> Turns<H> {
             .lines_at_rest()?
             .map(|connection| {
                 let line = &connection.live;
-                (connection.seat, (Rc::downgrade(&line.held), line.tail.returning()))
+                (
+                    connection.seat,
+                    (Rc::downgrade(&line.held), line.tail.returning()),
+                )
             })
             .collect();
         let when = When(Rc::new(()), at);
