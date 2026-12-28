@@ -197,7 +197,9 @@ fn whoever_comes_back_is_seen_alike() {
             outcomes[13],
         );
         let alone = scene.people.iter().all(|other| other.fights != Some(who));
-        let fights_on = is.fights.is_some_and(|at| theirs.fights.contains(&(me, at as i64)));
+        let fights_on = is
+            .fights
+            .is_some_and(|at| theirs.fights.contains(&(me, at as i64)));
         cover(is_back && alone && fights_on, outcomes[14]);
     });
 }

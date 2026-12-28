@@ -160,7 +160,11 @@ fn heroic_rescue(server: &mut Server) {
         let counts = |answer: Answer, at: usize| {
             let seen = answer.seen;
             let number = usize::try_from(seen.body(at).attackers).unwrap();
-            let fighting = seen.combat.iter().flatten().filter(|id| seen.body(**id).fights == Some(at));
+            let fighting = seen
+                .combat
+                .iter()
+                .flatten()
+                .filter(|id| seen.body(**id).fights == Some(at));
             (fighting.count(), number)
         };
         let first = FRIENDS + 1;
@@ -175,11 +179,18 @@ fn heroic_rescue(server: &mut Server) {
         let answer = server.does(format_args!("pass 0 {own}"));
         let counted = usize::from(attackers == 127);
         assert!(answer.seen.characters[0].is_none());
-        assert_eq!(answer.seen.body(first).fights, (counted == 1).then_some(own));
+        assert_eq!(
+            answer.seen.body(first).fights,
+            (counted == 1).then_some(own)
+        );
         let passed = counts(answer, own);
         assert_eq!([left, passed], [(1, counted), (counted, counted)]);
         let ours = in_a_field(people).after_rescue(first, last);
-        assert_eq!(ours, [before, after, left, passed], "Heroic Rescue with {attackers} attackers");
+        assert_eq!(
+            ours,
+            [before, after, left, passed],
+            "Heroic Rescue with {attackers} attackers"
+        );
     }
 }
 

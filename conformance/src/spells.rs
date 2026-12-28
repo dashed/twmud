@@ -1683,11 +1683,12 @@ impl Scene {
         let mut ours = Ours::new(self, 0);
         ours.reads("hrescue");
         let rescuer = ours.ids[0];
-        let counts = |world: &World, who| {
-            (world.attackers(who).count(), world.attacker_count(who))
-        };
+        let counts = |world: &World, who| (world.attackers(who).count(), world.attacker_count(who));
         let before = counts(&ours.world, rescuer);
-        let _ = ours.world.extract_unsaved(ours.ids[leaves], Things::Go).unwrap();
+        let _ = ours
+            .world
+            .extract_unsaved(ours.ids[leaves], Things::Go)
+            .unwrap();
         let after = counts(&ours.world, rescuer);
         for &who in &ours.ids[first + 1..leaves] {
             assert_eq!(ours.world.stop_fight(who), Some(rescuer));
@@ -1698,7 +1699,10 @@ impl Scene {
         assert!(ours.world.character(rescuer).is_none());
         assert!(ours.world.attackers(rescuer).next().is_none());
         let passed = counts(&ours.world, own);
-        assert_eq!(ours.world.opponent(ours.ids[first]), (passed.0 == 1).then_some(own));
+        assert_eq!(
+            ours.world.opponent(ours.ids[first]),
+            (passed.0 == 1).then_some(own)
+        );
         [before, after, last, passed]
     }
 
