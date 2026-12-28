@@ -18,7 +18,7 @@ use crate::world::number::RoomNumber;
 const PATIENCE: i32 = 8;
 /// From then on an hour counts twice, and whoever has more than these learns.
 const LONG: i32 = 27;
-const VOID: RoomNumber = RoomNumber(1);
+const LIMBO: RoomNumber = RoomNumber(1);
 /// The rooms of the pirates, and where whoever is still there goes when they have left.
 const SHIPS: std::ops::RangeInclusive<i64> = 525..=530;
 const TEMPLE: RoomNumber = RoomNumber(3005);
@@ -75,10 +75,14 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId) {
         return;
     };
     idle.hours = 0;
-    // The old number may now lead to a new room, or to the Void.
-    if let Some(number) = idle.was_in
-        && let Some(room) = game.world().find_room_or_void(number)
-    {
+    if let Some(number) = idle.was_in {
+        goes_to(game, who, number);
+    }
+}
+
+/// char_to_room resolves even a familiar number anew, falling back to the Void.
+fn goes_to(game: &mut impl Scene, who: CharacterId, number: RoomNumber) {
+    if let Some(room) = game.world().find_room_or_void(number) {
         let _ = come_into(game, who, room);
     }
 }
@@ -91,9 +95,7 @@ pub fn hour(game: &mut impl Scene, who: CharacterId) {
             game,
             "Sending character back to temple square from pirate quest.",
         );
-        if let Some(temple) = game.world().find_room(TEMPLE) {
-            let _ = come_into(game, who, temple);
-        }
+        goes_to(game, who, TEMPLE);
         game.tell(
             who,
             "The pirate quest is now over.  You are sent back to town.\n\r",
@@ -140,9 +142,7 @@ fn goes_to_the_void(game: &mut impl Scene, who: CharacterId) {
         "After being afk for 30 minutes, you will earn 1200 xp per tick.\n\r",
     );
     game.leaves_the_board(who);
-    if let Some(void) = game.world().find_room(VOID) {
-        let _ = come_into(game, who, void);
-    }
+    goes_to(game, who, LIMBO);
 }
 
 /// Somebody goes away from their keyboard, or is back: `do_afk`.

@@ -8513,6 +8513,22 @@ fn waiting(seed: u64) -> History {
             &[(ANN, "look room"), (BOB, "look room")],
             4,
         )
+        // The ship has left. Only its room number matters for this sweep.
+        .step(
+            "no limbo or temple",
+            &[
+                (GOD, "purge room 1"),
+                (GOD, "purge room 3005"),
+                (GOD, "purge room 525"),
+                (GOD, "create 525 525"),
+                (GOD, "teleport propann 3110"),
+                (GOD, "teleport propbob 525"),
+                (GOD, "@set timer propann 8"),
+            ],
+            10,
+        )
+        .step("the ship is gone", &[], HOUR)
+        .step("neither room", &[(ANN, "look room"), (BOB, "look room")], 4)
         .stop()
 }
 
@@ -10448,11 +10464,18 @@ fn whoever_waits_goes_to_the_same_void() {
             ("the old numbers", BOB, court),
             ("after the court", ANN, floating),
             ("after the court", BOB, "Park Cafe"),
+            ("no limbo or temple", ANN, "has teleported you!"),
+            ("no limbo or temple", BOB, "has teleported you!"),
+            ("the ship is gone", ANN, away),
+            ("the ship is gone", BOB, "The pirate quest is now over."),
+            ("neither room", ANN, floating),
+            ("neither room", BOB, floating),
         ],
         &[
             ("the old numbers", ANN, court),
             ("the old numbers", BOB, floating),
             ("after the court", BOB, court),
+            ("the ship is gone", BOB, away),
         ],
     );
 
