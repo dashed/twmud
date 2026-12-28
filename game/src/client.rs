@@ -19,6 +19,7 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use crate::commands::TypedLine;
+use crate::session::gmcp::{MAX_QUEUED, OFFER, Terminal};
 use crate::session::{Sent, Waiting};
 
 /// Whether the connection goes on.
@@ -62,6 +63,29 @@ impl Client {
     /// Somebody new, who has their first turn as soon as they have typed a line.
     pub fn new() -> Client {
         Client::default()
+    }
+
+    /// An admitted connection gets the offer before anything in the greeting.
+    pub fn greeted() -> Client {
+        let mut client = Client::new();
+        client.queue(&OFFER);
+        client
+    }
+
+    /// Returns only text for the player. Negotiation replies wait behind
+    /// any bytes already on their way.
+    pub fn hears_from_terminal(&mut self, terminal: &mut Terminal, bytes: Vec<u8>) -> Vec<u8> {
+        terminal.text(bytes, |reply| self.queue(&reply))
+    }
+
+    /// Option replies and notices of death can go behind a partly sent
+    /// message. Each message fits in full or stays out.
+    fn queue(&mut self, bytes: &[u8]) {
+        // The text and echo still in front of it have a separate allowance.
+        let queued = self.unread.len().saturating_sub(self.text.end);
+        if bytes.len() <= MAX_QUEUED.saturating_sub(queued) {
+            self.unread.extend_from_slice(bytes);
+        }
     }
 
     /// The player has typed a line. If there is no room for it, it comes back, and the program
@@ -114,6 +138,12 @@ impl Client {
     /// Nothing more comes after what waits now.
     pub fn has_ended(&self) -> bool {
         self.waits.has_ended()
+    }
+
+    /// A final text can still be waiting behind part of a message.
+    pub fn is_finished(&self) -> bool {
+        self.has_ended() && !self.is_behind() && self.waits.at_once().is_empty()
+            && self.waits.text().is_none()
     }
 
     /// Send what the player is to read, in the parts of a pulse that are for this, in this `frame`.

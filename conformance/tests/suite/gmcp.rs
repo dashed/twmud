@@ -191,6 +191,15 @@ fn coloured(client: &mut Client) -> bool {
 
 #[test]
 fn a_new_character_has_colour_where_the_client_can_show_it() {
+    for build in [Build::Normal, Build::Port] {
+        let world = World::new(&format!("gmcp-offer-{build:?}"));
+        let mut server = world.launch(build, |command| World::hurry(command, PULSE));
+        assert!(server.wait_until_ready(), "{}", world.log());
+        // Before the name, the only reply is IAC DO GMCP.
+        assert_eq!(server.connect_gmcp().sent, 3, "{build:?}");
+        drop(server);
+        world.delete();
+    }
     let world = World::new("gmcp-colour");
     let server = launch(&world, Build::Normal, 1);
     let mut page = server.connect_gmcp();

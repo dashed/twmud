@@ -201,6 +201,8 @@ pub enum Change<'a> {
 #[derive(Debug)]
 pub struct Entry<'a> {
     pub arrival: Arrival,
+    /// Only a new player needs this. An existing player has made their own choice.
+    pub sees_colors: bool,
     pub room: Room,
     /// Where they were until now: the room of their save as they logged in, and nowhere for somebody
     /// new, and after a quit or rent in this connection. So the time at the menu heals nothing.

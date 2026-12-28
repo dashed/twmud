@@ -1198,7 +1198,10 @@ impl Both {
         for number in &known {
             let client = self.clients.get_mut(number).unwrap();
             if std::mem::take(&mut client.speaks) {
-                self.sessions.speaks_gmcp(client.id);
+                let terminal = self.sessions.terminal(client.id).unwrap();
+                let input = terminal.text(vec![255, 253, 201], |_| panic!("unexpected GMCP reply"));
+                assert!(input.is_empty());
+                assert!(terminal.enabled());
             }
             if client.new.is_empty() && client.hung_up {
                 self.lose(*number);

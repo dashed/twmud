@@ -1,4 +1,4 @@
-//! Properties of `tw connect`'s telnet parser.
+//! Properties of the telnet parsers in the game and `tw connect`.
 
 // ephyra passes a reference to the generated type, which is a Vec here.
 #![allow(clippy::ptr_arg)]
@@ -184,6 +184,18 @@ fn generator_and_shrinker_hold() {
     .assert_passed();
 }
 
+/// The other end of the line. Observe the actual replies as well as the option
+/// left in force when the last piece has arrived.
+fn at_server<'a>(reads: impl IntoIterator<Item = &'a [u8]>) -> (Vec<u8>, Vec<[u8; 3]>, bool) {
+    let mut terminal = game::session::gmcp::Terminal::default();
+    let mut data = Vec::new();
+    let mut replies = Vec::new();
+    for read in reads {
+        data.extend(terminal.text(read.to_vec(), |answer| replies.push(answer)));
+    }
+    (data, replies, terminal.enabled())
+}
+
 /// TCP does not keep message boundaries, so the result cannot depend on them.
 #[test]
 fn splitting_reads_changes_nothing() {
@@ -205,6 +217,9 @@ fn receive_in_parts(items: &[Item], lens: &[usize]) {
     let in_parts = !rest.is_empty() && reads.iter().any(|read| read.last() == Some(&IAC));
     reads.push(rest);
     cover(in_parts, "a command arrives in parts");
+    let complete = at_server([bytes.as_slice()]);
+    assert_eq!(complete.0, text(items));
+    assert_eq!(at_server(reads.iter().copied()), complete);
     assert_eq!(receive(reads), receive([&bytes[..]]));
 }
 

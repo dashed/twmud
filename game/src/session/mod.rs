@@ -34,6 +34,7 @@
 mod addresses;
 mod decide;
 mod editor;
+pub mod gmcp;
 mod login;
 mod making;
 mod names;
@@ -210,8 +211,7 @@ struct Session {
     host: Vec<u8>,
     /// The lowest that was free: `csocket`.
     number: i32,
-    /// A new character's first message of the day has colors if the client speaks GMCP.
-    gmcp: bool,
+    gmcp: gmcp::Terminal,
     stage: Stage,
 }
 
@@ -498,7 +498,7 @@ impl Sessions {
         let session = Session {
             host,
             number: (FIRST_NUMBER..).find(is_free).unwrap_or(i32::MAX),
-            gmcp: false,
+            gmcp: gmcp::Terminal::default(),
             stage: Stage::Name,
         };
         self.all.insert(to, session);
@@ -508,11 +508,9 @@ impl Sessions {
         )
     }
 
-    /// The client of this connection has said that it speaks GMCP.
-    pub fn speaks_gmcp(&mut self, id: Id) {
-        if let Some(session) = self.all.get_mut(&id) {
-            session.gmcp = true;
-        }
+    /// Telnet state belongs to this connection, whichever character it plays.
+    pub fn terminal(&mut self, id: Id) -> Option<&mut gmcp::Terminal> {
+        Some(&mut self.all.get_mut(&id)?.gmcp)
     }
 
     /// Somebody has typed a line, which [`crate::commands::Typing`] gives. A connection that is
@@ -546,7 +544,7 @@ impl Sessions {
             stage => {
                 let mut step = login::Step {
                     host: &host,
-                    gmcp,
+                    gmcp: gmcp.enabled(),
                     site,
                     sessions: self,
                     answer: &mut answer,

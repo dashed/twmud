@@ -35,5 +35,4 @@ pub mod play;
 pub mod programs;
 pub mod server;
 pub mod specials;
-mod telnet;
 pub mod texts;

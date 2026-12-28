@@ -39,7 +39,6 @@ use crate::host::{Host, Line, NameReply, Read};
 use crate::missing::{Asked, Part};
 use crate::options::Options;
 use crate::play::Play;
-use crate::telnet::Filter;
 use crate::texts::Texts;
 
 /// `avail_descs`, without those that the C++ server has open besides.
@@ -70,7 +69,6 @@ pub struct Server<H: Host> {
 struct Connection<L> {
     line: L,
     host: Vec<u8>,
-    filter: Filter,
     typing: Typing,
     /// For which the client had no room yet.
     lines: VecDeque<TypedLine>,
@@ -402,11 +400,10 @@ impl<H: Host> Server<H> {
             .sessions
             .connect(host.clone(), texts.greeting(self.greeted));
         self.greeted += 1;
-        self.game.clients.insert(sent.to, Client::new());
+        self.game.clients.insert(sent.to, Client::greeted());
         let connection = Connection {
             line,
             host,
-            filter: Filter::default(),
             typing: Typing::default(),
             lines: VecDeque::new(),
             is_prompted: false,
@@ -441,7 +438,11 @@ impl<H: Host> Server<H> {
             Read::Nothing => return Ok(()),
             Read::Gone => return Err(Gone),
         };
-        let bytes = connection.filter.text(bytes);
+        let Some(terminal) = self.sessions.terminal(id) else {
+            return Ok(());
+        };
+        let bytes = client.hears_from_terminal(terminal, bytes);
+        writes(&mut connection.line, client, &mut self.game.stats)?;
         let mut read = Vec::new();
         for typed in connection.typing.receive(&bytes) {
             let notice = typed.notice();
@@ -470,6 +471,8 @@ impl<H: Host> Server<H> {
 
     fn carries_out(&mut self) {
         for id in self.newest_first() {
+            // An option reply goes before the command in the same read.
+            self.writes_or_loses(id);
             // The command before this one may have made this player wait.
             self.play().delays();
             let client = self.game.clients.get_mut(&id);
@@ -535,6 +538,8 @@ impl<H: Host> Server<H> {
     /// Everybody who has something to read gets as much of it as their client takes.
     fn sends(&mut self) {
         for id in self.newest_first() {
+            // A death or a reply may already be on the way.
+            self.writes_or_loses(id);
             self.nothing_left(id);
             let connection = self.connections.get(&id).filter(|one| !one.is_new);
             let Some(connection) = connection else {
@@ -616,7 +621,7 @@ impl<H: Host> Server<H> {
         match writes(&mut connection.line, client, &mut self.game.stats) {
             Err(Gone) => self.loses(id),
             // They have read the last of it, or never will.
-            Ok(()) if client.has_ended() => self.forgets(id),
+            Ok(()) if client.is_finished() => self.forgets(id),
             Ok(()) => {}
         }
     }

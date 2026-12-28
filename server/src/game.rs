@@ -572,6 +572,7 @@ impl Outside for Game {
     fn enter(&mut self, sessions: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         let Entry {
             arrival,
+            sees_colors,
             room,
             from,
             host,
@@ -587,8 +588,7 @@ impl Outside for Game {
             save,
             from,
             host,
-            // Only a client that speaks GMCP shows them to a beginner, and none does yet.
-            sees_colors: false,
+            sees_colors,
         };
         let mut play = self.play(sessions);
         let adjustments = presence::comes(&mut play, coming);

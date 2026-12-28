@@ -796,6 +796,7 @@ impl<O: Outside> Step<'_, O> {
         let (seat, arrival) = player.enters();
         let entry = Entry {
             arrival,
+            sees_colors: self.gmcp,
             room,
             from,
             host: self.host,
