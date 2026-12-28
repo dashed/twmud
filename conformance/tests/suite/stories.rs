@@ -1815,7 +1815,6 @@ fn comings_and_goings(seed: u64) -> History {
             ("propother", "propnone", 1),
         ] {
             let mut save = in_room(TEMPLE, owner);
-            long_ago(&mut save);
             save.objects.clear();
             save.aliases.clear();
             let mut bytes = save.encode();
@@ -10182,12 +10181,14 @@ fn long_ago(save: &mut Save) {
 
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
-    Save {
+    let mut save = Save {
         in_room: room,
         home: room,
         conditions: [0, 24, 24],
         ..plain_character(name)
-    }
+    };
+    long_ago(&mut save);
+    save
 }
 
 #[test]
@@ -12228,9 +12229,122 @@ fn a_god_sets_everything_by_hand() {
     told.are_logged(&["begin Volcano effect"]);
 }
 
+/// After an ordinary start or one with -p, count the key in Amber's bag
+/// only in the latter. The first reset keeps a key only if the total,
+/// including that key, is strictly below the limit.
+fn keys_at_start(counting: bool) {
+    fn keys(label: &str) -> World {
+        let world = world_with(
+            label,
+            &[
+                &format!("O 0 {KEY} 2 {GUARDS}"),
+                &format!("O 0 {KEY} 3 {PARK}"),
+            ],
+        );
+        let mut amber = in_room(GUARDS, "amber");
+        let (_, sound, pulses) = SOUNDING[0];
+        let bell = Object {
+            vnum: sound,
+            type_flag: 23,
+            value: [pulses + 5, 0, 0, 0],
+            ..item(6, -1)
+        };
+        let sack = bag();
+        let inside = Object {
+            owner: sack.ident,
+            ident: 5,
+            ..key()
+        };
+        amber.objects = vec![sack, inside, bell];
+        amber.aliases.clear();
+        let mut bytes = amber.encode();
+        // Both reads skip the missing alias.
+        *bytes.last_mut().unwrap() = 1;
+        assert!(game::save::read(&bytes).is_err());
+        fs::write(world.save_path("amber"), bytes).unwrap();
+
+        // The second item ends too soon. The first gets a report line
+        // with -p but is never counted.
+        let mut belle = in_room(GUARDS, "belle");
+        belle.objects = vec![key(), bag()];
+        belle.aliases.clear();
+        let mut bytes = belle.encode();
+        bytes.truncate(bytes.len() - 2);
+        assert!(game::save::read(&bytes).is_err());
+        fs::write(world.save_path("belle"), bytes).unwrap();
+        world
+    }
+
+    let [_, _, _, god] = people([GUARDS; 4]);
+    let history = History::new("one-key", 1, keys)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .step("the floor", &[(GOD, "get all")], 3)
+        .step("the park", &[(GOD, "goto 3112"), (GOD, "get all")], 5)
+        .stop();
+    let history = if counting {
+        history.counting_saves()
+    } else {
+        history
+    };
+    let there = record(&history, &Side::of(Build::Normal));
+    let here = record(&history, &Side::of(Build::Port));
+    let differences = findings(&there, &here);
+    if let Some(first) = differences.first() {
+        panic!("counting {counting}: {first}");
+    }
+    for story in [&there, &here] {
+        let text = |name| {
+            let at = history
+                .steps
+                .iter()
+                .position(|step| step.name == name)
+                .unwrap();
+            story.text_of(GOD, at)
+        };
+        let read = text("the floor");
+        assert_eq!(read.contains("You see nothing here."), counting, "{read}");
+        assert_eq!(read.contains("You get "), !counting, "{read}");
+        assert!(text("the park").contains("You get "));
+        let lines = |file: &str, name: &[u8]| {
+            let log = fs::read(story.world.lib().join(file)).unwrap();
+            log.split(|b| *b == b'\n')
+                .filter(|row| row.starts_with(name))
+                .count()
+        };
+        assert_eq!(
+            lines("PLAYERS.LOG", b"Amber "),
+            if counting { 2 } else { 1 }
+        );
+        assert_eq!(lines("PLAYERS.LOG", b"Belle "), usize::from(!counting));
+        assert_eq!(
+            lines("OBJECTSBYPLAYER.LOG", b"Amber "),
+            if counting { 6 } else { 0 }
+        );
+        assert_eq!(
+            lines("OBJECTSBYPLAYER.LOG", b"Belle "),
+            usize::from(counting)
+        );
+    }
+    for file in [
+        "PLAYERS.LOG",
+        "OBJECTSBYPLAYER.LOG",
+        "OBJECTSBYOBJECT.LOG",
+        "OBJECTSBYSITE.LOG",
+    ] {
+        let reports = |story: &Record| fs::read(story.world.lib().join(file)).unwrap();
+        assert_eq!(reports(&there), reports(&here), "{file}");
+    }
+    there.world.delete();
+    here.world.delete();
+}
+
 /// Both ways of giving rank refuse a monster.
 #[test]
 fn only_a_player_can_be_a_god() {
+    keys_at_start(false);
+    keys_at_start(true);
+
     let [_, _, _, mut god] = people([GUARDS; 4]);
     god.trust = 10;
     god.log_flags = 0;
@@ -12254,7 +12368,6 @@ fn only_a_player_can_be_a_god() {
     fn cut() -> Vec<u8> {
         // The character was renamed. The file stops in the last item.
         let mut saved = in_room(GUARDS, "amber");
-        long_ago(&mut saved);
         saved.hostname = b"away.example.invalid".to_vec();
         saved.points.exp = 1234;
         saved.objects = vec![key()];

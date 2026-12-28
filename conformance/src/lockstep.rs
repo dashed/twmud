@@ -195,13 +195,23 @@ impl<'w> Held<'w> {
         outside: Outside,
         fault: Option<&Fault>,
     ) -> (Held<'w>, Report) {
+        Self::with_options(world, build, outside, fault, &[])
+    }
+
+    pub(crate) fn with_options(
+        world: &'w World,
+        build: Build,
+        outside: Outside,
+        fault: Option<&Fault>,
+        options: &[&str],
+    ) -> (Held<'w>, Report) {
         static LIBRARY: OnceLock<PathBuf> = OnceLock::new();
         let socket = world.root.join("lockstep");
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).unwrap();
         let counts = counts_in(build);
         listener.set_nonblocking(true).unwrap();
-        let mut server = world.launch(build, |command| {
+        let mut server = world.launch_with(build, options, |command| {
             if build != Build::Port {
                 world.watch(command, build);
                 crate::insert(

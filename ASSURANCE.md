@@ -87,6 +87,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-collection` | Receiving letters reserves one name and opens one receipt save. Prepared gifts and posts go through the two-file owner. Only the launcher resolves an interrupted delivery on startup. A replay checks unconfirmed player saves at the end of their turn, before a rewind can replace the live files |
 | `one-name-change` | A change of player name goes through the auction payment sweep and the file reservation. Only the launcher settles an interrupted transfer on startup |
 | `gone-for-good` | Only `machine::install` removes or renames a file in the server. Removal reports a failure at the unlink or the folder flush. A board can also keep its last file with a link (B20) |
+| `initial-counts` | Only the server’s list reader may submit a save to the initial item counts. |
 | `one-equipment-list` | Only a save known to be in place can request the readable equipment list. The file adapter checks the report before replacing its contents. Kani checks the hand labels, column width and closing order for two enclosing bags |
 | `files-that-grow` | Only `Files::append` writes behind what a file has. `game::notes::Line`, `game::player::readings::Entry` and `game::actions::Line` show their line only if it fits after what is there. Only reports on reads start anew on a scan of all players. The Rust server also limits each action file to 256 MiB. A line that would put the file over the limit stays out. The server reports this once until a write succeeds |
 | `builder-files` | Instazone and Rsave alone send records to their writers. Only the two installation protocols may finish a staged file. The rule checks who calls each step. The proof checks their order |
@@ -978,8 +979,11 @@ player who goes on changing, and may promise this and no more:
   tests; `savefile::write`, which clippy refuses; whoever hands bytes of their own to `rules::install`, as
   `tw` does with what it mends before the server starts; and that of A3, `*item_mut(id) = other`. Shown:
   `spec/counts.spock`, proved for any kinds, limits and numbers of things, and both servers driven by
-  it. The start counts nothing that is in saves, in both servers: see
-  [compat/README.md](compat/README.md).
+  it. The model and an ordinary start count no saves initially. With `-p` the list reader
+  asks for a second read (`initial-counts`). Before the first reset only this counts the
+  contents of complete item lists. Neither read needs aliases. The Kani proof of report
+  selection includes both reads. The god command histories compare both starts, a key
+  in a bag, a sounding item, two limits, incomplete lists and the four reports.
 - **B9** A player's command comes through `interpret` and `ask`. A monster's special procedure
   uses `decides`. Both give an `Able` only if the user may try. A draw consumes it, and examples
   of making one or spending it twice do not compile.

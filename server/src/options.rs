@@ -9,12 +9,13 @@ use game::world::live::World;
 use game::world::template::{Definitions, Specials};
 
 pub const USAGE: &str = "\
-Usage: server [-a] [-l] [-n] [-s] [-w] [-x] [-b ADDRESS] [-d FOLDER] PORT
+Usage: server [-a] [-l] [-n] [-p] [-s] [-w] [-x] [-b ADDRESS] [-d FOLDER] PORT
        server --missing
 
   -a  new characters need nobody to let them in
   -l  turn away mortals during weekday working hours
   -n  no passwords, on an address of this machine only
+  -p  count saved items before the first zone resets
   -s  leave compiled procedures unassigned
   -w  only gods may come in
   -x  start on a night of chaos
@@ -33,6 +34,8 @@ pub struct Options<P = u16> {
     pub passwords: bool,
     /// Whether the weekday schedule applies at login.
     pub lawful: bool,
+    /// Whether items in saves count before anybody plays.
+    pub count_saves: bool,
     /// Whether rooms, monsters and items get their compiled procedures.
     pub specials: Specials,
     /// Start with the same setting as when a god starts a night of chaos.
@@ -51,6 +54,7 @@ impl Options {
             asks_gods,
             passwords,
             lawful,
+            count_saves,
             specials,
             chaos,
             locked,
@@ -62,6 +66,7 @@ impl Options {
             asks_gods,
             passwords,
             lawful,
+            count_saves,
             specials,
             chaos,
             locked,
@@ -141,6 +146,7 @@ impl<P> Options<P> {
             asks_gods: true,
             passwords: true,
             lawful: false,
+            count_saves: false,
             specials: Specials::Assigned,
             chaos: false,
             locked: false,
@@ -160,6 +166,10 @@ impl<P> Options<P> {
             Some("-n") => {
                 self.passwords = false;
                 return true;
+            }
+            Some("-p") => {
+                self.count_saves = true;
+                "Loading pfiles and generating logs.\n"
             }
             Some("-s") => {
                 self.specials = Specials::Suppressed;

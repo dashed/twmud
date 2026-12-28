@@ -7,7 +7,8 @@
 //! kept here, also while its owner plays, since they may leave without a new one.
 //! `spec/counts.spock` has the rule.
 //!
-//! A start knows of no file. It hears of a save as soon as somebody reads or writes it.
+//! Normally a start counts no saves. With `-p` it counts each before the zones are reset.
+//! After that both count what is read or written during play in the same way.
 
 use std::collections::BTreeMap;
 

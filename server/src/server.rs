@@ -191,7 +191,7 @@ impl<H: Host> Server<H> {
         }
         let mut sessions = Sessions::new(door, story, Addresses::default());
         game.play(&mut sessions)
-            .knows_everybody()
+            .first_lists(options)
             .map_err(|why| failed(&why))?;
         sessions.read_addresses(&addresses.unwrap_or_default(), &mut game);
         let mut server = Server {

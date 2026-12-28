@@ -1,0 +1,3 @@
+% Only the startup list reader supplies a save to the initial zone counts.
+ref(From, "game::player::readings::count_at_start", _, File, Line), runs(From, _),
+!within(From, "server::game::collect_known")

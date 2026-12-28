@@ -216,6 +216,35 @@ impl<P> Loading for Play<'_, P> {
     }
 }
 
+fn collect_known<P>(play: &mut Play<'_, P>, count_saves: bool) -> io::Result<()> {
+    readings::begin(play);
+    let mut known = Known::default();
+    let mut count = 0_usize;
+    for name in play.game.files.players()? {
+        let Some(file) = FileName::of(name.as_bytes()) else {
+            continue;
+        };
+        let Ok(Some(bytes)) = play.bytes_at(&name, &file) else {
+            continue;
+        };
+        let label = files::player_file(&file);
+        if !readings::for_list(play, &mut known, &name, &label, &bytes, count_saves) {
+            continue;
+        }
+        count += 1;
+        if count_saves && let Ok(Some(again)) = play.bytes_at(&name, &file) {
+            readings::count_at_start(play, &name, &file, &again);
+        }
+    }
+    if count != 0 {
+        // Only saves of this version are read.
+        let version = save::VERSION;
+        log::all_gods_read(play, &format!("Version {version} player files: {count}"));
+    }
+    away::everybody_is_known(&mut play.game.world, known);
+    Ok(())
+}
+
 impl<P> Play<'_, P> {
     /// Their file, as far as it can be read.
     pub fn save_of(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
@@ -286,27 +315,14 @@ impl<P> Play<'_, P> {
     ///
     /// Nobody can say who has one. Then everybody is known as before.
     pub fn knows_everybody(&mut self) -> io::Result<()> {
-        readings::begin(self);
-        let mut known = Known::default();
-        let mut count = 0_usize;
-        for name in self.game.files.players()? {
-            let Some(file) = FileName::of(name.as_bytes()) else {
-                continue;
-            };
-            let Ok(Some(bytes)) = self.bytes_at(&name, &file) else {
-                continue;
-            };
-            if readings::for_list(self, &mut known, &name, &files::player_file(&file), &bytes) {
-                count += 1;
-            }
-        }
-        if count != 0 {
-            // Only saves of this version are read.
-            let version = save::VERSION;
-            log::all_gods_read(self, &format!("Version {version} player files: {count}"));
-        }
-        away::everybody_is_known(&mut self.game.world, known);
-        Ok(())
+        collect_known(self, false)
+    }
+
+    pub(crate) fn first_lists(
+        &mut self,
+        options: &crate::options::Options<impl Sized>,
+    ) -> io::Result<()> {
+        collect_known(self, options.count_saves)
     }
 
     /// The file of a player has this now. If it does not for certain, this is what it has. A god's save

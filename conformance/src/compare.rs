@@ -105,6 +105,7 @@ pub struct History {
     pub players: Vec<Player>,
     pub steps: Vec<Step>,
     first_name_trial: Option<String>,
+    count_saves: bool,
 }
 
 impl History {
@@ -116,8 +117,15 @@ impl History {
             players: Vec::new(),
             steps: Vec::new(),
             first_name_trial: None,
+            count_saves: false,
         }
         .then("the server starts", Act::Start, 0)
+    }
+
+    /// The optional `-p` startup on this history alone.
+    pub fn counting_saves(mut self) -> History {
+        self.count_saves = true;
+        self
     }
 
     /// Someone who last played an hour before.
@@ -611,7 +619,9 @@ pub fn with_pages(
                     ..f
                 });
                 log += &world.output();
-                let (server, report) = Held::start(&world, r.build, outside, fault.as_ref());
+                let extra: &[&str] = if history.count_saves { &["-p"] } else { &[] };
+                let (server, report) =
+                    Held::with_options(&world, r.build, outside, fault.as_ref(), extra);
                 held = Some(server);
                 r.connected.clear();
                 started = r.pulse;

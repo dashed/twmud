@@ -2,11 +2,14 @@
 
 use super::{account, item};
 use crate::channels::log::{all_gods_read, the_file_has};
+use crate::newcomers::Making;
 use crate::notes::{self, Full};
 use crate::save::{self, Character, Damage, FileName, Item, LongText, Reading, Writable};
 use crate::session::Name;
+use crate::sounds;
 use crate::telling::{Connections, Stage};
 use crate::world::live::Known;
+use crate::world::making;
 use crate::world::template::{ItemTemplate, Table};
 
 /// Each report starts anew at a full list scan. Leave room even for a whole list of items
@@ -20,6 +23,8 @@ pub enum Read {
     Character,
     /// As above, for the lists of gods and heroes.
     Lists,
+    /// As the server starts with -p, the first reading also takes the items.
+    ListsWithItems,
     /// `count_save` and `UpdateCharFull` also take the items.
     Count,
     /// `READ_ALL` includes aliases.
@@ -101,8 +106,31 @@ struct Rows {
 }
 
 impl Read {
+    /// The first pass of boot_players. Only an explicit -p asks for the items too.
+    fn list(count_saves: bool) -> Self {
+        if count_saves {
+            Self::ListsWithItems
+        } else {
+            Self::Lists
+        }
+    }
+
     pub fn takes_items(self) -> bool {
-        matches!(self, Self::Whole | Self::Count)
+        matches!(self, Self::Whole | Self::Count | Self::ListsWithItems)
+    }
+
+    /// Only the first list pass omits READ_TO_LOOK.
+    fn draws_turn(self, known: bool) -> bool {
+        known && self == Self::ListsWithItems
+    }
+
+    // A reference per complete item at most. Name-only reads never collect an inventory.
+    fn selected<'a>(self, items: impl Iterator<Item = &'a Item>) -> Vec<&'a Item> {
+        if self.takes_items() {
+            items.collect()
+        } else {
+            Vec::new()
+        }
     }
 
     fn rows(self, aliases: bool, items: bool) -> Rows {
@@ -174,39 +202,58 @@ pub fn from_file(stage: &mut impl Stage, name: &Name, file: &[u8]) -> Result<Rea
     result
 }
 
-/// READ_PLAYER. Take a normal whole read first so that a payment receipt
-/// can be resolved. If a later list is damaged, allow the complete character
-/// to be observed but never make it into a save or a payment receipt.
+/// Keep the usual whole read and its notices. A request that skips aliases
+/// still takes all complete items before any damage. Only a complete list can
+/// be counted, and none of these partial readings gives a writable save.
 fn read_character<S: Reports + Stage, T>(
     stage: &mut S,
     part: Read,
     owner: &Name,
     file: &[u8],
-    see: impl FnOnce(&mut S, &Character, Option<LongText>) -> T,
+    mut item: impl FnMut(&mut S, &Character, &Item),
+    see: impl FnOnce(&mut S, &Character, Option<LongText>, Vec<&Item>) -> T,
 ) -> Result<T, Damage> {
     let read = from_file(stage, owner, file);
-    let visit = |who: &Character| {
+    let visit = |who: &Character, items: Vec<&Item>, damage: Option<Damage>| {
         for line in super::warnings(who) {
             all_gods_read(stage, &line);
         }
         let inside = who.names.name.as_bytes();
-        player(stage, who, inside);
-        see(stage, who, Writable::replacement_name(inside, owner))
+        let rows = part.rows(true, damage.is_none());
+        for one in &items {
+            item(stage, who, one);
+        }
+        rows.write(
+            stage,
+            stage.world().item_kinds(),
+            who,
+            inside,
+            items.iter().copied(),
+        );
+        if let Some(why) = damage.filter(|_| !rows.player) {
+            return Err(why);
+        }
+        Ok(see(
+            stage,
+            who,
+            Writable::replacement_name(inside, owner),
+            items,
+        ))
     };
     let damage = match read {
-        Ok(reading) => return Ok(visit(&reading.save().character)),
+        Ok(reading) => {
+            let save = reading.save();
+            let items = part.selected(save.items.iter().map(|(.., item)| item));
+            return visit(&save.character, items, None);
+        }
         Err(why) => why,
     };
-    let mut answer = None;
+    let mut answer = Err(damage);
     let _ = save::inspect(file, |seen| {
-        if part
-            .rows(seen.alias_error.is_none(), seen.item_error.is_none())
-            .player
-        {
-            answer = Some(visit(seen.character));
-        }
+        let items = part.selected(seen.items.map(|(.., item)| item));
+        answer = visit(seen.character, items, seen.item_error);
     });
-    answer.ok_or(damage)
+    answer
 }
 
 /// Laston, Page and posting a letter ask only who is saved here. As in LoadChar,
@@ -223,7 +270,8 @@ pub fn look_up<T>(
         Read::Character,
         &owner,
         file,
-        |stage, who, corrected| {
+        |_, _, _| {},
+        |stage, who, corrected, _| {
             if corrected.is_some() {
                 other_name(stage, name, who.names.name.as_bytes());
             }
@@ -236,25 +284,54 @@ pub fn look_up<T>(
     read.ok()
 }
 
-/// ReadPlayer skips a misnamed character. Only the complete character
-/// counts for the lists. This confers no right to enter the game.
+/// At startup ReadPlayer and count_save both make the items, then discard
+/// them. Their first sound is drawn both times, their turn only the first.
+fn at_start(stage: &mut impl Making, who: &Character, one: &Item, part: Read) {
+    let mut notices = Vec::new();
+    {
+        let mut parts = stage.parts();
+        let name = who.names.name.as_bytes();
+        let kind = item::read_kind(parts.world, one, Some(name), &mut notices);
+        if part.draws_turn(kind.is_some()) {
+            making::beat(parts.random);
+        }
+        let pulses = kind.map_or_else(|| sounds::of_item(&item::to_look_at(one)), sounds::of_kind);
+        let _ = sounds::first(pulses, &mut parts);
+    }
+    for line in notices {
+        all_gods_read(stage, &line);
+    }
+}
+
+/// ReadPlayer skips a misnamed character. With -p it needs the items too.
+/// This confers no right to enter the game.
 pub fn for_list(
-    stage: &mut (impl Reports + Stage),
+    stage: &mut (impl Reports + Making),
     known: &mut Known,
     name: &Name,
     label: &str,
     file: &[u8],
+    count_saves: bool,
 ) -> bool {
-    let read = read_character(stage, Read::Lists, name, file, |_, who, corrected| {
-        if corrected.is_some() {
-            let start = format!("{label}: file contains wrong player (");
-            let line = super::reading_notice(&[start.as_bytes(), who.names.name.as_bytes(), b")"]);
-            return (false, line);
-        }
-        known.add_character(who);
-        let short = who.names.short_description.as_bytes();
-        (true, super::reading_notice(&[b"Loading Player: ", short]))
-    });
+    let part = Read::list(count_saves);
+    let read = read_character(
+        stage,
+        part,
+        name,
+        file,
+        |stage, who, one| at_start(stage, who, one, part),
+        |_, who, corrected, _| {
+            if corrected.is_some() {
+                let start = format!("{label}: file contains wrong player (");
+                let line =
+                    super::reading_notice(&[start.as_bytes(), who.names.name.as_bytes(), b")"]);
+                return (false, line);
+            }
+            known.add_character(who);
+            let short = who.names.short_description.as_bytes();
+            (true, super::reading_notice(&[b"Loading Player: ", short]))
+        },
+    );
     let (listed, line) = read.unwrap_or_else(|damage| {
         let what = match damage.at.section {
             save::Section::Header => "is not a player file",
@@ -266,6 +343,34 @@ pub fn for_list(
     });
     all_gods_read(stage, &line);
     listed
+}
+
+/// The second read of a listed player at startup, as in count_save.
+/// A bad alias does not hide the equipment. A cut item list counts nothing.
+pub fn count_at_start(
+    stage: &mut (impl Reports + Making),
+    name: &Name,
+    file: &FileName,
+    bytes: &[u8],
+) {
+    let read = read_character(
+        stage,
+        Read::Count,
+        name,
+        bytes,
+        |stage, who, one| at_start(stage, who, one, Read::Count),
+        |stage, who, corrected, items| {
+            if corrected.is_some() {
+                other_name(stage, file, who.names.name.as_bytes());
+            }
+            stage
+                .world_mut()
+                .save_has(name.as_bytes(), items.into_iter().map(item::number));
+        },
+    );
+    if read.is_err() {
+        could_not_read(stage, name.as_bytes());
+    }
 }
 
 /// The second read has the name used after the first correction, still with the saved host.
@@ -370,12 +475,29 @@ mod proofs {
             1 => Read::Lists,
             2 => Read::Count,
             3 => Read::Whole,
+            4 => Read::ListsWithItems,
             _ => Read::Equipment,
         };
         let rows = part.rows(aliases, items);
+        let counting: bool = kani::any();
+        let known: bool = kani::any();
+        let first = Read::list(counting);
+        assert_eq!(first.draws_turn(known), counting && known);
+        assert!(!Read::Count.draws_turn(known));
+        let listing = first.rows(aliases, items);
+        assert_eq!(listing.items, counting);
+        assert_eq!(listing.player, !counting || items);
+        kani::cover!(
+            counting && listing.player && !aliases,
+            "a startup count needs no aliases"
+        );
+        kani::cover!(
+            counting && listing.items && !listing.player,
+            "a cut item list reports the whole items only"
+        );
         match part {
             Read::Character | Read::Lists => assert!(rows.player && !rows.items),
-            Read::Count => assert!(rows.items && rows.player == items),
+            Read::Count | Read::ListsWithItems => assert!(rows.items && rows.player == items),
             Read::Whole => assert!(rows.items == aliases && rows.player == (aliases && items)),
             Read::Equipment => assert!(!rows.player && !rows.items),
         }

@@ -49,7 +49,7 @@ pub fn equipment_notices(world: &World, save: &Save) -> Vec<Vec<u8>> {
     notices
 }
 
-fn read_kind<'a>(
+pub(super) fn read_kind<'a>(
     world: &'a World,
     saved: &Saved,
     name: Option<&[u8]>,
