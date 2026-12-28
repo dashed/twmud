@@ -335,11 +335,17 @@ mod proofs {
                 first.rises(&world, dying.death());
                 let (also, seen): (u8, u8) = (kani::any(), kani::any());
                 let mut reply = first.inside();
-                assert_eq!(reply.position(seen), (seen == who).then_some(Position::Standing));
+                assert_eq!(
+                    reply.position(seen),
+                    (seen == who).then_some(Position::Standing)
+                );
                 reply.rises(&world, &also);
                 let both = seen == who || seen == also;
                 assert_eq!(reply.position(seen), both.then_some(Position::Standing));
-                assert_eq!(first.position(seen), (seen == who).then_some(Position::Standing));
+                assert_eq!(
+                    first.position(seen),
+                    (seen == who).then_some(Position::Standing)
+                );
                 assert!(none.position(seen).is_none());
                 kani::cover!(who != also && seen == who, "the first speaker");
                 kani::cover!(who != also && seen == also, "the second speaker");
