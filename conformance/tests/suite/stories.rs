@@ -4885,6 +4885,12 @@ fn tell(history: &History) -> (Seen, Telling) {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
     }
+    if history.name == "gods-in-what-goes" {
+        assert!(there.world.handled().contains("grin"));
+        assert!(!there.world.handled_by_monsters().contains("grin"));
+        let entry = Called::ByProgram(Command::find(b"grin").unwrap());
+        assert!(!here.seen.called.contains(&format!("{entry:?}")), "borrowed grin {seed}");
+    }
     if history.name == "programs" {
         // The player refusals in the gods story cannot answer this. Both tracking
         // words have one handler but lead to different searches.
@@ -9228,6 +9234,14 @@ fn gods_in_what_goes(seed: u64) -> History {
         for (file, text) in PROGRAMS {
             fs::write(world.lib().join(file), text).unwrap();
         }
+        // The god still has the connection when the script has that body grin.
+        give_room_script(
+            &world,
+            GUARDS,
+            "borrowed",
+            ">command_prog(knock, ch=$n) {\n %body = GetChar(\"dummy\")\n DoWith(body) {\n \
+             [\n grin\n ]\n }\n return 1\n}\n",
+        );
         world
     }
     let god = Save {
@@ -9244,7 +9258,11 @@ fn gods_in_what_goes(seed: u64) -> History {
         .log_in(ANN)
         .log_in(GOD)
         .step("a god is a monster", &[(GOD, "switch dummy")], 4)
-        .step("it is purged", &[(ANN, "say away with it")], 4)
+        .step(
+            "it is purged",
+            &[(ANN, "knock"), (ANN, "say away with it")],
+            4,
+        )
         .step("the god is back", &[(GOD, "look")], 4)
         .step("a god is a weakling", &[(GOD, "switch weakling")], 4)
         .step("it dies", &[(ANN, "hit weakling")], 100)
@@ -12592,6 +12610,7 @@ fn gods_in_what_goes_come_back_first() {
     let (free, of_them) = ("no longer follows", "no longer follows you");
     tell_all(gods_in_what_goes, &not_yet).are_read_in(
         &[
+            ("it is purged", GOD, "You grin evilly."),
             ("it is purged", GOD, back),
             ("it is purged", ANN, free),
             ("it dies", GOD, back),
