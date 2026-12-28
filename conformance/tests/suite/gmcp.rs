@@ -240,6 +240,8 @@ fn dropped(build: Build) {
     assert_eq!(room(&back), Some(south), "the second step did not follow");
     assert!(other.heard_no_panels());
     server.stop();
+    #[cfg(target_os = "linux")]
+    crate::stories::browser::after_drop(&stuck, &back, SQUARE, south);
     world.delete();
 }
 

@@ -40,7 +40,7 @@ function note(kind, num, label) {
   seen.push({ kind, num, label, rooms, marked, map: [...later.rooms.values()] });
 }
 
-const page = new Panels({
+const display = {
   send: (text) => sent.push(text),
   text(text) {
     const next = parse(text, style, pending);
@@ -92,10 +92,19 @@ const page = new Panels({
     const shown = ['v-hp', 'v-mana', 'v-move'].map((id) => pairs.get(id));
     seen.push({ kind: 'vitals', points: v, display, shown });
   },
-});
+};
+let page = new Panels(display);
 
 for await (const request of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   const action = JSON.parse(request);
+  if (action.reconnect) {
+    // A new connection knows no character or position. The browser
+    // still has the maps it saved on the previous connection.
+    atlas = new Atlas();
+    here = null;
+    trail.left();
+    page = new Panels(display);
+  }
   if ('line' in action) {
     if (echo) trail.typed(action.line);
     seen.push({ kind: 'typed', echo });

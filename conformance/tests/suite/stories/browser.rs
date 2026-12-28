@@ -6,7 +6,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Sender, channel};
 
 use conformance::compare::{History, Record, Side, with_pages};
-use conformance::server::Page;
+use conformance::server::{Client, Page};
 use serde_json::{Value, json};
 use spock_trace::{Spec, Trace};
 
@@ -69,6 +69,49 @@ impl Page for Tab {
         assert_eq!(sent.len(), 1);
         sent.pop().unwrap()
     }
+}
+
+/// Only the complete panels from the two actual connections. The first
+/// one ends in the middle of a room. No time spent on the page counts
+/// towards measuring how long the other player had to wait.
+pub(crate) fn after_drop(first: &Client, next: &Client, from: i64, to: i64) {
+    let (seen, observations) = channel();
+    let mut tab = Tab::open(seen);
+    let mut rooms = |client: &Client, reconnect: bool| {
+        let messages: Vec<_> = client
+            .gmcp
+            .iter()
+            .map(|message| tw::telnet::page::message('G', std::str::from_utf8(message).unwrap()))
+            .collect();
+        let reply = tab.send(json!({"messages": messages, "reconnect": reconnect}));
+        assert!(reply.is_empty());
+        observations
+            .try_iter()
+            .filter(|v| v["kind"] == "room")
+            .collect::<Vec<_>>()
+    };
+    let before = rooms(first, false);
+    let after = rooms(next, true);
+    let last = before.last().unwrap();
+    let back = after.first().unwrap();
+    assert_eq!(last["num"], from);
+    assert_eq!(back["num"], to);
+    let stored = last["map"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["num"] == from)
+        .unwrap();
+    let restored = back["map"].as_array().unwrap();
+    assert!(
+        restored.contains(stored),
+        "the previous place was forgotten"
+    );
+    assert!(
+        restored
+            .iter()
+            .any(|r| r["num"] == to && r["name"] == back["label"]["name"])
+    );
 }
 
 /// Each of these histories has one player at the page. Other clients still use plain text.

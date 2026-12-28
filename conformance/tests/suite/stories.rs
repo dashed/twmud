@@ -31,7 +31,7 @@
 
 #![cfg(target_os = "linux")]
 
-mod browser;
+pub(super) mod browser;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
