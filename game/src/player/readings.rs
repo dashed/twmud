@@ -129,6 +129,12 @@ impl Read {
         known && matches!(self, Self::ListsWithItems | Self::Load)
     }
 
+    /// An edit or resurrection makes the inventory just for the read. A payment
+    /// or entry makes it later, unless the load stops partway through.
+    fn makes_in_full_read(self, succeeded: bool) -> bool {
+        self == Self::Whole || (self == Self::Load && !succeeded)
+    }
+
     // A reference per complete item at most. Name-only reads never collect an inventory.
     fn selected<'a>(self, items: impl Iterator<Item = &'a Item>) -> Vec<&'a Item> {
         if self.takes_items() {
@@ -191,7 +197,9 @@ fn before_damage(file: &[u8], part: Read, see: impl FnOnce(Rows, &Character, Vec
 /// A successful load makes the items at entry or payment. On failure, getobjects
 /// still made each complete item it reached before abandoning the whole save.
 pub fn after_read(stage: &mut (impl Reports + Making), part: Read, read: Result<&Reading, &[u8]>) {
-    if let (Read::Load, Err(file)) = (part, read) {
+    if let Err(file) = read
+        && part.makes_in_full_read(false)
+    {
         before_damage(file, part, |rows, who, items| {
             if rows.items {
                 for one in &items {
@@ -367,6 +375,21 @@ pub fn look_up<T>(
         could_not_read(stage, owner.as_bytes());
     }
     read.ok()
+}
+
+/// A complete inventory has already made its reports. Copying it for a menu
+/// edit or an offline resurrection reads the same kinds but takes no turn.
+pub fn after_character(stage: &mut impl Making, part: Read, saved: &Writable) {
+    let save = saved.save();
+    if part.makes_in_full_read(true) {
+        for (_, _, one) in save.items.iter() {
+            makes_briefly(stage, &save.character, one, part);
+        }
+    } else if part.takes_items() {
+        for line in super::equipment_notices(stage.world(), save) {
+            all_gods_read(stage, &line);
+        }
+    }
 }
 
 /// ReadPlayer and count_save both make the items, then discard them.
@@ -607,6 +630,13 @@ mod proofs {
         assert_eq!(first.draws_turn(known), counting && known);
         assert!(!Read::Count.draws_turn(known));
         assert!(!Read::Whole.draws_turn(known));
+        let succeeds = aliases && items;
+        assert!(Read::Whole.makes_in_full_read(succeeds));
+        assert_eq!(Read::Load.makes_in_full_read(succeeds), !succeeds);
+        kani::cover!(
+            part == Read::Whole && succeeds && part.makes_in_full_read(succeeds),
+            "an edit makes the items before the count"
+        );
         assert_eq!(Read::Load.draws_turn(known), known);
         assert_eq!(
             Read::Load.rows(aliases, items).items && Read::Load.draws_turn(known),

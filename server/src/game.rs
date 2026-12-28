@@ -322,11 +322,7 @@ impl<P> Play<'_, P> {
         for line in player::warnings(&save.save().character) {
             log::all_gods_read(self, &line);
         }
-        if part.takes_items() {
-            for line in player::equipment_notices(&self.game.world, save.save()) {
-                log::all_gods_read(self, &line);
-            }
-        }
+        readings::after_character(self, part, &save);
         // LoadChar takes the name from the file before this save can be used at the menu.
         let (save, other) = save.out_of(name);
         if let Some(other) = other {

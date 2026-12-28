@@ -2016,7 +2016,13 @@ fn things_that_sound(seed: u64) -> History {
         .step("bob leaves", &[(BOB, "quit")], 1)
         .step("a menu hour", &[], (hour - wait - 1) as usize)
         .step("still choosing", &[(GOD, "events p aff")], 2)
-        .step("the spell wears off", &[], usize::from(PULSES_IN_AN_HOUR))
+        // The next hour begins wait - 2 pulses from here. Bob finishes
+        // his description just then. Read his bell once for the edit
+        // and once for the new count, but never give it a turn.
+        .step("the spell wears off", &[], (wait - 3) as usize)
+        .step("bob writes", &[(BOB, "2")], 1)
+        .step("the bell answers", &[(BOB, "Polished brass.@")], 1)
+        .step("the spell wears off", &[], (hour - wait + 1) as usize)
         .step("nothing left here", &[(GOD, "events p aff")], 2)
         .hangs_up(IDA, 2)
         .step("open again", &[(GOD, "wizlock")], 2)
@@ -4686,6 +4692,17 @@ fn tell(history: &History) -> (Seen, Telling) {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     browser::check(name, &old_page, &new_page);
+    if name == "sounds" {
+        for side in [&there, &here] {
+            let made = side.observed.iter().filter_map(|(at, seen)| match seen {
+                Ok(Value::Draws(draws)) if at.step_name == "the bell answers" => Some(draws),
+                _ => None,
+            });
+            let asked = |bounds| made.clone().flatten().filter(|d| d.between == Some(bounds)).count();
+            assert_eq!(asked((0, SOUNDING[1].2)), 2, "edit and count");
+            assert_eq!(asked((0, 199)), 0, "no turn");
+        }
+    }
     if name == "gifts" {
         for side in [&there, &here] {
             // The gift saves the current shape's home. Returning with no
@@ -10347,6 +10364,8 @@ fn things_sound_from_the_same_pulse_on() {
             ("no trap", GOD, "Real Events: ("),
             ("ida reads of the closure", IDA, "Sorry, the game is locked"),
             ("still choosing", GOD, " affect 3 20 4 0"),
+            ("bob writes", BOB, "Terminate with"),
+            ("the bell answers", BOB, "0] Exit from Thieves World."),
             ("ordinary timers", GOD, " affect 76 0 0 4194304"),
             ("ordinary timers", GOD, " affect 1 "),
             ("a goblin follows", GOD, " charm\n\r"),
@@ -10359,6 +10378,7 @@ fn things_sound_from_the_same_pulse_on() {
             ("no aura", GOD, " spevent "),
             ("no trap", GOD, " spevent "),
             ("ordinary timers", GOD, " charm\n\r"),
+            ("the bell answers", BOB, "Your description could not be changed."),
         ],
     );
     let steps = ["ann comes in", "bob comes in", "cid comes in"];
