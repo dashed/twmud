@@ -832,7 +832,9 @@ impl Server {
         if let Some(f) = footprints.as_deref_mut() {
             f.restart_clock();
         }
-        let mut known_pid = live.pid();
+        // A rewind changes the live process within the group we started.
+        let group = live.pid();
+        let mut known_pid = group;
         loop {
             if let Some(status) = live.try_wait().context("waiting for the server")? {
                 // It may have logged the marker just before exiting.
@@ -843,7 +845,7 @@ impl Server {
                 }
                 // Before anything restarts: frozen copies hold the ports and the lock.
                 if let Some(t) = timeline.as_deref_mut() {
-                    t.end(live);
+                    t.end(live, group)?;
                 }
                 let how = match (status.code(), status.signal()) {
                     (Some(code), _) => ("exit", code),

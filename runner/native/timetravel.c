@@ -546,6 +546,16 @@ static void stay_frozen(int wake)
     for (;;) {
         n = read(wake, order, sizeof order - 1);
         if (n < 0 && errno == EINTR) continue;
+        /* A one-byte order to retire after the live game has stopped.
+         * EOF alone still means to recover if this is the current copy. */
+        if (n > 0 && order[0] == '!') {
+            if (TW_BREAK == 1) {
+                int mark = open(".tw-retired", O_CREAT | O_WRONLY, 0600);
+                if (mark < 0) _exit(70);
+                close(mark);
+            }
+            _exit(0);
+        }
         if (owns_lib()) break;
         if (n <= 0) _exit(0);
         tell(wake, -1, "no lib/ is not mine\n");
@@ -620,12 +630,25 @@ static void make_copy(const char *dir)
         tell(control, -1, "failed socketpair: %s\n", strerror(errno));
         return;
     }
+#ifdef TW_LAST_COPY
+    int unreported = access(".tw-no-pid", F_OK) == 0;
+#endif
     pid_t pid = fork();
     if (pid == 0) {
         close(ends[0]);
         arrived();
         own = theirs;
         copy_count = 0;
+#ifdef TW_LAST_COPY
+        /* The test releases us only when tw has seen the group still
+         * present. Then take the ordinary EOF exit in stay_frozen. */
+        if (unreported) {
+            for (unsigned i = 0; unlink(".tw-free") != 0; i++) {
+                if (i == 2000) _exit(70);
+                usleep(5000);
+            }
+        }
+#endif
         stay_frozen(ends[1]);
         return;
     }
@@ -638,12 +661,19 @@ static void make_copy(const char *dir)
 #ifdef TW_LAST_COPY
         /* The game blocks TERM over this poll. Test only: let the controller
          * stop after the fork but before it receives the copy's pid. */
-        if (unlink(".tw-last-copy") == 0) {
+        if (unreported && rename(".tw-no-pid", ".tw-held") != 0) _exit(70);
+        if (unreported || unlink(".tw-last-copy") == 0) {
             for (unsigned i = 0;; i++) {
                 sigset_t pending;
                 if (sigpending(&pending) == 0 && sigismember(&pending, SIGTERM) == 1) break;
                 if (i == 2000) _exit(70);
                 usleep(5000);
+            }
+            if (unreported) {
+                /* Process TERM and save normally. Exit closes the socket
+                 * without ever having told tw about this copy. */
+                on_its_way = ends[0];
+                return;
             }
         }
 #endif

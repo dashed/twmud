@@ -582,7 +582,9 @@ See `broken_libraries_are_caught_where_they_go_wrong`.
 
 If a Mac game stopped just as it made a rewind copy, the launcher could
 miss that copy and report a clean stop too early. It now collects the
-last reply before waiting for the copies to exit.
+last reply and tells the frozen copies to exit. If the game stopped
+before it could name a new copy, the launcher still checks the original
+process group. It refuses to restart while any member remains.
 See `broken_libraries_are_caught_where_they_go_wrong`.
 
 ## In the web client

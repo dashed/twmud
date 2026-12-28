@@ -460,6 +460,10 @@ supervisor	live	serve	memory_ceiling_stops_a_leaking_server_and_restarts_it	ok	a
 supervisor	live	serve	one_stop_signal_stops_a_stuck_server_by_the_deadline	ok	any
 supervisor	live	serve	restarts_after_reboot_and_ctrl_c_stops_cleanly	ok	any
 supervisor	live	serve	server_is_confined_to_its_runtime_directory	ok	macos
+time travel	model	spec/last_copy.spock	final_copy	ok	any
+time travel	model	spec/last_copy.spock	bug_missed_reply	invariant(Shutdown::accounts_for_replies)	any
+time travel	model	spec/last_copy.spock	bug_unseen_child	invariant(Shutdown::safe_to_restart)	any
+time travel	model	spec/last_copy.spock	bug_discarded_copy_runs	invariant(Shutdown::no_work_after_retirement)	any
 time travel	model	spec/timetravel.spock	design	ok	any
 time travel	model	spec/timetravel.spock	design_three	ok	any
 time travel	model	spec/timetravel.spock	design_settles	ok	any

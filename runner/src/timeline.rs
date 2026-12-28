@@ -106,7 +106,7 @@ impl Process {
     fn ends_within(&mut self, patience: Duration) -> bool {
         let start = Instant::now();
         while start.elapsed() < patience {
-            if !matches!(self.try_wait(), Ok(None)) {
+            if matches!(self.try_wait(), Ok(Some(_))) {
                 return true;
             }
             thread::sleep(POLL);
@@ -117,6 +117,34 @@ impl Process {
     fn kill(&mut self) {
         self.signal(libc::SIGKILL);
         self.ends_within(PATIENCE);
+    }
+}
+
+/// A server can die after forking but before it tells us the pid.
+/// Confirm the original group is empty before reporting a restart.
+fn group_gone(group: u32) -> Result<()> {
+    let start = Instant::now();
+    let mut reported = false;
+    loop {
+        // SAFETY: Signal zero only checks for group membership.
+        if unsafe { libc::kill(-(group as libc::pid_t), 0) } < 0 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() == Some(libc::ESRCH) {
+                return Ok(());
+            }
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(Error::msg(format!(
+                    "checking server group {group}: {error}"
+                )));
+            }
+        } else if !reported {
+            status!("waiting for the remaining processes in server group {group}");
+            reported = true;
+        }
+        if start.elapsed() >= PATIENCE {
+            return Err(Error::msg(format!("server group {group} still present")));
+        }
+        thread::sleep(POLL);
     }
 }
 
@@ -503,7 +531,7 @@ impl Timeline {
 
     /// The live server has ended, and so has every copy when this returns: they hold its
     /// ports and the lock.
-    pub fn end(&mut self, live: &Process) {
+    pub fn end(&mut self, live: &Process, group: u32) -> Result<()> {
         self.single = None;
         // Stop and a new snapshot can cross in flight. Once the live
         // process has exited there can be no later reply. Take any
@@ -514,33 +542,44 @@ impl Timeline {
         {
             self.answered(message, live);
         }
+        self.control = None;
         if self.ready {
             self.log("dies", &[self.live]);
             self.log("server_is_gone", &[]);
         }
         let waiting = self.copies.drain(..).chain(self.undo.take());
-        let mut waiting: Vec<(Name, Process)> = waiting.map(|m| (m.name, m.process)).collect();
+        let mut waiting: Vec<(Name, Process)> = waiting
+            .map(|m| {
+                // An orderly stop is distinct from losing the launcher.
+                // A discarded copy must never return to the game.
+                let _ = send(&m.wake, "!");
+                (m.name, m.process)
+            })
+            .collect();
         // Their `wake` is closed now. The ones in `leaving` have been told already.
-        for (name, process) in &mut waiting {
+        for (_, process) in &mut waiting {
             if !process.ends_within(Duration::from_secs(2)) {
                 process.kill();
             }
-            self.log("socket_closes", &[*name]);
         }
         for mut moment in std::mem::take(&mut self.leaving) {
             if !moment.process.ends_within(Duration::from_secs(2)) {
                 moment.process.kill();
             }
         }
+        group_gone(group)?;
+        for (name, _) in waiting {
+            self.log("socket_closes", &[name]);
+        }
         if self.ready {
             self.log("restart", &[]);
         }
-        self.control = None;
         self.ready = false;
         self.asked = None;
         if let Err(e) = clear_copies(&self.dir) {
             status!("no more rewinding: {e}");
         }
+        Ok(())
     }
 
     fn frozen(&self) -> impl Iterator<Item = &Moment> {
@@ -642,7 +681,7 @@ impl Timeline {
     /// Deal with the files of copies that have ended, whoever ended them.
     fn bury(&mut self) {
         let mut gone = Vec::new();
-        let ended = |m: &mut Moment| !matches!(m.process.try_wait(), Ok(None));
+        let ended = |m: &mut Moment| matches!(m.process.try_wait(), Ok(Some(_)));
         gone.extend(self.copies.extract_if(.., ended));
         gone.extend(self.undo.take_if(ended));
         for moment in gone.iter().filter(|m| !m.logged) {

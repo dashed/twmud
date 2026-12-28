@@ -339,13 +339,31 @@ impl Serve {
 
     /// Ctrl-C, which saves the character. False if `tw` did not end well.
     fn stop(&mut self) -> bool {
+        let held = self.root.join("lib/.tw-held");
+        let release = held.with_file_name(".tw-free");
+        let mut expected = held.exists().then(|| {
+            let group = self.groups()[0];
+            format!("waiting for the remaining processes in server group {group}")
+        });
         // SAFETY: our own child, which has not been waited for.
         unsafe { libc::kill(self.child.id() as i32, libc::SIGINT) };
         let start = Instant::now();
         loop {
             if let Some(status) = self.child.try_wait().unwrap() {
                 self.stopped = status.success();
+                assert!(
+                    expected.is_none(),
+                    "tw never waited for the unannounced copy"
+                );
+                assert!(!release.exists(), "the unannounced copy did not leave");
                 return self.stopped;
+            }
+            if expected.as_ref().is_some_and(|s| self.said().contains(s)) {
+                assert_eq!(self.logged("server_is_gone"), 1);
+                assert_eq!(self.logged("restart"), 0);
+                assert!(!self.servers().is_empty());
+                fs::rename(&held, &release).unwrap();
+                expected = None;
             }
             assert!(start.elapsed() < PATIENCE, "tw does not stop");
             sleep(Duration::from_millis(20));
@@ -1089,6 +1107,11 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
                 let Err(failure) = play(1, &with_bug(n), |_| steps.to_vec()) else {
                     panic!("bug {n} goes unnoticed");
                 };
+                // The first broken library believes a copy owns the live directory.
+                // On an orderly stop it must retire without ever resuming.
+                if n == 1 {
+                    assert!(failure.root.join("lib/.tw-retired").is_file());
+                }
                 let _ = fs::remove_dir_all(&failure.root);
                 (n, failure)
             }) as Box<_>
@@ -1152,6 +1175,21 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
     let played = run.finish().unwrap();
     let copies = played.logs[0].matches("\"action\":\"snapshot\"").count();
     assert_eq!(copies, before + 1, "the last fork was accounted for");
+
+    // This time the live process exits without announcing the fork. Rewind
+    // first so its pid no longer names the original process group.
+    let mut run = Run::start(1, &server).unwrap();
+    for step in [Step::LogIn, Step::Copy, Step::Rewind(0), Step::Play] {
+        run.take(step).unwrap();
+    }
+    assert_ne!(run.serve.groups()[0], run.serve.live());
+    let held = run.world.lib().join(".tw-held");
+    fs::write(run.world.lib().join(".tw-no-pid"), []).unwrap();
+    run.serve.wait_for("an unannounced copy", || held.exists());
+    let before = run.serve.logged("snapshot");
+    let played = run.finish().unwrap();
+    let copies = played.logs[0].matches("\"action\":\"snapshot\"").count();
+    assert_eq!(copies, before, "the last fork was never announced");
 }
 
 // ---- Watching a replay ---------------------------------------------------------------------

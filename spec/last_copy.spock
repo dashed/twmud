@@ -1,0 +1,211 @@
+// The last snapshot at shutdown. timetravel.spock treats making a copy
+// and handing its socket to the launcher as one step. Here the server
+// can stop or die between any two steps of that transfer.
+//
+// One outstanding order, as in runner/src/timeline.rs. A member of the
+// original process group stands for any remaining child. An error in
+// checking the group ends the launcher's run, like the timeout below.
+// This models a working socket. A lost connection can still leave
+// a process behind, in which case the same group check must fail.
+
+type Phase =
+    | Playing
+    | Stopping
+    | Ended
+    | Draining
+    | Restarted
+    | Refused
+
+type Transfer =
+    | Ordered
+    | Forked
+    | Sent
+    | Received
+
+type Fault =
+    | NoneHere
+    | DropsReply
+    | IgnoresGroup
+    | ClosesOnly
+
+const FAULT: Fault;
+
+struct Shutdown {
+    phase: Phase,
+    order: Transfer,
+    // A copy may survive even when there was no reply to collect.
+    member: Bool,
+    // A previous copy believes it owns the current directory, as in
+    // the first faulty library in the native comparison.
+    mistaken: Bool,
+    #took_order: Bool,
+}
+
+impl Shutdown {
+    action init() -> Shutdown {
+        any wrong: Bool {
+            Shutdown {
+                phase: Playing,
+                order: Ordered,
+                member: false,
+                mistaken: wrong,
+                #took_order: false,
+            }
+        }
+    }
+
+    fn running(self) -> Bool {
+        self.phase == Playing || self.phase == Stopping
+    }
+
+    action stop(self) -> Shutdown {
+        require self.phase == Playing;
+        Self {
+            ..self,
+            phase: Stopping,
+        }
+    }
+
+    action copy(self) -> Shutdown {
+        require self.running() && self.order == Ordered;
+        Self {
+            ..self,
+            order: Forked,
+            member: true,
+        }
+    }
+
+    action send(self) -> Shutdown {
+        require self.running() && self.order == Forked;
+        Self {
+            ..self,
+            order: Sent,
+        }
+    }
+
+    action collect(self) -> Shutdown {
+        require self.phase == Playing && self.order == Sent;
+        Self {
+            ..self,
+            order: Received,
+        }
+    }
+
+    action exit(self) -> Shutdown {
+        require self.running();
+        Self {
+            ..self,
+            phase: Ended,
+        }
+    }
+
+    action drain(self) -> Shutdown {
+        require self.phase == Ended;
+        let late = self.order == Sent && FAULT != DropsReply;
+        // An explicit retirement keeps a discarded copy from returning
+        // to the game and reading the unconsumed order on the shared socket.
+        let resumes = FAULT == ClosesOnly && self.mistaken && self.order == Ordered;
+        Self {
+            ..self,
+            phase: Draining,
+            order: if late { Received } else { self.order },
+            member: self.member || resumes,
+            #took_order: resumes,
+        }
+    }
+
+    action gone(self) -> Shutdown {
+        require self.phase == Draining && self.member;
+        Self {
+            ..self,
+            member: false,
+        }
+    }
+
+    action finish(self) -> Shutdown {
+        require self.phase == Draining;
+        let missing = FAULT == IgnoresGroup && self.order == Forked;
+        Self {
+            ..self,
+            phase: if self.member && !missing { Refused } else { Restarted },
+        }
+    }
+
+    action next(self) -> Shutdown {
+        any {
+            self.stop(),
+            self.copy(),
+            self.send(),
+            self.collect(),
+            self.exit(),
+            self.drain(),
+            self.gone(),
+            self.finish(),
+        }
+    }
+
+    fn safe_to_restart(self) -> Bool {
+        self.phase != Restarted || !self.member
+    }
+
+    fn accounts_for_replies(self) -> Bool {
+        self.running() || self.phase == Ended || self.order != Sent
+    }
+
+    fn no_work_after_retirement(self) -> Bool {
+        !self.#took_order
+    }
+
+    fn concludes() -> Temporal {
+        leads_to(
+            fn(s: Shutdown) {
+                s.phase == Stopping || s.phase == Ended
+            },
+            fn(s: Shutdown) {
+                s.phase == Restarted || s.phase == Refused
+            },
+        )
+    }
+}
+
+model final_copy {
+    const FAULT = NoneHere;
+    init = Shutdown::init;
+    next = Shutdown::next;
+    invariants = [
+        Shutdown::safe_to_restart,
+        Shutdown::accounts_for_replies,
+        Shutdown::no_work_after_retirement,
+    ];
+    properties = [Shutdown::concludes];
+    fairness = [
+        weakly_fair(fn(s: Shutdown) { s.exit() }),
+        weakly_fair(fn(s: Shutdown) { s.drain() }),
+        weakly_fair(fn(s: Shutdown) { s.finish() }),
+    ];
+    deadlock = false;
+}
+
+model bug_missed_reply {
+    ..final_copy;
+    fairness = [];
+    properties = [];
+    const FAULT = DropsReply;
+    expect = invariant(Shutdown::accounts_for_replies);
+}
+
+model bug_unseen_child {
+    ..final_copy;
+    fairness = [];
+    properties = [];
+    const FAULT = IgnoresGroup;
+    expect = invariant(Shutdown::safe_to_restart);
+}
+
+model bug_discarded_copy_runs {
+    ..final_copy;
+    fairness = [];
+    properties = [];
+    const FAULT = ClosesOnly;
+    expect = invariant(Shutdown::no_work_after_retirement);
+}
