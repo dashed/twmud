@@ -574,6 +574,12 @@ that their game had been put aside. The warning now goes to both players
 in turn. Each can play again when their own game returns.
 See `after_an_undo_a_rewind_stays_on_its_line_of_time`.
 
+On a Mac, players could see just the start of the message when time
+went back or a rewind was undone. The launcher now continues from the
+first unsent byte and retries up to four interruptions. It still stops
+if the connection stays full, so one player cannot delay the game.
+See `broken_libraries_are_caught_where_they_go_wrong`.
+
 ## In the web client
 
 | What was wrong | What happens now | Test |

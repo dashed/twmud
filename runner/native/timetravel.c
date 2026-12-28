@@ -450,14 +450,48 @@ static int owns_lib(void)
     return stat(lib, &now) == 0 && now.st_ino == own.st_ino && now.st_dev == own.st_dev;
 }
 
+/* Only the synthetic timeline library limits a notice. A complete prefix alone
+ * would convince a reader looking for the start of the greeting. */
+static ssize_t notice_part(int fd, const char *part, size_t n)
+{
+#ifdef TW_SHORT_NOTICE
+    static int again[MAX_FDS];
+    if (again[fd]) {
+        again[fd] = 0;
+        errno = EINTR;
+        return -1;
+    }
+    if (n > 27) {
+        n = 27;
+        again[fd] = 1;
+    }
+#endif
+    return send(fd, part, n, MSG_DONTWAIT);
+}
+
 /* A line for the players of this server that were not there after `since`, or only for those. */
 static void announce(const char *text, unsigned since, int newer)
 {
+    int saved = errno;
     char line[512];
     int n = snprintf(line, sizeof line, "\r\n*** %s ***\r\n", text);
-    for (int fd = 0; fd < MAX_FDS; fd++)
-        if (connection[fd] && (connection[fd] > since) == newer)
-            (void)!write(fd, line, (size_t)(n < (int)sizeof line ? n : (int)sizeof line - 1));
+    if (n > 0) {
+        size_t length = (size_t)n < sizeof line ? (size_t)n : sizeof line - 1;
+        for (int fd = 0; fd < MAX_FDS; fd++) {
+            if (!connection[fd] || (connection[fd] > since) != newer) continue;
+            /* No player can delay a swap or a stop. A short send advances
+             * the line. Never spin on an interruption or a full socket. */
+            size_t sent = 0;
+            unsigned interrupted = 0;
+            while (sent < length) {
+                ssize_t part = notice_part(fd, line + sent, length - sent);
+                if (part < 0 && errno == EINTR && interrupted++ < 4) continue;
+                if (part <= 0) break;
+                sent += (size_t)part;
+            }
+        }
+    }
+    errno = saved;
 }
 
 /* Returns what went wrong, or NULL: this process is now the live server. */

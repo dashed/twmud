@@ -607,12 +607,12 @@ impl Run {
                 let name = format!("rewind {ago}s");
                 let (ok, said) = self.serve.rewind(&[&format!("{ago}s")]);
                 assert!(ok, "{name}: {said}");
-                (name, self.one_live().and_then(|()| self.travelled(false)))
+                (name, self.one_live().and_then(|()| self.travelled(false, &said)))
             }
             Step::Undo => {
                 let (ok, said) = self.serve.rewind(&["--undo"]);
                 assert!(ok, "undo: {said}");
-                let checked = self.one_live().and_then(|()| self.travelled(true));
+                let checked = self.one_live().and_then(|()| self.travelled(true, &said));
                 ("undo".into(), checked)
             }
             Step::Crash(number) => (format!("crash ({number})"), self.crash(number)),
@@ -720,17 +720,28 @@ impl Run {
 
     /// After a rewind or an undo: which connection does the live server know, and where is
     /// it? Then the moment must be one of this timeline, or, after an undo, the one it left.
-    fn travelled(&mut self, undone: bool) -> Result<(), Broken> {
+    fn travelled(&mut self, undone: bool, said: &str) -> Result<(), Broken> {
         let saved = self.saved();
         self.current = None;
         let start = Instant::now();
         'greeted: while start.elapsed() < GREETING {
             for (i, client) in self.connections.iter_mut().enumerate() {
                 let greetings = ["*** Time goes back", "*** The rewind is undone"];
-                if client
-                    .wait_for(&greetings, Duration::from_millis(20))
-                    .is_some()
-                {
+                if let Some((_, first)) = client.wait_for(&greetings, Duration::from_millis(20)) {
+                    let greeting = if undone {
+                        "The rewind is undone. Time goes on where it was.".to_owned()
+                    } else {
+                        let time = said
+                            .strip_prefix("went back ")
+                            .and_then(|line| line.split_once("; "))
+                            .ok_or_else(|| (Check::OneMoment, "missing rewind duration".into()))?;
+                        format!("Time goes back {}.", time.0)
+                    };
+                    let end = client.wait_for(&[" ***\r\n"], GREETING);
+                    let expected = format!("\r\n*** {greeting} ***\r\n");
+                    if !end.is_some_and(|(_, rest)| (first + &rest).ends_with(&expected)) {
+                        return Err((Check::OneMoment, "incomplete timeline greeting".into()));
+                    }
                     // A moment can hold a command that came in one read with the one before
                     // it, and the past runs it first. It has, since `one_live` saw it run for
                     // two pulses: skip what it printed, or the probe takes it for its answer.
@@ -1090,6 +1101,38 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
             assert!(line.contains("\"snapshot\""), "bug {n}: {line}");
         }
     }
+
+    // Only the notice writer is made to take 27 bytes at a time,
+    // interrupted between successive parts. Ordinary play is unchanged.
+    // The oldest copy predates the connection. Going back to the newest
+    // copy later on keeps it. The same player must hear all three lines.
+    let dir = scratch_for_process("timeline-short-notice");
+    let source = repo().join("runner/native/timetravel.c");
+    let server = with_library(&dir, &source, &["-DTW_SHORT_NOTICE"]);
+    let mut run = Run::start(1, &server).unwrap();
+    run.take(Step::LogIn).unwrap();
+    run.take(Step::Rewind(60)).unwrap();
+    assert!(run.current.is_none());
+    let left = "\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n";
+    assert!(run.connections[0].wait_for(&[left], GREETING).is_some());
+    for step in [Step::Undo, Step::Copy, Step::Rewind(0), Step::Play, Step::Save] {
+        run.take(step).unwrap();
+    }
+    let heard = run.connections[0].transcript();
+    let mut notices = heard.lines().filter(|line| {
+        line.starts_with("*** Time has gone back ")
+            || line.starts_with("*** Time goes back ")
+            || line.starts_with("*** The rewind is undone")
+    });
+    assert_eq!(notices.next(), Some(left.trim()));
+    assert_eq!(
+        notices.next(),
+        Some("*** The rewind is undone. Time goes on where it was. ***")
+    );
+    let back = notices.next().expect("the greeting on return");
+    assert!(back.starts_with("*** Time goes back ") && back.ends_with(". ***"));
+    assert!(notices.next().is_none());
+    run.finish().unwrap();
 }
 
 // ---- Watching a replay ---------------------------------------------------------------------
