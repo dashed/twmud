@@ -207,7 +207,10 @@ impl Files {
         now: UnixTime,
     ) -> Result<rename::Answer, rename::Unsettled> {
         if !self.changing.hold(who, old, new) {
-            return Err(rename::Unsettled { first: held(), again: None });
+            return Err(rename::Unsettled {
+                first: held(),
+                again: None,
+            });
         }
         let moved = rename::change(&self.lib, old, new)?;
         if matches!(moved, rename::Answer::Changed(_)) {
@@ -217,11 +220,17 @@ impl Files {
                 let from = self.lib.join(god_file(old));
                 let to = self.lib.join(god_file(new));
                 if let Err(why) = rename::move_copy(&from, &to) {
-                    log(now, format!("Could not move a god's copy: {why}").as_bytes());
+                    log(
+                        now,
+                        format!("Could not move a god's copy: {why}").as_bytes(),
+                    );
                 }
             }
             if let Err(why) = self.discard_list(old) {
-                log(now, format!("Could not remove the old equipment list: {why}").as_bytes());
+                log(
+                    now,
+                    format!("Could not remove the old equipment list: {why}").as_bytes(),
+                );
             }
         }
         Ok(moved)
@@ -710,7 +719,12 @@ impl Saves for OfPlayers<'_> {
     }
 
     fn new_save(&mut self, who: &FileName, _: Apart) -> PlayerFile {
-        PlayerFile(self.files.changing.available(who).then(|| self.files.place(who)))
+        PlayerFile(
+            self.files
+                .changing
+                .available(who)
+                .then(|| self.files.place(who)),
+        )
     }
 
     fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {

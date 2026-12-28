@@ -53,7 +53,8 @@ impl<H: Host> Server<H> {
     pub(crate) fn saves_beside(&mut self) {
         self.game.files.saves_beside();
         if self.game.files.changing_name().is_some() {
-            self.game.log(b"A name change is unfinished. Only the other players go in panic.d.");
+            self.game
+                .log(b"A name change is unfinished. Only the other players go in panic.d.");
         } else {
             self.game
                 .log(b"Something is broken. Everybody is saved in panic.d, and the server ends.");

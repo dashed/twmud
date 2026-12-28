@@ -326,7 +326,9 @@ pub fn change(lib: &Path, old: &FileName, new: &FileName) -> Result<Answer, Unse
 /// Move a secondary copy without overwriting a different one. A failure
 /// can leave an extra copy. It cannot change who owns the playable save.
 pub fn move_copy(from: &Path, to: &Path) -> io::Result<()> {
-    let Some(meta) = regular(from)? else { return Ok(()) };
+    let Some(meta) = regular(from)? else {
+        return Ok(());
+    };
     if meta.nlink() != 1 {
         return Err(unexpected());
     }

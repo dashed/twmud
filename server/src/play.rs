@@ -547,14 +547,19 @@ impl<P> strings::Scene for Play<'_, P> {
             let used = match self.game.files.has_player_file(file) {
                 Ok(used) => used,
                 Err(why) => {
-                    self.game.log(format!("Cannot check player file: {why}").as_bytes());
+                    self.game
+                        .log(format!("Cannot check player file: {why}").as_bytes());
                     true
                 }
             };
             Ok(used)
         })?;
         let paid = request.pay(self);
-        let god = self.game.world.player_of(to).is_some_and(|p| p.rank.trust > 0);
+        let god = self
+            .game
+            .world
+            .player_of(to)
+            .is_some_and(|p| p.rank.trust > 0);
         let now = self.game.heart.now();
         let Game { world, files, .. } = self.game;
         let mut recovered = None;
@@ -572,7 +577,9 @@ impl<P> strings::Scene for Play<'_, P> {
                     Err(NotRenamed::Files(line))
                 }
                 // Do not allow another command or save of either name.
-                Err(why) => Err(NotRenamed::Unsettled(format!("Name change needs recovery: {why:?}"))),
+                Err(why) => Err(NotRenamed::Unsettled(format!(
+                    "Name change needs recovery: {why:?}"
+                ))),
             }
         });
         files.name_result(&result);
@@ -582,7 +589,8 @@ impl<P> strings::Scene for Play<'_, P> {
         }
         result?;
         if let Some(why) = recovered {
-            self.game.log(format!("Finished a name change after: {why}").as_bytes());
+            self.game
+                .log(format!("Finished a name change after: {why}").as_bytes());
         }
         self.sessions.tells_of_addresses(self.game);
         Ok(())

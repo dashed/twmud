@@ -10446,7 +10446,11 @@ fn an_auction_ends_the_same() {
             ("a sale", BOB, "You don't have that much money!"),
             ("more is bid", GOD, "You have changed the name of a player."),
             ("more is bid", GOD, "That's not a legal character name!"),
-            ("more is bid", GOD, "There is already a player by that name."),
+            (
+                "more is bid",
+                GOD,
+                "There is already a player by that name.",
+            ),
             ("more is bid", ANN, "Saving."),
             ("more is bid", ANN, "bid on your own item"),
             ("more is bid", CID, "A bid of 400 gold"),

@@ -2,13 +2,13 @@
 
 use super::places::is_a_monster;
 use super::whom::{self, right, trust};
+use crate::channels::log::all_gods_read;
 use crate::commands::{begins, first_that_counts, whole};
 use crate::find::{self, People, Things, Wanted};
-use crate::session::Surface;
-use crate::session::surface::At;
-use crate::channels::log::all_gods_read;
 use crate::player::saving::{Saving, save};
 use crate::session::NotRenamed;
+use crate::session::Surface;
+use crate::session::surface::At;
 use crate::telling::{Attention, Telling};
 use crate::world::live::{Character, CharacterId, ItemId};
 use crate::world::template::{Extra, ROOM_TEXT as MAX_TEXT_LENGTH};
