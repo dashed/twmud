@@ -13,7 +13,7 @@ use crate::recovery;
 use crate::sight::View;
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::{Back, Built, CannotChange, CharacterId, Energy, Store, Taking, World};
-use crate::world::number::{MonsterNumber, RoomNumber};
+use crate::world::number::MonsterNumber;
 use crate::zones::{self, Sweeps};
 use crate::{fight, following};
 
@@ -109,7 +109,7 @@ pub(crate) fn is_not_needed(game: &mut impl Stage, monster: CharacterId) {
 
 /// Where the own body waits. Its zone wakes for them, as for whoever goes there on foot.
 fn store_for(game: &mut impl Sweeps, own: CharacterId) -> Result<Store, CannotChange> {
-    if let Some(store) = game.world().find_room(RoomNumber::STORAGE) {
+    if let Some(store) = game.world().where_a_body_waits() {
         zones::wake_for(game, own, store);
     }
     game.world().store_for(own)

@@ -144,8 +144,8 @@ pub(crate) struct Built {
 #[must_use = "somebody has to see to each of these"]
 #[derive(Debug)]
 pub struct Shaped {
-    /// The own body has come into the [store](RoomNumber::STORAGE). None if there is no such room: then
-    /// it is in none.
+    /// The own body has come into the store or, if that room is gone, the Void.
+    /// Only a world without both can leave it in no room.
     pub entered: Option<Entered>,
 }
 
@@ -412,10 +412,10 @@ impl World {
 
     /// A player takes the shape of a monster, which stands with them and has nobody in it. All that is
     /// theirs is with the shape from now on: `SwitchStuff` in magicutils.c. Their own body waits in the
-    /// [store](RoomNumber::STORAGE) until they [come back](World::come_back).
+    /// [store](RoomNumber::STORAGE) or the Void until they [come back](World::come_back).
     ///
     /// Nobody follows them by then, and they nobody: [`CannotChange::InCompany`]. Who rode or was
-    /// ridden no longer is, once the own body is in the store. Who sees it has to be told now.
+    /// ridden no longer is, once the own body has moved away. Who sees it has to be told now.
     pub fn take_shape(
         &mut self,
         own: CharacterId,
@@ -427,10 +427,15 @@ impl World {
         Ok(self.shape_begins(taking, None))
     }
 
+    /// The number passed to char_to_room in spell_poly_self and the shifter skills.
+    pub(crate) fn where_a_body_waits(&self) -> Option<RoomId> {
+        self.find_room_or_void(RoomNumber::STORAGE)
+    }
+
     /// Where somebody waits while they have another shape. Whoever changes them wakes its zone first:
     /// [`CannotChange::Asleep`].
     pub(crate) fn store_for(&self, own: CharacterId) -> Result<Store, CannotChange> {
-        let store = self.find_room(RoomNumber::STORAGE);
+        let store = self.where_a_body_waits();
         match store.and_then(|store| self.sleeps_for(own, store)) {
             Some(zone) => Err(CannotChange::Asleep(zone)),
             None => Ok(Store(store)),

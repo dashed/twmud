@@ -4447,6 +4447,11 @@ fn in_other_bodies(seed: u64) -> History {
         .step("the mender", &[(GOD, "load m 3071")], 4)
         .step("repair", &[(GOD, "give cap super"), (GOD, "save")], 5)
         .step("as new", &[(GOD, "give cap super")], 4)
+        .step("no store", &[(GOD, "purge room 3"), (GOD, "goto 0")], 5)
+        .step("another pool", &[(CID, "melt")], 28)
+        .step("the body waits", &[(GOD, "look room")], 3)
+        .step("solid again", &[(CID, "return")], 4)
+        .step("the body has left", &[(GOD, "look room")], 3)
         .stop()
 }
 
@@ -13897,6 +13902,24 @@ fn monsters_and_other_bodies_do_the_same() {
             ("who glows", ANN, spell),
         ],
         &[(fight, BOB, glow), ("who glows", BOB, spell)],
+    );
+    bodies.are_read_in(
+        &[
+            ("no store", GOD, "You are floating in nothing!!!"),
+            (
+                "another pool",
+                CID,
+                "Your flesh liquifies and melts into a formless pool!",
+            ),
+            ("the body waits", GOD, "Propcid"),
+            (
+                "solid again",
+                CID,
+                "You solidify and return to your original form.",
+            ),
+            ("the body has left", GOD, "You are floating in nothing!!!"),
+        ],
+        &[("the body has left", GOD, "Propcid")],
     );
     for one in &bodies.tellings {
         let messages = &one.panels[CID];
