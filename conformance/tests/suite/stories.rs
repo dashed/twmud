@@ -5971,6 +5971,15 @@ fn meteors(seed: u64) -> History {
     (bob.points.hit, bob.points.max_hit) = (9_000, 9_000);
     let mut cid = in_room(GUARDS, CID);
     cid.objects = vec![key()];
+    const APPLY_SPELL: i16 = 29;
+    let mut shade = item(11, -1);
+    shade.affects[0] = (APPLY_SPELL, AffectFlags::CONTINUAL_DARK.0 as i32);
+    let mut dee = god(DEE, 10);
+    dee.objects.push(shade);
+    let mut glow = item(12, HELD);
+    glow.affects[0] = (APPLY_SPELL, AffectFlags::CONTINUAL_LIGHT.0 as i32);
+    let mut eve = god(EVE, 3);
+    eve.objects.push(glow);
     // Eve came last, so what she types first is done before the meteor falls.
     let hit: (&str, Lines) = (
         "ann is hit",
@@ -5983,13 +5992,13 @@ fn meteors(seed: u64) -> History {
     } else {
         (hit, clock)
     };
-    History::new("meteors", seed, city)
+    let story = History::new("meteors", seed, city)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
         .player(GOD, god(GOD, 9), false)
-        .player(DEE, god(DEE, 10), false)
-        .player(EVE, god(EVE, 3), false)
+        .player(DEE, dee, false)
+        .player(EVE, eve, false)
         .deletes(ANN)
         .deletes(BOB)
         .deletes(CID)
@@ -6006,7 +6015,24 @@ fn meteors(seed: u64) -> History {
             "ann is a wolf",
             &[(ANN, "cast 'polymorph self' wolf"); 3],
             80,
+        );
+    let story = if seed == SEEDS[0] {
+        story
+    } else {
+        // Losing the link saves the wolf. Give the waiting body the
+        // darkness afterwards, so no save can take it off before it comes.
+        story.hangs_up(ANN, 3).step(
+            "the waiting body",
+            &[
+                (DEE, "goto 3"),
+                (DEE, "give thing propann"),
+                (DEE, "force propann hold thing"),
+                (DEE, "goto 3110"),
+            ],
+            7,
         )
+    };
+    story
         .step(first.0, first.1, 4)
         .step(second.0, second.1, 4)
         .step("bob fights", &[(BOB, "hit dummy")], 6)
@@ -11589,6 +11615,14 @@ fn whoever_is_hit_by_a_meteor_is_gone() {
     ];
     told.are_read_in(&reads, &[]);
     for telling in &told.tellings {
+        let dark = telling.seed != SEEDS[0];
+        if dark {
+            let at = &telling.read[&("the waiting body".to_owned(), DEE.to_owned())];
+            assert!(at.contains("grabs thing 11."), "{at}");
+        }
+        let hit = &telling.read[&("ann is hit".to_owned(), EVE.to_owned())];
+        let fade = "Some magic fades away from thing 12.";
+        assert_eq!(hit.matches(fade).count(), usize::from(dark), "{hit}");
         let room = &telling.read[&("after the clock".to_owned(), EVE.to_owned())];
         assert_eq!(
             room.contains("Park Cafe"),
