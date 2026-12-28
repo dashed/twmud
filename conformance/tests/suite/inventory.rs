@@ -73,22 +73,8 @@ fn wrong_source(row: &Row) -> Option<String> {
 
 /// Evidence that is no test, or none that the default suite runs on Linux.
 fn wrong_evidence(row: &Row) -> Option<String> {
-    let wrong = |test: &String| {
-        let Some((module, name)) = test.split_once("::") else {
-            return test != SWEEP;
-        };
-        let file = repo().join(format!("conformance/tests/suite/{module}.rs"));
-        let source = fs::read_to_string(file).unwrap_or_default();
-        let runs = source
-            .split_once(&format!("\nfn {name}("))
-            .and_then(|(before, _)| before.rsplit_once("\n#[test]"))
-            .is_some_and(|(_, attributes)| {
-                !attributes.contains("fn ") && !attributes.contains("ignore")
-            });
-        // A command's handler must have run in the test, which makes this call to say so.
-        let says = row.kind != COMMAND || source.contains(&format!("shows_commands(\"{test}\")"));
-        !runs || !says || source.contains("#![cfg(target_os = \"macos\")]")
-    };
+    let wrong =
+        |test: &String| test != SWEEP && !crate::evidence::observes(test, row.kind == COMMAND);
     let test = row.evidence.iter().find(|t| wrong(t))?;
     Some(format!(
         "its evidence {test} is no test of the default suite, or does not call shows_commands"
@@ -271,6 +257,27 @@ fn a_row_that_claims_too_much_is_refused() {
     ] {
         let wrong = with(coverage, evidence, note).unwrap_err();
         assert!(wrong.contains(why), "{wrong}");
+    }
+    let mut reset = list()
+        .into_iter()
+        .find(|row| row.kind == "zone reset")
+        .unwrap();
+    reset.evidence = vec!["zones::resets::every_shipped_zone_is_reset_as_in_the_original".into()];
+    assert_eq!(wrong_evidence(&reset), None);
+    let mut command = reset.clone();
+    command.kind = COMMAND.into();
+    assert!(wrong_evidence(&command).is_some());
+    for name in [
+        "zones/resets::every_shipped_zone_is_reset_as_in_the_original",
+        "zones::every_shipped_zone_is_reset_as_in_the_original",
+        "zones::resets::never_ran",
+        "timeline::rewinds_conform_to_the_spec",
+        "play::the_server_is_confined",
+        "save_trace::the_old_save_order_is_rejected",
+    ] {
+        reset.evidence = vec![name.into()];
+        let error = wrong_evidence(&reset).expect("only an ordinary Linux test counts");
+        assert!(error.contains(name), "{error}");
     }
     let twice = parse(&format!("{text}{look}\n")).unwrap_err();
     assert!(twice.contains("command look is there twice"), "{twice}");

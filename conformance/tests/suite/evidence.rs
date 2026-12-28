@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::process::Command;
+use std::sync::OnceLock;
 
 use conformance::asked::{Asked, Kind};
 use conformance::evidence::{
@@ -146,11 +147,11 @@ fn a_mac_knows_what_linux_has_shown() {
 fn what_needs_a_mac_is_still_there() {
     let gone = |need: &Need| {
         let Id { source, name } = &need.id;
-        let (path, test) = name.rsplit_once("::").unwrap_or(("", name));
-        let file = match source.as_str() {
-            "suite" => format!("conformance/tests/suite/{}.rs", path.replace("::", "/")),
-            program => format!("runner/tests/{program}.rs"),
-        };
+        if source == "suite" {
+            return !tests_here().contains_key(name);
+        }
+        let (_, test) = name.rsplit_once("::").unwrap_or(("", name));
+        let file = format!("runner/tests/{source}.rs");
         let text = fs::read_to_string(repo().join(file)).unwrap_or_default();
         let before = text.split_once(&format!("fn {test}(")).map(|(b, _)| b);
         let attributes = before.and_then(|b| b.rsplit_once("#[test]"));
@@ -161,15 +162,36 @@ fn what_needs_a_mac_is_still_there() {
     assert_eq!(macos, []);
 }
 
-/// The tests in this folder that a run does not leave out, as `suite` names them.
-fn tests_here() -> BTreeSet<String> {
+enum Witness {
+    OtherSystem,
+    Linux,
+    Commands,
+}
+
+/// Only names found while walking the suite can serve as witnesses.
+/// The full module path distinguishes tests in different submodules.
+fn tests_here() -> &'static BTreeMap<String, Witness> {
+    static ALL: OnceLock<BTreeMap<String, Witness>> = OnceLock::new();
+    ALL.get_or_init(read_tests)
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn observes(name: &str, command: bool) -> bool {
+    match tests_here().get(name) {
+        Some(Witness::Commands) => true,
+        Some(Witness::Linux) => !command,
+        Some(Witness::OtherSystem) | None => false,
+    }
+}
+
+fn read_tests() -> BTreeMap<String, Witness> {
     let both: BTreeSet<_> = list()
         .into_iter()
         .filter(|n| n.id.source == "suite" && n.on == On::Any)
         .map(|n| n.id.name)
         .collect();
     let suite = repo().join("conformance/tests/suite");
-    let mut tests = BTreeSet::new();
+    let mut tests = BTreeMap::new();
     let mut folders = vec![suite.clone()];
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(folder).unwrap() {
@@ -185,18 +207,27 @@ fn tests_here() -> BTreeSet<String> {
                 let gate = format!("#![cfg(target_os = \"{system}\")]");
                 text.lines().any(|line| line.trim() == gate)
             };
-            let specific = only("linux") || only("macos");
+            let mac = only("macos");
+            let linux = only("linux");
             for test in text.split("\n#[test]\n").skip(1) {
                 let (attributes, rest) = test.split_once("fn ").unwrap();
                 let (name, _) = rest.split_once('(').unwrap();
-                if !attributes.contains("#[ignore") {
-                    let id = format!("{module}::{name}");
-                    assert!(
-                        !specific || !both.contains(&id),
-                        "{id} is required on both systems but only built on one"
-                    );
-                    tests.insert(id);
+                if attributes.contains("#[ignore") {
+                    continue;
                 }
+                let id = format!("{module}::{name}");
+                assert!(
+                    !(mac || linux) || !both.contains(&id),
+                    "{id} is required on both systems but only built on one"
+                );
+                let witness = if mac || attributes.contains("ignore") {
+                    Witness::OtherSystem
+                } else if text.contains(&format!("shows_commands(\"{id}\")")) {
+                    Witness::Commands
+                } else {
+                    Witness::Linux
+                };
+                assert!(tests.insert(id, witness).is_none());
             }
         }
     }
@@ -213,7 +244,7 @@ fn every_test_is_asked_for() {
         .filter(|need| need.id.source == "suite")
         .map(|need| need.id.name.clone())
         .collect();
-    let tests = tests_here();
+    let tests: BTreeSet<_> = tests_here().keys().cloned().collect();
     assert!(tests.contains("evidence::every_test_is_asked_for"));
     let forgotten: Vec<_> = tests.difference(&asked).collect();
     assert!(
