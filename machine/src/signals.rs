@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 
 pub use libc::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGUSR2};
 
+static LAST: AtomicI32 = AtomicI32::new(0);
 static RECEIVED: AtomicUsize = AtomicUsize::new(0);
 static WAKE_FD: AtomicI32 = AtomicI32::new(-1);
 
@@ -25,7 +26,8 @@ fn errno_location() -> *mut libc::c_int {
     unsafe { libc::__errno_location() }
 }
 
-extern "C" fn on_signal(_: libc::c_int) {
+extern "C" fn on_signal(signal: libc::c_int) {
+    LAST.store(signal, Ordering::SeqCst);
     RECEIVED.fetch_add(1, Ordering::SeqCst);
     let fd = WAKE_FD.load(Ordering::SeqCst);
     if fd >= 0 {
@@ -54,7 +56,7 @@ fn handle(
     handler: extern "C" fn(libc::c_int),
     flags: libc::c_int,
 ) -> io::Result<()> {
-    // SAFETY: sigaction is zeroable plain data; both handlers here are async-signal-safe.
+    // SAFETY: sigaction is zeroable plain data; the handlers here are async-signal-safe.
     unsafe {
         let mut action: libc::sigaction = std::mem::zeroed();
         action.sa_sigaction = handler as *const () as libc::sighandler_t;
@@ -65,6 +67,21 @@ fn handle(
             _ => Err(io::Error::last_os_error()),
         }
     }
+}
+
+static ALARM: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn on_alarm(_: libc::c_int) {
+    ALARM.store(true, Ordering::SeqCst);
+}
+
+/// Alarms do not request an end and never touch the stop counter.
+pub fn hear_alarm() -> io::Result<()> {
+    handle(libc::SIGALRM, on_alarm, libc::SA_RESTART)
+}
+
+pub fn take_alarm() -> bool {
+    ALARM.swap(false, Ordering::SeqCst)
 }
 
 static ABORTED: AtomicBool = AtomicBool::new(false);
@@ -82,6 +99,11 @@ pub fn hear_abort() -> io::Result<()> {
 
 pub fn aborted() -> bool {
     ABORTED.load(Ordering::SeqCst)
+}
+
+/// The most recent request to stop, or zero before the first.
+pub fn last() -> i32 {
+    LAST.load(Ordering::SeqCst)
 }
 
 /// How many handled signals have arrived since start.

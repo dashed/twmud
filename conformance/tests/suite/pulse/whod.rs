@@ -82,6 +82,10 @@ impl Host for Memory<'_> {
     type Line = Nobody;
     type Visitor = Visit;
 
+    fn alarm(&mut self) -> bool {
+        false
+    }
+
     fn accept_who(&mut self, _: Pass) -> io::Result<Option<(Visit, Vec<u8>)>> {
         self.trace.note("poll;");
         let first = std::mem::take(&mut self.first);

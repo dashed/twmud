@@ -111,8 +111,9 @@ impl Stats {
     }
 
     /// One pulse may report at most one alarm.
-    pub fn alarm(&mut self, now: UnixTime) -> bool {
-        self.collector.alarm(now)
+    pub fn alarm(&mut self, now: UnixTime, heard: bool) -> bool {
+        // Always advance the collector, even when the host heard an alarm.
+        self.collector.alarm(now) || heard
     }
 
     pub fn report(
@@ -180,7 +181,8 @@ mod proofs {
             ..Stats::default()
         };
         assert_eq!(stats.request(b"st", start), Work::Stop);
-        assert!(!stats.alarm(UnixTime(i64::MAX)));
+        assert!(stats.alarm(UnixTime(i64::MAX), true));
+        assert!(!stats.alarm(UnixTime(i64::MAX), false));
         assert!(matches!(stats.request(b"s", start), Work::Tell(_)));
     }
 
@@ -192,14 +194,17 @@ mod proofs {
         assert_eq!(stats.request(b"sta 4", start), Work::Start);
         let after = i64::from(kani::any::<u16>());
         let now = UnixTime(after);
-        assert_eq!(stats.alarm(now), after >= 4);
+        let heard: bool = kani::any();
+        assert_eq!(stats.alarm(now, heard), heard || after >= 4);
+        kani::cover!(heard && after < 4, "only the host heard an alarm");
+        kani::cover!(heard && after == 4, "both heard one");
         kani::cover!(after == 11, "two beats pass before the pulse");
-        assert!(!stats.alarm(now));
+        assert!(!stats.alarm(now, false));
         assert!(matches!(stats.request(b"star", now), Work::Tell(_)));
         assert!(matches!(stats.request(b"r", now), Work::Tell(_)));
         let due = (after / 4 + 1) * 4;
-        assert!(!stats.alarm(UnixTime(due - 1)));
-        assert!(stats.alarm(UnixTime(due)));
+        assert!(!stats.alarm(UnixTime(due - 1), false));
+        assert!(stats.alarm(UnixTime(due), false));
         assert_eq!(stats.request(b"s", UnixTime(due)), Work::Stop);
         assert_eq!(stats.request(b"r", UnixTime(due)), Work::Reset);
     }

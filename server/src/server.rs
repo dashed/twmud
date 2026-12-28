@@ -37,7 +37,7 @@ use crate::crash::LastLines;
 use crate::files::Files;
 use crate::game::{Called, Game};
 use crate::host::who::Check;
-use crate::host::{Host, Line, NameReply, Read};
+use crate::host::{Closing, Host, Line, NameReply, Read};
 use crate::missing::Asked;
 use crate::options::Options;
 use crate::play::Play;
@@ -224,18 +224,32 @@ impl<H: Host> Server<H> {
         self.game.end.is_some() || self.game.files.reserved_player().is_some()
     }
 
+    // signals.c uses the log of errors. Only the time in the file is written differently.
+    fn alarm(&mut self, now: UnixTime) {
+        let text = "Signal received. Ignoring.";
+        crate::files::log_signal(now, text.as_bytes());
+        let notice = Entry::new(Subject::Errors, Gods::All, text);
+        logs(&mut self.play(), notice.unwritten());
+    }
+
     /// A normal end settles the auction and saves everybody. With an unresolved
     /// transfer, leave its files to recovery and save the other players separately.
-    pub fn ends(&mut self) -> End {
+    pub fn ends(&mut self, why: Closing) -> End {
+        if self.host.alarm() {
+            self.alarm(self.game.heart.now());
+        }
         if self.game.files.reserved_player().is_some() {
             // Neither the auction nor a departure can use a disputed name.
             // Keep the other players beside their saves and ask for recovery.
             self.saves_beside();
             return self.game.end.unwrap_or(End::StartsAgain);
         }
-        if !self.is_over() {
-            self.game
-                .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down");
+        match why {
+            Closing::Game if self.is_over() => {}
+            Closing::Request => self.game.log(b"Received USR2 - shutdown request"),
+            Closing::Game | Closing::Interrupted => self
+                .game
+                .log(b"Received SIGHUP, SIGINT, or SIGTERM. Shutting down"),
         }
         // Whoever is the first to lose the connection would count as somebody who runs away from it.
         auction::game_ends(&mut self.play());
@@ -278,12 +292,8 @@ impl<H: Host> Server<H> {
             return;
         }
         self.game.heart.begin(now);
-        if self.game.stats.alarm(now) {
-            // signals.c uses the log of errors. Only the time in the file is written differently.
-            let text = "Signal received. Ignoring.";
-            crate::files::log_signal(now, text.as_bytes());
-            let notice = Entry::new(Subject::Errors, Gods::All, text);
-            logs(&mut self.play(), notice.unwritten());
+        if self.game.stats.alarm(now, self.host.alarm()) {
+            self.alarm(now);
         }
         loop {
             let Game { heart, world, .. } = &mut self.game;

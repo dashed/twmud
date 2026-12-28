@@ -13,7 +13,7 @@ use game::gods::shutdown::End;
 use game::who::startup::{self, CannotOpen};
 use machine::{signals, worked};
 
-use super::{Host, Line, NameReply, Read};
+use super::{Closing, Host, Line, NameReply, Read};
 use crate::options::Options;
 use crate::server::Server;
 
@@ -62,24 +62,32 @@ impl Port {
     }
 }
 
+const ENDS: [(i32, Closing); 4] = [
+    (signals::SIGINT, Closing::Interrupted),
+    (signals::SIGTERM, Closing::Interrupted),
+    (signals::SIGHUP, Closing::Interrupted),
+    (signals::SIGUSR2, Closing::Request),
+];
+
 /// From now on the machine can ask this program to end, by SIGTERM and the like, and by SIGABRT.
 ///
 /// # Errors
 ///
 /// It cannot hear of it.
 pub fn hears_signals() -> Result<(), String> {
-    let ends = [
-        signals::SIGINT,
-        signals::SIGTERM,
-        signals::SIGHUP,
-        signals::SIGUSR2,
-    ];
-    let installed = signals::install(&ends).and_then(|()| signals::hear_abort());
+    let ends = ENDS.map(|(signal, _)| signal);
+    let installed = signals::install(&ends)
+        .and_then(|()| signals::hear_alarm())
+        .and_then(|()| signals::hear_abort());
     installed.map_err(|why| format!("Cannot hear of signals: {why}"))
 }
 
-pub fn is_to_end() -> bool {
-    signals::received() > 0
+/// main.c reports the last request after the loop has ended.
+pub fn closing() -> Closing {
+    let last = signals::last();
+    ENDS.into_iter()
+        .find_map(|(signal, why)| (signal == last).then_some(why))
+        .unwrap_or(Closing::Game)
 }
 
 /// `tw` starts the server again when it ends with this number: `run_the_game` in main.c.
@@ -105,7 +113,7 @@ pub fn plays<H: Host>(
     let pulses = Arc::default();
     watches(Arc::clone(&pulses), patience).map_err(|why| format!("Cannot watch: {why}"))?;
     let (server, ended) = server.or_crashes(|server| {
-        while !is_to_end() && !server.is_over() {
+        while closing() == Closing::Game && !server.is_over() {
             server.before_wait(seconds(since_1970()));
             let now = clock.next_pulse();
             if signals::aborted() {
@@ -114,7 +122,7 @@ pub fn plays<H: Host>(
             server.pulse(now);
             pulses.fetch_add(1, Ordering::Relaxed);
         }
-        Some(server.ends())
+        Some(server.ends(closing()))
     });
     match ended {
         Some(how) => Ok(how),
@@ -237,6 +245,10 @@ fn arrival(
 impl Host for Port {
     type Line = TcpStream;
     type Visitor = Visitor;
+
+    fn alarm(&mut self) -> bool {
+        signals::take_alarm()
+    }
 
     fn accept_who(&mut self, _: super::who::Pass) -> io::Result<Option<(Visitor, Vec<u8>)>> {
         let Some(listener) = &self.who else {

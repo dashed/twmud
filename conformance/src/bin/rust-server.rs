@@ -79,6 +79,10 @@ impl Host for Hangs {
     type Line = Tested;
     type Visitor = <Port as Host>::Visitor;
 
+    fn alarm(&mut self) -> bool {
+        self.0.alarm()
+    }
+
     fn accept_who(
         &mut self,
         pass: server::host::who::Pass,

@@ -56,6 +56,10 @@ impl Host for Held {
     type Line = Counted;
     type Visitor = std::convert::Infallible;
 
+    fn alarm(&mut self) -> bool {
+        ::machine::signals::take_alarm()
+    }
+
     // The harness gives the original game an empty initial poll.
     fn accept_who(
         &mut self,
@@ -269,7 +273,7 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<End, String> {
     };
     let mut server = Server::start(Held(shared), options, UnixTime(start), random)?;
     let mut pulse = 0;
-    while !machine::is_to_end() && !server.is_over() {
+    while machine::closing() == server::host::Closing::Game && !server.is_over() {
         server.before_wait(UnixTime(start + pulse / PULSES_PER_SECOND as i64));
         harness.report(&server, "stop");
         if !harness.waits() {
@@ -283,7 +287,7 @@ pub fn run(options: &Options, socket: &OsStr) -> Result<End, String> {
         let now = UnixTime(start + pulse / PULSES_PER_SECOND as i64);
         (server, ()) = server.or_crashes(|server| server.pulse(now));
     }
-    let how = server.ends();
+    let how = server.ends(machine::closing());
     harness.tells_all(&server);
     harness.report(&server, "end");
     Ok(how)

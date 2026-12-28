@@ -8,6 +8,14 @@ use std::task::Poll;
 pub mod machine;
 pub mod who;
 
+/// What brought the game to an end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Closing {
+    Game,
+    Request,
+    Interrupted,
+}
+
 /// One answer for one arrival. The server can only ask whether it is ready.
 pub struct NameReply(Receiver<Option<Vec<u8>>>);
 
@@ -28,6 +36,9 @@ impl NameReply {
 pub trait Host {
     type Line: Line;
     type Visitor: who::Visitor;
+
+    /// Take a pending alarm on this host.
+    fn alarm(&mut self) -> bool;
 
     /// A check of the temporary listener before the game waits.
     ///

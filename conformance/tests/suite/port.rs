@@ -80,6 +80,15 @@ fn a_request_to_end_saves_everybody() {
         let code = ended.unwrap_or_else(|| panic!("{build:?} goes on")).code();
         assert_eq!(code, Some(0), "{build:?}");
         save_of(world, ANN);
+        let log = world.log();
+        assert!(
+            log.contains("Received USR2 - shutdown request"),
+            "{build:?}"
+        );
+        assert!(
+            !log.contains("Received SIGHUP, SIGINT, or SIGTERM. Shutting down"),
+            "{build:?}"
+        );
     });
 }
 
@@ -169,6 +178,8 @@ fn an_abort_saves_everybody_beside() {
             client.enter_game();
             client
         });
+        // An alarm is different. The game reports it and carries on.
+        server.signal(libc::SIGALRM);
         clients[0].send("say these are my last words");
         clients[1].expect("my last words");
         let saves = || PLAYERS.map(|name| fs::read(world.save_path(name)).unwrap());
@@ -191,6 +202,7 @@ fn an_abort_saves_everybody_beside() {
         }
         assert_eq!(saves(), last, "{build:?}");
         let log = world.log();
+        assert!(log.contains("Signal received. Ignoring."), "{build:?}");
         assert!(
             log.contains("my last words"),
             "{build:?}: {}",
