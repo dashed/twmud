@@ -92,7 +92,12 @@ mod proofs {
 
     impl Two {
         fn new(state: State, cut: u8) -> Self {
-            Self { visible: state, durable: state, cut, step: 0 }
+            Self {
+                visible: state,
+                durable: state,
+                cut,
+                step: 0,
+            }
         }
 
         // A failure before a directory flush permits either view on a
@@ -102,7 +107,11 @@ mod proofs {
             assert!(!self.visible.given || self.durable.delivered);
             assert!(!self.visible.delivered || self.visible.given || self.durable.decision);
             self.step += 1;
-            if self.cut == self.step { Err(()) } else { Ok(()) }
+            if self.cut == self.step {
+                Err(())
+            } else {
+                Ok(())
+            }
         }
 
         fn flushed(&mut self) -> Result<(), ()> {
@@ -195,7 +204,11 @@ mod proofs {
         let fresh = !start.decision && !start.target;
         let installed = if fresh {
             let committed = publish(&mut disk).is_ok();
-            restart(if kani::any() { disk.0.visible } else { disk.0.durable });
+            restart(if kani::any() {
+                disk.0.visible
+            } else {
+                disk.0.durable
+            });
             committed
         } else {
             start.decision
@@ -208,7 +221,11 @@ mod proofs {
                 owner
             }
             Err(why) => {
-                let left = if kani::any() { disk.0.visible } else { disk.0.durable };
+                let left = if kani::any() {
+                    disk.0.visible
+                } else {
+                    disk.0.durable
+                };
                 kani::cover!(left.decision && left.delivered && !left.given);
                 kani::cover!(left.decision && left.given && !left.target);
                 kani::cover!(!left.decision && left.given);

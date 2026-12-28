@@ -845,7 +845,13 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
     let ben = FileName::of(b"Ben").unwrap();
 
     #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Cut { Draft, BothStaged, Recipient, Retiring, Ordinary }
+    enum Cut {
+        Draft,
+        BothStaged,
+        Recipient,
+        Retiring,
+        Ordinary,
+    }
     use Cut::*;
     for (kind, tag, getting) in [
         (Target::Letters, "mail", letter),
@@ -898,7 +904,10 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                 assert_eq!(fs::read(&target).unwrap(), getting);
             } else {
                 assert_eq!(fs::read(&player.name).unwrap(), old);
-                assert_eq!(fs::read(lib.join(ben.mail())).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+                assert_eq!(
+                    fs::read(lib.join(ben.mail())).unwrap_err().kind(),
+                    std::io::ErrorKind::NotFound
+                );
             }
             let mut later = Save::decode(&bytes).unwrap();
             later.points.gold += 1;

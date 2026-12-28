@@ -5,9 +5,9 @@
 use std::io;
 use std::path::Path;
 
+use rules::install::Disk;
 use rules::install::collection::{self, Owner, Unfinished};
 use rules::install::handover::{Files, Pair};
-use rules::install::Disk;
 use rules::name::FileName;
 
 use super::link::{self, Candidate, unexpected};
@@ -44,8 +44,15 @@ impl Names {
         };
         let from = link::name(word()?)?;
         let to = link::name(word()?)?;
-        if from == to || words.next().is_some() { return Err(unexpected()); }
-        Ok(Self { kind, from, to, decided })
+        if from == to || words.next().is_some() {
+            return Err(unexpected());
+        }
+        Ok(Self {
+            kind,
+            from,
+            to,
+            decided,
+        })
     }
 }
 
@@ -63,13 +70,20 @@ struct Hand<'a> {
 
 impl<'a> Hand<'a> {
     fn new(
-        lib: &Path, kind: Target, from: &FileName, to: &FileName,
+        lib: &Path,
+        kind: Target,
+        from: &FileName,
+        to: &FileName,
         bytes: Option<(&'a [u8], &'a [u8])>,
     ) -> Self {
         let players = lib.join("players.d");
         let (tag, folder, primary) = match kind {
             Target::Player => ("save", players.clone(), Place::player(lib, to.leaf())),
-            Target::Letters => ("mail", lib.join("mail"), Place::ordinary(lib.join(to.mail()))),
+            Target::Letters => (
+                "mail",
+                lib.join("mail"),
+                Place::ordinary(lib.join(to.mail())),
+            ),
         };
         let mark = |state: &str| {
             let mut leaf = std::ffi::OsString::from(format!("{PREFIX}{state}-{tag}-"));
@@ -79,20 +93,36 @@ impl<'a> Hand<'a> {
             players.join(leaf)
         };
         let draft = Place {
-            name: mark("draft"), new: players.join(".outgoing"), from: None,
+            name: mark("draft"),
+            new: players.join(".outgoing"),
+            from: None,
         };
         let target = Place {
-            name: folder.join(".incoming"), new: folder.join(".incoming.new"), from: None,
+            name: folder.join(".incoming"),
+            new: folder.join(".incoming.new"),
+            from: None,
         };
         let giver = Candidate::new(Place::player(lib, from.leaf()), mark("kept"), "giving");
         let recipient = Candidate::new(primary, target.name.clone(), "giving");
-        Self { giver, recipient, draft, target, bytes }
+        Self {
+            giver,
+            recipient,
+            draft,
+            target,
+            bytes,
+        }
     }
 
     fn available(
-        &mut self, lib: &Path, kind: Target, from: &FileName, to: &FileName,
+        &mut self,
+        lib: &Path,
+        kind: Target,
+        from: &FileName,
+        to: &FileName,
     ) -> io::Result<()> {
-        if from == to { return Err(unexpected()); }
+        if from == to {
+            return Err(unexpected());
+        }
         let other = matches!(kind, Target::Player).then_some(to);
         super::rename::no_other_saves(lib, from, other)?;
         self.giver.vacant()?;
@@ -100,7 +130,9 @@ impl<'a> Hand<'a> {
         for file in [&self.giver.place.name, &self.recipient.place.name] {
             let _ = regular(file)?;
         }
-        if regular(&self.draft.name)?.is_some() { return Err(unexpected()); }
+        if regular(&self.draft.name)?.is_some() {
+            return Err(unexpected());
+        }
         Ok(())
     }
 }
@@ -124,7 +156,8 @@ impl Files for Hand<'_> {
             new: self.draft.name.clone(),
             name: self.giver.place.new.clone(),
             from: None,
-        }.swap()
+        }
+        .swap()
     }
 
     fn committed(&mut self) -> io::Result<bool> {
@@ -182,25 +215,46 @@ pub struct Pending {
 /// A refusal before a decision has no effect on either primary. A
 /// pending pair holds both names until recovery under the library lock.
 pub fn deliver(
-    lib: &Path, kind: Target, from: &FileName, to: &FileName, giving: &[u8], getting: &[u8],
+    lib: &Path,
+    kind: Target,
+    from: &FileName,
+    to: &FileName,
+    giving: &[u8],
+    getting: &[u8],
 ) -> Result<Finished, Pending> {
     let mut disk = Pair(Hand::new(lib, kind, from, to, Some((giving, getting))));
     if let Err(why) = disk.0.available(lib, kind, from, to) {
-        return Ok(Finished { owner: Owner::Previous, prepared: Some(why), first: None });
+        return Ok(Finished {
+            owner: Owner::Previous,
+            prepared: Some(why),
+            first: None,
+        });
     }
     let prepared = collection::publish(&mut disk).err();
     match link::settle(&mut disk, prepared.is_none()) {
-        Ok((owner, first)) => Ok(Finished { owner, prepared, first }),
-        Err((first, again)) => Err(Pending { prepared, first, again }),
+        Ok((owner, first)) => Ok(Finished {
+            owner,
+            prepared,
+            first,
+        }),
+        Err((first, again)) => Err(Pending {
+            prepared,
+            first,
+            again,
+        }),
     }
 }
 
 /// Before any ordinary recovery. No price, contents or other decision
 /// from the original command has to be reconstructed at startup.
 pub fn resume_delivery(lib: &Path) -> io::Result<()> {
-    let Some(names) = order_pending(lib)? else { return Ok(()) };
+    let Some(names) = order_pending(lib)? else {
+        return Ok(());
+    };
     super::rename::no_pending_move(lib)?;
-    if super::collection::pending(lib)?.is_some() { return Err(unexpected()); }
+    if super::collection::pending(lib)?.is_some() {
+        return Err(unexpected());
+    }
     let mut disk = Pair(Hand::new(lib, names.kind, &names.from, &names.to, None));
     match link::settle(&mut disk, names.decided) {
         Ok(_) => Ok(()),

@@ -153,7 +153,11 @@ impl Paths<'_> {
 }
 
 /// A previous candidate must not supersede either save on recovery.
-pub(super) fn no_other_saves(lib: &Path, first: &FileName, other: Option<&FileName>) -> io::Result<()> {
+pub(super) fn no_other_saves(
+    lib: &Path,
+    first: &FileName,
+    other: Option<&FileName>,
+) -> io::Result<()> {
     let panic = lib.join("panic.d");
     if folder(&panic)?.is_some() {
         flush_folder_of(&panic.join(first.leaf()))?;
