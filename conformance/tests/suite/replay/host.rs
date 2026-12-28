@@ -28,6 +28,7 @@ mod macos;
 
 const NAME: &str = "prophost";
 
+#[derive(Default)]
 struct Player {
     lines: Rc<RefCell<VecDeque<&'static str>>>,
     turns: Rc<Cell<usize>>,
@@ -178,8 +179,38 @@ fn check_save(path: &std::path::Path, mark: &[u8]) -> Vec<u8> {
     bytes
 }
 
+// Stop exactly where the game receives a line. No command, end of turn
+// or dropped writer has had a chance to put the last input on the tape.
+fn before_acting() {
+    use game::random::generators::Generators;
+    use machine::recording::host::Index;
+    use server::host::{Moment, history::record};
+
+    let player = Player::default();
+    player.lines.borrow_mut().push_back("save");
+    let start = Start {
+        incoming: Rc::new(RefCell::new(Some(player))),
+        alarm: Rc::default(),
+    };
+    let bytes = Rc::default();
+    let (mut host, book) = record(start, Viewer(Rc::clone(&bytes))).unwrap();
+    let now = UnixTime(1_750_000_000);
+    host.observes(Moment::Started(now, &Generators::at(now)));
+    host.observes(Moment::BeforeWait(now));
+    host.observes(Moment::Begin(sample(now)));
+    let (mut line, _) = host.accept().unwrap().unwrap();
+    assert!(matches!(line.read(80), Read::Bytes(data) if data == b"save\n"));
+    let written = bytes.borrow();
+    assert!(written.ends_with(b"save\n"), "lost the input before acting");
+    assert_eq!(Index::read(&written).unwrap().complete, written.len());
+    book.status().unwrap();
+    assert!(book.cut().is_err());
+    assert!(book.finished().is_err());
+}
+
 #[test]
 fn the_recorded_command_reaches_both_saves() {
+    before_acting();
     play(false);
     play(true);
     #[cfg(target_os = "macos")]

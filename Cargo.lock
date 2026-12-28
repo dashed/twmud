@@ -1387,6 +1387,7 @@ dependencies = [
  "httparse",
  "libc",
  "machine",
+ "object",
  "rules",
  "savefile",
  "serde_json",

@@ -81,6 +81,14 @@ the directory, so a second `tw serve` on the same directory refuses to start.
 If `tw` is killed while the server keeps running, the server inherits the lock,
 and `tw` names its pid instead of starting a second server.
 
+### Selecting the standalone Rust server
+
+To try the port, build it with `cargo build -p server --locked` and set
+`TW_SERVER` to the path of that executable for `tw serve`. Use a separate
+test directory with `--dir`. The usual launcher still supervises the game.
+Leave `--rules` out when selecting a binary. The `--rules rust` switch
+chooses who decides the rules inside the C++ server built by the launcher.
+
 ### Confinement
 
 On macOS the server runs inside `sandbox-exec` with a deny-by-default profile.
@@ -324,7 +332,7 @@ go back to one, stop the server and copy it over
 ## Time travel and recording (macOS)
 
 ```sh
-cargo run -- serve --time-travel   # keep frozen copies of the running game
+cargo run -- serve --time-travel   # keep moments of the running game
 cargo run -- timeline              # in another terminal: the moments to go back to
 cargo run -- rewind 5m             # take the game back 5 minutes
 cargo run -- rewind --undo         # return to where the last rewind left
@@ -596,15 +604,17 @@ goes to `main` needs all of the above.
 
 ### What only a Mac checks
 
-Linux has no `sandbox-exec`, and time travel and recording need a macOS
-library, so CI does not check:
+Linux exercises the Rust host with synthetic players, including recording,
+replay and a change of time. The ordinary launcher offers these features
+on macOS. The original C++ server uses a Mac library for them. The
+following checks still need a Mac.
 
-- the build with Apple's compiler and `libtwtime.dylib`, with either kind of
-  [rules](#who-decides-the-rules);
-- confinement, time travel, recording and replay: the tests of `tw` for them
-  are built on macOS only;
-- the conformance tests that the CI summary lists as macOS only, among them
-  all of `conformance/tests/suite/timeline.rs`.
+- Build with Apple's compiler and `libtwtime.dylib` with both choices of
+  [rules](#who-decides-the-rules).
+- Launch under confinement, record a game with the chosen executable,
+  replay it, rewind and undo with the players' files.
+- Run the conformance tests listed as macOS only in the CI summary,
+  including all of `conformance/tests/suite/timeline.rs`.
 
 Run everything on a Mac before a release, and after a change to
 `runner/native/`, to confinement, time travel, recording or replay in `tw`, to

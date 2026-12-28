@@ -479,6 +479,8 @@ time travel	model	spec/timetravel.spock	bug_two_renames	invariant(State::files_a
 time travel	model	spec/timetravel.spock	bug_restart_beside_copies	invariant(State::restart_finds_ports_free)	any
 time travel	model	spec/timetravel.spock	bug_abandoned_files_deleted	invariant(State::no_character_lost)	any
 time travel	live	suite	replay::host::the_recorded_command_reaches_both_saves	ok	any
+time travel	live	tw	replay::tests::reads_every_kind_of_entry_and_stops_at_half_of_one	ok	any
+time travel	live	tw	replay::tests::a_server_that_ends_early_is_a_failure	ok	any
 time travel	proof	kani	game::pulse::recording::proofs::only_a_complete_pulse_can_be_kept	proved	linux
 time travel	proof	kani	game::pulse::recording::proofs::shared_turns_count_once	proved	linux
 time travel	proof	kani	game::pulse::recording::proofs::the_present_changes_only_with_its_files	proved	linux

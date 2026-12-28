@@ -63,8 +63,9 @@ PLAY_REPLAY=SEED:N cargo test -p conformance -- --ignored --nocapture play_finds
 The first run builds the server into `target/conformance/`: with and without the sanitizers,
 and from each of these, in seconds, one with the rules in Rust (`tw::rules`, as `tw build
 --rules` has it). Up to eight servers run at a time, each on its own two free ports between
-6800 and 6899. The tests of recordings and of time travel run on macOS only, and Linux leaves
-them out. The `calendar`, `character`, `commands`, `gone`, `places`, `position`, `programs`, `pulse`,
+6800 and 6899. Linux and macOS both compare Rust recordings, play them back and
+check the players' saves before and after rewind and undo. On macOS the same test also
+uses the actual launcher. The original recorder and the Mac launcher checks need a Mac. The `calendar`, `character`, `commands`, `gone`, `places`, `position`, `programs`, `pulse`,
 `session`, `supervisor`, `telling`, `walk` and `world` tests need the `spock` command, version 0.18, on the
 PATH, `walk` needs Node too, and `bodies`, `calendar`, `login`, `movement` and `pulse` need
 `everystate`.

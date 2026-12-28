@@ -220,7 +220,9 @@ impl Recorded {
                 }
                 .write(&mut out.file)?;
                 out.file.write_all(data)?;
-                if tag.seals() {
+                // Like tt_read, write input before a command can crash the
+                // game. A whole read still does not make a rewind point.
+                if tag.seals() || (tag == Tag::Read && !data.is_empty()) {
                     out.file.flush()?;
                 }
                 Ok(())

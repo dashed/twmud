@@ -90,7 +90,7 @@ enum Command {
         rules: Choice,
         #[command(flatten)]
         limits: Limits<{ serve::DEFAULT_MIB }>,
-        /// Keep a frozen copy of the game every 10 seconds, so that `tw rewind` can take
+        /// Keep a moment every 10 seconds, so that `tw rewind` can take
         /// it back in time (macOS).
         #[arg(long)]
         time_travel: bool,

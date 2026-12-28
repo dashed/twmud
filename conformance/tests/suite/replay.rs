@@ -279,11 +279,26 @@ fn two_players_keep_their_coins_across_servers() {
         let events = world.root.join(format!("play-{round}.jsonl"));
         let mut serve = Tw::run(&world, "serve", |cmd| {
             launch(cmd, binary);
+            #[cfg(target_os = "macos")]
+            if round == 0 {
+                cmd.arg("--record");
+            } else if round + 1 == order.len() {
+                cmd.arg("--time-travel");
+            }
             cmd.env("TW_EVENTS", &events);
         });
         let launcher = serve.child.id();
         serve.wait_until_it_says("server is ready");
         let owner = check_server(&world, &serve, binary);
+        #[cfg(target_os = "macos")]
+        if round + 1 == order.len() {
+            let mut list = Tw::run(&world, "moments", |cmd| {
+                cmd.arg("timeline");
+            });
+            list.wait_until_it_says(" ago");
+            list.ends_well();
+            assert!(!world.root.join("recordings/2").try_exists().unwrap());
+        }
         settled();
         if let Some(expected) = interrupted.take() {
             // The gift has to be complete before anybody logs in.
@@ -359,6 +374,22 @@ fn two_players_keep_their_coins_across_servers() {
         crate::supervisor::played(&events, launcher, owner);
         assert!(!stopped.contains("starting the server (run "), "{stopped}");
         assert_eq!(portfolios(), balances);
+        #[cfg(target_os = "macos")]
+        if round == 0 {
+            // A whole game with recording alone, before the next game
+            // has a chance to change the two balances.
+            let mut replay = Tw::run(&world, "paid", |cmd| {
+                cmd.args(["replay", "1"]);
+            });
+            replay.wait_until_it_says("reached the end of the recording");
+            replay.ends_well();
+            for name in NAMES {
+                let saved = world.save_path(name);
+                let file = saved.strip_prefix(world.lib()).unwrap();
+                let played = world.root.join("replay/lib").join(file);
+                assert!(fs::read(played).unwrap() == fs::read(saved).unwrap());
+            }
+        }
         if let Some(given) = given {
             // Recreate the cut after the recipient was installed. Use the
             // two in-game files, before the final saves on a clean stop.

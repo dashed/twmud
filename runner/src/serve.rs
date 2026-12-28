@@ -448,7 +448,7 @@ impl Travel {
     pub fn announce(self, dir: &Path) {
         if self.timeline {
             status!(
-                "time travel: a frozen copy every {} s; `cargo run -- rewind 30s --dir {}` \
+                "time travel: a moment every {} s; `cargo run -- rewind 30s --dir {}` \
                  takes the game back, and `cargo run -- timeline --dir {}` lists the moments",
                 timeline::EVERY.as_secs(),
                 dir.display(),

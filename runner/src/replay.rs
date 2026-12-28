@@ -68,35 +68,68 @@ impl Program {
         if !cfg!(target_os = "macos") {
             return None;
         }
-        let info = Command::new("otool").arg("-l").arg(binary).output().ok()?;
-        if !info.status.success() {
-            return None;
-        }
         Self::declared(
-            &String::from_utf8_lossy(&info.stdout),
+            File::open(binary).ok()?,
             binary.with_file_name(LIBRARY).is_file(),
         )
     }
 
-    fn declared(commands: &str, library: bool) -> Option<Self> {
+    /// The recorder is chosen before play and from a confined launcher too.
+    /// Read the load commands in this process, without running a developer tool.
+    fn declared(binary: impl Read + io::Seek, library: bool) -> Option<Self> {
+        use object::read::macho::{MachOFatFile32, MachOFatFile64};
+        use object::{FileKind, ReadCache};
+
+        let file = ReadCache::new(binary);
+        match FileKind::parse(&file).ok()? {
+            FileKind::MachOFat32 => {
+                let all = MachOFatFile32::parse(&file).ok()?;
+                Self::universal(&file, all.arches(), library)
+            }
+            FileKind::MachOFat64 => {
+                let all = MachOFatFile64::parse(&file).ok()?;
+                Self::universal(&file, all.arches(), library)
+            }
+            _ => Self::one(&file, library),
+        }
+    }
+
+    /// Whichever architecture the Mac selects must use the same recorder.
+    fn universal(
+        file: &object::ReadCache<impl object::ReadCacheOps>,
+        arches: &[impl object::read::macho::FatArch],
+        library: bool,
+    ) -> Option<Self> {
+        let mut choices = arches.iter().map(|arch| {
+            let (start, size) = arch.file_range();
+            Self::one(file.range(start, size), library)
+        });
+        let first = choices.next()??;
+        choices.all(|choice| choice == Some(first)).then_some(first)
+    }
+
+    fn one<'data>(file: impl object::ReadRef<'data>, library: bool) -> Option<Self> {
+        use object::macho::{MH_EXECUTE, MachHeader64};
+        use object::read::macho::{MachHeader, Section, Segment};
+
+        let header = MachHeader64::<object::Endianness>::parse(file, 0).ok()?;
+        let endian = header.endian().ok()?;
+        if header.filetype(endian) != MH_EXECUTE {
+            return None;
+        }
+        let mut commands = header.load_commands(endian, file, 0).ok()?;
         let mut host = false;
         let mut linked = false;
-        let mut section = false;
-        for line in commands.lines() {
-            let mut words = line.split_whitespace();
-            let (field, value) = (words.next(), words.next());
-            if section && (field, value) == (Some("segname"), Some("__TEXT")) {
-                host = true;
-            }
-            section = (field, value) == (Some("sectname"), Some("__twhost1"));
-            if field == Some("name")
-                && value.is_some_and(|path| {
-                    ["@loader_path/", "@executable_path/"]
-                        .iter()
-                        .any(|base| path.strip_prefix(*base) == Some(LIBRARY))
-                })
-            {
-                linked = true;
+        while let Some(command) = commands.next().ok()? {
+            if let Some((segment, rest)) = command.segment_64().ok()? {
+                host |= segment.sections(endian, rest).ok()?.iter().any(|section| {
+                    section.name() == b"__twhost1" && section.segment_name() == b"__TEXT"
+                });
+            } else if let Some(load) = command.dylib().ok()? {
+                let path = command.string(endian, load.dylib.name).ok()?;
+                linked |= ["@loader_path/", "@executable_path/"]
+                    .iter()
+                    .any(|base| path.strip_prefix(base.as_bytes()) == Some(LIBRARY.as_bytes()));
             }
         }
         match (host, linked) {
@@ -1439,6 +1472,71 @@ mod tests {
     use super::*;
     use crate::testutil::TempDir;
 
+    /// Just the load commands of a Mac executable, for the same reader on Linux.
+    fn declaration(section: bool, linked: bool) -> Vec<u8> {
+        use object::macho::{DylibCommand, MachHeader64, Section64, SegmentCommand64};
+        use object::{BigEndian, LittleEndian as Le, macho};
+
+        let mut bytes = Vec::new();
+        let top = member::<MachHeader64<Le>>(&mut bytes);
+        top.magic.set(BigEndian, macho::MH_CIGAM_64);
+        top.filetype.set(Le, macho::MH_EXECUTE);
+        top.ncmds.set(Le, u32::from(section) + u32::from(linked));
+        if section {
+            let text = member::<SegmentCommand64<Le>>(&mut bytes);
+            text.cmd.set(Le, macho::LC_SEGMENT_64);
+            let size = size_of::<SegmentCommand64<Le>>() + size_of::<Section64<Le>>();
+            text.cmdsize.set(Le, size as u32);
+            text.segname[..6].copy_from_slice(b"__TEXT");
+            text.nsects.set(Le, 1);
+            let name = member::<Section64<Le>>(&mut bytes);
+            name.sectname[..9].copy_from_slice(b"__twhost1");
+            name.segname[..6].copy_from_slice(b"__TEXT");
+        }
+        if linked {
+            let name = b"@loader_path/libtwtime.dylib\0";
+            let offset = size_of::<DylibCommand<Le>>();
+            let size = (offset + name.len()).next_multiple_of(8);
+            let end = bytes.len() + size;
+            let load = member::<DylibCommand<Le>>(&mut bytes);
+            load.cmd.set(Le, macho::LC_LOAD_DYLIB);
+            load.cmdsize.set(Le, size as u32);
+            load.dylib.name.offset.set(Le, offset as u32);
+            bytes.extend(name);
+            bytes.resize(end, 0);
+        }
+        let length = bytes.len() - size_of::<MachHeader64<Le>>();
+        let (top, _) = object::pod::from_bytes_mut::<MachHeader64<Le>>(&mut bytes).unwrap();
+        top.sizeofcmds.set(Le, length as u32);
+        bytes
+    }
+
+    fn member<T: object::Pod>(bytes: &mut Vec<u8>) -> &mut T {
+        let start = bytes.len();
+        bytes.resize(start + size_of::<T>(), 0);
+        object::pod::from_bytes_mut(&mut bytes[start..]).unwrap().0
+    }
+
+    fn together(first: &[u8], second: &[u8]) -> Vec<u8> {
+        use object::BigEndian;
+        use object::macho::{FAT_MAGIC, FatArch32, FatHeader};
+
+        let mut bytes = Vec::new();
+        let top = member::<FatHeader>(&mut bytes);
+        top.magic.set(BigEndian, FAT_MAGIC);
+        top.nfat_arch.set(BigEndian, 2);
+        let mut offset = size_of::<FatHeader>() + 2 * size_of::<FatArch32>();
+        for file in [first, second] {
+            let arch = member::<FatArch32>(&mut bytes);
+            arch.offset.set(BigEndian, offset as u32);
+            arch.size.set(BigEndian, file.len() as u32);
+            offset += file.len();
+        }
+        bytes.extend(first);
+        bytes.extend(second);
+        bytes
+    }
+
     fn number(mut n: u64) -> Vec<u8> {
         let mut out = Vec::new();
         loop {
@@ -1536,16 +1634,20 @@ mod tests {
     #[test]
     fn reads_every_kind_of_entry_and_stops_at_half_of_one() {
         use machine::recording::host::{Header, Tag};
-        let section = "  sectname __twhost1\n   segname __TEXT";
-        let linked = "name @loader_path/libtwtime.dylib (offset 24)";
-        assert_eq!(Program::declared(section, false), Some(Program::Host));
-        assert_eq!(Program::declared(section, true), Some(Program::Host));
-        assert_eq!(Program::declared("", true), None);
-        assert_eq!(Program::declared(linked, false), None);
-        assert_eq!(Program::declared(linked, true), Some(Program::Linked));
+        let kind = |bytes: &[u8], library| Program::declared(io::Cursor::new(bytes), library);
+        let section = declaration(true, false);
+        let linked = declaration(false, true);
+        assert_eq!(kind(&section, false), Some(Program::Host));
+        assert_eq!(kind(&section, true), Some(Program::Host));
+        assert_eq!(kind(&declaration(false, false), true), None);
+        assert_eq!(kind(&linked, false), None);
+        assert_eq!(kind(&linked, true), Some(Program::Linked));
+        assert_eq!(kind(&declaration(true, true), true), None);
+        assert_eq!(kind(&section[..section.len() - 1], false), None);
+        assert_eq!(kind(&together(&section, &linked), true), None);
         assert_eq!(
-            Program::declared(&format!("{section}\n{linked}"), true),
-            None
+            kind(&together(&linked, &linked), true),
+            Some(Program::Linked)
         );
         let mut first = RecordingFormat::HostV1.magic().to_vec();
         Header {
@@ -1565,7 +1667,7 @@ mod tests {
             assert!(Program::Linked.confirms(native).unwrap());
             assert!(!Program::Host.confirms(native).unwrap());
         }
-        use machine::recording::launch::Task;
+        use machine::recording::launch::{Mode, Task};
         let mut command = Command::new("archived-server");
         let plan = HostReplay {
             session: "session.rec".into(),
@@ -1580,13 +1682,27 @@ mod tests {
                 .get_args()
                 .eq(flags.iter().map(std::ffi::OsStr::new))
         );
-        let get = |key: &str| {
-            command
-                .get_envs()
-                .find(|(k, _)| *k == key)
-                .and_then(|(_, v)| v.map(|word| word.to_owned()))
+        let chosen = |command: &Command| {
+            Task::read(|key| {
+                command
+                    .get_envs()
+                    .find(|(k, _)| *k == key)
+                    .and_then(|(_, v)| v.map(|word| word.to_owned()))
+            })
         };
-        assert_eq!(Task::read(get), Ok(Task::PlayBack(plan)));
+        assert_eq!(chosen(&command), Ok(Task::PlayBack(plan)));
+
+        let mut game = Command::new("live-server");
+        assert_eq!(chosen(&game), Ok(Task::Live(Mode::Ordinary)));
+        let recording = Recording {
+            program: Program::Host,
+            dir: PathBuf::from("chosen"),
+        };
+        recording.attach(&mut game);
+        assert_eq!(
+            chosen(&game),
+            Ok(Task::Live(Mode::Record(recording.first())))
+        );
         let different = file_of(RecordingFormat::HostV1.magic(), "", 0, &pulses(1));
         assert!(read(&different).is_none());
         assert_eq!(
