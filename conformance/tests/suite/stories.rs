@@ -12324,18 +12324,23 @@ fn a_god_sets_everything_by_hand() {
     told.are_logged(&["begin Volcano effect"]);
 }
 
-/// After an ordinary start or one with -p, count the key in Amber's bag
-/// only in the latter. The first reset keeps a key only if the total,
-/// including that key, is strictly below the limit.
+/// Only a start with -p counts the keys in Amber's and Della's bags.
+/// At a reset only a key that stays strictly below the limit can remain.
+/// Follow Della's key as she plays, quits in the saddle and comes back.
 fn keys_at_start(counting: bool) {
     fn keys(label: &str) -> World {
         let world = world_with(
             label,
             &[
-                &format!("O 0 {KEY} 2 {GUARDS}"),
-                &format!("O 0 {KEY} 3 {PARK}"),
+                &format!("O 0 {KEY} 3 {GUARDS}"),
+                &format!("O 0 {KEY} 4 {PARK}"),
             ],
         );
+        // A whole word with which only this thing can be removed between resets.
+        edit(&world, "tinyworld.obj", KEY.into(), |object| {
+            let (_, rest) = object.split_once('~').unwrap();
+            format!("#{KEY}\ntrialkey~{rest}")
+        });
         let mut amber = in_room(GUARDS, "amber");
         let (_, sound, pulses) = SOUNDING[0];
         let bell = Object {
@@ -12370,17 +12375,69 @@ fn keys_at_start(counting: bool) {
         world
     }
 
-    let [_, _, _, god] = people([GUARDS; 4]);
+    const DELLA: &str = "della";
+    let [_, _, _, mut god] = people([GUARDS; 4]);
+    god.trust = 10;
+    god.log_flags = 0;
+    let mut rider = knows(
+        in_room(GUARDS, DELLA),
+        Class::Ranger,
+        &[Skill::Mount, Skill::Ride],
+    );
+    (rider.level, rider.max_level) = ([60; 16], [60; 16]);
+    (rider.points.hit, rider.points.mana, rider.points.moves) = (9_000, 9_000, 9_000);
+    rider.points.max_hit = 9_000;
+    rider.points.gold = 50_000;
+    rider.rent_cost = 0;
+    let sack = bag();
+    let inside = Object {
+        owner: sack.ident,
+        ident: 5,
+        ..key()
+    };
+    rider.objects = vec![sack, inside];
     let history = History::new("one-key", 1, keys)
+        .player(DELLA, rider, false)
         .player(GOD, god, false)
         .log_in(GOD)
-        .step("the floor", &[(GOD, "get all")], 3)
-        .step("the park", &[(GOD, "goto 3112"), (GOD, "get all")], 5)
-        .stop();
+        .step("the floor", &[(GOD, "get all")], 3);
+    let at_four = [
+        (GOD, "goto 3112"),
+        (GOD, "purge trialkey"),
+        (GOD, "goto 3110"),
+    ];
+    let recheck = |history: History, name| {
+        let below = [(GOD, "zreset"), (GOD, "get all")];
+        history.step(name, &[&below[..], &at_four[..]].concat(), 8)
+    };
     let history = if counting {
-        history.counting_saves()
+        let here = history
+            .counting_saves()
+            .step("the park", &at_four, 6)
+            .log_in(DELLA)
+            .step("riding", &[(DELLA, "cast 'mount'")], 27)
+            .step(
+                "in the saddle",
+                &[(DELLA, "sit"), (DELLA, "look in bag")],
+                4,
+            );
+        let away = recheck(here, "live key").step("quits riding", &[(DELLA, "quit")], 4);
+        let back = recheck(away, "saved key")
+            .step("returns", &[(DELLA, "1")], 5)
+            .step("on foot", &[(DELLA, "stand"), (DELLA, "look in bag")], 4);
+        recheck(back, "live again")
+            .step("a second ride", &[(DELLA, "cast 'mount'")], 27)
+            .step(
+                "the mounts leave",
+                &[(GOD, "goto della"), (GOD, "purge")],
+                5,
+            )
+            .step("left standing", &[(DELLA, "stand")], 3)
+            .stop()
     } else {
         history
+            .step("the park", &[(GOD, "goto 3112"), (GOD, "get all")], 5)
+            .stop()
     };
     let there = record(&history, &Side::of(Build::Normal));
     let here = record(&history, &Side::of(Build::Port));
@@ -12389,18 +12446,52 @@ fn keys_at_start(counting: bool) {
         panic!("counting {counting}: {first}");
     }
     for story in [&there, &here] {
-        let text = |name| {
+        let text = |who, name| {
             let at = history
                 .steps
                 .iter()
                 .position(|step| step.name == name)
                 .unwrap();
-            story.text_of(GOD, at)
+            story.text_of(who, at)
         };
-        let read = text("the floor");
+        let read = text(GOD, "the floor");
         assert_eq!(read.contains("You see nothing here."), counting, "{read}");
         assert_eq!(read.contains("You get "), !counting, "{read}");
-        assert!(text("the park").contains("You get "));
+        if counting {
+            let park = text(GOD, "the park");
+            assert!(
+                park.contains("Ok.") && !park.contains("I don't see that here."),
+                "{park}"
+            );
+            for step in ["live key", "saved key", "live again"] {
+                let read = text(GOD, step);
+                assert!(
+                    read.contains("The zone is now loaded and reset."),
+                    "{step} {read}"
+                );
+                assert!(read.contains("You see nothing here."), "{step} {read}");
+                assert!(
+                    read.contains("Ok.") && !read.contains("I don't see that here."),
+                    "{read}"
+                );
+            }
+            for step in ["riding", "a second ride"] {
+                assert!(text(DELLA, step).contains("You hop on your mount's back."));
+            }
+            assert!(text(DELLA, "quits riding").contains("Goodbye, friend.."));
+            assert!(text(DELLA, "in the saddle").contains("Not while riding"));
+            for step in ["in the saddle", "on foot"] {
+                assert!(text(DELLA, step).contains("thing 0"), "{step}");
+            }
+            for step in ["on foot", "left standing"] {
+                assert!(
+                    text(DELLA, step).contains("You are already standing."),
+                    "{step}"
+                );
+            }
+        } else {
+            assert!(text(GOD, "the park").contains("You get "));
+        }
         let lines = |file: &str, name: &[u8]| {
             let log = fs::read(story.world.lib().join(file)).unwrap();
             log.split(|b| *b == b'\n')
