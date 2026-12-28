@@ -313,6 +313,9 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     let programs =
         programs.map(|(hour, words)| format!(">weather_prog {hour}\n  say {words}\n~\n"));
     let world = quiet_world("newyear");
+    // update_time is called at one but leaves the earlier file alone.
+    let calendar = world.lib().join("time");
+    fs::write(&calendar, b"earlier\n").unwrap();
     fs::write(
         world.lib().join("mobprogs/prophecy/ischade.prg"),
         programs.concat() + "@\n",
@@ -340,6 +343,7 @@ fn a_player_sees_the_new_year_and_a_restart_keeps_it() {
     player.leave();
     server.stop();
 
+    assert_eq!(fs::read(&calendar).unwrap(), b"earlier\n");
     let server = start_at(&world, YEAR_1770);
     let mut player = enter(&server, GOD);
     assert_eq!(day(&mut player), "The 1st day of the month of Breen.");
