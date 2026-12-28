@@ -123,6 +123,12 @@ pub struct Calls {
     pub rust: Option<[u64; KEPT + 1]>,
 }
 
+/// What the server has seen from an accepted connection, across all pulses.
+pub struct Received {
+    pub bytes: u64,
+    pub closed: bool,
+}
+
 /// What happened in a pulse.
 pub struct Report {
     pub draws: Vec<Draw>,
@@ -131,8 +137,8 @@ pub struct Report {
     pub calls: Calls,
     /// For each connection, or why we cannot know.
     pub heard: Vec<Result<Heard, String>>,
-    /// How many bytes the server has read in all, from each connection that it has accepted.
-    pub read: Vec<u64>,
+    /// Includes the server's view of a close, independent of the client's.
+    pub read: Vec<Received>,
     /// What the server in Rust says of itself as it ends.
     pub seen: Seen,
     /// How the server ended, if it did.
@@ -443,8 +449,12 @@ impl<'w> Held<'w> {
                 }
                 Some("connection") => {
                     let numbers: Vec<u64> = words.map(|w| w.parse().unwrap()).collect();
-                    written.push((numbers[0], numbers[2] == 1));
-                    read.push(numbers[1]);
+                    let open = numbers[2] == 1;
+                    written.push((numbers[0], open));
+                    read.push(Received {
+                        bytes: numbers[1],
+                        closed: !open,
+                    });
                 }
                 Some("second") => second = Ok(words.next().unwrap().to_owned()),
                 Some("counts") => {

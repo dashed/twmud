@@ -601,7 +601,8 @@ fn recorded(seed: u64) -> Vec<(&'static str, Value, Value)> {
     // For each player, how many bytes there were after each time that they sent something.
     let mut sent: Vec<Vec<u64>> = Vec::new();
     let mut heard = [0; 2];
-    for _ in 0..5 {
+    let mut gone = [false; 2];
+    for pulse in 0..5 {
         let old = sent.len();
         for _ in 0..g.int(0..=2) {
             if strangers < 2 && g.bool() {
@@ -615,6 +616,15 @@ fn recorded(seed: u64) -> Vec<(&'static str, Value, Value)> {
             }
         }
         for (i, before) in sent.iter_mut().enumerate().take(old) {
+            // On the last turn hang up any quiet line, after all earlier
+            // input, including replies to telnet commands, has been read.
+            if pulse == 4 && held.sent(i) == *before.last().unwrap() {
+                held.hang_up(i);
+                gone[i] = true;
+                let state = json!({ format!("closing[{}]", NAMES[i]): true });
+                steps.push(("hang_up", json!([NAMES[i]]), state));
+                continue;
+            }
             if g.bool() {
                 // A name, and then no answer to "Did I get that right?": it asks for ever.
                 held.send(i, ["propann", "propbob"][i]);
@@ -629,16 +639,18 @@ fn recorded(seed: u64) -> Vec<(&'static str, Value, Value)> {
         steps.push(("go", json!([]), json!({"phase": "Going"})));
         let report = held.pulse();
         let (mut found, mut read) = (json!({"ann": 0, "bob": 0}), json!({"ann": 0, "bob": 0}));
-        for (i, bytes) in report.read.iter().enumerate() {
+        for (i, received) in report.read.iter().enumerate() {
             let all = sent.get(i).map_or(&[][..], |s| s);
-            found[NAMES[i]] = json!(all.iter().filter(|there| *there <= bytes).count());
+            assert_eq!(received.closed, gone[i], "did the server see the close?");
+            let inputs = all.iter().filter(|&&n| n <= received.bytes).count();
+            // The close counts only if the server saw it in this pulse.
+            found[NAMES[i]] = json!(inputs + usize::from(received.closed));
         }
         for (i, name) in NAMES.iter().enumerate().take(sent.len()) {
             // What the server wrote in a pulse is one thing here, and heard when all of it is.
-            if let Ok(h) = &report.heard[i] {
-                assert!(!h.closed, "the model has no connections that close");
-                heard[i] += 1;
-            }
+            let h = report.heard[i].as_ref().expect("the client heard the server");
+            assert_eq!(h.closed, gone[i]);
+            heard[i] += usize::from(!h.closed);
             read[name] = json!(heard[i]);
         }
         let let_in: Vec<_> = NAMES[..report.read.len()]
@@ -698,6 +710,7 @@ fn the_lockstep_is_the_one_in_the_model() {
         "connecting",
         "strangers",
         "sent",
+        "closing",
         "found",
         "let_in",
         "heard",

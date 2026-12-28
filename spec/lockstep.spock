@@ -13,13 +13,15 @@
 // Writers of each field:
 //   phase      the harness, with `go` and when all is read; the server, when its pulse ends
 //   sent       the players: a connection counts as 1, and all that they send before a pulse as 1
-//              more: a line, and what their client says by itself
+//              more: a line, what their client says by itself, or a quiet hangup
+//   closing    the harness: the last input is a hangup, after their earlier input was read
 //   order      the harness: the players in the order in which it connected them
 //   arrived, queue, brought   the network, in its own time
 //   let_in, found, written    the server, in its pulse
 //   heard      the players, as they read
 //
-// Left out: how much a line is and how it is cut, connections that close, and the end of the server.
+// Left out: how much a line is and how it is cut, closing while input is still queued,
+// server-initiated closes and the end of the server.
 
 type Player;
 
@@ -44,6 +46,8 @@ type Door =
 const DOOR: Door;
 // true: the server does not look before all that `go` names is there.
 const SERVER_WAITS: Bool;
+// true: readiness includes the close of an otherwise quiet connection.
+const WAITS_FOR_CLOSE: Bool;
 // true: players read until they have as much as the server says it wrote.
 const PLAYERS_WAIT: Bool;
 
@@ -63,6 +67,7 @@ struct State {
     order: Seq<Player>,
     strangers: Nat,
     sent: Map<Player, Nat>,
+    closing: Map<Player, Bool>,
     arrived: Map<Player, Nat>,
     queue: Seq<Who>,
     let_in: Seq<Who>,
@@ -81,6 +86,7 @@ impl State {
             order: [],
             strangers: 0,
             sent: {p -> 0 for p: Player},
+            closing: {p -> false for p: Player},
             arrived: {p -> 0 for p: Player},
             queue: [],
             let_in: [],
@@ -108,9 +114,20 @@ impl State {
         require self.phase == Acting && self.pulse < PULSES;
         // The greeting comes first, so nobody types in the pulse that they connect in.
         require self.found[p] >= 1 && self.sent[p] <= LINES;
-        require self.sent[p] == self.found[p];
+        require !self.closing[p] && self.sent[p] == self.found[p];
         Self {
             ..self,
+            sent: self.sent.update(p, self.sent[p] + 1),
+        }
+    }
+
+    // A close travels through the same network as lines, after the last byte.
+    action hang_up(self, p: Player) -> State {
+        require self.phase == Acting && self.pulse < PULSES;
+        require !self.closing[p] && self.found[p] >= 1 && self.sent[p] == self.found[p];
+        Self {
+            ..self,
+            closing: self.closing.update(p, true),
             sent: self.sent.update(p, self.sent[p] + 1),
         }
     }
@@ -168,6 +185,7 @@ impl State {
         require !SERVER_WAITS
         || all p: Player {
             self.arrived[p] == self.sent[p]
+            || (!WAITS_FOR_CLOSE && self.closing[p] && self.arrived[p] + 1 == self.sent[p])
         };
         let door = self.at_the_door();
         let comes = if door.len() == 0 { door } else { [door.head()] };
@@ -193,7 +211,7 @@ impl State {
             // To everybody who is in, as a prompt.
             written:
                 {
-                    p -> if found[p] > 0 {
+                    p -> if found[p] > 0 && !self.closing[p] {
                         self.written[p] + 1
                     } else {
                         self.written[p]
@@ -219,7 +237,13 @@ impl State {
 
     action next(self) -> State {
         any {
-            any p: Player { self.connect(p), self.type_line(p), self.arrive(p), self.bring(p) },
+            any p: Player {
+                self.connect(p),
+                self.type_line(p),
+                self.hang_up(p),
+                self.arrive(p),
+                self.bring(p),
+            },
             self.go(),
             self.stranger(),
             self.pulse_passes(),
@@ -260,6 +284,7 @@ model design {
     const PULSES = 4;
     const DOOR = ByPort;
     const SERVER_WAITS = true;
+    const WAITS_FOR_CLOSE = true;
     const PLAYERS_WAIT = true;
     init = State::init;
     next = State::next;
@@ -314,4 +339,12 @@ model bug_players_read_what_is_there {
     const PLAYERS_WAIT = false;
     invariants = [State::a_pulse_is_read_before_the_next];
     expect = invariant(State::a_pulse_is_read_before_the_next);
+}
+
+// Waiting for the last byte is not enough. The close can still be in flight.
+model bug_server_misses_a_hangup {
+    ..design;
+    const WAITS_FOR_CLOSE = false;
+    invariants = [State::a_pulse_finds_all_that_was_done];
+    expect = invariant(State::a_pulse_finds_all_that_was_done);
 }

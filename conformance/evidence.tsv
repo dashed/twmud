@@ -2230,6 +2230,7 @@ compare	model	spec/lockstep.spock	trace_design	ok	any
 compare	model	spec/lockstep.spock	bug_stranger_taken_for_a_player	invariant(State::connections_are_the_players)	any
 compare	model	spec/lockstep.spock	bug_stranger_takes_a_players_turn	invariant(State::a_pulse_finds_all_that_was_done)	any
 compare	model	spec/lockstep.spock	bug_server_does_not_wait	invariant(State::a_pulse_finds_all_that_was_done)	any
+compare	model	spec/lockstep.spock	bug_server_misses_a_hangup	invariant(State::a_pulse_finds_all_that_was_done)	any
 compare	model	spec/lockstep.spock	bug_players_read_what_is_there	invariant(State::a_pulse_is_read_before_the_next)	any
 compare	trace	suite	compare::the_lockstep_is_the_one_in_the_model	ok	linux
 compare	live	suite	compare::a_fight_goes_the_same	ok	linux
