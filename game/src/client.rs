@@ -310,6 +310,27 @@ mod proofs {
         assert_eq!(result.is_err(), short && next == 1);
         assert_eq!(sent, taken);
         agrees(client.unread(), taken);
+        // gmcp_update counts one busy pulse, however many writes
+        // were tried. A finished message clears the count.
+        if result.is_ok() {
+            let prior = u16::from(kani::any::<u8>());
+            kani::assume(prior < 120);
+            client.behind = prior;
+            let waiting = taken < message.len();
+            match client.standing() {
+                Standing::UpToDate => {
+                    assert!(!waiting);
+                    assert_eq!(client.behind, 0);
+                }
+                Standing::Behind(n) => {
+                    assert!(waiting && n < 120);
+                    assert_eq!(n, prior + 1);
+                    assert_eq!(client.behind, n);
+                }
+                Standing::GivenUp => assert!(waiting && prior == 119),
+            }
+            kani::cover!(waiting && prior == 119, "the last busy pulse");
+        }
         kani::cover!(first == 0, "no room");
         kani::cover!(first == message.len(), "all at once");
         kani::cover!(short && next == 0, "stalled");

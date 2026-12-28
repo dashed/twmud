@@ -660,6 +660,8 @@ player who goes on changing, and may promise this and no more:
   The client proof follows a partial message, a death and the next prompt across short writes.
   Kani also checks the refusal when the game is full. After any short write the next
   call sends the rest, stalls or fails. Only the bytes the line took count towards Stats.
+  With this bounded message, Kani checks each prior count from 0 to 119. A complete
+  write clears the count. Otherwise the connection ends on the 120th busy pulse.
   The Slownames comparison reads the refusal through to the close on the C++ server
   and compares the text and byte count with the Rust writer taking a byte at a time.
   `whole-client-messages` checks who may take text from a terminal and count
