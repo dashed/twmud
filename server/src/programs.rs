@@ -478,7 +478,10 @@ impl<P> program::World for Play<'_, P> {
         let now = self.game.heart.now();
         let who = who.id();
         let world = &mut self.game.world;
-        if !self.last_words.gives(who, asked, || world.most_hit_points(who, now)) {
+        if !self
+            .last_words
+            .gives(who, asked, || world.most_hit_points(who, now))
+        {
             world.give_hit_points(who, asked, now);
         }
     }

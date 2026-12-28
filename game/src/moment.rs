@@ -131,7 +131,10 @@ impl<T: Copy + Eq> LastWords<'_, T> {
     }
 
     pub fn rises<W: Deaths<T> + ?Sized>(&mut self, world: &W, death: &W::Death) {
-        if self.speaker.is_some_and(|(who, _)| who == world.who_died(death)) {
+        if self
+            .speaker
+            .is_some_and(|(who, _)| who == world.who_died(death))
+        {
             self.standing = true;
         }
     }
