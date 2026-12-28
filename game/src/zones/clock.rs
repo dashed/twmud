@@ -147,7 +147,8 @@ impl State {
 
 impl Due {
     /// A reset by hand leaves earlier timers in place. If one must wait for a player,
-    /// keep the new age and return that timer at the same pulse.
+    /// keep the new age. Asking for the current pulse makes the timer go off
+    /// one pulse before it comes round again. See [`Heart::in_pulses`](crate::pulse::Heart::in_pulses).
     pub fn fire(self, waiting: Waiting, state: &mut State, queue: &mut impl Queue) -> Self {
         match self {
             Due::Reset(next) => *state = next,
@@ -233,6 +234,11 @@ mod proofs {
         kani::cover!(state == State::Grows(0), "starts awake");
         assert!(accounted(state, rules, 0, false));
         assert!((state == State::Sleeps) == rules.can_be_swept);
+        let ages = rules.mode != 0;
+        assert_eq!(state.age(), (ages && !rules.can_be_swept).then_some(0));
+        let fresh = State::after_reset(rules);
+        assert_eq!(fresh.age(), ages.then_some(0));
+        assert_eq!(fresh == State::Never, !ages);
     }
 
     struct Roll {

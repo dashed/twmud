@@ -1,9 +1,8 @@
 //! Zones: some rooms that get their monsters and items back from time to time.
 //!
-//! A zone grows older by an hour with each hour of the game. When it is older than its file says,
-//! a random pulse is chosen for the [reset](reset). A zone that must be empty tries again
-//! if somebody still plays there. It asks for the current pulse, so the timer waits one pulse
-//! short of a full hour. A few zones can also be swept. Then the zone sleeps.
+//! At each game hour the server checks the age before adding one. A zone already older than
+//! its file says gets a timer for a random pulse. If a player keeps it from being [reset](reset),
+//! it tries again one pulse short of an hour later. A few zones can also be swept. Then the zone sleeps.
 //! A sweep leaves the Void alone. The next mortal visitor waits
 //! for the reset to finish before entering. All zones that can be swept start asleep.
 //!
