@@ -208,14 +208,53 @@ fn recorded(path: &Path) -> Vec<Value> {
         .collect()
 }
 
-/// Apply the same model to the ordinary game. Bind the trace to the
-/// two process ids already checked against the selected executable.
-pub(super) fn played(path: &Path, launcher: u32, owner: i32) {
+fn checked(path: &Path, launcher: u32, order: &[&str]) -> Vec<Value> {
     let events = recorded(path);
     let observed = trace(&events);
     spec()
         .check(&observed)
         .unwrap_or_else(|e| panic!("{e}\n{}", observed.text()));
+    assert_eq!(events.len(), order.len());
+    for (event, &name) in events.iter().zip(order) {
+        assert_eq!(event["event"], name);
+        assert_eq!(event["tw"], launcher, "{name}");
+        assert_eq!(event["lock"], name != "tw_exits", "{name}");
+    }
+    events
+}
+
+/// A reboot starts exactly one new child in the same supervisor. A final
+/// shutdown does not. The trace model can hide the commands the children
+/// received, so also check the observed statuses and the launcher's decision.
+pub(super) fn rebooted(path: &Path, launcher: u32, first: i32, second: i32) {
+    let order = [
+        "tw_starts",
+        "server_starts",
+        "server_ready",
+        "tw_reaps",
+        "tw_restarts",
+        "server_starts",
+        "server_ready",
+        "tw_reaps",
+        "tw_exits",
+    ];
+    let events = checked(path, launcher, &order);
+    for (child, start, exit, run) in [(first, 1, 52, 1), (second, 5, 0, 2)] {
+        for event in &events[start..start + 3] {
+            assert_eq!(event["server"], child);
+        }
+        let end = &events[start + 2];
+        assert_eq!(events[start]["run"], run);
+        assert_eq!(end["run"], run);
+        assert_eq!(end["exit"], exit);
+        assert!(end.get("signal").is_none());
+    }
+    assert_eq!(events[4]["crash"], false);
+}
+
+/// Apply the same model to the ordinary game. Bind the trace to the
+/// two process ids already checked against the selected executable.
+pub(super) fn played(path: &Path, launcher: u32, owner: i32) {
     let ordered = [
         "tw_starts",
         "server_starts",
@@ -224,11 +263,8 @@ pub(super) fn played(path: &Path, launcher: u32, owner: i32) {
         "tw_reaps",
         "tw_exits",
     ];
-    assert_eq!(events.len(), ordered.len());
+    let events = checked(path, launcher, &ordered);
     for (event, name) in events.iter().zip(ordered) {
-        assert_eq!(event["event"], name);
-        assert_eq!(event["tw"], launcher, "{name}");
-        assert_eq!(event["lock"], name != "tw_exits", "{name}");
         if !matches!(name, "tw_starts" | "tw_exits") {
             assert_eq!(event["server"], owner, "{name}");
         }

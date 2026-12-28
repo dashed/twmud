@@ -68,13 +68,17 @@ impl Tw {
     }
 
     fn wait_until_it_says(&mut self, text: &str) {
+        self.wait_for_mentions(text, 1);
+    }
+
+    fn wait_for_mentions(&mut self, text: &str, count: usize) {
         let start = Instant::now();
         loop {
             // A second launcher can report the lock and exit between polls.
             // If it has ended, read what it wrote right up to the end.
             let ended = self.child.try_wait().unwrap();
             let said = self.said();
-            if said.contains(text) {
+            if said.matches(text).count() >= count {
                 return;
             }
             assert!(
@@ -137,6 +141,93 @@ fn check_server(world: &World, supervisor: &Tw, expected: &Path) -> i32 {
         expected.canonicalize().unwrap()
     );
     pid
+}
+
+/// The game that takes the command and its replacement run with ordinary
+/// clocks. Only the synthetic god inside this temporary world asks to stop.
+#[test]
+fn a_reboot_replaces_only_the_game() {
+    use conformance::playable::plain_character;
+    use conformance::save::Save;
+
+    const PLAYER: &str = "propann";
+    const GOD: &str = "propgod";
+    let binaries = [
+        compile::server(Build::Normal),
+        crate::supervisor::game_binary(),
+    ];
+    for binary in binaries {
+        let world = World::for_client("reboot");
+        for name in [PLAYER, GOD] {
+            let mut player = plain_character(name);
+            player.home = crate::gmcp::SQUARE as i32;
+            player.in_room = player.home;
+            player.flags = 0;
+            player.conditions = [0, 24, 24];
+            player.aliases.clear();
+            if name == GOD {
+                player.trust = 9;
+                player.god_info = [1, 1 << 15]; // GCMD_SHUTDOWN
+                player.log_flags = 0;
+            }
+            fs::write(world.save_path(name), player.encode()).unwrap();
+        }
+        let ports = Ports::reserve();
+        let log = world.root.join("reboot.jsonl");
+        let mut serve = Tw::run(&world, "serve", |cmd| {
+            cmd.args(["serve", "--port", &ports.first.to_string()])
+                .env("TW_SERVER", &binary)
+                .env("TW_EVENTS", &log);
+        });
+        let launcher = serve.child.id();
+        let enter = || {
+            let login = |mut client: Client, name: &str| {
+                client.log_in(name, PASSWORD);
+                client.enter_game();
+                client
+            };
+            let ann = Client::connect(ports.first).unwrap();
+            let god = Client::connect(ports.first).unwrap();
+            std::thread::scope(|scope| {
+                let other = scope.spawn(|| login(god, GOD));
+                (login(ann, PLAYER), other.join().unwrap())
+            })
+        };
+        let saved = |word: &str| {
+            let bytes = fs::read(world.save_path(PLAYER)).unwrap();
+            let player = Save::decode(&bytes).unwrap();
+            let expected = (b"ferry".to_vec(), word.as_bytes().to_vec());
+            assert_eq!(player.aliases, [expected]);
+        };
+
+        serve.wait_until_it_says("server is ready on");
+        let first = check_server(&world, &serve, &binary);
+        let (mut ann, mut god) = enter();
+        ann.send("alias ferry say out");
+        ann.send("alias");
+        ann.expect("ferry: say out");
+        god.send("shutdown reboot");
+        serve.wait_until_it_says("server rebooted from inside the game");
+        serve.wait_for_mentions("server is ready on", 2);
+        let second = check_server(&world, &serve, &binary);
+        assert_ne!(first, second);
+        assert!(world.log().contains("Reboot by Propgod."));
+        saved("say out");
+
+        let (mut ann, mut god) = enter();
+        ann.send("alias");
+        ann.expect("ferry: say out");
+        ann.send("alias ferry say back");
+        ann.send("alias");
+        ann.expect("ferry: say back");
+        god.send("shutdown");
+        serve.wait_until_it_says("server shut down from inside the game (exit status 0)");
+        serve.ends_well();
+        assert!(world.log().contains("Shutdown by Propgod."));
+        saved("say back");
+        crate::supervisor::rebooted(&log, launcher, first, second);
+        world.delete();
+    }
 }
 
 /// The ordinary binaries trade places on one disposable world. One client
