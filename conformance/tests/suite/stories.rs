@@ -4855,6 +4855,20 @@ fn tell(history: &History) -> (Seen, Telling) {
     }
     if history.name == "commands" {
         for record in [&there, &here] {
+            for (file, said) in [
+                ("bugs", ": the door squeaks\n"),
+                ("ideas", ": more doors\n"),
+                ("typos", ": dore\n"),
+                ("typos", ": two words\n"),
+            ] {
+                let saved = fs::read(record.world.lib().join(file)).unwrap();
+                assert!(
+                    saved
+                        .windows(said.len())
+                        .any(|part| part == said.as_bytes()),
+                    "missing {said:?} in {file}"
+                );
+            }
             // read_saves reopened the file after each step.
             let written = record.observed.iter().filter_map(|(at, result)| {
                 let step = at.step_name.as_str();
