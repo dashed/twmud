@@ -8,6 +8,7 @@
 //
 // Writers of each field:
 //   there           comes, login, comes_back and ends
+//   marked          the same. Each body starts with its own program variable.
 //   players         login and ends
 //   into, away, taken
 //                   takes_shape, borrows, comes_back and ends
@@ -37,11 +38,16 @@ type Mistake =
     | TheGodGoesWithTheMonster
     // What is theirs is in both bodies.
     | ACopyStays
+    // The flag team on a shape becomes that of the player who takes it.
+    | CopiesTheTeam
 
 const MISTAKE: Mistake;
 
 struct Bodies {
     there: Set<Body>,
+    // Body and the mark it carries. The marker is a program variable unique to the body.
+    // SwitchStuff gives a shape the belongings of the player but leaves variables where they are.
+    marked: Set<(Body, Body)>,
     // The own bodies of players. All others are monsters.
     players: Set<Body>,
     // Their own body, and the one that they are in: curr, and orig the other way round.
@@ -66,6 +72,7 @@ impl Bodies {
     action init() -> Bodies {
         Bodies {
             there: {},
+            marked: {},
             players: {},
             into: {},
             away: {},
@@ -95,6 +102,7 @@ impl Bodies {
         Bodies {
             ..self,
             there: self.there | {m},
+            marked: self.marked | {(m, m)},
             named: {},
         }
     }
@@ -104,6 +112,7 @@ impl Bodies {
         Bodies {
             ..self,
             there: self.there | {p},
+            marked: self.marked | {(p, p)},
             players: self.players | {p},
             has: self.has | {(p, p)},
             linked: self.linked | {p},
@@ -123,6 +132,12 @@ impl Bodies {
             away: self.away | {p},
             taken: self.taken | {m},
             shapes: self.shapes | {m},
+            marked:
+                if MISTAKE == CopiesTheTeam {
+                    self.marked - {(m, m)} | {(m, p)}
+                } else {
+                    self.marked
+                },
             shaped: self.shaped | {p},
             has:
                 {
@@ -157,6 +172,7 @@ impl Bodies {
         Bodies {
             ..self,
             there: if b in self.shapes { self.there - {b} } else { self.there },
+            marked: if b in self.shapes { self.marked - {(b, b)} } else { self.marked },
             into: self.into - {(p, b)},
             away: self.away - {p},
             taken: self.taken - {b},
@@ -188,6 +204,7 @@ impl Bodies {
         let goes = {x for x: Body if x == b || self.goes_with(x, b)};
         Bodies {
             there: self.there - goes,
+            marked: {x for x in self.marked if !(x.0 in goes)},
             players: self.players - goes,
             into:
                 {
@@ -313,6 +330,13 @@ impl Bodies {
         }
     }
 
+    fn each_keeps_its_team(self) -> Bool {
+        all b: Body,
+        p: Body {
+            ((b, p) in self.marked) == (b in self.there && b == p)
+        }
+    }
+
     // Whoever types is heard by the body that acts, and nobody types in a body that waits.
     fn only_who_acts_is_linked(self) -> Bool {
         (
@@ -411,6 +435,7 @@ model any_bodies {
         Bodies::from_their_own_into_a_monster,
         Bodies::no_shape_is_empty,
         Bodies::theirs_is_in_one_place,
+        Bodies::each_keeps_its_team,
         Bodies::only_who_acts_is_linked,
         Bodies::who_is_named_goes,
         Bodies::whoever_is_something_is_there,
@@ -432,6 +457,7 @@ model bodies {
         Bodies::from_their_own_into_a_monster,
         Bodies::no_shape_is_empty,
         Bodies::theirs_is_in_one_place,
+        Bodies::each_keeps_its_team,
         Bodies::only_who_acts_is_linked,
         Bodies::who_is_named_goes,
         Bodies::whoever_is_something_is_there,
@@ -464,9 +490,15 @@ test bodies_forgets_the_way_back {
     expect = diverges;
 }
 
+test bodies_copies_the_team {
+    ..bodies_cpp;
+    args = ["--copies-the-team"];
+    expect = diverges;
+}
+
 // ---- Deliberate mistakes ----
 //
-// All but the last are what the C++ server did.
+// The first five are what the C++ server did.
 
 // purge and kill, of the body that waits: `orig` of the other one leads to memory that was freed.
 model bug_the_waiting_body_goes_first {
@@ -515,4 +547,12 @@ model bug_a_copy_stays {
     invariants = [Bodies::theirs_is_in_one_place];
     step_properties = [];
     expect = invariant(Bodies::theirs_is_in_one_place);
+}
+
+model bug_the_team_is_copied {
+    ..bodies;
+    const MISTAKE = CopiesTheTeam;
+    invariants = [Bodies::each_keeps_its_team];
+    step_properties = [];
+    expect = invariant(Bodies::each_keeps_its_team);
 }

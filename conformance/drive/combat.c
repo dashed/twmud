@@ -64,6 +64,7 @@
  *   room FLAGS SECTOR       exits: exit ROOM DIRECTION TO INFO
  *   character ROOM          a player, standing, a warrior of level 1. They come before those who are there
  *   be C WHAT VALUE         as be() has it
+ *   be C team N             the value of the variable "ctf_team"
  *   record C AFFECTED RESISTS IMMUNE SUFFERS       a monster of a kind of its own, which has these
  *                           flags in the file. They stay when an effect ends that gives them too
  *   shape C OTHER           C is the shape of the other one from now on, who is a player in no company, as
@@ -943,6 +944,7 @@ static void noted_of(const char *what, const char *name);
 void stops_fighting(struct char_data *ch);
 #define stop_fighting stops_fighting
 #include "fight.c"
+#include "team.h"
 #undef ban_list_element
 #define ban_list_element ban_list_element_for_traps
 #undef special_affect_type
@@ -1293,6 +1295,7 @@ static void be(void)
     else if (!strcmp(of, "affected")) AFF_FLAGS(ch) = value;           /* AFF_* */
     else if (!strcmp(of, "affected2")) AFF2_FLAGS(ch) = value;         /* AFF2_* */
     else if (!strcmp(of, "trust")) ch->player.trust = value;
+    else if (!strcmp(of, "team")) team_variable(ch)->SetData(value);
     else if (!strcmp(of, "race")) GET_RACE(ch) = value;
     else if (!strcmp(of, "sex")) ch->player.sex = value;
     else if (!strcmp(of, "kind")) ch->nr = value;

@@ -5,6 +5,8 @@
  *   set N              what the gods have set for all players: PKILLABLE
  *   guild N 0|1        whether there is a guild with this number
  *   team C N           a program has given C the variable "ctf_team"
+ *   colour C TEXT      the same, with a colour or the empty text
+ *   team_of C KIND N   the same, by reference to a character, item or room
  *   may C              the answer has a 1 for everybody whom C may attack, and a 0 for all others:
  *                      can_pkill
  *
@@ -18,6 +20,7 @@
 #include "varfunc.h"
 #include "land.h"
 #include "company.h"
+#include "team.h"
 
 extern struct Guild guilds[];
 int can_pkill(struct char_data *ch, struct char_data *victim);
@@ -29,13 +32,19 @@ static bool happens(char *kind)
     else if (!strcmp(kind, "guild")) {
         long n = number();
         guilds[n].guildflags = number() ? GUILD_ACTIVE : GUILD_EMPTY;
-    } else if (!strcmp(kind, "team")) {
+    } else if (!strcmp(kind, "team") || !strcmp(kind, "colour")) {
         struct char_data *ch = who[number()];
-        Variable *team = new Variable;
-        team->SetName((char *)"ctf_team");
-        team->SetData(number());
-        team->next = ch->player.vars;
-        ch->player.vars = team;
+        Variable *team = team_variable(ch);
+        if (!strcmp(kind, "colour")) team->SetData(text());
+        else team->SetData(number());
+    } else if (!strcmp(kind, "team_of")) {
+        Variable *team = team_variable(who[number()]);
+        char *type = word();
+        int id = number();
+        if (!strcmp(type, "character")) team->SetData(who[id]);
+        else if (!strcmp(type, "item")) team->SetData(what[id]);
+        else if (!strcmp(type, "room")) team->SetData(room_db[first_room + id]);
+        else return false;
     } else return false;
     printf("done\n");
     return true;

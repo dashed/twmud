@@ -190,12 +190,14 @@ these does harm, as far as we could see. Here a program can only ask the owner.
 | `kill_prog`: they get up to do it | life | written by hand; they have won | `stand_up` |
 | `death_prog`: they do it standing | the death that is being told | written by hand: they stand until they are taken away | `rises`, and `Acting` for each command: they are as dead as before |
 | `StopFighting`, `mpset fighting` | the fight, feelings | by the function for it | `stop_fighting`, `forgive` |
+| `mpset state`, `mpset qnum` | the body | also writes state when taking some shapes | `World::writes_number` and taking the shape |
+| `SetVar`, `mpset var` | the body, item or room | programs share one list for each | `World::leaves_variable`. A variable stays with its owner until that body, item or room goes |
 | `SetWaitState` | waiting: `World::holds_back` | by the function for it | `wait` |
 | `SetHuntChar` | the hunt | by the function for it | `hunt` |
 | `SetHuntObj`, `SetHuntRoom`, `StopTracking` | the hunt | written by hand, in the same steps | `walk_to_item`, `walk_to_room`, `stop_hunting` |
-| `mpexp` | experience | by the function for it | not here yet |
+| `mpexp` | experience | no entry in the command table | no entry |
 | `bribe_prog`: the coins that it gets as an item | gold | written by hand; it has just got them | `heap_of_gold` |
-| `mpgold` | gold | written by hand, and never below 0 | not here yet |
+| `mpgold` | gold | no entry in the command table | no entry |
 
 Whoever is dead does nothing, but for the commands of their own `death_prog`. For these the fight
 lends its proof of the death (`Settled`) to `Programs::death`, and each command goes to the game

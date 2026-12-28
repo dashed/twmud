@@ -195,7 +195,7 @@ that no pair is missing here.
 | `change` | what an effect or an item changes | up to 12 steps of strength, 32,768 years, 2^45 of all else | that no more than 128 steps count is read |
 | `contest` | how something against somebody goes, for how long it stuns | all | the limits of a race are in the abilities that it is given: `players::each_table_is_that_of_the_cpp_server` |
 | `damage` | what protection leaves of damage | up to a quarter of an `int`, of one kind of the first 31 | - |
-| `duels` | who may attack whom | all, if only a player is ever in the body of another | that the `World` finds the same people: `duels::who_may_attack_whom_is_as_in_the_server` |
+| `duels` | who may attack whom | all signed team numbers and all other inputs, if only a player is ever in the body of another | `duels::who_may_attack_whom_is_as_in_the_server` checks who the `World` finds and the values of text, character, item and room teams |
 | `experience` | what somebody keeps of what they learn or forget | up to 2^40 before, up to half an `int` more, any loss but the lowest `int` | what they read is compared |
 | `flee` | what running away costs | any levels of both | whether they get away is compared |
 | `hits` | how likely a blow hits | up to 127 attackers, whoever can defend themselves and does not dodge | `blows::tables::everybody_dodges_as_often_as_in_the_server` |
@@ -671,8 +671,9 @@ player who goes on changing, and may promise this and no more:
   writes the save cannot ask the wrong one. Nobody goes from another body on into a third, or into a
   shape while they follow somebody or lead.
 - **Shown:** `spec/bodies.spock`, proved for any number of bodies: each player is in one, each body has
-  one in it, no shape is empty, and what is theirs is in one place. Both servers driven by it, with
-  deaths, purges, lost links and logins. That what is put into a body leaves the other one, by the
+  one in it, no shape is empty, and what is theirs is in one place. Each body keeps its own
+  program marker for as long as it is there. The model drives both servers through changes of
+  shape, deaths, purges, lost links and logins. Moving belongings is also covered by the
   proofs of `rules::within` (A3). In the whole C++ server, a save in another body is the same byte for
   byte, also when the link is lost or the server crashes, and whoever dies in one leaves the same
   corpse and the same save as in their own body. In Rust, generated players have the same save in both
@@ -962,7 +963,8 @@ player who goes on changing, and may promise this and no more:
   same answers as `can_pkill` for generated people, the same guild for every pair of the two numbers in
   a save, and Kani proves for every two players outside of an arena that the rule is the one of the
   server and that the reason given is true.
-  Not the same yet: teams that capture flags, which Rust does not know.
+  The comparison includes teams given by number and the names of colours that the flag
+  programs use. Two nonempty names have the same value to this rule.
   Ways around it: whoever attacks and does not ask. `compat/README.md` lists who does
   not in the C++ server; that is only read there, and nothing compares it.
 - **B16** Only `Field::number` and `Field::added` make a `Number`, from what was typed, and an example

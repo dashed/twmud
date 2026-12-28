@@ -2,9 +2,11 @@
 
 use std::path::Path;
 
+use game::program::{Owner, Value};
 use game::world::live::{CannotAttack, Duels, Guild};
 use game::world::text::Text;
 
+use crate::commands::hex;
 use crate::drive::Program;
 use crate::land::{Land, Ours};
 
@@ -18,7 +20,16 @@ pub struct Scene {
     /// The numbers of the guilds that there are, of [`GUILDS`].
     pub guilds: Vec<i32>,
     /// The value of the variable `ctf_team` of some of them.
-    pub teams: Vec<(usize, i64)>,
+    pub teams: Vec<(usize, Membership)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Membership {
+    Number(i64),
+    Colour(&'static str),
+    Character(usize),
+    Item(usize),
+    Room(usize),
 }
 
 /// The numbers that a guild can have.
@@ -51,7 +62,13 @@ impl Server {
             requests.push(format!("guild {guild} {is_there}"));
         }
         for (who, team) in &scene.teams {
-            requests.push(format!("team {who} {team}"));
+            requests.push(match team {
+                Membership::Number(n) => format!("team {who} {n}"),
+                Membership::Colour(colour) => format!("colour {who} {}", hex(colour.as_bytes())),
+                Membership::Character(id) => format!("team_of {who} character {id}"),
+                Membership::Item(id) => format!("team_of {who} item {id}"),
+                Membership::Room(id) => format!("team_of {who} room {id}"),
+            });
         }
         requests.push(format!("set {}", scene.setting));
         self.0.tell_all(&requests);
@@ -78,6 +95,16 @@ pub fn ours(scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
     }
     world.allow_duels(Duels::from_number(scene.setting));
     let all = &ours.characters;
+    for (who, team) in &scene.teams {
+        let value = match team {
+            Membership::Number(n) => Value::Number(*n),
+            Membership::Colour(colour) => Value::text(colour.as_bytes()),
+            Membership::Character(id) => Value::Character(Some(ours.characters[*id])),
+            Membership::Item(id) => Value::Item(Some(ours.items[*id])),
+            Membership::Room(id) => Value::Room(Some(ours.rooms[*id])),
+        };
+        world.leaves_variable(Owner::Character(all[*who]), b"ctf_team", value);
+    }
     let of = |who| {
         all.iter()
             .map(|whom| world.may_attack(who, *whom))

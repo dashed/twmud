@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
-use conformance::duels::{Scene, Server, ours};
-use conformance::land::{Character, Land, Room};
+use conformance::duels::{Membership, Scene, Server, ours};
+use conformance::land::{Character, Land, Room, Thing};
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use ephyra::Source;
 use game::world::flags::{PlayerFlags, RoomFlags};
@@ -84,7 +84,7 @@ fn some_scene(g: &mut Source) -> Scene {
     let mut teams = Vec::new();
     for who in 0..characters.len() {
         if g.bool_with(0.3) {
-            teams.push((who, g.int(-1..=2)));
+            teams.push((who, Membership::Number(g.int(-1..=2))));
         }
     }
     Scene {
@@ -134,6 +134,8 @@ const OUTCOMES: [&str; 19] = [
 
 #[test]
 fn who_may_attack_whom_is_as_in_the_server() {
+    use Membership::{Character as Person, Colour, Item, Number, Room as Place};
+
     let mut server = Server::new(program());
     reaches(&OUTCOMES, 1_000, some_scene, |scene| {
         server.lay_out(&scene);
@@ -142,18 +144,41 @@ fn who_may_attack_whom_is_as_in_the_server() {
             let theirs = server.may_attack(who);
             assert_eq!(theirs.len(), ours.len());
             for (whom, (ours, theirs)) in ours.iter().zip(theirs).enumerate() {
-                if is_one_team(&scene, who, whom) {
-                    // TODO(#21): the world does not know the variables of programs yet, so it allows
-                    // what the rules allow without them.
-                    assert!(!theirs || is_god(&scene, who), "{who} {whom} of {scene:?}");
-                    cover(!theirs && ours.is_ok(), "one team");
-                    continue;
-                }
                 assert_eq!(ours.is_ok(), theirs, "{who} attacks {whom}: {ours:?}");
                 count(&scene, who, whom, *ours);
             }
         }
     });
+
+    // The programs name colours. Both nonempty names count as one in this rule.
+    let mut scene = Scene {
+        land: Land {
+            rooms: vec![Room::default()],
+            characters: vec![duellist("Ann", 1), duellist("Ben", 2)],
+            items: vec![Thing::default()],
+            ..Land::default()
+        },
+        setting: 2,
+        guilds: vec![1, 2],
+        ..Scene::default()
+    };
+    let same = Err(CannotAttack::SameTeam);
+    for (ann, ben, answer) in [
+        (Colour("red"), Colour("blue"), same),
+        (Colour("blue"), Number(1), same),
+        (Colour(""), Colour("red"), Ok(())),
+        (Number(-1), Number(-1), Ok(())),
+        (Number(0), Number(0), Ok(())),
+        (Number(1), Number(2), Ok(())),
+        (Person(1), Person(1), same),
+        (Person(1), Person(0), Ok(())),
+        (Item(0), Item(0), same),
+        (Place(0), Place(0), same),
+        (Item(0), Place(0), Ok(())),
+    ] {
+        scene.teams = vec![(0, ann), (1, ben)];
+        assert_eq!(both_in(&mut server, &scene)[0][1], answer);
+    }
 }
 
 /// `IS_GOD` of the body that they are in.
@@ -166,18 +191,6 @@ fn is_player(scene: &Scene, who: usize) -> bool {
     !is.is_monster() || is_shape(is)
 }
 
-/// Whether both are of a team, and that is asked.
-fn is_one_team(scene: &Scene, who: usize, whom: usize) -> bool {
-    let team = |who| {
-        let who = themselves(&scene.land, who);
-        let mut teams = scene.teams.iter();
-        let (_, team) = teams.find(|(one, _)| *one == who)?;
-        (*team > 0).then_some(team)
-    };
-    let team_of = team(who);
-    scene.setting == 2 && is_player(scene, whom) && team_of.is_some() && team_of == team(whom)
-}
-
 fn count(scene: &Scene, who: usize, whom: usize, answer: Result<(), CannotAttack>) {
     let is = &scene.land.characters;
     let may = answer.is_ok();
@@ -186,6 +199,9 @@ fn count(scene: &Scene, who: usize, whom: usize, answer: Result<(), CannotAttack
     }
     if is_god(scene, who) {
         return cover(may, "a god");
+    }
+    if answer == Err(CannotAttack::SameTeam) {
+        return cover(true, "one team");
     }
     let room = is[who].room.map(|room| &scene.land.rooms[room]);
     let is_arena = room.is_some_and(|room| room.flags & RoomFlags::ARENA.0 != 0);
@@ -250,7 +266,10 @@ fn duellist(name: &str, guild: i32) -> Character {
 
 /// What `may_attack` of both says: they agree.
 fn both(scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
-    let mut server = Server::new(program());
+    both_in(&mut Server::new(program()), scene)
+}
+
+fn both_in(server: &mut Server, scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
     server.lay_out(scene);
     let ours = ours(scene);
     for (who, ours) in ours.iter().enumerate() {

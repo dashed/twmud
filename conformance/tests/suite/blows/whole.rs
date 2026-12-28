@@ -922,6 +922,41 @@ fn a_whole_blow_is_as_in_the_server() {
         assert_eq!(hit.mount, (skill > 0).then_some(2));
         assert_eq!(hit.hit_points, 288);
     }
+    // Here a negative team counts too. The rule is about the field where they
+    // capture the flag and about ordinary damage. A shot has its own rules.
+    for (at, one, other, shot, hurts) in [
+        (Where::Field, 1, 1, false, false),
+        (Where::Field, -1, -1, false, false),
+        (Where::Field, 1, 2, false, true),
+        (Where::Field, 0, 0, false, true),
+        (Where::Field, 1, 1, true, true),
+        (Where::Here, 1, 1, false, true),
+    ] {
+        let setting = Setting {
+            flags: RoomFlags::ARENA,
+            sector: Sector::Inside,
+            exits: Vec::new(),
+            lead_back: false,
+            is_free_for_all: false,
+            is_chaos_night: false,
+            people: vec![Person { at, ..monster() }; 2],
+            things: Vec::new(),
+        };
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &[0; 80]);
+        ours.team(&mut server, 0, one);
+        ours.team(&mut server, 1, other);
+        let step = if shot {
+            Step::Shoots(0, 1, 12, Means::Strike(Strike::Impale))
+        } else {
+            Step::Hurts(0, 1, 12, Means::Strike(Strike::Hit))
+        };
+        let theirs = theirs(&mut server, step, |_| None);
+        let ours = ours.does(step);
+        assert_eq!(ours, theirs, "{at:?} {one} {other} shot {shot}");
+        let victim = ours.then.people[1].as_ref().expect("they live");
+        assert_eq!(victim.hit_points < 300, hurts);
+    }
 }
 
 /// Whoever avoids a blow fights back, unless as many as can be fight the one who struck already. That is

@@ -4,7 +4,7 @@
 //! other: who has which body, and whom a monster follows. That the `World` finds the same ones and says
 //! the same of them, `duels::who_may_attack_whom_is_as_in_the_server` compares.
 
-use game::world::live::{Attack, Attacker, CannotAttack, Duellist, Duels, Guild};
+use game::world::live::{Attack, Attacker, CannotAttack, Duellist, Duels, Guild, Team};
 
 /// `struct person` in duels.c.
 #[repr(C)]
@@ -90,7 +90,7 @@ fn is_the_same(rule: impl Fn(&Attack) -> Result<(), CannotAttack>) {
         duels: Duels::from_number(asked.duels),
         by,
         on: is_player(other).then(|| other.duellist()),
-        teams: [one, other].map(|who| who.has_team.then_some(who.team)),
+        teams: [one, other].map(|who| who.has_team.then_some(Team::Number(who.team))),
         is_in_arena: asked.is_in_arena,
     };
     let here = rule(&attack);

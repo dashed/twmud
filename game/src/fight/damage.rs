@@ -173,10 +173,10 @@ fn hurts(
 /// not only those above it as in [`World::may_attack`].
 fn are_in_one_team(world: &World, by: CharacterId, who: CharacterId) -> bool {
     let room = world.room_of(by).and_then(|room| world.room(room));
-    let team = |who| world.team_of(who).filter(|team| *team != 0);
+    let team = world.team_of(by);
     room.is_some_and(|room| FIELD.contains(&room.number().0))
-        && team(by).is_some()
-        && team(by) == team(who)
+        && team.is_some()
+        && team == world.team_of(who)
 }
 
 /// Whether anybody can be hurt here at all: `DamCheckDeny`. If not, what is so.

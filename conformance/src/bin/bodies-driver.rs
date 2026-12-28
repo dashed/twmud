@@ -16,6 +16,7 @@ use conformance::places::{Lowest, MONSTER, blank, definitions};
 use conformance::session::{Game, PASSWORD, hex, login, state};
 use conformance::steps;
 use conformance::world::NOW;
+use game::program::{Owner, Value as Variable};
 use game::world::live::{CharacterId, Place, Player, Things, World};
 use game::world::number::{ItemNumber, RoomNumber};
 use serde_json::{Value, json};
@@ -34,6 +35,7 @@ struct Seen {
     into: Option<String>,
     /// Whose things it has.
     has: Vec<String>,
+    mark: Option<&'static str>,
 }
 
 /// How somebody has to go. Of each server in turn.
@@ -124,6 +126,7 @@ impl Server for Cpp {
 
     fn comes(&mut self, name: &str) {
         self.game.ask(&format!("comes {name} {HORSE} {ROOM}"));
+        self.game.ask(&format!("mark {name} {}", sign(name)));
     }
 
     fn login(&mut self, name: &str) {
@@ -138,6 +141,7 @@ impl Server for Cpp {
         };
         self.clients.insert(name.to_owned(), client);
         assert!(self.plays(client), "{name} does not get into the game");
+        self.game.ask(&format!("mark {} {}", full(name), sign(name)));
         let (name, thing) = (full(name), THINGS[number(name)]);
         for request in [
             format!("set {name} trust 9"),
@@ -212,9 +216,9 @@ impl Server for Cpp {
             let whose = THINGS.iter().position(is_it);
             whose.map_or_else(|| format!("thing {thing}"), |n| NAMES[n].to_owned())
         };
-        let seen = self.game.ask("bodies").into_iter().map(|line| {
+        let seen = self.game.ask("marked").into_iter().map(|line| {
             let words: Vec<_> = line.split(' ').collect();
-            let ["is", name, player, shape, client, own, into, things] = words[..] else {
+            let ["is", name, player, shape, client, own, into, team, things] = words[..] else {
                 panic!("not a body: {line}");
             };
             Seen {
@@ -225,6 +229,7 @@ impl Server for Cpp {
                 own: named(own),
                 into: named(into),
                 has: things.split_terminator(',').map(of).collect(),
+                mark: marked(team.parse().unwrap()),
             }
         });
         seen.collect()
@@ -237,27 +242,38 @@ impl Server for Cpp {
 
 // ---- The Rust one ----
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mistake {
+    None,
+    Forgets,
+    Copies,
+}
+
 struct Rust {
     world: World,
     known: BTreeMap<String, CharacterId>,
     /// The players who have a link. In which body they act, `World` knows.
     linked: BTreeSet<CharacterId>,
-    forgets: bool,
+    mistake: Mistake,
 }
 
 impl Rust {
-    fn new(forgets: bool) -> Rust {
+    fn new(mistake: Mistake) -> Rust {
         Rust {
             world: World::new(definitions().clone()),
             known: BTreeMap::new(),
             linked: BTreeSet::new(),
-            forgets,
+            mistake,
         }
     }
 
     fn enters(&mut self, name: &str, who: CharacterId) {
         let room = self.world.find_room(RoomNumber(1)).expect("a room");
         let _ = self.world.enter(who, room).expect("both are there");
+        let owner = Owner::Character(who);
+        assert!(self.world.variables_of(owner).get(TEAM).is_none());
+        self.world
+            .leaves_variable(owner, TEAM, Variable::Number(sign(name)));
         self.known.insert(name.to_owned(), who);
     }
 
@@ -270,7 +286,7 @@ impl Rust {
 
 impl Server for Rust {
     fn reset(&mut self) {
-        *self = Rust::new(self.forgets);
+        *self = Rust::new(self.mistake);
     }
 
     fn comes(&mut self, name: &str) {
@@ -294,7 +310,12 @@ impl Server for Rust {
         let (own, monster) = (self.known[own], self.known[monster]);
         // Whoever has no link does nothing. All else is refused by the world.
         if self.linked.contains(&own) {
-            let _ = self.world.take_shape(own, monster, NOW);
+            let taken = self.world.take_shape(own, monster, NOW);
+            if taken.is_ok() && self.mistake == Mistake::Copies {
+                let owner = Owner::Character(monster);
+                let team = Variable::Number(sign(&self.name(own)));
+                self.world.leaves_variable(owner, TEAM, team);
+            }
         }
     }
 
@@ -311,7 +332,7 @@ impl Server for Rust {
 
     fn ends(&mut self, body: &str, way: Way) {
         let body = self.known[body];
-        if self.forgets && self.world.come_back(body, NOW).is_ok() {
+        if self.mistake == Mistake::Forgets && self.world.come_back(body, NOW).is_ok() {
             return;
         }
         if way.is_multiple_of(2) {
@@ -333,6 +354,16 @@ impl Server for Rust {
 
     fn bodies(&mut self) -> Vec<Seen> {
         assert_eq!(self.world.check(), Vec::<String>::new());
+        // A program resuming after death or extraction can still name an old
+        // handle. It can neither read a mark nor leave one with that body.
+        for &id in self.known.values() {
+            if self.world.character(id).is_none() {
+                let owner = Owner::Character(id);
+                assert!(self.world.variables_of(owner).iter().next().is_none());
+                self.world.leaves_variable(owner, TEAM, Variable::Number(1));
+                assert!(self.world.variables_of(owner).iter().next().is_none());
+            }
+        }
         let world = &self.world;
         let acts: BTreeSet<_> = self.linked.iter().map(|who| world.body_of(*who)).collect();
         let other = |this: CharacterId, one: CharacterId| (one != this).then(|| self.name(one));
@@ -348,6 +379,10 @@ impl Server for Rust {
                 own: other(id, world.who_is(id)),
                 into: other(id, world.body_of(id)),
                 has: has.collect(),
+                mark: match world.variables_of(Owner::Character(id)).get(TEAM) {
+                    Some(Variable::Number(team)) => marked(*team),
+                    _ => None,
+                },
             }
         });
         seen.collect()
@@ -359,6 +394,16 @@ impl Server for Rust {
 fn number(name: &str) -> usize {
     let mut names = NAMES.iter();
     names.position(|one| *one == name).expect("a name")
+}
+
+const TEAM: &[u8] = b"ctf_team";
+
+fn sign(name: &str) -> i64 {
+    i64::try_from(number(name) + 1).unwrap()
+}
+
+fn marked(team: i64) -> Option<&'static str> {
+    NAMES.into_iter().find(|name| sign(name) == team)
 }
 
 struct Driver {
@@ -457,6 +502,10 @@ impl Driver {
             let has = one.has.iter();
             has.map(move |whose| (&one.name, whose))
         });
+        let marked = self.seen.iter().filter_map(|one| {
+            let whose = one.mark?;
+            Some((&one.name, whose))
+        });
         json!({
             "there": those(|_| true),
             "players": those(|one| one.is_player),
@@ -466,6 +515,7 @@ impl Driver {
             "shapes": those(|one| one.is_shape),
             "shaped": shaped,
             "has": has.collect::<Vec<_>>(),
+            "marked": marked.collect::<Vec<_>>(),
             "linked": those(|one| one.is_linked),
             "named": self.named.iter().collect::<Vec<_>>(),
         })
@@ -482,8 +532,9 @@ fn main() {
                 made: BTreeSet::new(),
             })
         }
-        Some("--rust") => Box::new(Rust::new(false)),
-        Some("--forgets-the-way-back") => Box::new(Rust::new(true)),
+        Some("--rust") => Box::new(Rust::new(Mistake::None)),
+        Some("--forgets-the-way-back") => Box::new(Rust::new(Mistake::Forgets)),
+        Some("--copies-the-team") => Box::new(Rust::new(Mistake::Copies)),
         mode => panic!("no such mode: {mode:?}"),
     };
     let mut driver = Driver {

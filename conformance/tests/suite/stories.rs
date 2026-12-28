@@ -6276,8 +6276,17 @@ endif
 }
 
 >command_prog(knock, ch=$n) {
+  if(GetName(ch) == \"propgod\") {
+    SetVar(ch, \"ctf_team\", \"blue\")
+  } else {
+    SetVar(ch, \"ctf_team\", \"red\")
+  }
   SendToChar(\"Nobody opens.\", ch)
   return 1
+}
+
+>speech_prog(clearflag, ch=$n) {
+  SetVar(ch, \"ctf_team\", \"\")
 }
 ",
     ),
@@ -6482,7 +6491,14 @@ fn programs(seed: u64) -> History {
         ],
         ..in_room(PARK, name)
     };
+    let referee = Save {
+        trust: 9,
+        god_info: [1, -1],
+        ..in_room(ROAD, GOD)
+    };
+    ann.flags &= !(PlayerFlags::PKILLER.0 as i32);
     History::new("programs", seed, world)
+        .player(GOD, referee, false)
         .player(CID, carries(CID), false)
         .player(HAL, carries(HAL), false)
         .player(DEE, carries(DEE), false)
@@ -6608,6 +6624,11 @@ fn programs(seed: u64) -> History {
             ],
             6,
         )
+        // A refusal for the teams and a refusal for the god. Neither starts a fight.
+        .log_in(GOD)
+        .step("the referee comes", &[(GOD, "pkill arena"), (GOD, "knock")], 8)
+        .step("two colours", &[(ANN, "knock"), (ANN, "hit propgod")], 8)
+        .step("one colour", &[(ANN, "say clearflag"), (ANN, "hit propgod")], 8)
         .stop()
 }
 
@@ -10400,6 +10421,16 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = ["Part(Gmcp)"];
     let told = tell_all(programs, &not_yet);
+    let teams = "you can not hit that player.";
+    let god = "I really dont think thats a good idea!";
+    told.are_read_in(
+        &[
+            ("the referee comes", GOD, "Arena Pkill is now turned on"),
+            ("two colours", ANN, teams),
+            ("one colour", ANN, god),
+        ],
+        &[("two colours", ANN, god), ("one colour", ANN, teams)],
+    );
     told.are_read_in(
         &[("a monster keeps a number", ANN, "I remember both numbers.")],
         &[],

@@ -26,7 +26,9 @@
 
 use crate::world::flags::{PlayerFlags, RoomFlags};
 
-use super::{Character, CharacterId, Guild, Player, World};
+use crate::world::variables::{Owner, Value};
+
+use super::{Character, CharacterId, Guild, ItemId, Player, RoomId, World};
 
 #[cfg(kani)]
 mod proofs;
@@ -149,6 +151,22 @@ pub enum Attacker {
     Of(Duellist),
 }
 
+/// What `Variable::Value` compares. For a character, item or room only the
+/// identity counts, and only while it is still there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Team {
+    Number(i64),
+    Character(CharacterId),
+    Item(ItemId),
+    Room(RoomId),
+}
+
+impl Team {
+    fn positive(self) -> bool {
+        !matches!(self, Self::Number(n) if n <= 0)
+    }
+}
+
 /// All that the rules ask of an attack. That the C++ server decides the same for each of them,
 /// conformance/equal.sh proves (`equal::duels`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,8 +175,9 @@ pub struct Attack {
     pub by: Attacker,
     /// `None` is a monster.
     pub on: Option<Duellist>,
-    /// The team that programs have given to each of the two, if any. Only numbers above 0 are one.
-    pub teams: [Option<i64>; 2],
+    /// The team that programs have given to each of the two, if any. When a number,
+    /// only one above 0 counts here.
+    pub teams: [Option<Team>; 2],
     pub is_in_arena: bool,
 }
 
@@ -170,7 +189,7 @@ impl Attack {
         if attacker == Attacker::God {
             return Ok(());
         }
-        let [team, others] = self.teams.map(|team| team.filter(|team| *team > 0));
+        let [team, others] = self.teams.map(|team| team.filter(|team| team.positive()));
         if self.duels == Duels::Everybody && team.is_some() && team == others {
             return Err(CannotAttack::SameTeam);
         }
@@ -410,12 +429,18 @@ impl World {
             .filter(|who| self.character(*who).is_some_and(Character::is_player))
     }
 
-    /// The number that programs have given this body for the team for which it captures flags, whatever
-    /// it is: which numbers count is up to the rule that asks.
-    // TODO(#21): the variable "ctf_team". Until the world has such variables, those of one team may
-    // attack each other.
-    pub(crate) fn team_of(&self, _body: CharacterId) -> Option<i64> {
-        None
+    /// The team of this body. Both `can_pkill` and `damage` ask for its value.
+    /// A nonempty text counts as 1, whatever is written in it. Zero is no team.
+    pub(crate) fn team_of(&self, body: CharacterId) -> Option<Team> {
+        let variables = self.variables_of(Owner::Character(body));
+        match variables.get(b"ctf_team")? {
+            Value::Number(n) if *n != 0 => Some(Team::Number(*n)),
+            Value::Text(text) if !text.bytes().is_empty() => Some(Team::Number(1)),
+            Value::Character(Some(id)) => self.character(*id).map(|_| Team::Character(*id)),
+            Value::Item(Some(id)) => self.item(*id).map(|_| Team::Item(*id)),
+            Value::Room(Some(id)) => self.room(*id).map(|_| Team::Room(*id)),
+            _ => None,
+        }
     }
 
     fn duellist(&self, who: CharacterId) -> Option<Duellist> {

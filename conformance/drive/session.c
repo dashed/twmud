@@ -71,6 +71,8 @@
  *                          1 or 0, whether it is a player's own body, and a shape; the client that
  *                          controls it or 0; the names of `orig` and of `curr`, or -; and the numbers
  *                          of the things that it has, with a comma after each
+ *   mark NAME N            the team of a new body
+ *   marked                 as bodies, with this number just before THINGS
  *   give NAME ITEM         they carry one more of this kind of item
  *   inside NAME ITEM       one more of this kind is in what they were given last, as a zone puts it
  *                          there, whatever that is
@@ -175,6 +177,8 @@ static void noted_nanny(struct descriptor_data *d, const char *line);
 #include "spell_procs.h"
 #include "trap.h"
 #include "spec.h"
+#include "varfunc.h"
+#include "team.h"
 
 #ifndef __THROW
 #define __THROW
@@ -488,7 +492,7 @@ static const char *name_of(struct char_data *who)
     return "?";
 }
 
-static void bodies(void)
+static void bodies(bool marked)
 {
     struct char_data *ch;
     struct obj_data *obj;
@@ -498,6 +502,11 @@ static void bodies(void)
             continue;
         fprintf(answers, "is %s %d %d %d %s %s ", name_of(ch), !IS_NPC(ch), IS_NPC(ch) && IS_PC(ch),
                 client_of(ch->desc), name_of(ch->orig), name_of(ch->curr));
+        if (marked) {
+            char name[] = "ctf_team";
+            Variable *team = get_mob_var(ch, name);
+            fprintf(answers, "%ld ", team ? team->Value() : 0L);
+        }
         for (obj = ch->carrying; obj; obj = obj->next_content)
             fprintf(answers, "%d,", obj_index[obj->item_number].virt);
         fputc('\n', answers);
@@ -1119,8 +1128,17 @@ static void answer(char *request)
     } else if (IS("comes", 3)) {
         monster_comes(word[1], atoi(word[2]), atoi(word[3]));
         return;
-    } else if (IS("bodies", 0)) {
-        bodies();
+    } else if (IS("mark", 2)) {
+        char name[] = "ctf_team";
+        ch = body(word[1]);
+        if (get_mob_var(ch, name)) {
+            fprintf(stderr, "a new body already has a team\n");
+            exit(1);
+        }
+        team_variable(ch)->SetData(atol(word[2]));
+        return;
+    } else if (IS("bodies", 0) || IS("marked", 0)) {
+        bodies(IS("marked", 0));
         return;
     } else if (IS("ends", 2)) {
         ends(body(word[1]), word[2]);

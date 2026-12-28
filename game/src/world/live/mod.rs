@@ -74,7 +74,7 @@ pub use character::{
 pub use character::{CurrentSkills, life, player};
 pub(crate) use character::{GuildEntry, MORGUE, Mark, Note, Nudge, lattimore, lessons};
 pub use copied::Stale;
-pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
+pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild, Team};
 pub(crate) use election::{CannotBegin, CannotNominate, CannotVote, Election};
 pub use fights::{CannotAim, Turn};
 pub use guilds::{Charter, Guild, Role};

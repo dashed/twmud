@@ -919,6 +919,11 @@ fn both_are_in_the_bodies_that_the_spec_says() {
         .gives(&[
             agrees("bodies_cpp"),
             agrees("bodies_rust"),
-            differs("bodies_forgets_the_way_back", "Bodies::ends", &["there"]),
+            differs(
+                "bodies_forgets_the_way_back",
+                "Bodies::ends",
+                &["there", "marked"],
+            ),
+            differs("bodies_copies_the_team", "Bodies::takes_shape", &["marked"]),
         ]);
 }

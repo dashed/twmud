@@ -19,6 +19,7 @@ use game::effects::lasting::{Effect, Form, Hands, Lasts};
 use game::effects::numbers::{Numbers, Strength};
 use game::fight::{self, Besides, Blow, Fate, FeelsAura, Flees, Means, Missile, Most, Strikes};
 use game::monsters::prey::Prey;
+use game::program::{Owner, Value};
 use game::pulse::Tick;
 use game::random::{Chances, Random};
 use game::sight::View;
@@ -989,6 +990,14 @@ impl<'a> Ours<'a> {
 
     fn part(&mut self, name: &str, about: Vec<i64>) {
         self.random.events.push(Event::Part(name.to_owned(), about));
+    }
+
+    /// The team that a program gives to one of them.
+    pub fn team(&mut self, server: &mut Server, who: Who, number: i64) {
+        server.set(format_args!("be {who} team {number}"));
+        let owner = Owner::Character(self.ids[who]);
+        self.world
+            .leaves_variable(owner, b"ctf_team", Value::Number(number));
     }
 
     pub fn does(&mut self, step: Step) -> Came {
