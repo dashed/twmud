@@ -91,6 +91,7 @@ pub fn review(
                 "reboot",
                 "timing",
                 "campaign",
+                "fresh",
             ],
         ),
         (On::Macos, &["launch", "recording"]),

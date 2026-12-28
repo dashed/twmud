@@ -74,7 +74,7 @@ observe_game() {
     [[ $(sha256sum < "$package/linux/server") == "$second  -" ]]
     case $phase in
       change) replacement=$container ;;
-      crash|reboot|returned|again|generated|continued)
+      crash|reboot|returned|again|generated|continued|new|reopened)
         [[ -n $replacement && $container != "$replacement" ]]
         replacement=$container ;;
       kept) [[ $container == "$replacement" ]] ;;
@@ -126,6 +126,15 @@ resume_in_trial() {
   play_copy restored again candidate
 }
 
+# All other Rust launches inherit a directory prepared by the C++ game.
+# Use the exact retained image on a new directory, then open its own saves.
+play_fresh() {
+  local idea_offset
+  offline 'test ! -e /data/standalone && test ! -L /data/standalone'
+  play_copy standalone new candidate
+  play_copy standalone reopened candidate
+}
+
 # Called after restore.sh returns successfully, including all save and note checks.
 complete_rehearsal() {
   local pending=$rehearsal/incomplete
@@ -133,9 +142,10 @@ complete_rehearsal() {
     reference/new candidate/change candidate/crash candidate/reboot candidate/kept
     reference/kept candidate/returned candidate/again reference/again
     reference/generated reference/continued candidate/generated candidate/continued
+    candidate/new candidate/reopened
   )
   [[ "${stages[*]}" == "${expected[*]}" ]]
-  [[ ${#receipts[@]} == 8 && $crashed == yes ]]
+  [[ ${#receipts[@]} == 10 && $crashed == yes ]]
   local observation
   for observation in "${receipts[@]}"; do
     [[ $observation == "${receipts[0]}" ]]
@@ -154,5 +164,6 @@ complete_rehearsal() {
   printf 'rehearsal\tlinux/crash\t%s\n' "${receipts[2]}" >> "$pending/played.tsv"
   printf 'rehearsal\tlinux/reboot\t%s\n' "${receipts[3]}" >> "$pending/played.tsv"
   printf 'rehearsal\tlinux/campaign\t%s\n' "${receipts[7]}" >> "$pending/played.tsv"
+  printf 'rehearsal\tlinux/fresh\t%s\n' "${receipts[9]}" >> "$pending/played.tsv"
   mv -T "$pending" "$rehearsal/logs"
 }
