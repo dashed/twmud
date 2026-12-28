@@ -610,6 +610,9 @@ player who goes on changing, and may promise this and no more:
   seat, or spend an arrival twice. `load player` uses the same `Sessions::load` as the walks.
   In `stories` a god tries with somebody playing and at the menu, brings somebody from a
   save and tries again. The owner returns to that body with everything they had.
+  The same servers also follow two idle players who lose their links. When they
+  reconnect, one finds a new room at the old number and sets its timer going.
+  The other number is gone and that player goes to the Void.
   Another one comes straight from a save with the armor, saving throws, bonuses and purse
   it says. Kani proves when entering changes the two amounts and energy before the checks
   for old debts and the effects of equipment.

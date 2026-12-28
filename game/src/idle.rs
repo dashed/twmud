@@ -11,7 +11,7 @@ use crate::player::saving::save;
 use crate::presence;
 use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
-use crate::world::live::{CharacterId, RoomId, World};
+use crate::world::live::{CharacterId, World};
 use crate::world::number::RoomNumber;
 
 /// So many hours nothing happens.
@@ -28,7 +28,7 @@ struct Idle {
     /// Since they typed something: `specials.timer`. A god can say another number, also one below 0.
     hours: i32,
     /// From where they were taken to the void: `was_in_room`. They have not typed since.
-    was_in: Option<RoomId>,
+    was_in: Option<RoomNumber>,
 }
 
 /// Those who have typed nothing in this hour.
@@ -75,8 +75,10 @@ pub fn is_back(game: &mut impl Scene, who: CharacterId) {
         return;
     };
     idle.hours = 0;
-    if let Some(room) = idle.was_in {
-        // If that room is gone they stay in the void.
+    // The old number may now lead to a new room, or to the Void.
+    if let Some(number) = idle.was_in
+        && let Some(room) = game.world().find_room_or_void(number)
+    {
         let _ = come_into(game, who, room);
     }
 }
@@ -106,7 +108,7 @@ pub fn hour(game: &mut impl Scene, who: CharacterId) {
     if !game.world().has_chosen(who, PlayerFlags::AFK) {
         goes_away(game, who);
     }
-    let room = game.world().room_of(who);
+    let room = number_of_room(game.world(), who);
     let idle = game.absent().0.entry(who).or_default();
     if let (None, Some(room)) = (idle.was_in, room) {
         idle.was_in = Some(room);

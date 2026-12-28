@@ -8472,6 +8472,47 @@ fn waiting(seed: u64) -> History {
             &[(BOB, "look"), (BOB, "points"), (GOD, "world")],
             5,
         )
+        // This time both rooms are gone. Only one number gets another room.
+        .step(
+            "rooms for the night",
+            &[
+                (GOD, "create 40000 40001"),
+                (GOD, "goto 40000"),
+                (GOD, "transfer propann"),
+                (GOD, "goto 40001"),
+                (GOD, "transfer propbob"),
+                (GOD, "goto 3110"),
+                (GOD, "@set timer propann 8"),
+                (GOD, "@set timer propbob 8"),
+            ],
+            10,
+        )
+        .step("both go to limbo", &[], HOUR)
+        .hangs_up(ANN, 4)
+        .hangs_up(BOB, 4)
+        .step(
+            "one number gets a new room",
+            &[
+                (GOD, "purge room 40000 40001"),
+                (GOD, "create 40001 40001"),
+                (GOD, "at 40001 edit name The new court"),
+                (GOD, "at 40001 edit tele 20 3106 1"),
+            ],
+            7,
+        )
+        .connects(ANN, &[ANN, PASSWORD])
+        .connects(BOB, &[BOB, PASSWORD])
+        .step(
+            "the old numbers",
+            &[(ANN, "look room"), (BOB, "look room")],
+            4,
+        )
+        .step("the new clock", &[], 21)
+        .step(
+            "after the court",
+            &[(ANN, "look room"), (BOB, "look room")],
+            4,
+        )
         .stop()
 }
 
@@ -10386,6 +10427,9 @@ fn swept(seed: u64) -> History {
 #[test]
 fn whoever_waits_goes_to_the_same_void() {
     let not_yet = [];
+    let floating = "You are floating in nothing!!!";
+    let away = "You have been idle, and are pulled into a void.";
+    let court = "The new court";
     tell_all(waiting, &not_yet).are_read_in(
         &[
             (
@@ -10398,12 +10442,21 @@ fn whoever_waits_goes_to_the_same_void() {
                 GOD,
                 "Max Connected: 3,  Current Connected: 3",
             ),
+            ("both go to limbo", ANN, away),
+            ("both go to limbo", BOB, away),
+            ("the old numbers", ANN, floating),
+            ("the old numbers", BOB, court),
+            ("after the court", ANN, floating),
+            ("after the court", BOB, "Park Cafe"),
         ],
-        &[],
+        &[
+            ("the old numbers", ANN, court),
+            ("the old numbers", BOB, floating),
+            ("after the court", BOB, court),
+        ],
     );
 
     let visit = tell_all(visitors, &not_yet);
-    let floating = "You are floating in nothing!!!";
     let bread = "You get a loaf of bread";
     visit.are_read_in(
         &[
