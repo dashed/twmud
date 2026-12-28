@@ -11417,7 +11417,11 @@ fn programs_of_fights_do_the_same() {
                 IDA,
                 "The orc speaks at full strength.",
             ),
-            ("the follower takes a ring", IDA, "You are already standing."),
+            (
+                "the follower takes a ring",
+                IDA,
+                "You are already standing.",
+            ),
             ("the follower takes a ring", IDA, "You sit down."),
             ("the follower takes a ring", IDA, "sitting down."),
             ("the follower takes a ring", IDA, "You go to sleep."),
@@ -11465,10 +11469,14 @@ fn programs_of_fights_do_the_same() {
         assert!(seated.contains("516(516) hit,"), "{seated}");
         assert!(seated.contains("sitting down."), "{seated}");
         assert!(
-            seated.contains("You see nothing special.") || seated.contains("It is very dark in here..."),
+            seated.contains("You see nothing special.")
+                || seated.contains("It is very dark in here..."),
             "{seated}"
         );
-        assert!(!seated.contains("You can't see anything but stars!"), "{seated}");
+        assert!(
+            !seated.contains("You can't see anything but stars!"),
+            "{seated}"
+        );
         let (_, second) = read.split_once("The ring gives me seven.").expect(read);
         let (first, zone) = second.split_once("The ring saw 7 points.").expect(read);
         assert!(

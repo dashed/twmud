@@ -613,8 +613,14 @@ mod proofs {
         }
         assert_eq!(first.position(who), Some(at));
         assert_eq!(reply.position(other), Some(Position::Standing));
-        assert_eq!(reply.command_position(&world, who, Some(&who), dead), Some(at));
-        assert_eq!(reply.command_position(&world, who, Some(&other), dead), dead);
+        assert_eq!(
+            reply.command_position(&world, who, Some(&who), dead),
+            Some(at)
+        );
+        assert_eq!(
+            reply.command_position(&world, who, Some(&other), dead),
+            dead
+        );
         assert_eq!(reply.command_position(&world, who, None, dead), dead);
         let shown = reply.shown_position(who, Position::Dead.into());
         assert_eq!(shown.known(), Some(at));
@@ -662,7 +668,10 @@ mod proofs {
         assert!(none.position(who).is_none());
         assert!(Moment::begins().acting(&world, who, None).is_none());
         kani::cover!(given && mounted, "back in the saddle");
-        kani::cover!(given && !mounted && at == Position::Sleeping, "awake and up");
+        kani::cover!(
+            given && !mounted && at == Position::Sleeping,
+            "awake and up"
+        );
         kani::cover!(!given && at == Position::Sleeping, "no points to stand on");
     }
 }

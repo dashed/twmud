@@ -58,7 +58,10 @@ pub trait Connections: View {
 /// The same account of a person for Score, Look and the posture commands.
 pub(crate) fn reported(game: &impl Connections, who: CharacterId) -> Option<Reported> {
     let life = game.world().character(who)?.life();
-    Some(game.last_words().report(who, life.position(), life.hit_points()))
+    Some(
+        game.last_words()
+            .report(who, life.position(), life.hit_points()),
+    )
 }
 
 /// Whoever shows more than fits on a screen asks for this.
