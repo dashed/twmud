@@ -1708,14 +1708,16 @@ impl Scene {
         let counts = |world: &World, who| (world.attackers(who).count(), world.attacker_count(who));
         let before = counts(&ours.world, rescuer);
         let high = read(&mut ours);
-        let _ = ours
-            .world
-            .extract_unsaved(ours.ids[leaves], Things::Go)
-            .unwrap();
+        let departing = ours.ids[leaves];
+        game::leaving::leaves(&mut ours, game::leaving::Leaver::Monster(departing)).unwrap();
+        assert!(ours.world.character(departing).is_none());
         let after = counts(&ours.world, rescuer);
         let gone = read(&mut ours);
-        for &who in &ours.ids[first + 1..leaves] {
-            assert_eq!(ours.world.stop_fight(who), Some(rescuer));
+        for at in first + 1..leaves {
+            let enemy = ours.ids[at];
+            assert_eq!(ours.world.opponent(enemy), Some(rescuer));
+            game::fight::stop(&mut ours, enemy);
+            assert!(ours.world.opponent(enemy).is_none());
         }
         let last = counts(&ours.world, rescuer);
         let one = read(&mut ours);
@@ -2584,7 +2586,7 @@ impl<'a> Turns<'a> {
 /// Match how the reference driver handles a request to start a fight.
 #[derive(Clone, Copy)]
 enum FightDriver {
-    /// spells.c records the request and sets only the opponent and position.
+    /// spells.c records the request and updates the opponent, count and position.
     Spells,
     /// combat.c runs set_fighting, including what the distant god hears.
     Combat { reader: usize },

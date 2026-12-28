@@ -121,9 +121,7 @@ fn the_count_follows_each_arrival_and_departure() {
 /// The tail of a crowded fight. A death, an interruption or an extraction must leave the right
 /// people on the list even when the number reaches zero. Somebody handed over to another body
 /// joins the fight there on that body's terms.
-#[kani::proof]
-#[kani::unwind(6)]
-fn a_shortfall_stays_with_its_body() {
+fn after_the_crowd(crowded: bool, moves: bool, end: End) {
     fn begin(fights: &mut Fights, who: CharacterId, whom: CharacterId) {
         assert!(fights.fights.begin(who.birth(), whom.birth()) == Beginning::Begun);
     }
@@ -140,14 +138,12 @@ fn a_shortfall_stays_with_its_body() {
     let missed = super::Uncounted::default().after_stop(127);
     assert!(missed.0 == 1);
     fights.uncounted.push((shape, missed));
-    let crowded = kani::any::<bool>();
     if crowded {
         fights.uncounted.push((own, missed));
     }
     let before = usize::from(!crowded);
     assert!(fights.attacker_count(own) == before);
     assert!(fights.attacker_count(shape) == 1);
-    let end = if kani::any() { End::Death } else { End::Stop };
     assert!(fights.stop(first, end).0 == Some((shape, false)));
     assert!(fights.stop(first, End::Stop).0.is_none());
     assert!(fights.attacker_count(shape) == 0);
@@ -159,7 +155,6 @@ fn a_shortfall_stays_with_its_body() {
     assert!(fights.stop(last, End::Stop).0 == Some((shape, true)));
     assert!(fights.missed(shape).0 == 0);
     assert!(fights.attackers(shape).next().is_none());
-    let moves = kani::any::<bool>();
     if moves {
         begin(&mut fights, last, own);
     }
@@ -172,6 +167,17 @@ fn a_shortfall_stays_with_its_body() {
     }
     assert!(fights.fights.is_empty());
     assert!(fights.uncounted.is_empty());
-    kani::cover!(moves && crowded && end == End::Death);
-    kani::cover!(!moves && !crowded && end == End::Stop);
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn a_shortfall_stays_with_its_body() {
+    // Keep the four lists concrete. Check each both for a death and for an ordinary stop.
+    let end = if kani::any() { End::Death } else { End::Stop };
+    after_the_crowd(false, false, end);
+    after_the_crowd(false, true, end);
+    after_the_crowd(true, false, end);
+    after_the_crowd(true, true, end);
+    kani::cover!(end == End::Death);
+    kani::cover!(end == End::Stop);
 }

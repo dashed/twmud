@@ -113,7 +113,7 @@ fn step(wish: Wish, rust: &Rust, riding: &[Who], going: bool) -> Option<Step> {
     }
 }
 
-/// Four monsters per friend fit in an ordinary fight. One Heroic Rescue brings them all
+/// Up to five monsters per friend fit in an ordinary fight. One Heroic Rescue brings them all
 /// against the Paladin. The combat driver runs both the skill and the real set_fighting.
 fn heroic_rescue(server: &mut Server) {
     use conformance::combat::{Answer, Event, number::ACT_ISNPC};
@@ -124,7 +124,7 @@ fn heroic_rescue(server: &mut Server) {
     const FRIENDS: usize = 32;
     let group = AffectFlags::GROUP;
     let skill = Skill::HeroicRescue.number();
-    for attackers in [127, 128] {
+    for attackers in [127, 128, 129] {
         server.set("new");
         server.set("room 0 0");
         let last = FRIENDS + attackers;
@@ -196,15 +196,14 @@ fn heroic_rescue(server: &mut Server) {
         );
         let passed = counts(answer, own);
         assert_eq!([left, passed], [(1, counted), (counted, counted)]);
-        let expected = if attackers == 127 {
-            ["", "", "", ""]
-        } else {
-            [
-                "[more than 126 people attacking one target]\n\r",
-                "",
-                "",
-                "[too few people attacking]\n\r",
-            ]
+        let high = "[more than 126 people attacking one target]\n\r";
+        let low = "[too few people attacking]\n\r";
+        let twice = high.repeat(2);
+        let expected = match attackers {
+            127 => ["", "", "", ""],
+            128 => [high, "", "", low],
+            129 => [&twice[..], "", low, low],
+            _ => unreachable!(),
         };
         assert_eq!(notices, expected, "C++ log with {attackers} attackers");
         let (ours, heard) = in_a_field(people).after_rescue(first, last);
