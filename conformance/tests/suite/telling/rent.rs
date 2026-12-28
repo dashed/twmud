@@ -134,6 +134,11 @@ fn some_case(g: &mut Source) -> Case {
             ..somebody("The cat")
         },
     ];
+    // A bash or trip can leave the innkeeper sitting and paralysed.
+    let keeper = &mut characters[RECEPTIONIST];
+    if keeper.position == 6 && g.bool_with(0.5) {
+        keeper.affected |= AFF_PARALYSIS;
+    }
     let is_shape = g.bool_with(0.3);
     if is_shape {
         takes_shape(&mut characters, GUESTS[1], SHAPE, None);
@@ -180,9 +185,10 @@ fn some_case(g: &mut Source) -> Case {
     }
 }
 
-const SEEN: [&str; 23] = [
+const SEEN: [&str; 24] = [
     "a check-in",
     "a god pays nothing",
+    "a paralysed receptionist cannot give a room",
     "a room",
     "a shape or a monster",
     "asleep",
@@ -246,7 +252,9 @@ fn an_inn_keeps_what_the_servers_does() {
             let has = everything(&mut server);
             assert_eq!((ours.guests(), ours.stores()), has, "{stay:?}, {theirs:?}");
             assert_eq!(ours.land.world.check(), Vec::<String>::new());
-            note(stay, took, &theirs, costs, &had, &has);
+            let keeper = &case.scene.land.characters[RECEPTIONIST];
+            let paralysed = keeper.affected & AFF_PARALYSIS != 0;
+            note(stay, took, &theirs, costs, &had, &has, paralysed);
             had = has;
         }
     });
@@ -261,6 +269,7 @@ fn note(
     costs: Offer,
     had: &Everything,
     has: &Everything,
+    paralysed: bool,
 ) {
     let Stay { who, command, .. } = *stay;
     let read = events.iter().filter_map(|event| match event {
@@ -275,7 +284,13 @@ fn note(
     assert!(!is_gone || happens(Event::Saved(who, true)));
     let (before, after) = (had.0[who], has.0[who]);
     cover(!took, "not for them");
-    cover(read.contains("able to talk to you"), "asleep");
+    let refused = read.contains("isn't able to talk to you");
+    cover(refused && !paralysed, "asleep");
+    let asks = who == GUESTS[0] && matches!(command, RENT | CHECK_IN);
+    cover(
+        paralysed && asks && refused && had == has,
+        "a paralysed receptionist cannot give a room",
+    );
     cover(read.contains("deal with monsters"), "a shape or a monster");
     cover(read.contains("on auction"), "up for auction");
     cover(read.contains("Tag someone first"), "somebody is it");

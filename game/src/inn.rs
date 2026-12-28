@@ -1,8 +1,6 @@
 //! How somebody leaves the game with their things in an inn: `OfferChar` and `SPECIAL(receptionist)`
 //! in recept.c. What it costs is in [`rent`].
 
-use rules::position::Position;
-
 use crate::commands::CommandNumber;
 use crate::player::saving::{IN_THE_GAME, Kept, Saving, here, keep_lodged};
 use crate::random::{Chances, Random};
@@ -13,7 +11,7 @@ use crate::telling::{Act, Phrase, To};
 use crate::world::flags::{ItemFlags, MonsterFlags};
 use crate::world::live::money::Purse;
 use crate::world::live::player::Player;
-use crate::world::live::{Character, CharacterId, Item, Lodged};
+use crate::world::live::{CharacterId, Item, Lodged};
 
 const RENT: u16 = 92;
 const OFFER: u16 = 93;
@@ -70,11 +68,7 @@ pub fn command(
         is.player().is_some(),
         is.traits().flags.has(MonsterFlags::IT),
     );
-    let sleeps = |is: &Character| {
-        let position = is.life().position().known();
-        position.is_some_and(|position| position <= Position::Sleeping)
-    };
-    if world.character(receptionist).is_some_and(sleeps) {
+    if !world.is_awake(receptionist) {
         let text = "$e isn't able to talk to you...";
         scene.act(&Act::new(text, receptionist).towards(who), To::Other);
         return true;
