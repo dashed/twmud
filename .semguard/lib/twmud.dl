@@ -33,5 +33,7 @@ has_world(F) :- rust:method_call(F, "world_mut", _, _).
 has_world(F) :- rust:method_call(F, "parts", _, _).
 has_world(F) :- symbol(F, function, _), within(F, "server").
 of_world(Op, Name) :- symbol(Op, function, Name), startsWith(Op, "game::world::live::World::").
-asks_world(F, Name, File, Line) :- of_world(Op, Name), ref(F, Op, method, File, Line), has_world(F).
+% A common name such as put may have too many targets for a resolved
+% reference. Use the call itself for methods. Keep direct references too.
+asks_world(F, Name, File, Line) :- of_world(_, Name), rust:method_call(F, Name, File, Line), has_world(F).
 asks_world(F, Name, File, Line) :- of_world(Op, Name), ref(F, Op, Kind, File, Line), Kind != "method".
