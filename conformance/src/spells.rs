@@ -1690,7 +1690,7 @@ impl Scene {
         listener.is_god = true;
         listener.place = Place::Far;
         self.people.push(listener);
-        let mut ours = Ours::with_reader(&self, 0, Some(reader));
+        let mut ours = Ours::with_fights(&self, 0, FightDriver::Combat { reader });
         let read = |ours: &mut Ours<'_>| {
             ours.happens(None);
             let mut heard = String::new();
@@ -2581,9 +2581,19 @@ impl<'a> Turns<'a> {
     }
 }
 
+/// Match how the reference driver handles a request to start a fight.
+#[derive(Clone, Copy)]
+enum FightDriver {
+    /// spells.c records the request and sets only the opponent and position.
+    Spells,
+    /// combat.c runs set_fighting, including what the distant god hears.
+    Combat { reader: usize },
+}
+
 /// The scene in a [`World`], and what `game::spells` asks of the rest of the game.
 struct Ours<'a> {
     scene: &'a Scene,
+    fights: FightDriver,
     now: UnixTime,
     world: World,
     ids: Vec<CharacterId>,
@@ -2778,10 +2788,10 @@ const BEHIND_A_MONSTER: i8 = 9;
 
 impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64) -> Ours<'a> {
-        Ours::with_reader(scene, seed, None)
+        Ours::with_fights(scene, seed, FightDriver::Spells)
     }
 
-    fn with_reader(scene: &'a Scene, seed: u64, reader: Option<usize>) -> Ours<'a> {
+    fn with_fights(scene: &'a Scene, seed: u64, fights: FightDriver) -> Ours<'a> {
         let mut world = World::new(scene.kinds.known().clone());
         if scene.has_orc() {
             add_outpost(&mut world);
@@ -2854,7 +2864,7 @@ impl<'a> Ours<'a> {
                 let mut player = Player::default();
                 player.learned.classes = person.classes.set.0;
                 player.rank.trust = person.trust();
-                if reader == Some(ids.len()) {
+                if matches!(fights, FightDriver::Combat { reader } if reader == ids.len()) {
                     player.rank.god.commands = 1 << game::commands::Group::General as u32;
                     player.rank.log = game::channels::log::Wanted::from_bits(1); // LOG_MPROG
                 }
@@ -3103,6 +3113,7 @@ impl<'a> Ours<'a> {
         }
         Ours {
             scene,
+            fights,
             now: NOW,
             owns: ids.iter().map(|id| world.who_is(*id)).collect(),
             world,
@@ -4065,6 +4076,9 @@ impl Magic for Ours<'_> {
     }
 
     fn attacks(&mut self, who: CharacterId, whom: CharacterId) {
+        if let FightDriver::Combat { .. } = self.fights {
+            return game::fight::begin(self, who, whom);
+        }
         // Whether it comes to it is for the fight: nobody fights two, themselves, or while they die.
         let _ = self.world.start_fight(who, whom);
         self.happens(Some(Event::Attacked {
