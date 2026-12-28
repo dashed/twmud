@@ -310,6 +310,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         "reboot",
         "timing",
         "campaign",
+        "fresh",
     ];
     let mac = ["launch", "recording"];
     let rollback = digest(&files.join("rollback.tar.zst")).unwrap();
@@ -350,7 +351,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
             let absent = format!("{}/{phase}", runs[at].0);
             runs[at].1.retain(|(id, _)| id.name != absent);
             let missing = check(&pair, &runs);
-            assert_eq!(missing.len(), 1);
+            assert_eq!(missing.len(), 1, "{absent}");
             assert!(missing[0].contains(&absent));
         }
     }
