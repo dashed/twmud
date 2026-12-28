@@ -1,5 +1,24 @@
 # Sourced only for --rehearse. Both inputs must already be local image IDs.
 # The receipt directory appears only after every check of the played copies.
+# Keep each image by the immutable ID we actually run. Confirm the
+# saved copy loads as that ID without relying on a tag or a rebuild.
+archive_game() {
+  local game=$1 file=$2 loaded
+  docker save "$game" | zstd -q -T0 > "$file"
+  loaded=$(zstd -dc "$file" | docker load)
+  [[ $loaded == "Loaded image ID: $game" || $loaded == "Loaded image: $game" ]]
+}
+
+archives_unchanged() {
+  [[ $(sha256sum < "$package/image.tar.zst") == "$archive  -" ]]
+  [[ $(sha256sum < "$package/rollback.tar.zst") == "$rollback  -" ]]
+}
+
+played_pair() {
+  printf '%s tw=sha256:%s server=sha256:%s image=sha256:%s rollback=sha256:%s' \
+    "$revision" "$1" "$2" "$archive" "$rollback"
+}
+
 prepare_rehearsal() {
   [[ $(uname -s) == Linux && -z ${PYTHONOPTIMIZE:-} ]]
   [[ $(docker image inspect -f '{{.Id}}' "$image") == "$image" ]]
@@ -13,13 +32,13 @@ prepare_rehearsal() {
   rehearsal=$(realpath -- "$rehearsal")
   package=$rehearsal/package
   mkdir -p "$package/linux"
-  # Saving by immutable ID leaves the trial untagged. Never build or pull a substitute.
-  docker save "$trial" | zstd -q -T0 > "$package/image.tar.zst"
+  archive_game "$trial" "$package/image.tar.zst"
+  archive_game "$image" "$package/rollback.tar.zst"
   archive=$(sha256sum < "$package/image.tar.zst")
   archive=${archive%% *}
-  local loaded
-  loaded=$(zstd -dc "$package/image.tar.zst" | docker load)
-  [[ $loaded == "Loaded image ID: $trial" || $loaded == "Loaded image: $trial" ]]
+  rollback=$(sha256sum < "$package/rollback.tar.zst")
+  rollback=${rollback%% *}
+  [[ $archive != "$rollback" ]]
   local -a unpack=(docker run --rm --network none "${locked[@]}" --entrypoint cat "$trial")
   "${unpack[@]}" /usr/local/bin/tw > "$package/linux/tw"
   "${unpack[@]}" /usr/local/bin/rust-server > "$package/linux/server"
@@ -61,7 +80,7 @@ observe_game() {
       kept) [[ $container == "$replacement" ]] ;;
       *) return 1 ;;
     esac
-    receipts+=("$revision tw=sha256:$first server=sha256:$second image=sha256:$archive")
+    receipts+=("$(played_pair "$first" "$second")")
   fi
   stages+=("$role/$phase")
   printf '%s\t%s\t%s\t%s\t%s\n' "$role/$phase" "$container" "$image" "$first" "$second" >> "$rehearsal/images"
@@ -121,7 +140,7 @@ complete_rehearsal() {
   for observation in "${receipts[@]}"; do
     [[ $observation == "${receipts[0]}" ]]
   done
-  [[ $(sha256sum < "$package/image.tar.zst") == "$archive  -" ]]
+  archives_unchanged
   conformance/start-logs.sh "$pending"
   [[ $(< "$pending/commit") == "$revision" && $(< "$pending/system") == linux ]]
   printf 'rehearsal\tlinux/launch\t%s\n' "${receipts[0]}" > "$pending/played.tsv"

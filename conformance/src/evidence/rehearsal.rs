@@ -37,8 +37,8 @@ pub fn digest(file: &Path) -> Result<String, String> {
     Ok(format!("sha256:{value}"))
 }
 
-/// Each phase must have run on these exact files. The archive is what the Linux
-/// rehearsal loaded. Its digest differs from the registry manifest digest.
+/// Each phase must have run on these exact files. Linux keeps both the candidate
+/// and the image it went back to. Archive and registry manifest digests differ.
 fn package(folder: &Path, commit: &str, on: On) -> Result<String, String> {
     let read = |file: &str| {
         let path = folder.join(file);
@@ -48,7 +48,12 @@ fn package(folder: &Path, commit: &str, on: On) -> Result<String, String> {
     let server = read(&format!("{on}/server"))?;
     let mut what = format!("{commit} tw={launcher} server={server}");
     if on == On::Linux {
-        what += &format!(" image={}", read("image.tar.zst")?);
+        let image = read("image.tar.zst")?;
+        let rollback = read("rollback.tar.zst")?;
+        if image == rollback {
+            return Err("the candidate and the rollback use the same image".into());
+        }
+        what += &format!(" image={image} rollback={rollback}");
     }
     Ok(what)
 }

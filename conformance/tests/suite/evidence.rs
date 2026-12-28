@@ -268,6 +268,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         fs::write(path.join("server"), format!("{system} game")).unwrap();
     }
     fs::write(files.join("image.tar.zst"), b"abc").unwrap();
+    fs::write(files.join("rollback.tar.zst"), b"previous").unwrap();
 
     let receipts = |system: On, phases: &[&str], suffix: &str| {
         let dir = files.join(system.to_string());
@@ -296,8 +297,10 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         "campaign",
     ];
     let mac = ["launch", "recording"];
+    let rollback = digest(&files.join("rollback.tar.zst")).unwrap();
+    let linux_files = format!(" image={archive} rollback={rollback}");
     let both = [
-        receipts(On::Linux, &linux, &format!(" image={archive}")),
+        receipts(On::Linux, &linux, &linux_files),
         receipts(On::Macos, &mac, ""),
     ];
     let mut pair: Vec<_> = inventory::list()
@@ -340,6 +343,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         ("linux/server", "linux/launch"),
         ("linux/tw", "linux/reboot"),
         ("image.tar.zst", "linux/replacement"),
+        ("rollback.tar.zst", "linux/rollback"),
         ("macos/tw", "macos/recording"),
         ("macos/server", "macos/launch"),
     ] {
@@ -349,6 +353,12 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         assert!(wrong.iter().any(|why| why.contains(phase)), "{wrong:?}");
         fs::write(files.join(file), original).unwrap();
     }
+    fs::write(files.join("rollback.tar.zst"), b"abc").unwrap();
+    let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
+    assert!(refusal.contains("same image"), "{refusal}");
+    fs::remove_file(files.join("rollback.tar.zst")).unwrap();
+    let absent = review(&files, commit, &pair, &[], &both).unwrap_err();
+    assert!(absent.contains("rollback.tar.zst"), "{absent}");
     fs::remove_dir_all(files).unwrap();
 }
 

@@ -83,7 +83,7 @@ timing_identity() {
   if [[ $role == candidate ]]; then
     [[ $(sha256sum < "$package/linux/tw") == "$first  -" ]]
     [[ $(sha256sum < "$package/linux/server") == "$second  -" ]]
-    [[ "${receipts[0]}" == "$revision tw=sha256:$first server=sha256:$second image=sha256:$archive" ]]
+    [[ "${receipts[0]}" == "$(played_pair "$first" "$second")" ]]
   fi
   local stamp="$game $container $ids $first $second"
   if [[ $tag == ready ]]; then
@@ -175,7 +175,7 @@ measure_both() {
   timing_pair clean
   timing_pair recovery
   python3 -B container/timing.py report "$pending" > "$pending/timing.json"
-  [[ $(sha256sum < "$package/image.tar.zst") == "$archive  -" ]]
+  archives_unchanged
   printf 'rehearsal\tlinux/timing\t%s\n' "${receipts[0]}" > "$receipts_dir/played.tsv"
   mv -T "$pending" "$rehearsal/timing-logs"
 }
