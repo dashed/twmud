@@ -220,14 +220,31 @@ impl Test {
             .unwrap_or_else(|why| panic!("{}: {why}", self.spec))
     }
 
-    /// The same, or what is wrong. What the drivers had to say is printed.
-    pub fn run(&self, expected: &[Expected]) -> Result<Walks, String> {
+    /// One block in its own test, after checking the whole list in declaration order.
+    /// Keep its seed count and let one driver take all its walks in order.
+    pub fn gives_one(self, expected: &[Expected], at: usize) -> Walks {
+        assert!(self.only.is_none());
+        let blocks = self
+            .matching(expected)
+            .unwrap_or_else(|why| panic!("{}: {why}", self.spec));
+        let block = &blocks[at];
+        self.only(&block.name, block.seeds, 1)
+            .gives(std::slice::from_ref(&expected[at]))
+    }
+
+    fn matching(&self, expected: &[Expected]) -> Result<Vec<Block>, String> {
         let blocks = self.blocks()?;
         let has: Vec<&str> = blocks.iter().map(|b| b.name.as_str()).collect();
         let wanted: Vec<&str> = expected.iter().map(|e| e.test.as_str()).collect();
         if has != wanted {
             return Err(format!("it has the tests {has:?}, and not {wanted:?}"));
         }
+        Ok(blocks)
+    }
+
+    /// The same, or what is wrong. What the drivers had to say is printed.
+    pub fn run(&self, expected: &[Expected]) -> Result<Walks, String> {
+        let blocks = self.matching(expected)?;
         let at_once = self.only.as_ref().map_or(1, |only| only.at_once);
         let folder = scratch("walks");
         let folders: Vec<PathBuf> = (0..at_once).map(|n| folder.join(n.to_string())).collect();

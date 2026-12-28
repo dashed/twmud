@@ -442,12 +442,11 @@ fn a_long_message_can_be_read() {
 
 /// Both servers do what spec/boards.spock says, whatever two people do at a board, whether or not the
 /// file can be written, and whenever the server is killed.
-#[test]
-fn a_board_conforms_to_its_model() {
+fn check_board(at: usize, server: &str) {
     let walks = spock_test("spec/boards.spock")
         .driver("boards-driver", env!("CARGO_BIN_EXE_boards-driver"))
         .env("SESSION", compile::driver("session", Build::Normal))
-        .gives(&[agrees("board_cpp"), agrees("board_rust")]);
+        .gives_one(&[agrees("board_cpp"), agrees("board_rust")], at);
     let steps = [
         "takes_shape",
         "is_back",
@@ -460,9 +459,18 @@ fn a_board_conforms_to_its_model() {
         "stops",
         "stops_while_it_saves",
     ];
-    for server in ["--cpp", "--rust"] {
-        walks.assert_often(server, 20, &steps);
-    }
+    assert_eq!(walks.count(server), [20, 200][at]);
+    walks.assert_often(server, 20, &steps);
+}
+
+#[test]
+fn a_board_conforms_to_its_model_in_cpp() {
+    check_board(0, "--cpp");
+}
+
+#[test]
+fn a_board_conforms_to_its_model_in_rust() {
+    check_board(1, "--rust");
 }
 
 /// The text of a door is visible while somebody edits it. Retargeting

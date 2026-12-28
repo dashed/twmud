@@ -1221,7 +1221,8 @@ boards	model	spec/boards.spock	original_nobody_is_told	invariant(Board::it_is_in
 boards	model	spec/boards.spock	original_in_place	step_property(Board::no_message_is_lost)	any
 boards	model	spec/boards.spock	original_is_left_behind	step_property(Board::no_text_is_lost)	any
 boards	model	spec/boards.spock	bug_goes_with_the_writer	step_property(Board::no_text_is_lost)	any
-boards	trace	suite	boards::a_board_conforms_to_its_model	ok	any
+boards	trace	suite	boards::a_board_conforms_to_its_model_in_cpp	ok	any
+boards	trace	suite	boards::a_board_conforms_to_its_model_in_rust	ok	any
 boards	proof	kani	game::boards::file::proofs::a_message_is_what_was_written_without_zeros	proved	linux
 boards	proof	kani	game::boards::file::proofs::a_part_is_what_its_bytes_say	proved	linux
 boards	refused	doc-tests of game	boards::Draft - compile fail #1	ok	any
