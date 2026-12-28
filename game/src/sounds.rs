@@ -293,7 +293,10 @@ mod proofs {
         let heard = hears(position, affected);
         // POSITION_SLEEPING and AFF_SILENCE in structs.h, for every signed
         // position number and every combination of effects.
-        assert_eq!(heard, position.number() > 4 && affected.0 & 0x0020_0000 == 0);
+        assert_eq!(
+            heard,
+            position.number() > 4 && affected.0 & 0x0020_0000 == 0
+        );
         kani::cover!(heard && affected.0 & 0x4000 != 0, "paralysed and listening");
         kani::cover!(!heard && position.number() == 8, "silenced while standing");
     }
