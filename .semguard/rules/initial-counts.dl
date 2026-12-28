@@ -1,3 +1,6 @@
-% Only the startup list reader supplies a save to the initial zone counts.
-ref(From, "game::player::readings::count_at_start", _, File, Line), runs(From, _),
-!within(From, "server::game::collect_known")
+% Only the list reader opens an entry as found by ReadPlayer or supplies
+% a save to the initial counts. Every other read uses the player filename.
+list_read(From, File, Line) :- ref(From, "game::player::readings::count_at_start", _, File, Line).
+list_read(From, File, Line) :- rust:method_call(From, "read_listed", File, Line).
+list_read(From, File, Line) :- ref(From, "server::files::Files::read_listed", _, File, Line).
+list_read(From, File, Line), runs(From, _), !within(From, "server::game::collect_known")

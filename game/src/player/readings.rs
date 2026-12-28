@@ -190,6 +190,14 @@ pub fn other_name(stage: &mut impl Connections, file: &FileName, inside: &[u8]) 
 /// The damage found by the ordinary reader.
 pub fn from_file(stage: &mut impl Stage, name: &Name, file: &[u8]) -> Result<Reading, Damage> {
     let result = super::away::read(stage.world_mut(), name, file);
+    reported(stage, name, result)
+}
+
+fn reported(
+    stage: &mut impl Stage,
+    name: &Name,
+    result: Result<Reading, Damage>,
+) -> Result<Reading, Damage> {
     let shown = String::from_utf8_lossy(name.as_bytes());
     match &result {
         Ok(reading) => {
@@ -202,6 +210,34 @@ pub fn from_file(stage: &mut impl Stage, name: &Name, file: &[u8]) -> Result<Rea
     result
 }
 
+/// A directory entry can have an old spelling, even a different folder.
+/// It belongs on the lists but cannot settle a payment made to the ordinary file.
+pub struct Source<'a> {
+    file: &'a [u8],
+    current: bool,
+}
+
+impl<'a> Source<'a> {
+    fn player(file: &'a [u8]) -> Self {
+        Self { file, current: true }
+    }
+
+    pub fn listed(file: &'a [u8], name: &FileName, folder: &[u8], leaf: &[u8]) -> Self {
+        Self::at(
+            file,
+            (name.letter().as_bytes(), name.as_str().as_bytes()),
+            (folder, leaf),
+        )
+    }
+
+    fn at(file: &'a [u8], save: (&[u8], &[u8]), found: (&[u8], &[u8])) -> Self {
+        Self {
+            file,
+            current: save == found,
+        }
+    }
+}
+
 /// Keep the usual whole read and its notices. A request that skips aliases
 /// still takes all complete items before any damage. Only a complete list can
 /// be counted, and none of these partial readings gives a writable save.
@@ -209,11 +245,16 @@ fn read_character<S: Reports + Stage, T>(
     stage: &mut S,
     part: Read,
     owner: &Name,
-    file: &[u8],
+    source: Source<'_>,
     mut item: impl FnMut(&mut S, &Character, &Item),
     see: impl FnOnce(&mut S, &Character, Option<LongText>, Vec<&Item>) -> T,
 ) -> Result<T, Damage> {
-    let read = from_file(stage, owner, file);
+    let file = source.file;
+    let read = if source.current {
+        from_file(stage, owner, file)
+    } else {
+        reported(stage, owner, save::read(file))
+    };
     let visit = |who: &Character, items: Vec<&Item>, damage: Option<Damage>| {
         for line in super::warnings(who) {
             all_gods_read(stage, &line);
@@ -269,7 +310,7 @@ pub fn look_up<T>(
         stage,
         Read::Character,
         &owner,
-        file,
+        Source::player(file),
         |_, _, _| {},
         |stage, who, corrected, _| {
             if corrected.is_some() {
@@ -310,7 +351,7 @@ pub fn for_list(
     known: &mut Known,
     name: &Name,
     label: &str,
-    file: &[u8],
+    source: Source<'_>,
     count_saves: bool,
 ) -> bool {
     let part = Read::list(count_saves);
@@ -318,7 +359,7 @@ pub fn for_list(
         stage,
         part,
         name,
-        file,
+        source,
         |stage, who, one| makes_briefly(stage, who, one, part),
         |_, who, corrected, _| {
             if corrected.is_some() {
@@ -358,7 +399,7 @@ fn counted<S: Reports + Making, T>(
         stage,
         Read::Count,
         name,
-        bytes,
+        Source::player(bytes),
         |stage, who, one| makes_briefly(stage, who, one, Read::Count),
         |stage, who, corrected, items| {
             if corrected.is_some() {
@@ -492,6 +533,17 @@ mod proofs {
     /// only the objects, a full pass the aliases first. Equipment waits for rent.
     #[kani::proof]
     fn only_complete_records_are_reported() {
+        let (letter, first, last): (u8, u8, u8) = kani::any();
+        let location = Source::at(&[], (b"a", b"ab"), (&[letter], &[first, last]));
+        assert_eq!(
+            location.current,
+            letter == b'a' && first == b'a' && last == b'b'
+        );
+        assert!(Source::player(&[]).current);
+        kani::cover!(
+            !location.current && letter == b'a' && first == b'A' && last == b'b',
+            "a listed name in capitals"
+        );
         let which: u8 = kani::any();
         let aliases: bool = kani::any();
         let items: bool = kani::any();

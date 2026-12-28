@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -72,6 +73,35 @@ fn god_file(name: &FileName) -> String {
 
 fn held() -> io::Error {
     io::Error::other("a player file needs recovery")
+}
+
+/// One directory entry. ReadPlayer opens it as found. Only the later
+/// count_save and ordinary reads use the player's canonical file.
+pub(crate) struct Listed {
+    file: FileName,
+    folder: OsString,
+    leaf: OsString,
+}
+
+impl Listed {
+    pub(crate) fn file(&self) -> &FileName {
+        &self.file
+    }
+
+    pub(crate) fn source<'a>(&self, bytes: &'a [u8]) -> readings::Source<'a> {
+        readings::Source::listed(
+            bytes,
+            &self.file,
+            self.folder.as_bytes(),
+            self.leaf.as_bytes(),
+        )
+    }
+
+    pub(crate) fn label(&self) -> String {
+        let folder = self.folder.to_string_lossy();
+        let leaf = self.leaf.to_string_lossy();
+        format!("{PLAYERS}/{folder}/{leaf}")
+    }
 }
 
 pub struct Files {
@@ -477,22 +507,48 @@ impl Files {
 
     /// Whoever has a save.
     pub fn players(&self) -> io::Result<Vec<Name>> {
-        let mut players = Vec::new();
+        let mut players: Vec<_> = self
+            .entries()?
+            .into_iter()
+            .map(|found| Name::saved(found.file.as_str().into()))
+            .collect();
+        players.sort_by_key(|name| name.as_bytes()[0]);
+        Ok(players)
+    }
+
+    /// ReadPlayer visits the letters in order, and each directory in the order of readdir.
+    pub(crate) fn listed_players(&self) -> io::Result<Vec<Listed>> {
+        let mut entries = self.entries()?;
+        entries.retain(|one| matches!(one.folder.as_bytes(), [b'a'..=b'z']));
+        entries.sort_by_key(|one| one.folder.as_bytes()[0]);
+        Ok(entries)
+    }
+
+    fn entries(&self) -> io::Result<Vec<Listed>> {
+        let mut found = Vec::new();
         for letter in fs::read_dir(self.lib.join(PLAYERS))? {
             let letter = letter?;
             if !letter.file_type()?.is_dir() {
                 continue;
             }
             for file in fs::read_dir(letter.path())? {
-                let file = file?.file_name();
+                let leaf = file?.file_name();
                 // Beside them lie the ends of saves that were interrupted, and copies.
-                let name = FileName::of(file.as_bytes());
-                players.extend(name.map(|name| Name::saved(name.as_str().into())));
+                if let Some(file) = FileName::of(leaf.as_bytes()) {
+                    found.push(Listed {
+                        file,
+                        folder: letter.file_name(),
+                        leaf,
+                    });
+                }
             }
         }
-        // ReadPlayer visits the letters in order, and each directory in the order of readdir.
-        players.sort_by_key(|name| name.as_bytes()[0]);
-        Ok(players)
+        Ok(found)
+    }
+
+    pub(crate) fn read_listed(&self, found: &Listed) -> io::Result<Option<Vec<u8>>> {
+        self.available(found.file())?;
+        there(fs::read(self.lib.join(found.label())))
     }
 
     /// Who comes from the same address, if there is such a list.

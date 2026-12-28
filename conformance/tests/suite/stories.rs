@@ -1823,7 +1823,14 @@ fn comings_and_goings(seed: u64) -> History {
             let at = bytes.len() - left;
             bytes[at] = 1;
             assert!(game::save::read(&bytes).is_err());
-            fs::write(world.save_path(file), bytes).unwrap();
+            // ReadPlayer uses the entry it found, including the folder.
+            // The second name differs even on a case-insensitive disk.
+            let entry = match file {
+                "propgear" => world.save_path(file).with_file_name("PropGear"),
+                "propalias" => world.lib().join("players.d/o/propalias"),
+                _ => world.save_path(file),
+            };
+            fs::write(entry, bytes).unwrap();
         }
         world
     }

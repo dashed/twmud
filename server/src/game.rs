@@ -220,20 +220,21 @@ fn collect_known<P>(play: &mut Play<'_, P>, count_saves: bool) -> io::Result<()>
     readings::begin(play);
     let mut known = Known::default();
     let mut count = 0_usize;
-    for name in play.game.files.players()? {
-        let Some(file) = FileName::of(name.as_bytes()) else {
+    for seen in play.game.files.listed_players()? {
+        let file = seen.file();
+        let name = Name::saved(file.as_str().into());
+        let read = play.game.files.read_listed(&seen);
+        let Ok(Some(bytes)) = play.bytes_for(&name, read) else {
             continue;
         };
-        let Ok(Some(bytes)) = play.bytes_at(&name, &file) else {
-            continue;
-        };
-        let label = files::player_file(&file);
-        if !readings::for_list(play, &mut known, &name, &label, &bytes, count_saves) {
+        let label = seen.label();
+        let source = seen.source(&bytes);
+        if !readings::for_list(play, &mut known, &name, &label, source, count_saves) {
             continue;
         }
         count += 1;
-        if count_saves && let Ok(Some(again)) = play.bytes_at(&name, &file) {
-            readings::count_at_start(play, &name, &file, &again);
+        if count_saves && let Ok(Some(again)) = play.bytes_at(&name, file) {
+            readings::count_at_start(play, &name, file, &again);
         }
     }
     if count != 0 {
@@ -270,7 +271,16 @@ impl<P> Play<'_, P> {
     }
 
     fn bytes_at(&mut self, name: &Name, file: &FileName) -> Result<Option<Vec<u8>>, Unreadable> {
-        self.game.files.load(file).map_err(|why| {
+        let read = self.game.files.load(file);
+        self.bytes_for(name, read)
+    }
+
+    fn bytes_for(
+        &mut self,
+        name: &Name,
+        read: io::Result<Option<Vec<u8>>>,
+    ) -> Result<Option<Vec<u8>>, Unreadable> {
+        read.map_err(|why| {
             log::the_file_has(
                 self,
                 &format!("The save of {} cannot be read: {why}", shown(name)),
