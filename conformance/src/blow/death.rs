@@ -23,7 +23,8 @@ use game::world::text::Text;
 use super::{NOW, Ours, ROOMS, Who, in_the_driver, numbered};
 use crate::combat::{Seen, Server};
 use crate::disk::Files;
-use crate::mail::whose;
+use crate::mail::{save_of, whose};
+use crate::save::Save;
 use crate::world::parts;
 use crate::{repo, scratch_for_process};
 
@@ -220,7 +221,8 @@ impl Clock for Ours<'_> {
 
 impl Saving for Ours<'_> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
-        let who = self.world.body_of(whose(&self.world, &save));
+        let owner = whose(&self.world, &save);
+        let who = self.world.body_of(owner);
         let is = self.world.character(who).unwrap();
         let (life, energy) = (is.life(), is.energy());
         let mut about = vec![
@@ -230,7 +232,8 @@ impl Saving for Ours<'_> {
             energy.movement().into(),
         ];
         about.extend(self.gold(who));
-        about.push(life.experience());
+        let points = life.experience();
+        about.push(points);
         about.extend(self.conditions(who));
         about.push(is.traits().alignment.into());
         about.push((!is.causes().effects().list().is_empty()).into());
@@ -238,7 +241,19 @@ impl Saving for Ours<'_> {
         if self.estate(who).is_unsaved {
             return Err(InFile::Last);
         }
-        Files::default().save(&mut self.world, save)
+        // Use the points compared with told_save. SwitchStuff gives the
+        // player's own body those of a shape. A borrowed monster keeps its own.
+        let points = if self.world.is_borrowed(who) {
+            self.world.character(owner).unwrap().life().experience()
+        } else {
+            points
+        };
+        let mut files = Files::default();
+        let installed = files.save(&mut self.world, save)?;
+        let file = save_of(installed.of().as_str());
+        let saved = Save::decode(&files.all[&file]).unwrap();
+        assert_eq!(saved.points.exp as u32, points as u32);
+        Ok(installed)
     }
 }
 
