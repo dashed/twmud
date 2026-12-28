@@ -9,6 +9,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use game::calendar::UnixTime;
+use game::client::{Client, PartialWrite, Standing};
 use game::gods::shutdown::End;
 use game::pulse::recording::{Budget, Claim, Present};
 use machine::install::timeline::{Candidate, Origin, Part};
@@ -23,13 +24,70 @@ use crate::host::machine::{Clock, Running, drive, seconds};
 use crate::options::Options;
 use crate::server::Server;
 
-type Contact<L> = RefCell<Option<L>>;
+type Contact<L> = RefCell<Option<Wire<L>>>;
+
+/// A short write belongs to this physical connection, even if the
+/// next thing it hears is from the host or a different game.
+struct Wire<L> {
+    line: L,
+    notice: Client,
+}
+
+impl<L: Line> Wire<L> {
+    fn announce(held: Rc<Contact<L>>, text: &str, due: &mut Vec<Weak<Contact<L>>>) {
+        let mut link = held.borrow_mut();
+        let Some(client) = link.as_mut() else {
+            return;
+        };
+        if client.notice.backlog().saturating_add(text.len()) > Client::MOST_UNREAD {
+            *link = None;
+            return;
+        }
+        client.notice.tell(text.as_bytes());
+        let contact = Rc::downgrade(&held);
+        if Self::waiting(&mut link, false) && !due.iter().any(|old| old.ptr_eq(&contact)) {
+            due.push(contact);
+        }
+    }
+
+    /// The timeout counts pulses, never orders. A parked line
+    /// keeps no game or client alive just to receive a notice.
+    fn waiting(held: &mut Option<Self>, pulse: bool) -> bool {
+        let Some(client) = held.as_mut() else {
+            return false;
+        };
+        if crate::server::reminder(&mut client.line, &mut client.notice) {
+            if !pulse && client.notice.is_behind() {
+                return true;
+            }
+            match client.notice.standing() {
+                Standing::UpToDate => return false,
+                Standing::Behind(_) => return true,
+                Standing::GivenUp => {}
+            }
+        }
+        *held = None;
+        false
+    }
+}
 
 /// While the old present is parked it must neither read nor close a line
 /// active in the new present. A real disconnect, however, applies to both.
 struct Link<L> {
     held: Rc<Contact<L>>,
     active: Rc<Cell<bool>>,
+    tail: PartialWrite,
+}
+
+impl<L> Link<L> {
+    fn park(&mut self, unread: &[u8]) {
+        let mut held = self.held.borrow_mut();
+        if let Some(client) = held.as_mut()
+            && !self.tail.hand_over(unread, &mut client.notice)
+        {
+            *held = None;
+        }
+    }
 }
 
 impl<L> Drop for Link<L> {
@@ -45,20 +103,19 @@ impl<L: Line> Line for Link<L> {
         self.held
             .borrow_mut()
             .as_mut()
-            .map_or(Read::Gone, |line| line.read(most))
+            .map_or(Read::Gone, |client| client.line.read(most))
     }
 
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.held
-            .borrow_mut()
-            .as_mut()
-            .ok_or(io::ErrorKind::BrokenPipe)?
-            .write(bytes)
+        let mut held = self.held.borrow_mut();
+        let client = held.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+        self.tail
+            .offer(&client.notice, bytes, |part| client.line.write(part))
     }
 
     fn acted(&mut self) {
-        if let Some(line) = self.held.borrow_mut().as_mut() {
-            line.acted();
+        if let Some(client) = self.held.borrow_mut().as_mut() {
+            client.line.acted();
         }
     }
 }
@@ -88,7 +145,11 @@ impl<H: Host> Host for Listening<H> {
         let opened = self.host.borrow_mut().accept()?;
         Ok(opened.map(|(line, address)| {
             let client = Link {
-                held: Rc::new(RefCell::new(Some(line))),
+                tail: PartialWrite::default(),
+                held: Rc::new(RefCell::new(Some(Wire {
+                    line,
+                    notice: Client::default(),
+                }))),
                 active: Rc::clone(&self.active),
             };
             (client, address)
@@ -308,7 +369,7 @@ struct Snapshot<L> {
     when: When,
     at: Cut,
     clock: Duration,
-    contacts: BTreeMap<Seat, Weak<Contact<L>>>,
+    contacts: BTreeMap<Seat, (Weak<Contact<L>>, PartialWrite)>,
 }
 
 struct Playing<H: Host> {
@@ -330,24 +391,20 @@ struct Switched<L> {
 }
 
 impl<L: Line> Switched<L> {
-    fn announce(self) -> Changed {
+    fn announce(self, due: &mut Vec<Weak<Contact<L>>>) -> Changed {
         let previous = self.old.0.parked(self.old.1);
         let current = self.live.0.publish(self.live.1);
         let late = format!("\r\n*** {} ***\r\n", machine::recording::TOO_LATE);
         // The game put aside still owns its later arrivals. As in
         // freeze, warn them, then leave the line alone until undo.
         for older in self.previous {
-            if !self.entered.iter().any(|kept| Rc::ptr_eq(kept, &older))
-                && let Some(client) = older.borrow_mut().as_mut()
-            {
-                let _ = client.write(late.as_bytes());
+            if !self.entered.iter().any(|kept| Rc::ptr_eq(kept, &older)) {
+                Wire::announce(older, &late, due);
             }
         }
         let text = format!("\r\n*** {} ***\r\n", self.message);
         for entered in self.entered {
-            if let Some(client) = entered.borrow_mut().as_mut() {
-                let _ = client.write(text.as_bytes());
-            }
+            Wire::announce(entered, &text, due);
         }
         Changed {
             files: self.receipt,
@@ -399,6 +456,9 @@ impl<H: Host> Playing<H> {
                 prepared.map(|copy| (copy, seconds(from.clock))),
             )
             .map_err(|why| why.to_string())?;
+        // Nothing moves to the wire on a failed publication.
+        from.server
+            .pass_on_messages(|line, unread| line.live.park(unread));
         from.server.host.live.active.set(false);
         to.server.host.live.active.set(true);
         Ok(Switched {
@@ -420,6 +480,9 @@ pub struct Turns<H: Host> {
     origin: Origin,
     games: Present<Playing<H>>,
     retained: Vec<Snapshot<H::Line>>,
+    /// One queue per physical contact, including later arrivals
+    /// that will hear the game again only after an undo.
+    due: Vec<Weak<Contact<H::Line>>>,
     since: usize,
     orders_started: bool,
 }
@@ -460,6 +523,7 @@ impl<H: Host> Turns<H> {
                 clock: since(start),
             }),
             retained: Vec::new(),
+            due: Vec::new(),
             since: 0,
             orders_started: false,
         })
@@ -479,6 +543,10 @@ impl<H: Host> Turns<H> {
     }
 
     fn advance(&mut self, now: Duration) {
+        self.due.retain(|one| {
+            one.upgrade()
+                .is_some_and(|held| Wire::waiting(&mut held.borrow_mut(), true))
+        });
         let here = self.games.play();
         here.server.pulse_at(now);
         here.clock = now;
@@ -527,7 +595,10 @@ impl<H: Host> Turns<H> {
         let contacts = current
             .server
             .lines_at_rest()?
-            .map(|connection| (connection.seat, Rc::downgrade(&connection.live.held)))
+            .map(|connection| {
+                let line = &connection.live;
+                (connection.seat, (Rc::downgrade(&line.held), line.tail.returning()))
+            })
             .collect();
         let when = When(Rc::new(()), at);
         self.retained.push(Snapshot {
@@ -614,10 +685,11 @@ impl<H: Host> Turns<H> {
         };
         let mut contacts = snapshot.contacts.clone();
         let game = playback.resume(snapshot.at, recorder, |seat| {
-            let old = contacts.remove(&seat).ok_or("a connection was not there")?;
+            let (old, tail) = contacts.remove(&seat).ok_or("a connection was not there")?;
             let held = old.upgrade().unwrap_or_default();
             let live = Link {
                 held,
+                tail,
                 active: Rc::clone(&active),
             };
             Ok(Capturing {
@@ -640,7 +712,7 @@ impl<H: Host> Turns<H> {
             .rewind(next, |from, to| Playing::publish(from, to, Some(prepared)))?;
         self.retained.truncate(i);
         self.since = self.retained.len();
-        Ok(exchanged.announce())
+        Ok(exchanged.announce(&mut self.due))
     }
 
     pub fn undo(&mut self) -> Result<Option<Changed>, String> {
@@ -650,7 +722,7 @@ impl<H: Host> Turns<H> {
         if done.is_some() {
             self.retained.truncate(self.since);
         }
-        Ok(done.map(Switched::announce))
+        Ok(done.map(|change| change.announce(&mut self.due)))
     }
 
     /// The caller can check the final stream without writing any files.

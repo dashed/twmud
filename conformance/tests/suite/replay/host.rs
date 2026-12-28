@@ -34,6 +34,7 @@ struct Player {
     turns: Rc<Cell<usize>>,
     output: Rc<RefCell<Vec<u8>>>,
     blocked: bool,
+    room: Option<Rc<Cell<usize>>>,
     dropped: Rc<Cell<bool>>,
 }
 
@@ -60,7 +61,12 @@ impl Line for Player {
         if std::mem::take(&mut self.blocked) {
             return Ok(0);
         }
-        let take = bytes.len().min(97);
+        // The socket need not take a rewind notice in one write.
+        let mut take = bytes.len().min(17);
+        if let Some(room) = &self.room {
+            take = take.min(room.get());
+            room.set(room.get() - take);
+        }
         self.output.borrow_mut().extend_from_slice(&bytes[..take]);
         Ok(take)
     }
@@ -312,7 +318,9 @@ fn play(archived: bool) {
         "save",
     ])));
     let dropped = Rc::new(Cell::new(false));
+    let room = Rc::new(Cell::new(usize::MAX));
     let player = Player {
+        room: Some(Rc::clone(&room)),
         dropped: Rc::clone(&dropped),
         lines: Rc::clone(&lines),
         turns: Rc::clone(&turns),
@@ -391,6 +399,7 @@ fn play(archived: bool) {
                 turns: Rc::default(),
                 output: Rc::clone(&newcomer),
                 blocked: false,
+                room: None,
                 dropped: Rc::clone(&left),
             });
         }
@@ -446,13 +455,31 @@ fn play(archived: bool) {
         .nearest(std::time::Duration::from_secs(elapsed))
         .unwrap();
     assert_eq!(chosen.cut(), at.cut());
+    let resumed = b"\r\n*** The rewind is undone. Time goes on where it was. ***\r\n";
+    if !archived {
+        room.set(3);
+    }
     let unit = if elapsed == 1 { "second" } else { "seconds" };
     assert_eq!(
         order(&mut server, &mut pair, request).unwrap(),
         format!("went back {elapsed} {unit}; `tw rewind --undo` returns")
     );
     let notice = format!("\r\n*** Time goes back {elapsed} {unit}. ***\r\n");
-    assert!(output.borrow().ends_with(notice.as_bytes()));
+    if archived {
+        assert_eq!(&output.borrow()[delivered.len()..], notice.as_bytes());
+    } else {
+        assert_eq!(&output.borrow()[delivered.len()..], &notice.as_bytes()[..3]);
+        // An operator never has to wait for this client to catch up.
+        let undo = Request::Change(To::Undo);
+        order(&mut server, &mut pair, undo).unwrap();
+        assert_eq!(server.clock(), later);
+        assert_eq!(saved(&live, b"2"), second);
+        order(&mut server, &mut pair, undo).unwrap();
+        assert_eq!(server.clock(), then);
+        assert_eq!(saved(&live, b"1"), before);
+        assert_eq!(&output.borrow()[delivered.len()..], &notice.as_bytes()[..3]);
+        room.set(usize::MAX);
+    }
     let lost =
         b"\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n";
     assert!(newcomer.borrow().ends_with(lost));
@@ -481,11 +508,13 @@ fn play(archived: bool) {
     assert_eq!(turns.get(), 5);
     // The second arrival on this branch is a different visitor.
     let here = Rc::new(RefCell::new(Vec::new()));
+    let visitor = Rc::new(Cell::new(if archived { usize::MAX } else { 1 }));
     *incoming.borrow_mut() = Some(Player {
         lines: Rc::default(),
         turns: Rc::default(),
         output: Rc::clone(&here),
         blocked: false,
+        room: Some(Rc::clone(&visitor)),
         dropped: Rc::default(),
     });
     output.borrow_mut().clear();
@@ -499,6 +528,12 @@ fn play(archived: bool) {
         );
     }
     assert_eq!(turns.get(), 10);
+    if !archived {
+        // The remainder goes to this connection exactly once, ahead
+        // of any reply from the new branch.
+        let owed = [&notice.as_bytes()[3..], resumed, resumed].concat();
+        assert!(output.borrow().starts_with(&owed));
+    }
     assert!(String::from_utf8_lossy(&output.borrow()).contains("mark: 3"));
     // The branch has a later unsaved change. Parking or replaying it
     // must not introduce a logout that would persist that change.
@@ -512,17 +547,24 @@ fn play(archived: bool) {
     // A connection made after the selected turn waits with its own
     // game. It hears no commands or output from the earlier game.
     assert!(newcomer.borrow().is_empty());
-    assert!(!here.borrow().is_empty());
-    here.borrow_mut().clear();
+    if archived {
+        assert!(!here.borrow().is_empty());
+        here.borrow_mut().clear();
+    } else {
+        assert_eq!(here.borrow().as_slice(), [255]);
+    }
     let undo = Request::Change(To::Undo);
     assert_eq!(
         order(&mut server, &mut pair, undo).unwrap(),
         "undone: the game is where it was before the rewind"
     );
-    let resumed = b"\r\n*** The rewind is undone. Time goes on where it was. ***\r\n";
     assert!(output.borrow().ends_with(resumed));
     assert_eq!(newcomer.borrow().as_slice(), resumed);
-    assert_eq!(here.borrow().as_slice(), lost);
+    if archived {
+        assert_eq!(here.borrow().as_slice(), lost);
+    } else {
+        assert_eq!(here.borrow().as_slice(), [255]);
+    }
     // Only now does this player actually leave.
     left.set(true);
     assert_eq!(server.clock(), later);
@@ -549,12 +591,21 @@ fn play(archived: bool) {
     assert!(!dropped.get());
     output.borrow_mut().clear();
     lines.borrow_mut().push_back("alias");
+    visitor.set(usize::MAX);
     let other = server.undo().unwrap().unwrap();
     changed(other);
     assert!(here.borrow().ends_with(resumed));
     assert_eq!(saved(&live, b"3"), third);
     let back_then = server.clock();
     server.pulse(back_then, sample(back_then));
+    if !archived {
+        // Finish the offer, then the warning during the other game,
+        // then the return. The first client did not delay the switch.
+        let owed = [&[255, 251, 201][..], lost, resumed].concat();
+        let text = here.borrow();
+        assert!(text.starts_with(&owed));
+        assert!(!text[owed.len()..].starts_with(&[251, 201]));
+    }
     assert!(output.borrow().is_empty());
     assert_eq!(turns.get(), acted);
     assert_eq!(lines.borrow().front(), Some(&"alias"));
@@ -725,12 +776,14 @@ fn after_pressure(world: &World, options: Options<()>, history: History, now: Un
     let mut pair = (remote, Control::open(socket).unwrap());
     let lines = Rc::new(RefCell::new(VecDeque::from([NAME, "", "1"])));
     let output = Rc::new(RefCell::new(Vec::new()));
+    let room = Rc::new(Cell::new(1));
     let player = Player {
         lines: Rc::clone(&lines),
         output: Rc::clone(&output),
         turns: Rc::default(),
         dropped: Rc::default(),
         blocked: false,
+        room: Some(Rc::clone(&room)),
     };
     let start = Start {
         retry: false,
@@ -738,9 +791,21 @@ fn after_pressure(world: &World, options: Options<()>, history: History, now: Un
         alarm: Rc::default(),
     };
     let mut server = Turns::capture(start, options, now, history).unwrap();
-    for _ in 0..12 {
+    for beat in 1..=12 {
         server.pulse(now, sample(now));
+        if beat == 3 {
+            // The chosen moment itself contains an unfinished offer.
+            assert_eq!(output.borrow().as_slice(), [255]);
+            let cut = server.keep().unwrap();
+            changed(server.rewind(&cut).unwrap());
+            assert!(server.discard_oldest());
+            assert_eq!(output.borrow().as_slice(), [255]);
+            room.set(usize::MAX);
+        }
     }
+    let offer = b"\xff\xfb\xc9\r\n*** Time goes back 0 seconds. ***\r\n";
+    assert!(output.borrow().starts_with(offer));
+    assert!(!output.borrow()[offer.len()..].starts_with(&[251, 201]));
     let bytes = server.keep().unwrap().cut().bytes();
     assert!(bytes > 0);
     for expected in [Released::Moment, Released::History(bytes as usize)] {

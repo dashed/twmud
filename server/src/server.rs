@@ -233,6 +233,18 @@ impl<H: Host> Server<H> {
         Ok(self.connections.values().map(|one| &one.line))
     }
 
+    /// The line knows whether any part of the current frame was
+    /// sent. Keep the game client intact for recording and undo.
+    pub(crate) fn pass_on_messages(&mut self, mut pass: impl FnMut(&mut H::Line, &[u8])) {
+        for (id, connection) in &mut self.connections {
+            if let Some(client) = self.game.clients.get(id)
+                && client.is_behind()
+            {
+                pass(&mut connection.line, client.unread());
+            }
+        }
+    }
+
     /// The replay is complete up to a recorded boundary. Move the
     /// existing clients, pending commands and world together. Only
     /// replay can provide the authority to resume.
@@ -857,6 +869,19 @@ impl<L: Line> Connection<L> {
             }
         }
         true
+    }
+}
+
+/// Complete an unfinished frame before any host notices. The
+/// game counts its bytes at its own next recorded write.
+pub(crate) fn reminder(line: &mut impl Line, text: &mut Client) -> bool {
+    loop {
+        if writes(line, text, &mut Default::default()).is_err() {
+            return false;
+        }
+        if !text.send(std::convert::identity) {
+            return true;
+        }
     }
 }
 

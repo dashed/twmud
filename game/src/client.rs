@@ -18,11 +18,85 @@
 pub mod panels;
 
 use std::collections::VecDeque;
+use std::num::NonZeroUsize;
 use std::ops::Range;
 
 use crate::commands::TypedLine;
 use crate::session::gmcp::{MAX_QUEUED, OFFER, Terminal};
 use crate::session::{Sent, Waiting};
+
+/// A frame that never started stays with its game. For a frame
+/// started on this line the writer must finish the same bytes,
+/// even while the game is parked. The next write in that game
+/// acknowledges those bytes without sending a second copy.
+#[derive(Clone, Copy, Default)]
+pub struct PartialWrite(Tail);
+
+#[derive(Clone, Copy, Default)]
+enum Tail {
+    #[default]
+    None,
+    Started(NonZeroUsize),
+    HandedOn(NonZeroUsize),
+}
+
+impl PartialWrite {
+    /// A snapshot or a parked game returns to the same physical
+    /// connection. It cannot start a second copy of this frame.
+    pub fn returning(self) -> Self {
+        match self.0 {
+            Tail::Started(n) => Self(Tail::HandedOn(n)),
+            _ => self,
+        }
+    }
+
+    /// After publication, hand an unfinished frame to the connection,
+    /// ahead of the host's messages. A broken contract ends this line.
+    #[must_use]
+    pub fn hand_over(&mut self, unread: &[u8], host: &mut Client) -> bool {
+        let Tail::Started(n) = self.0 else {
+            return true;
+        };
+        let Some(rest) = unread.get(..n.get()) else {
+            return false;
+        };
+        if host.is_behind() {
+            return false;
+        }
+        host.show(rest);
+        *self = self.returning();
+        true
+    }
+
+    /// The caller records what the game should count. No part of a
+    /// later frame may get ahead of what the host still owes.
+    pub fn offer(
+        &mut self,
+        host: &Client,
+        bytes: &[u8],
+        send: impl FnOnce(&[u8]) -> std::io::Result<usize>,
+    ) -> std::io::Result<usize> {
+        if host.is_behind() {
+            return Ok(0);
+        }
+        if let Tail::HandedOn(n) = self.0 {
+            if n.get() > bytes.len() {
+                return Err(std::io::ErrorKind::InvalidData.into());
+            }
+            self.0 = Tail::None;
+            return Ok(n.get());
+        }
+        let count = send(bytes)?;
+        if count != 0 {
+            let left = bytes
+                .len()
+                .checked_sub(count)
+                .ok_or(std::io::ErrorKind::InvalidData)?;
+            self.0 = NonZeroUsize::new(left).map_or(Tail::None, Tail::Started);
+        }
+        Ok(count)
+    }
+}
 
 /// Whether the connection goes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -336,6 +410,54 @@ mod proofs {
         kani::cover!(short && next == 0, "stalled");
         kani::cover!(short && next == 1, "disconnected");
         kani::cover!(short && next > 1, "finished after a short write");
+    }
+
+    /// Every possible prefix of IAC WILL GMCP, followed by a stall.
+    /// The next frame is independent of the old acknowledgement.
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn a_rewind_preserves_the_offer_at_every_byte() {
+        let first = usize::from(kani::any::<u8>());
+        kani::assume(first <= OFFER.len());
+        let mut game = PartialWrite::default();
+        let mut host = Client::default();
+        assert_eq!(game.offer(&host, &OFFER, |_| Ok(first)).unwrap(), first);
+        let rest = &OFFER[first..];
+        assert_eq!(game.offer(&host, rest, |_| Ok(0)).unwrap(), 0);
+
+        let snapshot = game.returning();
+        let begun = first > 0 && first < OFFER.len();
+        assert!(game.hand_over(rest, &mut host));
+        let replayed: bool = kani::any();
+        let mut active = if replayed { snapshot } else { game };
+        if begun {
+            assert!(host.unread() == rest);
+            assert_eq!(active.offer(&host, rest, |_| unreachable!()).unwrap(), 0);
+            assert_eq!(host.took(rest.len()), rest.len());
+        }
+        assert!(!host.is_behind());
+        host.show(b"!");
+        assert_eq!(active.offer(&host, rest, |_| unreachable!()).unwrap(), 0);
+        assert!(host.unread() == b"!");
+        assert_eq!(host.took(1), 1);
+
+        let mut sent = 0;
+        let paid = active
+            .offer(&host, rest, |bytes| {
+                sent += bytes.len();
+                Ok(bytes.len())
+            })
+            .unwrap();
+        assert_eq!(paid, rest.len());
+        assert_eq!(sent, if begun { 0 } else { rest.len() });
+        let next = active.offer(&host, b"?", |_| Ok(0)).unwrap();
+        assert_eq!(next, 0);
+        kani::cover!(begun && replayed, "a reconstructed moment");
+        kani::cover!(begun && !replayed, "an undo");
+        kani::cover!(first == 0, "an untouched message");
+        kani::cover!(first == 1, "only IAC got through");
+        kani::cover!(first == 2, "only the option remains");
+        kani::cover!(first == OFFER.len(), "nothing to finish");
     }
 
     /// A handover has no last word. A connection with a word to
