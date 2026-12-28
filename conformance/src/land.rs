@@ -884,7 +884,7 @@ impl<'a> Ours<'a> {
             room.zone = ZoneNumber(is.zone(n) as u16);
             room.flags = RoomFlags(is.flags);
             room.name = is.name.clone();
-            room.description = is.description.clone();
+            room.description = is.description.clone().into();
             room.sector = Coded::from_number(is.sector as i8);
             room.extras = is.extras.clone();
             for (direction, exit) in &is.exits {

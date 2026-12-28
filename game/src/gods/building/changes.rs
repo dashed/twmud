@@ -204,13 +204,14 @@ fn writes(game: &mut impl Editing, who: CharacterId, room: RoomId, field: Field,
         by: who,
         room,
         field,
+        written: !text.is_empty(),
     };
     let answer = match &on.field {
         Field::Extra(keywords) => {
             let Some(here) = game.world_mut().room_mut(room) else {
                 return;
             };
-            if on.field.in_room(here).is_some() {
+            if on.field.text(here).is_some() {
                 Some("Modifying description.\n\r")
             } else {
                 here.extras.insert(

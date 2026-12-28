@@ -13,6 +13,8 @@ pub struct RoomText {
     pub(crate) by: CharacterId,
     pub(crate) room: RoomId,
     pub(crate) field: Field,
+    /// Asking an editor for help or free space supplies no text.
+    pub(crate) written: bool,
 }
 
 /// What is no longer there to write on.
@@ -57,7 +59,7 @@ impl RoomText {
     }
 
     pub(super) fn current_text<'a>(&self, world: &'a World) -> Option<&'a [u8]> {
-        Some(self.field.text(world.room(self.room)?)?.as_bytes())
+        self.field.text(world.room(self.room)?)
     }
 
     /// The room already shows what has been written so far. The field
@@ -67,6 +69,6 @@ impl RoomText {
         if by != self.by || !has(world, by, Group::Redit) || bytes.len() > self.most() {
             return false;
         }
-        world.writes_room_field(self.room, &self.field, bytes)
+        world.writes_room_field(self.room, &self.field, self.written.then_some(bytes))
     }
 }

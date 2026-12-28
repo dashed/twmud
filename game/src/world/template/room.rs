@@ -26,7 +26,7 @@ pub struct RoomTraits {
     /// for each room is not it, and the server throws it away.
     pub zone: ZoneNumber,
     pub name: Text,
-    pub description: Text,
+    pub description: RoomDescription,
     pub flags: RoomFlags,
     pub sector: Coded<Sector>,
     pub teleport: Option<Teleport>,
@@ -37,6 +37,32 @@ pub struct RoomTraits {
     pub exits: PerDirection<Option<Exit>>,
     /// The last in the file is the first here, as in the server.
     pub extras: Vec<Extra>,
+}
+
+/// Opening the editor removes the old description. Before any line arrives
+/// the room looks blank, but Rsave still supplies its old default. Ending
+/// with @ alone gives an explicitly empty description instead.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoomDescription(Option<Text>);
+
+impl RoomDescription {
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_ref().map(Text::as_bytes).unwrap_or_default()
+    }
+
+    pub(crate) fn saved(&self) -> &[u8] {
+        self.0.as_ref().map_or(&b"Empty"[..], Text::as_bytes)
+    }
+
+    pub(in crate::world) fn write(&mut self, text: Option<&[u8]>) {
+        self.0 = text.map(Text::from);
+    }
+}
+
+impl From<Text> for RoomDescription {
+    fn from(text: Text) -> Self {
+        Self(Some(text))
+    }
 }
 
 /// Where a room sends on who and what is there, and the numbers that say when.
@@ -83,7 +109,7 @@ pub(in crate::world) fn empty(number: RoomNumber, zones: &[Zone]) -> Room {
     let about = RoomTraits {
         zone: zone_of(number, zones).unwrap_or(ZoneNumber(last)),
         name: Text::from(number.0.to_string().as_bytes()),
-        description: Text::from(&b"Empty\n"[..]),
+        description: Text::from(&b"Empty\n"[..]).into(),
         flags: RoomFlags::default(),
         sector: Coded::from_number(0),
         teleport: None,
@@ -277,7 +303,7 @@ fn room(
     let about = RoomTraits {
         zone,
         name,
-        description,
+        description: description.into(),
         flags,
         sector,
         teleport,

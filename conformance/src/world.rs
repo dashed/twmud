@@ -513,7 +513,7 @@ fn place<T: game::world::template::Numbered>(
 
 fn describe_room(lines: &mut Lines, room: &Room, world: &Definitions) {
     lines.text("name", &room.name);
-    lines.text("description", &room.description);
+    lines.put("description", readable(room.description.as_bytes()));
     lines.put("zone", room.zone);
     lines.put("room_flags", room.flags.0);
     lines.put("sector_type", room.sector.number());

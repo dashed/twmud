@@ -33,7 +33,10 @@ impl Surface {
     /// Reading an unwritten description or title must not create an empty one.
     /// The title holder is checked by text even when nothing changes.
     /// A room always calls put to check the writer and the current permission.
-    pub(super) fn keeps_line(&self, writes: bool) -> bool {
+    pub(super) fn keeps_line(&mut self, writes: bool) -> bool {
+        if let At::Room(on) = &mut self.0 {
+            on.written |= writes;
+        }
         writes
             || !matches!(
                 self.0,

@@ -19,10 +19,10 @@ pub(crate) fn same_extra(a: &Text, b: &Text) -> bool {
 }
 
 impl Field {
-    pub(crate) fn text<'a>(&self, room: &'a RoomTraits) -> Option<&'a Text> {
-        Some(match self {
+    pub(crate) fn text<'a>(&self, room: &'a RoomTraits) -> Option<&'a [u8]> {
+        let text = match self {
             Self::Name => &room.name,
-            Self::Description => &room.description,
+            Self::Description => return Some(room.description.as_bytes()),
             Self::Keyword(way) => &room.exits[*way].as_ref()?.keyword,
             Self::Way(way) => &room.exits[*way].as_ref()?.description,
             Self::Extra(words) => {
@@ -32,13 +32,17 @@ impl Field {
                     .find(|extra| same_extra(words, &extra.keywords));
                 &found?.description
             }
-        })
+        };
+        Some(text.as_bytes())
     }
 
-    pub(crate) fn in_room<'a>(&self, room: &'a mut RoomTraits) -> Option<&'a mut Text> {
-        Some(match self {
+    fn put(&self, room: &mut RoomTraits, bytes: Option<&[u8]>) -> Option<()> {
+        let text = match self {
             Self::Name => &mut room.name,
-            Self::Description => &mut room.description,
+            Self::Description => {
+                room.description.write(bytes);
+                return Some(());
+            }
             Self::Keyword(way) => &mut room.exits[*way].as_mut()?.keyword,
             Self::Way(way) => &mut room.exits[*way].as_mut()?.description,
             Self::Extra(words) => {
@@ -48,21 +52,24 @@ impl Field {
                     .find(|extra| same_extra(words, &extra.keywords));
                 &mut found?.description
             }
-        })
+        };
+        *text = Text::from(bytes.unwrap_or_default());
+        Some(())
     }
 }
 
 impl World {
     /// Set just the selected text if the room and this field are still there.
     #[must_use]
-    pub(crate) fn writes_room_field(&mut self, id: RoomId, field: &Field, bytes: &[u8]) -> bool {
+    pub(crate) fn writes_room_field(
+        &mut self,
+        id: RoomId,
+        field: &Field,
+        bytes: Option<&[u8]>,
+    ) -> bool {
         let Some(room) = self.room_mut(id) else {
             return false;
         };
-        let Some(text) = field.in_room(room) else {
-            return false;
-        };
-        *text = Text::from(bytes);
-        true
+        field.put(room, bytes).is_some()
     }
 }

@@ -4494,6 +4494,14 @@ fn tell(history: &History) -> (Seen, Telling) {
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     if history.name == "gods" {
         let folder = here.world.lib().join("world");
+        // Checking the space left writes nothing. Ending with @ writes an empty description.
+        for side in [&there, &here] {
+            let rooms = side.world.lib().join("world");
+            let open = fs::read_to_string(rooms.join("opened.bak")).unwrap();
+            let done = fs::read_to_string(rooms.join("opened")).unwrap();
+            assert_eq!(open, "#40008\n40008~\nEmpty~\n148 256 0 9 \nS\n");
+            assert_eq!(done, "#40008\n40008~\n~\n148 256 0 9 \nS\n");
+        }
         // The dry room record supplied neither a current nor a tunnel limit.
         let wet = fs::read_to_string(folder.join("underwater")).unwrap();
         assert_eq!(wet, "#40008\n40008~\nEmpty\n~\n148 256 9 13 1 9 \nS\n");
@@ -7686,6 +7694,11 @@ fn editing_a_room(mut story: History) -> History {
         (ends, GOD, "rsave 40008 40008 blank"),
         (ends, GOD, "at 40008 edit river east 13"),
         (ends, GOD, "at 40008 edit tunnel 9"),
+        (ends, EVE, "at 40008 edit description"),
+        (ends, EVE, ".m"),
+        (ends, GOD, "rsave 40008 40008 opened"),
+        (ends, EVE, "@"),
+        (ends, GOD, "rsave 40008 40008 opened"),
         (ends, EVE, "at 40008 edit description"),
         (ends, EVE, "look at this"),
         (ends, GOD, "rload 40008 40008 blank"),

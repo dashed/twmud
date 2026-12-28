@@ -31,7 +31,7 @@ pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
 pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger, parameters};
 pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Target};
 pub(super) use room::empty;
-pub use room::{Exit, LAST_ROOM, River, Room, RoomTraits, Teleport};
+pub use room::{Exit, LAST_ROOM, River, Room, RoomDescription, RoomTraits, Teleport};
 pub(crate) use room::{ReadRoom, read_rooms};
 pub use shop::{Hours, Message, Messages, Shop};
 pub use table::{Numbered, Table};

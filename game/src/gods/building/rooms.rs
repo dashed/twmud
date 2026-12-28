@@ -92,7 +92,7 @@ impl Area {
         self.0
             .extend_from_slice(format!("#{}\n", room.number()).as_bytes());
         self.text(room.name.as_bytes())?;
-        self.text(room.description.as_bytes())?;
+        self.text(room.description.saved())?;
         self.numbers(room);
         for way in Direction::ALL {
             if let Some(exit) = &room.exits[way] {

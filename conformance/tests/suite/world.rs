@@ -1233,7 +1233,8 @@ fn a_text_that_is_too_long_is_cut_off() {
         let definitions = template::load(&files(&lib)).unwrap().definitions;
         let mut rooms = definitions.rooms.values();
         let room = rooms.find(|room| room.name.to_string() == "B").unwrap();
-        assert_eq!(room.description.to_string().matches("ab").count(), kept);
+        let text = std::str::from_utf8(room.description.as_bytes()).unwrap();
+        assert_eq!(text.matches("ab").count(), kept);
         assert_same(&cpp, &world::describe(&definitions, &[1]));
         delete(dir);
     }
