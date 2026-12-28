@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, ROOMS_MAX, WAYS_MAX, signs } from '../web/map.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
-import { Panels, enter } from '../web/panels.js';
+import { Panels, enter, meters } from '../web/panels.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
 
@@ -398,6 +398,15 @@ test('a death marks the room that the game names', () => {
   atlas.rooms.get(4).note = 'Shop';
   atlas.died(4);
   assert.equal(atlas.rooms.get(4).note, 'Shop');
+
+  // The text keeps all the points even after a heavy hit. Only the
+  // coloured bar stops at an end of the meter.
+  const hurt = meters({ hp: -3, maxhp: 10, mana: 1, maxmana: 4, move: 5, maxmove: 0 });
+  assert.deepEqual(hurt.map(({ id, text, words, top, part, low }) => [id, text, words, top, part, low]), [
+    ['v-hp', '-3/10', '-3 of 10', 10, 0, true],
+    ['v-mana', '1/4', '1 of 4', 4, 0.25, false],
+    ['v-move', '5/0', '5 of 0', 1, 1, false],
+  ]);
 
   const sent = [];
   let map = atlas;

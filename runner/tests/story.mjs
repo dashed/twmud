@@ -2,7 +2,7 @@
 // Replies to the game and observations for the comparison travel only on the pipes.
 import assert from 'node:assert/strict';
 import { createInterface } from 'node:readline';
-import { Panels, enter, meters } from '../web/panels.js';
+import { Panels, describeRoom, enter, meters } from '../web/panels.js';
 import { parse } from '../web/text.js';
 import { Atlas, Memory } from '../web/map.js';
 import { Trail } from '../web/walk.js';
@@ -24,7 +24,7 @@ let line = '';
 const sent = [];
 const seen = [];
 
-function note(kind, num) {
+function note(kind, num, label) {
   const character = page.name;
   assert.ok(character, 'a character must be known first');
   const rooms = [...atlas.rooms.keys()];
@@ -32,9 +32,12 @@ function note(kind, num) {
   // A new connection can load the same map, including the danger marks.
   assert.ok(memory.save(character, atlas));
   const later = memory.load(character);
-  assert.deepEqual([...later.rooms.keys()], rooms);
-  assert.deepEqual(rooms.filter((n) => later.rooms.get(n).danger), marked);
-  seen.push({ kind, num, rooms, marked });
+  // Check all of a room, including its place, exits, annotations and
+  // remembered ways. Record the copy, which later moves cannot change.
+  assert.deepEqual([...later.rooms], [...atlas.rooms]);
+  assert.deepEqual(later.recall, atlas.recall);
+  assert.equal(later.clock, atlas.clock);
+  seen.push({ kind, num, label, rooms, marked, map: [...later.rooms.values()] });
 }
 
 const page = new Panels({
@@ -50,10 +53,13 @@ const page = new Panels({
       if (line === '0] Exit from Thieves World.') {
         trail.left();
         here = null;
-        seen.push({ kind: 'menu' });
+        seen.push({ kind: 'menu', label: describeRoom() });
       }
       const score = line.match(/You have: (-?\d+\(-?\d+\)) hit, (-?\d+\(-?\d+\)) mana and (-?\d+\(-?\d+\)) move points\./);
-      if (score) seen.push({ kind: 'score', read: score.slice(1) });
+      if (score) {
+        const read = score.slice(1).map((pair) => pair.replace('(', '/').replace(')', ''));
+        seen.push({ kind: 'score', read });
+      }
       line = '';
     }
   },
@@ -71,7 +77,7 @@ const page = new Panels({
   },
   room(info) {
     here = typeof info?.name === 'string' ? enter(atlas, here, info, trail).room?.num ?? null : null;
-    note('room', here);
+    note('room', here, describeRoom(info));
   },
   died(num) {
     atlas.died(num);
@@ -81,9 +87,10 @@ const page = new Panels({
     for (const key of ['hp', 'mana', 'move']) {
       assert.ok(Number.isInteger(v[key]) && Number.isInteger(v['max' + key]), key);
     }
-    const pairs = new Map(meters(v).map(([id, now, max]) => [id, now + '(' + max + ')']));
+    const display = meters(v);
+    const pairs = new Map(display.map(({ id, text }) => [id, text]));
     const shown = ['v-hp', 'v-mana', 'v-move'].map((id) => pairs.get(id));
-    seen.push({ kind: 'vitals', points: v, shown });
+    seen.push({ kind: 'vitals', points: v, display, shown });
   },
 });
 

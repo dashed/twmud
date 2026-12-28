@@ -671,6 +671,11 @@ player who goes on changing, and may promise this and no more:
   The same walk through the actual web relay also runs against the ordinary Rust binary.
   The player's reported room is checked against what a god sees after each step and after
   a transfer. Each game starts with its own newly made players.
+  The two death histories compare the order of the room, death and menu at the page. The
+  death model checks the rooms mapped and marked. The ordinary page histories check the
+  remembered room records and the displayed exits on a trade route. As a shifter changes
+  bodies, the score supplies the expected values for the three meters. These checks use
+  the page's message and display functions with synthetic storage. They do not draw a window.
   For `load file` Kani checks how much room a line takes for any lengths and capacity,
   and that up to two bytes after two others go in together or stay out. `world::deeds`
   compares reading a damaged table again while the game goes on.

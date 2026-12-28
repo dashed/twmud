@@ -6,9 +6,9 @@
 
 import { keyed } from './access.js';
 import { Screen } from './text.js';
-import { Atlas, Memory, MapView, WORDS, DIRECTIONS, NOTE_MAX } from './map.js';
+import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { Trail, Walker } from './walk.js';
-import { Panels, enter, meters } from './panels.js';
+import { Panels, describeRoom, enter, meters } from './panels.js';
 
 const HISTORY_MAX = 200;
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
@@ -175,28 +175,20 @@ function setNote(text) {
   ui.note.textContent = text;
 }
 
-function describeExits(exits) {
-  const parts = [];
-  for (const dir of DIRECTIONS) {
-    const exit = exits?.[dir];
-    if (!exit || typeof exit !== 'object') continue;
-    const door = typeof exit.door === 'string' ? exit.door : exit.closed ? 'door' : '';
-    const state = exit.closed ? 'closed' : '';
-    const detail = [door, state].filter(Boolean).join(', ');
-    parts.push(detail ? `${WORDS[dir]} (${detail})` : WORDS[dir]);
-  }
-  return parts.length ? `Exits: ${parts.join(', ')}` : 'No exits you can see';
+function roomLabel(info) {
+  const { zone, name, exits } = describeRoom(info);
+  ui.zone.textContent = zone;
+  ui.name.textContent = name;
+  ui.exits.textContent = exits;
 }
 
 function roomInfo(info) {
   if (!info || typeof info !== 'object') return;
+  roomLabel(info);
   const from = here ? here.num : null;
   if (typeof info.name !== 'string') {
     // The game shows this character nothing of the room.
     here = null;
-    ui.zone.textContent = '';
-    ui.name.textContent = 'You cannot see where you are';
-    ui.exits.textContent = '';
     setNote('');
     view.show(atlas, null);
     showPlace();
@@ -204,9 +196,6 @@ function roomInfo(info) {
     walker.arrived(null);
     return;
   }
-  ui.zone.textContent = typeof info.zone?.name === 'string' ? info.zone.name : '';
-  ui.name.textContent = info.name;
-  ui.exits.textContent = describeExits(info.exits);
   // Before the room is placed: this can tell an exit where it leads.
   const { room, way } = enter(atlas, from, info, walker.active ? null : trail);
   if (room) {
@@ -332,9 +321,7 @@ function outOfPlay() {
   trail.left();
   here = null;
   ui.vitals.hidden = true;
-  ui.zone.textContent = '';
-  ui.name.textContent = 'Not in the game';
-  ui.exits.textContent = '';
+  roomLabel();
   closeOffer();
   closeDetails();
   view.show(atlas, null);
@@ -358,7 +345,6 @@ let offered = null;
 const refused = new Set();
 function found(way) {
   if (way.line === '') {
-    atlas.addWay(way.from, way.line, way.to);
     setNote(`${atlas.rooms.get(way.from).name} carried you here: the map remembers.`);
     return;
   }
@@ -375,17 +361,14 @@ function closeOffer() {
 function vitals(v) {
   if (!v || typeof v !== 'object') return;
   ui.vitals.hidden = false;
-  for (const [id, now, max] of meters(v)) {
-    if (!Number.isFinite(now) || !Number.isFinite(max)) continue;
+  for (const { id, now, top, part, low, words, text } of meters(v)) {
     const meter = $(id);
-    const top = Math.max(1, max);
-    const part = Math.min(1, Math.max(0, now / top));
     meter.setAttribute('aria-valuenow', String(now));
     meter.setAttribute('aria-valuemax', String(top));
-    meter.setAttribute('aria-valuetext', `${now} of ${max}`);
+    meter.setAttribute('aria-valuetext', words);
     meter.querySelector('.vital-fill').style.setProperty('--part', String(part));
-    meter.querySelector('.vital-value').textContent = `${now}/${max}`;
-    meter.classList.toggle('low', part < 0.25);
+    meter.querySelector('.vital-value').textContent = text;
+    meter.classList.toggle('low', low);
   }
 }
 

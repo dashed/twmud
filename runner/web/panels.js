@@ -1,5 +1,7 @@
 // Messages of one connection to tw web. All display and input stay with the page.
 
+import { DIRECTIONS, WORDS } from './map.js';
+
 const SUPPORTS = 'GCore.Supports.Set ["Char 1","Room 1"]';
 
 export class Panels {
@@ -63,10 +65,40 @@ export class Panels {
 // With automatic walking it cannot. There is no trail to follow then.
 export function enter(atlas, from, info, trail) {
   const way = from === null || from === info.num || !trail ? null : trail.moved(atlas, from, info.num);
-  return { room: atlas.enter(info, from), way };
+  const room = atlas.enter(info, from);
+  if (room && way?.line === '') atlas.addWay(way.from, '', way.to);
+  return { room, way };
 }
 
-// Which pair the player sees at each meter.
+function describeExits(exits) {
+  const parts = [];
+  for (const dir of DIRECTIONS) {
+    const exit = exits?.[dir];
+    if (!exit || typeof exit !== 'object') continue;
+    const door = typeof exit.door === 'string' ? exit.door : exit.closed ? 'door' : '';
+    const state = exit.closed ? 'closed' : '';
+    const detail = [door, state].filter(Boolean).join(', ');
+    parts.push(detail ? `${WORDS[dir]} (${detail})` : WORDS[dir]);
+  }
+  return parts.length ? `Exits: ${parts.join(', ')}` : 'No exits you can see';
+}
+
+// With no room the character is at the menu. A room without a name
+// is a place the character cannot see. A maze can have a name but no number.
+export function describeRoom(info) {
+  if (info === undefined) return { zone: '', name: 'Not in the game', exits: '' };
+  if (typeof info?.name !== 'string') return { zone: '', name: 'You cannot see where you are', exits: '' };
+  const zone = typeof info.zone?.name === 'string' ? info.zone.name : '';
+  return { zone, name: info.name, exits: describeExits(info.exits) };
+}
+
+// Keep the points the game reports, even when a meter itself is full or empty.
 export function meters(v) {
-  return [['v-hp', v.hp, v.maxhp], ['v-mana', v.mana, v.maxmana], ['v-move', v.move, v.maxmove]];
+  const values = [['v-hp', v.hp, v.maxhp], ['v-mana', v.mana, v.maxmana], ['v-move', v.move, v.maxmove]];
+  return values.flatMap(([id, now, max]) => {
+    if (!Number.isFinite(now) || !Number.isFinite(max)) return [];
+    const top = Math.max(1, max);
+    const part = Math.min(1, Math.max(0, now / top));
+    return [{ id, now, top, part, low: part < 0.25, words: `${now} of ${max}`, text: `${now}/${max}` }];
+  });
 }

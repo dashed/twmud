@@ -83,17 +83,17 @@ pub(super) fn record(history: &History, side: &Side) -> (Record, Vec<Value>) {
 }
 
 pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
-    let want = match name {
-        "deaths" | "daylight" | "trade" => "Propann",
-        "bodies" => "Propcid",
-        _ => return,
-    };
     // The page sees the same sequence even if one read includes both
     // the last room of a character and the menu after the death.
     assert!(
         there == events,
         "the page received different events in {name}"
     );
+    let want = match name {
+        "deaths" | "daylight" | "trade" => "Propann",
+        "bodies" => "Propcid",
+        _ => return,
+    };
     let of = |kind: &'static str| events.iter().filter(move |v| v["kind"] == kind);
     let answers = json!([
         r#"GCore.Hello {"client":"tw web","version":"1"}"#,
@@ -122,9 +122,25 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
         assert_eq!(next["num"], json!(lit.then_some(374)));
         assert_eq!(died["kind"], "died");
         assert_eq!(died["num"], 374);
+        let room = died["map"].as_array().unwrap().iter().find(|room| room["num"] == 374);
+        if lit {
+            let at = room.expect("the visible trap is on the map");
+            assert_eq!(at["note"], "You died here.");
+            assert_eq!(at["danger"], true);
+        } else {
+            assert!(room.is_none(), "an unseen death supplied a place");
+        }
         assert!(of("menu").count() >= 2, "the menu after the death");
         let death_at = events.iter().position(|v| v["kind"] == "died").unwrap();
-        assert_eq!(events[death_at + 1]["kind"], "menu");
+        let menu = &events[death_at + 1];
+        assert_eq!(menu["kind"], "menu");
+        assert_eq!(menu["label"], json!({"zone":"", "name":"Not in the game", "exits":""}));
+        if !lit {
+            assert_eq!(
+                next["label"],
+                json!({"zone":"", "name":"You cannot see where you are", "exits":""})
+            );
+        }
         let spec = Spec::new(
             concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/death.spock"),
             Some("the_map_may_wait"),
@@ -150,8 +166,17 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
             );
         }
     } else if name == "trade" {
-        for room in [BANK, GROCER, PAWNSHOP] {
-            assert!(of("room").any(|v| v["num"] == room), "room {room}");
+        // city_with replaces every way out of these rooms.
+        for (room, exits) in [(BANK, "down"), (GROCER, "up, down"), (PAWNSHOP, "up, down")] {
+            let shown = of("room").find(|v| v["num"] == room).expect("a stop on the trade route");
+            let here = shown["map"].as_array().unwrap().iter().find(|v| v["num"] == room).unwrap();
+            assert_eq!(shown["label"]["exits"], format!("Exits: {exits}"));
+            assert_eq!(shown["label"]["name"], here["name"]);
+            // The map keeps a shorter zone name than the panel may show.
+            let zone = shown["label"]["zone"].as_str().unwrap().trim();
+            let saved = here["zone"].as_str().unwrap();
+            assert!(zone.starts_with(saved));
+            assert_eq!(zone.is_empty(), saved.is_empty());
         }
     }
 }
