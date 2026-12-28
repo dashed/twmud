@@ -16,7 +16,7 @@ use crate::newcomers::{self, Making};
 use crate::program::CannotReread;
 use crate::session::{CannotLoad, Name};
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{Character, CharacterId, Count, Place, World};
+use crate::world::live::{Character, CharacterId, Count, Place, RoomId, World};
 use crate::world::making::Chosen;
 use crate::world::number::{ItemNumber, MonsterNumber};
 use crate::world::template::{LoadError, Notice, Page, ProgramFile, Reloaded, TextFile};
@@ -47,8 +47,12 @@ pub trait Loading: Making + Sweeps + Reading {
     fn reread(&mut self, file: TextFile) -> Result<Reloaded, LoadError>;
 
     /// Bring one player from a save, with all that is theirs. Nobody controls them.
-    /// No room yet. `None` if there is no readable save.
-    fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad>;
+    /// Wake their destination if needed. No room yet. `None` if there is no readable save.
+    fn bring_player(
+        &mut self,
+        name: &Name,
+        room: Option<RoomId>,
+    ) -> Result<Option<CharacterId>, CannotLoad>;
 }
 
 /// `load mobile`, `load object` and the like. In a shape and in a borrowed monster a god does nothing
@@ -243,7 +247,8 @@ fn player(game: &mut impl Loading, who: CharacterId, word: &[u8]) {
     let Some(name) = Name::typed(word) else {
         return game.tell(who, NONE);
     };
-    let other = match game.bring_player(&name) {
+    let room = game.world().room_of(who);
+    let other = match game.bring_player(&name, room) {
         Ok(Some(one)) => one,
         Ok(None) => return game.tell(who, NONE),
         Err(CannotLoad::IsAtTheMenu) => {
@@ -257,7 +262,7 @@ fn player(game: &mut impl Loading, who: CharacterId, word: &[u8]) {
             return;
         }
     };
-    if let Some(room) = game.world().room_of(who) {
+    if let Some(room) = room {
         let _ = come_into(game, other, room);
     }
     let act = |text| Act::new(text, who).towards(other).hidden();

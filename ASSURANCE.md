@@ -117,6 +117,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `whole-client-messages` | Only `server::server::writes` writes to a line that has a client. A full house replies as part of refusing entry. A blocked notice does not delay a rewind. The same writer completes the current message ahead of notices. Kani checks cuts of two Telnet offers across repeated switches and the boundary between a room update and a death notice. |
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
+| `entry-of-a-load` | Only Load Player can ask for a reset before the new player's belongings count. |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
 | `weather-in-its-hour` | Only the change of hour opens or closes the gangway, lands the crew and applies a disaster before weather programs. Lightning between hours has its own clock |
 | `one-behind-each-handle` | Flags character and item constructors outside their owners and calls to `std::mem::swap` in the files with the tables (A4, B1, B2) |
@@ -971,6 +972,11 @@ player who goes on changing, and may promise this and no more:
   there are too many. The drivers ask each game what stayed and check the counts after a refusal.
   The rolls in these histories favour an eligible item. The `loading` pair separately checks every
   percentile draw and whether the same number is drawn in both games.
+  A god loading a player from a save can wake one zone just before `enters_world`
+  (`entry-of-a-load`). Only that reset sees the count before the load, including
+  any earlier count from the file. The world still owns every item. The Kani proof
+  of the item limit checks subtraction before saturation. The god command histories
+  compare the actual reset with and without a count at startup.
   What is in a save counts while its owner is away. The world keeps what the file of each player has,
   also while they play, and only `player::away` changes that: `ToWrite::install`, which writes the file,
   `away::delete`, which deletes it, and whoever has just read it. Nothing else has the bytes of a file or

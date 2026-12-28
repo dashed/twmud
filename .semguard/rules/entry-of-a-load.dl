@@ -1,0 +1,3 @@
+% Only Load Player asks for a reset before the new player's belongings count.
+ref(From, "game::zones::Zones::wake_for_load", _, File, Line), runs(From, _),
+!within(From, "game::player::enter::brought")

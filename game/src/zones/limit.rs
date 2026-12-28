@@ -86,6 +86,27 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(30)]
     fn an_item_does_not_stay_over_the_limit() {
+        // A newly loaded player already has the items. Only the reset
+        // before enters_world can still see the previous total.
+        let (live, files, waiting): (u32, u32, usize) = (kani::any(), kani::any(), kani::any());
+        let total = crate::world::live::Count {
+            in_game: live,
+            in_files: files,
+            ..Default::default()
+        };
+        let then = u64::from(live).saturating_sub(waiting as u64) + u64::from(files);
+        assert_eq!(
+            total.before_entry(waiting),
+            then.min(i32::MAX as u64) as i32
+        );
+        kani::cover!(
+            live == 2 && waiting == 1 && files == 0,
+            "a held cup and one new cup"
+        );
+        kani::cover!(
+            live == 2 && waiting == 0 && files == 1,
+            "the held cup already counted and another still in a file"
+        );
         let (limit, count, kind, level) = (kani::any(), kani::any(), kani::any(), kani::any());
         let start = if kani::any() {
             Start::First

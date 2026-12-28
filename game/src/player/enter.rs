@@ -31,10 +31,11 @@ use crate::world::live::player::{
 };
 use crate::world::live::{
     About, Aliases, COINS, CannotPut, Causes, CharacterId, Conditions, Energy, Feelings, Item,
-    ItemId, Life, Login, Money, Newcomer, OwnFlags, Place, Traits, World,
+    ItemId, Life, Login, Money, Newcomer, OwnFlags, Place, RoomId, Traits, World,
 };
 use crate::world::number::ItemNumber;
 use crate::world::text::Text;
+use crate::zones::{Going, Zones};
 
 use super::{away, item};
 
@@ -156,14 +157,27 @@ pub fn enter(parts: &mut Parts<'_, impl Random>, arrival: Arrival, save: Writabl
 
 /// `load player` reads the file once. Take the unclaimed seat and bring its owner from that
 /// save, with no second `reset_char` between character and equipment.
+/// In do_load only, char_to_room comes before enters_world. A zone
+/// waking for them still sees whatever counted before the load began.
 pub fn brought(
     parts: &mut Parts<'_, impl Random>,
     sessions: &mut Sessions,
     save: Writable,
-) -> Result<Entered, CannotLoad> {
+    zones: &mut Zones,
+    room: Option<RoomId>,
+) -> Result<(Entered, Option<Going>), CannotLoad> {
     let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
     let arrival = sessions.load(name)?;
-    Ok(arrive(parts, arrival, save, Came::ByLoad))
+    let counted = parts.world.knows_save(arrival.body().as_bytes());
+    let entered = arrive(parts, arrival, save, Came::ByLoad);
+    let waking = if counted {
+        None
+    } else if let Some(to) = room {
+        zones.wake_for_load(entered.who, to, parts)
+    } else {
+        None
+    };
+    Ok((entered, waking))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

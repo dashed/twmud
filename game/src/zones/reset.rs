@@ -7,6 +7,7 @@
 //! do about it before the reset goes on. That may be anything: also to end the monster that has just
 //! come. What the zone still had for them then goes to nobody.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::limit::{is_item_wanted, is_monster_wanted};
@@ -133,6 +134,8 @@ enum Rest {
 pub(super) struct Reset {
     zone: ZoneNumber,
     start: Start,
+    /// For this reset only, these items have not reached enters_world.
+    waiting: BTreeMap<ItemNumber, BTreeSet<ItemId>>,
     /// Of each command so far, whether it did something.
     worked: Vec<bool>,
     rest: Rest,
@@ -148,10 +151,17 @@ impl Reset {
         Reset {
             zone,
             start,
+            waiting: BTreeMap::new(),
             worked: Vec::new(),
             rest: Rest::Everything,
             newest: None,
             leader: None,
+        }
+    }
+
+    pub(super) fn defer_inventory(&mut self, world: &World, who: CharacterId) {
+        for (item, number) in world.unpacked(who) {
+            self.waiting.entry(number).or_default().insert(item);
         }
     }
 
@@ -384,7 +394,17 @@ impl Reset {
     ) -> Option<ItemId> {
         let id = newcomers::item(number, place, parts).ok()?;
         let world = &mut *parts.world;
-        let (item, count) = (world.item(id)?, world.item_count(number)?.all());
+        let item = world.item(id)?;
+        // A step can run other code. Never subtract an item that has gone,
+        // even if another of the same kind has appeared in the meantime.
+        let waiting = self
+            .waiting
+            .get(&number)
+            .into_iter()
+            .flatten()
+            .filter(|item| world.item(**item).is_some())
+            .count();
+        let count = world.item_count(number)?.before_entry(waiting);
         if is_item_wanted(
             limit,
             count,

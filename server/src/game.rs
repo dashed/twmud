@@ -203,15 +203,23 @@ impl<P> Loading for Play<'_, P> {
         Rc::make_mut(&mut self.game.texts).reread(file, &from)
     }
 
-    fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad> {
+    fn bring_player(
+        &mut self,
+        name: &Name,
+        room: Option<RoomId>,
+    ) -> Result<Option<CharacterId>, CannotLoad> {
         self.sessions.may_load(name)?;
         // LoadChar(READ_ALL) already reports the equipment and corrects any other name.
         let Ok(Some(save)) = self.whole_save(name) else {
             return Ok(None);
         };
         // They come without rent, rest, an immediate save or a start as a beginner.
-        let entered = player::brought(&mut self.game.parts(), self.sessions, save)?;
+        let (zones, mut parts) = self.game.zones_and_parts();
+        let (entered, waking) = player::brought(&mut parts, self.sessions, save, zones, room)?;
         self.game.notes_adjustments(name, entered.adjustments);
+        if let Some(waking) = waking {
+            self.go_on(waking);
+        }
         Ok(Some(entered.who))
     }
 }

@@ -21,7 +21,7 @@ use rules::position::Position;
 
 use super::super::code::ItemKind;
 use super::super::flags::{AffectFlags, RoomFlags};
-use super::super::number::ZoneNumber;
+use super::super::number::{ItemNumber, ZoneNumber};
 use super::within::{Circle, Within};
 use super::{CharacterId, ItemId, LotId, Money, RoomId, World};
 use crate::effects::cuts;
@@ -607,6 +607,14 @@ impl World {
     pub fn belongings(&self, character: CharacterId) -> Vec<ItemId> {
         let places = places_with(character);
         places.flat_map(|place| self.items_in(place)).collect()
+    }
+
+    /// Everything just unpacked for this player. Follow containers even
+    /// inside something that will no longer be kept in the next save.
+    pub(crate) fn unpacked(&self, who: CharacterId) -> impl Iterator<Item = (ItemId, ItemNumber)> {
+        self.things
+            .listed(places_with(who), |_| true)
+            .filter_map(move |(id, _)| self.item(id).map(|item| (id, item.number())))
     }
 
     /// The item goes from where it is to this place, with all that is in it, and is the first of

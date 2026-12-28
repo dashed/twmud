@@ -186,6 +186,14 @@ impl Count {
         i32::try_from(all).unwrap_or(i32::MAX)
     }
 
+    /// While a god loads an offline player, one sleeping zone may reset
+    /// before the player's things start to count. The world still owns them.
+    pub(crate) fn before_entry(self, waiting: usize) -> i32 {
+        let waiting = u32::try_from(waiting).unwrap_or(u32::MAX);
+        let in_game = self.in_game.saturating_sub(waiting);
+        Self { in_game, ..self }.all()
+    }
+
     /// Whether whoever keeps to the limit may bring another one. A kind that no zone brings has a limit of
     /// -1.
     pub fn has_room(&self) -> bool {

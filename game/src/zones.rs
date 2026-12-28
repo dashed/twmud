@@ -277,6 +277,22 @@ impl Zones {
         Some(on_its_way.unwrap_or_else(|| self.reset(zone, parts)))
     }
 
+    /// Load Player makes the possessions before entering the room but
+    /// counts them only afterwards. The reset itself owns this short wait.
+    pub(crate) fn wake_for_load(
+        &mut self,
+        who: CharacterId,
+        room: RoomId,
+        parts: &mut Parts<'_, impl Random>,
+    ) -> Option<Going> {
+        let zone = parts.world.sleeps_for(who, room)?;
+        let going = self.visit(zone, parts)?;
+        if let Some(Step::Reset(reset)) = self.going.get_mut(going.from) {
+            reset.defer_inventory(parts.world, who);
+        }
+        Some(going)
+    }
+
     /// The place in [`Zones::going`] of the reset that a zone waits for.
     fn reset_of(&self, zone: ZoneNumber) -> Option<usize> {
         let is_it = |step: &Step| matches!(step, Step::Reset(reset) if reset.zone() == zone);

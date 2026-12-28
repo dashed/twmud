@@ -12412,6 +12412,23 @@ fn keys_at_start(counting: bool) {
             let (_, rest) = object.split_once('~').unwrap();
             format!("#{KEY}\ntrialkey~{rest}")
         });
+        // The Void has its own sleeping zone. Bread always arrives.
+        // Another cup arrives only when the saved cup is not counted yet.
+        let zones = world.lib().join("tinyworld.zon");
+        let mut files =
+            format!("#0\nStore~\n3 99 0\nO 0 3102 2 0\nO 0 {BREAD} -1 0\nS\n").into_bytes();
+        files.extend(fs::read(&zones).unwrap());
+        fs::write(zones, files).unwrap();
+        let mut iris = in_room(GUARDS, "iris");
+        let sack = bag();
+        let cup = Object {
+            vnum: 3102,
+            type_flag: ItemKind::DrinkContainer as u8,
+            owner: sack.ident,
+            ..item(1, -1)
+        };
+        iris.objects = vec![sack, cup];
+        fs::write(world.save_path("iris"), iris.encode()).unwrap();
         let mut amber = in_room(GUARDS, "amber");
         let (_, sound, pulses) = SOUNDING[0];
         let bell = Object {
@@ -12504,12 +12521,17 @@ fn keys_at_start(counting: bool) {
                 5,
             )
             .step("left standing", &[(DELLA, "stand")], 3)
-            .stop()
     } else {
-        history
-            .step("the park", &[(GOD, "goto 3112"), (GOD, "get all")], 5)
-            .stop()
+        history.step("the park", &[(GOD, "goto 3112"), (GOD, "get all")], 5)
     };
+    let history = history
+        .step("still asleep", &[(GOD, "goto 0"), (GOD, "get all")], 5)
+        .step(
+            "the first mortal",
+            &[(GOD, "load player iris"), (GOD, "get all")],
+            5,
+        )
+        .stop();
     let there = record(&history, &Side::of(Build::Normal));
     let here = record(&history, &Side::of(Build::Port));
     let differences = findings(&there, &here);
@@ -12563,6 +12585,15 @@ fn keys_at_start(counting: bool) {
         } else {
             assert!(text(GOD, "the park").contains("You get "));
         }
+        let before = text(GOD, "still asleep");
+        assert!(before.contains("You see nothing here."), "{before}");
+        let after = text(GOD, "the first mortal");
+        assert!(after.contains("out of the smoke steps"), "{after}");
+        assert_eq!(
+            after.matches("You get ").count(),
+            if counting { 1 } else { 2 },
+            "{after}"
+        );
         let lines = |file: &str, name: &[u8]| {
             let log = fs::read(story.world.lib().join(file)).unwrap();
             log.split(|b| *b == b'\n')
