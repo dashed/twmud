@@ -301,7 +301,7 @@ impl<'w> Held<'w> {
             } else {
                 counts.iter().map(|(count, ..)| *count).collect()
             },
-            input: (build == Build::Observed).then(|| Input {
+            input: (build == Build::Observed).then_some(Input {
                 seed: outside.seed,
                 library: None,
             }),
