@@ -184,6 +184,14 @@ pub fn ring(
     !matches!(meant, Meant::All)
 }
 
+/// Only the entry with the assignment can act as the hero's ring.
+fn is_the_ring(world: &World, item: ItemId) -> bool {
+    let Some(thing) = world.item(item) else {
+        return false;
+    };
+    world.item_kinds().indexed_number(thing.entry()) == Some(RING)
+}
+
 /// The ring that is meant, or none. An error if something else is meant that they carry, or nothing.
 fn named(
     world: &World,
@@ -191,11 +199,11 @@ fn named(
     command: CommandNumber,
     meant: Meant<'_>,
 ) -> Result<Option<ItemId>, ()> {
-    let is_ring = |item: &ItemId| world.item(*item).is_some_and(|is| is.number() == RING);
+    let is_ring = |item: &ItemId| is_the_ring(world, *item);
     let counts = |item: &ItemId| {
         let of_a_kind = world
             .item(*item)
-            .filter(|is| is.number() != ItemNumber::NONE);
+            .filter(|is| world.item_kinds().place(is.entry()).is_some());
         of_a_kind.is_some_and(|is| match meant {
             Meant::All => true,
             Meant::One(wanted) => is_named(wanted.name(), is.name.as_bytes()),
@@ -231,7 +239,7 @@ fn named(
 fn uses(game: &mut (impl Stage + Clock), who: CharacterId) -> bool {
     let (world, now) = (game.world(), game.now());
     let held = world.worn(who, Slot::Held);
-    let is_ring = |ring: &ItemId| world.item(*ring).is_some_and(|is| is.number() == RING);
+    let is_ring = |ring: &ItemId| is_the_ring(world, *ring);
     let (Some(ring), Some(is)) = (held.filter(is_ring), world.character(who)) else {
         return false;
     };

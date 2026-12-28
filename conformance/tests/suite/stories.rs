@@ -11892,6 +11892,15 @@ fn visiting_mallune(seed: u64) -> History {
 fn the_one_ring(seed: u64) -> History {
     let area = |label: &str| {
         let world = world_with(label, &["M 0 2 1 3110", "O 0 1105 1 3111"]);
+        edit(&world, "tinyworld.obj", 3206, |_| {
+            let gem = |color| {
+                format!(
+                    "#3206\n{color}gem~\na {color} gem~\nA {color} gem.~\n~\n\
+                     11 0 16385\n0 0 0 0\n1 1 0\n0 0 0\n"
+                )
+            };
+            gem("red") + &gem("blue")
+        });
         edit(&world, "tinyworld.wld", GUARDS, |room| {
             with_ways(room, "012345", &[('1', ROAD)])
         });
@@ -11902,12 +11911,43 @@ fn the_one_ring(seed: u64) -> History {
     };
     let mut ann = in_room(ROAD, ANN);
     // Her key puts an item in each log of belongings, as required by KNOWN.
-    ann.objects = vec![key()];
+    // The old keepsake retains a number in her save but has no
+    // kind now. It cannot hide the ring on the floor from Get.
+    let old = Object {
+        vnum: 32767,
+        name: b"redgem".to_vec(),
+        short: b"an old keepsake".to_vec(),
+        ..item(1, -1)
+    };
+    ann.objects = vec![key(), old];
+    let [_, _, _, mut god] = people([ROAD; 4]);
+    god.objects = vec![key()];
     History::new("one-ring", seed, area)
         .player(ANN, ann, false)
         .log_in(ANN)
         .step("Ann waits for the wraith", &[(ANN, "look")], 990)
         .step("what is left", &[(ANN, "look")], 2)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .step(
+            "two gems",
+            &[(GOD, "load o full redgem"), (GOD, "load o full bluegem")],
+            4,
+        )
+        .step(
+            "the other gem",
+            &[(GOD, "hold bluegem"), (GOD, "use bluegem"), (GOD, "remove bluegem")],
+            5,
+        )
+        .step(
+            "the hero's ring",
+            &[(GOD, "hold redgem"), (GOD, "use redgem"), (GOD, "remove redgem")],
+            5,
+        )
+        .step("two on the ground", &[(GOD, "drop bluegem"), (GOD, "drop redgem")], 4)
+        .step("no power", &[(ANN, "get bluegem")], 2)
+        .step("gone", &[(ANN, "get redgem")], 2)
+        .step("in her hand", &[(ANN, "inventory")], 2)
         .stop()
 }
 
@@ -12208,6 +12248,17 @@ fn monsters_and_other_bodies_do_the_same() {
         &[],
     );
     wraith.are_read(&["gets the Ring.", "grimaces happily."]);
+    wraith.are_read_in(
+        &[
+            ("the other gem", GOD, "Use is normally only for wand's and staff's."),
+            ("the hero's ring", GOD, "a rush of power"),
+            ("no power", ANN, "You get a blue gem."),
+            ("gone", ANN, "red gem disintegrates when you try"),
+            ("in her hand", ANN, "a blue gem"),
+            ("in her hand", ANN, "an old keepsake"),
+        ],
+        &[("in her hand", ANN, "a red gem")],
+    );
     let fight = "the gardener fights";
     let spell = "Spell : 'faerie fire'";
     let glow = "You are briefly surrounded by a redish glow!";
