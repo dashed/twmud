@@ -1201,6 +1201,21 @@ impl Sweeps for Ours<'_> {
         };
         let people = self.characters.iter().zip(&self.land.characters);
         let there = people.filter(has_come).count();
+        if !self.wakes && self.world.is_asleep(zone) {
+            // The one asking is between rooms. Even a failed wake
+            // sees this before their old place is restored.
+            let mut between = self
+                .characters
+                .iter()
+                .copied()
+                .filter(|who| self.world.room_of(*who).is_none());
+            assert_eq!(self.world.check(), Vec::<String>::new());
+            let who = between.next().expect("a traveller");
+            assert!(between.next().is_none());
+            for room in &self.rooms {
+                assert!(!self.world.people(*room).any(|here| here == who));
+            }
+        }
         if !self.wakes || self.zones.wake(zone, &mut self.world) {
             // No program moves or ends somebody here: they are between two rooms.
             self.events.push(Event::Wake(zone.0.into(), there));

@@ -870,8 +870,9 @@ pub fn come_into(
     who: CharacterId,
     room: RoomId,
 ) -> Result<(), CannotEnter> {
+    let entry = scene.world_mut().begins_entry(who, room);
     wake_for(scene, who, room);
-    match scene.world_mut().enter(who, room) {
+    match scene.world_mut().completes_entry(entry) {
         Ok(entered) => {
             scene.arrived(entered);
             Ok(())

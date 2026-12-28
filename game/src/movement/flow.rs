@@ -1,7 +1,7 @@
 //! `tele_event_proc` and `river_event_proc` in db.relate.c.
 //! Neither asks whether the way is open to a walker.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 use super::{Arrives, come_into, together};
 use crate::channels::log::all_gods_read;
@@ -52,12 +52,16 @@ fn sends_on(game: &mut impl Arrives, timer: &RoomTimer, from: RoomId) -> Option<
         all_gods_read(game, &format!("invalid teleport to self ({})", tele.to));
         return None;
     }
+    let zone = game.world().room(to)?.zone;
     objects(game.world_mut(), from, to)?;
-    // Taking a list first gives an end to this even if coming in fails.
-    // The death of one can take their mount or their rider away too.
-    let people = game.world().people(from).collect::<Vec<_>>();
+    // A teleport takes the next person at the head of the room. When
+    // the other side wakes, its reset can put someone new at the front.
+    // Take the list again just that once, skipping anyone already tried
+    // even if they came back, or could not leave.
+    let mut waiting = game.world().people(from).collect::<VecDeque<_>>();
+    let mut before = game.world().is_asleep(zone).then(BTreeSet::new);
     together(game, |game| {
-        for who in people {
+        while let Some(who) = waiting.pop_front() {
             let world = game.world();
             if world.room_of(who) != Some(from) {
                 continue;
@@ -65,10 +69,18 @@ fn sends_on(game: &mut impl Arrives, timer: &RoomTimer, from: RoomId) -> Option<
             timer.due(world)?;
             let target = world.room(from)?.teleport?.to;
             let to = world.find_room(target).filter(|to| *to != from)?;
-            if come_into(game, who, to).is_err() {
+            let entered = come_into(game, who, to);
+            let world = game.world();
+            if let Some(sent) = &mut before {
+                sent.insert(who);
+                if world.is_open(zone) {
+                    waiting = world.people(from).filter(|id| !sent.contains(id)).collect();
+                    before = None;
+                }
+            }
+            if entered.is_err() {
                 continue;
             }
-            let world = game.world();
             if timer.due(world).is_some()
                 && world.room_of(who) == Some(to)
                 && world.room(from)?.teleport?.flags.has(TeleportFlags::LOOK)

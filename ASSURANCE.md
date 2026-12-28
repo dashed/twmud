@@ -768,8 +768,10 @@ player who goes on changing, and may promise this and no more:
   replacement during a look. The game keeps the timer's place until it has moved the people.
   Kani checks the delays chosen for all times, counts and flags, including a delay of zero and
   the order for two timers due at once. The two games also play a trip with cargo, a flying
-  passenger, a pair of timers due together and a room that kills. The walks do not prove the
-  movements of a crowd or what spells and deaths can do on the way.
+  passenger, a pair of timers due together and a room that kills. In the same comparison,
+  waking the destination puts a monster and a loaf in the room just vacated. Only the
+  teleport takes the monster before the next traveller. Both leave the loaf behind.
+  The walks do not prove the movements of a crowd or what spells and deaths can do on the way.
   L6 is for three theorems. The steps of `spec/timers.spock` are written once more in Lean, by the same
   names (`Claims/TimersModel.lean`), and whatever is asked of `rules::timers`, the code answers and does
   what a step of that model does. So all that holds there holds for the code. A pulse ends, as no more
@@ -860,6 +862,9 @@ player who goes on changing, and may promise this and no more:
   `stories::whoever_waits_goes_to_the_same_void` checks both commands during a visit.
   A god who becomes mortal in a sleeping zone stays there until leaving.
   The next ordinary visit wakes it. The comparison uses `@set trust` and `wizset init`.
+  A traveller between rooms does not see a follower made in the old one during the reset.
+  Both games show who sees it while crossing by current or teleport. The movement driver
+  also refuses a wake in Rust and checks absence during it and room order afterwards.
   A caller of `room_mut` can move a room to another zone. `making::varied_item` makes something
   without asking for a limit, beside `newcomers` (`World::new_monster` is only for that one, which
   `world-through-its-owner` sees to);

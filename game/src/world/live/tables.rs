@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{CharacterId, RoomNumber, World};
+use super::{CharacterId, RoomId, RoomNumber, World};
 use cards::{Card, Deck, best, is_blackjack, least};
 
 pub mod cards;
@@ -198,9 +198,12 @@ impl Turn {
 }
 
 impl World {
+    fn casino(&self, room: Option<RoomId>) -> bool {
+        room.is_some_and(|room| self.find_room(CASINO) == Some(room))
+    }
+
     pub(crate) fn in_the_casino(&self, who: CharacterId) -> bool {
-        self.room_of(who)
-            .is_some_and(|room| self.find_room(CASINO) == Some(room))
+        self.casino(self.room_of(who))
     }
 
     pub(super) fn check_table(&self) -> Vec<String> {
@@ -210,7 +213,9 @@ impl World {
             wrong.push("too many at the table".to_owned());
         }
         for &who in seats.keys() {
-            if !self.in_the_casino(who) {
+            // The hand is lost on a successful move. An unfinished
+            // attempt holds the old place but gives no turn there.
+            if !self.casino(self.kept_place(who)) {
                 wrong.push(format!("a seat is kept for {who:?} who left"));
             }
         }

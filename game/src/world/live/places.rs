@@ -15,6 +15,8 @@
 //! `spec/places.spock` and `spec/company.spock` say what must hold, and conformance/ compares this
 //! with them and with the C++ server.
 
+use std::collections::BTreeSet;
+
 use rules::position::Position;
 
 use super::super::code::ItemKind;
@@ -298,10 +300,22 @@ impl Left {
     }
 }
 
+/// The room being entered and whose place is reserved until it wakes.
+#[derive(Debug)]
+#[must_use = "finish the entry after asking the zone to wake"]
+pub(crate) struct Entry {
+    who: CharacterId,
+    to: RoomId,
+    reserved: bool,
+}
+
 /// See the head of this module.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Places {
     people: Within<CharacterId, RoomId>,
+    /// A traveller between rooms keeps the old place in line in case
+    /// the destination does not wake. They are present in neither room.
+    between: BTreeSet<CharacterId>,
     /// By leader.
     followers: Within<CharacterId, CharacterId>,
     /// By mount, which has one rider at most. Both are in the same room, but while they travel.
@@ -318,8 +332,15 @@ impl World {
         self.character(who).map(|_| Here(())).ok_or(Gone)
     }
 
-    pub fn room_of(&self, character: CharacterId) -> Option<RoomId> {
+    /// During a reset, the previous place is reserved until the
+    /// traveller can enter. Only the consistency check needs that place.
+    pub(super) fn kept_place(&self, character: CharacterId) -> Option<RoomId> {
         self.places.people.holder(character)
+    }
+
+    pub fn room_of(&self, character: CharacterId) -> Option<RoomId> {
+        let room = self.kept_place(character)?;
+        (!self.places.between.contains(&character)).then_some(room)
     }
 
     pub(crate) fn zone_of(&self, who: CharacterId) -> Option<ZoneNumber> {
@@ -327,7 +348,28 @@ impl World {
     }
 
     pub fn people(&self, room: RoomId) -> impl Iterator<Item = CharacterId> {
-        self.places.people.members(room)
+        self.places
+            .people
+            .members(room)
+            .filter(move |who| !self.places.between.contains(who))
+    }
+
+    /// The caller of char_to_room has already left when fill_zone
+    /// brings back the inhabitants. Room messages and light see this.
+    pub(crate) fn begins_entry(&mut self, who: CharacterId, to: RoomId) -> Entry {
+        let reserved = self.sleeps_for(who, to).is_some()
+            && self.room_of(who).is_some()
+            && self.places.between.insert(who);
+        Entry { who, to, reserved }
+    }
+
+    /// The same entry checks apply after the reset. A removal or a
+    /// separate move during it has the last word.
+    pub(crate) fn completes_entry(&mut self, entry: Entry) -> Result<Entered, CannotEnter> {
+        if entry.reserved && !self.places.between.remove(&entry.who) {
+            return Err(CannotEnter::Gone);
+        }
+        self.enter(entry.who, entry.to)
     }
 
     /// The character comes into the room, and is the first of those there, also if they were there
@@ -342,7 +384,7 @@ impl World {
         let put = self.places.people.put(character, room);
         let from = put.expect("a room is in nobody");
         if from.is_some() {
-            self.blackjack.remove(character);
+            self.has_left_room(character);
         }
         if !self.places.travels {
             let rider = self.rider(character);
@@ -410,8 +452,13 @@ impl World {
     /// the two comes into a room.
     pub fn leave(&mut self, character: CharacterId) -> Option<RoomId> {
         let room = self.places.people.take(character)?;
-        self.blackjack.remove(character);
+        self.has_left_room(character);
         Some(room)
+    }
+
+    fn has_left_room(&mut self, character: CharacterId) {
+        self.places.between.remove(&character);
+        self.blackjack.remove(character);
     }
 
     /// The bodies in which players act in the rooms of a zone. The server asks of those who are playing
@@ -818,6 +865,7 @@ impl World {
         };
         let Places {
             people,
+            between,
             followers,
             riders,
             travels,
@@ -828,8 +876,10 @@ impl World {
             (Some(one), Some(other)) => one == other,
             _ => true,
         };
+        let held = between.iter().all(|who| people.holder(*who).is_some());
         let checked = [
             ("people", people.check(character, room)),
+            ("travellers", held),
             ("followers", followers.check(character, character)),
             ("riders", riders.check(character, character)),
             ("riders and mounts", *travels || riders.all().all(is_beside)),

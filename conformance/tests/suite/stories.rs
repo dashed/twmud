@@ -5304,6 +5304,91 @@ fn trade(seed: u64) -> History {
 /// The room west of one that kills whoever comes in. A monster and somebody else hear it.
 const BESIDE_THE_TRAP: i32 = 373;
 
+fn crossing_at_a_reset(label: &str, river: bool) -> World {
+    let world = empty_world(label);
+    edit(&world, "tinyworld.mob", DUMMY, |monster| {
+        let monster = toughen(monster);
+        let body = monster.splitn(5, '~').nth(4).unwrap();
+        format!("#{DUMMY}\ndummy~\na brass dummy~\nA brass dummy stands watch.\n~\nBrass.~{body}")
+    });
+    // The neutral mount is a walker. Its rider wakes the destination.
+    edit(&world, "tinyworld.mob", 29_616, |_| {
+        "#29616\npony~\na grey pony~\nA grey pony stands here.\n~\nGrey.\n~\n\
+         2 0 0 A 1\n50 20 -30 30000 1d1+0\n-1 0 1 0\n8 8 1 0 0 0\n"
+            .to_owned()
+    });
+    edit(&world, "tinyworld.mob", WALKER, |monster| {
+        toughen(monster).replace("dummy~", "watcher~")
+    });
+    // The sleeping destination puts a dummy, its follower and a loaf
+    // on the bank just vacated. Only those still there hear it happen.
+    let zones = world.lib().join("tinyworld.zon");
+    let reset = format!(
+        "#0\nSpring~\n3 99 0\nM 0 {DUMMY} 1 {GUARDS}\nC 1 {WALKER} 1 0\nO 0 {BREAD} -1 {GUARDS}\nS\n"
+    );
+    let mut files = reset.into_bytes();
+    files.extend(fs::read(&zones).unwrap());
+    fs::write(zones, files).unwrap();
+    let moves = if river {
+        "7 60 1\nD1\n~\n~\n3 -1 0"
+    } else {
+        "-1 60 0 1 0"
+    };
+    edit(&world, "tinyworld.wld", GUARDS, |_| {
+        format!("#{GUARDS}\nThe Ford~\nLate arrivals.~\n134 8 {moves}\nS\n")
+    });
+    world
+}
+
+fn through_the_ford(seed: u64) -> History {
+    let river = seed == SEEDS[0];
+    let setup: fn(&str) -> World = if river {
+        |label| crossing_at_a_reset(label, true)
+    } else {
+        |label| crossing_at_a_reset(label, false)
+    };
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(PARK, GOD)
+    };
+    let mut rider = knows(
+        in_room(GUARDS, BOB),
+        Class::Ranger,
+        &[Skill::Mount, Skill::Ride],
+    );
+    (rider.level, rider.max_level) = ([60; 16], [60; 16]);
+    (rider.points.hit, rider.points.mana, rider.points.moves) = (9_000, 9_000, 9_000);
+    rider.points.max_hit = 9_000;
+    rider.alignment = 0;
+    let name = if river { "ford" } else { "crossing" };
+    History::new(name, seed, setup)
+        .player(GOD, god, false)
+        .player(ANN, in_room(GUARDS, ANN), false)
+        .player(BOB, rider, false)
+        .log_in(GOD)
+        .step("visitor", &[(GOD, "goto 0")], 3)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("rides", &[(BOB, "cast 'mount'")], 27)
+        .step("first turn", &[], 31)
+        .step(
+            "afterwards",
+            &[(ANN, "look"), (BOB, "look"), (BOB, "sit")],
+            5,
+        )
+        .step("the loaf", &[(GOD, "where bread")], 3)
+        .step("the passenger", &[(GOD, "where dummy")], 3)
+        .step("below", &[(GOD, "purge dummy")], 3)
+        // Nobody enters the Ford again. Only the new monsters
+        // can keep the current going for one more turn.
+        .step("one more turn", &[], 60)
+        .step("downstream", &[(GOD, "purge dummy"), (GOD, "get bread")], 5)
+        .step("above", &[(GOD, "goto 3110"), (GOD, "get bread")], 5)
+        .stop()
+}
+
 /// A slide, two currents, a closed door and a trap. The bag has to
 /// reach each room before its owner looks there. Only Bob can fly.
 fn carried_to_the_trap(seed: u64) -> History {
@@ -10422,6 +10507,50 @@ fn deaths_are_the_same() {
         assert!(telling.drawn.contains(&("both clocks".to_owned(), (1, 10))));
     }
     carried.are_logged(&["hit a death trap: 374"]);
+
+    // Bob goes first and wakes the area. A teleport takes the new
+    // head of the line before Ann. A current keeps its old order.
+    let ford = tell_all(through_the_ford, &not_yet);
+    ford.are_read_in(
+        &[
+            ("rides", BOB, "You hop on your mount's back."),
+            ("afterwards", BOB, "Not while riding"),
+            ("the loaf", GOD, "The Ford [3110]"),
+        ],
+        &[("first turn", BOB, "brass dummy")],
+    );
+    ford.are_read_in(
+        &[("first turn", ANN, "now follows")],
+        &[("first turn", BOB, "now follows")],
+    );
+    for one in &ford.tellings {
+        let river = one.seed == SEEDS[0];
+        let read = |step: &str, who: &str| &one.read[&(step.to_owned(), who.to_owned())];
+        for who in [ANN, BOB] {
+            let first = read("first turn", who);
+            assert_eq!(first.contains("You drift east"), river, "{first}");
+        }
+        for seen in [read("first turn", ANN), read("afterwards", BOB)] {
+            let on_the_bank = seen
+                .lines()
+                .any(|line| line.contains("brass dummy") && !line.contains("now follows"));
+            assert_eq!(on_the_bank, !river, "{seen}");
+        }
+        let first = read("the passenger", GOD);
+        assert_eq!(first.contains("The Ford [3110]"), river, "{first}");
+        assert_eq!(first.contains("[0]"), !river, "{first}");
+        for (step, takes) in [("downstream", river), ("above", !river)] {
+            let there = read(step, GOD);
+            assert_eq!(there.contains("You get a loaf of bread"), takes, "{there}");
+            assert_eq!(there.contains("You don't see bread"), !takes, "{there}");
+        }
+        for (step, found) in [("below", !river), ("downstream", river)] {
+            let there = read(step, GOD);
+            assert_eq!(there.contains("Ok."), found, "{there}");
+            assert_eq!(there.contains("I don't see that here."), !found, "{there}");
+        }
+    }
+
     let run = "bob runs there";
     let told = tell_all(deaths, &not_yet);
     for one in &told.tellings {

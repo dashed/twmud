@@ -15,6 +15,8 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.loads_room(planted()); //~ world-through-its-owner
     let _ = world.enter_room(planted()); //~ world-through-its-owner
     let _ = world.enter(who, room); //~ world-through-its-owner
+    let entry = world.begins_entry(who, room); //~ world-through-its-owner
+    let _ = world.completes_entry(entry); //~ world-through-its-owner
     let _ = world.join_gates(who, whom, 137); //~ world-through-its-owner
     let _ = world.gate_stays(who); //~ world-through-its-owner
     let _ = world.follow(who, whom); //~ world-through-its-owner
