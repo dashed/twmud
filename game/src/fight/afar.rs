@@ -6,7 +6,7 @@ use rules::abilities::CutAbilities;
 use rules::position::Position;
 
 use super::damage::{damage, name_of};
-use super::{Fate, Means, Scene, Strike, gets_up};
+use super::{Fate, Means, Scene, Strike, get_up_below};
 use crate::class::{Class, Levels};
 use crate::feelings;
 use crate::find::far::seen_ahead;
@@ -212,7 +212,7 @@ fn charges(scene: &mut impl Scene, who: CharacterId, whom: CharacterId) {
     let (Some(way), None, true) = (way, world.opponent(who), can_run) else {
         return;
     };
-    gets_up(scene, who);
+    get_up_below(scene, who, Position::Standing);
     let act = Act::new("$n roars angrily and charges!", who);
     scene.act(&act.hidden(), To::Room);
     // The path can lead back to the same room. Nobody charges themselves.

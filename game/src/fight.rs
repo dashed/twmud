@@ -17,6 +17,7 @@ use crate::effects::cuts::Disguise;
 use crate::find::unseen::real_names;
 use crate::spells::{LetsOut, together};
 use crate::telling::{Act, Phrase, Stage, Telling, To};
+use crate::world::code::Coded;
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, EndsWithThem, Gone, Here, ItemId, RoomId, Settled, World};
 use crate::world::number::{Direction, RoomNumber};
@@ -234,15 +235,19 @@ pub(crate) fn comes_to_their_senses(scene: &mut impl Stage, who: CharacterId) ->
     reads
 }
 
-/// Whoever sleeps, rests or sits gets up, the slower the weaker they are: `StandUp` in utility.c. A fight goes
-/// on without this.
+/// During a fight, and on the way to an opponent, a fighting stance already suffices.
 pub(crate) fn gets_up(scene: &mut impl Stage, who: CharacterId) {
+    get_up_below(scene, who, Position::Fighting);
+}
+
+/// StandUp in utility.c. At the start of a charge even somebody in a fighting
+/// stance can get up, since they have no opponent yet.
+fn get_up_below(scene: &mut impl Stage, who: CharacterId, below: Position) {
     let world = scene.world();
     let (Some(is), Some(numbers)) = (world.character(who), world.numbers_of(who)) else {
         return;
     };
-    let down = [Position::Sleeping, Position::Resting, Position::Sitting].map(|down| down as i8);
-    if !down.contains(&is.life().position().number()) {
+    if !rises(is.life().position(), below) {
         return;
     }
     let (has, most) = (is.life().hit_points(), numbers.most_hit_points);
@@ -255,6 +260,10 @@ pub(crate) fn gets_up(scene: &mut impl Stage, who: CharacterId) {
     };
     scene.act(&Act::new(text, who).hidden(), To::Room);
     scene.world_mut().get_up(who);
+}
+
+fn rises(position: Coded<Position>, below: Position) -> bool {
+    position.is_above(Position::Stunned) && position.is_below(below)
 }
 
 /// A text for whoever strikes, with the number behind it if they want to know: `show_dam_check`.
@@ -273,4 +282,20 @@ pub(crate) fn shown(world: &World, striker: CharacterId, text: Phrase, damage: i
     };
     let text = text.then(color).words(number.as_bytes());
     text.then("\x1b[0m\x1b[36m=-\x1b[0m")
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn getting_up_differs_only_in_a_fighting_stance() {
+        let n: i8 = kani::any();
+        let position = Coded::from_number(n);
+        let ordinary = rises(position, Position::Fighting);
+        let charging = rises(position, Position::Standing);
+        assert_eq!(ordinary, (4..=6).contains(&n));
+        assert_eq!(charging, (4..=7).contains(&n));
+        kani::cover!(charging && !ordinary);
+    }
 }

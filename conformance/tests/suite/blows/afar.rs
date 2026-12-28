@@ -26,6 +26,7 @@ const KEPT_OFF: &str = "the only one with immunity to piercing misses";
 const KEPT_OFF_THE_OTHER: &str = "it hits the only one with immunity to piercing";
 const UNSEEN: &str = "a monster that could charge does not see them";
 const BUSY: &str = "a monster fights somebody else";
+const RISES: &str = "a monster in a fighting stance gets up to charge";
 const SLEEPS: &str = "a monster sleeps on";
 const RUNS: &str = "a monster runs there in the next round";
 
@@ -113,6 +114,11 @@ fn on_a_road(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
             other.own.immunity.immune = Immunities::PIERCE;
             other.played = shooter.played.clone();
         }
+        // Jaduka starts in this position without an opponent. Force the miss
+        // here so that no damage could have changed the position first.
+        _ if shooter.own.immunity.immune.has(Immunities::PIERCE) => {
+            other.position = Position::Fighting;
+        }
         _ => {}
     }
     let scene = Setting {
@@ -174,6 +180,7 @@ fn what_comes_from_afar_hits_and_angers_as_in_the_server() {
         KEPT_OFF_THE_OTHER,
         UNSEEN,
         BUSY,
+        RISES,
         SLEEPS,
         RUNS,
     ]);
@@ -219,7 +226,19 @@ fn what_comes_from_afar_hits_and_angers_as_in_the_server() {
                     whom.played.is_none() && lies && !is_charging
                 };
                 cover(stays(Position::Standing), UNSEEN);
-                cover(stays(Position::Fighting), BUSY);
+                let target = ours.then.people[1].as_ref();
+                cover(
+                    stays(Position::Fighting) && target.is_some_and(|is| is.fights.is_some()),
+                    BUSY,
+                );
+                cover(
+                    whom.position == Position::Fighting
+                        && is_charging
+                        && target
+                            .is_some_and(|is| is.position == i64::from(Position::Standing as i8))
+                        && reads("quickly stands up."),
+                    RISES,
+                );
                 cover(stays(Position::Sleeping), SLEEPS);
             }
         }
