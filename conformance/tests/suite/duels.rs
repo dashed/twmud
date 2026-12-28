@@ -97,6 +97,7 @@ fn some_scene(g: &mut Source) -> Scene {
         setting: *g.pick(&[1, 1, 1, 2, 2, 0, 3, -1]),
         guilds: vec![1, 2, 25],
         teams,
+        remove: None,
     }
 }
 
@@ -178,6 +179,80 @@ fn who_may_attack_whom_is_as_in_the_server() {
     ] {
         scene.teams = vec![(0, ann), (1, ben)];
         assert_eq!(both_in(&mut server, &scene)[0][1], answer);
+    }
+
+    // Removing the room does not change the team that the two already share.
+    scene.land.rooms.push(Room::default());
+    scene.teams = vec![(0, Place(1)), (1, Place(1))];
+    scene.remove = Some(1);
+    assert_eq!(both_in(&mut server, &scene)[0][1], same);
+
+    // Reusing an address in C++ is allocator dependent. In Rust the replacement
+    // must have a fresh identity, even with the same room number, kind or name.
+    replacements(scene.land);
+}
+
+fn replacements(mut land: Land) {
+    use conformance::land::Ours;
+    use game::program::{Owner, Value};
+    use game::world::live::{Duels, Place, Things};
+
+    land.characters.push(Character {
+        body: ACT_ISNPC,
+        ..duellist("a wolf", 0)
+    });
+    let mut scene = Ours::new(&land);
+    scene.world.allow_duels(Duels::Everybody);
+    let (ann, ben) = (scene.characters[0], scene.characters[1]);
+    let value = |owner| match owner {
+        Owner::Character(id) => Value::Character(Some(id)),
+        Owner::Item(id) => Value::Item(Some(id)),
+        Owner::Room(id) => Value::Room(Some(id)),
+    };
+    let same = Err(CannotAttack::SameTeam);
+    for old in [
+        Owner::Character(scene.characters[2]),
+        Owner::Item(scene.items[0]),
+        Owner::Room(scene.rooms[1]),
+    ] {
+        scene.world.leaves_variable(old, b"before", Value::Number(1));
+        for who in [ann, ben] {
+            scene
+                .world
+                .leaves_variable(Owner::Character(who), b"ctf_team", value(old));
+        }
+        assert_eq!(scene.world.may_attack(ann, ben), same);
+        let fresh = match old {
+            Owner::Character(id) => {
+                let _ = scene.world.extract_character(id, Things::Go).unwrap();
+                scene.returns(2);
+                Owner::Character(scene.characters[2])
+            }
+            Owner::Item(id) => {
+                let item = scene.world.remove_item(id).unwrap();
+                let floor = Place::Room(scene.rooms[0]);
+                Owner::Item(scene.world.add_item(item, floor).unwrap())
+            }
+            Owner::Room(id) => {
+                let room = scene.world.remove_room(id).unwrap();
+                Owner::Room(scene.world.enter_room(room).unwrap())
+            }
+        };
+        assert_ne!(old, fresh);
+        scene.world.leaves_variable(old, b"after", Value::Number(2));
+        for owner in [old, fresh] {
+            assert!(scene.world.variables_of(owner).iter().next().is_none());
+        }
+        let held = if matches!(old, Owner::Room(_)) {
+            same
+        } else {
+            Ok(())
+        };
+        assert_eq!(scene.world.may_attack(ann, ben), held);
+        scene
+            .world
+            .leaves_variable(Owner::Character(ben), b"ctf_team", value(fresh));
+        assert_eq!(scene.world.may_attack(ann, ben), Ok(()));
     }
 }
 

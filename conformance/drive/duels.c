@@ -7,6 +7,7 @@
  *   team C N           a program has given C the variable "ctf_team"
  *   colour C TEXT      the same, with a colour or the empty text
  *   team_of C KIND N   the same, by reference to a character, item or room
+ *   remove R           remove an empty room after the teams are set
  *   may C              the answer has a 1 for everybody whom C may attack, and a 0 for all others:
  *                      can_pkill
  *
@@ -45,6 +46,10 @@ static bool happens(char *kind)
         else if (!strcmp(type, "item")) team->SetData(what[id]);
         else if (!strcmp(type, "room")) team->SetData(room_db[first_room + id]);
         else return false;
+    } else if (!strcmp(kind, "remove")) {
+        int room = first_room + number();
+        room_remove(room);
+        if (room_db[room]) return false;
     } else return false;
     printf("done\n");
     return true;

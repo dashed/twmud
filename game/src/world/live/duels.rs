@@ -151,8 +151,8 @@ pub enum Attacker {
     Of(Duellist),
 }
 
-/// What `Variable::Value` compares. For a character, item or room only the
-/// identity counts, and only while it is still there.
+/// What `Variable::Value` compares. A character or item must still be there.
+/// A room keeps its identity as a team even after the room is gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Team {
     Number(i64),
@@ -438,7 +438,7 @@ impl World {
             Value::Text(text) if !text.bytes().is_empty() => Some(Team::Number(1)),
             Value::Character(Some(id)) => self.character(*id).map(|_| Team::Character(*id)),
             Value::Item(Some(id)) => self.item(*id).map(|_| Team::Item(*id)),
-            Value::Room(Some(id)) => self.room(*id).map(|_| Team::Room(*id)),
+            Value::Room(Some(id)) => Some(Team::Room(*id)),
             _ => None,
         }
     }

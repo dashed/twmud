@@ -21,6 +21,8 @@ pub struct Scene {
     pub guilds: Vec<i32>,
     /// The value of the variable `ctf_team` of some of them.
     pub teams: Vec<(usize, Membership)>,
+    /// An empty room the gods remove after the programs have named their teams.
+    pub remove: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -70,6 +72,9 @@ impl Server {
                 Membership::Room(id) => format!("team_of {who} room {id}"),
             });
         }
+        if let Some(room) = scene.remove {
+            requests.push(format!("remove {room}"));
+        }
         requests.push(format!("set {}", scene.setting));
         self.0.tell_all(&requests);
     }
@@ -104,6 +109,9 @@ pub fn ours(scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
             Membership::Room(id) => Value::Room(Some(ours.rooms[*id])),
         };
         world.leaves_variable(Owner::Character(all[*who]), b"ctf_team", value);
+    }
+    if let Some(room) = scene.remove {
+        world.remove_room(ours.rooms[room]).expect("an empty room");
     }
     let of = |who| {
         all.iter()
