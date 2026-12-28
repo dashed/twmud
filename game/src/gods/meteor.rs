@@ -6,7 +6,7 @@ use crate::channels::log::all_gods_read;
 use crate::commands::first_that_counts;
 use crate::fight::{self, Dying, cries};
 use crate::find::{self, People, Wanted};
-use crate::leaving::{self, Leaver};
+use crate::leaving;
 use crate::newcomers::{self, Finish};
 use crate::program::deeds;
 use crate::telling::{Audience, Line, Telling};
@@ -75,7 +75,7 @@ pub fn meteor(
     game.turns_out(acts_in, b"");
     let gone = game.deletes(&login, trust, |game, gone| {
         // They were there a line ago, and it is their file.
-        let _ = leaving::leaves(game, Leaver::Deleted(victim, gone));
+        let _ = leaving::after_deletion(game, victim, gone);
         let end = "You hear an huge explosion and a faint splat!\n\r";
         game.tell_all(Line::Colored(end.as_bytes()), Audience::EvenWriters);
         game.tell_all(Line::Colored(&feeling), Audience::EvenWriters);

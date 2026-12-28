@@ -741,6 +741,8 @@ player who goes on changing, and may promise this and no more:
   alone refuses entry into a sleeping area in either direction and retains both bodies.
   The gift story changes a shape's home and reads both bodies before and after the
   save. It checks the number in the file after the gift and again on return.
+  The meteor story sets a teleport before or after a wolf is taken away.
+  The witness reaches the cafe only when the timer was set before the return.
   The programs story sets a monster's home and sees it go there. Moving belongings is also
   covered by the proofs of `rules::within` (A3). In the whole C++ server, a save in another body is
   the same byte for byte, also when the link is lost or the server crashes. Whoever dies in one

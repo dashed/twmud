@@ -307,12 +307,23 @@ pub fn dies_in_a_trap(scene: &mut impl Dying, who: CharacterId, now: UnixTime) {
     }
 
     cries(scene, who);
-    shape_parts(scene, who, None);
-    let (who, back) = scene.world_mut().come_back_to_leave(who, now);
-    shape_is_gone(scene, back);
+    let who = leaves_in_their_body(scene, who, now);
     if let Some(laid) = scene.world_mut().lay_down(who) {
         leaves(scene, laid);
     }
+}
+
+/// Whoever leaves a trap or is taken away by a meteor in a shape
+/// comes from the store first. The room sees their entry.
+pub(crate) fn leaves_in_their_body(
+    scene: &mut impl Dying,
+    who: CharacterId,
+    now: UnixTime,
+) -> CharacterId {
+    shape_parts(scene, who, None);
+    let (who, back) = scene.world_mut().come_back_to_leave(who, now);
+    shape_is_gone(scene, back);
+    who
 }
 
 fn a_demon_brings(scene: &mut impl Dying, corpse: ItemId, room: RoomId) {

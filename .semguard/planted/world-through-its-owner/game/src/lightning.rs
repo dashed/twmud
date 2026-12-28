@@ -19,6 +19,7 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     let _ = world.store_for(who); //~ world-through-its-owner
     let (_, was) = world.leaves_storage(who); //~ world-through-its-owner
     world.store_visit_ends(was); //~ world-through-its-owner
+    let _ = world.come_back_to_leave(who, planted()); //~ world-through-its-owner
     let _ = world.writes_room_field(room, planted(), Some(b"room")); //~ world-through-its-owner
     world.loads_room(planted()); //~ world-through-its-owner
     let _ = world.enter_room(planted()); //~ world-through-its-owner

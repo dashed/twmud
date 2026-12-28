@@ -38,6 +38,13 @@ use crate::world::flags::AffectFlags;
 use crate::world::live::life::LaidOut;
 use crate::world::live::{CannotLeave, CharacterId, Settled, Things, World};
 
+/// A matching receipt and the player's own body, after any return.
+#[derive(Debug)]
+pub struct DeletedPlayer {
+    who: CharacterId,
+    gone: Deleted,
+}
+
 /// Somebody who leaves the world, and what lets them.
 #[derive(Debug)]
 pub enum Leaver<'a> {
@@ -48,7 +55,7 @@ pub enum Leaver<'a> {
     /// A player with all that they own, as it is in this file.
     Player(CharacterId, Installed),
     /// A player with all that they own, whose file is gone for good.
-    Deleted(CharacterId, Deleted),
+    Deleted(DeletedPlayer),
     /// Somebody whose things lie in their corpse, or on the floor of a trap. A player is in this file
     /// as they are without them.
     Dead(LaidOut, Option<Installed>),
@@ -87,11 +94,31 @@ impl Leaver<'_> {
 
     fn who(&self) -> CharacterId {
         match self {
-            Leaver::Monster(who) | Leaver::Player(who, _) | Leaver::Deleted(who, _) => *who,
+            Leaver::Monster(who) | Leaver::Player(who, _) => *who,
+            Leaver::Deleted(player) => player.who,
             Leaver::Dying(death) => death.who(),
             Leaver::Dead(laid, _) => laid.who(),
         }
     }
+}
+
+/// Only once their own file is gone may a player be taken out this
+/// way. If the shape was named, the player enters its room first.
+pub(crate) fn after_deletion(
+    game: &mut impl fight::Dying,
+    who: CharacterId,
+    gone: Deleted,
+) -> Result<(), CannotLeave> {
+    if !is_theirs(game.world(), who, &gone) {
+        return Err(CannotLeave::Unsaved);
+    }
+    let who = if game.world().leaves_as_a_shape(who)? {
+        let now = game.now();
+        fight::leaves_in_their_body(game, who, now)
+    } else {
+        who
+    };
+    leaves(game, Leaver::Deleted(DeletedPlayer { who, gone }))
 }
 
 /// They are out of the world, and everybody who had to do with them knows. A monster that may not go,
@@ -119,7 +146,7 @@ pub fn leaves(game: &mut impl Stage, leaver: Leaver<'_>) -> Result<(), CannotLea
         Leaver::Monster(who) => world.extract_character(who, Things::Go),
         Leaver::Dying(death) => world.vanish(death, Things::Go),
         Leaver::Player(who, saved) => world.extract_saved(who, saved),
-        Leaver::Deleted(who, gone) if is_theirs(world, who, &gone) => {
+        Leaver::Deleted(DeletedPlayer { who, gone }) if is_theirs(world, who, &gone) => {
             world.extract_unsaved(who, Things::Go)
         }
         Leaver::Deleted(..) => Err(CannotLeave::Unsaved),

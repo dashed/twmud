@@ -681,6 +681,13 @@ impl World {
         self.goes_out(bodies, things)
     }
 
+    /// Has the shape itself been named? A waiting body, even one
+    /// that has a shape, leaves from where it is.
+    pub(crate) fn leaves_as_a_shape(&self, id: CharacterId) -> Result<bool, CannotLeave> {
+        let bodies = self.living_bodies(id)?;
+        Ok(matches!(bodies.as_slice(), [shape, _] if *shape == id))
+    }
+
     /// Both bodies of somebody, or the one that they have. The last is their own.
     fn living_bodies(&self, id: CharacterId) -> Result<Vec<CharacterId>, CannotLeave> {
         self.character(id).ok_or(CannotLeave::Gone)?;

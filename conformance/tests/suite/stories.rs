@@ -5954,6 +5954,18 @@ fn meteors(seed: u64) -> History {
     (bob.points.hit, bob.points.max_hit) = (9_000, 9_000);
     let mut cid = in_room(GUARDS, CID);
     cid.objects = vec![key()];
+    // Eve came last, so what she types first is done before the meteor falls.
+    let hit: (&str, Lines) = (
+        "ann is hit",
+        &[(DEE, "meteor propann"), (EVE, "smile"), (EVE, "look")],
+    );
+    // Only the player's arrival from the store can start this clock.
+    let clock: (&str, Lines) = ("after the wolf", &[(DEE, "edit tele 80 3106 1")]);
+    let (first, second) = if seed == SEEDS[0] {
+        (clock, hit)
+    } else {
+        (hit, clock)
+    };
     History::new("meteors", seed, city)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
@@ -5978,12 +5990,8 @@ fn meteors(seed: u64) -> History {
             &[(ANN, "cast 'polymorph self' wolf"); 3],
             80,
         )
-        // Eve came last, so what she types first is done before the meteor falls.
-        .step(
-            "ann is hit",
-            &[(DEE, "meteor propann"), (EVE, "smile"), (EVE, "look")],
-            4,
-        )
+        .step(first.0, first.1, 4)
+        .step(second.0, second.1, 4)
         .step("bob fights", &[(BOB, "hit dummy")], 6)
         .step(
             "bob is hit",
@@ -6011,6 +6019,8 @@ fn meteors(seed: u64) -> History {
         .connects(BOB, &[BOB, "n"])
         .connects(GOD, &[GOD, "n"])
         .step("eve is alone", &[(EVE, "look"), (EVE, "who")], 30)
+        .step("the room waits", &[], 84)
+        .step("after the clock", &[(EVE, "look room")], 4)
         .stop()
 }
 
@@ -11549,6 +11559,14 @@ fn whoever_is_hit_by_a_meteor_is_gone() {
         ("dee is hit", EVE, "won't be seeing Propdee again."),
     ];
     told.are_read_in(&reads, &[]);
+    for telling in &told.tellings {
+        let room = &telling.read[&("after the clock".to_owned(), EVE.to_owned())];
+        assert_eq!(
+            room.contains("Park Cafe"),
+            telling.seed == SEEDS[0],
+            "{room}"
+        );
+    }
     // Nobody has these names any more.
     told.are_read(&[
         "Did I get that right, Propbob",
