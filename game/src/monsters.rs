@@ -187,9 +187,9 @@ fn acts(scene: &mut impl Scene, who: CharacterId) -> Result<Turn, Gone> {
     }
     hunt::turn(scene, who)?;
     let is_over = !is(scene, who, MonsterFlags::SENTINEL) && wanders(scene, who)?
-        || is_healthy(scene, who) && runs_away(scene, who)?
+        || is_afraid(scene, who) && is_healthy(scene, who) && runs_away(scene, who)?
         || takes_revenge(scene, who)?
-        || scene.world().opponent(who).is_none() && runs_away(scene, who)?
+        || scene.world().opponent(who).is_none() && is_afraid(scene, who) && runs_away(scene, who)?
         || attacks(scene, who, Prey::Players)?
         || attacks(scene, who, Prey::OtherRaces)?
         || guards(scene, who)?;
@@ -294,6 +294,11 @@ fn wanders(scene: &mut impl Scene, who: CharacterId) -> Result<bool, Gone> {
     Ok(true)
 }
 
+/// Check this before the hit limit, as in mobile_activity. The limit reads worn items.
+fn is_afraid(scene: &impl View, who: CharacterId) -> bool {
+    is(scene, who, MonsterFlags::AFRAID)
+}
+
 fn is_healthy(scene: &impl Scene, who: CharacterId) -> bool {
     let is = scene.world().character(who);
     is.is_some_and(|is| is.life().hit_points() > recovery::most_hit_points(scene, who) / 2)
@@ -301,8 +306,7 @@ fn is_healthy(scene: &impl Scene, who: CharacterId) -> bool {
 
 /// It flees if it sees somebody of whom it is afraid.
 fn runs_away(scene: &mut impl Scene, who: CharacterId) -> Result<bool, Gone> {
-    let flees = is(scene, who, MonsterFlags::AFRAID)
-        && about_whom(scene, who, Feeling::Fear).any(|whom| whom != who);
+    let flees = about_whom(scene, who, Feeling::Fear).any(|whom| whom != who);
     if flees {
         scene.flees(who)?;
     }

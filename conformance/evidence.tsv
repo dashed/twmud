@@ -1481,6 +1481,7 @@ turns	live	suite	turns::who_dies_in_its_procedure_does_nothing_more	ok	any
 turns	live	suite	turns::who_dies_as_it_strikes_does_nothing_more	ok	any
 turns	live	suite	turns::who_dies_as_it_arrives_strikes_nobody	ok	any
 turns	live	suite	turns::whoever_is_charmed_no_longer_hates_their_leader	ok	any
+turns	proof	kani	game::monsters::prey::proofs::checks_every_possible_target_and_only_those	proved	linux
 turns	model	spec/monsters.spock	any_number	proved	any
 turns	model	spec/monsters.spock	five	ok	any
 turns	model	spec/monsters.spock	pulse_by_pulse	ok	any

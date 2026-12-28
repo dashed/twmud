@@ -16,6 +16,12 @@ pub enum Prey {
     OtherRaces,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Priority {
+    First,
+    ByClass,
+}
+
 impl Prey {
     /// The one whom it fights already, or whoever annoys it or wants to be attacked, or else the one for
     /// whose classes it cares most: the last one of them.
@@ -41,21 +47,19 @@ impl Prey {
         let taste = Taste::of(world.numbers_of(who)?.intelligence);
         let mut best = None;
         for whom in world.people(here) {
-            if !self.minds(scene, who, whom) {
+            let Some(other) = world.character(whom) else {
                 continue;
-            }
-            let comes_first = match self {
-                Prey::Players => marked_monster(world, whom, MonsterFlags::ANNOYING),
-                Prey::OtherRaces => ways.has(MonsterFlags::WIMPY) && !world.is_awake(whom),
             };
-            if comes_first || world.has_chosen(whom, PlayerFlags::AGGR) {
-                return Some(whom);
-            }
-            let is_player = world
-                .character(whom)
-                .is_some_and(|is| is.kind() == Kind::Player);
-            if self == Prey::Players && !is_player {
+            let priority = self.priority(other.kind(), other.traits().flags, world.chosen(whom), || {
+                self.minds(scene, who, whom)
+            });
+            let Some(priority) = priority else {
                 continue;
+            };
+            if priority == Priority::First
+                || self == Prey::OtherRaces && ways.has(MonsterFlags::WIMPY) && !world.is_awake(whom)
+            {
+                return Some(whom);
             }
             let value = taste.value(self, world, whom);
             if best.is_none_or(|(most, _)| value >= most) {
@@ -65,6 +69,27 @@ impl Prey {
         best.map(|(_, whom)| whom)
     }
 
+    /// FindVictim never scores a monster or a shape. Only the two first choices
+    /// among them need the checks for sight, sneaking and permission to fight.
+    /// FindMetaVictim scores other monsters too, and may prefer a sleeper.
+    fn priority(
+        self,
+        kind: Kind,
+        body: MonsterFlags,
+        flags: PlayerFlags,
+        minds: impl FnOnce() -> bool,
+    ) -> Option<Priority> {
+        if flags.has(PlayerFlags::NOHASSLE) {
+            return None;
+        }
+        let first = flags.has(PlayerFlags::AGGR)
+            || self == Prey::Players && body.has(MonsterFlags::ANNOYING);
+        if self == Prey::Players && kind != Kind::Player && !first {
+            return None;
+        }
+        minds().then_some(if first { Priority::First } else { Priority::ByClass })
+    }
+
     /// Whether it would attack them at all.
     fn minds(self, scene: &impl View, who: CharacterId, whom: CharacterId) -> bool {
         let world = scene.world();
@@ -72,7 +97,6 @@ impl Prey {
         who != whom
             && world.leader(who) != Some(whom)
             && !world.are_grouped(who, whom)
-            && !world.has_chosen(whom, PlayerFlags::NOHASSLE)
             && !is_sneaking(world, whom)
             && !world.is_a_pool(whom)
             && match self {
@@ -133,11 +157,6 @@ fn first_player<I: PartialEq>(
     None
 }
 
-fn marked_monster(world: &World, who: CharacterId, flag: MonsterFlags) -> bool {
-    let who = world.character(who);
-    who.is_some_and(|who| who.traits().flags.has(flag))
-}
-
 pub fn is_paladin(world: &World, who: CharacterId) -> bool {
     world.has_class(who, Class::Paladin)
 }
@@ -194,6 +213,43 @@ impl Taste {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn checks_every_possible_target_and_only_those() {
+        use crate::world::number::MonsterNumber;
+        let players: bool = kani::any();
+        let prey = if players { Prey::Players } else { Prey::OtherRaces };
+        let player_body: bool = kani::any();
+        let kind = if player_body {
+            Kind::Player
+        } else {
+            Kind::Monster(MonsterNumber(kani::any()))
+        };
+        let (body, flags): (u64, u64) = kani::any();
+        let allowed: bool = kani::any();
+        let mut checked = false;
+        let priority = prey.priority(kind, MonsterFlags(body), PlayerFlags(flags), || {
+            checked = true;
+            allowed
+        });
+        // fight.c tests permission first, then the two flags, then IS_NPC.
+        let protected = flags & (1 << 5) != 0;
+        let first = players && body & (1 << 8) != 0 || flags & (1 << 11) != 0;
+        let expected = if protected || !allowed {
+            None
+        } else if first {
+            Some(Priority::First)
+        } else if players && !player_body {
+            None
+        } else {
+            Some(Priority::ByClass)
+        };
+        assert!(priority == expected);
+        assert!(checked == (!protected && (!players || player_body || first)));
+        kani::cover!(players && !player_body && !protected && !checked, "ordinary monster");
+        kani::cover!(players && !player_body && checked && allowed, "an exception");
+        kani::cover!(!players && !player_body && checked && allowed, "another race");
+    }
 
     #[kani::proof]
     #[kani::unwind(6)]
