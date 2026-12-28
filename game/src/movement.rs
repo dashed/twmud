@@ -900,6 +900,32 @@ pub fn come_into(
     }
 }
 
+/// The journey shared by 'at' and 'mpat', after each has checked its own destination.
+/// The command can move the visitor elsewhere or end them. It can also remove
+/// the room they came from. Like char_to_room, return by number or to the Void.
+pub(crate) fn visit<S: Stage + Sweeps>(
+    scene: &mut S,
+    who: CharacterId,
+    there: RoomId,
+    command: impl FnOnce(&mut S),
+) {
+    let world = scene.world();
+    let before = world
+        .room_of(who)
+        .and_then(|id| world.room(id))
+        .map(|room| room.number());
+    if come_into(scene, who, there).is_err() {
+        return;
+    }
+    command(scene);
+    let world = scene.world();
+    if world.room_of(who) == Some(there)
+        && let Some(back) = before.and_then(|number| world.find_room_or_void(number))
+    {
+        let _ = come_into(scene, who, back);
+    }
+}
+
 /// Some go somewhere together, one after the other, as a rider and the mount do, or a group that a
 /// spell takes along: whoever rides stays on their mount, if both have come in the end.
 pub fn together<S: Stage + ?Sized, T>(scene: &mut S, go: impl FnOnce(&mut S) -> T) -> T {

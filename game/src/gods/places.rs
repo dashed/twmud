@@ -155,17 +155,7 @@ pub fn at(game: &mut impl Scene, who: CharacterId, argument: &[u8], whose: Whose
         let text = "$CRIf they wanted you nosing around it wouldn't be GOD_ROOM, now would it?\n\r";
         return game.tell(who, Line::Colored(text.as_bytes()));
     }
-    let before = game.world().room_of(who);
-    if come_into(game, who, there).is_err() {
-        return;
-    }
-    game.does(who, line, whose);
-    if let Some(before) = before
-        && game.world().room_of(who) == Some(there)
-    {
-        // Whoever was there may be gone, and then the god is there still.
-        let _ = come_into(game, who, before);
-    }
+    movement::visit(game, who, there, |game| game.does(who, line, whose));
 }
 
 /// The room that `at` means, or what they read who mean none.

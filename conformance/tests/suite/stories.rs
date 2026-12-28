@@ -9276,6 +9276,30 @@ fn whoever_is_purged(seed: u64) -> History {
             (DEE, "purge secretary"),
         ],
     );
+    // The bank is the temporary destination. Only the empty workshop
+    // disappears, and the visitor should be sent to the Void on return.
+    let visits: &[(&str, Lines)] = &[
+        (
+            "one more visit",
+            &[
+                (DEE, "goto 49000"),
+                (DEE, "edit name Willow Court"),
+                (DEE, "at 13521 look room"),
+            ],
+        ),
+        ("the workshop is there", &[(DEE, "look room")]),
+        ("the command moves dee", &[(DEE, "at 13521 goto 0")]),
+        ("dee went on", &[(DEE, "look room")]),
+        (
+            "the workshop goes",
+            &[(DEE, "goto 49000"), (DEE, "at 13521 purge room 49000")],
+        ),
+        ("the way back", &[(DEE, "look room")]),
+        ("back to the bank", &[(DEE, "goto 13521")]),
+    ];
+    let story = visits
+        .iter()
+        .fold(story, |story, (name, lines)| told(story, name, lines));
     // And at last themselves.
     told(story, "dee goes", &[(DEE, "purge propdee")])
         .step("time passes", &[], 20)
@@ -12964,6 +12988,10 @@ fn whoever_is_purged_leaves_the_same() {
         ("hal sits and gets up", HAL, "You are in a pretty bad shape"),
         ("the old bank", DEE, "Special procedure : Exists"),
         ("the old bank", DEE, "Your balance is "),
+        ("the workshop is there", DEE, "Willow Court"),
+        ("dee went on", DEE, "You are floating in nothing!!!"),
+        ("the workshop goes", DEE, "Ok."),
+        ("the way back", DEE, "You are floating in nothing!!!"),
         ("a bard", DEE, "Mobile has been updated"),
         ("a bard", DEE, "Wa:45"),
         ("a bard", DEE, "Ba:80"),
@@ -12988,6 +13016,8 @@ fn whoever_is_purged_leaves_the_same() {
             ("silver", DEE, "[Expecting rhs, but got none! (SAFE)]"),
             ("brass", DEE, "The first stroke."),
             ("steel", DEE, "The sword whispers."),
+            ("dee went on", DEE, "Willow Court"),
+            ("the way back", DEE, "Willow Court"),
         ],
     );
 }

@@ -181,18 +181,7 @@ fn at(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argument
         Ok(room) => room,
         Err(why) => return game.tell(who, Line::Colored(why.as_bytes())),
     };
-    let before = world.room_of(who);
-    if come_into(game, who, there).is_err() {
-        return;
-    }
-    game.goes_on(who, death, line);
-    // Whoever has gone on from there stays where they are.
-    if let Some(before) = before
-        && game.world().room_of(who) == Some(there)
-    {
-        // The room they came from takes them back.
-        let _ = come_into(game, who, before);
-    }
+    movement::visit(game, who, there, |game| game.goes_on(who, death, line));
 }
 
 fn go_to(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {

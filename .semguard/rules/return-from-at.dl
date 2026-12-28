@@ -1,0 +1,6 @@
+% At and MPAt may leave the visitor elsewhere or remove the room they came from.
+% Both handlers pass the command to movement::visit. A direct move in either
+% handler could bring somebody back after they had already gone on.
+command_site("game::gods::places"). command_site("game::program::deeds").
+at_command(F) :- command_site(M), within(F, M), symbol(F, function, "at").
+ref(F, "game::movement::come_into", Kind, File, Line), Kind != "use", at_command(F), runs(F, _)

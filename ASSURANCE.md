@@ -120,6 +120,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `weather-in-its-hour` | Only the change of hour opens or closes the gangway, lands the crew and applies a disaster before weather programs. Lightning between hours has its own clock |
 | `one-behind-each-handle` | Flags character and item constructors outside their owners and calls to `std::mem::swap` in the files with the tables (A4, B1, B2) |
 | `rooms-at-startup` | Only startup assigns compiled room commands. During play both the command and `stat` look for the room by its handle (A4) |
+| `return-from-at` | The `at` and `mpat` commands cannot call `come_into` directly. Both ask `movement::visit` to carry out the command and return whoever stayed there (B7) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 | `outdoor-weather` | Weather reports, terrain, announcements, spells, disasters and lightning ask `World::outdoors` about the character’s current room. Someone with no room hears indoor announcements. Lightning also checks the sector. |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
