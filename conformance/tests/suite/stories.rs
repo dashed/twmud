@@ -10656,6 +10656,13 @@ fn load_keeps_the_kind_chosen_by_name() {
         edit(&world, "tinyworld.obj", BAG, |_| {
             bell("red") + &bell("blue")
         });
+        let bells = ">command_prog(knock, ch=$n) {\n \
+            %one = LoadObjOnChar(ch, \"redbell\")\n \
+            %two = LoadObjOnChar(ch, \"bluebell\")\n \
+            SendToChar(\"First came \" + GetShort(one) + \".\", ch)\n \
+            SendToChar(\"Then came \" + GetShort(two) + \".\", ch)\n \
+            return 1\n}\n";
+        give_room_script(&world, GUARDS, "two-bells", bells);
         world
     }
     let trial = |seed| {
@@ -10673,6 +10680,7 @@ fn load_keeps_the_kind_chosen_by_name() {
                 ],
                 12,
             )
+            .step("asked by a program", &[(GOD, "knock")], 3)
             .step("they go", &[(GOD, "drop all"), (GOD, "purge")], 6)
             .stop()
     };
@@ -10682,6 +10690,8 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("the names", GOD, "You load a blue fox."),
             ("the names", GOD, "You now have a red bell."),
             ("the names", GOD, "You now have a blue bell."),
+            ("asked by a program", GOD, "First came a red bell."),
+            ("asked by a program", GOD, "Then came a blue bell."),
         ],
         &[],
     );

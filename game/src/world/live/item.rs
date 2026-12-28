@@ -145,7 +145,8 @@ impl Item {
         self.entry().number()
     }
 
-    pub(crate) fn entry(&self) -> KindRef<ItemNumber> {
+    /// The entry that supplied this item, or its number alone for an old save.
+    pub fn entry(&self) -> KindRef<ItemNumber> {
         self.known.number()
     }
 

@@ -29,6 +29,7 @@ use game::world::live::{
     money::{Coins, Purse},
 };
 use game::world::number::{self, Direction, RoomNumber, ZoneNumber};
+use game::world::template::KindRef;
 use game::world::text::Text;
 use game::{effects::change::Flags, fight, hunt, movement::come_into, recovery};
 
@@ -160,7 +161,7 @@ impl<P> program::World for Play<'_, P> {
     type Character = CharacterId;
     type Item = ItemId;
     type Room = RoomId;
-    type ItemKind = number::ItemNumber;
+    type ItemKind = KindRef<number::ItemNumber>;
 
     // ---- Characters ----
 
@@ -281,7 +282,7 @@ impl<P> program::World for Play<'_, P> {
         let Some(is) = world.item(item) else { return 0 };
         match what {
             ItemNumber::Number => {
-                let kind = world.item_kinds().find(is.number());
+                let kind = world.item_kinds().find(is.entry());
                 kind.map_or(NOWHERE, |_| is.number().0.into())
             }
             ItemNumber::Wear => is.wear.0.into(),
@@ -341,19 +342,19 @@ impl<P> program::World for Play<'_, P> {
         unseen::number_of_item(&self.game.world, item.id()).map_or(0, i64::from)
     }
 
-    fn kind_of(&self, item: Here<ItemId>) -> Option<number::ItemNumber> {
-        let number = self.game.world.item(item.id())?.number();
-        let kind = self.game.world.item_kinds().find(number);
-        kind.map(|_| number)
+    fn kind_of(&self, item: Here<ItemId>) -> Option<Self::ItemKind> {
+        let world = &self.game.world;
+        let entry = world.item(item.id())?.entry();
+        Some(world.item_kinds().find(entry)?.entry())
     }
 
-    fn kind_with_number(&self, number: i32) -> Option<number::ItemNumber> {
-        let number = number::ItemNumber(number);
-        self.game.world.item_kinds().find(number).map(|_| number)
+    fn kind_with_number(&self, number: i32) -> Option<Self::ItemKind> {
+        let kinds = self.game.world.item_kinds();
+        Some(kinds.find(number::ItemNumber(number))?.entry())
     }
 
-    fn kind_named(&self, name: &[u8]) -> Option<number::ItemNumber> {
-        find::in_index(self.game.world.item_kinds(), name).map(|(_, kind)| kind.number)
+    fn kind_named(&self, name: &[u8]) -> Option<Self::ItemKind> {
+        find::in_index(self.game.world.item_kinds(), name).map(|(_, kind)| kind.entry())
     }
 
     // ---- Rooms ----
@@ -589,7 +590,7 @@ impl<P> program::World for Play<'_, P> {
         }
     }
 
-    fn load_item(&mut self, kind: number::ItemNumber, onto: Here<CharacterId>) -> Option<ItemId> {
+    fn load_item(&mut self, kind: Self::ItemKind, onto: Here<CharacterId>) -> Option<ItemId> {
         newcomers::item(kind, Place::Carried(onto.id()), &mut self.parts()).ok()
     }
 
