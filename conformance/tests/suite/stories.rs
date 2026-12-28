@@ -2938,7 +2938,9 @@ fn returns_from_the_dead(seed: u64) -> History {
         .step(
             "a god kills them",
             &[
+                (GOD, "snoop propann"),
                 (GOD, "kill propann"),
+                (GOD, "snoop"),
                 (GOD, "kill propdee"),
                 (GOD, "look"),
                 (GOD, "events p pc"),
@@ -4113,10 +4115,14 @@ fn by_hand(seed: u64) -> History {
             ],
         ),
         ("cid loses the commands", &[(GOD, "wizset off propcid")]),
-        ("cid tries again", &[(CID, "freeze propann")]),
+        (
+            "cid tries again",
+            &[(CID, "freeze propann"), (FAY, "snoop propcid")],
+        ),
         (
             "others begin as gods",
             &[
+                (FAY, "snoop"),
                 (GOD, "wizset init"),
                 (GOD, "wizset init propbob"),
                 (GOD, "wizset init propbob nothing"),
@@ -4129,6 +4135,7 @@ fn by_hand(seed: u64) -> History {
         (
             "they see their new rank",
             &[
+                (FAY, "snoop"),
                 (BOB, "attribute"),
                 (CID, "save"),
                 (EVE, "return"),
@@ -11917,6 +11924,12 @@ fn the_dead_return_the_same() {
                 GOD,
                 "The corpse of Propdee is lying here.",
             ),
+            (
+                "a god kills them",
+                GOD,
+                "Your victim is no longer among us.",
+            ),
+            ("a god kills them", GOD, "You aren't nosy right now"),
             ("a god kills them", GOD, " pc corpse corpse "),
             ("before the bell", BOB, "before the bell"),
             ("one is away", BOB, returns),
@@ -12738,6 +12751,13 @@ fn a_god_sets_everything_by_hand() {
         ),
         ("cid has the commands", CID, "Unfrozen."),
         ("cid tries again", CID, "Wanna try typing that again?"),
+        ("others begin as gods", FAY, "You are snooping: Propcid"),
+        (
+            "others begin as gods",
+            FAY,
+            "You may not listen to them any more.",
+        ),
+        ("they see their new rank", FAY, "You aren't nosy right now"),
         ("others begin as gods", BOB, "You eat Ambrosia that"),
         ("others begin as gods", GOD, "You restore them."),
         (off, ANN, "thing"),
