@@ -129,6 +129,7 @@ seen=$(mktemp)
 if [[ -n $trial ]]; then
   if [[ -n $rehearsal ]]; then prepare_rehearsal; fi
   source container/restore.sh
+  if [[ -n $rehearsal ]]; then source container/timing.sh; fi
   if [[ -n $rehearsal ]]; then complete_rehearsal; fi
   exit 0
 fi
