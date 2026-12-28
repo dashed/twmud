@@ -1,0 +1,91 @@
+Only change the state of a program for a result that fits
+
+A monster can add, subtract, multiply or divide. Keep the old number if
+the answer does not fit, just as when the divisor is zero.
+
+diff --git a/src/mobcmd.c b/src/mobcmd.c
+--- a/src/mobcmd.c
++++ b/src/mobcmd.c
+@@ -1227,12 +1227,37 @@
+    return Res;
+ }
+ 
++/* Like atoi on our servers, take the initial digits and the low bits of a long. */
++static int program_number(const char *text)
++{
++   return (int)strtol(text, NULL, 10);
++}
++
++/* Both operands fit an int. A product and every other result fit a long long. */
++static int program_state(int current, const char *text)
++{
++   long long next = current;
++   switch (*text) {
++    case '+': next += program_number(text + 1); break;
++    case '-': next -= program_number(text + 1); break;
++    case '*': next *= program_number(text + 1); break;
++    case '/': {
++       int divisor = program_number(text + 1);
++       if (!divisor) return current;
++       next /= divisor;
++       break;
++    }
++    default: return program_number(text);
++   }
++   if (next < INT_MIN || next > INT_MAX) return current;
++   return (int)next;
++}
++
+ ACMD(do_mpset) {
+    struct char_data *vict;
+    char buf[MAX_INPUT_LENGTH];
+    char vname[MAX_INPUT_LENGTH], command[MAX_INPUT_LENGTH], vbuf[MAX_INPUT_LENGTH];
+    char *vbufp;
+-   int var=0;
+ 
+    memset(vname, '\0', MAX_INPUT_LENGTH);
+    memset(vbuf, '\0', MAX_INPUT_LENGTH);
+@@ -1267,37 +1292,12 @@
+       }
+    }
+    
+-   if(!strcmp(command, "state")) {
+-     vbufp = vbuf;
+-     switch(*vbufp) {
+-      case '+':
+-        var=atoi(++vbufp);
+-        vict->player.mpstate += var;
+-	break;
+-      case '-':
+-        var=atoi(++vbufp);
+-        vict->player.mpstate -= var;
+-        break;
+-      case '*':
+-        var=atoi(++vbufp);
+-        vict->player.mpstate *= var;
+-        break;
+-      case '/':
+-        var=atoi(++vbufp);
+-        if(var) vict->player.mpstate /= var;
+-        break;
+-      default:
+-        var=atoi(vbufp);
+-        vict->player.mpstate = var;
+-	break;
+-     }
+-   }
+-
+-   if(!strcmp(command, "qnum")) {
+-     var = atoi(vbuf);
+-     vict->player.qnum = var;
+-   }
+-   
++   if(!strcmp(command, "state"))
++      vict->player.mpstate = program_state(vict->player.mpstate, vbuf);
++
++   if(!strcmp(command, "qnum"))
++      vict->player.qnum = program_number(vbuf);
++
+    if(!strcmp(command, "var")) {
+       vbufp=one_argument(vbuf, vname)+1;
+       Variable *vtmp;

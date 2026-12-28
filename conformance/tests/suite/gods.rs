@@ -439,7 +439,22 @@ fn a_program_does_not_divide_by_nothing() {
     god(&mut game);
     mortal(&mut game);
     sailor(&mut game);
-    for (value, then) in [("7", 7), ("/0", 7), ("/x", 7), ("/2", 3)] {
+    for (value, then) in [
+        ("7", 7),
+        ("/0", 7),
+        ("/x", 7),
+        ("/2", 3),
+        ("4294967303ticks", 7),
+        ("+ 4ticks", 11),
+        ("-1", 10),
+        ("2147483647", i64::from(i32::MAX)),
+        ("+1", i64::from(i32::MAX)),
+        ("*2", i64::from(i32::MAX)),
+        ("0", 0),
+        ("+-2147483648", i64::from(i32::MIN)),
+        ("-1", i64::from(i32::MIN)),
+        ("/-1", i64::from(i32::MIN)),
+    ] {
         let line = format!("mpset state mira {value}");
         game.see(&format!("does sailor {}", hex(line.as_bytes())));
         assert_eq!(fields(&mut game, "mira")["mpstate"], then, "{line}");
