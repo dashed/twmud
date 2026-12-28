@@ -7,19 +7,18 @@ such as this one, are not applied.
 
 ## Known and left alone
 
-These are known and are not patched, on purpose. Lines are in `src/` as
-committed; with the patches applied some of them move by a few lines.
+Line numbers refer to the original files in `src/`. See [FIXES.md](../FIXES.md)
+for changes already made.
 
 - **Format strings that do not match their arguments.** They print a wrong
   number in a log or error message, and none reads more arguments than it is
   given:
   - `db.random.c:481`: `%d` given a value of another width;
-  - `skills.c:7268`: `%i` given the experience, a `long long`;
   - `skills.c:6803`: an extra argument with no conversion for it;
   - and the ones the compiler reports in the build log: `act.info.c:2588`
-    and `act.obj1.c:1067-1068` (an extra argument), `db.player.c:1834`,
-    `fight.c:1710` and `utility.c:320` (`%d` given a `long`), and
-    `main.c:112` (`%ld` given an `rlim_t`).
+    and `act.obj1.c:1067-1068` (an extra argument), `fight.c:1710` and
+    `utility.c:320` (`%d` given a `long`), and `main.c:112` (`%ld` given an
+    `rlim_t`).
 
   The loggers `cprintf` and `dlog` are not declared printf-like, so the
   compiler does not check their formats; the lines above were found by
@@ -58,14 +57,6 @@ committed; with the patches applied some of them move by a few lines.
 - **A keeper who has a tenth of their first gold or less asks for more**
   (`shopping_buy_cost`, `shop.c`), in `list` and from whoever has less gold than
   that, but takes the ordinary price. Mended, shops would be dearer.
-- **`purge room 3005` says "Ok." and purges nothing.** The cause is known from
-  reading only: `do_purge` (`act.wizard.c:4357`) gives the first and the last
-  room as `long`, and `purge_one_room` (`act.wizard.c:4258`) reads them as
-  `int`, so the last room is 0. It is left for the port of the commands of
-  gods: once it works, rooms really go, and whatever else points to one has to
-  be looked at first. By reading, three timers keep the number of a room and ask
-  for it later as if it were there: the end of a druid's forest
-  (`magic.c:6338`), a pulse (`skills.c:6509`) and an aura (`skills.c:6865`).
 - **Some spells in programs of monsters never come.** `do_cast` refuses every
   monster without a humanoid shape, and says so only to the monster. So nothing
   comes of the spells of Thracdanilth (355), the Ravenman Sorcerer (3282) and
@@ -118,8 +109,6 @@ committed; with the patches applied some of them move by a few lines.
   `allow` (`act.wizard.c:5551`) a player with an alias `save` is not saved
   then. Two masters of classes would let a player keep on what they wear
   (`spec_mobs.c:5130, 5238`), but no monster has these procedures.
-- **`sstring.c:182`** shifts a negative hash left. The hash still works,
-  and UBSan reports it in every session.
 - **Guilds are switched off** (`db.c:196`): the call that loads
   `guilds.dat` and `guilds.log` was commented out by the original authors, so
   the game knows no guild. A god cannot make one either: `guild add` looks for
@@ -152,10 +141,6 @@ committed; with the patches applied some of them move by a few lines.
   `speech_prog` of monster 1 would not hear players (`mobprog2.c:4840`), but
   it has none. Since patch 0112 there is an entry for -1, but nothing in the
   shipped world would show that a player had it.
-- **`mpload` looks up how many of an item there may be by the item's number
-  and not by its place in the table** (`mobcmd.c:256`), and so reads behind the
-  table for large numbers. With the right place it would refuse every item that
-  has no limit, so it first has to be decided what programs may load.
 - **Everybody knows every skill and spell 5% better than was meant, and elves
   get nothing for being elves** (`utility.c:2992`). `skill_chance` means to
   give elves 5% for call lightning and nature walk, as dwarves and gnomes get
@@ -250,17 +235,11 @@ committed; with the patches applied some of them move by a few lines.
 - **On a Mac a flush does not reach the disk itself**: fsync(2) gives the bytes
   to the disk, which may keep them in a memory of its own. Patch 0240 does not
   use F_FULLFSYNC, which waits for that.
-- **What else the server writes is not flushed, and most of it goes over the
-  old file in place**, so that also a kill in the middle can harm it. This is
-  known from reading the code only:
-  - the rooms and zones that a god writes with `rsave` (`utility.c`), which
-    keeps the last file as `.bak`, and with `instazone` (`act.wizard.c`);
-  - what lies in the storeroom, all of it anew with each thing that is brought
-    or taken, if it had the folder for it (see above).
-  Harm to the others is no harm to players. The logs and the reports of bugs,
-  ideas and typos only grow at their end (these up to a MiB, patch 0366). And
-  nothing in the game reads `eqlist.d`, what each player owns (`save_char`,
-  `recept.c`).
+- **Some files are written without a disk flush.** If the storeroom had its
+  folder, it would rewrite the file in place on each deposit or withdrawal.
+  Logs and reports of bugs, ideas and typos grow by appending new entries.
+  Reports stop at one MiB (patch 0366). Nothing in the game reads
+  `eqlist.d`, the record of each player's belongings (`save_char` in `recept.c`).
   A list of murders that nobody has confirmed is not among them, although
   `spec_court.c` has the code for one: that file is not built (`OTHER_FILES` in
   the Makefile), and does not parse.
@@ -360,9 +339,8 @@ committed; with the patches applied some of them move by a few lines.
   spell also takes a corpse on the floor, for which it fails nineteen times in
   twenty. Then all that the dead player had is gone. Only read, not tried.
 - **A copy of something that no file describes any more loses its number**
-  (`clone_object`): the save of whoever has it says -1, and the first one's
-  still says what it was. In Rust the copy keeps the number, so that both come
-  back if the file has them again. Only read, not tried.
+  (`clone_object`). Both servers keep the original item's number and give
+  [the copy `-1`](../conformance/tests/suite/spells/copies.rs#L111-L134).
 - **Poison from a shield is as strong as whoever is struck** (`fight.c:1947`),
   and not as whoever has the shield, whose level counts for all else that
   the shield does.
@@ -394,11 +372,8 @@ committed; with the patches applied some of them move by a few lines.
 - **Every monster hates whom it fights** (`DevelopHatred`, `utility.c`). It
   draws how patient it is, and an `if` that has only an `assert` behind it
   forgets what came of that. Mended, some would forgive.
-- **Some code makes a monster or a thing without asking whether there is such a
-  kind** and would end the server if a file lost it: a corpse (thing 21,
-  `make_corpse`), scraps (30) and what else procedures and the weather make
-  (things 3052 and 18510, monsters 529, 21124, 21138 and 21139). The shipped
-  files have each of them. Only the hunter of 0304 was missing.
+- **Some procedures assume the world has the kinds they ask for.** The
+  shipped files have item 3052 and monsters 21124, 21138 and 21139.
 - **Nobody can count among what is worn.** `remove 2.ring` does not find the
   second ring (`get_object_in_equip_vis`, `handler.c`), and no other command
   that looks there does. And `remove all` says nothing to whoever does it: only
