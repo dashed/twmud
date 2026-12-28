@@ -570,7 +570,12 @@ impl Workshop for Rust {
     }
 
     fn elsewhere(&self) -> i64 {
-        self.rest.world.room(self.rest.elsewhere).unwrap().number().0
+        self.rest
+            .world
+            .room(self.rest.elsewhere)
+            .unwrap()
+            .number()
+            .0
     }
 
     fn allow(&mut self, person: &str, can: bool) {

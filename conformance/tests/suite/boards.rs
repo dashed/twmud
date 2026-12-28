@@ -485,7 +485,9 @@ fn the_room_keeps_only_the_current_writer() {
         walks.assert_often(
             server,
             10,
-            &["allow", "begin", "leave", "replace", "line", "memory", "retarget"],
+            &[
+                "allow", "begin", "leave", "replace", "line", "memory", "retarget",
+            ],
         );
     }
 }
