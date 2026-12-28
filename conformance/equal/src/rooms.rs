@@ -114,15 +114,16 @@ fn compare(last_first: bool) {
     assert!(here == there);
 }
 
+// Coded::known visits all twelve sectors for an unknown number.
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(13)]
 fn both_clocks_begin_in_order_and_are_due_at_the_same_pulses() {
     compare(false);
 }
 
 #[kani::proof]
 #[kani::should_panic]
-#[kani::unwind(8)]
+#[kani::unwind(13)]
 fn starting_the_river_first_is_noticed() {
     compare(true);
 }
