@@ -346,7 +346,9 @@ impl Letter<'_> {
 
 impl<G: Mailing> Owner<G> for Letter<'_> {
     fn paired_with(&self, game: &mut G, from: CharacterId) -> Option<Outcome> {
-        if from != self.who { return None; }
+        if from != self.who {
+            return None;
+        }
         let result = game.saves_together(|game| {
             let bytes = self.image(game)?.ok()?;
             Pair::with_posted_item(game, from, self.item, PRICE, self.to, bytes)
@@ -359,7 +361,9 @@ impl<G: Mailing> Owner<G> for Letter<'_> {
 
     /// Once it is in the letter, whoever sent it has it no more, and has paid.
     fn is_written(&self, game: &mut G) -> bool {
-        let Some(file) = self.image(game) else { return false; };
+        let Some(file) = self.image(game) else {
+            return false;
+        };
         let Ok(file) = file else {
             let name = self.to.as_str();
             let line = format!("ERROR - a letter for {name} would be too long");

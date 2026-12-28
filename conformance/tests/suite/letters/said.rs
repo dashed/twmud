@@ -750,7 +750,11 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
         paired.mail.check_pair = true;
         let dispatched = paired.mails(0, Mails::Post, b" ring ben");
         assert!(!paired.mail.check_pair, "{dispatched:?}");
-        assert_eq!(paired.mail.at_delivery, Some((500, 0)), "at delivery, online={ben}");
+        assert_eq!(
+            paired.mail.at_delivery,
+            Some((500, 0)),
+            "at delivery, online={ben}"
+        );
         // The paired save is one operation. Everybody still reads the
         // same messages as when the two files are written separately.
         let read = |event: &&Event| matches!(event, Event::Read(..));

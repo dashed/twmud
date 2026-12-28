@@ -216,7 +216,9 @@ pub fn paired(
         To::Letters { name, bytes, .. } => (letters_of(name.as_str()), bytes),
     };
     files.all.insert(target, bytes.clone());
-    files.all.insert(save_of(sender.name.as_str()), sender.bytes.clone());
+    files
+        .all
+        .insert(save_of(sender.name.as_str()), sender.bytes.clone());
     pair.record_delivery(world, apart);
     Some(Outcome::Written)
 }

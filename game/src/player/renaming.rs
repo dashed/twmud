@@ -142,9 +142,7 @@ impl<S> HeldNames<S> {
     }
 
     #[must_use]
-    pub fn delivery_settled(
-        &mut self, from: &Key, to: &Key, commit: impl FnOnce(&Self),
-    ) -> bool {
+    pub fn delivery_settled(&mut self, from: &Key, to: &Key, commit: impl FnOnce(&Self)) -> bool {
         if matches!(&self.0, Some((_, Operation::Giving { names, .. }))
             if &names[0] == from && &names[1] == to)
         {

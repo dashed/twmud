@@ -197,13 +197,18 @@ impl Files {
         use machine::install::handover::{self, Target};
         use rules::install::collection::Owner;
 
-        if self.is_crash { return None; }
+        if self.is_crash {
+            return None;
+        }
         let (from, target) = pair.files();
         let (kind, to, bytes, recipient) = match target {
             To::Hand(body) => (Target::Player, &body.name, &body.bytes, Some(body)),
             To::Letters { name, bytes, .. } => (Target::Letters, name, bytes, None),
         };
-        if !self.changing.giving(from.who, &from.name, to, recipient.map(|to| to.who)) {
+        if !self
+            .changing
+            .giving(from.who, &from.name, to, recipient.map(|to| to.who))
+        {
             return Some(Outcome::Recovering);
         }
         let done = match handover::deliver(&self.lib, kind, &from.name, to, &from.bytes, bytes) {
@@ -221,7 +226,9 @@ impl Files {
             let mut reports = self.of_players(now);
             for player in recipient.into_iter().chain(std::iter::once(from)) {
                 player.list_after_delivery(&mut reports);
-                if player.god() && let Err(why) = self.copy_god_file(&player.name) {
+                if player.god()
+                    && let Err(why) = self.copy_god_file(&player.name)
+                {
                     copies.push(why);
                 }
             }
@@ -900,7 +907,10 @@ impl Letters for OfPlayers<'_> {
 
     fn disk(&mut self, to: &FileName, _: Apart) -> PlayerFile {
         PlayerFile::ordinary(
-            self.files.changing.available(to).then(|| Place::ordinary(self.name(to))),
+            self.files
+                .changing
+                .available(to)
+                .then(|| Place::ordinary(self.name(to))),
         )
     }
 

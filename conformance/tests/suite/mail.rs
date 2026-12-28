@@ -465,7 +465,11 @@ fn waits(build: Build) {
     let waiting = fs::read(letters(&world)).unwrap();
     let blocked = world.save_path(FRIEND).with_extension("tmp");
     fs::create_dir(&blocked).unwrap();
-    tell(&mut friend, "receive", "cannot write down that you have got it");
+    tell(
+        &mut friend,
+        "receive",
+        "cannot write down that you have got it",
+    );
     fs::remove_dir(&blocked).unwrap();
     assert_eq!(fs::read(letters(&world)).unwrap(), waiting);
     assert_eq!(fs::read(&to).unwrap(), b"waiting");
@@ -474,7 +478,11 @@ fn waits(build: Build) {
 
     let floor = "Hey... you can't carry that... here I'll put it on the floor for you.";
     tell(&mut friend, "receive", floor);
-    assert_eq!(saved(&world, FRIEND), before, "the floor was saved as his bag");
+    assert_eq!(
+        saved(&world, FRIEND),
+        before,
+        "the floor was saved as his bag"
+    );
     assert!(!letters(&world).exists());
     tell(&mut friend, "look", "A needle lies here.");
 

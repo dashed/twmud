@@ -976,7 +976,8 @@ impl<P> saving::Saving for Play<'_, P> {
     }
 
     fn saves_together(
-        &mut self, prepare: impl FnOnce(&Self) -> Option<saving::handover::Pair>,
+        &mut self,
+        prepare: impl FnOnce(&Self) -> Option<saving::handover::Pair>,
     ) -> Option<saving::handover::Outcome> {
         let pair = prepare(self)?;
         let now = self.game.heart.now();

@@ -25,7 +25,12 @@ impl PlayerFile {
     fn new(world: &World, who: CharacterId, now: i64, post: Option<(ItemId, u32)>) -> Option<Self> {
         let save = leave::proposed(world, who, now, post)?;
         let (name, bytes) = save.for_delivery()?;
-        Some(Self { who: world.who_is(who), name, bytes, save: Box::new(save) })
+        Some(Self {
+            who: world.who_is(who),
+            name,
+            bytes,
+            save: Box::new(save),
+        })
     }
 
     pub fn god(&self) -> bool {
@@ -66,18 +71,39 @@ impl Pair {
         let at = game.now().0;
         let recipient = PlayerFile::new(game.world(), to, at, None)?;
         let giver = PlayerFile::new(game.world(), from, at, None)?;
-        if giver.name == recipient.name { return None; }
-        Some(Self { at, from: giver, to: To::Hand(recipient) })
+        if giver.name == recipient.name {
+            return None;
+        }
+        Some(Self {
+            at,
+            from: giver,
+            to: To::Hand(recipient),
+        })
     }
 
     pub(crate) fn with_posted_item(
-        game: &impl Saving, who: CharacterId, item: ItemId, price: u32,
-        name: &FileName, letters: Vec<u8>,
+        game: &impl Saving,
+        who: CharacterId,
+        item: ItemId,
+        price: u32,
+        name: &FileName,
+        letters: Vec<u8>,
     ) -> Option<Self> {
         let at = game.now().0;
         let from = PlayerFile::new(game.world(), who, at, Some((item, price)))?;
-        if &from.name == name { return None; }
-        Some(Self { at, from, to: To::Letters { name: name.clone(), bytes: letters, sender: who, item } })
+        if &from.name == name {
+            return None;
+        }
+        Some(Self {
+            at,
+            from,
+            to: To::Letters {
+                name: name.clone(),
+                bytes: letters,
+                sender: who,
+                item,
+            },
+        })
     }
 
     pub fn files(&self) -> (&PlayerFile, &To) {
@@ -89,7 +115,9 @@ impl Pair {
     pub fn record_delivery(self, world: &mut World, _: Apart) {
         match self.to {
             To::Hand(player) => player.remembered(world, self.at),
-            To::Letters { name, sender, item, .. } => crate::mail::sent(world, sender, item, &name),
+            To::Letters {
+                name, sender, item, ..
+            } => crate::mail::sent(world, sender, item, &name),
         }
         self.from.remembered(world, self.at);
     }

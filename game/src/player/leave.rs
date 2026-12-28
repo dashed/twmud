@@ -69,7 +69,10 @@ struct Preview {
 }
 
 pub(super) fn proposed(
-    world: &World, who: CharacterId, now: i64, post: Option<(ItemId, u32)>,
+    world: &World,
+    who: CharacterId,
+    now: i64,
+    post: Option<(ItemId, u32)>,
 ) -> Option<ToWrite> {
     let room = super::saving::IN_THE_GAME;
     let rent = crate::rent::Rates::of(room).asks(world, who);
@@ -89,7 +92,11 @@ pub(super) fn proposed(
 
 /// What a save has of somebody, who is only looked at.
 fn written(
-    world: &World, who: CharacterId, room: i32, now: i64, preview: Option<Preview>,
+    world: &World,
+    who: CharacterId,
+    room: i32,
+    now: i64,
+    preview: Option<Preview>,
 ) -> WrittenDown {
     let to_save = world.to_save(who, UnixTime(now));
     let to_save = to_save.ok_or(CannotSave::NoPlayer)?;
@@ -133,7 +140,11 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
 
 /// All that they wear and carry and a save keeps.
 fn items(
-    world: &World, who: CharacterId, lost: &mut usize, omit: Option<ItemId>, list: &mut Equipment,
+    world: &World,
+    who: CharacterId,
+    lost: &mut usize,
+    omit: Option<ItemId>,
+    list: &mut Equipment,
 ) -> Result<Items, NotPacked> {
     let mut items = Items::default();
     let holder = |place| match place {
