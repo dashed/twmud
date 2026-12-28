@@ -102,7 +102,8 @@ impl World {
         if let Purse::Hand(who) = purse {
             let acting = self.has_theirs(who);
             if acting != who {
-                let Some(Who::Shape(shape)) = self.characters.get_mut(acting).map(|c| &mut c.who) else {
+                let Some(Who::Shape(shape)) = self.characters.get_mut(acting).map(|c| &mut c.who)
+                else {
                     return false;
                 };
                 shape.coins_in_store.sets_stored_coins(amount);
