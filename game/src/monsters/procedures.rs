@@ -88,24 +88,45 @@ pub fn start(world: &mut World, who: CharacterId) {
     }
 }
 
+/// What one turn can ask of the rest of the game.
+pub trait Scene:
+    abilities::Scene
+    + crate::socials::Acting
+    + crate::carrying::Scene
+    + crate::fight::Cursed
+    + crate::fight::WithoutKiller
+    + crate::skills::Played
+    + crate::following::Obeying
+    + crate::hunt::Walks
+    + crate::speech::Speaking
+    + crate::calendar::Daytime
+    + crate::giving::Scene
+{
+}
+
 /// Whoever is of this kind has a turn, as every thirty pulses in peace and in each round of a fight. None if
 /// nothing here can do yet what it does then.
-pub fn turn<S>(scene: &mut S, kind: MonsterNumber) -> Option<Result<Procedure, Gone>>
-where
-    S: abilities::Scene
-        + crate::socials::Acting
-        + crate::carrying::Scene
-        + crate::fight::Cursed
-        + crate::fight::WithoutKiller
-        + crate::skills::Played
-        + crate::following::Obeying
-        + crate::hunt::Walks
-        + crate::speech::Speaking
-        + crate::calendar::Daytime
-        + crate::giving::Scene,
-{
+pub fn turn(scene: &mut impl Scene, kind: MonsterNumber) -> Option<Result<Procedure, Gone>> {
+    let selected = of_kind(scene.world(), scene.player(), kind);
+    perform(scene, kind, selected)
+}
+
+/// Only the driver calls a procedure on a body of another kind.
+pub trait Driver: Scene {}
+
+/// Like turns in drive/spells.c, choose the procedure directly from mob_specials.
+/// The actor keeps its own body, abilities and place in the world.
+pub fn as_listed(scene: &mut impl Driver, kind: MonsterNumber) -> Option<Result<Procedure, Gone>> {
+    perform(scene, kind, listed(kind))
+}
+
+fn perform(
+    scene: &mut impl Scene,
+    kind: MonsterNumber,
+    selected: Option<Compiled>,
+) -> Option<Result<Procedure, Gone>> {
     let who = scene.player();
-    let procedure = match of_kind(scene.world(), who, kind) {
+    let procedure = match selected {
         Some(TyrsisMagician) => {
             // Before checking whether it can cast. The ordinary command
             // can still fail, or there can be no ball. Either takes the turn.

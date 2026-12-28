@@ -6,4 +6,8 @@ bypass(F, File, Line) :- ref(F, "server::specials::in_item", _, File, Line),
 lookup(F) :- symbol(F, function, "of_kind"), defined_at(F, "game/src/monsters/procedures.rs", _).
 checks(F) :- rust:method_call(F, "numbered_monster", _, _).
 bypass(F, File, Line) :- lookup(F), !checks(F), defined_at(F, File, Line).
+% The comparison with a prescribed body and procedure is confined to the driver.
+bypass(F, File, Line) :- ref(F, "game::monsters::procedures::as_listed", _, File, Line).
+bypass(F, File, Line) :- ref(F, "game::monsters::procedures::perform", _, File, Line),
+  F != "game::monsters::procedures::turn", F != "game::monsters::procedures::as_listed".
 bypass(F, File, Line), runs(F, _)

@@ -803,6 +803,8 @@ impl Played for Play<'_, Doer> {
     }
 }
 
+impl<P> procedures::Scene for Play<'_, P> {}
+
 impl<P> abilities::Scene for Play<'_, P> {
     fn most(&self, who: CharacterId) -> fight::Most {
         recovery::most(self, who)

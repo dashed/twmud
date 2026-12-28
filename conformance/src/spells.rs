@@ -2198,7 +2198,7 @@ fn turn_result(server: &mut Program, command: &str) -> (Seen, bool) {
 impl Ours<'_> {
     fn turn(&mut self, kind: MonsterNumber) -> Option<(Seen, bool)> {
         // Whoever is gone by then had a turn.
-        let is_all = match procedures::turn(self, kind)? {
+        let is_all = match procedures::as_listed(self, kind)? {
             Ok(Procedure::Everything(_)) | Err(Gone) => true,
             Ok(Procedure::GoesOn(_)) => false,
             Ok(Procedure::Missing) => unreachable!("it has one"),
@@ -3915,6 +3915,9 @@ impl game::fight::Cursed for Ours<'_> {
         }
     }
 }
+
+impl procedures::Scene for Ours<'_> {}
+impl procedures::Driver for Ours<'_> {}
 
 impl abilities::Scene for Ours<'_> {
     fn most(&self, who: CharacterId) -> game::fight::Most {
