@@ -14,10 +14,11 @@ stepping(From, File, Line) :- name_step(Name), symbol(To, function, Name),
 % Inside the file adapter only the move can reserve a new name or release both.
 move_owner("hold", "server::files::Files::move_name").
 move_owner("answered", "server::files::Files::name_result").
+% Method names alone also match spells and the launcher. Only the server holds this reservation.
 held(From, Owner, File, Line) :- move_owner(Name, Owner), within(From, "server"),
   rust:method_call(From, Name, File, Line).
 held(From, Owner, File, Line) :- move_owner(Name, Owner), symbol(To, function, Name),
-  startsWith(To, "game::player::renaming::HeldNames::"), ref(From, To, _, File, Line).
+  startsWith(To, "game::player::renaming::HeldNames::"), ref(From, To, Kind, File, Line), Kind != "method".
 outside(From, File, Line) :- held(From, Owner, File, Line), From != Owner.
 in_string(F) :- symbol(F, function, "renaming"), within(F, "server::play").
 outside(From, File, Line) :- switches(From, File, Line), From != "server::files::Files::move_name".
