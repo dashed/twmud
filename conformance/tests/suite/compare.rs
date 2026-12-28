@@ -648,7 +648,9 @@ fn recorded(seed: u64) -> Vec<(&'static str, Value, Value)> {
         }
         for (i, name) in NAMES.iter().enumerate().take(sent.len()) {
             // What the server wrote in a pulse is one thing here, and heard when all of it is.
-            let h = report.heard[i].as_ref().expect("the client heard the server");
+            let h = report.heard[i]
+                .as_ref()
+                .expect("the client heard the server");
             assert_eq!(h.closed, gone[i]);
             heard[i] += usize::from(!h.closed);
             read[name] = json!(heard[i]);
