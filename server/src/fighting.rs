@@ -9,6 +9,7 @@ use game::monsters::{Scene, procedures};
 use game::program::Handled;
 use game::scraps::{self, Harm};
 use game::spells::{self, LetsOut, Unleashed};
+use game::telling::{Act, Telling, To};
 use game::world::live::{CharacterId, Gone, Here, ItemId};
 use game::world::number::Direction;
 use game::world::template;
@@ -29,6 +30,10 @@ impl<P> Flees for Play<'_, P> {
 }
 
 impl<P> Killing for Play<'_, P> {
+    fn act_during(&mut self, during: &WhileDying<'_>, act: &Act<'_>, to: To) {
+        self.during_death(during).act(act, to);
+    }
+
     fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId) {
         let death = during.death;
         let programs = self.programs();

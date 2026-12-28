@@ -14,6 +14,7 @@ pub use crate::color::colored;
 use crate::color::sign::{Sign, sign};
 use crate::color::{NORMAL, code_in_act};
 use crate::find::first_letters;
+use crate::moment::LastWords;
 use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
 use crate::world::flags::ItemFlags;
@@ -33,6 +34,11 @@ pub enum Attention {
 
 /// What telling needs to know of the players and the programs, besides the world.
 pub trait Connections: View {
+    /// Anyone still speaking during a death in this scene.
+    fn last_words(&self) -> LastWords<'_, CharacterId> {
+        LastWords::NONE
+    }
+
     fn attention(&self, who: CharacterId) -> Attention;
     /// All who play, the one who connected last first.
     fn playing(&self) -> Vec<CharacterId>;
@@ -459,7 +465,7 @@ fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
     if game.world().character(to).is_none() {
         return;
     }
-    let awake = game.world().is_awake(to);
+    let awake = game.world().awake_during(to, game.last_words());
     let reads = attention == Attention::Reads && (awake || felt);
     let notices = watches && awake && attention != Attention::Writes;
     if !(reads || notices) || act.hidden && !can_see(game, to, act.actor) {

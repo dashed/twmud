@@ -4,6 +4,7 @@
 use game::channels::Listening;
 use game::fight::{self, Killing, Loot, Moment};
 use game::moment::WhileDying;
+use game::telling::{Act, Telling, To};
 use game::world::live::{CharacterId, ItemId, Place, Settled, Things};
 
 use super::{Flight, Ours};
@@ -34,6 +35,11 @@ impl Ours<'_> {
 }
 
 impl Killing for Ours<'_> {
+    // The combat driver runs no program that stands the victim up.
+    fn act_during(&mut self, _: &WhileDying<'_>, act: &Act<'_>, to: To) {
+        self.act(act, to);
+    }
+
     fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId) {
         let death = during.death;
         let dead = death.who();

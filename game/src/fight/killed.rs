@@ -37,6 +37,9 @@ pub trait Killing: Dying + Listening {
     fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId);
     /// The programs of an item that somebody no longer has on: `oprog_remove_trigger`.
     fn is_taken_off(&mut self, item: ItemId, during: &WhileDying<'_>);
+
+    /// Last words can leave the victim standing for the announcements of the killing.
+    fn act_during(&mut self, during: &WhileDying<'_>, act: &Act<'_>, to: To);
     /// They take this out of what is left of somebody: [`carrying::loots`](crate::carrying::loots).
     fn takes_out_of(&mut self, who: CharacterId, what: Loot, remains: ItemId);
     /// A line for the file of who killed whom: `PKILL_LOG`.
@@ -77,7 +80,7 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     let is_there = scene.world().character(killer).is_some();
     let is_murder = by_a_player && is_there && !was_in_arena;
     let text = "$n is dead! $CGR.I.P.$CN";
-    scene.act(&Act::new(text, who).hidden(), To::Room);
+    scene.act_during(&during, &Act::new(text, who).hidden(), To::Room);
     let points = scene.world_mut().counts_a_kill(who, killer, is_murder);
     if is_murder && !scene.world().is_free_for_all() {
         takes_two(scene, killer, &during);
@@ -363,8 +366,13 @@ fn takes_two(scene: &mut impl Killing, killer: CharacterId, during: &WhileDying<
         let mine = Phrase::from("You take $p from ").words(&name);
         let theirs = Phrase::from("$n takes $p from ").words(&name);
         let end = "'s dead corpse.\n\r";
-        scene.act(&Act::new(mine.then(end), killer).with(item), To::Actor);
-        scene.act(
+        scene.act_during(
+            during,
+            &Act::new(mine.then(end), killer).with(item),
+            To::Actor,
+        );
+        scene.act_during(
+            during,
             &Act::new(theirs.then(end), killer).with(item).hidden(),
             To::Room,
         );

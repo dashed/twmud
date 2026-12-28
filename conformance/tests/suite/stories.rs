@@ -11402,7 +11402,9 @@ fn programs_of_fights_do_the_same() {
     for one in &told.tellings {
         let read = &one.read[&("the follower takes a ring".to_owned(), IDA.to_owned())];
         let (_, second) = read.split_once("The ring gives me seven.").expect(read);
-        let (_, zone) = second.split_once("The ring saw 7 points.").expect(read);
+        let (first, zone) = second.split_once("The ring saw 7 points.").expect(read);
+        let taken = "from an Orcish Raider's dead corpse.";
+        assert!(first.contains(taken) && zone.contains(taken), "{read}");
         assert!(zone.contains("After the ring I have 7 points."), "{read}");
     }
     told.are_read_in(

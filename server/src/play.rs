@@ -316,6 +316,10 @@ impl<P> game::actions::FileLog for Play<'_, P> {
 }
 
 impl<P> Connections for Play<'_, P> {
+    fn last_words(&self) -> LastWords<'_, CharacterId> {
+        self.last_words
+    }
+
     fn attention(&self, who: CharacterId) -> Attention {
         if self.arrives(who) {
             return Attention::Reads;

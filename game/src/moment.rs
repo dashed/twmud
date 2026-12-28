@@ -451,6 +451,8 @@ mod proofs {
                     assert_eq!(other.finish().unwrap().points().unwrap().points(), inner);
                     // An item taken before the return has a program too.
                     let removed = none.inside(&world, &during);
+                    assert_eq!(removed.position(who), Some(super::AT_DEATH));
+                    assert_eq!(removed.position(also), None);
                     assert_eq!(removed.hit_points(who), left);
                     assert!(removed.hit_points(also).is_none());
                     let take: bool = kani::any();

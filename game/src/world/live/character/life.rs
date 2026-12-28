@@ -91,7 +91,7 @@ use super::{Character, CharacterId, Energy, Who, World};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::race;
-use crate::moment::Standing;
+use crate::moment::{LastWords, Standing};
 use crate::random::Random;
 use crate::save::{Installed, LongText, record};
 
@@ -1025,10 +1025,17 @@ impl World {
     /// Whether somebody notices what happens around them: `AWAKE`. A number above all positions
     /// that have a name counts as one of somebody awake. Nobody does who is gone.
     pub fn is_awake(&self, who: CharacterId) -> bool {
+        self.awake_during(who, LastWords::NONE)
+    }
+
+    /// The position shown for a last speech also counts for hearing a room act.
+    /// Paralysis still keeps even a standing speaker from hearing.
+    pub(crate) fn awake_during(&self, who: CharacterId, words: LastWords<'_, CharacterId>) -> bool {
         let (Some(is), Some(flags)) = (self.character(who), self.flags_of(who)) else {
             return false;
         };
-        is.life.position().number() > Coded::from(Position::Sleeping).number()
+        let position = words.position(who).map_or(is.life.position(), Coded::from);
+        position.number() > Coded::from(Position::Sleeping).number()
             && !flags.affected.has(AffectFlags::PARALYSIS)
     }
 
