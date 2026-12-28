@@ -6,9 +6,9 @@ use super::reader::{Findings, Reader};
 use super::report::{LoadError, Note, Oddity, Problem, Record};
 use super::{Files, Numbered, Table};
 
-const SOCIALS: &str = "actions";
-const POSES: &str = "poses";
-const BLOWS: &str = "messages";
+pub(super) const SOCIALS: &str = "actions";
+pub(super) const POSES: &str = "poses";
+pub(super) const BLOWS: &str = "messages";
 pub(super) const FILES: [&str; 3] = [SOCIALS, POSES, BLOWS];
 
 /// The server has so many bytes for the word in front of a blow, or behind the last.
@@ -148,7 +148,9 @@ fn plain(file: &mut Reader) -> Result<Text, LoadError> {
     Ok(file.text_line()?.unwrap_or_default())
 }
 
-fn socials(file: &mut Reader) -> Result<Table<Social>, LoadError> {
+pub(super) const HIDDEN: &str = "whether a social is hidden";
+
+pub(super) fn socials(file: &mut Reader) -> Result<Table<Social>, LoadError> {
     let mut socials: Vec<Social> = Vec::new();
     loop {
         let command = file.scan("the command of a social")?;
@@ -156,7 +158,7 @@ fn socials(file: &mut Reader) -> Result<Table<Social>, LoadError> {
             break;
         }
         file.record = Some(Record::Social(command));
-        let hidden: i32 = file.scan("whether a social is hidden")?;
+        let hidden: i32 = file.scan(HIDDEN)?;
         // Social 178 of the shipped file, "beg", has none.
         let position = match socials.last() {
             Some(before) if !file.scan_has_number() => {
@@ -204,14 +206,17 @@ fn shown(file: &mut Reader) -> Result<Shown, LoadError> {
     })
 }
 
-fn poses(file: &mut Reader) -> Result<Vec<Pose>, LoadError> {
+pub(super) fn poses(file: &mut Reader) -> Result<Vec<Pose>, LoadError> {
     let mut poses = Vec::new();
     loop {
         let level = file.scan("the level for a pose")?;
         if level < 0 {
             return Ok(poses);
         }
-        file.record = Some(Record::Pose(poses.len()));
+        file.record = Some(Record::Pose {
+            which: poses.len(),
+            level,
+        });
         // One more place is for the end.
         if poses.len() + 1 == MOST {
             return Err(file.error(Problem::TooMany(MOST - 1)));
@@ -227,7 +232,7 @@ fn poses(file: &mut Reader) -> Result<Vec<Pose>, LoadError> {
     }
 }
 
-fn blows(file: &mut Reader) -> Result<Vec<Blow>, LoadError> {
+pub(super) fn blows(file: &mut Reader) -> Result<Vec<Blow>, LoadError> {
     let mut blows = Vec::new();
     loop {
         match file.scan_word() {

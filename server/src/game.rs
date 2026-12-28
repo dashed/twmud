@@ -36,7 +36,7 @@ use game::session::{
 use game::world::flags::PlayerFlags;
 use game::world::live::{CharacterId, ItemId, Known, RoomId, Timer, World};
 use game::world::number::RoomNumber;
-use game::world::template::Notice;
+use game::world::template::{LoadError, Notice, Reloaded, TextFile};
 use game::world::text::Text;
 use game::zones::Zones;
 use game::{auction, find, guilds, last_corpse, presence};
@@ -189,6 +189,11 @@ impl<P> readings::Reports for Play<'_, P> {
 }
 
 impl<P> Loading for Play<'_, P> {
+    fn reread(&mut self, file: TextFile) -> Result<Reloaded, LoadError> {
+        let from = self.game.files.text(file);
+        Rc::make_mut(&mut self.game.texts).reread(file, &from)
+    }
+
     fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad> {
         self.sessions.may_load(name)?;
         // LoadChar(READ_ALL) already reports the equipment and corrects any other name.

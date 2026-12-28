@@ -22,7 +22,7 @@ use game::player::readings;
 use game::save::{FileName, Installed};
 use game::session::Name;
 use game::world::live::Stale;
-use game::world::template::{self, Notice};
+use game::world::template::{self, Notice, TextFile};
 use machine::install::{Place, remove};
 use rules::install::{Failed, KeptError, Step, install, keeping_previous};
 
@@ -88,6 +88,22 @@ impl Files {
             files.insert(name, bytes);
         }
         Ok(files)
+    }
+
+    /// One file of texts a god asks to read again. Only these fixed names are opened.
+    pub fn text(&self, file: TextFile) -> template::Files {
+        let name = file.name();
+        let mut files = template::Files::default();
+        match fs::read(self.lib.join(name)) {
+            Ok(bytes) => files.insert(name, bytes),
+            Err(why) if matches!(file, TextFile::Page(_)) => {
+                // file_to_string reports a missing file only to stderr.
+                let _ = writeln!(io::stderr(), "{name}: {why}");
+            }
+            // `not_loaded` says why, to the log and to the god.
+            Err(_) => {}
+        }
+        files
     }
 
     /// The names that a normal startup reads.

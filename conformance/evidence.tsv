@@ -1267,6 +1267,7 @@ world	proof	kani	game::world::template::reader::proofs::an_i32_has_the_lower_bit
 world	proof	kani	game::world::template::reader::proofs::an_i8_has_the_lower_bits	proved	linux
 world	proof	kani	game::world::template::reader::proofs::an_i16_has_the_lower_bits	proved	linux
 world	proof	kani	game::world::template::reader::proofs::a_u32_has_the_lower_bits	proved	linux
+world	proof	kani	game::world::template::writing::proofs::a_line_goes_in_whole_or_stays_out	proved	linux
 world	proof	lean	rules::table::new_is_empty	proved	linux
 world	proof	lean	rules::table::get_gives_what_is_there	proved	linux
 world	proof	lean	rules::table::insert_changes_one_key	proved	linux

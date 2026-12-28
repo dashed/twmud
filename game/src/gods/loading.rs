@@ -1,15 +1,15 @@
 //! `load`: a god brings a monster or an item into the world, by the number of its kind or by its name.
 //! `do_make` in act.wizard.c. And `duplicate`, which brings more like a monster that is there: `do_dup`.
 //!
-//! A god can also bring a player without a link. Texts read again from their
-//! files are not ported: [`NotYet`].
+//! A god can also bring a player without a link and read rooms or texts anew.
+//! Only programs read again from their files still return [`NotYet`].
 
 use super::building::{Reading, from_load};
 use super::listings::listed;
 use super::places::is_a_monster;
 use super::through::has;
 use super::whom::trust;
-use crate::channels::log::the_file_has;
+use crate::channels::log::{all_gods_read, the_file_has};
 use crate::commands::{Group, begins, first_that_counts, halves, number, whole, without_sign};
 use crate::find::{self, People, Wanted};
 use crate::movement::come_into;
@@ -19,6 +19,7 @@ use crate::telling::{Act, Telling, To};
 use crate::world::live::{Character, CharacterId, Count, Place, World};
 use crate::world::making::Chosen;
 use crate::world::number::{ItemNumber, MonsterNumber};
+use crate::world::template::{LoadError, Notice, Page, Reloaded, TextFile};
 use crate::world::trust::{GREAT_GOD, LORD};
 use crate::zones::Sweeps;
 
@@ -41,8 +42,11 @@ enum How {
     Random(Chosen),
 }
 
-/// What `load player` asks of the server.
+/// What `load player` and `load file` ask of the server.
 pub trait Loading: Making + Sweeps + Reading {
+    /// Read only this file. Keep the table that was there if the new one cannot be read.
+    fn reread(&mut self, file: TextFile) -> Result<Reloaded, LoadError>;
+
     /// Bring one player from a save, with all that is theirs. Nobody controls them.
     /// No room yet. `None` if there is no readable save.
     fn bring_player(&mut self, name: &Name) -> Result<Option<CharacterId>, CannotLoad>;
@@ -93,7 +97,7 @@ pub fn load(game: &mut impl Loading, who: CharacterId, argument: &[u8]) -> Resul
         from_load(game, who, word);
     } else if is("file") {
         if trust(world, who) >= LORD {
-            return Err(NotYet);
+            return file(game, who, word);
         }
         game.tell(who, "Sorry, you cannot do this.\n\r");
     } else if is("player") {
@@ -144,6 +148,78 @@ fn requested(argument: &[u8]) -> Result<Chosen, &'static str> {
     }
     // The old command supplied an internal number in place of a position.
     Err("That chaos load couldn't be found.\n\r")
+}
+
+fn file(game: &mut impl Loading, who: CharacterId, word: &[u8]) -> Result<(), NotYet> {
+    use TextFile::{Actions, Messages, Page as Plain, Poses, Topics};
+
+    const USAGE: &str = concat!(
+        "Usage: load file <filename>\n\r",
+        "  where <filename> is one of these: actions, motd, help, helptable, info,\n\r",
+        "  credits, message, news, policy, poses, twstory, mobprog2, objprog2, roomprog2, zoneprog2 or imotd\n\r",
+    );
+    if word.is_empty() {
+        game.tell(who, USAGE);
+        return Ok(());
+    }
+
+    // One word that counts, but any fill words in front still belong to the name.
+    let (_, behind) = first_that_counts(word);
+    let name = &word[..word.len() - behind.len()];
+    let is = |file: &str| begins(name, file);
+    let (file, told) = if is("actions") || is("socials") {
+        (Actions, "Actions/Socials re-loaded.\n\r")
+    } else if is("motd") {
+        (Plain(Page::Notice(Notice::Today)), "MOTD re-loaded.\n\r")
+    } else if is("imotd") {
+        (
+            Plain(Page::Notice(Notice::TodayForGods)),
+            "IMOTD re-loaded.\n\r",
+        )
+    } else if is("help") {
+        (Plain(Page::Help), "Help re-loaded.\n\r")
+    } else if is("helptable") {
+        (Topics, "Help Table Reloaded\n\r")
+    } else if is("credits") {
+        (Plain(Page::Credits), "Credits re-loaded.\n\r")
+    } else if is("info") {
+        (Plain(Page::Info), "Info re-loaded.\n\r")
+    } else if is("message") {
+        (Messages, "Messages re-loaded.\n\r")
+    } else if is("news") {
+        (Plain(Page::Notice(Notice::News)), "News re-loaded.\n\r")
+    } else if is("policy") {
+        (Plain(Page::Policy), "Policy re-loaded.\n\r")
+    } else if is("poses") {
+        (Poses, "Poses re-loaded.\n\r")
+    } else if is("twstory") {
+        (Plain(Page::Story), "TWStory re-loaded.\n\r")
+    } else if is("mobprog2")
+        || is("objprog2")
+        || is("roomprog2")
+        || is("zoneprog2")
+        || is("smobprog2")
+    {
+        return Err(NotYet);
+    } else {
+        game.tell(who, "I don't recognize that name.\n\r");
+        return Ok(());
+    };
+    let name = file.name();
+    match game.reread(file) {
+        Ok(Reloaded::Whole) => game.tell(who, told),
+        Ok(Reloaded::Short) => {
+            all_gods_read(game, &format!("file_to_string: \"{name}\" to big"));
+            game.tell(who, told);
+        }
+        Err(why) => {
+            let why = file.why(&why);
+            let line = format!("The file {name} was not loaded: {why}. The old texts stay.");
+            all_gods_read(game, &line);
+            game.tell(who, &format!("{line}\n\r"));
+        }
+    }
+    Ok(())
 }
 
 fn player(game: &mut impl Loading, who: CharacterId, word: &[u8]) {

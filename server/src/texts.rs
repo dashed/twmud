@@ -1,7 +1,7 @@
-//! The texts that the server reads as it starts and only shows.
+//! Texts shown to players, read at startup and again at the request of a god.
 
 use game::reading::Help;
-use game::world::template::{Deeds, Files, LoadError, Writings};
+use game::world::template::{Deeds, Files, LoadError, Page, Reloaded, TextFile, Writings};
 use game::world::text::Text;
 
 #[derive(Clone)]
@@ -19,6 +19,15 @@ impl Texts {
             deeds: Deeds::load(files)?,
             writings,
         })
+    }
+
+    /// The help is always that of the page and topics in these writings.
+    pub fn reread(&mut self, file: TextFile, files: &Files) -> Result<Reloaded, LoadError> {
+        let got = file.replace(files, &mut self.writings, &mut self.deeds)?;
+        if matches!(file, TextFile::Topics | TextFile::Page(Page::Help)) {
+            self.help = Help::new(&self.writings.help, &self.writings.topics);
+        }
+        Ok(got)
     }
 
     /// What the n-th one who connects reads first. They follow each other: `load_next_greet`.

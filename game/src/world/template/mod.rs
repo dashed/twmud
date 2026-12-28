@@ -17,6 +17,7 @@ mod item;
 mod monster;
 mod program;
 mod reader;
+mod reload;
 mod report;
 mod room;
 mod shop;
@@ -29,13 +30,14 @@ pub(crate) use item::with_the_place_of_a_light;
 pub use item::{Effect, ItemTemplate, MOST_EFFECTS};
 pub use monster::{Dice, HitPoints, Immunity, MonsterTemplate, Sounds};
 pub use program::{Constant, Function, OldProgram, Programs, Script, Trigger, parameters};
+pub use reload::{Reloaded, TextFile};
 pub use report::{LoadError, Note, Oddity, Place, Problem, Record, Reference, Target};
 pub(super) use room::empty;
 pub use room::{Exit, ExitText, LAST_ROOM, River, Room, RoomDescription, RoomTraits, Teleport};
 pub(crate) use room::{ReadRoom, read_rooms};
 pub use shop::{Hours, Message, Messages, Shop};
 pub use table::{Numbered, Table};
-pub use writing::{Guide, Notice, Topic, Writings};
+pub use writing::{Guide, Notice, Page, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 
 /// The size of one line of numbers, including its terminating zero.

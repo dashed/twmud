@@ -2590,6 +2590,27 @@ fn commands(seed: u64) -> History {
             7,
         )
         .step(
+            "the files again",
+            &[
+                (GOD, "load file"),
+                (GOD, "load file the news"),
+                (GOD, "load file ac"),
+                (GOD, "load file socials"),
+                (GOD, "load file m"),
+                (GOD, "load file i"),
+                (GOD, "load file h"),
+                (GOD, "load file helpt"),
+                (GOD, "load file cred"),
+                (GOD, "load file info"),
+                (GOD, "load file me"),
+                (GOD, "load file news"),
+                (GOD, "load file p"),
+                (GOD, "load file pos"),
+                (GOD, "load file twstory"),
+            ],
+            18,
+        )
+        .step(
             "they read",
             &[
                 (ANN, "help"),
@@ -9502,6 +9523,20 @@ fn commands_do_the_same() {
             ("the last line", GOD, "look at the rain"),
             ("the last line", GOD, "take shelter."),
         ],
+    );
+    told.are_read_in(
+        &[
+            ("the files again", GOD, "I don't recognize that name."),
+            ("the files again", GOD, "Actions/Socials re-loaded."),
+            ("the files again", GOD, "Help Table Reloaded"),
+            ("the files again", GOD, "Messages re-loaded."),
+            ("the files again", GOD, "News re-loaded."),
+            ("the files again", GOD, "IMOTD re-loaded."),
+            ("the files again", GOD, "Policy re-loaded."),
+            ("the files again", GOD, "Poses re-loaded."),
+            ("the files again", GOD, "TWStory re-loaded."),
+        ],
+        &[],
     );
     let seen = &mut told.seen;
     shoots.are_read(&["roars angrily and charges!"]);

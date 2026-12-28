@@ -9,8 +9,11 @@ use conformance::land::{Character, Land, Room};
 use conformance::scratch;
 use conformance::telling::{Does, Event, Say, Scene, Server};
 use ephyra::Source;
-use game::commands::Command;
-use game::world::template::{Deeds, Note, Oddity};
+use game::commands::{Command, CommandNumber};
+use game::reading::Answer;
+use game::world::template::{Deeds, Note, Oddity, Page, Reloaded, TextFile};
+use server::files::Files;
+use server::texts::Texts;
 
 use super::small::{Lib, damage};
 use super::{delete, files, says_where, shipped, world, write};
@@ -143,7 +146,7 @@ fn small_files_of_deeds_are_the_servers() {
 }
 
 /// A god loads each of the files while the game runs. Of a damaged one the server takes nothing, says
-/// why, and goes on with the old texts. In `game` that is so by itself: there are texts or an error.
+/// why, and goes on with the old texts. Ask the same of the running game and the Rust reader.
 #[test]
 fn no_damaged_file_ends_a_running_server() {
     let lib = scratch("deeds");
@@ -154,6 +157,9 @@ fn no_damaged_file_ends_a_running_server() {
     }
     let mut server = Server::new(&driver("telling", Build::Normal));
     server.read_deeds(&lib);
+    let mut rust = Texts::load(&world::files(&shipped())).unwrap();
+    let disk = Files::of(&lib);
+    let read_again = |texts: &mut Texts, file| texts.reread(file, &disk.text(file));
     let god = Character {
         room: Some(0),
         words: "nobody".into(),
@@ -189,10 +195,10 @@ fn no_damaged_file_ends_a_running_server() {
 
     let smile = types("smile", "");
     assert!(smile.contains("smile"), "{smile}");
-    for (name, word) in [
-        ("actions", "actions"),
-        ("poses", "poses"),
-        ("messages", "message"),
+    for (name, word, file) in [
+        ("actions", "actions", TextFile::Actions),
+        ("poses", "poses", TextFile::Poses),
+        ("messages", "message", TextFile::Messages),
     ] {
         let whole = read(name);
         let half = whole[..whole.len() / 2].to_vec();
@@ -233,25 +239,73 @@ fn no_damaged_file_ends_a_running_server() {
             let is_refused =
                 answer.contains("was not loaded") && answer.contains("The old texts stay");
             assert_eq!(is_refused, Deeds::load(&files).is_err(), "{name}: {answer}");
+            let before = rust.deeds.clone();
+            let got = read_again(&mut rust, file);
+            assert_eq!(got.is_err(), is_refused, "{name}: {answer}");
+            if let Err(why) = got {
+                let why = file.why(&why);
+                assert!(answer.contains(&why), "{name}: {answer:?} lacks {why}");
+                assert_eq!(rust.deeds, before);
+            } else {
+                assert_eq!(rust.deeds, Deeds::load(&files).unwrap());
+            }
             assert_eq!(types("smile", ""), smile);
             fs::write(lib.join(name), &whole).unwrap();
         }
         assert!(types("load", &format!(" file {word}")).contains("re-loaded"));
+        assert_eq!(read_again(&mut rust, file), Ok(Reloaded::Whole));
     }
 
     // The topics of the help stay, too, when their file is gone.
     let topics = lib.join("help_table");
     let load = " file helptable";
+    let topic = |texts: &Texts, what: &str| {
+        let expected = format!("sword\n\rA sword is {what}.\n\r");
+        assert_eq!(
+            texts.help.answer(b"sword"),
+            Answer::Long(expected.into_bytes())
+        );
+    };
     fs::write(&topics, "sword\nA sword is sharp.\n#~\n").unwrap();
     assert!(types("load", load).contains("Reloaded"));
+    assert_eq!(read_again(&mut rust, TextFile::Topics), Ok(Reloaded::Whole));
     fs::remove_file(&topics).unwrap();
     for _ in 0..2 {
         assert!(types("load", load).contains("The old texts stay"));
         assert!(types("help", " sword").contains("A sword is sharp."));
+        let why = read_again(&mut rust, TextFile::Topics).unwrap_err();
+        assert_eq!(TextFile::Topics.why(&why), "it cannot be opened");
+        topic(&rust, "sharp");
     }
     fs::write(&topics, "sword\nA sword is long.\n#~\n").unwrap();
     assert!(types("load", load).contains("Reloaded"));
     assert!(types("help", " sword").contains("A sword is long."));
+    assert_eq!(read_again(&mut rust, TextFile::Topics), Ok(Reloaded::Whole));
+    topic(&rust, "long");
+    // A final topic can go up to the end of the file.
+    fs::write(&topics, "sword\nA sword is heavy.\n").unwrap();
+    assert!(types("load", load).contains("Reloaded"));
+    assert!(types("help", " sword").contains("A sword is heavy."));
+    assert_eq!(read_again(&mut rust, TextFile::Topics), Ok(Reloaded::Whole));
+    topic(&rust, "heavy");
+
+    // The main page can change without disturbing any of the topics.
+    let help = TextFile::Page(Page::Help);
+    let page = lib.join("help");
+    for (line, result) in [
+        ("Turn the page.\n".to_owned(), Reloaded::Whole),
+        (
+            "Only this.\n".to_owned() + &"x".repeat(4090),
+            Reloaded::Short,
+        ),
+    ] {
+        fs::write(&page, line).unwrap();
+        assert!(types("load", " file help").contains("Help re-loaded."));
+        assert_eq!(read_again(&mut rust, help), Ok(result));
+        let shown = types("help", "");
+        assert_eq!(rust.help.answer(b""), Answer::Long(shown.into_bytes()));
+        topic(&rust, "heavy");
+    }
 
     // A good file counts at once, and as often as it is loaded.
     for text in ["You beam", "You grin a little", "You show your teeth"] {
@@ -259,6 +313,13 @@ fn no_damaged_file_ends_a_running_server() {
         fs::write(lib.join("actions"), old).unwrap();
         types("load", " file actions");
         assert!(types("smile", "").starts_with(text));
+        const SMILE: CommandNumber = CommandNumber::of("smile");
+        assert_eq!(
+            read_again(&mut rust, TextFile::Actions),
+            Ok(Reloaded::Whole)
+        );
+        let ours = rust.deeds.socials.find(i32::from(SMILE.0)).unwrap();
+        assert_eq!(ours.alone.actor.as_bytes(), text.as_bytes());
     }
     fs::remove_dir_all(lib).unwrap();
 }

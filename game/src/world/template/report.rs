@@ -37,8 +37,11 @@ pub enum Record {
     Shop(usize),
     /// By the number of its command.
     Social(i32),
-    /// Counted from 0.
-    Pose(usize),
+    /// Counted from 0. If a file is damaged the god reads the level, too.
+    Pose {
+        which: usize,
+        level: i32,
+    },
     /// By the number of the attack.
     Blow(i32),
     /// What the help says about a zone, by its number in that file.
@@ -54,7 +57,7 @@ impl fmt::Display for Record {
             Record::Zone(number) => write!(f, "zone {number}"),
             Record::Shop(which) => write!(f, "shop {which}"),
             Record::Social(command) => write!(f, "social {command}"),
-            Record::Pose(which) => write!(f, "pose {which}"),
+            Record::Pose { which, .. } => write!(f, "pose {which}"),
             Record::Blow(attack) => write!(f, "blow {attack}"),
             Record::Guide(number) => write!(f, "the help on zone {number}"),
         }
