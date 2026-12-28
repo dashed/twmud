@@ -114,6 +114,8 @@ pub enum Called {
     Command(Handler),
     /// A player typed the full registered spelling and reached its handler.
     Typed(Command),
+    /// A monster reached the command from a program of either language.
+    ByProgram(Command),
     Procedure(Procedure),
 }
 

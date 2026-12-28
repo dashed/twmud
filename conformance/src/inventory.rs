@@ -574,10 +574,10 @@ impl World {
             let file = self.root.join("handled");
             if build == Build::Observed {
                 command.env("INVENTORY_HANDLED", &file);
-                command.env("INVENTORY_MONSTERS", self.root.join("handled-by-monsters"));
             } else {
                 insert(command, build, "INVENTORY_HANDLED", &file);
             }
+            command.env("INVENTORY_MONSTERS", self.root.join("handled-by-monsters"));
         }
     }
 

@@ -24,10 +24,16 @@ use crate::specials;
 /// The trust from which on the log keeps no commands: `HIGH_LOG_ALL` is one less.
 const NOT_WATCHED: i8 = 10;
 
+enum Source<'a> {
+    Typed(&'a TypedLine),
+    Program,
+    Other,
+}
+
 pub struct Acting<'a> {
     play: Play<'a, Doer>,
     /// Only on the outer command of an actual line. Nothing keeps the text.
-    typed: Option<&'a TypedLine>,
+    source: Source<'a>,
     /// Their death, while it is being told. Only their own program can use it. See
     /// [`game::moment::Acting`].
     dies: Option<&'a Settled>,
@@ -48,13 +54,13 @@ impl<'a> Acting<'a> {
     pub fn of<P>(play: &'a mut Play<'_, P>, who: CharacterId, whose: Whose) -> Acting<'a> {
         Acting {
             play: play.playing_as(who, whose),
-            typed: None,
+            source: Source::Other,
             dies: None,
         }
     }
 
     pub(crate) fn typed(mut self, line: &'a TypedLine) {
-        self.typed = Some(line);
+        self.source = Source::Typed(line);
         self.does(line);
     }
 
@@ -65,6 +71,7 @@ impl<'a> Acting<'a> {
             moment::Acting::Dies(who) => (who.id(), Some(who.death())),
         };
         Acting {
+            source: Source::Program,
             dies,
             ..Acting::of(play, who, Whose::HANDED_ON)
         }
@@ -270,11 +277,17 @@ impl Scene for Acting<'_> {
                 let command = given.call.command();
                 // Count literal spellings only. An abbreviation can run the
                 // handler, as can an alias, a program or a nested command.
-                if let Some(line) = self.typed
+                if let Source::Typed(line) = self.source
                     && let Some(rest) = line.strip_prefix(command.name().as_bytes())
                     && (rest.is_empty() || rest.starts_with(b" "))
                 {
                     self.play.game.called.insert(Called::Typed(command));
+                }
+                if let Source::Program = self.source
+                    && let Some(actor) = self.play.game.world.character(given.who)
+                    && !actor.is_player()
+                {
+                    self.play.game.called.insert(Called::ByProgram(command));
                 }
                 does(&mut self.play, given);
             }

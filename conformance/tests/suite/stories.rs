@@ -4885,6 +4885,23 @@ fn tell(history: &History) -> (Seen, Telling) {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
     }
+    if history.name == "programs" {
+        // The player refusals in the gods story cannot answer this. Both tracking
+        // words have one handler but lead to different searches.
+        let monsters = there.world.handled_by_monsters();
+        for command in program_words() {
+            let word = command.name();
+            assert!(
+                monsters.contains(word),
+                "no C++ monster reached {word} in {seed}"
+            );
+            let entry = Called::ByProgram(command);
+            assert!(
+                here.seen.called.contains(&format!("{entry:?}")),
+                "no Rust monster program reached {word} in {seed}"
+            );
+        }
+    }
     if history.name == "commands" {
         for record in [&there, &here] {
             for (file, said) in [

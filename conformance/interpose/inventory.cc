@@ -7,7 +7,8 @@
  *                     reads it. Handlers are written as addresses, for nm to name.
  * INVENTORY_HANDLED   go on, and write to this file the name of each command whose handler a
  *                     player reaches, once. The table is changed for that: each entry calls
- *                     its handler through a function of its own. */
+ *                     its handler through a function of its own.
+ * INVENTORY_MONSTERS  a separate list of entries reached by monsters without a player. */
 
 #include "config.h"
 #include <link.h>
@@ -144,13 +145,16 @@ static void write_tables(FILE *out)
 typedef void (*handler)(struct char_data *, char *, int);
 enum { MAX_COMMANDS = 700 };
 static handler handlers[MAX_COMMANDS];
-static bool seen[MAX_COMMANDS];
+static bool seen[MAX_COMMANDS], by_monsters[MAX_COMMANDS];
 
-static void note(int n)
+static void note(int n, bool monster)
 {
-    if (seen[n]) return;
-    seen[n] = true;
-    if (FILE *out = fopen(getenv("INVENTORY_HANDLED"), "a")) {
+    bool *list = monster ? by_monsters : seen;
+    if (list[n]) return;
+    list[n] = true;
+    const char *path = getenv(monster ? "INVENTORY_MONSTERS" : "INVENTORY_HANDLED");
+    if (!path) return;
+    if (FILE *out = fopen(path, "a")) {
         fprintf(out, "%s\n", commands()[n].name);
         fclose(out);
     }
@@ -160,7 +164,8 @@ static void note(int n)
 template <int N> struct Entry {
     static void handle(struct char_data *ch, char *argument, int index)
     {
-        if (ch->desc) note(N); /* monsters use the same table */
+        if (ch->desc) note(N, false);
+        else if ((ch->specials.mob_act & (ACT_ISNPC | ACT_POLYSELF)) == ACT_ISNPC) note(N, true);
         handlers[N](ch, argument, index);
     }
     static void take_over(int count)
