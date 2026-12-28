@@ -223,9 +223,18 @@ impl Files {
         use Holds::*;
         let mine = Entry::new(Theirs);
         let empty = Entry::new(Nothing);
-        let adding = Entry { durable: Nothing, current: Theirs };
-        let removing = Entry { durable: Theirs, current: Nothing };
-        let clearing = Entry { durable: Stale, current: Nothing };
+        let adding = Entry {
+            durable: Nothing,
+            current: Theirs,
+        };
+        let removing = Entry {
+            durable: Theirs,
+            current: Nothing,
+        };
+        let clearing = Entry {
+            durable: Stale,
+            current: Nothing,
+        };
 
         let plan = request.mail;
         let letters = if plan.letters { mine } else { empty };
@@ -296,8 +305,16 @@ fn check_cut(
 #[kani::unwind(6)]
 fn the_first_cut_can_always_be_resumed() {
     let plan: Intent = kani::any();
-    let request = Pending { from: 1, to: 2, mail: plan };
-    let mut disk = Drive { plan, files: Files::before(plan), left: kani::any() };
+    let request = Pending {
+        from: 1,
+        to: 2,
+        mail: plan,
+    };
+    let mut disk = Drive {
+        plan,
+        files: Files::before(plan),
+        left: kani::any(),
+    };
     let quiet = disk.left == u8::MAX;
     let answer = request.change(&mut disk);
     assert_ne!(answer, Ok(Name::Former));
@@ -313,8 +330,15 @@ fn the_first_cut_can_always_be_resumed() {
 #[kani::unwind(6)]
 fn the_letters_follow_the_only_name() {
     let plan: Intent = kani::any();
-    let request = Pending { from: 1, to: 2, mail: plan };
-    let entry = || Entry { durable: kani::any(), current: kani::any() };
+    let request = Pending {
+        from: 1,
+        to: 2,
+        mail: plan,
+    };
+    let entry = || Entry {
+        durable: kani::any(),
+        current: kani::any(),
+    };
     let files = Files {
         record: Entry {
             durable: kani::any::<bool>().then_some(request),
@@ -327,12 +351,20 @@ fn the_letters_follow_the_only_name() {
     };
     kani::assume(files.recoverable(request));
     let settled = (files == Files::before(plan) || files == Files::after(plan)).then_some(files);
-    let mut disk = Drive { plan, files, left: kani::any() };
+    let mut disk = Drive {
+        plan,
+        files,
+        left: kani::any(),
+    };
     let quiet = disk.left == u8::MAX;
     let answer = request.resume(&mut disk);
     kani::cover!(quiet && answer == Ok(Name::Former) && plan.letters && plan.stale);
-    kani::cover!(quiet && answer == Ok(Name::Latter) && files.new_save.current != files.new_save.durable);
-    kani::cover!(quiet && answer == Ok(Name::Latter) && files.old_save.current != files.old_save.durable);
+    kani::cover!(
+        quiet && answer == Ok(Name::Latter) && files.new_save.current != files.new_save.durable
+    );
+    kani::cover!(
+        quiet && answer == Ok(Name::Latter) && files.old_save.current != files.old_save.durable
+    );
     kani::cover!(quiet && files.new_mail.current != files.new_mail.durable);
     kani::cover!(quiet && files.old_mail.current != files.old_mail.durable);
     kani::cover!(quiet && files.record.current.is_none() && files.record.durable.is_some());
@@ -345,8 +377,15 @@ fn the_letters_follow_the_only_name() {
 #[kani::proof]
 #[kani::unwind(6)]
 fn two_cuts_and_a_quiet_boot() {
-    let plan = Intent { letters: kani::any(), stale: true };
-    let request = Pending { from: 1, to: 2, mail: plan };
+    let plan = Intent {
+        letters: kani::any(),
+        stale: true,
+    };
+    let request = Pending {
+        from: 1,
+        to: 2,
+        mail: plan,
+    };
     // Right after publishing the record, or after flushing the new name.
     let mut disk = Drive {
         plan,
@@ -381,7 +420,10 @@ fn only_a_complete_name_can_be_used() {
     use Pair::*;
     let (intent, save, letters): (Intent, Pair, Pair) = kani::any();
     let action = intent.next(save, letters);
-    let initial = Found { save, mail: letters };
+    let initial = Found {
+        save,
+        mail: letters,
+    };
     let request = Pending::for_move(1_u8, 2, initial);
     assert!(request.is_some() == (save == Old && letters != Same));
     if let Some(request) = request {

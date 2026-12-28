@@ -774,7 +774,12 @@ fn a_new_name_is_the_same_in_both_servers() {
     let mail = |name| library.join(game::mail::file_name(name));
     fs::create_dir_all(both.files.lib().join("mail/p")).unwrap();
     let setup = (characters(), gens::bool(), gens::bool(), gens::bool());
-    let cases = ["has another name", "takes letters", "leaves none", "a restart"];
+    let cases = [
+        "has another name",
+        "takes letters",
+        "leaves none",
+        "a restart",
+    ];
     reaches(&cases, 60, setup, |(save, incoming, stale, interrupt)| {
         let mut files = Store::default();
         for name in [NAME, TAKEN] {
@@ -810,11 +815,16 @@ fn a_new_name_is_the_same_in_both_servers() {
                         Err(why) if why.kind() == std::io::ErrorKind::NotFound => None,
                         Err(why) => panic!("{}: {why}", file.display()),
                     };
-                    assert!(there.as_deref() == bytes.map(|b| &b[..]), "{when}: {name:?}");
+                    assert!(
+                        there.as_deref() == bytes.map(|b| &b[..]),
+                        "{when}: {name:?}"
+                    );
                 }
             }
         };
-        let (save, _) = game::save::read(&files.saves[&old]).unwrap().accept_losses();
+        let (save, _) = game::save::read(&files.saves[&old])
+            .unwrap()
+            .accept_losses();
         let (mut sessions, arrival) = alone(NAME.as_bytes());
         let entered = enter(&mut parts(&mut both.world, &mut Lowest), arrival, save);
         let (who, room) = (entered.who, entered.room);
@@ -871,7 +881,9 @@ fn a_new_name_is_the_same_in_both_servers() {
 
         assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
         let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
-        files.saves.insert(free.clone(), left.saved.save.to_bytes().unwrap().into());
+        files
+            .saves
+            .insert(free.clone(), left.saved.save.to_bytes().unwrap().into());
         are_there(&files, "after a save");
         assert_eq!(both.world.check(), Vec::<String>::new());
         cover(true, "has another name");

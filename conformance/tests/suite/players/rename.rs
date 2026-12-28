@@ -53,7 +53,12 @@ impl Store {
         }
         let save = Arc::clone(&self.saves[old]);
         let mail = self.letters.get(old).cloned();
-        let mut disk = Chosen { store: self, old, new, interrupt };
+        let mut disk = Chosen {
+            store: self,
+            old,
+            new,
+            interrupt,
+        };
         let request = Pending::for_move(old.clone(), new.clone(), disk.found().unwrap()).unwrap();
         let outcome = request.change(&mut disk);
         if interrupt {
