@@ -5,7 +5,7 @@ use std::fs;
 use std::process::Command;
 
 use conformance::asked::Asked;
-use conformance::evidence::On;
+use conformance::evidence::{Id, Kind, Need, On};
 use conformance::properties::{self, Property};
 use conformance::{repo, scratch};
 use ephyra::gens;
@@ -113,7 +113,7 @@ fn a_property_says_what_it_did() {
     assert!(property.outcomes["rare"] >= 1 && property.took.as_nanos() > 0);
     assert!(places.contains(&property.at), "{}", property.at);
     let on = |system, places: &BTreeSet<String>, ran: &[Property]| {
-        properties::judge(places, &[(system, ran.to_vec())]).0
+        properties::judge(places, &[(system, ran.to_vec())], &[]).0
     };
     let only = BTreeSet::from([property.at.clone()]);
     let judge = |ran: &[Property]| on(On::Linux, &only, ran);
@@ -127,13 +127,45 @@ fn a_property_says_what_it_did() {
     assert!(missed.iter().all(says), "{missed:?}");
     assert_eq!(on(On::Macos, &places, &ran), [""; 0]);
     let both = [(On::Linux, Vec::new()), (On::Macos, ran.clone())];
-    let (missed, report) = properties::judge(&only, &both);
+    let (missed, report) = properties::judge(&only, &both, &[]);
     let why = format!("{}: no line says that this property ran", property.at);
     assert_eq!(missed, [format!("on linux: {why}")]);
     assert!(report.contains(&format!("- {why}\n")), "{report}");
     assert!(report.contains("on macos: 1 properties at 1 of the 1 places"));
     let unknown = on(On::Macos, &BTreeSet::new(), &ran);
     assert!(unknown[0].contains("the source has none there"));
+
+    // A shared test passed, but where is its generated work on the Mac? A different caller
+    // of the same helper or a record without the requested outcome cannot replace it.
+    let need = Need {
+        capability: "evidence".into(),
+        kind: Kind::Live,
+        id: Id {
+            source: "suite".into(),
+            name: NAME.into(),
+        },
+        outcome: "ok".into(),
+        on: On::Any,
+    };
+    let paired = |mac, need: Need| {
+        let both = [(On::Linux, ran.clone()), (On::Macos, mac)];
+        properties::judge(&only, &both, &[need]).0
+    };
+    assert!(paired(ran.clone(), need.clone()).is_empty());
+    let absent = paired(Vec::new(), need.clone());
+    assert_eq!(absent.len(), 1);
+    assert!(absent[0].starts_with("on macos:") && absent[0].contains(NAME));
+    let mut other = property.clone();
+    other.test = "another::test".into();
+    assert_eq!(paired(vec![other], need.clone()), absent);
+    let mut incomplete = property.clone();
+    incomplete.outcomes.clear();
+    assert_eq!(paired(vec![incomplete], need.clone()), absent);
+    let local = Need {
+        on: On::Linux,
+        ..need
+    };
+    assert!(paired(Vec::new(), local).is_empty());
 
     // A replay token needs its seed, and no outcome can occur in more cases than ran.
     let mut broken = property.clone();
@@ -158,7 +190,7 @@ fn a_property_says_what_it_did() {
     seldom.outcomes = outcomes
         .map(|(name, times)| (name.to_owned(), times))
         .into();
-    let (wrong, report) = properties::judge(&only, &[(On::Linux, vec![seldom.clone()])]);
+    let (wrong, report) = properties::judge(&only, &[(On::Linux, vec![seldom.clone()])], &[]);
     assert_eq!(wrong, [""; 0]);
     let first = "3 outcomes came up in less than 2 % of their cases, the rarest in 0.00 %: never<";
     assert!(report.contains(first), "{report}");
@@ -169,7 +201,7 @@ fn a_property_says_what_it_did() {
     assert_eq!(named, expected);
     // Those of these tests are rare on purpose.
     seldom.test = NAME.into();
-    let (_, report) = properties::judge(&only, &[(On::Linux, vec![seldom])]);
+    let (_, report) = properties::judge(&only, &[(On::Linux, vec![seldom])], &[]);
     assert!(!report.contains("outcomes came up"), "{report}");
 
     let point = format!("{}:3", property.seeds[0]);

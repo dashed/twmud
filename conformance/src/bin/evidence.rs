@@ -58,8 +58,8 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     let places = properties::places(repo(), "conformance/tests/suite")?;
     let generated = folders.iter().zip(&runs);
     let generated = generated.map(|(logs, (from, _))| Ok((*from, properties::folder(logs)?)));
-    let (wrong, inputs) =
-        properties::judge(&places, &generated.collect::<Result<Vec<_>, String>>()?);
+    let generated = generated.collect::<Result<Vec<_>, String>>()?;
+    let (wrong, inputs) = properties::judge(&places, &generated, &needs);
     println!("### Evidence for {commit} on {system}\n\n{report}\n{inputs}");
     problems.extend(wrong);
     let slow = runs.iter().flat_map(|(_, ran)| too_slow(&may_be_slow, ran));

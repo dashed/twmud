@@ -15,7 +15,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::asked::Asked;
-use crate::evidence::On;
+use crate::evidence::{Need, On};
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
@@ -176,10 +176,33 @@ fn asks(line: &str) -> bool {
     })
 }
 
+/// With both systems present, ask for the same property calls and outcome names from a Mac,
+/// except where the suite itself only runs on Linux. Seeds and retries may differ.
+fn missing_on_mac(runs: &[(On, Vec<Property>)], needs: &[Need]) -> Vec<String> {
+    let linux_only = needs.iter().filter(|n| n.id.source == "suite" && n.on == On::Linux);
+    let exempt: BTreeSet<_> = linux_only.map(|n| n.id.name.as_str()).collect();
+    let seen = |system| {
+        let here = runs.iter().filter(|(from, _)| *from == system);
+        here.flat_map(|(_, rows)| rows)
+            .map(|p| (&p.at, &p.test, p.outcomes.keys().collect::<Vec<_>>()))
+            .collect::<BTreeSet<_>>()
+    };
+    let (linux, mac) = (seen(On::Linux), seen(On::Macos));
+    linux
+        .difference(&mac)
+        .filter(|(_, name, _)| !exempt.contains(name.as_str()))
+        .map(|(at, name, labels)| format!("{at}: {name}: no record with outcomes {labels:?}"))
+        .collect()
+}
+
 /// What the properties in these logs did, by the system that each is from, against the places that ask for
 /// one: what is missing or wrong, and a report that names it too. Each system is judged by itself, or one
 /// could hide what is missing on the other.
-pub fn judge(places: &BTreeSet<String>, runs: &[(On, Vec<Property>)]) -> (Vec<String>, String) {
+pub fn judge(
+    places: &BTreeSet<String>,
+    runs: &[(On, Vec<Property>)],
+    needs: &[Need],
+) -> (Vec<String>, String) {
     let (mut problems, mut report) = (Vec::new(), String::new());
     let systems: BTreeSet<On> = runs.iter().map(|(from, _)| *from).collect();
     for system in systems {
@@ -194,7 +217,9 @@ pub fn judge(places: &BTreeSet<String>, runs: &[(On, Vec<Property>)]) -> (Vec<St
             unknown.map(|at| format!("{at}: a property ran, and the source has none there")),
         );
         // Some tests run on Linux only, and none with generated inputs on a Mac only.
-        if system != On::Macos {
+        if system == On::Macos {
+            wrong.extend(missing_on_mac(runs, needs));
+        } else {
             let missing = places.iter().filter(|place| !ran.contains(place));
             wrong.extend(missing.map(|at| format!("{at}: no line says that this property ran")));
         }
