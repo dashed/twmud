@@ -4746,6 +4746,22 @@ fn tell(history: &History) -> (Seen, Telling) {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     browser::check(name, &old_page, &new_page);
+    if name == "world" {
+        // Count loadable rooms once per number. A line beginning with # can be
+        // part of an exit description.
+        let rooms = crate::world::load(&there.world.lib())
+            .definitions
+            .rooms
+            .len();
+        let step = history.steps.iter().position(|s| s.name == "world").unwrap();
+        for record in [&there, &here] {
+            let text = record.text_of(GOD, step);
+            assert!(text.contains(&format!("Total number of rooms in world: {rooms}\n")));
+            assert!(text.contains("Total number of monsters in game: 1\n"));
+            assert!(text.contains("Total number of registered players: 2\n"));
+            assert_eq!(text.matches("(UTC)").count(), 2);
+        }
+    }
     if name == "sounds" {
         for side in [&there, &here] {
             let made = side.observed.iter().filter_map(|(at, seen)| match seen {
@@ -11247,12 +11263,10 @@ fn throws_and_holds_do_the_same() {
         .shows_commands("stories::throws_and_holds_do_the_same");
 }
 
-/// Whoever connects a command to the server in Rust adds it to [`COMMANDS`] or [`OF_GODS`], and a skill to
-/// [`SKILLS`] or [`ATTACKS`].
-#[test]
-fn commands_do_the_same() {
+/// Count a new player after their first save, with one monster in the world.
+fn census(seed: u64) -> History {
     let [_, _, _, god] = people([GUARDS; 4]);
-    let history = History::new("world", 1, |label| {
+    History::new("world", seed, |label| {
         world_with(label, &[&format!("M 0 {DUMMY} 1 {GUARDS}")])
     })
     .player(GOD, god, false)
@@ -11261,26 +11275,13 @@ fn commands_do_the_same() {
     .makes(GUS)
     .step("a new player", &[(GUS, "1"), (GUS, "save")], 8)
     .step("world", &[(GOD, "world")], 4)
-    .stop();
-    let there = record(&history, &Side::of(REFERENCE));
-    let text: String = (0..history.steps.len())
-        .map(|step| there.text_of(GOD, step))
-        .collect();
-    // A line beginning with # can be part of an exit description. Count the
-    // rooms the other server can actually load, once per room number.
-    let rooms = crate::world::load(&there.world.lib())
-        .definitions
-        .rooms
-        .len();
-    there.world.delete();
-    let checks = [
-        text.contains(&format!("Total number of rooms in world: {rooms}\n")),
-        text.contains("Total number of monsters in game: 1\n"),
-        text.contains("Total number of registered players: 2\n"),
-        text.matches("(UTC)").count() == 2,
-    ];
-    assert_eq!(checks, [true; 4]);
+    .stop()
+}
 
+/// Whoever connects a command to the server in Rust adds it to [`COMMANDS`] or [`OF_GODS`], and a skill to
+/// [`SKILLS`] or [`ATTACKS`].
+#[test]
+fn commands_do_the_same() {
     for all in [COMMANDS, OF_GODS] {
         assert!(
             all.is_sorted_by_key(|(name, _)| name),
@@ -11288,12 +11289,17 @@ fn commands_do_the_same() {
         );
     }
     let not_yet: &[&str] = &[];
-    let [mut told, by_positions, shoots] = tell_each([
+    let [mut told, by_positions, shoots, counted] = tell_each([
         (commands, &NOT_YET_IN_COMMANDS),
         (positions, not_yet),
         (afar, not_yet),
+        (census, not_yet),
     ]);
-    let both = paired([&told, &by_positions, &shoots]);
+    let census = paired([&counted]);
+    for word in ["save", "world"] {
+        assert!(census.0.contains(word), "no pair for {word}");
+    }
+    let both = paired([&told, &by_positions, &shoots, &counted]);
     for word in ["say", "tell", "reply", "rumor"] {
         assert!(both.0.contains(word), "no pair for {word}");
     }
