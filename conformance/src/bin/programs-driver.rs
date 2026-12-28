@@ -1,5 +1,6 @@
 //! Lets `spock test` drive programs that run inside each other: the driver for the tests in
-//! spec/programs.spock.
+//! spec/programs_driven.slow. The zone modes use the programs installed by the game,
+//! as described in spec/zone_events.spock.
 //!
 //! With `--cpp` the C++ server runs them (`drive/programs.c`), with `--rust` `game::program`, which
 //! has to do what the server does, call by call, but for what others do with somebody dying.
@@ -23,6 +24,9 @@ use std::rc::Rc;
 use conformance::programs::both::Both;
 use conformance::programs::play::{Event, Fire, Known, Owner, Request, from_hex};
 use serde_json::{Value, json};
+
+#[path = "programs-driver/zones.rs"]
+mod zones;
 
 /// Those of the model `driven`, and how deep its programs are.
 const PEOPLE: [&str; 3] = ["guard", "thief", "rat"];
@@ -593,6 +597,9 @@ fn plain_monsters(both: &Both) -> Vec<i64> {
 
 fn main() {
     let server = match std::env::args().nth(1).as_deref() {
+        Some("--zones-cpp") => return zones::serve(Server::Cpp, false),
+        Some("--zones-rust") => return zones::serve(Server::Rust { remembers: false }, false),
+        Some("--zones-changed") => return zones::serve(Server::Rust { remembers: false }, true),
         Some("--cpp") => Server::Cpp,
         Some("--rust") => Server::Rust { remembers: false },
         Some("--remembers") => Server::Rust { remembers: true },

@@ -2260,6 +2260,9 @@ programs	model	spec/gone.spock	bug_nobody_empties_the_list	property(Game::everyb
 programs	trace	suite	gone::whoever_has_left_is_freed_once	ok	linux
 programs	live	suite	gone::programs_take_people_out_of_a_running_server	ok	linux
 programs	model	spec/programs.spock	programs	ok	any
+programs	model	spec/zone_events.spock	zone_returns	ok	any
+programs	model	spec/zone_events.spock	bug_returns_to_other_team	invariant(Visit::at_home)	any
+programs	model	spec/zone_events.spock	bug_zone_never_answers	property(Visit::both_turns)	any
 programs	model	spec/room_owners.spock	room_owns_bell	ok	any
 programs	model	spec/room_owners.spock	bug_file_clears_room	step_property(Bell::remembers)	any
 programs	model	spec/room_owners.spock	bug_old_bell	invariant(Bell::fresh)	any

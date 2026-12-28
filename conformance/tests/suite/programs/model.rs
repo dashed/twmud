@@ -41,6 +41,20 @@ fn both_do_what_the_spec_says() {
         walks.assert_often(&watching, 15, &["act_on_nobody"]);
     }
 
+    // The real zone files supply both answers and all the changes to the visitor.
+    let visits = spock_test("spec/zone_events.spock")
+        .driver("programs-driver", env!("CARGO_BIN_EXE_programs-driver"))
+        .env("PROGRAMS", driver("programs", Build::Normal))
+        .gives(&[
+            agrees("zone_returns_cpp"),
+            agrees("zone_returns_rust"),
+            differs("zone_returns_changed", "Visit::rises", &["room"]),
+        ]);
+    for server in ["--zones-cpp", "--zones-rust"] {
+        visits.assert_often(server, 20, &["comes", "falls", "rises", "anew"]);
+        visits.assert_often(server, 8, &["joins"]);
+    }
+
     // Reuse the room fixture. The program and its room have different lifetimes.
     let bells = spock_test("spec/room_owners.spock")
         .driver("timers-driver", env!("CARGO_BIN_EXE_timers-driver"))

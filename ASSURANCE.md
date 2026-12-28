@@ -735,6 +735,10 @@ player who goes on changing, and may promise this and no more:
   C++ runs the command. The Rust walk writes the compiled constant through the same
   room variable operation as `SetVar`. The purge history runs the command in both games,
   including after a file reload and after another room takes the same number.
+- The model `spec/zone_events.spock` asks the installed school and flag programs of both servers
+  how they answer a death and a return in an arena. It checks where the player ends up and
+  which points change up to the reply. The ordinary return when a program declines and the
+  following save are compared separately.
 - **Shown:** `spec/gone.spock`, proved for any number of characters and items, drives the C++ server
   and asks each entrance by itself. `spec/programs.spock`, proved for any number of characters and
   programs, says that nobody who has left does anything, that nobody who comes in their place is

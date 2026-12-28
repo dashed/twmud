@@ -80,6 +80,46 @@ pub struct Host<'a> {
 /// Lines as the server's trace has them.
 pub type Notes = Rc<RefCell<Vec<String>>>;
 
+/// A character after the last callback. The surrounding game supplies the limits.
+pub struct Survivor {
+    pub room: i64,
+    pub experience: i64,
+    pub hit: i64,
+    pub mana: i64,
+    pub max_hit: i64,
+    pub max_mana: i64,
+}
+
+impl Survivor {
+    fn read(now: &Thing, limits: &Thing) -> Self {
+        Self {
+            room: now.number("room"),
+            experience: now.number("exp"),
+            hit: now.number("hit"),
+            mana: now.number("mana"),
+            max_hit: limits.number("maxhit"),
+            max_mana: limits.number("maxmana"),
+        }
+    }
+
+    /// The last description of this character from drive/programs.c.
+    pub fn from_trace(who: i64, lines: &[String]) -> Self {
+        assert!(lines.last().is_some_and(|last| last == "over"));
+        let marker = format!("c {who} ");
+        let gone = format!("! gone c {who}");
+        for line in lines.iter().rev() {
+            if let Some(fields) = line.strip_prefix("! ").or_else(|| line.strip_prefix("= "))
+                && let Some(fields) = fields.strip_prefix(&marker)
+            {
+                let (now, limits) = Thing::read(&fields.split(' ').collect::<Vec<_>>());
+                return Self::read(&now, &limits);
+            }
+            assert_ne!(line, &gone);
+        }
+        panic!("no character {who}")
+    }
+}
+
 /// The most that a history came to.
 #[derive(Clone, Debug, Default)]
 pub struct Reached {
@@ -239,6 +279,19 @@ impl<'a> Host<'a> {
 
     /// Goes through the whole history.
     pub fn play(mut self) -> Reached {
+        self.play_all();
+        self.reached
+    }
+
+    /// Play the same history and keep the resulting state in Rust.
+    pub fn survivor(mut self, who: i64) -> Survivor {
+        self.play_all();
+        let id = Id::Character(who);
+        let trace = self.trace.borrow();
+        Survivor::read(self.thing(id), &trace.said[&id].1)
+    }
+
+    fn play_all(&mut self) {
         for request in self.history {
             match request {
                 Request::Time(hour, day, month, year) => {
@@ -261,7 +314,6 @@ impl<'a> Host<'a> {
         self.skip_programs();
         self.expect("over");
         self.reached.changes = self.trace.get_mut().changes;
-        self.reached
     }
 
     /// The driver repeats the programs that a history brings.

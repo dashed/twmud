@@ -1,0 +1,218 @@
+// The death and arena programs installed by lib/progs/zoneprog.ini.
+// The visitor has one hit point, one mana and some experience. No shape,
+// killer or other reason for an arena death. Stop at each program's return,
+// before the rest of the game decides what to do with an unanswered death.
+// See also blows/death.rs for what the game does with the answers.
+
+type Visitor =
+    | Away
+    | Young
+    | Older
+    | OnField
+    | InTown
+
+type Colour =
+    | Unassigned
+    | Red
+    | Blue
+
+type Reply =
+    | Unasked
+    | Declines
+    | Agrees
+
+const MIXES_TEAMS: Bool;
+const STALLS: Bool;
+
+struct Visit {
+    visitor: Visitor,
+    colour: Colour,
+    death: Reply,
+    arena: Reply,
+    room: Nat,
+    experience: Nat,
+    healthy: Bool,
+    rested: Bool,
+    looks: Nat,
+}
+
+fn starts(who: Visitor) -> Nat {
+    match who {
+        Away => 0,
+        Young => 1800,
+        Older => 1800,
+        InTown => 3001,
+        OnField => 33300,
+    }
+}
+
+impl Visit {
+    fn empty() -> Visit {
+        Visit {
+            visitor: Away,
+            colour: Unassigned,
+            death: Unasked,
+            arena: Unasked,
+            room: 0,
+            experience: 0,
+            healthy: false,
+            rested: false,
+            looks: 0,
+        }
+    }
+
+    action init() -> Visit {
+        Visit::empty()
+    }
+
+    action comes(self, who: Visitor) -> Visit {
+        require self.visitor == Away && who != Away;
+        Self {
+            ..self,
+            visitor: who,
+            room: starts(who),
+            experience: 17,
+        }
+    }
+
+    action joins(self, team: Colour) -> Visit {
+        require self.visitor == OnField && self.death == Unasked;
+        require team != self.colour;
+        Self {
+            ..self,
+            colour: team,
+        }
+    }
+
+    action falls(self) -> Visit {
+        require self.visitor != Away && self.death == Unasked;
+        let young = self.visitor == Young;
+        Self {
+            ..self,
+            death: if young || self.visitor == OnField { Agrees } else { Declines },
+            experience: if young { 0 } else { self.experience },
+        }
+    }
+
+    action rises(self) -> Visit {
+        require self.death == Agrees && self.arena == Unasked;
+        let young = self.visitor == Young;
+        let helps = young || self.colour != Unassigned;
+        let red = self.colour == Red && !MIXES_TEAMS;
+        let home = if young { 1846 } else { if red { 33397 } else { 33398 } };
+        let next = Self {
+            ..self,
+            arena: if helps { Agrees } else { Declines },
+            room: if helps { home } else { self.room },
+            healthy: helps,
+            rested: helps,
+            looks: if helps { 1 } else { 0 },
+        };
+        if STALLS { self } else { next }
+    }
+
+    action anew(self) -> Visit {
+        require self.death == Declines || self.arena != Unasked;
+        Visit::empty()
+    }
+
+    action next(self) -> Visit {
+        any {
+            any who: Visitor {
+                self.comes(who)
+            },
+            any team: Colour {
+                self.joins(team)
+            },
+            self.falls(),
+            self.rises(),
+            self.anew(),
+        }
+    }
+
+    fn answers(self) -> Bool {
+        let owes = self.visitor == Young || self.visitor == OnField;
+        let helps = self.visitor == Young || self.colour != Unassigned;
+        (self.death != Unasked ==> (self.death == Agrees) == owes)
+        && (self.arena != Unasked ==> self.death == Agrees && (self.arena == Agrees) == helps)
+    }
+
+    fn at_home(self) -> Bool {
+        if self.arena == Agrees {
+            match self.colour {
+                Unassigned => self.visitor == Young && self.room == 1846,
+                Red => self.visitor == OnField && self.room == 33397,
+                Blue => self.visitor == OnField && self.room == 33398,
+            }
+        } else {
+            self.room == starts(self.visitor)
+        }
+    }
+
+    fn as_promised(self) -> Bool {
+        let gets_help = self.arena == Agrees;
+        let keeps = self.visitor != Away && !(self.visitor == Young && self.death != Unasked);
+        self.experience == (if keeps { 17 } else { 0 })
+        && self.healthy == gets_help
+        && self.rested == gets_help
+        && self.looks == (if gets_help { 1 } else { 0 })
+    }
+
+    fn both_turns() -> Temporal {
+        leads_to(fn(s: Visit) { s.death == Agrees }, fn(s: Visit) { s.arena != Unasked })
+    }
+}
+
+model zone_returns {
+    const MIXES_TEAMS = false;
+    const STALLS = false;
+    init = Visit::init;
+    next = Visit::next;
+    invariants = [
+        Visit::answers,
+        Visit::at_home,
+        Visit::as_promised,
+    ];
+    properties = [Visit::both_turns];
+    fairness = [weakly_fair(fn(s: Visit) { s.rises() })];
+    deadlock = false;
+}
+
+model bug_returns_to_other_team {
+    ..zone_returns;
+    const MIXES_TEAMS = true;
+    fairness = [];
+    properties = [];
+    expect = invariant(Visit::at_home);
+}
+
+// Even a player without a team needs a definite answer from the arena.
+model bug_zone_never_answers {
+    ..zone_returns;
+    const STALLS = true;
+    fairness = [];
+    expect = property(Visit::both_turns);
+}
+
+test zone_returns_cpp {
+    model = zone_returns;
+    mode = drive;
+    runtime = exec;
+    entry = "programs-driver";
+    args = ["--zones-cpp"];
+    seeds = 48;
+    steps = 14;
+    disabled_every = 4;
+}
+
+test zone_returns_rust {
+    ..zone_returns_cpp;
+    args = ["--zones-rust"];
+}
+
+// A red player's team was read as blue when the arena was asked.
+test zone_returns_changed {
+    ..zone_returns_rust;
+    args = ["--zones-changed"];
+    expect = diverges;
+}
