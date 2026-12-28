@@ -9227,11 +9227,15 @@ fn gods_in_what_goes(seed: u64) -> History {
         .stop()
 }
 
+fn program_words() -> impl Iterator<Item = Command> {
+    Command::all().filter(|word| is_for_programs(&Called::Command(word.handler())))
+}
+
 /// A player and a god type each word that is for programs. They read "Huh?!?", and nothing comes of it.
 ///
 /// Not in [`programs`], where each of these words has to be typed by a program.
 fn no_monsters(story: History) -> History {
-    let words = Command::all().filter(|word| is_for_programs(&Called::Command(word.handler())));
+    let words = program_words();
     let lines: Vec<_> = words
         .map(|word| format!("{} dummy 60", word.name()))
         .collect();
@@ -11077,9 +11081,10 @@ fn typed(all: &[&[Uses]]) -> Vec<Called> {
 
 /// Tells the stories of these uses. Everybody reads one of the texts, and the server in Rust does every
 /// command in them: so [`commands_do_the_same`] need not.
-fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
+fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) -> Paired {
     let not_yet: &[&str] = &[];
     let all = tell_each(stories.map(|(story, _)| (story, not_yet)));
+    let both = paired(&all);
     let mut called = Seen::default();
     let mut wrong = Vec::new();
     for (told, (_, uses)) in all.into_iter().zip(stories) {
@@ -11090,17 +11095,20 @@ fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
     let typed = typed(&stories.map(|(_, uses)| uses));
     let never = never_done(&called, typed.into_iter());
     assert!(never.is_empty(), "were refused each time: {never:?}");
+    both
 }
 
 #[test]
 fn skills_do_the_same() {
     let combat = [ATTACKS, FIRE_AURA, THE_DUEL].concat();
-    uses_do_the_same([(skills, SKILLS), (attacks, &combat)]);
+    uses_do_the_same([(skills, SKILLS), (attacks, &combat)])
+        .shows_commands("stories::skills_do_the_same");
 }
 
 #[test]
 fn throws_and_holds_do_the_same() {
-    uses_do_the_same([(throws, THROWS), (holds, HOLDS)]);
+    uses_do_the_same([(throws, THROWS), (holds, HOLDS)])
+        .shows_commands("stories::throws_and_holds_do_the_same");
 }
 
 /// Whoever connects a command to the server in Rust adds it to [`COMMANDS`] or [`OF_GODS`], and a skill to
@@ -11765,7 +11773,9 @@ fn arms_do_the_same() {
         "You are entrapped in sticky webs!",
         "You pull free from the sticky webbing!",
     ];
-    tell_all(arms, &not_yet).are_read(&texts);
+    let told = tell_all(arms, &not_yet);
+    paired([&told]).shows_commands("stories::arms_do_the_same");
+    told.are_read(&texts);
 }
 
 #[test]
@@ -12720,6 +12730,7 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = [];
     let told = tell_all(programs, &not_yet);
+    paired([&told]).shows_commands("stories::programs_do_the_same");
     // A number in a weather program is an hour. The same monster remembers two
     // o'clock when three strikes. The one waiting for 100 never speaks.
     for telling in &told.tellings {
@@ -13400,11 +13411,13 @@ fn only_a_player_can_be_a_god() {
 /// and every expected omission separately in both worlds.
 #[test]
 fn commands_of_gods_do_the_same() {
-    check_gods(SEEDS[0]);
+    let both = check_gods(SEEDS[0]);
+    both.shows_commands("stories::commands_of_gods_do_the_same");
 }
 
 #[test]
 fn instazone_accepts_a_given_name_without_a_short_description() {
+
     // SetShort can leave a player with a name to log in by and no short description.
     // The latter would make an empty file name. Giving one still works.
     let blank = |seed| {
@@ -13633,11 +13646,23 @@ fn load_keeps_the_kind_chosen_by_name() {
 
 #[test]
 fn commands_of_gods_do_the_same_again() {
-    check_gods(SEEDS[1]);
+    check_gods(SEEDS[1]).shows_commands("stories::commands_of_gods_do_the_same_again");
 }
 
-fn check_gods(seed: u64) {
+fn check_gods(seed: u64) -> Paired {
     let told = tell_with(gods, &NOT_YET_IN_GODS, &[seed]);
+    let both = paired([&told]);
+    let count = program_words().count();
+    for command in program_words() {
+        let word = command.name();
+        assert!(both.0.contains(word), "no pair for {word}");
+    }
+    for one in &told.tellings {
+        for who in [ANN, GOD] {
+            let said = &one.read[&("they are no monsters".to_owned(), who.to_owned())];
+            assert_eq!(said.matches("Huh?!?").count(), count, "{who}");
+        }
+    }
     for step in ["at the bank", "still at the bank"] {
         told.are_read_in(
             &[
@@ -13955,6 +13980,7 @@ fn check_gods(seed: u64) {
         never.is_empty(),
         "are refused in the story `gods`: {never:?}"
     );
+    both
 }
 
 /// Who reads what is left for the gods, and who can take it away.
@@ -14825,6 +14851,7 @@ impl Witnesses {
 #[test]
 fn procedures_do_the_same() {
     let [told, visit] = Witnesses::Trade.tell([trade, visiting_mallune]);
+    paired([&told, &visit]).shows_commands("stories::procedures_do_the_same");
     for telling in &told.tellings {
         let sale = &telling.read[&("the pawnshop".to_owned(), ANN.to_owned())];
         let paid = sale.split_once("Slick Willy gives you ").expect("a sale").1;
@@ -14966,6 +14993,8 @@ fn procedures_do_the_same() {
 #[test]
 fn gateways_pets_and_wishes_do_the_same() {
     let [gateways, bought, wished] = Witnesses::Magic.tell([ways_to_other_rooms, pets, wishes]);
+    paired([&gateways, &bought, &wished])
+        .shows_commands("stories::gateways_pets_and_wishes_do_the_same");
     assert!(
         gateways.tellings.iter().any(|one| {
             let there = &one.read[&("still here".to_owned(), GOD.to_owned())];
@@ -15116,6 +15145,8 @@ fn monsters_and_other_bodies_do_the_same() {
         the_one_ring,
         at_the_office,
     ]);
+    paired([&bodies, &monsters, &wraith, &office])
+        .shows_commands("stories::monsters_and_other_bodies_do_the_same");
     office.are_read_in(
         &[
             ("before seven", GOD, "the office is open"),
