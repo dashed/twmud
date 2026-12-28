@@ -860,7 +860,9 @@ fn saves_conform_wherever_the_server_dies() {
             let mut matching = recordings.iter().filter(|(events, rank)| {
                 *rank == trust && events[0]["name"].as_str().unwrap().ends_with(&suffix)
             });
-            let (events, _) = matching.next().unwrap_or_else(|| panic!("missing {suffix}"));
+            let (events, _) = matching
+                .next()
+                .unwrap_or_else(|| panic!("missing {suffix}"));
             assert!(matching.next().is_none(), "repeated {suffix}");
             let at = events.iter().position(|e| e["op"] == "kill").unwrap();
             assert_eq!(events[at]["n"], n, "{suffix}");
@@ -872,7 +874,10 @@ fn saves_conform_wherever_the_server_dies() {
             let ops: Vec<&str> = before.iter().map(|e| e["op"].as_str().unwrap()).collect();
             let [save, copy] = [&SAVE[..], &[&SAVE[..2], &SAVE[3..]].concat()];
             let steps = if trust > 0 { copy } else { save };
-            assert!(ops.ends_with(&steps[..steps.len() - 1]), "{suffix}: {ops:?}");
+            assert!(
+                ops.ends_with(&steps[..steps.len() - 1]),
+                "{suffix}: {ops:?}"
+            );
         }
     }
     let (mut mortal, mut god) = (CoverageSuite::new(), CoverageSuite::new());
