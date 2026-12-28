@@ -717,7 +717,7 @@ fn files(dir: &Path) -> BTreeMap<String, u64> {
             let hash = hash(&bytes);
             (bytes, hash)
         };
-        let all = contents(server::template()).into_iter();
+        let all = contents(server::client_template()).into_iter();
         all.map(|(name, bytes)| (name, with_hash(bytes))).collect()
     });
     let one = |(name, bytes): (String, Vec<u8>)| {

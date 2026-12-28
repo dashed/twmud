@@ -42,7 +42,7 @@ const POLL: Duration = Duration::from_millis(50);
 const CORE_DUMP: &str = "vgcore.1539";
 
 /// The repository's game data without characters or their addresses, copied once per test process.
-pub(crate) fn template() -> &'static Path {
+fn template() -> &'static Path {
     static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
     TEMPLATE.get_or_init(|| {
         let lib = crate::scratch_for_process("template").join("lib");
@@ -57,6 +57,17 @@ pub(crate) fn template() -> &'static Path {
             }
         }
         fresh_world::players(&lib);
+        lib
+    })
+}
+
+/// Only the world, texts and empty player folders. Share the immutable
+/// template between the two games and the cache of initial file hashes.
+pub(crate) fn client_template() -> &'static Path {
+    static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
+    TEMPLATE.get_or_init(|| {
+        let lib = crate::scratch_for_process("client-template").join("lib");
+        fresh_world::create(&lib);
         lib
     })
 }
@@ -111,7 +122,7 @@ impl World {
 
     /// The same initial files as the standalone client comparisons.
     pub fn for_client(label: &str) -> World {
-        Self::with_files(label, fresh_world::create)
+        Self::with_files(label, |lib| clone(client_template(), lib))
     }
 
     fn with_files(label: &str, fill: impl FnOnce(&Path)) -> World {

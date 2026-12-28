@@ -1748,7 +1748,7 @@ fn told(story: History, name: &str, lines: Lines) -> History {
 /// are for the zone where the guards of the city are.
 fn world_with(label: &str, resets: &[&str]) -> World {
     const ZONE: &[u8] = b"Sanctuary South~\n";
-    let world = World::new(label);
+    let world = World::for_client(label);
     let zones = world.lib().join("tinyworld.zon");
     let text = fs::read(&zones).unwrap();
     let is_command = |line: &[u8]| {
@@ -1770,6 +1770,10 @@ fn world_with(label: &str, resets: &[&str]) -> World {
         }
     }
     fs::write(&zones, kept).unwrap();
+    // A story can add the first program of its kind.
+    for folder in ["progs/mobprogs", "progs/objprogs", "progs/roomprogs", "progs/zoneprogs"] {
+        fs::create_dir_all(world.lib().join(folder)).unwrap();
+    }
     // These reports are compared with the files in lib. A missing folder is an error for the gods.
     for folder in ["actions", "help_request", "pkill"] {
         fs::create_dir(world.root.join("logs").join(folder)).unwrap();
@@ -2187,7 +2191,7 @@ fn city_with(label: &str, more: &[&str]) -> World {
     let monsters = ["M 0 545 1 3110", "M 0 3002 1 3010"];
     let things = [&*board, &weapons, &armor, &rest];
     let world = world_with(label, &[&monsters[..], more, &things].concat());
-    fs::remove_file(world.lib().join(format!("{BOARD}.messages"))).unwrap();
+    assert!(!world.lib().join(format!("{BOARD}.messages")).try_exists().unwrap());
     fs::create_dir_all(world.lib().join("mail/p")).unwrap();
     edit(&world, "tinyworld.mob", DUMMY, toughen);
     edit(&world, "tinyworld.mob", HUNTER, toughen);
