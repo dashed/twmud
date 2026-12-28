@@ -11804,6 +11804,37 @@ fn gods_read_of_the_log_what_they_want() {
 /// as their connection is closed first.
 #[test]
 fn whoever_is_purged_leaves_the_same() {
+    // Ask with just a number, so neither attempt can change a file.
+    // Inside the program the refusal must take precedence over parsing.
+    let [_, _, _, god] = people([GUARDS; 4]);
+    let history = History::new("between-turns", SEEDS[0], |label| {
+        let world = city_of_gods(label);
+        let bell = ">command_prog(knock, ch=$n) {\n \
+                    DoWith(ch) {\n [\n load file smobprog2 545\n ]\n }\n \
+                    SendToChar(\"The first stroke.\", ch)\n return 1\n}\n";
+        give_room_script(&world, 3111, "bell", bell);
+        world
+    })
+    .player(GOD, god, false)
+    .log_in(GOD)
+    .step("to the bell", &[(GOD, "goto 3111")], 4)
+    .step("during the turn", &[(GOD, "knock")], 4)
+    .step("after the turn", &[(GOD, "load file smobprog2 545")], 4)
+    .stop();
+    let there = record(&history, &Side::of(Build::Normal));
+    let read = |step: &str| {
+        let at = history.steps.iter().position(|s| s.name == step).unwrap();
+        there.text_of(GOD, at)
+    };
+    let during = read("during the turn");
+    let after = read("after the turn");
+    there.world.delete();
+    let incomplete = "Couldn't break apart arguments!";
+    let running = "A program is still running.";
+    assert!(after.contains(incomplete) && !after.contains(running), "{after}");
+    assert!(during.contains("The first stroke."), "{during}");
+    assert!(during.contains(running) && !during.contains(incomplete), "{during}");
+
     let not_yet = [];
     let told = tell_all(whoever_is_purged, &not_yet);
     for one in &told.tellings {

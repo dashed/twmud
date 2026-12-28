@@ -2647,13 +2647,6 @@
     {
       "rule": "room-for-text",
       "bindings": {
-        "How": "sscanf",
-        "In": "do_make"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
         "How": "write_text",
         "In": "ClassNames"
       },

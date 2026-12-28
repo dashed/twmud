@@ -1,0 +1,83 @@
+Read new programs only between turns
+
+Give a program time to finish before changing the functions it uses.
+Read a single monster number and name in the command itself.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -4387,8 +4387,7 @@
+         char ptr2[256];
+         ptr=one_argument(num,ptr2);
+ 
+-        *ptr=0;
+-        ptr++;
++        if (*ptr) *ptr++ = 0;
+ 
+ 	if(is_abbrev(num, "actions") || is_abbrev(num, "socials")) {
+ 	    if (load_social_messages(why))
+@@ -4434,25 +4433,45 @@
+ 	} else if(is_abbrev(num, "twstory")) {
+ 	    file_to_string(TWSTORY_FILE, twstory, sizeof(twstory));
+ 	    send_to_char("TWStory re-loaded.\n\r", ch);
+-	} else if(is_abbrev(num, "mobprog2")) {
+-	    boot_mprog2(1);
+-	} else if(is_abbrev(num, "objprog2")) {
+-	    boot_oprog2(1);
+-	} else if(is_abbrev(num, "roomprog2")) {
+-	    boot_rprog2(1);
+-	} else if(is_abbrev(num, "zoneprog2")) {
+-	    boot_zprog2(1);
+-	} else if(is_abbrev(num, "smobprog2")) {
+-	   long num;
+-	   char namebuf[256];
+-
+-	   if(sscanf(ptr, "%ld %s", &num, namebuf) != 2) {
+-	      cprintf(ch, "Couldn't break apart arguments! (long, string)\n\r");
+-	   } else {
+-	      ReadSingleMobprog(namebuf, num, 1, 0, TRUE);
+-	   }
+-	} else
+-	    send_to_char("I don't recognize that name.\n\r", ch);
++	} else {
++	    int (*read_index)(char) = 0;
++	    if (is_abbrev(num, "mobprog2"))
++		read_index = boot_mprog2;
++	    else if (is_abbrev(num, "objprog2"))
++		read_index = boot_oprog2;
++	    else if (is_abbrev(num, "roomprog2"))
++		read_index = boot_rprog2;
++	    else if (is_abbrev(num, "zoneprog2"))
++		read_index = boot_zprog2;
++	    else if (!is_abbrev(num, "smobprog2")) {
++		send_to_char("I don't recognize that name.\n\r", ch);
++		return;
++	    }
++
++	    /* A turn can still need the old functions and constants. */
++	    if (a_program_runs()) {
++		send_to_char("A program is still running.\n\r", ch);
++		return;
++	    }
++	    if (read_index) {
++		read_index(1);
++		return;
++	    }
++
++	    /* The number and the first word after it, in the command itself. */
++	    char *end;
++	    long vnum = strtol(ptr, &end, 10);
++	    char *word = end;
++	    while (isspace((unsigned char)*word)) ++word;
++	    if (end == ptr || !*word) {
++		cprintf(ch, "Couldn't break apart arguments! (long, string)\n\r");
++		return;
++	    }
++	    end = word;
++	    while (*end && !isspace((unsigned char)*end)) ++end;
++	    *end = 0;
++	    ReadSingleMobprog(word, vnum, 1, 0, TRUE);
++	}
+     }
+     else if(is_abbrev(type, "player"))
+     {
