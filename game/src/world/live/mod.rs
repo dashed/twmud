@@ -863,7 +863,9 @@ impl World {
     /// The first item of this kind in the place, as in get_obj_in_list_num.
     /// The ingredients of a brew and the X command of a zone use this search.
     pub(crate) fn item_of_kind_at(&self, number: ItemNumber, place: Place) -> Option<ItemId> {
-        let here = self.items_in(place).filter_map(|id| Some((id, self.item(id)?)));
+        let here = self
+            .items_in(place)
+            .filter_map(|id| Some((id, self.item(id)?)));
         self.first_of_kind(number, here).ok()
     }
 
