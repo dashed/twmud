@@ -142,7 +142,9 @@ impl World {
         let theirs: Vec<_> = self
             .items()
             .filter_map(|(id, item)| match item.corpse() {
-                Some(Corpse::OfPlayer(of)) if of.as_bytes().eq_ignore_ascii_case(old.as_bytes()) => {
+                Some(Corpse::OfPlayer(of))
+                    if of.as_bytes().eq_ignore_ascii_case(old.as_bytes()) =>
+                {
                     Some(id)
                 }
                 _ => None,
