@@ -2,13 +2,14 @@
 
 use std::fs;
 
+use conformance::arrivals::login;
 use conformance::compile::{Build, lines};
 use conformance::effects::rust::somebody;
 use conformance::places::{
     GROUP, Lowest, MONSTER, Ours, Refused, Seen, Server, Step, blank, definitions,
 };
 use conformance::save::Save;
-use conformance::session::{Body, Game, hex, login};
+use conformance::session::{Body, Game, hex};
 use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use ephyra::Source;

@@ -2,11 +2,11 @@
 //! each step of a save, in `auction::what_a_save_cannot_take_waits`. Here is the rest: what the file has when the
 //! save has failed, and who is owed something when their save or their name is gone.
 
+use conformance::arrivals::alone;
 use conformance::disk::Fault;
 use conformance::mail::save_of;
 use conformance::playable::item;
 use conformance::save::{Affect, Save};
-use conformance::session::alone;
 use game::player::away;
 use game::save::FileName;
 use game::session::NotRenamed;

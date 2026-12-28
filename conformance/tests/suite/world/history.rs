@@ -5,9 +5,9 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use conformance::arrivals::login;
 use conformance::compile::Build;
 use conformance::places::blank;
-use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::{GenExt, Source};
 use game::world::live::player::Player;

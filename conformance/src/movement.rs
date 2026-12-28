@@ -36,10 +36,10 @@ use game::zones::Sweeps;
 use rules::position::Position;
 use serde_json::Value;
 
+use crate::arrivals::login;
 use crate::land::{choose, levels};
 use crate::places::{Lowest, bind, blank, give, seat};
 use crate::random::Prepared;
-use crate::session::login;
 use crate::shapes::one_with_record_in;
 use crate::shops::Goods;
 use crate::typed::{somebody, types};

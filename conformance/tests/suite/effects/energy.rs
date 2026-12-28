@@ -1,10 +1,10 @@
 //! Mana and movement: what is paid, drained and comes back is the same as after the server's own
 //! functions (`drive/effects.c`).
 
+use conformance::arrivals::login;
 use conformance::compile::{self, Build};
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
-use conformance::session::login;
 use game::world::live::player::Player;
 use game::world::live::{CharacterId, Energy, Newcomer, World};
 

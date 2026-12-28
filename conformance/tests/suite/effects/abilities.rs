@@ -4,10 +4,10 @@
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
+use conformance::arrivals::login;
 use conformance::effects::rust::{somebody, world};
 use conformance::effects::{Server, counted, read_counted};
 use conformance::places::{Lowest, MONSTER};
-use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::Source;
 use game::effects::change::Change;

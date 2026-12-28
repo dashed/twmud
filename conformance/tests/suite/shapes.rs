@@ -4,13 +4,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use conformance::arrivals::login;
 use conformance::compile::{self, Build};
 use conformance::effects::rust::somebody;
 use conformance::land::Character;
 use conformance::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use conformance::places::{Lowest, MONSTER, definitions};
 use conformance::save::Save;
-use conformance::session::{Body, Game, hex, login, state};
+use conformance::session::{Body, Game, hex, state};
 use conformance::spock::{agrees, differs};
 use conformance::world::NOW;
 use ephyra::Source;

@@ -30,8 +30,8 @@ use game::world::template::{self, Immunity};
 use rules::abilities::CutAbilities;
 
 use super::{Listed, State, numbers};
+use crate::arrivals::login;
 use crate::places::{Lowest, MONSTER, blank, definitions};
-use crate::session::login;
 use crate::world::NOW;
 
 /// What drive/effects.c calls them.

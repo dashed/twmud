@@ -16,12 +16,12 @@ use game::world::live::{CharacterId, Charm, Player, RoomId, World};
 use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::experience::Learned;
 
+use crate::arrivals::login;
 use crate::combat::number::{AFF_GROUP, TYPE_HIT};
 use crate::combat::{Answer, Event, Server};
 use crate::life::{of_sex, player, with_body, with_record};
 use crate::mail::{unused_name, whose};
 use crate::places::{Lowest, blank, set_flags};
-use crate::session::login;
 use crate::shapes::one_with_record_in;
 use crate::waits::Waits;
 use crate::world::{NOW, small};

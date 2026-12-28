@@ -31,10 +31,10 @@ use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, Zone
 use game::world::template::{self, Extra, Immunity, Sounds};
 use game::world::text::Text;
 
+use crate::arrivals::login;
 use crate::commands::hex;
 use crate::movement::flag::{ACT_ISNPC, ACT_POLYSELF};
 use crate::places::{Place, blank, give, seat, set_flags, unbound};
-use crate::session::login;
 use crate::shapes::in_shape;
 use crate::shops::Goods;
 use crate::world::{NOW, with_zones_asleep};

@@ -13,11 +13,11 @@ use ephyra::Source;
 use game::gods::Field;
 use game::world::template;
 
+use conformance::arrivals::login;
 use conformance::compile::{Build, driver};
 use conformance::effects::rust::{somebody, world};
 use conformance::programs::both;
 use conformance::programs::play::{Event, Fire, Original, Owner, Place, Request, from_hex};
-use conformance::session::login;
 use game::calendar::UnixTime;
 use game::effects::Effects;
 use game::effects::numbers::Numbers;

@@ -1,9 +1,9 @@
 //! What `game::effects` has as tables, entry by entry against the server's own functions
 //! (`drive/effects.c`).
 
+use conformance::arrivals::login;
 use conformance::effects::Server;
 use conformance::effects::rust::{Step, somebody, world};
-use conformance::session::login;
 use game::effects::change::{Change, Flags};
 use game::effects::cuts::Dispelling;
 use game::effects::lasting::{Effect, Lasts};

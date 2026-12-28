@@ -1,12 +1,12 @@
 //! What is in the game: who comes and goes, and what an old handle then finds.
 
+use conformance::arrivals::login;
 use conformance::spock::{agrees, differs};
 use conformance::world::{NOW, as_newcomer, parts};
 use std::collections::BTreeMap;
 
 use conformance::life::with_record;
 use conformance::places::blank;
-use conformance::session::login;
 use conformance::shapes::somebody_in;
 use ephyra::Source;
 use game::class::{Class, Levels};

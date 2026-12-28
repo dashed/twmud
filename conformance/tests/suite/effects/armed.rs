@@ -1,10 +1,10 @@
 //! The strength of a monster who puts on a weapon: `raw_equip` with `GiveMinStrToWield` in the
 //! server itself (`drive/effects.c`), and `World::put`.
 
+use conformance::arrivals::login;
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
 use conformance::places::{Lowest, MONSTER, blank};
-use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::{Source, gens};
 use game::effects::Effects;

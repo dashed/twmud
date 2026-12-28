@@ -2,10 +2,10 @@
 //! server's own functions (`drive/effects.c`): how much of their life is left, their strength, whether
 //! they are good, and their gold. What is read of it, and the fights, are in `suite/returning.rs`.
 
+use conformance::arrivals::login;
 use conformance::effects::Server;
 use conformance::effects::rust::{somebody, world};
 use conformance::places::MONSTER;
-use conformance::session::login;
 use conformance::world::NOW;
 use ephyra::Source;
 use game::calendar::SECONDS_IN_A_YEAR;

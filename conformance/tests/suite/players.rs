@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 
+use conformance::arrivals::{alone, arrival};
 use conformance::compile::{Build, driver};
 use conformance::counts::{Counts, Who};
 use conformance::disk::Files as OnADisk;
@@ -12,7 +13,6 @@ use conformance::players::lines;
 use conformance::save::{Affect, Object, Save};
 use conformance::saved::{Server, plain};
 use conformance::server;
-use conformance::session::{alone, arrival};
 use conformance::spock::{agrees, differs};
 use conformance::world::{parts, shipped, shipped_items};
 use ephyra::Source;

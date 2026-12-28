@@ -18,11 +18,11 @@ use game::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use game::world::template::Definitions;
 use rules::position::Position;
 
+use crate::arrivals::login;
 use crate::combat::number::{ACT_ISNPC, AFF_PARALYSIS, ITEM_TRASH, TYPE_HIT};
 use crate::combat::{Answer, Server};
 use crate::mail::unused_name;
 use crate::places::{Lowest, blank, set_flags};
-use crate::session::login;
 use crate::world::{NOW, small};
 
 /// Whoever goes has nothing in the server then: see `Step::Leave`.

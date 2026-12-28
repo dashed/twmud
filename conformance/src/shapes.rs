@@ -11,8 +11,8 @@ use game::world::live::{
 use game::world::text::Text;
 use rules::position::Position;
 
+use crate::arrivals::login;
 use crate::mail::unused_name;
-use crate::session::login;
 use crate::world::NOW;
 
 /// All of it, for whoever wants less to pay the rest away.

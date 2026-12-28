@@ -28,8 +28,8 @@ use game::zones::{self, Going, Shown, Waiting, Zones, sweep};
 
 use rules::position::Position;
 
+use crate::arrivals::login;
 use crate::places::unbound;
-use crate::session::login;
 use crate::shapes::a_warrior_in;
 use crate::world::{NOW, Seeded};
 

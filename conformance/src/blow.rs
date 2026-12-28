@@ -42,10 +42,10 @@ use game::world::template::{self, Exit, Immunity};
 use game::zones::Sweeps;
 use rules::position::Position;
 
+use crate::arrivals::login;
 use crate::combat::{Answer, Event, Server};
 use crate::land::strike;
 use crate::places::{Lowest, blank, seat};
-use crate::session::login;
 use crate::waits::Waits;
 use crate::world::{FIELD, FIRST_ROOM, MORGUE, NOW, body, room_number, small_with};
 

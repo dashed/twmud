@@ -167,7 +167,7 @@ fn a_charm_that_ends_leaves_nothing() {
     // treat the charm as an ordinary effect, even while the leader is near.
     for (level, trick) in [(0, 7), (1, 7), (0, 130), (1, 130)] {
         use conformance::effects::rust::{somebody, world};
-        use conformance::session::login;
+        use conformance::arrivals::login;
         use game::class::{Class, Levels};
         use game::effects::lasting::Caster;
         use game::effects::saved;

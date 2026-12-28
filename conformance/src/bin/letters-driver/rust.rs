@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
+use conformance::arrivals::arrival;
 use conformance::disk::{self, Files};
 use conformance::mail::{NO_ROOM, letters_of, save_of};
 use conformance::playable::plain_character;
 use conformance::save::Save;
-use conformance::session::arrival;
 use conformance::telling::seeded;
 use conformance::world::{NOW, parts, shipped_items};
 use conformance::zones::EmptyZones;

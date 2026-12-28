@@ -77,6 +77,7 @@ use game::world::text::Text;
 use game::zones::Sweeps;
 use rules::position::Position;
 
+use crate::arrivals::login;
 use crate::drive::{Program, numbers};
 use crate::effects::counted;
 use crate::effects::rust::timer_of;
@@ -86,7 +87,6 @@ use crate::mail::whose;
 use crate::places::{Lowest, MONSTER, NO_SKILL, bind, blank, seat};
 use crate::playable::plain_character;
 use crate::repo;
-use crate::session::login;
 use crate::shapes::in_shape;
 use crate::shops::Goods;
 use crate::typed::{self, types};

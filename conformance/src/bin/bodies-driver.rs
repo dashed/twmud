@@ -11,9 +11,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use conformance::arrivals::login;
 use conformance::effects::rust::somebody;
 use conformance::places::{Lowest, MONSTER, blank, definitions};
-use conformance::session::{Game, PASSWORD, hex, login, state};
+use conformance::session::{Game, PASSWORD, hex, state};
 use conformance::steps;
 use conformance::world::NOW;
 use game::program::{Owner, Value as Variable};
