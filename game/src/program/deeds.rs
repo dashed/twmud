@@ -16,9 +16,9 @@ use crate::movement::{self, come_into};
 use crate::newcomers::{self, Making};
 use crate::slot::Slot;
 use crate::telling::{Act, Line, Phrase, Telling, To};
-use crate::world::flags::{AffectFlags, RoomFlags};
+use crate::world::flags::RoomFlags;
 use crate::world::live::{self, CharacterId, Feeling, ItemId, Kind, Place, RoomId, Settled};
-use crate::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber};
+use crate::world::number::{ItemNumber, MonsterNumber, RoomNumber};
 use rules::position::Position;
 
 use super::Value;
@@ -481,21 +481,7 @@ fn send_around(game: &mut impl Scene, who: CharacterId, text: &[u8]) {
     let Some(room) = world.room_of(who).and_then(|room| world.room(room)) else {
         return;
     };
-    let exits = Direction::ALL
-        .iter()
-        .map(|direction| &room.exits[*direction]);
-    let rooms = exits.flatten().filter_map(|exit| world.find_room(exit.to));
-    let reads = |one: &CharacterId| {
-        let Some(is) = world.character(*one) else {
-            return false;
-        };
-        let affected = world.flags_of(*one).unwrap_or_default().affected;
-        is.is_player() && !affected.has(AffectFlags::SILENCE) && world.is_awake(*one)
-    };
-    let all: Vec<CharacterId> = rooms
-        .flat_map(|room| world.people(room))
-        .filter(reads)
-        .collect();
+    let all: Vec<_> = crate::sounds::next_door(world, room).collect();
     for one in all {
         game.tell(one, Line::Colored(text));
     }

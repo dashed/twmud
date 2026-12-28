@@ -6951,7 +6951,17 @@ fn programs(seed: u64) -> History {
         ..in_room(ROAD, GOD)
     };
     ann.flags &= !(PlayerFlags::PKILLER.0 as i32);
+    // Fay can hear a monster from the next room even while she cannot move.
+    let mut fay = in_room(PARK, FAY);
+    fay.affects.push(Affect {
+        kind: Skill::Paralyze.number() as i16,
+        duration: 1,
+        location: 0,
+        modifier: 0,
+        bitvector: AffectFlags::PARALYSIS.0 as i32,
+    });
     History::new("programs", seed, world)
+        .player(FAY, fay, false)
         .player(GOD, referee, false)
         .player(CID, carries(CID), false)
         .player(HAL, carries(HAL), false)
@@ -7025,9 +7035,11 @@ fn programs(seed: u64) -> History {
             ],
             14,
         )
+        .log_in(FAY)
         .step(
             "what only monsters can",
             &[
+                (FAY, "west"),
                 (BOB, "north"),
                 (ANN, "say show me"),
                 (ANN, "say count"),
@@ -11575,6 +11587,8 @@ fn programs_do_the_same() {
     );
     told.are_read_in(
         &[
+            ("what only monsters can", FAY, "You are paralyzed"),
+            ("what only monsters can", FAY, "A wind goes by."),
             ("what only monsters can", ANN, "My sword is gone."),
             ("what only monsters can", ANN, "My visitor is gone."),
         ],

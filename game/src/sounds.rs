@@ -10,8 +10,7 @@ use crate::sight::{View, is_immortal};
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{AffectFlags, RoomFlags};
 use crate::world::live::{Character, CharacterId, Item, ItemId, Kind, RoomId, World};
-use crate::world::number::Direction;
-use crate::world::template::ItemTemplate;
+use crate::world::template::{ItemTemplate, Room};
 use crate::world::text::Text;
 use rules::position::Position;
 
@@ -226,43 +225,76 @@ fn noise(who: CharacterId, world: &World) -> Option<(Vec<u8>, Vec<u8>)> {
     })
 }
 
+/// MakeNoise and mpsend around both use the listener's silence and position.
+/// Paralysis keeps them from noticing a room act, but they still hear this.
+fn hears(position: Coded<Position>, affected: AffectFlags) -> bool {
+    position.is_above(Position::Sleeping) && !affected.has(AffectFlags::SILENCE)
+}
+
+fn listeners(
+    world: &World,
+    room: RoomId,
+    eligible: impl Fn(&Character) -> bool,
+) -> impl Iterator<Item = CharacterId> {
+    world.people(room).filter(move |&by| {
+        let Some(who) = world.character(by) else {
+            return false;
+        };
+        eligible(who)
+            && hears(
+                who.life().position(),
+                world.flags_of(by).unwrap_or_default().affected,
+            )
+    })
+}
+
+/// A player in the shape of a monster hears from next door too, once for each
+/// exit in direction order, even if the door is shut.
+pub(crate) fn next_door(world: &World, room: &Room) -> impl Iterator<Item = CharacterId> {
+    let rooms = room
+        .exits
+        .iter()
+        .filter_map(move |(_, exit)| world.find_room(exit.as_ref()?.to));
+    rooms.flat_map(move |next| listeners(world, next, Character::is_player))
+}
+
 /// `MakeNoise`: it is heard in the room, and in each room that an exit leads to, once for each of
 /// the exits. Nobody hears a text with nothing in it, or only the end of a line (compat/0373).
 fn spread(world: &World, room: RoomId, near: &[u8], far: &[u8]) -> Vec<Heard> {
-    let hears = |who: CharacterId| {
-        let position = world.character(who).map(|who| who.life().position());
-        let flags = world.flags_of(who).unwrap_or_default();
-        !flags.affected.has(AffectFlags::SILENCE)
-            && position.is_some_and(|now| now.is_above(Position::Sleeping))
-    };
     let is_sound = |text: &[u8]| !text.iter().all(|byte| is_space(*byte));
     let mut all = Vec::new();
-    for by in world.people(room).filter(|_| is_sound(near)) {
-        let who = world.character(by);
-        if who.is_some_and(|who| who.kind() == Kind::Player) && hears(by) {
+    if is_sound(near) {
+        for by in listeners(world, room, |who| who.kind() == Kind::Player) {
             all.push(Heard {
                 by,
                 text: near.to_vec(),
             });
         }
     }
-    let Some(room) = world.room(room).filter(|_| is_sound(far)) else {
-        return all;
-    };
-    for direction in Direction::ALL {
-        let next = room.exits[direction].as_ref();
-        let Some(next) = next.and_then(|exit| world.find_room(exit.to)) else {
-            continue;
-        };
-        for by in world.people(next) {
-            // Here a player in the shape of a monster hears it, too.
-            if world.character(by).is_some_and(Character::is_player) && hears(by) {
-                all.push(Heard {
-                    by,
-                    text: far.to_vec(),
-                });
-            }
+    if let Some(room) = world.room(room).filter(|_| is_sound(far)) {
+        for by in next_door(world, room) {
+            all.push(Heard {
+                by,
+                text: far.to_vec(),
+            });
         }
     }
     all
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn silence_and_sleep_keep_a_sound_out() {
+        let position = Coded::from_number(kani::any());
+        let affected = AffectFlags(kani::any());
+        let heard = hears(position, affected);
+        // POSITION_SLEEPING and AFF_SILENCE in structs.h, for every signed
+        // position number and every combination of effects.
+        assert_eq!(heard, position.number() > 4 && affected.0 & 0x0020_0000 == 0);
+        kani::cover!(heard && affected.0 & 0x4000 != 0, "paralysed and listening");
+        kani::cover!(!heard && position.number() == 8, "silenced while standing");
+    }
 }
