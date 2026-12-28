@@ -9974,7 +9974,11 @@ fn a_room_for_two(story: History) -> History {
 /// The program of a room has a god load what a quest needs: who keeps the score, the flags, and a hunter for
 /// each team, some of them in other rooms.
 fn a_quest(story: History) -> History {
-    let story = told(story, "a god goes to the quest", &[(DEE, "goto 33396")]);
+    let story = story.step(
+        "a god goes to the quest",
+        &[(DEE, "goto 33396"), (DEE, "help instructions")],
+        4,
+    );
     let story = told(story, "the quest starts", &[(DEE, "startq 1")]);
     told(story, "dee leaves the quest", &[(DEE, "goto home")])
 }
@@ -14133,6 +14137,11 @@ fn check_gods(seed: u64) -> Paired {
         ("load", EVE, "go log him in"),
         ("purge", GOD, "I'm sorry, Dave."),
         ("purge", EVE, "I'm sorry, Dave."),
+        (
+            "a god goes to the quest",
+            DEE,
+            "instructions for the Capture the Flag",
+        ),
         (
             "the quest starts",
             DEE,
