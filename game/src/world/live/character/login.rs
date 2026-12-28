@@ -4,7 +4,7 @@
 //! refused for somebody who is in the game. Who plays the character now is not here, for
 //! [`Sessions`](crate::session::Sessions) has it once.
 
-use super::super::World;
+use super::super::{Corpse, World};
 use super::{CharacterId, Newcomer, Player, Who};
 use crate::save::FileName;
 use crate::session::{Arrival, Name, NewName, NotRenamed, Password, Sessions};
@@ -130,9 +130,28 @@ impl World {
         let old = login.name.clone();
         login.is_called(new);
         let name = login.name.clone();
-        about.short_description = Text::from(login.name.as_bytes().to_vec());
+        let owner = Text::from(name.as_bytes());
+        about.short_description = owner.clone();
         if let Some((old, new)) = moved {
             self.files_went_along(&old, &new);
+        } else {
+            // Even a change of capitals reaches the lists with the next save.
+            self.known.forget(old.as_bytes());
+        }
+        // Only the owner changes. The words people use to look at the corpse stay.
+        let theirs: Vec<_> = self
+            .items()
+            .filter_map(|(id, item)| match item.corpse() {
+                Some(Corpse::OfPlayer(of)) if of.as_bytes().eq_ignore_ascii_case(old.as_bytes()) => {
+                    Some(id)
+                }
+                _ => None,
+            })
+            .collect();
+        for id in theirs {
+            if let Some(remains) = self.item_mut(id).and_then(|item| item.remains.as_mut()) {
+                remains.name = Some(owner.clone());
+            }
         }
         self.lots_are_of(&old, &name);
         self.election.is_called(&old, &name);

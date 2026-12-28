@@ -14,8 +14,8 @@
  *                        Answers "saved" and what the server holds then, or "refused"
  *   leave ROOM TIME      SaveChar and extract_char, as for somebody who quits. Answers "left", or
  *                        "refused" and they are still there
- *   rename NAME          RenameChar, as a god does it. Answers "done" or "refused", and what the
- *                        server holds
+ *   rename NAME          RenameChar, as a god does it. Answers "done" or "refused", three corpses
+ *                        with their owners and what the server holds
  *   rise CLASS SEED      advance_level in the class with this number, with the C library's numbers from
  *                        this seed. Answers "rose" with the number that it would give next, and what
  *                        the server holds
@@ -633,7 +633,25 @@ int main(void)
                 puts("left");
             }
         } else if (ch && sscanf(line, "rename %63s", name) == 1) {
+            /* Theirs, a monster's with the same words, and another player's. */
+            struct obj_data bodies[3] = {};
+            for (int body = 0; body < 3; ++body) {
+                struct obj_data *one = &bodies[body];
+                one->name = ss_make("corpse marker");
+                one->char_name = body == 2 ? ss_make("PropElse") : ss_share(ch->player.name);
+                one->obj_flags.type_flag = ITEM_CONTAINER;
+                one->obj_flags.value[2] = 1;
+                one->char_vnum = body == 1;
+                array_insert(&object_list, one);
+            }
             puts(RenameChar(ch, name) ? "refused" : "done");
+            for (int body = 0; body < 3; ++body) {
+                struct obj_data *one = &bodies[body];
+                printf("%s\t%s\n", ss_data(one->name), ss_data(one->char_name));
+                array_delete(&object_list, one);
+                ss_free(one->char_name);
+                ss_free(one->name);
+            }
             print(ch);
         } else if (ch && sscanf(line, "rise %d %ld", &i, &number) == 2) {
             srandom(number);

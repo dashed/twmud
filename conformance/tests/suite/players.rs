@@ -785,9 +785,34 @@ fn a_new_name_is_the_same_in_both_servers() {
         let (who, room) = (entered.who, entered.room);
         both.server.login(NAME).unwrap();
         assert!(both.world.known().has(NAME.as_bytes()));
-        // The last one is the same name: no file moves.
-        for (new, expected) in [(TAKEN, "refused"), (FREE, "done"), ("PROPFREE", "done")] {
-            let there = both.server.rename(new).unwrap();
+        // The same name moves no file, but comes off the lists until saved again.
+        for (new, expected) in [
+            (TAKEN, "refused"),
+            (NAME, "done"),
+            (FREE, "done"),
+            ("PROPFREE", "done"),
+        ] {
+            use game::world::live::{Place, Remains};
+
+            let mut there = both.server.rename(new).unwrap();
+            let owner = Text::from(both.world.name_of(who).unwrap());
+            let bodies = [
+                (owner.clone(), None),
+                (owner.clone(), Some(MonsterNumber(1))),
+                (Text::from("PropElse"), None),
+            ]
+            .map(|(of, kind)| {
+                let mut one = conformance::places::blank(ItemNumber::NONE);
+                one.name = Text::from("corpse marker");
+                one.kind = game::world::code::ItemKind::Container.into();
+                one.values[2] = 1;
+                one.remains = Some(Remains {
+                    name: Some(of),
+                    kind,
+                    level: 1,
+                });
+                both.world.add_item(one, Place::Carried(who)).unwrap()
+            });
             assert_eq!(there[0], expected);
             let moves = |from: &FileName, to: &FileName| {
                 if files.contains_key(to) {
@@ -801,6 +826,14 @@ fn a_new_name_is_the_same_in_both_servers() {
                 .world
                 .rename_player(who, new.as_bytes(), &mut sessions, moves);
             assert_eq!(renamed.is_ok(), expected == "done", "{renamed:?}");
+            if renamed.is_ok() {
+                assert!(!both.world.known().has(owner.as_bytes()));
+            }
+            for id in bodies {
+                let body = both.world.remove_item(id).unwrap();
+                let owner = body.remains.as_ref().unwrap().name.as_ref().unwrap();
+                assert_eq!(there.remove(1), format!("{}\t{owner}", body.name));
+            }
             both.is_same(there, (who, room), expected);
             are_there(&files, expected);
         }
