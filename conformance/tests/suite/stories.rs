@@ -6957,7 +6957,11 @@ fn gifts(seed: u64) -> History {
     // The room checks whether the god still has object 3001 during a gift.
     // Keep the other examples with Ann so the room sees only that gift.
     ann.objects = vec![
-        torch(), bread(1), bread(2), bread(3), item(4, -1),
+        torch(),
+        bread(1),
+        bread(2),
+        bread(3),
+        item(4, -1),
         dagger(),
         Object {
             name: b"brooch".to_vec(),
