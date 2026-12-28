@@ -143,7 +143,7 @@ fn plan(g: &mut Source, blocks: &[Block]) -> Vec<Step> {
 enum Check {
     /// spock accepts the log.
     Log,
-    OneLiveServer,
+    OneLiveServer(usize),
     OneMoment,
 }
 
@@ -313,27 +313,35 @@ impl Serve {
             .collect()
     }
 
-    /// The servers that use the processor throughout two stretches of 300 ms, in each of
-    /// which the game loop goes round at least once. A frozen server waits in read(2).
+    /// A frozen copy waits in read(2). Require processor time to advance in two
+    /// separate intervals for the same process. A 250 ms pulse
+    /// can miss a 300 ms interval when the machine is busy. Keep every advance
+    /// we saw, including advances by another server, across six samples.
     fn running(&self) -> Vec<i32> {
-        let sample = || -> Vec<(i32, u64)> {
-            let pids = self.servers().into_iter();
-            pids.filter_map(|pid| Some((pid, cpu_time(pid)?))).collect()
-        };
-        let before = sample();
-        sleep(Duration::from_millis(300));
-        let middle = sample();
-        sleep(Duration::from_millis(300));
-        let after = sample();
-        let at = |samples: &[(i32, u64)], pid| samples.iter().find(|s| s.0 == pid).map(|s| s.1);
-        let grew = |pid| match (at(&before, pid), at(&middle, pid), at(&after, pid)) {
-            (Some(a), Some(b), Some(c)) => a < b && b < c,
-            _ => false,
-        };
-        before
-            .iter()
-            .map(|s| s.0)
-            .filter(|pid| grew(*pid))
+        let mut clocks: Vec<_> = self
+            .servers()
+            .into_iter()
+            .filter_map(|pid| Some((pid, cpu_time(pid)?, 0)))
+            .collect();
+        for _ in 0..6 {
+            sleep(Duration::from_millis(300));
+            for (pid, last, advances) in &mut clocks {
+                if let Some(now) = cpu_time(*pid) {
+                    if now > *last {
+                        *advances += 1;
+                    }
+                    *last = now;
+                }
+            }
+            // A second process may just be settling into its wait. If it
+            // moved once, watch for another advance before accepting one.
+            if clocks.iter().any(|c| c.2 >= 2) && !clocks.iter().any(|c| c.2 == 1) {
+                break;
+            }
+        }
+        clocks
+            .into_iter()
+            .filter_map(|(pid, _, n)| (n >= 2).then_some(pid))
             .collect()
     }
 
@@ -734,7 +742,7 @@ impl Run {
         match running == [live] {
             true => Ok(()),
             false => Err((
-                Check::OneLiveServer,
+                Check::OneLiveServer(running.len()),
                 format!("the servers that run: {running:?}; `tw` names {live}"),
             )),
         }
@@ -1050,7 +1058,7 @@ const BUGS: [(u32, &[Step], Check, usize); 3] = [
     (
         2,
         &[Step::LogIn, Step::Copy, Step::Rewind(0)],
-        Check::OneLiveServer,
+        Check::OneLiveServer(2),
         3,
     ),
     // The past plays in the files of the present, which are no longer at lib/. Nothing differs

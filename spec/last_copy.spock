@@ -2,6 +2,9 @@
 // and handing its socket to the launcher as one step. Here the server
 // can stop or die between any two steps of that transfer.
 //
+// Driven in neither server: this is about the launcher, exercised by
+// `timeline::broken_libraries_are_caught_where_they_go_wrong`.
+//
 // One outstanding order, as in runner/src/timeline.rs. A member of the
 // original process group stands for any remaining child. An error in
 // checking the group ends the launcher's run, like the timeout below.
