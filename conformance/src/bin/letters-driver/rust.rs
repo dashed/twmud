@@ -368,6 +368,10 @@ impl game::player::readings::Reports for Rust {
 }
 
 impl Mailing for Rust {
+    fn hands_out_mail(&mut self, collection: mail::Collection) -> mail::Delivery {
+        conformance::mail::collect_letters(self, collection, |game| &mut game.files)
+    }
+
     fn letters(&mut self) -> impl Letters {
         &mut self.files
     }

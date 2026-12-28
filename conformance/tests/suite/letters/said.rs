@@ -659,11 +659,19 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
         let saved = |who| events.contains(&Event::Saved(who, false));
         assert_eq!([saved(0), saved(1)], [!ben, ben]);
         if !ben {
+            // His letter is still there when the unlink itself is refused.
             let here = with_a_ring(true);
             let mut back = Ours::with_goods(&here, &goods);
             back.mail.files = ours.mail.files.clone();
-            back.mail.files.fault = None;
+            back.mail.files.fault = Some(Fault::Fails(file.into()));
+            let denied = back.mails(1, Mails::Receive, b"");
+            assert_eq!(back.mail.at_collection, Some((0, 0)), "refused collection");
+            assert!(back.mail.files.all.contains_key(file), "{denied:?}");
+            assert!(back.wares()[1].1.is_empty());
+            // Only the directory flush fails now. The only copy is in his save.
+            back.mail.files.fault = Some(Fault::IsNotFlushed(file.into()));
             let got = back.mails(1, Mails::Receive, b"");
+            assert_eq!(back.mail.at_collection, Some((0, 1)), "accepted collection");
             assert!(!back.mail.files.all.contains_key(file), "{got:?}");
             let saved = Save::decode(&back.mail.files.all["save/ben"]).unwrap();
             assert_eq!(saved.objects.len(), 1, "{got:?}");

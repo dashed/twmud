@@ -69,7 +69,7 @@ impl<'a> Acting<'a> {
     }
 
     fn carries_out(&mut self, line: CommandLine<'_>) -> Option<Outcome> {
-        if self.play.game.files.changing_name().is_some() {
+        if self.play.game.files.reserved_player().is_some() {
             return None;
         }
         let whose = self.play.whose();
@@ -240,7 +240,7 @@ impl Scene for Acting<'_> {
 
     fn run(&mut self, call: Call) {
         // A command heard by a program may already have put two names on hold.
-        if self.play.game.files.changing_name().is_some() {
+        if self.play.game.files.reserved_player().is_some() {
             return;
         }
         let handler = call.command().handler();

@@ -1,5 +1,25 @@
 
-fn out_of_turn(files: &mut Files, to: &FileName) {
+fn unconfirmed_outside_a_save(
+    files: &mut Files,
+    [a, b, c, d]: [game::player::NotInstalled<io::Error>; 4],
+) {
+    files.unconfirmed(a); //~ one-collection
+    Files::unconfirmed(files, b); //~ one-collection
+    files.changing.unconfirmed(c); //~ one-collection
+    HeldNames::unconfirmed(&mut files.changing, d); //~ one-collection
+}
+
+fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut World, receipt: mail::Receipt) {
+    let _ = files.starts_collection(who, to); //~ one-collection
+    let _ = Files::ends_collection(files, receipt, world); //~ one-collection
+    let _ = files.changing.collecting(who, to); //~ one-collection
+    let _ = files.changing.takes_receipt(to); //~ one-collection
+    let _ = HeldNames::takes_receipt(&files.changing, to); //~ one-collection
+    let _ = files.changing.awaiting_collection(); //~ one-collection
+    let _ = files.changing.available(to);
+    let owner = rules::install::collection::Owner::Transferred;
+    files.changing.resolve_collection(to, owner, world, |_| {}); //~ one-collection
+    HeldNames::resolve_collection(&mut files.changing, to, owner, world, |_| {}); //~ one-collection
     let _ = machine::install::collection::settle(&files.lib, to, false); //~ one-collection
     let _ = machine::install::collection::resume(&files.lib); //~ one-collection
     let _ = machine::install::collection::Receipt::for_player(&files.lib, to); //~ one-collection

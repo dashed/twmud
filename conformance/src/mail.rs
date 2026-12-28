@@ -117,6 +117,8 @@ pub struct Ours {
     /// No save is there for certain, and this is what a login finds of each. See [`Server::has_a_disk`]:
     /// `SaveChar` answers the same whether the new save is there or not (compat/0290).
     pub cannot_save: Option<InFile>,
+    /// What an emergency save could take before and after the reservation.
+    pub at_collection: Option<(usize, usize)>,
 }
 
 /// What somebody types, or that they come into the game.
@@ -179,7 +181,7 @@ impl telling::Ours<'_> {
 /// Everybody whose save is written is an [`Event::Saved`].
 impl Saving for telling::Ours<'_> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
-        let Ours { files, cannot_save } = &mut self.mail;
+        let Ours { files, cannot_save, .. } = &mut self.mail;
         let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
         // Nobody reads of the save of somebody who does not play.
         let who = self.land.world.find_player(&name);
@@ -203,7 +205,43 @@ impl game::player::readings::Reports for telling::Ours<'_> {
     fn records(&self, _: game::player::readings::Entry<'_>) {}
 }
 
+/// In memory a refused unlink has no effect, and a completed one cannot
+/// come back. The disk adapter has a durable receipt for the latter.
+pub fn collect_letters<G: Mailing>(
+    game: &mut G,
+    request: mail::Collection,
+    files: impl FnOnce(&mut G) -> &mut Files,
+) -> mail::Delivery {
+    use mail::Delivery::{HandedOver, Waiting};
+    use rules::install::RemovalError;
+
+    let receipt = request.save(game);
+    let Some(done) = receipt.installed() else {
+        receipt.take_back(game.world_mut());
+        return Waiting;
+    };
+    let to = done.of();
+    let result = files(game).delete_step(&letters_of(to.as_str()));
+    if let Err(why) = result {
+        let gone = matches!(&why, RemovalError::AfterUnlink(_));
+        mail::not_removed(game, to, &why.cause());
+        if !gone {
+            receipt.take_back(game.world_mut());
+            return Waiting;
+        }
+    }
+    HandedOver
+}
+
 impl Mailing for telling::Ours<'_> {
+    fn hands_out_mail(&mut self, collection: mail::Collection) -> mail::Delivery {
+        let owner = collection.owner(&self.land.world);
+        let before = self.land.world.carried_count(owner);
+        let result = collect_letters(self, collection, |game| &mut game.mail.files);
+        self.mail.at_collection = Some((before, self.land.world.carried_count(owner)));
+        result
+    }
+
     fn letters(&mut self) -> impl Letters {
         &mut self.mail.files
     }

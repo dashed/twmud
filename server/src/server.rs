@@ -225,15 +225,15 @@ impl<H: Host> Server<H> {
         (&self.game.called, &self.game.missing)
     }
 
-    /// Somebody wants no more pulses, or a name change needs recovery.
+    /// Somebody wants no more pulses, or a player file needs recovery.
     pub fn is_over(&self) -> bool {
-        self.game.end.is_some() || self.game.files.changing_name().is_some()
+        self.game.end.is_some() || self.game.files.reserved_player().is_some()
     }
 
     /// A normal end settles the auction and saves everybody. With an unresolved
-    /// name, leave its files to recovery and save the other players separately.
+    /// transfer, leave its files to recovery and save the other players separately.
     pub fn ends(&mut self) -> End {
-        if self.game.files.changing_name().is_some() {
+        if self.game.files.reserved_player().is_some() {
             // Neither the auction nor a departure can use a disputed name.
             // Keep the other players beside their saves and ask for recovery.
             self.saves_beside();
@@ -280,7 +280,7 @@ impl<H: Host> Server<H> {
 
     /// All that is done four times in a second, once. It begins now.
     pub fn pulse(&mut self, now: UnixTime) {
-        if self.game.files.changing_name().is_some() {
+        if self.game.files.reserved_player().is_some() {
             return;
         }
         self.game.heart.begin(now);
@@ -304,7 +304,7 @@ impl<H: Host> Server<H> {
                 Some(Event::Timer { what, .. }) => self.play().is_due(what),
                 Some(Event::Phase(phase)) => self.does(phase),
             }
-            if self.game.files.changing_name().is_some() {
+            if self.game.files.reserved_player().is_some() {
                 return;
             }
             self.game.settles_the_corpse();
@@ -321,7 +321,7 @@ impl<H: Host> Server<H> {
             Phase::Input => self.takes_input(),
             Phase::Commands => {
                 self.carries_out();
-                if !self.cannot_write_addresses && self.game.files.changing_name().is_none() {
+                if !self.cannot_write_addresses && self.game.files.reserved_player().is_none() {
                     self.writes_addresses();
                 }
             }
@@ -502,7 +502,7 @@ impl<H: Host> Server<H> {
             let client = self.game.clients.get_mut(&id);
             if let Some(line) = client.and_then(Client::turn) {
                 self.obeys(id, &line);
-                if self.game.files.changing_name().is_some() {
+                if self.game.files.reserved_player().is_some() {
                     return;
                 }
                 self.last_words();

@@ -9,8 +9,9 @@
 //! `spec/letters.spock` proves that for any number of people and things. It rests on the order in which
 //! files change, and nobody chooses that order:
 //!
-//! - Letters are deleted with a [`Done`], which only [`receives`] makes, from the [`Installed`] of a save
-//!   that has all that was in them, and [`delete_all`], when their player is deleted.
+//! - A [`Collection`] needs the exact save that received the letters. The server
+//!   holds its name until recovery or a durable result. [`delete_all`] is separate,
+//!   for somebody whose character was deleted.
 //! - What goes from hand to hand is a [`Given`](crate::world::live::Given), and all that can be done with
 //!   that is to save whoever has it now, and then the other one.
 //!
@@ -25,7 +26,7 @@ use crate::newcomers::{self, Making};
 use crate::player::away::Saves;
 use crate::player::item::unpack;
 use crate::player::saving::{IN_THE_GAME, Saving, keep, save};
-use crate::save::{self, FileName, InFile, Installed};
+use crate::save::{self, FileName};
 use crate::telling::{Act, Line, Telling, To};
 use crate::world::live::{CharacterId, ItemId, Place, World};
 use crate::world::trust::GRUNT;
@@ -82,6 +83,76 @@ impl Done {
 /// What this needs besides the world and its people.
 pub trait Mailing: Saving + Making + crate::player::readings::Reports {
     fn letters(&mut self) -> impl Letters;
+    /// Keep a receipt from the save until the letters have gone.
+    fn hands_out_mail(&mut self, collection: Collection) -> Delivery;
+}
+
+/// Only receives has both the player and the items in hand.
+pub struct Collection<'a> {
+    who: CharacterId,
+    to: FileName,
+    waits: &'a Waiting,
+    brought: &'a mut Vec<(Vec<u8>, Option<ItemId>)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum Delivery {
+    Waiting,
+    HandedOver,
+    Recovering,
+}
+
+impl<'a> Collection<'a> {
+    /// Emergency saves visit the owner of the file, even in a shape.
+    pub fn owner(&self, world: &World) -> CharacterId {
+        world.who_is(self.who)
+    }
+
+    pub fn to(&self) -> &FileName {
+        &self.to
+    }
+
+    /// Unpack once, after reserving the save. Only the result can undo this.
+    pub fn save(self, game: &mut impl Mailing) -> Receipt<'a> {
+        *self.brought = brings(game, self.who, &self.to, self.waits);
+        let installed = keep(game, self.who, IN_THE_GAME)
+            .ok()
+            .filter(|saved| saved.file.of() == &self.to)
+            .map(|_| Done(self.to));
+        Receipt { installed, brought: self.brought }
+    }
+}
+
+#[must_use]
+pub struct Receipt<'a> {
+    installed: Option<Done>,
+    brought: &'a mut Vec<(Vec<u8>, Option<ItemId>)>,
+}
+
+impl Receipt<'_> {
+    pub fn installed(&self) -> Option<&Done> {
+        self.installed.as_ref()
+    }
+
+    /// The mailbox won. Restore the player before a crash can save them.
+    pub fn take_back(self, world: &mut World) {
+        for (_, item) in self.brought.drain(..) {
+            if let Some(item) = item {
+                let _ = world.remove_item(item);
+            }
+        }
+    }
+}
+
+/// The original notice of a failed removal.
+pub fn not_removed(game: &mut impl Telling, to: &FileName, why: &impl fmt::Display) {
+    let line = format!(
+        "ERROR - Unable to delete {}: {}",
+        file_name(to),
+        failure(why)
+    );
+    the_file_has(game, &line);
 }
 
 /// The file of these letters, as it also appears in the log.
@@ -160,8 +231,8 @@ pub fn checks(game: &mut impl Mailing, who: CharacterId, asked: bool) {
 
 /// Somebody wants all that waits for them: `do_mail_receive`.
 ///
-/// It is all theirs and in their save before its letters go. If either fails, they have nothing of it,
-/// and it waits on.
+/// Only a confirmed refusal takes the items back. While the result is in
+/// doubt neither the player's file nor their mailbox may be used again.
 pub fn receives(game: &mut impl Mailing, who: CharacterId) {
     let waits = for_me(game, who);
     let Some((waits, to)) = waits.filter(|(waits, _)| waits.count > 0) else {
@@ -180,13 +251,18 @@ pub fn receives(game: &mut impl Mailing, who: CharacterId) {
          and looks at her list.  Seeing your name on her list, she smiles\n\r\
          and reaches into her Bag of Holding.\n\r",
     );
-    let brought = brings(game, who, &to, &waits);
-    let saved = keep(game, who, IN_THE_GAME).map(|kept| kept.file);
-    if !letters_go(game, &to, saved) {
-        for (_, item) in brought {
-            item.map(|item| game.world_mut().remove_item(item));
-        }
-        // Their file may have them.
+    let mut brought = Vec::new();
+    let delivery = game.hands_out_mail(Collection {
+        who,
+        to: to.clone(),
+        waits: &waits,
+        brought: &mut brought,
+    });
+    if delivery == Delivery::Recovering {
+        return;
+    }
+    if delivery == Delivery::Waiting {
+        // Restore the old contents on a confirmed refusal.
         save(game, who, false);
         return game.tell(
             who,
@@ -251,27 +327,6 @@ fn log_damage(game: &mut impl Mailing, to: &FileName, letter: &Letter, what: &dy
     let text = format!(" for {}: {what:?}", to.as_str());
     let line = [b"MAIL - a damaged item from ", letter.from, text.as_bytes()];
     the_file_has(game, &line.concat());
-}
-
-/// The letters go if this save, which has all that was in them, is that of whoever they are for, and is
-/// there for certain.
-fn letters_go(game: &mut impl Mailing, to: &FileName, saved: Result<Installed, InFile>) -> bool {
-    match saved {
-        Ok(saved) if saved.of() == to => {}
-        // Of somebody else.
-        Ok(_) => return false,
-        Err(InFile::Last | InFile::This | InFile::Unknown) => return false,
-    }
-    let gone = game.letters().delete(Done(to.clone()));
-    if let Err(why) = &gone {
-        let line = format!(
-            "ERROR - Unable to delete {}: {}",
-            file_name(to),
-            failure(why)
-        );
-        the_file_has(game, &line);
-    }
-    gone.is_ok()
 }
 
 /// They have it all already, and now they read what it is. One after the other, what they cannot carry

@@ -994,6 +994,38 @@ impl<P> Auctioning for Play<'_, P> {
 }
 
 impl<P> Mailing for Play<'_, P> {
+    fn hands_out_mail(&mut self, request: mail::Collection) -> mail::Delivery {
+        use mail::Delivery::{HandedOver, Recovering, Waiting};
+        use rules::install::collection::{Owner, Unfinished};
+
+        let to = request.to().clone();
+        let owner = request.owner(&self.game.world);
+        if !self.game.files.starts_collection(owner, &to) {
+            return Recovering;
+        }
+        let installed = request.save(self);
+        let (owner, warning) = match self
+            .game
+            .files
+            .ends_collection(installed, &mut self.game.world)
+        {
+            Ok(answer) => answer,
+            Err(why) => {
+                self.game.log(format!("A collection needs recovery: {why:?}").as_bytes());
+                return Recovering;
+            }
+        };
+        match warning {
+            Some(Unfinished::Action(error)) => mail::not_removed(self, &to, &error.cause()),
+            Some(why) => the_file_has(self, &format!("Finished a collection after: {why:?}")),
+            None => (),
+        }
+        match owner {
+            Owner::Previous => Waiting,
+            Owner::Transferred => HandedOver,
+        }
+    }
+
     fn letters(&mut self) -> impl Letters {
         self.game.files.of_players(self.game.heart.now())
     }

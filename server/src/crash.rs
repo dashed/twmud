@@ -1,7 +1,7 @@
 //! Something has gone wrong that nobody has thought of: `panic_save` in act.other.c.
 //!
 //! A crash leaves a separate save beside each player's last one. Any player
-//! whose name is changing keeps their original file for recovery alone.
+//! whose files are reserved keeps their original file for recovery alone.
 //! `tw` settles the name and compares the other saves at the next start.
 
 use std::collections::VecDeque;
@@ -52,15 +52,14 @@ impl<H: Host> Server<H> {
 
     pub(crate) fn saves_beside(&mut self) {
         self.game.files.saves_beside();
-        if self.game.files.changing_name().is_some() {
-            self.game
-                .log(b"A name change is unfinished. Only the other players go in panic.d.");
+        if self.game.files.reserved_player().is_some() {
+            self.game.log(b"A player file needs recovery. Only the other players go in panic.d.");
         } else {
             self.game
                 .log(b"Something is broken. Everybody is saved in panic.d, and the server ends.");
         }
         for who in alone(|| players(&self.game.world)).unwrap_or_default() {
-            if self.game.files.changing_name() == Some(who) {
+            if self.game.files.reserved_player() == Some(who) {
                 continue;
             }
             let why = match alone(|| keep(&mut self.play(), who, IN_THE_GAME)) {

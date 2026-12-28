@@ -23,10 +23,10 @@ use game::player::readings;
 use game::player::renaming::HeldNames;
 use game::save::{FileName, Installed};
 use game::session::{Name, NotRenamed};
-use game::world::live::{CharacterId, Stale};
+use game::world::live::{CharacterId, Stale, World};
 use game::world::template::{self, Notice, TextFile};
 use game::world::text::Text;
-use machine::install::{Place, remove, rename};
+use machine::install::{Place, collection, remove, rename};
 use rules::install::{Disk, Failed, KeptError, Step, install, keeping_previous};
 
 const PLAYERS: &str = "players.d";
@@ -49,7 +49,7 @@ fn god_file(name: &FileName) -> String {
 }
 
 fn held() -> io::Error {
-    io::Error::other("a name change needs recovery")
+    io::Error::other("a player file needs recovery")
 }
 
 pub struct Files {
@@ -178,8 +178,40 @@ impl Files {
         Ok(names)
     }
 
-    pub fn changing_name(&self) -> Option<CharacterId> {
+    pub fn reserved_player(&self) -> Option<CharacterId> {
         self.changing.who()
+    }
+
+    pub fn starts_collection(&mut self, who: CharacterId, to: &FileName) -> bool {
+        !self.is_crash && self.changing.collecting(who, to)
+    }
+
+    pub fn unconfirmed(&mut self, failed: game::player::NotInstalled<io::Error>) {
+        self.changing.unconfirmed(failed);
+    }
+
+    pub fn ends_collection(
+        &mut self,
+        receipt: mail::Receipt,
+        world: &mut World,
+    ) -> Result<
+        (rules::install::collection::Owner, Option<collection::Cause>),
+        (collection::Cause, collection::Cause),
+    > {
+        let Some(to) = self.changing.awaiting_collection() else {
+            return Err((
+                collection::Cause::MissingReceipt,
+                collection::Cause::MissingReceipt,
+            ));
+        };
+        let saved = receipt.installed().is_some_and(|saved| to.eq(saved.of()));
+        let result = collection::settle(&self.lib, &to, saved);
+        if let Ok((owner, _)) = &result {
+            self.changing.resolve_collection(&to, *owner, world, |world| {
+                receipt.take_back(world)
+            });
+        }
+        result
     }
 
     pub fn name_result(&mut self, result: &Result<(), NotRenamed<String>>) {
@@ -675,11 +707,24 @@ pub struct OfPlayers<'a> {
 
 /// An enclosing command can still be returning after a name change
 /// failed. No write can begin at either name while the owner is in doubt.
-pub struct PlayerFile(Option<Place>);
+pub struct PlayerFile(Option<Writing>);
+
+enum Writing {
+    Ordinary(Place),
+    Collecting(collection::Receipt),
+}
 
 impl PlayerFile {
-    fn place(&mut self) -> io::Result<&mut Place> {
-        self.0.as_mut().ok_or_else(held)
+    fn ordinary(place: Option<Place>) -> Self {
+        Self(place.map(Writing::Ordinary))
+    }
+
+    fn place(&mut self) -> io::Result<&mut dyn Disk<Error = io::Error>> {
+        match self.0.as_mut() {
+            Some(Writing::Ordinary(file)) => Ok(file),
+            Some(Writing::Collecting(file)) => Ok(file),
+            None => Err(held()),
+        }
     }
 }
 
@@ -719,12 +764,11 @@ impl Saves for OfPlayers<'_> {
     }
 
     fn new_save(&mut self, who: &FileName, _: Apart) -> PlayerFile {
-        PlayerFile(
-            self.files
-                .changing
-                .available(who)
-                .then(|| self.files.place(who)),
-        )
+        if !self.files.is_crash && self.files.changing.takes_receipt(who) {
+            let save = collection::Receipt::for_player(&self.files.lib, who);
+            return PlayerFile(Some(Writing::Collecting(save)));
+        }
+        PlayerFile::ordinary(self.files.changing.available(who).then(|| self.files.place(who)))
     }
 
     fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {
@@ -760,7 +804,7 @@ impl Corpses for OfPlayers<'_> {
     }
 
     fn new_corpse(&mut self) -> PlayerFile {
-        PlayerFile(Some(self.files.place_of(CORPSE)))
+        PlayerFile::ordinary(Some(self.files.place_of(CORPSE)))
     }
 }
 
@@ -786,7 +830,7 @@ impl Letters for OfPlayers<'_> {
     }
 
     fn disk(&mut self, to: &FileName, _: Apart) -> PlayerFile {
-        PlayerFile(self.files.changing.available(to).then(|| Place {
+        PlayerFile::ordinary(self.files.changing.available(to).then(|| Place {
             name: self.name(to, ""),
             new: self.name(to, ".tmp"),
             from: None,

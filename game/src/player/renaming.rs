@@ -1,9 +1,14 @@
 //! The order in RenameChar. The command has already checked the target and the god.
 
+use std::cell::Cell;
+
+use rules::install::collection::Owner;
 use rules::name::FileName as Key;
 
+use super::{NotInstalled, ToWrite, away};
+
 use crate::auction::{self, Auctioning};
-use crate::save::FileName;
+use crate::save::{FileName, InFile};
 use crate::session::{Name, NotRenamed, Sessions};
 use crate::world::live::{CharacterId, World};
 
@@ -63,36 +68,148 @@ impl AfterPayments {
     }
 }
 
-/// Keep the player out of crash saves and both names out of ordinary saves
-/// and mail until the command knows the result. A new process consults the
-/// durable record instead.
-#[derive(Default)]
-pub struct HeldNames(Option<(CharacterId, [Key; 2])>);
+/// A single in-flight operation. Only collection can open a special
+/// save, and only once. Failure to settle keeps the name reserved until
+/// the launcher has consulted the durable record.
+/// The reservation owns the pending save until its receipt is settled.
+pub struct HeldNames<S = Box<ToWrite>>(Option<(CharacterId, Operation<S>)>);
 
-impl HeldNames {
+impl<S> Default for HeldNames<S> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+// A reservation compares the same canonical keys as the recovery
+// record. It never needs a second copy of their display text.
+enum Operation<S> {
+    Rename([Key; 2]),
+    Collect {
+        to: Key,
+        may_save: Cell<bool>,
+        uncertain: Option<S>,
+    },
+}
+
+impl<S> HeldNames<S> {
     pub fn who(&self) -> Option<CharacterId> {
         self.0.as_ref().map(|(who, _)| *who)
     }
 
     pub fn available(&self, name: &Key) -> bool {
-        self.0
-            .as_ref()
-            .is_none_or(|(_, [from, to])| name != from && name != to)
+        self.0.as_ref().is_none_or(|(_, op)| match op {
+            Operation::Rename([from, to]) => name != from && name != to,
+            Operation::Collect { to, .. } => to != name,
+        })
+    }
+
+    fn reserve(&mut self, who: CharacterId, op: Operation<S>) -> bool {
+        if self.0.is_some() {
+            return false;
+        }
+        self.0 = Some((who, op));
+        true
     }
 
     #[must_use]
     pub fn hold(&mut self, who: CharacterId, old: &Key, new: &Key) -> bool {
-        if self.0.is_some() {
-            return false;
-        }
-        self.0 = Some((who, [*old, *new]));
-        true
+        self.reserve(who, Operation::Rename([*old, *new]))
     }
 
     pub fn answered<E>(&mut self, result: &Result<(), NotRenamed<E>>) {
-        if !matches!(result, Err(NotRenamed::Unsettled(_))) {
+        if matches!(self.0, Some((_, Operation::Rename(_))))
+            && !matches!(result, Err(NotRenamed::Unsettled(_))) {
             self.0 = None;
         }
+    }
+
+    #[must_use]
+    pub fn collecting(&mut self, who: CharacterId, to: &Key) -> bool {
+        self.reserve(
+            who,
+            Operation::Collect {
+                to: *to,
+                may_save: Cell::new(true),
+                uncertain: None,
+            },
+        )
+    }
+
+    #[must_use]
+    pub fn takes_receipt(&self, player: &Key) -> bool {
+        match &self.0 {
+            Some((_, Operation::Collect { to, may_save, .. })) if to == player => {
+                may_save.replace(false)
+            }
+            _ => false,
+        }
+    }
+
+    /// The save may have failed before it even reached the disk.
+    pub fn awaiting_collection(&mut self) -> Option<Key> {
+        let (_, Operation::Collect { to, may_save, .. }) = self.0.as_mut()? else {
+            return None;
+        };
+        may_save.set(false);
+        Some(*to)
+    }
+
+    fn remember(&mut self, file: InFile, save: S, spelling: impl FnOnce(&S) -> &[u8]) {
+        if file == InFile::Unknown
+            && let Some((
+                _,
+                Operation::Collect {
+                    to,
+                    may_save,
+                    uncertain,
+                },
+            )) = &mut self.0
+            && !may_save.get()
+            && Key::of(spelling(&save)).as_ref() == Some(to)
+        {
+            *uncertain = Some(save);
+        }
+    }
+
+    fn resolve(&mut self, name: &Key, owner: Owner, settle: impl FnOnce(&Self, Option<S>)) {
+        let Some((_, Operation::Collect { to, may_save, uncertain })) = self.0.as_mut() else {
+            return;
+        };
+        if &*to != name || may_save.get() {
+            return;
+        }
+        let report = if let Some(save) = uncertain.take()
+            && owner == Owner::Transferred
+        {
+            Some(save)
+        } else {
+            None
+        };
+        settle(self, report);
+        self.0 = None;
+    }
+}
+
+// Only the owner of the file can supply the actual save or update the world.
+impl HeldNames {
+    /// The save owner could not tell which file won. Only the receipt
+    /// for this particular save can settle that question now.
+    pub fn unconfirmed<E>(&mut self, failed: NotInstalled<E>) {
+        self.remember(failed.file, failed.save, |save| {
+            save.save().character.names.name.as_bytes()
+        });
+    }
+
+    pub fn resolve_collection(
+        &mut self, name: &Key, owner: Owner, world: &mut World, take_back: impl FnOnce(&mut World),
+    ) {
+        self.resolve(name, owner, |_, save| {
+            if owner == Owner::Previous {
+                take_back(world);
+            } else if let Some(save) = save {
+                away::found(world, save.save());
+            }
+        });
     }
 }
 
@@ -100,21 +217,28 @@ impl HeldNames {
 mod proofs {
     use super::*;
 
-    /// The two reserved names and another. Use the actual file spelling
-    /// and a real character handle, including ordinary changes of capitals.
-    /// Equality compares all sixteen bytes, including zero padding.
-    #[kani::proof]
-    #[kani::unwind(18)]
-    fn neither_name_can_be_used_while_in_doubt() {
-        let who = CharacterId::for_proof();
+    /// Compare the actual file spellings, including changes of capitals.
+    fn spellings() -> [Key; 5] {
         let old = Key::of(b"Ann").unwrap();
         let new = Key::of(b"Bea").unwrap();
         let other = Key::of(b"Val").unwrap();
         let ann = Key::of(b"ANN").unwrap();
         let bea = Key::of(b"bea").unwrap();
-        let mut held = HeldNames::default();
+        [old, new, other, ann, bea]
+    }
+
+    /// A rename holds both spellings. Equality includes all sixteen bytes.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn neither_name_can_be_used_while_in_doubt() {
+        let who = CharacterId::for_proof();
+        let [old, new, other, ann, bea] = spellings();
+        let mut held = HeldNames::<u8>::default();
         assert!(held.hold(who, &old, &new));
         assert!(!held.hold(who, &new, &other));
+        assert!(!held.takes_receipt(&old));
+        assert!(held.awaiting_collection().is_none());
+        held.resolve(&ann, Owner::Previous, |_, _| unreachable!());
         assert!(held.who() == Some(who));
         assert!(!held.available(&ann) && !held.available(&bea));
         assert!(held.available(&other));
@@ -144,5 +268,106 @@ mod proofs {
         kani::cover!(answer == 5);
         kani::cover!(answer == 6);
         kani::cover!(!free);
+    }
+
+    /// Settlement releases exactly the reader. Equality includes all sixteen bytes.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn the_reader_gets_only_one_receipt() {
+        let who = CharacterId::for_proof();
+        let [old, new, other, ann, bea] = spellings();
+        let mut delivery = HeldNames::<u8>::default();
+        assert!(delivery.collecting(who, &old));
+        assert!(!delivery.hold(who, &new, &other));
+        delivery.answered(&Ok::<(), NotRenamed<()>>(()));
+        delivery.resolve(&ann, Owner::Previous, |_, _| unreachable!());
+        assert!(delivery.who() == Some(who));
+        assert!(!delivery.takes_receipt(&other));
+        let writes = kani::any::<bool>();
+        if writes {
+            assert!(delivery.takes_receipt(&ann));
+            assert!(!delivery.takes_receipt(&old));
+        }
+        assert!(delivery.awaiting_collection().as_ref() == Some(&old));
+        assert!(!delivery.takes_receipt(&ann));
+        delivery.resolve(&other, Owner::Previous, |_, _| unreachable!());
+        assert!(delivery.who() == Some(who));
+        assert!(!delivery.available(&ann) && delivery.available(&bea));
+        delivery.resolve(&ann, Owner::Previous, |held, save| {
+            assert!(held.who() == Some(who) && !held.available(&old));
+            assert!(save.is_none());
+        });
+        assert!(delivery.who().is_none() && delivery.available(&old));
+        assert!(delivery.0.is_none());
+        kani::cover!(writes);
+        kani::cover!(!writes);
+    }
+
+    /// The actual decision to update the world. The token stands for the
+    /// saved bytes, which pass through the reservation without inspection.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn only_the_winning_receipt_reports_a_change() {
+        let who = CharacterId::for_proof();
+        let old = Key::of(b"Ann").unwrap();
+        let ann = Key::of(b"ANN").unwrap();
+        let other = Key::of(b"Val").unwrap();
+        let mut held = HeldNames::<u8>::default();
+        assert!(held.collecting(who, &old));
+
+        let writes = kani::any::<bool>();
+        if writes {
+            assert!(held.takes_receipt(&ann));
+        }
+        let file = match kani::any::<u8>() {
+            0 => InFile::This,
+            1 => InFile::Last,
+            _ => InFile::Unknown,
+        };
+        let spelling: u8 = kani::any();
+        let token: u8 = kani::any();
+        held.remember(file, token, |_| match spelling {
+            0 => b"ANN",
+            1 => b"Val",
+            _ => b"1nn",
+        });
+        // A report for someone else must not replace the first save.
+        held.remember(InFile::Unknown, !token, |_| b"Val");
+        assert!(held.awaiting_collection().as_ref() == Some(&old));
+        let mut reported = None;
+        held.resolve(&other, Owner::Transferred, |_, _| unreachable!());
+        assert!(reported.is_none());
+        assert!(held.who() == Some(who) && !held.available(&old));
+        // Retrying the same receipt keeps the pending bytes without
+        // reopening the one chance to write them.
+        assert!(held.awaiting_collection() == Some(ann));
+        assert!(!held.takes_receipt(&old));
+
+        let transferred = kani::any::<bool>();
+        let owner = if transferred {
+            Owner::Transferred
+        } else {
+            Owner::Previous
+        };
+        let mut answered = false;
+        held.resolve(&ann, owner, |held, value| {
+            assert!(held.who() == Some(who));
+            assert!(!held.available(&old));
+            reported = value;
+            answered = true;
+        });
+        assert!(answered);
+        let pending = writes && file == InFile::Unknown && spelling == 0;
+        assert!(reported == (pending && transferred).then_some(token));
+        assert!(held.who().is_none() && held.available(&old));
+        held.resolve(&old, Owner::Transferred, |_, _| unreachable!());
+
+        kani::cover!(reported.is_some());
+        kani::cover!(pending && !transferred);
+        kani::cover!(!writes && transferred && file == InFile::Unknown && spelling == 0);
+        kani::cover!(writes && transferred && file == InFile::Unknown && spelling == 1);
+        kani::cover!(writes && transferred && file == InFile::Unknown && spelling > 1);
+        kani::cover!(writes && transferred && file == InFile::This && spelling == 0);
+        kani::cover!(writes && transferred && file == InFile::Last && spelling == 0);
     }
 }

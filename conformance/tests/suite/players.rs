@@ -981,6 +981,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
     let mut world = World::new(shipped_items(&[]));
     let mut save = plain_character(NAME);
     save.objects = vec![item(1, 5)];
+    save.logon = LEFT.1;
     let kind = ItemNumber(i32::from(save.objects[0].vnum));
     let read = |name: &str| {
         let save = named(save.clone(), name).encode();
@@ -1002,6 +1003,55 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
     assert_eq!(count(&world), (0, 1));
     for name in [NAME, &other_case] {
         assert!(away::write(&world, read(name)).is_ok());
+    }
+
+    // One thing was in the save. When the receipt is written they
+    // have two. The swap reports an error in both cases.
+    let to = FileName::of(NAME.as_bytes()).unwrap();
+    let path = conformance::mail::save_of(to.as_str());
+    // The player list also follows the winning file, one second apart.
+    let last = |world: &World| world.known().all().next().unwrap().logon;
+    for installed in [false, true] {
+        let mut disk = OnADisk::default();
+        disk.all.insert(path.clone(), save.encode());
+        disk.fault = Some(conformance::disk::Fault::SwapUnchecked(
+            path.clone(),
+            installed,
+        ));
+        let mut carrying = save.clone();
+        carrying.objects.push(item(2, -1));
+        let now = game::save::read(&carrying.encode())
+            .unwrap()
+            .accept_losses()
+            .0;
+        let here = arrival(NAME.as_bytes());
+        let who = enter(&mut parts(&mut world, &mut Lowest), here, now).who;
+        assert_eq!(count(&world), (2, 0));
+        let mut held: player::renaming::HeldNames = Default::default();
+        assert!(held.collecting(who, &to) && held.takes_receipt(&to));
+        let written = player::save(&mut world, who, LEFT.0, i64::from(LEFT.1) + 1).unwrap();
+        let failed = written.save.install(&mut world, &mut disk).unwrap_err();
+        assert_eq!(failed.file, game::save::InFile::Unknown);
+        held.unconfirmed(failed);
+        assert_eq!(last(&world), i64::from(LEFT.1));
+        assert!(held.awaiting_collection() == Some(*to));
+        use rules::install::collection::Owner;
+        let owner = if installed {
+            Owner::Transferred
+        } else {
+            Owner::Previous
+        };
+        let mut returned = false;
+        held.resolve_collection(&to, owner, &mut world, |_| returned = true);
+        assert_eq!(returned, !installed);
+        assert_eq!(count(&world), (2, 0));
+        let saved = Save::decode(&disk.all[&path]).unwrap();
+        assert_eq!(saved.logon, if installed { LEFT.1 + 1 } else { LEFT.1 });
+        assert_eq!(last(&world), i64::from(saved.logon));
+        let _ = world.extract_unsaved(who, Things::Go).unwrap();
+        let in_file = saved.objects.len();
+        assert_eq!(in_file, 1 + usize::from(installed));
+        assert_eq!(count(&world).1 as usize, in_file);
     }
 }
 

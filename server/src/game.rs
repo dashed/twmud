@@ -348,16 +348,22 @@ impl<P> Play<'_, P> {
         let installed = save.install(&mut self.game.world, &mut self.game.files.of_players(now));
         let installed = match installed {
             Ok(installed) => installed,
-            Err(NotInstalled { why, file, save }) => {
+            Err(report) => {
+                let NotInstalled {
+                    ref save,
+                    ref why,
+                    file,
+                } = report;
                 let whose = FileName::of(save.save().character.names.name.as_bytes());
                 let line = match (whose, why) {
                     (Some(of), save::Why::Disk(failed)) => {
-                        log::not_written(files::player_file(&of), &failed)
+                        log::not_written(files::player_file(&of), failed)
                     }
                     (_, why) => format!("SaveChar: {why:?}"),
                 };
                 log::all_gods_read(self, &line);
                 self.game.log(format!("The file has: {file:?}").as_bytes());
+                self.game.files.unconfirmed(report);
                 return Err(file);
             }
         };
