@@ -1655,6 +1655,9 @@ const OF_GODS: &[(&str, Lines)] = &[
         "users",
         &[
             (GOD, "users"),
+            // The extra who service is off. Even a high god gets do_not_here.
+            (DEE, "whod"),
+            (BOB, "whod"),
             (EVE, "users"),
             (EVE, "users PROP"),
             (EVE, "users nobody"),
@@ -11356,6 +11359,8 @@ fn check_gods(seed: u64) {
         ("rewiz", GOD, "[Loading Player: Prophal]"),
         ("rewiz", GOD, "[Version 33 player files: "),
         ("shutdown", GOD, "in 40000000 minutes."),
+        ("users", DEE, "Sorry, but you cannot do that here!"),
+        ("users", BOB, "Wanna try typing that again?"),
         ("events", GOD, "events <pulse|real> [mask]"),
         ("events", GOD, "Pulse Events: ("),
         ("events", GOD, "Real Events: ("),
