@@ -356,11 +356,12 @@ impl Serve {
 impl Drop for Serve {
     /// Leave nothing running when a run fails: copies outlive a `tw` that is killed.
     fn drop(&mut self) {
-        if self.stopped {
-            return;
+        if !self.stopped {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // A successful exit can itself be the bug: the assertion in
+        // finish may just have found one of this run's copies left.
         for pid in self.servers() {
             // SAFETY: kill(2) on a process that runs our server binary, in a group of ours.
             unsafe { libc::kill(pid, libc::SIGKILL) };
@@ -1111,7 +1112,7 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
     // copy later on keeps it. The same player must hear all three lines.
     let dir = scratch_for_process("timeline-short-notice");
     let source = repo().join("runner/native/timetravel.c");
-    let server = with_library(&dir, &source, &["-DTW_SHORT_NOTICE"]);
+    let server = with_library(&dir, &source, &["-DTW_SHORT_NOTICE", "-DTW_LAST_COPY"]);
     let mut run = Run::start(1, &server).unwrap();
     run.take(Step::LogIn).unwrap();
     run.take(Step::Rewind(60)).unwrap();
@@ -1142,7 +1143,15 @@ fn broken_libraries_are_caught_where_they_go_wrong() {
     let back = notices.next().expect("the greeting on return");
     assert!(back.starts_with("*** Time goes back ") && back.ends_with(". ***"));
     assert!(notices.next().is_none());
-    run.finish().unwrap();
+
+    // The last copy has forked, but has yet to announce itself when we stop.
+    let marker = run.world.lib().join(".tw-last-copy");
+    fs::write(&marker, []).unwrap();
+    run.serve.wait_for("a copy in flight", || !marker.exists());
+    let before = run.serve.logged("snapshot");
+    let played = run.finish().unwrap();
+    let copies = played.logs[0].matches("\"action\":\"snapshot\"").count();
+    assert_eq!(copies, before + 1, "the last fork was accounted for");
 }
 
 // ---- Watching a replay ---------------------------------------------------------------------

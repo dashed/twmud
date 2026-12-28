@@ -635,6 +635,18 @@ static void make_copy(const char *dir)
         close(ends[0]);
     } else {
         copies[copy_count++] = pid;
+#ifdef TW_LAST_COPY
+        /* The game blocks TERM over this poll. Test only: let the controller
+         * stop after the fork but before it receives the copy's pid. */
+        if (unlink(".tw-last-copy") == 0) {
+            for (unsigned i = 0;; i++) {
+                sigset_t pending;
+                if (sigpending(&pending) == 0 && sigismember(&pending, SIGTERM) == 1) break;
+                if (i == 2000) _exit(70);
+                usleep(5000);
+            }
+        }
+#endif
         tell(control, ends[0], "copied %d %llu %u %lld\n", (int)pid,
              (unsigned long long)theirs.st_ino, accepted, (long long)(real_now() - started));
         on_its_way = ends[0];

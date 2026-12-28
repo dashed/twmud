@@ -843,7 +843,7 @@ impl Server {
                 }
                 // Before anything restarts: frozen copies hold the ports and the lock.
                 if let Some(t) = timeline.as_deref_mut() {
-                    t.end();
+                    t.end(live);
                 }
                 let how = match (status.code(), status.signal()) {
                     (Some(code), _) => ("exit", code),

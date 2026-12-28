@@ -206,6 +206,19 @@ struct Message {
 /// The next line from `socket` and the descriptor sent with it, or None if there is none
 /// yet. The other end being closed is an error.
 fn receive(socket: &UnixStream) -> io::Result<Option<Message>> {
+    let reply = take_reply(socket)?;
+    if reply
+        .as_ref()
+        .is_some_and(|message| message.passed.is_some())
+    {
+        send(socket, "got")?; // only now does the server close its own
+    }
+    Ok(reply)
+}
+
+/// When the sender has already exited, there is nobody to acknowledge.
+/// Its last reply can still own the only handle for a new copy.
+fn take_reply(socket: &UnixStream) -> io::Result<Option<Message>> {
     let mut text = [0u8; 2048];
     let mut space = [0u64; 4];
     let mut passed = None;
@@ -221,7 +234,12 @@ fn receive(socket: &UnixStream) -> io::Result<Option<Message>> {
         message.msg_iovlen = 1;
         message.msg_control = space.as_mut_ptr().cast();
         message.msg_controllen = std::mem::size_of_val(&space) as _;
-        let n = libc::recvmsg(socket.as_raw_fd(), &mut message, libc::MSG_DONTWAIT);
+        let n = loop {
+            let n = libc::recvmsg(socket.as_raw_fd(), &mut message, libc::MSG_DONTWAIT);
+            if n >= 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                break n;
+            }
+        };
         if n > 0 {
             let header = libc::CMSG_FIRSTHDR(&message);
             if !header.is_null()
@@ -240,13 +258,9 @@ fn receive(socket: &UnixStream) -> io::Result<Option<Message>> {
         0 => Err(io::ErrorKind::UnexpectedEof.into()),
         n if n < 0 => match io::Error::last_os_error() {
             e if e.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            e if e.kind() == io::ErrorKind::Interrupted => Ok(None),
             e => Err(e),
         },
         n => {
-            if passed.is_some() {
-                send(socket, "got")?; // only now does the server close its own
-            }
             let line = String::from_utf8_lossy(&text[..n as usize]);
             Ok(Some(Message {
                 words: line.split_whitespace().map(str::to_owned).collect(),
@@ -477,17 +491,29 @@ impl Timeline {
         oldest.map(|m| self.let_go(m)).is_some()
     }
 
-    /// The live server is about to be told to stop. Do not call [`Timeline::tick`] after this.
-    /// Without it, a server that was slow to freeze for a failed rewind would wait to be woken.
+    /// Stop issuing orders. Do not call [`Timeline::tick`] after this.
     pub fn stop(&mut self) {
         self.single = None;
-        self.control = None;
+        // A late freeze must wake on EOF. A copy does not wait for
+        // a reply. Keep the receiver until we can account for its child.
+        if !matches!(self.asked, Some(Asked::Copy(_))) {
+            self.control = None;
+        }
     }
 
     /// The live server has ended, and so has every copy when this returns: they hold its
     /// ports and the lock.
-    pub fn end(&mut self) {
+    pub fn end(&mut self, live: &Process) {
         self.single = None;
+        // Stop and a new snapshot can cross in flight. Once the live
+        // process has exited there can be no later reply. Take any
+        // final copy before draining all the frozen processes.
+        if matches!(self.asked, Some(Asked::Copy(_)))
+            && let Some(control) = self.control.take()
+            && let Ok(Some(message)) = take_reply(&control)
+        {
+            self.answered(message, live);
+        }
         if self.ready {
             self.log("dies", &[self.live]);
             self.log("server_is_gone", &[]);

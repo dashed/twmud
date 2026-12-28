@@ -580,6 +580,11 @@ first unsent byte and retries up to four interruptions. It still stops
 if the connection stays full, so one player cannot delay the game.
 See `broken_libraries_are_caught_where_they_go_wrong`.
 
+If a Mac game stopped just as it made a rewind copy, the launcher could
+miss that copy and report a clean stop too early. It now collects the
+last reply before waiting for the copies to exit.
+See `broken_libraries_are_caught_where_they_go_wrong`.
+
 ## In the web client
 
 | What was wrong | What happens now | Test |
