@@ -32,8 +32,8 @@
  *
  * and goes on when it reads
  *
- *   go PORT:BYTES...            for each connection that the harness has made, the port of its
- *                               other end, and how much it has sent in all
+ *   go PORT:BYTES[!]...         for each connection, its client port, how much it has sent
+ *                               in all, and ! if the client has hung up
  *
  * What a client has sent may still be on its way when the harness says `go`. So the server
  * looks only when all of it is there, and when it can write to every connection.
@@ -246,6 +246,20 @@ static void wait_for(int fd, short events, unsigned long bytes, const char *what
     give_up(what);
 }
 
+/* The close travels separately from the harness's go. Leave EOF for the game to read. */
+static void wait_for_end(int fd)
+{
+    char byte;
+    for (int waited = 0; waited < PATIENCE_MS; waited++) {
+        ssize_t n = recv(fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+        if (!n) return;
+        if (n > 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR))
+            give_up("expected the end of the client's input");
+        usleep(1000);
+    }
+    give_up("a client did not hang up");
+}
+
 /* Take connections from the queue until the one from `port` comes. */
 static void take_connection(int listener, unsigned port)
 {
@@ -286,6 +300,8 @@ static void stop(int listener)
     if (strncmp(line, "go", 2) != 0) give_up("not a `go`");
     at = line + 2;
     for (int i = 1; sscanf(at, " %u:%lu%n", &port, &bytes, &used) == 2; i++, at += used) {
+        int gone = at[used] == '!';
+        used += gone;
         if (i > connected) take_connection(listener, port);
         if (!connections[i].open) continue;
         if (bytes > connections[i].read)
@@ -293,6 +309,7 @@ static void stop(int listener)
                      "what a client sent did not come");
         else
             wait_for(connections[i].fd, POLLOUT, 0, "a client does not read");
+        if (gone && bytes == connections[i].read) wait_for_end(connections[i].fd);
     }
     pulse++;
     if (make("crash", 1)) raise(SIGSEGV);

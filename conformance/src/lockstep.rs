@@ -363,7 +363,8 @@ impl<'w> Held<'w> {
     pub fn pulse(&mut self) -> Report {
         let mut line = "go".to_owned();
         for connection in &self.connections {
-            line += &format!(" {}:{}", connection.port, connection.client.sent);
+            let end = if connection.is_gone { "!" } else { "" };
+            line += &format!(" {}:{}{end}", connection.port, connection.client.sent);
         }
         line.push('\n');
         // When the server is gone, the report says so.

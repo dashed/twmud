@@ -192,6 +192,10 @@ impl Harness {
         assert_eq!(words.next(), Some("go"), "{line:?}");
         for (number, client) in words.enumerate() {
             let (port, sent) = client.split_once(':').unwrap();
+            let (sent, gone) = match sent.strip_suffix('!') {
+                Some(sent) => (sent, true),
+                None => (sent, false),
+            };
             let (port, sent): (u16, u64) = (port.parse().unwrap(), sent.parse().unwrap());
             if number == self.shared.borrow().connections.len() {
                 self.takes(port, number);
@@ -199,7 +203,11 @@ impl Harness {
             let shared = self.shared.borrow();
             let connection = &shared.connections[number];
             if connection.is_open {
-                has_come(&connection.stream, sent - connection.read);
+                if gone && sent == connection.read {
+                    wait_for_end(&connection.stream);
+                } else {
+                    has_come(&connection.stream, sent - connection.read);
+                }
             }
         }
         true
@@ -234,6 +242,16 @@ fn until<T>(why: &str, mut done: impl FnMut() -> Option<T>) -> T {
         assert!(start.elapsed() < PATIENCE, "{why}");
         sleep(Duration::from_millis(1));
     }
+}
+
+/// The close travels separately from the harness's go. Leave EOF for the game to read.
+fn wait_for_end(stream: &TcpStream) {
+    use io::ErrorKind::{Interrupted, WouldBlock};
+    until("a client did not hang up", || match stream.peek(&mut [0]) {
+        Ok(0) => Some(()),
+        Err(e) if matches!(e.kind(), WouldBlock | Interrupted) => None,
+        other => panic!("expected the end of the client's input, got {other:?}"),
+    });
 }
 
 /// Waits until so many bytes can be read there.
