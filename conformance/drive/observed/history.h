@@ -14,6 +14,15 @@
 #include <unistd.h>
 
 #ifdef __cplusplus
+/* structs.h brings in the C++ stream types via guilds.h. Declare them
+ * before the call macros so read, write and close keep their names in
+ * every translation unit, and cstdio cannot undo the rename hook. */
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <fstream>
+#include <iostream>
+
 extern "C" {
 #endif
 int my_select(int, fd_set *, fd_set *, fd_set *, struct timeval *);
