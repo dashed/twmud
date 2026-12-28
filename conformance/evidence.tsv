@@ -448,7 +448,7 @@ supervisor	model	spec/supervisor.spock	bug_limit_recorded_as_ctrl_c	invariant(St
 supervisor	model	spec/supervisor.spock	bug_limit_forgotten	invariant(State::limit_does_not_end_the_game)	any
 supervisor	model	spec/supervisor.spock	bug_limit_not_counted	invariant(State::crash_limit_holds)	any
 supervisor	trace	suite	supervisor::a_server_is_on_record_before_it_runs	ok	any
-supervisor	live	suite	replay::two_players_keep_their_coins_across_servers	ok	any
+supervisor	trace	suite	replay::two_players_keep_their_coins_across_servers	ok	any
 supervisor	trace	suite	supervisor::a_tw_without_a_lock_is_noticed	ok	any
 supervisor	trace	suite	supervisor::tw_serve_does_what_the_spec_says	ok	any
 supervisor	live	sandbox	copies_from_another_runtime_dir_and_leaves_it_untouched	ok	any

@@ -183,7 +183,12 @@ fn two_players_keep_their_coins_across_servers() {
                 .args(["serve", "--port", &ports.first.to_string()])
                 .env("TW_SERVER", game);
         };
-        let mut serve = Tw::run(&world, "serve", |cmd| launch(cmd, binary));
+        let events = world.root.join(format!("play-{round}.jsonl"));
+        let mut serve = Tw::run(&world, "serve", |cmd| {
+            launch(cmd, binary);
+            cmd.env("TW_EVENTS", &events);
+        });
+        let launcher = serve.child.id();
         serve.wait_until_it_says("server is ready");
         let owner = check_server(&world, &serve, binary);
         settled();
@@ -253,6 +258,7 @@ fn two_players_keep_their_coins_across_servers() {
         let given = (round == 0).then(files);
         serve.interrupt();
         let stopped = serve.ends_well();
+        crate::supervisor::played(&events, launcher, owner);
         assert!(!stopped.contains("starting the server (run "), "{stopped}");
         assert_eq!(portfolios(), balances);
         if let Some(given) = given {

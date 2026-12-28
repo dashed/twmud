@@ -195,14 +195,51 @@ fn spec() -> Spec<'static> {
 
 /// The recordings in a folder, each a list of events.
 fn read(folder: &Path) -> Vec<Vec<Value>> {
-    let files = fs::read_dir(folder).unwrap().map(|e| e.unwrap().path());
-    files
-        .map(|file| {
-            let text = fs::read_to_string(file).unwrap();
-            let events = text.lines().map(|line| serde_json::from_str(line).unwrap());
-            events.collect()
-        })
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| recorded(&entry.unwrap().path()))
         .collect()
+}
+
+fn recorded(path: &Path) -> Vec<Value> {
+    let text = fs::read_to_string(path).unwrap();
+    text.lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+/// Apply the same model to the ordinary game. Bind the trace to the
+/// two process ids already checked against the selected executable.
+pub(super) fn played(path: &Path, launcher: u32, owner: i32) {
+    let events = recorded(path);
+    let observed = trace(&events);
+    spec()
+        .check(&observed)
+        .unwrap_or_else(|e| panic!("{e}\n{}", observed.text()));
+    let ordered = [
+        "tw_starts",
+        "server_starts",
+        "server_ready",
+        "tw_sends_term",
+        "tw_reaps",
+        "tw_exits",
+    ];
+    assert_eq!(events.len(), ordered.len());
+    for (event, name) in events.iter().zip(ordered) {
+        assert_eq!(event["event"], name);
+        assert_eq!(event["tw"], launcher, "{name}");
+        assert_eq!(event["lock"], name != "tw_exits", "{name}");
+        if !matches!(name, "tw_starts" | "tw_exits") {
+            assert_eq!(event["server"], owner, "{name}");
+        }
+        if matches!(name, "server_starts" | "tw_reaps") {
+            assert_eq!(event["run"], 1, "{name}");
+        }
+        if name == "tw_reaps" {
+            assert_eq!(event["exit"], 0);
+            assert!(event.get("signal").is_none());
+        }
+    }
 }
 
 /// Give each event the name of the spec's step, and each `tw` the name of a run. How a server
