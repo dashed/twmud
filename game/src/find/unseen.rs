@@ -34,7 +34,16 @@ pub fn player(world: &World, name: &[u8]) -> Option<CharacterId> {
 
 /// Something in one place: `get_obj_in_list`.
 pub fn item_in(world: &World, place: Place, wanted: Wanted) -> Option<ItemId> {
-    wanted.among(world.items_in(place), |item| {
+    item_among(world, world.items_in(place), wanted)
+}
+
+/// The same search in the given order, among just these things.
+pub(crate) fn item_among(
+    world: &World,
+    items: impl Iterator<Item = ItemId>,
+    wanted: Wanted,
+) -> Option<ItemId> {
+    wanted.among(items, |item| {
         let names = world.item(item).map(|item| item.name.as_bytes());
         names.is_some_and(|names| is_named(wanted.name(), names))
     })

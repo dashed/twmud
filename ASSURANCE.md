@@ -218,6 +218,7 @@ that no pair is missing here.
 | `rooms` | teleport and current requested on arrival, order and due pulses | free timers, any body kind, sector, speed, time, count, mask and pulse of the hour | prior timers, renewals, rides, failed destinations and room removal in `spec/room_timers.spock` and `pulse::both_timers_follow_the_model`. A cleared teleport in `stories::whoever_waits_goes_to_the_same_void`. The cargo and death trap in `stories::deaths_are_the_same` |
 | `saving` | who escapes a spell | all | - |
 | `scraps` | what breaks when somebody is hurt | one try, for any thing | up to 76 tries: see below |
+| `shops` | the running total for the final bill | every nonnegative signed price and prior total. Rust also caps the wide sum of any two unsigned amounts | the prices, transfers and stock, including a keeper buying three lamps from the same purse, in `telling::shops::a_shop_trades_as_the_servers_does` |
 | `sight` | who sees whom, a thing, a room | all, if no monster and no shape has the trust of a god | that the `World` says the same of its people: `movement::everybody_sees_whom_they_see_in_the_server` |
 | `skill` | how well somebody can do something | two changes, up to a quarter of a `long` each | that more are added one by one is read |
 | `stabs` | what comes of a stab from behind, and whether they turn around | all | who escapes a skill: `feats::as_many_are_safe_as_in_the_server` |

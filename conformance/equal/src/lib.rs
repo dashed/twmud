@@ -59,6 +59,8 @@ mod saving;
 #[cfg(all(kani, feature = "game"))]
 mod scraps;
 #[cfg(all(kani, feature = "game"))]
+mod shops;
+#[cfg(all(kani, feature = "game"))]
 mod sight;
 #[cfg(kani)]
 mod skill;

@@ -1881,6 +1881,9 @@ shops	live	suite	shops::a_god_pays_what_they_have	ok	any
 shops	live	suite	shops::what_is_used_has_its_own_price	ok	any
 shops	live	suite	shops::a_count_goes_with_the_whole_name	ok	any
 shops	live	suite	telling::shops::a_shop_trades_as_the_servers_does	ok	any
+shops	proof	kani	equal::shops::one_price_fits_the_message	proved	linux
+shops	proof	kani	equal::shops::keeping_the_unsigned_total_here_is_noticed	refuted	linux
+shops	proof	kani	equal::shops::subtracting_a_price_there_is_noticed	refuted	linux
 shops	live	suite	stories::procedures_do_the_same	ok	any
 shops	live	suite	stories::gateways_pets_and_wishes_do_the_same	ok	any
 shops	live	suite	stories::monsters_and_other_bodies_do_the_same	ok	any

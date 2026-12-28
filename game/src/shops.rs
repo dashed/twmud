@@ -11,7 +11,7 @@
 use crate::commands::{CommandNumber, whole};
 use crate::drinks::Drink;
 use crate::find::{self, Asked, Things, Wanted, first_letters, unseen};
-use crate::gold::MOST_IN_HAND;
+use crate::gold::{self, MOST_IN_HAND};
 use crate::newcomers::{self, Making};
 use crate::player::saving::{Saving, save};
 use crate::socials::Acting;
@@ -20,7 +20,7 @@ use crate::telling::{Act, To};
 use crate::tells;
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
-use crate::world::live::money::{CannotPay, MOST, Purse};
+use crate::world::live::money::{CannotPay, Purse};
 use crate::world::live::{CharacterId, Item, ItemId, Place, World};
 use crate::world::number::ItemNumber;
 use crate::world::template::{Message, Shop};
@@ -130,6 +130,19 @@ fn in_coins(price: f64) -> u32 {
     price.clamp(0.0, i32::MAX.into()) as u32
 }
 
+mod bill {
+    use crate::world::live::money::MOST;
+
+    /// A keeper can buy several times from the same purse. Only the message
+    /// is limited here. Each payment has already changed hands.
+    pub fn total(paid: u32, price: u32) -> u32 {
+        paid.saturating_add(price).min(MOST)
+    }
+}
+
+#[cfg(kani)]
+pub use bill::total;
+
 /// What something costs a customer now, by the list. A keeper with a tenth of their first gold or
 /// less asks for more: `shopping_buy_cost`.
 fn asked(shop: &Shop, has: i64, cost: i32) -> u32 {
@@ -218,8 +231,7 @@ impl<S: Scene> Deal<'_, S> {
                 continue;
             }
             match self.buy_one(ware) {
-                // Only a keeper who buys from themselves pays more than there is: a god can play one.
-                Some(price) => paid = paid.saturating_add(price),
+                Some(price) => paid = bill::total(paid, price),
                 None => break,
             }
             bought += 1;
@@ -251,8 +263,15 @@ impl<S: Scene> Deal<'_, S> {
         }
         // A god has it for what they have.
         let price = in_coins(f64::from(cost) * self.shop.selling_factor).min(has as u32);
-        let world = self.scene.world_mut();
-        match world.pay(Purse::Hand(who), Purse::Hand(keeper), price) {
+        // Paying oneself moves no coins. The keeper still needs room for the price.
+        let paid = if who == keeper && !gold::fits(has, price.into(), true) {
+            Err(CannotPay::TooMuch)
+        } else {
+            self.scene
+                .world_mut()
+                .pay(Purse::Hand(who), Purse::Hand(keeper), price)
+        };
+        match paid {
             Ok(()) => {}
             Err(CannotPay::TooMuch) => {
                 self.tells(b"I have no room for any more gold.");
@@ -316,7 +335,7 @@ impl<S: Scene> Deal<'_, S> {
         }
         let has = self.has(who);
         // Whoever has just as much as that may still sell, and gets nothing as a gift.
-        if has > MOST_IN_HAND || has + coins > MOST.into() {
+        if has > MOST_IN_HAND || !gold::fits(has, coins, true) {
             let text = "You can not possibly carry any more coins!  Visit the bank.\n\r";
             return self.scene.tell(who, text);
         }
@@ -340,10 +359,11 @@ impl<S: Scene> Deal<'_, S> {
         let text = [b"The shopkeeper now has ", &name[..], b".\n\r"].concat();
         self.scene.tell(who, &text);
 
-        // They keep one of each name, and no trash.
+        // The thing just sold is off the shelf for this search, even if the keeper sold it.
         let shelf = Place::Carried(keeper);
         let world = self.scene.world_mut();
-        let has_one = unseen::item_in(world, shelf, wanted).is_some();
+        let left = world.items_in(shelf).filter(|id| *id != item);
+        let has_one = unseen::item_among(world, left, wanted).is_some();
         if has_one || kind == Some(ItemKind::Trash) {
             world.remove_item(item);
         } else {
