@@ -345,7 +345,15 @@ fn thrown_in_a_fight(server: &mut conformance::combat::Server) {
     opponent.habits.held_back = 7;
     opponent.habits.does[4] = Flight::Leaves;
     setting.people[3].flags = MonsterFlags::STEED;
-    for (first, last) in [(1, 2), (2, 1)] {
+    // The shape takes the player's movement. Poison counts as a blow to
+    // oneself, so exhaustion cuts even this damage to two thirds.
+    for (first, last, movement, damage) in [
+        (1, 2, i16::MAX, 8),
+        (2, 1, i16::MAX, 8),
+        (1, 2, 0, 8 * 2 / 3),
+        (2, 1, 0, 8 * 2 / 3),
+    ] {
+        setting.people[0].movement = movement;
         let mut ours = Ours::new(&setting);
         ours.enter(server, &[0; 80]);
         let mut compare = |step| {
@@ -361,7 +369,7 @@ fn thrown_in_a_fight(server: &mut conformance::combat::Server) {
         // At pulse 132 the dose and round coincide.
         let during = compare(Step::Poison(132));
         let fallen = during.then.people[1].as_ref().unwrap();
-        assert_eq!(fallen.hit_points, rider.hit_points - 8);
+        assert_eq!(fallen.hit_points, rider.hit_points - damage);
         assert_eq!(
             (fallen.mount, fallen.waits, fallen.fights),
             (None, 24, Some(2))
