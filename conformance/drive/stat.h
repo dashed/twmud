@@ -13,7 +13,10 @@
  *                                the ITEM_WEAR_* of a thing, and for how long it is there
  *   ground ROOM FUNC TIME MASK   whether the room has a special procedure, and how it sends on who stays there
  *   key ROOM WAY KEY             what opens the door there
+ *   notes C                     variables a program left with C
  */
+
+#include "varfunc.h"
 
 static int stat_nothing(void *, struct char_data *, int, char *, int) { return 0; }
 
@@ -61,10 +64,34 @@ static void stat_lasts(void)
     affect_to_char(ch, &af);
 }
 
+static void notes_on(struct char_data *ch)
+{
+    static Variable notes[9];
+    static const char *names[] = {
+        "empty", "distance", "colour", "who", "where", "what", "missing",
+        "missingitem", "missingroom"
+    };
+    notes[0].SetDataNull();
+    notes[1].SetData(-19L);
+    notes[2].SetData((char *)"a blue flag");
+    notes[3].SetData(ch);
+    notes[4].SetData(room_db[first_room]);
+    notes[5].SetData(what[0]);
+    notes[6].SetData((char_data *)0);
+    notes[7].SetData((obj_data *)0);
+    notes[8].SetData((room_data *)0);
+    for (int i = 0; i < 9; ++i) {
+        notes[i].SetName((char *)names[i]);
+        notes[i].next = ch->player.vars;
+        ch->player.vars = &notes[i];
+    }
+}
+
 static bool stat_obey(char *kind)
 {
     if (!strcmp(kind, "kinds")) stat_kinds();
     else if (!strcmp(kind, "learner")) stat_learner();
+    else if (!strcmp(kind, "notes")) notes_on(who[number()]);
     else if (!strcmp(kind, "lasts")) stat_lasts();
     else if (!strcmp(kind, "wears")) {
         struct obj_flag_data *is = &what[number()]->obj_flags;

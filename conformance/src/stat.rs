@@ -3,7 +3,7 @@
 use game::effects::change::Change;
 use game::effects::lasting::{Effect, Form, Lasts};
 use game::gods::stat;
-use game::program::Owner;
+use game::program::{Owner, Value};
 use game::world::flags::{TeleportFlags, WearFlags};
 use game::world::live::{CharacterId, HowItPerishes, ItemId, RoomId};
 use game::world::number::{Direction, ItemNumber, RoomNumber};
@@ -57,6 +57,27 @@ pub struct Ground {
 }
 
 impl Server {
+    /// The same nine variables on the same body in both games.
+    pub fn notes_on(&mut self, ours: &mut Ours<'_>, who: usize) {
+        self.0.tell(&format!("notes {who}"));
+        let land = &mut ours.land;
+        let id = land.characters[who];
+        let with = Owner::Character(id);
+        for (name, value) in [
+            ("empty", Value::None),
+            ("distance", Value::Number(-19)),
+            ("colour", Value::text(&b"a blue flag"[..])),
+            ("who", Value::Character(Some(id))),
+            ("where", Value::Room(Some(land.rooms[0]))),
+            ("what", Value::Item(Some(land.items[0]))),
+            ("missing", Value::Character(None)),
+            ("missingitem", Value::Item(None)),
+            ("missingroom", Value::Room(None)),
+        ] {
+            land.world.leaves_variable(with, name.as_bytes(), value);
+        }
+    }
+
     pub fn shows(&mut self, scene: &Scene, more: &More) {
         let characters = &scene.land.characters;
         let kinds = characters.iter().enumerate().map(|(n, is)| {

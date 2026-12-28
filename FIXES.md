@@ -482,6 +482,7 @@ so whether there were any is not known.
 | A rejected Edit could still change a room or create an exit. | Edit checks the whole request before creating rooms. It uses each field’s own length limit and keeps all flag names available. | [0461](compat/0461-edit.patch) |
 | Builders could keep writing on text someone else had replaced. | Only one builder writes on a field at a time. The editor tells them when the field or their permission is gone. | [0461](compat/0461-edit.patch) |
 | Stat could print “(null)” while a builder was starting a room name or description. | Stat shows the blank field until the first line arrives. Rsave keeps the old default for an unwritten description. | [0461](compat/0461-edit.patch) |
+| Stat gave no useful answer for a reference stored by a program. | It shows the kind and a one if the reference is present, or a zero if it is empty. | [0464](compat/0464-program-statvar.patch) |
 
 ## Memory that was used wrongly
 

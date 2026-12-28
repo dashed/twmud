@@ -484,6 +484,7 @@ fn gods_read_the_same_of_everything() {
         let mut ours = both(&mut server, scene, *seed);
         server.shows(scene, more);
         ours.shows(more);
+        server.notes_on(&mut ours, PLAYER);
         // A look at the same person through the commands a player has for themselves.
         let what = [
             " s alia",
@@ -506,6 +507,13 @@ fn gods_read_the_same_of_everything() {
         for asked in ASKED {
             let say = does(GOD, "stat", asked);
             let theirs = in_one(server.say(&say));
+            if let [Event::Read(GOD, text)] = &theirs[..] {
+                let read = String::from_utf8_lossy(text.as_bytes());
+                if read.contains("Name : Alia") {
+                    let lines = "Variables are:\n\r  missingroom: (room)0\n\r  missingitem: (obj)0\n\r  missing   : (char)0\n\r  what      : (obj)1\n\r  where     : (room)1\n\r  who       : (char)1\n\r  colour    : a blue flag\n\r  distance  : -19\n\r  empty     : -NULL-\n\r";
+                    assert!(read.contains(lines), "unexpected list of variables");
+                }
+            }
             let our = in_one(ours.say(&say));
             assert_eq!(our, theirs, "{asked}");
             let [Event::Read(GOD, read)] = &our[..] else {

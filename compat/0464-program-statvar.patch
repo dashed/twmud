@@ -1,0 +1,25 @@
+Tell a god whether a variable still holds somebody or something
+
+Show the kind and a one or a zero for a reference on Stat. Numbers,
+texts and empty variables read as before.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -2481,13 +2481,13 @@
+ 	     add_to_string_block(&sb, "  %-10s: %s",vtmp->name,vtmp->CValue());
+ 	     break;
+ 	   case 2:
+-	     add_to_string_block(&sb, "  %-10s: (char)%lx",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: (char)%d",vtmp->name,vtmp->Value() != 0);
+ 	     break;
+ 	   case 3:
+-	     add_to_string_block(&sb, "  %-10s: (obj)%lx",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: (obj)%d",vtmp->name,vtmp->Value() != 0);
+ 	     break;
+ 	   case 4:
+-	     add_to_string_block(&sb, "  %-10s: (room)%lx",vtmp->name,vtmp->Value());
++	     add_to_string_block(&sb, "  %-10s: (room)%d",vtmp->name,vtmp->Value() != 0);
+ 	     break;
+ 	  }
+ 	  append_to_string_block(&sb, "\n\r");
