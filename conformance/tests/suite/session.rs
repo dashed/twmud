@@ -2062,7 +2062,10 @@ fn logins_go_the_same_way() {
                 both.send(other, b"load player korbath");
                 both.pulse();
                 assert_eq!(both.at(absent), Some(At::Menu));
-                assert_eq!(&both.by_gods[before..], &["cannot load somebody at the menu"]);
+                assert_eq!(
+                    &both.by_gods[before..],
+                    &["cannot load somebody at the menu"]
+                );
                 both.hang_up(absent);
                 both.pulse();
                 // Korbath's file now names the reader. The room still sees Korbath arrive.
