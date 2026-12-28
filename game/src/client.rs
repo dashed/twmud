@@ -301,7 +301,11 @@ mod proofs {
             |n| sent += n,
         );
         let short = first > 0 && first < message.len();
-        let taken = if short && next > 1 { message.len() } else { first };
+        let taken = if short && next > 1 {
+            message.len()
+        } else {
+            first
+        };
         assert_eq!(attempts, if short { 2 } else { 1 });
         assert_eq!(result.is_err(), short && next == 1);
         assert_eq!(sent, taken);
