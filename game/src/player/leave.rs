@@ -8,9 +8,7 @@ use crate::save::record::Times;
 use crate::save::record::{
     Abilities, Body, Character as Written, Conditions, Guild, Levels, Names, Points,
 };
-use crate::save::{
-    Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable,
-};
+use crate::save::{Effects, Holder, Items, LongText, NotAdded, Private, Save, ShortText, Writable};
 use crate::session::Standing;
 use crate::world::live::player::Player;
 use crate::world::live::{About, Belonging, CharacterId, Condition, ItemId, Login, Place};

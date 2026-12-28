@@ -64,9 +64,10 @@ impl Equipment {
                 let names = Detail::Names(one.short_description.clone(), one.name.clone());
                 self.0.push((items.len(), names));
             }
-            if things.peek().is_some_and(|next| {
-                next.at == At::Inside(packed.len()) && !next.is_kept
-            }) {
+            if things
+                .peek()
+                .is_some_and(|next| next.at == At::Inside(packed.len()) && !next.is_kept)
+            {
                 self.0.push((items.len(), Detail::Contains));
             }
             *lost += more;
@@ -104,7 +105,8 @@ impl Equipment {
                 carrying = true;
             }
             out.write_all(prefix(holder))?;
-            let (short, name) = shown.unwrap_or((item.short_description.as_bytes(), item.name.as_bytes()));
+            let (short, name) =
+                shown.unwrap_or((item.short_description.as_bytes(), item.name.as_bytes()));
             line(out, short, name)?;
             let next = records.peek().map(|(_, holder, _)| *holder);
             let (opens, closed) = containers(&mut bags, index, contains, next);

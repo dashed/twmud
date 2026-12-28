@@ -4609,7 +4609,9 @@ fn tell(history: &History) -> (Seen, Telling) {
             let list = fs::read(side.world.lib().join("eqlist.d/p/propgod")).unwrap();
             let text = std::str::from_utf8(&list).unwrap();
             assert!(text.contains("WIELD: ") && text.contains("HOLD: "));
-            assert!(text.contains(" --Contains:\na worn talisman on a thin silver chain - talisman\n"));
+            assert!(
+                text.contains(" --Contains:\na worn talisman on a thin silver chain - talisman\n")
+            );
         }
     }
     if history.name == "gods" {
@@ -6964,9 +6966,15 @@ fn gifts(seed: u64) -> History {
     god.objects = vec![
         item(1, -1),
         dagger(),
-        Object { name: b"brooch".to_vec(), ..item(2, HELD) },
+        Object {
+            name: b"brooch".to_vec(),
+            ..item(2, HELD)
+        },
         // This world's usual bag number belongs to the two charms.
-        Object { vnum: 3_001, ..bag() },
+        Object {
+            vnum: 3_001,
+            ..bag()
+        },
         Object {
             owner: 4,
             name: b"talisman".to_vec(),

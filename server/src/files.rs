@@ -341,9 +341,7 @@ impl Files {
 
     fn protect_report(file: &File, current: &fs::Metadata) -> io::Result<()> {
         if !current.is_file() || current.nlink() != 1 {
-            return Err(io::Error::other(
-                "expected an ordinary, separate report",
-            ));
+            return Err(io::Error::other("expected an ordinary, separate report"));
         }
         // Never widen an old permission. A previous report may have been readable by others.
         if current.mode() & 0o077 != 0 {
@@ -364,13 +362,16 @@ impl Files {
         if self.is_crash {
             return Ok(());
         }
-        let Some(file) = there(OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .custom_flags(machine::install::REPORT_FLAGS)
-            .open(self.equipment_list(who)))? else {
+        let Some(file) = there(
+            OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .mode(0o600)
+                .custom_flags(machine::install::REPORT_FLAGS)
+                .open(self.equipment_list(who)),
+        )?
+        else {
             return Ok(());
         };
         // Open without truncating so that we can check the file first.
@@ -619,7 +620,8 @@ impl Saves for OfPlayers<'_> {
 
     fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {
         let written = self.files.write_equipment_list(who, save);
-        self.files.recorded(self.now, LISTS, written.map_err(AppendError::Write));
+        self.files
+            .recorded(self.now, LISTS, written.map_err(AppendError::Write));
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
