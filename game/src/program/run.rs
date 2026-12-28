@@ -5,9 +5,9 @@ use super::look::Look;
 use super::running::{Running, Steps};
 use super::script::{
     Arguments, Block, Body, Call, Callee, Cut, Expression, Function, Lines, MOST_ARGUMENTS,
-    MOST_FOR_A_BLOCK, Operand, Piece, Script, Statement, variable_name,
+    MOST_FOR_A_BLOCK, Operand, Piece, Script, Statement,
 };
-use super::value::{Kind, LONGEST_TEXT, Text, Value};
+use super::value::{Kind, LONGEST_TEXT, Text, Value, variable_name};
 use super::world::{
     CharacterText, DIRECTIONS, DeathIn, From, ItemText, NOWHERE, Origin, OwnerIn, ValueHere,
     ValueIn, World,

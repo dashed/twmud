@@ -136,7 +136,7 @@ impl Operator {
     }
 
     /// Whether the value before it is the result, and what follows is not looked at.
-    pub(super) fn is_decided_by(&self, first: bool) -> bool {
+    pub(crate) fn is_decided_by(&self, first: bool) -> bool {
         match self {
             Operator::Both => !first,
             Operator::Either => first,
@@ -184,7 +184,7 @@ pub enum Mismatch {
 impl Mismatch {
     /// Whether there is no result at all. Otherwise something counts as one: see
     /// [`Value::join`].
-    pub(super) fn is_failure(&self) -> bool {
+    pub(crate) fn is_failure(&self) -> bool {
         matches!(self, Mismatch::NoNumbers(..))
     }
 }
@@ -219,7 +219,7 @@ impl AtThisMoment for () {}
 impl<C: AtThisMoment, I: AtThisMoment, R: Copy + Eq> Value<C, I, R> {
     /// Whether an `if` takes it for true: a number but 0, a text with a letter in it, and
     /// somebody or something that is there.
-    pub(super) fn is_true(&self) -> bool {
+    pub(crate) fn is_true(&self) -> bool {
         match self {
             Value::None => false,
             Value::Number(number) => *number != 0,
@@ -262,7 +262,7 @@ impl<C: AtThisMoment, I: AtThisMoment, R: Copy + Eq> Value<C, I, R> {
 
     /// Puts what an operator gives into `result`. If the two do not go together, that keeps
     /// what it has, and only `!=` turns it around: true becomes 0, and anything else 1.
-    pub(super) fn join(
+    pub(crate) fn join(
         &self,
         operator: &Operator,
         other: &Self,
@@ -308,7 +308,7 @@ impl<C: AtThisMoment, I: AtThisMoment, R: Copy + Eq> Value<C, I, R> {
 
     /// Gives a variable a new value. If something is wrong, it keeps the old one, but a division
     /// by 0 gives 0.
-    pub(super) fn assign(&mut self, how: &Assignment, new: &Self) -> Result<(), Mismatch> {
+    pub(crate) fn assign(&mut self, how: &Assignment, new: &Self) -> Result<(), Mismatch> {
         if *how == Assignment::Set {
             *self = new.clone();
             return Ok(());
@@ -336,7 +336,7 @@ impl<C: AtThisMoment, I: AtThisMoment, R: Copy + Eq> Value<C, I, R> {
 
 impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<C, I, R> {
     /// The value now: whoever has left is nobody.
-    pub(super) fn now<'moment, W>(
+    pub(crate) fn now<'moment, W>(
         self,
         world: &W,
         moment: &'moment Moment,
@@ -357,7 +357,7 @@ impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<C, I, R> {
 
 impl<C: Copy + Eq, I: Copy + Eq, R: Copy + Eq> Value<Here<'_, C>, Here<'_, I>, R> {
     /// To keep it for later.
-    pub(super) fn kept(self) -> Value<C, I, R> {
+    pub(crate) fn kept(self) -> Value<C, I, R> {
         match self {
             Value::None => Value::None,
             Value::Number(number) => Value::Number(number),
@@ -396,4 +396,52 @@ fn calculate(a: i64, operator: &Operator, b: i64) -> Result<i64, Mismatch> {
         },
         Operator::Unknown(name) => return Err(Mismatch::UnknownOperator(name.clone())),
     })
+}
+
+/// Whose program it is, or whose variables.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Owner<C, I, R> {
+    Character(C),
+    Item(I),
+    Room(R),
+}
+
+/// Names of variables and functions in varfunc.h have 255 bytes including the terminator.
+pub(super) const LONGEST_NAME: usize = 254;
+
+/// The name that a variable gets, of which the end may be missing.
+pub(crate) fn variable_name(name: &[u8]) -> Vec<u8> {
+    name[..name.len().min(LONGEST_NAME)].to_vec()
+}
+
+/// The variables that programs have left with somebody or something. The latest is the first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Variables<C, I, R>(Vec<(Vec<u8>, Value<C, I, R>)>);
+
+impl<C, I, R> Default for Variables<C, I, R> {
+    fn default() -> Self {
+        Variables(Vec::new())
+    }
+}
+
+impl<C, I, R> Variables<C, I, R> {
+    /// Capital letters make no difference.
+    pub fn get(&self, name: &[u8]) -> Option<&Value<C, I, R>> {
+        let mut variables = self.0.iter();
+        let found = variables.find(|(other, _)| other.eq_ignore_ascii_case(name));
+        found.map(|(_, value)| value)
+    }
+
+    /// Changes the one with this name, or adds one.
+    pub fn set(&mut self, name: &[u8], value: Value<C, I, R>) {
+        let mut variables = self.0.iter_mut();
+        match variables.find(|(other, _)| other.eq_ignore_ascii_case(name)) {
+            Some((_, old)) => *old = value,
+            None => self.0.insert(0, (variable_name(name), value)),
+        }
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&[u8], &Value<C, I, R>)> {
+        self.0.iter().map(|(name, value)| (&name[..], value))
+    }
 }

@@ -12,3 +12,4 @@ mod proofs;
 pub mod template;
 pub mod text;
 pub mod trust;
+pub(crate) mod variables;

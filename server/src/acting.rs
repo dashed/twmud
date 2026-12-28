@@ -79,10 +79,7 @@ impl<'a> Acting<'a> {
 
 /// The line after substitution belongs to whoever sent the first one, even while they die.
 pub(crate) fn vprint(play: &mut Play<'_, Doer>, given: Given<'_>) {
-    let line = play
-        .game
-        .memory
-        .vprint(&play.game.world, given.who, given.argument);
+    let line = CommandLine::vprint(&play.game.world, given.who, given.argument);
     let mut again = Acting {
         dies: given.death,
         ..Acting::of(play, given.who, given.call.whose())

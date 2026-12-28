@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use super::super::number::{ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use super::super::text::Text;
+use super::super::variables::LONGEST_NAME;
 use super::reader::{Findings, LIST_LINE, PROGRAM_LINE, Reader, is_space, number, without_space};
 use super::report::{LoadError, Oddity, Place, Problem, Reference, Target};
 use super::{Definitions, Files};
@@ -524,7 +525,6 @@ fn word(text: &[u8]) -> (&[u8], &[u8]) {
 /// The server has room for so many bytes of a line with `#`, of a name, of parameters with their
 /// parentheses, and of code with its braces: what runs a function copies parts of it.
 const LONGEST_DIRECTIVE: usize = 4095;
-const LONGEST_NAME: usize = 254;
 const LONGEST_PARAMETERS: usize = 254;
 const LONGEST_CODE: usize = 4095;
 

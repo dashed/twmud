@@ -435,11 +435,11 @@ impl<P> program::World for Play<'_, P> {
     // ---- Variables ----
 
     fn variables(&self, of: OwnerHere<Self>) -> &VariablesIn<Self> {
-        self.game.memory.of(owner(of))
+        self.game.world.variables_of(owner(of))
     }
 
     fn set_variable(&mut self, of: OwnerHere<Self>, name: &[u8], value: ValueIn<Self>) {
-        self.game.memory.leave(owner(of), name, value);
+        self.game.world.leaves_variable(owner(of), name, value);
     }
 
     // ---- What a program changes ----

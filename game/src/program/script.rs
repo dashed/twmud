@@ -14,13 +14,12 @@ use super::value::{Assignment, Operator, Text, Value};
 use super::wrong::{Problem, Wrong};
 use crate::commands::{is_line_end, is_space};
 use crate::world::template::{self, without_space};
+use crate::world::variables::variable_name;
 
 /// The most arguments that a call has. Those after them are left out.
 pub const MOST_ARGUMENTS: usize = 10;
 /// The most for a [`Block`], such as `While`.
 pub(super) const MOST_FOR_A_BLOCK: usize = 32;
-/// The most of the name of a variable that is kept.
-const LONGEST_NAME: usize = 254;
 
 /// A function that is being read, or a `#define`.
 #[derive(Clone, Copy)]
@@ -1078,9 +1077,4 @@ impl<'a> Reader<'a> {
 /// `CLEAROPR`: an operator goes up to a space, a word, a parenthesis or a quote.
 fn ends_operator(byte: u8) -> bool {
     is_space(byte) || is_word(byte) || matches!(byte, b'(' | b'"')
-}
-
-/// The name that a variable gets, of which the end may be missing.
-pub(super) fn variable_name(name: &[u8]) -> Vec<u8> {
-    name[..name.len().min(LONGEST_NAME)].to_vec()
 }

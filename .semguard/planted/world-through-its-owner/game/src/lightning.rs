@@ -113,6 +113,12 @@ fn planted_newcomer(number: ItemNumber, place: Place, parts: &mut Parts<'_, impl
     let _ = crate::newcomers::item(number, place, parts);
 }
 fn planted_another(door: &mut Door) { door.enter(); door.follow(); }
+fn planted_team(world: &mut crate::world::live::World, who: CharacterId) {
+    use crate::program::{Owner, Value};
+    let owner = Owner::Character(who);
+    let _ = world.variables_of(owner);
+    world.leaves_variable(owner, b"ctf_team", Value::Number(1)); //~ world-through-its-owner
+}
 fn planted_note(world: &mut crate::world::live::World, who: CharacterId) {
     world.writes_number(who, crate::world::live::Note::State(0)); //~ world-through-its-owner
     let _ = world.character(who).map(|who| who.program_state());

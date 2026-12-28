@@ -2201,6 +2201,10 @@ programs	refused	doc-tests of game	world::live::character::habits::Habits - comp
 programs	refused	doc-tests of game	world::live::character::habits::Habits - compile fail #2	ok	any
 programs	live	doc-tests of game	program::world::World #1	ok	any
 programs	proof	kani	game::moment::proofs::only_a_death_that_is_told_has_last_words	proved	linux
+programs	proof	kani	game::program::proofs::a_replacement_gets_neither_a_variable_nor_last_words	proved	linux
+programs	proof	kani	game::program::proofs::another_person_in_the_variable_is_noticed	refuted	linux
+programs	proof	kani	game::program::proofs::another_item_in_the_variable_is_noticed	refuted	linux
+programs	proof	kani	game::program::proofs::passing_the_death_to_the_next_one_is_noticed	refuted	linux
 programs	live	suite	programs::entries::every_text_that_a_function_reads	ok	linux
 programs	live	suite	programs::entries::every_way_to_have_something	ok	linux
 programs	live	suite	programs::entries::some_numbers_have_32_bits	ok	linux

@@ -41,12 +41,13 @@ mod head;
 mod look;
 mod memory;
 pub mod old;
+#[cfg(kani)]
+mod proofs;
 mod run;
 mod running;
 mod script;
 mod text;
 mod trigger;
-mod value;
 mod world;
 mod wrong;
 
@@ -55,6 +56,7 @@ use std::sync::Arc;
 
 use crate::world::number::{self, MonsterNumber, RoomNumber, ZoneNumber};
 use crate::world::template;
+pub(crate) use crate::world::variables as value;
 use old::OldTrees;
 use running::Running;
 

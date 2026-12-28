@@ -3,36 +3,20 @@
 use std::collections::BTreeMap;
 
 use crate::commands::LONGEST_LINE;
-use crate::world::live::{CharacterId, ItemId, RoomId, World};
+use crate::world::live::{CharacterId, ItemId, World};
 
 use super::old::Act;
 use super::text::is_word;
 use super::value::Value;
-use super::world::{Owner, Variables};
+use super::world::Owner;
 
-/// With whom or what something is.
-type With = Owner<CharacterId, ItemId, RoomId>;
-type Left = Variables<CharacterId, ItemId, RoomId>;
-
-/// The variables that programs have left with somebody or something, and what monsters have seen and
-/// not acted on yet. Neither is ever saved.
+/// What monsters have seen and have not yet acted on.
 #[derive(Debug, Default)]
 pub struct Memory {
-    variables: BTreeMap<With, Left>,
     seen: BTreeMap<CharacterId, Act<CharacterId, ItemId>>,
-    /// What everybody else has.
-    nothing: Left,
 }
 
 impl Memory {
-    pub fn of(&self, with: With) -> &Left {
-        self.variables.get(&with).unwrap_or(&self.nothing)
-    }
-
-    pub fn leave(&mut self, with: With, name: &[u8], value: Value<CharacterId, ItemId, RoomId>) {
-        self.variables.entry(with).or_default().set(name, value);
-    }
-
     /// In the place of what they saw before.
     pub fn saw(&mut self, who: CharacterId, act: Act<CharacterId, ItemId>) {
         self.seen.insert(who, act);
@@ -45,11 +29,6 @@ impl Memory {
     /// Nobody can ask any more for what was with whoever is gone. This only makes room.
     pub fn forgets_the_gone(&mut self, world: &World) {
         self.seen.retain(|who, _| world.character(*who).is_some());
-        self.variables.retain(|with, _| match with {
-            Owner::Character(who) => world.character(*who).is_some(),
-            Owner::Item(item) => world.item(*item).is_some(),
-            Owner::Room(room) => world.room(*room).is_some(),
-        });
     }
 }
 
@@ -69,22 +48,17 @@ impl CommandLine<'_> {
     }
 }
 
-impl Memory {
+impl<'a> CommandLine<'a> {
     /// `do_vprint` in act.other.c. Substitute once. The result is a new command, so the caller
     /// hands it back to the interpreter with the rights of the original line.
-    pub fn vprint<'a>(
-        &self,
-        world: &World,
-        who: CharacterId,
-        mut line: &'a [u8],
-    ) -> CommandLine<'a> {
+    pub fn vprint(world: &World, who: CharacterId, mut line: &'a [u8]) -> Self {
         while let Some(rest) = line.strip_prefix(b" ") {
             line = rest;
         }
         if !line.contains(&b'~') {
             return CommandLine::Plain(line);
         }
-        let variables = self.of(Owner::Character(who));
+        let variables = world.variables_of(Owner::Character(who));
         let mut out = Vec::new();
         while !line.is_empty() && out.len() < LONGEST_LINE {
             let Some(rest) = line.strip_prefix(b"~") else {

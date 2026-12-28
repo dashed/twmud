@@ -7,6 +7,7 @@ use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
 use super::template::{Numbered, Shop, Specials, Table, Target, Zone, empty};
+use super::variables::Owner;
 use crate::calendar::UnixTime;
 use crate::random::Random;
 use crate::save::{FileName, Installed};
@@ -40,6 +41,7 @@ pub(crate) mod room_text;
 mod sale;
 pub mod tables;
 pub mod trail;
+mod variables;
 mod within;
 
 use all_items::AllItems;
@@ -114,6 +116,7 @@ pub struct World {
     specials: Specials,
     shops: Vec<Shop>,
     programs: Programs,
+    variables: variables::Kept,
     monsters: Kinds<MonsterTemplate>,
     items: Kinds<ItemTemplate>,
     rooms: Arena<Room>,
@@ -275,6 +278,7 @@ impl World {
             specials: definitions.specials,
             shops: definitions.shops,
             programs: definitions.programs,
+            variables: variables::Kept::default(),
             monsters,
             items,
             rooms: Arena::default(),
@@ -451,6 +455,7 @@ impl World {
         }
         self.ends_in(id);
         let room = self.rooms.remove(id).ok_or(CannotRemove::Gone)?;
+        self.variables.forget(Owner::Room(id));
         self.by_number.remove(&room.number());
         self.programs.rooms.remove(&room.number());
         Ok(room)
@@ -658,6 +663,7 @@ impl World {
     fn end_character(&mut self, id: CharacterId) -> Option<(Character, Left)> {
         self.remove_belongings(id);
         let character = self.characters.remove(id)?;
+        self.variables.forget(Owner::Character(id));
         self.monsters.loses(&character);
         let to = match character.kind() {
             Kind::Player => Outside::Save,
@@ -799,6 +805,7 @@ impl World {
         let before = self.place(id);
         let gone: Vec<_> = self.things.remove(id).collect();
         let mut end = |(id, mut item): (ItemId, Item)| {
+            self.variables.forget(Owner::Item(id));
             if let Some(coins) = self.melts(id, Outside::Item) {
                 item.values[COINS] = coins.cast_signed();
             }

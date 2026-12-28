@@ -213,12 +213,6 @@
     {
       "rule": "written-once",
       "bindings": {
-        "F": "game::program::script::LONGEST_NAME"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
         "F": "game::socials::HIGHEST_LEVEL"
       }
     },
@@ -226,12 +220,6 @@
       "rule": "written-once",
       "bindings": {
         "F": "game::world::live::character::start::NO_ARMOR"
-      }
-    },
-    {
-      "rule": "written-once",
-      "bindings": {
-        "F": "game::world::template::program::LONGEST_NAME"
       }
     }
   ]

@@ -690,6 +690,11 @@ player who goes on changing, and may promise this and no more:
   program is over. Examples that go on with them do not compile. Who does something of their own
   comes as an `Acting`: they live, or they are dying and the proof of that is with them. Nobody can
   write the first of the two for somebody dead.
+- The proofs of `rules::handles` show that a new arrival has a different identity and a retired
+  handle stays gone. Given those facts, Kani checks `Value::now`, `Value::kept` and `Moment::acting`
+  across one command with two character identities and two item identities. Either original
+  can leave, including while the first character's death is being told. A room reference
+  keeps its value, including a null room. The proof does not read a deleted room.
 - **Shown:** `spec/gone.spock`, proved for any number of characters and items, drives the C++ server
   and asks each entrance by itself. `spec/programs.spock`, proved for any number of characters and
   programs, says that nobody who has left does anything, that nobody who comes in their place is

@@ -6,6 +6,7 @@ use crate::world::flags::{MonsterFlags, RoomFlags};
 use crate::world::flags::{MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Habits, Unbound};
 use crate::world::number::{RoomNumber, ZoneNumber};
+pub use crate::world::variables::{Owner, Variables};
 
 use super::old::{self, Act};
 use super::script::Function;
@@ -362,14 +363,6 @@ pub struct Time {
     pub year: i64,
 }
 
-/// Whose program it is, or whose variables.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Owner<C, I, R> {
-    Character(C),
-    Item(I),
-    Room(R),
-}
-
 pub type OwnerIn<W> = Owner<<W as World>::Character, <W as World>::Item, <W as World>::Room>;
 
 pub type OwnerHere<'moment, W> = Owner<
@@ -406,42 +399,8 @@ pub enum Entry<'a> {
     Old(&'a old::Wrong),
 }
 
-/// The variables that programs have left with somebody or something. The latest is the first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Variables<C, I, R>(Vec<(Vec<u8>, Value<C, I, R>)>);
-
 pub type VariablesIn<W> =
     Variables<<W as World>::Character, <W as World>::Item, <W as World>::Room>;
-
-impl<C, I, R> Default for Variables<C, I, R> {
-    fn default() -> Self {
-        Variables(Vec::new())
-    }
-}
-
-impl<C, I, R> Variables<C, I, R> {
-    /// Capital letters make no difference.
-    pub fn get(&self, name: &[u8]) -> Option<&Value<C, I, R>> {
-        let mut variables = self.0.iter();
-        let found = variables.find(|(other, _)| other.eq_ignore_ascii_case(name));
-        found.map(|(_, value)| value)
-    }
-
-    /// Changes the one with this name, or adds one.
-    pub fn set(&mut self, name: &[u8], value: Value<C, I, R>) {
-        let mut variables = self.0.iter_mut();
-        match variables.find(|(other, _)| other.eq_ignore_ascii_case(name)) {
-            Some((_, old)) => *old = value,
-            None => self
-                .0
-                .insert(0, (super::script::variable_name(name), value)),
-        }
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&[u8], &Value<C, I, R>)> {
-        self.0.iter().map(|(name, value)| (&name[..], value))
-    }
-}
 
 /// The words for somebody that depend on their sex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
