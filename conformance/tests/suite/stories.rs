@@ -5992,6 +5992,9 @@ mpjunk key
 ~
 >speech_prog p throw it out
 mpjunk all
+if mvar($i,blade) == 0
+  mpsend char $n My sword is gone.
+endif
 ~
 >speech_prog p leave us
 mpgoto 3131
@@ -5999,6 +6002,9 @@ say I am away.
 mpgoto 3111
 mptransfer propbob
 mppurge walker
+if mvar($i,visitor) == 0
+  mpsend char $n My visitor is gone.
+endif
 mpset fighting self
 mpkill self
 ~
@@ -6100,12 +6106,17 @@ endif
 }
 
 >speech_prog(count, me=$t) {
+  %walker = GetCharInRoom(\"walker\", GetInRoom(me))
+  if(walker) {
+    SetVar(me, \"visitor\", walker)
+  }
   if(HasObj(me, 3015)) {
     [
     say I have the key.
     ]
   }
   if(HasObj(me, 3022)) {
+    SetVar(me, \"blade\", HasObj(me, 3022))
     [
     say I have a sword.
     ]
@@ -10253,6 +10264,13 @@ fn programs_do_the_same() {
     let told = tell_all(programs, &not_yet);
     told.are_read_in(
         &[("a monster keeps a number", ANN, "I remember both numbers.")],
+        &[],
+    );
+    told.are_read_in(
+        &[
+            ("what only monsters can", ANN, "My sword is gone."),
+            ("what only monsters can", ANN, "My visitor is gone."),
+        ],
         &[],
     );
     // Taking the bread moves them. A bag they carry is still at hand.
