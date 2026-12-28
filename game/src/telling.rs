@@ -16,7 +16,7 @@ use crate::color::{NORMAL, code_in_act};
 use crate::find::first_letters;
 use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
-use crate::world::flags::{ItemFlags, RoomFlags};
+use crate::world::flags::ItemFlags;
 use crate::world::live::{CharacterId, Entered, Faded, ItemId, Light, RoomId, World};
 use crate::world::number::ItemNumber;
 use crate::world::template::WithCodes;
@@ -355,15 +355,10 @@ pub trait Telling: Connections + Sized {
     fn tell_all<'a>(&mut self, line: impl Into<Line<'a>>, audience: Audience) {
         let line = line.into();
         for who in self.playing() {
-            let indoors = || {
-                let world = self.world();
-                let room = world.room(world.room_of(who)?)?;
-                Some(room.flags.has(RoomFlags::INDOORS))
-            };
             let reads = match audience {
                 Audience::Everybody | Audience::EvenWriters => true,
-                Audience::Outdoors => indoors() == Some(false),
-                Audience::Indoors => indoors() == Some(true),
+                Audience::Outdoors => self.world().outdoors(who),
+                Audience::Indoors => !self.world().outdoors(who),
                 Audience::AllBut(one) => who != one,
             };
             let writes = self.attention(who) == Attention::Writes;

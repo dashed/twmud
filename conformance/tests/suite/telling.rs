@@ -566,6 +566,20 @@ fn some_say(g: &mut Source, land: &Land) -> Say {
 #[test]
 fn everybody_reads_what_the_server_tells_them() {
     let mut server = Server::new(program());
+    // With no room yet, a connected player hears the same line as those indoors.
+    let waiting = scene(vec![Character {
+        room: None,
+        ..somebody("Alia")
+    }]);
+    server.lay_out(&waiting);
+    let mut ours = Ours::new(&waiting);
+    let inside = Say::Send(How::Indoors, "inside".into());
+    let outside = Say::Send(How::Outdoors, "outside".into());
+    assert!(told(&mut server, &mut ours, &outside).is_empty());
+    assert_eq!(
+        told(&mut server, &mut ours, &inside),
+        [Event::Read(0, "inside".into())]
+    );
     let scenes = |g: &mut Source| {
         let scene = some_scene(g);
         let says: Vec<_> = (0..12).map(|_| some_say(g, &scene.land)).collect();

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::code::ItemKind;
+use super::flags::RoomFlags;
 use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
@@ -434,6 +435,13 @@ impl World {
 
     pub fn room(&self, id: RoomId) -> Option<&Room> {
         self.rooms.get(id)
+    }
+
+    /// As weather and its announcements ask: `OUTSIDE`. A character nowhere is not
+    /// outside. A sector called Inside alone does not put anybody indoors.
+    pub(crate) fn outdoors(&self, who: CharacterId) -> bool {
+        let room = self.room_of(who).and_then(|id| self.room(id));
+        room.is_some_and(|room| !room.flags.has(RoomFlags::INDOORS))
     }
 
     /// All about the room that can change: see [`Known`](super::known::Known).

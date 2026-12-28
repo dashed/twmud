@@ -113,6 +113,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-behind-each-handle` | Flags character and item constructors outside their owners and calls to `std::mem::swap` in the files with the tables (A4, B1, B2) |
 | `rooms-at-startup` | Only startup assigns compiled room commands. During play both the command and `stat` look for the room by its handle (A4) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
+| `outdoor-weather` | Weather reports, terrain, announcements, spells and lightning ask `World::outdoors` about the character’s current room. Someone with no room hears indoor announcements. Lightning also checks the sector. |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
 | `spock-drives-what-is-linked` | A driver that spock starts links no program of `drive/`, and gets the one that its test has linked. Spock starts one for each `test` of a spec, and two tests took twice as long for it |

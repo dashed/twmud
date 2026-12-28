@@ -14,12 +14,11 @@ use crate::calendar::weather::{Sky, Weather};
 use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::{Command, Groups, whole};
-use crate::sight::{View, is_player};
+use crate::sight::is_player;
 use crate::skills::{NOBODY, Skill, Targets};
 use crate::spells::saving::{Saving, throw};
 use crate::telling::{Connections, Line, Pages, Telling};
 use crate::world::code::Sector;
-use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, Kind};
 use rules::experience;
 
@@ -34,7 +33,7 @@ pub fn time(game: &mut impl Connections, who: CharacterId, clock: Shown) {
 }
 
 pub fn weather(game: &mut impl Connections, who: CharacterId, weather: Weather) {
-    if !is_outside(game, who) {
+    if !game.world().outdoors(who) {
         return game.tell(who, "You have no feeling about the weather at all.\n\r");
     }
     let sky = match weather.sky() {
@@ -51,15 +50,9 @@ pub fn weather(game: &mut impl Connections, who: CharacterId, weather: Weather) 
     game.tell(who, &format!("The sky is {sky} and {next}.\n\r"));
 }
 
-fn is_outside(game: &impl View, who: CharacterId) -> bool {
-    let world = game.world();
-    let room = world.room_of(who).and_then(|room| world.room(room));
-    room.is_some_and(|room| !room.flags.has(RoomFlags::INDOORS))
-}
-
 /// What the ground is like where they are.
 pub fn terrain(game: &mut impl Connections, who: CharacterId) {
-    let place = if is_outside(game, who) {
+    let place = if game.world().outdoors(who) {
         "outdoor"
     } else {
         "indoor"

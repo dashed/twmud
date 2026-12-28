@@ -38,7 +38,6 @@ use crate::sight::is_immortal;
 use crate::skills::{Skill, Targets};
 use crate::telling::{Act, Line, Stage, Telling, To};
 use crate::world::code::Sector;
-use crate::world::flags::RoomFlags;
 use crate::world::live::{CharacterId, ItemId, RoomId, World};
 
 /// What lets a spell out: `SPELL_TYPE_*` in spells.h.
@@ -529,7 +528,7 @@ pub(crate) fn is_around(stage: &impl Magic, who: CharacterId, what: Around) -> b
     let room = world.room_of(who).and_then(|room| world.room(room));
     let sector = room.and_then(|room| room.sector.known());
     match what {
-        Around::Outdoors => room.is_some_and(|room| !room.flags.has(RoomFlags::INDOORS)),
+        Around::Outdoors => world.outdoors(who),
         Around::Wilderness => matches!(
             sector,
             Some(

@@ -13,7 +13,7 @@ use crate::recovery;
 use crate::sight::is_immortal;
 use crate::telling::{Act, Attention, Audience, Line, Telling, To};
 use crate::world::code::Sector;
-use crate::world::flags::{AffectFlags, RoomFlags};
+use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Kind};
 
 /// Nobody up to this level is struck.
@@ -91,7 +91,7 @@ impl Lightning {
             return false;
         };
         is_player
-            && !room.flags.has(RoomFlags::INDOORS)
+            && world.outdoors(who)
             && room.sector.known() != Some(Sector::Inside)
             && !game.is_peaceful_around(who)
             && self.last != Some(who)
