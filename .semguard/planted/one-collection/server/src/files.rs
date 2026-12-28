@@ -3,10 +3,10 @@ fn unconfirmed_outside_a_save(
     files: &mut Files,
     [a, b, c, d]: [game::player::NotInstalled<io::Error>; 4],
 ) {
-    files.unconfirmed(a); //~ one-collection
-    Files::unconfirmed(files, b); //~ one-collection
-    files.changing.unconfirmed(c); //~ one-collection
-    HeldNames::unconfirmed(&mut files.changing, d); //~ one-collection
+    files.unconfirmed_save(a); //~ one-collection
+    Files::unconfirmed_save(files, b); //~ one-collection
+    files.changing.unconfirmed_save(c); //~ one-collection
+    HeldNames::unconfirmed_save(&mut files.changing, d); //~ one-collection
 }
 
 fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut World, receipt: mail::Receipt) {

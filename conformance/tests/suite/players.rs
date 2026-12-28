@@ -1032,7 +1032,7 @@ fn the_save_of_whoever_plays_is_no_save_of_somebody_away() {
         let written = player::save(&mut world, who, LEFT.0, i64::from(LEFT.1) + 1).unwrap();
         let failed = written.save.install(&mut world, &mut disk).unwrap_err();
         assert_eq!(failed.file, game::save::InFile::Unknown);
-        held.unconfirmed(failed);
+        held.unconfirmed_save(failed);
         assert_eq!(last(&world), i64::from(LEFT.1));
         assert!(held.awaiting_collection() == Some(*to));
         use rules::install::collection::Owner;

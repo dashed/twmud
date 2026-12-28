@@ -1,10 +1,10 @@
 % Only the save operation can report that it could not read back the file.
 % Both layers use the same verb. Files alone holds the reservation.
-reports(From, File, Line) :- within(From, "server"), rust:method_call(From, "unconfirmed", File, Line).
-reports(From, File, Line) :- ref(From, "server::files::Files::unconfirmed", _, File, Line).
-reports(From, File, Line) :- ref(From, "game::player::renaming::HeldNames::unconfirmed", _, File, Line).
+reports(From, File, Line) :- rust:method_call(From, "unconfirmed_save", File, Line).
+reports(From, File, Line) :- ref(From, "server::files::Files::unconfirmed_save", _, File, Line).
+reports(From, File, Line) :- ref(From, "game::player::renaming::HeldNames::unconfirmed_save", _, File, Line).
 bad(From, File, Line) :- reports(From, File, Line),
-  From != "server::play::Play::install_save", From != "server::files::Files::unconfirmed".
+  From != "server::play::Play::install_save", From != "server::files::Files::unconfirmed_save".
 % The player and mailbox are reserved together, through the only receipt save.
 % The launcher resolves an unfinished delivery before starting the game.
 collection_step("starts_collection"). collection_step("ends_collection").

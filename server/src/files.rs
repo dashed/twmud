@@ -186,8 +186,8 @@ impl Files {
         !self.is_crash && self.changing.collecting(who, to)
     }
 
-    pub fn unconfirmed(&mut self, failed: game::player::NotInstalled<io::Error>) {
-        self.changing.unconfirmed(failed);
+    pub fn unconfirmed_save(&mut self, failed: game::player::NotInstalled<io::Error>) {
+        self.changing.unconfirmed_save(failed);
     }
 
     pub fn ends_collection(

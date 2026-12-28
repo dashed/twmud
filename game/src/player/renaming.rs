@@ -203,7 +203,7 @@ impl<S> HeldNames<S> {
 impl HeldNames {
     /// The save owner could not tell which file won. Only the receipt
     /// for this particular save can settle that question now.
-    pub fn unconfirmed<E>(&mut self, failed: NotInstalled<E>) {
+    pub fn unconfirmed_save<E>(&mut self, failed: NotInstalled<E>) {
         self.remember(failed.file, failed.save, |save| {
             save.save().character.names.name.as_bytes()
         });

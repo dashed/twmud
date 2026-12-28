@@ -363,7 +363,7 @@ impl<P> Play<'_, P> {
                 };
                 log::all_gods_read(self, &line);
                 self.game.log(format!("The file has: {file:?}").as_bytes());
-                self.game.files.unconfirmed(report);
+                self.game.files.unconfirmed_save(report);
                 return Err(file);
             }
         };
