@@ -179,9 +179,8 @@ fn a_property_says_what_it_did() {
         row.outcomes.insert(choice(what), CASES);
         records.push(row);
     }
-    let skills = |host, records: &[Property]| {
-        properties::judge(&only, &[(host, records.to_vec())], &all).0
-    };
+    let skills =
+        |host, records: &[Property]| properties::judge(&only, &[(host, records.to_vec())], &all).0;
     let first = choice(available()[0]);
     for host in [On::Linux, On::Macos] {
         assert!(skills(host, &records).is_empty());
