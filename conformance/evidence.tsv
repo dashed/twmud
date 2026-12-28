@@ -1592,12 +1592,12 @@ zones	proof	kani	game::zones::clock::proofs::players_are_left_alone	proved	linux
 zones	proof	kani	game::zones::limit::proofs::a_monster_does_not_come_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	linux
-zones	proof	kani	equal::limits::an_item_stays_after_the_same_draws	proved	linux
-zones	proof	kani	equal::limits::a_zone_tries_for_the_same_monster_and_follower	proved	linux
-zones	proof	kani	equal::limits::keeping_the_long_level_here_is_noticed	refuted	linux
-zones	proof	kani	equal::limits::a_key_at_the_limit_there_is_noticed	refuted	linux
-zones	proof	kani	equal::limits::a_better_chance_there_is_noticed	refuted	linux
-zones	proof	kani	equal::limits::another_monster_there_is_noticed	refuted	linux
+zones	proof	kani	equal::loading::an_item_stays_after_the_same_draws	proved	linux
+zones	proof	kani	equal::loading::a_zone_tries_for_the_same_monster_and_follower	proved	linux
+zones	proof	kani	equal::loading::keeping_the_long_level_here_is_noticed	refuted	linux
+zones	proof	kani	equal::loading::a_key_at_the_limit_there_is_noticed	refuted	linux
+zones	proof	kani	equal::loading::a_better_chance_there_is_noticed	refuted	linux
+zones	proof	kani	equal::loading::another_monster_there_is_noticed	refuted	linux
 zones	refused	doc-tests of game	zones::Waiting - compile fail #1	ok	any
 zones	refused	doc-tests of game	zones::Waiting - compile fail #2	ok	any
 zones	refused	doc-tests of game	zones::Going - compile fail #1	ok	any

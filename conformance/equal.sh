@@ -34,6 +34,14 @@ out=${CARGO_TARGET_DIR:-$PWD/target}/equal
 rm -rf "$out"
 mkdir -p "$out/patched/src"
 cp src/*.c src/*.h "$out/patched/src"
+# Quoted includes look beside the proof first. A pair called limits.c would
+# stand in for the server's limits.c in the proof of recovery.
+for file in "$here"/src/*.c; do
+  if [ -e "$out/patched/src/${file##*/}" ]; then
+    echo "$file hides a source file of the server" >&2
+    exit 1
+  fi
+done
 cp src/Makefile "$out/patched/src"
 # In a checkout, git leaves out files that it thinks are elsewhere. This hides it.
 (cd "$out/patched" && GIT_CEILING_DIRECTORIES=$out git apply --whitespace=nowarn "$here"/../../compat/*.patch) \
