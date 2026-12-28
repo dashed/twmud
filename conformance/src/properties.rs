@@ -179,7 +179,9 @@ fn asks(line: &str) -> bool {
 /// With both systems present, ask for the same property calls and outcome names from a Mac,
 /// except where the suite itself only runs on Linux. Seeds and retries may differ.
 fn missing_on_mac(runs: &[(On, Vec<Property>)], needs: &[Need]) -> Vec<String> {
-    let linux_only = needs.iter().filter(|n| n.id.source == "suite" && n.on == On::Linux);
+    let linux_only = needs
+        .iter()
+        .filter(|n| n.id.source == "suite" && n.on == On::Linux);
     let exempt: BTreeSet<_> = linux_only.map(|n| n.id.name.as_str()).collect();
     let seen = |system| {
         let here = runs.iter().filter(|(from, _)| *from == system);
