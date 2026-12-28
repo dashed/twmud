@@ -590,7 +590,31 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
         let steps = steps(g, zones.len());
         (zones, steps, g.int(0..1_i64 << 40) as u64)
     };
-    let lib = small::write(&small::driven());
+    let mut places = small::driven();
+    // In the last zone, which is awake from the start. Only the second chance can succeed.
+    // Taking the bag from room 40 succeeds twice, even though it has gone the second time.
+    places[4].commands.extend(
+        [
+            "R 0 0",
+            "O 1 12 1 41",
+            "R 0 100",
+            "O 1 7 -1 42",
+            "O 0 7 -1 40",
+            "X 0 7 40",
+            "X 1 7 40",
+            "O 1 11 -1 40",
+            // The monster already made in room 40 leads the new follower. The newest
+            // bag is now the one they carry, then the bag nested inside that one.
+            "C 0 4 2 32",
+            "E 1 3 -1 16",
+            "G 1 7 -1",
+            "P 1 7 -1 7",
+            "P 1 11 -1 7",
+            "D 1 40 1 2",
+        ]
+        .map(str::to_owned),
+    );
+    let lib = small::write(&places);
     // Blank rooms, a name beginning with a different number, and one last blank.
     let rooms = lib.join("tinyworld.wld");
     let text = std::fs::read_to_string(&rooms).unwrap();
@@ -611,6 +635,25 @@ fn zones_that_are_made_up_are_reset_as_in_the_original() {
     {
         let mut both = Both::new(&lib, 1);
         both.does(Step::Start);
+        let state = both.does(Step::State);
+        let count = |start: &str| state.iter().filter(|line| line.starts_with(start)).count();
+        assert_eq!(count("here item 12|"), 0);
+        assert_eq!(count("here item 7|"), 1);
+        assert_eq!(count("here item 11|"), 1);
+        assert_eq!(count("room 40 1:7 3:1"), 1);
+        let carries = state.windows(7).any(|lines| {
+            let follower = &lines[0];
+            follower.starts_with("monster 4|")
+                && follower.split('|').nth(5) == Some("1")
+                && follower.split('|').nth(6) == Some("5")
+                && lines[1].starts_with("16 worn item 3|")
+                && lines[2].starts_with("carried item 7|")
+                && lines[3].starts_with("in it item 7|")
+                && lines[4].starts_with("in it item 11|")
+                && lines[5] == "out"
+                && lines[6] == "out"
+        });
+        assert!(carries, "{state:?}");
         let rooms = both.show(5, "rooms 0");
         assert!(String::from_utf8_lossy(&rooms).contains("rooms 0-1 are blank\n\r"));
         let usage = both.show(5, "");
