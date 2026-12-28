@@ -2,12 +2,13 @@
 //! `do_wake` of act.move.c in the C++ server.
 //!
 //! What comes of it is in one table, [`change`]. Only [`takes`] and [`wake`] use it, and they leave the
-//! position itself to [`World::goes_down`] and [`World::get_up`], which know about wounds and mounts.
+//! position to the world. During a death, only the speaker's temporary position can change.
 //! A blow, a spell and falling off a mount have ways of their own to these two.
 
 use crate::commands::first_that_counts;
 use crate::find::{People, Wanted, person};
 use crate::telling::{Act, Stage, Telling, To};
+use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Down, World};
 use rules::position::Position;
@@ -206,6 +207,17 @@ const fn floats(does: Posture) -> Change {
     }
 }
 
+fn position(stage: &impl Stage, who: CharacterId) -> Option<Coded<Position>> {
+    let is = stage.world().character(who)?;
+    Some(stage.last_words().shown_position(who, is.life().position()))
+}
+
+fn down(stage: &mut impl Stage, who: CharacterId, to: Down) {
+    if !stage.last_words().sits(who, to) {
+        stage.world_mut().settles_down(who, to);
+    }
+}
+
 /// Somebody does it, by a command or because something makes them.
 pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
     if does == Posture::Sit && stage.world().in_the_casino(who) && !crate::casino::sits(stage, who)
@@ -215,10 +227,10 @@ pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
     if does == Posture::Wake && is_kept_asleep(stage.world(), who) {
         return stage.tell(who, "You can't wake up!\n\r");
     }
-    let Some(is) = stage.world().character(who) else {
+    let Some(shown) = position(stage, who) else {
         return;
     };
-    let from = is.life().position().known();
+    let from = shown.known();
     let Some(change) = change(from, does) else {
         return;
     };
@@ -245,11 +257,15 @@ pub fn takes(stage: &mut impl Stage, who: CharacterId, does: Posture) {
     if at_table && does == Posture::Sleep {
         crate::casino::leaves(stage, who);
     }
-    let world = stage.world_mut();
     match change.leads {
         None => {}
-        Some(Leads::Up) => world.get_up(who),
-        Some(Leads::To(down)) => _ = world.settles_down(who, down),
+        Some(Leads::Up) => {
+            let mounted = stage.world().mount(who).is_some();
+            if !stage.last_words().gets_up(who, mounted) {
+                stage.world_mut().get_up(who);
+            }
+        }
+        Some(Leads::To(to)) => down(stage, who, to),
     }
 }
 
@@ -259,11 +275,7 @@ pub fn wake(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if name.is_empty() {
         return takes(stage, who, Posture::Wake);
     }
-    let sleeps = |world: &World, who| {
-        let is = world.character(who);
-        is.is_some_and(|is| is.life().position().known() == Some(Position::Sleeping))
-    };
-    if sleeps(stage.world(), who) {
+    if position(stage, who) == Some(Position::Sleeping.into()) {
         let text = "You can't wake people up if you are asleep yourself!\n\r";
         return stage.tell(who, text);
     }
@@ -275,14 +287,14 @@ pub fn wake(stage: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         let act = own("If you want to wake yourself up, just type 'wake'");
         return stage.act(&act, To::Actor);
     }
-    if !sleeps(stage.world(), whom) {
+    if position(stage, whom) != Some(Position::Sleeping.into()) {
         return stage.act(&own("$N is already awake."), To::Actor);
     }
     if is_kept_asleep(stage.world(), whom) {
         return stage.act(&own("You can not wake $M up!"), To::Actor);
     }
     stage.act(&own("You wake $M up."), To::Actor);
-    stage.world_mut().settles_down(whom, Down::Sitting);
+    down(stage, whom, Down::Sitting);
     stage.act(&own("You are awakened by $n."), To::Other);
 }
 

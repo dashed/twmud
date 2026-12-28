@@ -17,4 +17,9 @@ receives(F) :- symbol(F, function, "dies"), defined_at(F, "game/src/fight/death.
 receives(F) :- symbol(F, function, "comes_home"), defined_at(F, "game/src/fight/death.rs", _).
 again(F, File, Line) :- later_view(F, File, Line), !receives(F).
 again(F, File, Line) :- later_view(F, File, Line), later_view(F, File, Other), Line != Other.
+% Only the posture commands change where the speaker sits during a program.
+pose("game::moment::LastWords::sits").
+pose("game::moment::LastWords::gets_up").
+again(F, File, Line) :- ref(F, Part, K, File, Line), K != "use",
+  pose(Part), runs(F, _), File != "game/src/posture.rs".
 again(F, File, Line)

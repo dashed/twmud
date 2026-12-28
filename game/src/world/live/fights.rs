@@ -159,10 +159,7 @@ impl World {
 
     /// They stand or sit on their mount, unless their wounds do not let them.
     pub fn get_up(&mut self, who: CharacterId) {
-        let up = match self.mount(who) {
-            Some(_) => Position::Mounted,
-            None => Position::Standing,
-        };
+        let up = super::life::upright(self.mount(who).is_some());
         self.take_position(who, up);
     }
 

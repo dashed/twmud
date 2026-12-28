@@ -91,7 +91,7 @@ use super::{Character, CharacterId, Energy, Who, World};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::race;
-use crate::moment::{LastWords, Standing};
+use crate::moment::{LastWords, Speech};
 use crate::random::Random;
 use crate::save::{Installed, LongText, record};
 
@@ -138,7 +138,7 @@ pub struct Settled {
     who: CharacterId,
     attacked_first: bool,
     for_the_morgue: bool,
-    last_words: Option<(Standing, UnixTime)>,
+    last_words: Option<(Speech, UnixTime)>,
 }
 
 /// Whoever died is in their own body, where they died: [`World::comes_home`]. They lose something for it
@@ -205,12 +205,12 @@ impl Settled {
         self.who
     }
 
-    pub(crate) fn after_words(mut self, shown: Option<Standing>, now: UnixTime) -> Self {
+    pub(crate) fn after_words(mut self, shown: Option<Speech>, now: UnixTime) -> Self {
         self.last_words = shown.map(|speaker| (speaker, now));
         self
     }
 
-    pub(crate) fn speaker(&self) -> Option<Standing> {
+    pub(crate) fn speaker(&self) -> Option<Speech> {
         self.last_words.map(|(speaker, _)| speaker)
     }
 
@@ -526,8 +526,16 @@ impl Seat {
     }
 }
 
+pub(crate) fn upright(mounted: bool) -> Position {
+    if mounted {
+        Position::Mounted
+    } else {
+        Position::Standing
+    }
+}
+
 impl Down {
-    fn position(self) -> Position {
+    pub(crate) fn position(self) -> Position {
         match self {
             Down::Sitting => Position::Sitting,
             Down::Resting => Position::Resting,
@@ -1108,7 +1116,7 @@ mod proofs {
 
     impl Settled {
         pub(crate) fn at_zone_for_proof(
-            speaker: Option<Standing>,
+            speaker: Option<Speech>,
             now: UnixTime,
             stays: bool,
         ) -> (Self, Option<(Living, UnixTime)>) {

@@ -6840,6 +6840,14 @@ say I should be gone.
   SetFlags(me, \"HP\", GetFlags(me, \"MaxHP\"))
   if(GetFlags(me, \"HP\") > 1) {
     SendToChar(\"The orc speaks at full strength.\", me)
+    [
+    stand
+    sit
+    sleep
+    stand
+    wake
+    stand
+    ]
   }
 }
 ",
@@ -11407,6 +11415,12 @@ fn programs_of_fights_do_the_same() {
                 IDA,
                 "The orc speaks at full strength.",
             ),
+            ("the follower takes a ring", IDA, "You are already standing."),
+            ("the follower takes a ring", IDA, "You sit down."),
+            ("the follower takes a ring", IDA, "You go to sleep."),
+            ("the follower takes a ring", IDA, "In your dreams, or what?"),
+            ("the follower takes a ring", IDA, "You wake, and sit up."),
+            ("the follower takes a ring", IDA, "You stand up."),
             ("the follower takes a ring", IDA, "The ring heard the orc."),
             ("the follower takes a ring", IDA, "The ring gives me seven."),
             ("the follower takes a ring", IDA, "The city heard the ring."),

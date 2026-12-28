@@ -26,7 +26,7 @@ const NOT_WATCHED: i8 = 10;
 
 pub struct Acting<'a> {
     play: Play<'a, Doer>,
-    /// Their death, while it is being told: they do this as if they stood there. See
+    /// Their death, while it is being told. Only their own program can use it. See
     /// [`game::moment::Acting`].
     dies: Option<&'a Settled>,
 }
@@ -179,10 +179,12 @@ impl Scene for Acting<'_> {
             away: flags.has(PlayerFlags::AFK),
             hidden: movement::hides(world, who),
             paralysed: has.has(AffectFlags::PARALYSIS),
-            position: match self.dies {
-                Some(_) => Some(moment::AT_DEATH),
-                None => is.life().position().known(),
-            },
+            position: self.play.last_words.command_position(
+                world,
+                who,
+                self.dies,
+                is.life().position().known(),
+            ),
             watched,
             own: rights(is),
             behind: rights(behind),

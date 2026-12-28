@@ -44,7 +44,7 @@ use rules::position::Position;
 
 use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
-use crate::world::live::{CharacterId, ItemId, Settled, World};
+use crate::world::live::{CharacterId, Down, ItemId, Settled, World, life};
 
 /// Whatever knows whether somebody or something is in the game: the world.
 pub trait Holds<T> {
@@ -85,17 +85,17 @@ impl Deaths<CharacterId> for World {
     }
 }
 
-/// A monster stands for its last words, without coming back to life.
-pub const AT_DEATH: Position = Position::Standing;
-
-/// Only a monster that stood for a program can still be standing when
-/// the zone speaks. It may have stood without being given hit points.
+/// Only a monster that stood for a program has a pose of its own for
+/// the rest of the death. It may stand without being given hit points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Standing(Option<Living>);
+pub(crate) struct Speech {
+    position: Position,
+    points: Option<Living>,
+}
 
-impl Standing {
+impl Speech {
     pub(crate) fn points(self) -> Option<Living> {
-        self.0
+        self.points
     }
 }
 
@@ -103,7 +103,7 @@ impl Standing {
 /// see the same number of hit points. It never changes the life that ended.
 pub struct WhileDying<'a, D = Settled> {
     pub death: &'a D,
-    speaker: Cell<Option<Standing>>,
+    speaker: Cell<Option<Speech>>,
 }
 
 impl<'a, D> WhileDying<'a, D> {
@@ -111,14 +111,14 @@ impl<'a, D> WhileDying<'a, D> {
         Self::with_speaker(death, None)
     }
 
-    fn with_speaker(death: &'a D, speaker: Option<Standing>) -> Self {
+    fn with_speaker(death: &'a D, speaker: Option<Speech>) -> Self {
         Self {
             death,
             speaker: Cell::new(speaker),
         }
     }
 
-    pub(crate) fn finish(self) -> Option<Standing> {
+    pub(crate) fn finish(self) -> Option<Speech> {
         self.speaker.into_inner()
     }
 }
@@ -132,10 +132,10 @@ impl<'a> WhileDying<'a> {
 }
 
 /// What a program can see during a death. A reply can start another death.
-/// The speakers outside it still stand. This cannot let anyone act.
+/// The speakers outside it keep their positions. This cannot let anyone act.
 #[derive(Clone, Copy)]
 pub struct LastWords<'a, T> {
-    speaker: Option<(T, &'a Cell<Option<Standing>>)>,
+    speaker: Option<(T, &'a Cell<Option<Speech>>)>,
     outside: Option<&'a LastWords<'a, T>>,
 }
 
@@ -159,13 +159,16 @@ impl<T: Copy + Eq> LastWords<'_, T> {
     pub fn rises<W: Deaths<T> + ?Sized>(&mut self, world: &W, death: &W::Death) {
         if let Some((who, speaker)) = self.speaker
             && who == world.who_died(death)
-            && speaker.get().is_none()
         {
-            speaker.set(Some(Standing(None)));
+            // Each death_prog starts standing, even after another one sat down.
+            speaker.set(Some(Speech {
+                position: Position::Standing,
+                points: speaker.get().and_then(Speech::points),
+            }));
         }
     }
 
-    fn shown(&self, who: T) -> Option<&Cell<Option<Standing>>> {
+    fn shown(&self, who: T) -> Option<&Cell<Option<Speech>>> {
         let mut next = Some(self);
         while let Some(words) = next {
             if let Some((speaker, points)) = words.speaker
@@ -180,12 +183,58 @@ impl<T: Copy + Eq> LastWords<'_, T> {
     }
 
     pub fn position(&self, who: T) -> Option<Position> {
-        self.shown(who).map(|_| AT_DEATH)
+        Some(self.shown(who)?.get()?.position)
+    }
+
+    /// The command already has to be theirs. Being mentioned in another
+    /// speaker's program gives nobody a better position.
+    pub fn command_position<W: Deaths<T> + ?Sized>(
+        &self,
+        world: &W,
+        who: T,
+        death: Option<&W::Death>,
+        now: Option<Position>,
+    ) -> Option<Position> {
+        if death.is_some_and(|died| world.who_died(died) == who) {
+            Some(self.position(who).unwrap_or(Position::Dead))
+        } else {
+            now
+        }
+    }
+
+    /// Sitting, resting, sleeping and waking put the speaker there directly.
+    pub(crate) fn sits(&self, who: T, down: Down) -> bool {
+        let Some(speaker) = self.shown(who) else {
+            return false;
+        };
+        speaker.set(speaker.get().map(|said| Speech {
+            position: down.position(),
+            ..said
+        }));
+        true
+    }
+
+    /// gets_up asks about wounds. With no points from a program, the
+    /// wounds still say dead. A later death_prog may stand the speaker up again.
+    pub(crate) fn gets_up(&self, who: T, mounted: bool) -> bool {
+        let Some(speaker) = self.shown(who) else {
+            return false;
+        };
+        let points = speaker.get().and_then(Speech::points);
+        speaker.set(points.map(|given| Speech {
+            position: life::upright(mounted),
+            points: Some(given),
+        }));
+        true
+    }
+
+    pub(crate) fn shown_position(&self, who: T, now: Coded<Position>) -> Coded<Position> {
+        self.position(who).map_or(now, Coded::from)
     }
 
     /// The position of a speaker counts when a room hears an act.
     pub(crate) fn awake(&self, who: T, now: Coded<Position>, affected: AffectFlags) -> bool {
-        let position = self.position(who).map_or(now, Coded::from);
+        let position = self.shown_position(who, now);
         position.is_above(Position::Sleeping) && !affected.has(AffectFlags::PARALYSIS)
     }
 
@@ -193,13 +242,16 @@ impl<T: Copy + Eq> LastWords<'_, T> {
         self.shown(who)?.get()?.points().map(Living::points)
     }
 
-    /// Only the standing speaker gets a number for the rest of the programs.
+    /// Only the speaker gets a number for the rest of the programs.
     /// For anybody else the request still goes to the world.
     pub fn gives(&self, who: T, asked: i64, most: impl FnOnce() -> i32) -> bool {
-        let Some(points) = self.shown(who) else {
+        let Some(speaker) = self.shown(who) else {
             return false;
         };
-        points.set(Some(Standing(Some(Living::nearest(asked, most())))));
+        speaker.set(speaker.get().map(|said| Speech {
+            points: Some(Living::nearest(asked, most())),
+            ..said
+        }));
         true
     }
 }
@@ -295,17 +347,6 @@ impl Moment {
     }
 }
 
-impl<T, D> Acting<'_, T, D> {
-    /// How they stand there, for whatever takes a better position than one that somebody is in: who
-    /// dies stands for as long as it lasts.
-    pub fn position(&self, now: Option<Position>) -> Option<Position> {
-        match self {
-            Acting::Lives(_) => now,
-            Acting::Dies(_) => Some(AT_DEATH),
-        }
-    }
-}
-
 impl<'moment, T: Copy> Alive<'moment, T> {
     pub fn id(&self) -> T {
         self.who.id
@@ -353,7 +394,7 @@ impl<'moment, T: Copy> Last<'moment, T> {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{Acting, AffectFlags, Coded, Deaths, Holds, LastWords, Moment, WhileDying};
+    use super::{Acting, AffectFlags, Coded, Deaths, Down, Holds, LastWords, Moment, WhileDying};
     use rules::life::Living;
     use rules::position::Position;
 
@@ -382,7 +423,7 @@ mod proofs {
     }
 
     /// Whoever lives does what they do as they are. Whoever is dead does nothing, but for whoever
-    /// this death is of, who stands meanwhile.
+    /// this death is of, who stands for the program.
     #[kani::proof]
     #[kani::unwind(5)]
     fn only_a_death_that_is_told_has_last_words() {
@@ -395,7 +436,7 @@ mod proofs {
         let now = kani::any::<bool>().then_some(Position::Sleeping);
         let mut moment = Moment::begins();
         let acting = moment.acting(&world, who, death);
-        let position = acting.as_ref().map(|acting| acting.position(now));
+        let none = LastWords::NONE;
         let is_theirs = death == Some(&who);
         match acting {
             None => {
@@ -408,17 +449,24 @@ mod proofs {
             Some(Acting::Lives(alive)) => {
                 kani::cover!(death.is_some(), "whoever killed them");
                 assert!(world.is_there && !world.is_dead && !is_theirs);
-                assert!(alive.id() == who && position == Some(now));
+                assert_eq!(alive.id(), who);
+                assert_eq!(none.command_position(&world, who, death, now), now);
             }
             Some(Acting::Dies(dying)) => {
                 assert!(world.is_there && is_theirs);
                 assert!(dying.id() == who && *dying.death() == who);
-                assert!(position == Some(Some(Position::Standing)));
-                let none = LastWords::NONE;
+                assert_eq!(
+                    none.command_position(&world, who, death, now),
+                    Some(Position::Dead)
+                );
                 let during = WhileDying::new(dying.death());
                 let mut first = none.inside(&world, &during);
                 assert!(!first.gives(who, 1, || 1));
                 first.rises(&world, dying.death());
+                assert_eq!(
+                    first.command_position(&world, who, death, now),
+                    Some(Position::Standing)
+                );
                 assert!(first.hit_points(who).is_none());
                 let (also, seen): (u8, u8) = (kani::any(), kani::any());
                 let other = WhileDying::new(&also);
@@ -469,7 +517,7 @@ mod proofs {
                     assert_eq!(other.finish().unwrap().points().unwrap().points(), inner);
                     // An item taken before the return has a program too.
                     let removed = none.inside(&world, &during);
-                    assert_eq!(removed.position(who), Some(super::AT_DEATH));
+                    assert_eq!(removed.position(who), Some(Position::Standing));
                     assert_eq!(removed.position(also), None);
                     assert_eq!(removed.hit_points(who), left);
                     assert!(removed.hit_points(also).is_none());
@@ -508,5 +556,93 @@ mod proofs {
                 kani::cover!(!both, "a witness");
             }
         }
+    }
+
+    /// A posture command can reach a speaker from another program, even
+    /// inside a reply. Only the matching death lets a command use this pose.
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn taking_a_seat_does_not_revive_a_speaker() {
+        use crate::posture::{Leads, Posture, change};
+
+        let world = OfOne {
+            is_there: true,
+            is_dead: true,
+        };
+        let (who, other): (u8, u8) = (kani::any(), kani::any());
+        if who == other {
+            return;
+        }
+        let none = LastWords::NONE;
+        let during = WhileDying::new(&who);
+        let nested = WhileDying::new(&other);
+        let mut first = none.inside(&world, &during);
+        let (asked, down, at) = match kani::any::<u8>() {
+            0 => (Posture::Rest, Down::Resting, Position::Resting),
+            1 => (Posture::Sit, Down::Sitting, Position::Sitting),
+            _ => (Posture::Sleep, Down::Sleeping, Position::Sleeping),
+        };
+        assert!(!first.sits(who, down));
+        assert!(!first.gets_up(who, false));
+        first.rises(&world, &who);
+        let mut reply = first.inside(&world, &nested);
+        reply.rises(&world, &other);
+        let dead = Some(Position::Dead);
+        let next = |request| {
+            let from = reply.command_position(&world, who, Some(&who), dead);
+            change(from, request).and_then(|row| row.leads)
+        };
+        assert_eq!(next(asked), Some(Leads::To(down)));
+        assert!(reply.sits(who, down));
+        let given: bool = kani::any();
+        if given {
+            assert!(reply.gives(who, 7, || 7));
+        }
+        assert_eq!(first.position(who), Some(at));
+        assert_eq!(reply.position(other), Some(Position::Standing));
+        assert_eq!(reply.command_position(&world, who, Some(&who), dead), Some(at));
+        assert_eq!(reply.command_position(&world, who, Some(&other), dead), dead);
+        assert_eq!(reply.command_position(&world, who, None, dead), dead);
+        let shown = reply.shown_position(who, Position::Dead.into());
+        assert_eq!(shown.known(), Some(at));
+        assert_eq!(
+            reply.awake(who, Position::Dead.into(), AffectFlags(0)),
+            at != Position::Sleeping
+        );
+        if at == Position::Sleeping {
+            assert!(next(Posture::Stand).is_none());
+            assert_eq!(next(Posture::Wake), Some(Leads::To(Down::Sitting)));
+            assert!(reply.sits(who, Down::Sitting));
+            assert_eq!(first.position(who), Some(Position::Sitting));
+        }
+        assert_eq!(next(Posture::Stand), Some(Leads::Up));
+        let mounted: bool = kani::any();
+        assert!(reply.gets_up(who, mounted));
+        let up = if mounted {
+            Position::Mounted
+        } else {
+            Position::Standing
+        };
+        assert_eq!(first.position(who), given.then_some(up));
+        assert_eq!(first.hit_points(who), given.then_some(7));
+        let another = (given && !mounted).then_some(Leads::To(down));
+        assert_eq!(next(asked), another);
+        assert_eq!(
+            reply.command_position(&world, who, Some(&who), dead),
+            given.then_some(up).or(dead)
+        );
+        assert_eq!(reply.position(other), Some(Position::Standing));
+        assert_eq!(reply.sits(who, down), given);
+        assert_eq!(reply.gives(who, 2, || 2), given);
+        // The next death_prog stands up again and keeps the number.
+        first.rises(&world, &who);
+        assert_eq!(first.position(who), Some(Position::Standing));
+        assert_eq!(first.hit_points(who), given.then_some(2));
+        assert!(!none.sits(who, down));
+        assert!(none.position(who).is_none());
+        assert!(Moment::begins().acting(&world, who, None).is_none());
+        kani::cover!(given && mounted, "back in the saddle");
+        kani::cover!(given && !mounted && at == Position::Sleeping, "awake and up");
+        kani::cover!(!given && at == Position::Sleeping, "no points to stand on");
     }
 }
