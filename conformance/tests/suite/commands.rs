@@ -5,7 +5,7 @@
 // ephyra passes a reference to the generated type, which is a Vec here.
 #![allow(clippy::ptr_arg)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -54,6 +54,10 @@ fn originals() -> impl Iterator<Item = Command> {
 /// compared with the running server by `inventory`.
 #[test]
 fn the_table_is_the_servers() {
+    use game::commands::Handler;
+    use server::game::Called;
+    use server::missing::{self, Missing};
+
     let rows = inventory::list();
     let rows = rows.iter().filter(|row| row.kind == inventory::COMMAND);
     let servers: Vec<_> = rows
@@ -90,6 +94,16 @@ fn the_table_is_the_servers() {
     for (ours, servers) in ours.iter().zip(&servers) {
         assert_eq!(ours, servers);
     }
+
+    // A row still exists even if its handler is missing from dispatch.
+    // Ask which commands actually have an implementation, without issuing any.
+    let served: BTreeSet<_> = Called::all().collect();
+    let omitted: BTreeSet<_> = Command::all()
+        .map(Command::handler)
+        .filter(|handler| !served.contains(&Called::Command(*handler)))
+        .collect();
+    assert_eq!(omitted, BTreeSet::from([Handler::Ident]));
+    assert!(missing::all().all(|entry| matches!(entry, Missing::Part(_))));
 }
 
 /// Every word that begins a command, and every one that is the first not to: such a beginning

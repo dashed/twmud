@@ -914,6 +914,28 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "edit",
+        &[
+            (ANN, "edit name Morning"),
+            (GOD, "edit"),
+            (GOD, "edit nowhere"),
+            (GOD, "edit 40006 name lamp"),
+            (GOD, "edit 50000 50000 fs 0 none"),
+            (GOD, "edit 36401 49901 fs 0 none"),
+            (GOD, "edit 40006 40008 fs 12 none"),
+            (GOD, "at 40006 look"),
+            (GOD, "edit 40006a 40008b fs 0 none"),
+            (GOD, "at 40006 edit name Lamp Room"),
+            (GOD, "at 40006 edit description"),
+            (GOD, "look at the lamp.@"),
+            (GOD, "at 40006 edit exdsc west"),
+            (GOD, "at 40006 edit exit east 40007 5 -1"),
+            (GOD, "hold latch@"),
+            (GOD, "at 40006 edit exdsc east"),
+            (GOD, "look through.@"),
+        ],
+    ),
+    (
         "events",
         &[
             (GOD, "events"),
@@ -4472,6 +4494,16 @@ fn tell(history: &History) -> (Seen, Telling) {
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     if history.name == "gods" {
         let folder = here.world.lib().join("world");
+        // The dry room record supplied neither a current nor a tunnel limit.
+        let wet = fs::read_to_string(folder.join("underwater")).unwrap();
+        assert_eq!(wet, "#40008\n40008~\nEmpty\n~\n148 256 9 13 1 9 \nS\n");
+        let lamp = fs::read_to_string(folder.join("lamp")).unwrap();
+        assert_eq!(
+            lamp,
+            "#40006\nLamp Room~\nlook at the lamp.~\n148 264 -1 127 40007 2 127 7 127 1 255 \n\
+             D1\nlook through.~\nhold latch~\n5 -1 40007\nE\nbell rope~\nlook with sound.~\nS\n\
+             #40007\n40007~\nEmpty\n~\n148 0 0\nS\n"
+        );
         let retained = fs::read_to_string(folder.join("retained")).unwrap();
         assert_eq!(
             retained,
@@ -7632,6 +7664,47 @@ fn give_room_script(world: &World, room: i32, name: &str, body: &str) {
     .unwrap();
 }
 
+/// Each line follows the last, including the lines of the other writer.
+fn editing_a_room(mut story: History) -> History {
+    let edit = "edit";
+    let ends = "a room text ends";
+    for (name, who, line) in [
+        (edit, EVE, "at 40006 edit extra bell rope"),
+        (edit, EVE, "look without sound."),
+        (edit, GOD, "at 40006 look bell"),
+        (edit, GOD, "at 40006 edit extra Bell Rope"),
+        (edit, GOD, "look with sound.@"),
+        (edit, EVE, "at 40006 look bell"),
+        (edit, GOD, "at 40006 edit exit up 40007"),
+        (edit, EVE, "at 40006 edit exdsc up"),
+        (edit, GOD, "at 40006 edit exit up -1"),
+        (edit, GOD, "at 40006 edit fs 7 indoors"),
+        (edit, GOD, "at 40006 edit tunnel 255"),
+        (edit, GOD, "at 40006 edit river east 127"),
+        (edit, GOD, "at 40006 edit tele 127 40007 2 127"),
+        (edit, GOD, "rsave 40006 40007 lamp"),
+        (ends, GOD, "rsave 40008 40008 blank"),
+        (ends, GOD, "at 40008 edit river east 13"),
+        (ends, GOD, "at 40008 edit tunnel 9"),
+        (ends, EVE, "at 40008 edit description"),
+        (ends, EVE, "look at this"),
+        (ends, GOD, "rload 40008 40008 blank"),
+        (ends, GOD, "at 40008 edit fs 9 256"),
+        (ends, GOD, "rsave 40008 40008 underwater"),
+        (ends, GOD, "rload 40008 40008 blank"),
+        (ends, EVE, "at 40008 edit name"),
+        (ends, GOD, "purge room 40008"),
+        (ends, EVE, "at 40008 look"),
+        ("three bells", DEE, "at 399 edit name"),
+        ("three bells", DEE, "look at this"),
+        ("three bells", GOD, "at 399 knock"),
+        ("three bells", DEE, "at 399 look"),
+    ] {
+        story = story.step(name, &[(who, line)], 2);
+    }
+    story
+}
+
 /// What a god does to others, and not to whoever is above them.
 fn gods(seed: u64) -> History {
     let god = |name, trust, room| Save {
@@ -7652,6 +7725,13 @@ fn gods(seed: u64) -> History {
     let story = History::new("gods", seed, |label| {
         let world = city_of_gods(label);
         watch_for_hunters(&world);
+        give_room_script(
+            &world,
+            399,
+            "changing",
+            ">command_prog(knock, ch=$n) {\n %r = GetInRoom(ch)\n \
+             SetName(r, \"The Room of Bells\")\n return 1\n}\n",
+        );
         give_room_script(
             &world,
             13521,
@@ -7685,6 +7765,7 @@ fn gods(seed: u64) -> History {
     let story = all.fold(story, |story, (name, lines)| told(story, name, lines));
     // Each takes up the story where the one before it has left everybody.
     let parts = [
+        editing_a_room,
         in_a_drunk,
         no_monsters,
         in_a_monster,
@@ -10521,6 +10602,18 @@ fn check_gods(seed: u64) {
         ("rload", EVE, "Illegal file name"),
         ("rload", GOD, "No rooms were changed."),
         ("rload", GOD, "Third room"),
+        ("edit", GOD, "Must be in the format"),
+        ("edit", GOD, "Format for a range"),
+        ("edit", GOD, "No room exists with that number."),
+        ("edit", GOD, "That exit doesn't seem to exist."),
+        ("edit", GOD, "look without sound."),
+        ("edit", EVE, "look with sound."),
+        ("edit", EVE, "You have nothing left to write on."),
+        ("edit", GOD, "Deleting exit."),
+        ("a room text ends", EVE, "You have nothing left to write on."),
+        ("a room text ends", EVE, "No room exists with that number."),
+        ("three bells", DEE, "You have nothing left to write on."),
+        ("three bells", DEE, "The Room of Bells"),
         ("rsave", GOD, "Save? Fine!  Save we must, But what?"),
         ("rsave", GOD, "I don't know those room #s."),
         ("rsave", GOD, "Can't write to disk now..try later"),

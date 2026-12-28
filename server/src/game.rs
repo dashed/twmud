@@ -482,8 +482,9 @@ impl Outside for Game {
         on.text(&self.world)
     }
 
-    fn keeps_text(&mut self, on: &game::session::Surface, text: Vec<u8>) -> bool {
-        on.put(&mut self.world, text)
+    fn keeps_text(&mut self, by: &Name, on: &game::session::Surface, text: Vec<u8>) -> bool {
+        let who = self.body(by);
+        on.put(&mut self.world, who, text)
     }
 
     fn load(&mut self, sessions: &mut Sessions, name: &Name) -> Load {

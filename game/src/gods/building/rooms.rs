@@ -1,9 +1,8 @@
 //! The rooms a builder saves and reads again.
 
-use super::trust;
-use super::{Drawings, Span, is_a_monster};
+use super::{Drawings, Editing, Span, changes, is_a_monster, trust};
 use crate::commands::{halves, is_space, scan_number};
-use crate::telling::{Act, Stage, Telling, To};
+use crate::telling::{Act, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{DoorFlags, RoomFlags, TeleportFlags};
 use crate::world::live::CharacterId;
@@ -21,7 +20,7 @@ fn request(argument: &[u8]) -> Option<(i64, i64, &[u8])> {
     Some((first, last, word))
 }
 
-fn active(tele: &Teleport) -> bool {
+pub(super) fn active(tele: &Teleport) -> bool {
     tele.to != RoomNumber::VOID || tele.flags.0 != 0 || tele.time != 0 || tele.count != 0
 }
 
@@ -224,7 +223,7 @@ impl<'a> Source<'a> {
     }
 }
 
-pub trait Reading: Stage {
+pub trait Reading: Editing {
     fn rooms_in(&mut self, source: &Source) -> Option<Vec<u8>>;
 }
 
@@ -321,7 +320,7 @@ fn load(
                     let text = "$n reaches down and scrambles reality.";
                     game.act(&Act::new(text, who).towards(first), To::Room);
                 }
-                game.world_mut().loads_room(*room);
+                changes::replace(game, *room);
                 game.tell(who, if was.is_some() { "-" } else { "+" });
             }
         }

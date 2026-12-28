@@ -292,7 +292,7 @@ pub trait Outside: Chances {
     /// One shared text in the game. None when it has gone, including its whole owner.
     fn current_text(&self, on: &super::Surface) -> Option<&[u8]>;
     /// One line or editor command has taken effect. False when the field is gone.
-    fn keeps_text(&mut self, on: &super::Surface, text: Vec<u8>) -> bool;
+    fn keeps_text(&mut self, by: &Name, on: &super::Surface, text: Vec<u8>) -> bool;
     fn reader(&mut self, body: &Name) -> Reader;
     /// The character is in the world now, as its save has it, and this is what the player reads
     /// first: what the room cost, the welcome, the room. Whoever has never played starts somewhere

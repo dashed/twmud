@@ -885,15 +885,24 @@ pub(super) fn write(
     answer: &mut Answer,
     outside: &mut impl Outside,
 ) -> Written {
+    if let Some(pager) = reading {
+        return Written::On(pager.line(line, reader, answer));
+    }
+    edited(editor.line(line), reader, answer, outside)
+}
+
+pub(super) fn edited(
+    edited: Edited,
+    reader: Reader,
+    answer: &mut Answer,
+    outside: &mut impl Outside,
+) -> Written {
     let pages = |text, answer: &mut Answer| {
         let (page, more) = Pager::show(text, reader);
         answer.say(page);
         Written::On(more)
     };
-    if let Some(pager) = reading {
-        return Written::On(pager.line(line, reader, answer));
-    }
-    match editor.line(line) {
+    match edited {
         Edited::Goes => Written::On(None),
         Edited::Told(text) => {
             answer.say(text);

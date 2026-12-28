@@ -71,6 +71,13 @@ impl Title {
         Some(title)
     }
 
+    pub(crate) fn for_writer(&self, world: &World, by: Option<CharacterId>) -> Option<CharacterId> {
+        if by != Some(self.by) {
+            return None;
+        }
+        self.holder(world)
+    }
+
     pub(crate) fn holder(&self, world: &World) -> Option<CharacterId> {
         self.current(|by, of| whom::right(world, by, of))
     }

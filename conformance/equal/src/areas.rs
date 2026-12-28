@@ -5,6 +5,7 @@ unsafe extern "C" {
     fn cpp_area(first: i64, last: i64) -> bool;
     fn cpp_planned_exit(flags: i16) -> i32;
     fn cpp_written_exit(flags: i16) -> i32;
+    fn cpp_builder_clock(time: i64, target: i64, flags: i64, given: bool, count: i64) -> i32;
     fn cpp_comment(n: i32, length: usize) -> usize;
 }
 
@@ -51,4 +52,21 @@ fn a_comment_fills_only_the_rest_of_the_line() {
 #[kani::should_panic]
 fn one_more_byte_in_a_comment_here_is_noticed() {
     comment(true);
+}
+
+#[kani::proof]
+fn a_builder_types_the_same_clock() {
+    let time: i64 = kani::any();
+    let target: i64 = kani::any();
+    let mask: i64 = kani::any();
+    let count: Option<i64> = kani::any();
+    let here = asked::clock(time, target, mask, count);
+    kani::cover!(here == -2 && count.is_none(), "forgotten count");
+    kani::cover!(here == -1 && target == 50_000, "outside the world");
+    kani::cover!(here == 0 && count == Some(128), "extra number");
+    kani::cover!(here == 127 && mask == 2, "last count");
+    let there = unsafe {
+        cpp_builder_clock(time, target, mask, count.is_some(), count.unwrap_or_default())
+    };
+    assert!(here == there);
 }

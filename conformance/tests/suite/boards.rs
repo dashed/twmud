@@ -6,7 +6,7 @@ use std::path::Path;
 
 use conformance::compile::{self, Build};
 use conformance::session::{Game, hex};
-use conformance::spock::agrees;
+use conformance::spock::{agrees, differs};
 
 use crate::spock_test;
 use crate::sweep::KNOWN_UNDEFINED;
@@ -462,5 +462,22 @@ fn a_board_conforms_to_its_model() {
     ];
     for server in ["--cpp", "--rust"] {
         walks.assert_often(server, 20, &steps);
+    }
+}
+
+/// The text of a door is visible while somebody edits it. Retargeting
+/// that exit keeps its description. Replacing it ends the old text.
+#[test]
+fn the_room_keeps_only_the_current_writer() {
+    let walks = spock_test("spec/room_edit.spock")
+        .driver("boards-driver", env!("CARGO_BIN_EXE_boards-driver"))
+        .env("SESSION", compile::driver("session", Build::Normal))
+        .gives(&[
+            agrees("field_cpp"),
+            agrees("field_rust"),
+            differs("replaces_just_the_number", "Field::replace", &["writes", "told"]),
+        ]);
+    for server in ["--field-cpp", "--field-rust"] {
+        walks.assert_often(server, 10, &["allow", "begin", "leave", "replace", "line", "memory"]);
     }
 }

@@ -176,9 +176,9 @@ impl Outside for World<'_> {
         on.text(self.facts.pages.as_ref()?)
     }
 
-    fn keeps_text(&mut self, on: &Surface, text: Vec<u8>) -> bool {
+    fn keeps_text(&mut self, _: &Name, on: &Surface, text: Vec<u8>) -> bool {
         let pages = self.facts.pages.as_mut().expect("writing on paper");
-        assert!(on.put(pages, text));
+        assert!(on.put(pages, None, text));
         self.facts.written = Some(on.text(pages).unwrap().to_vec());
         true
     }

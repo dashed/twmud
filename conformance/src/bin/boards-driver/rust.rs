@@ -17,7 +17,8 @@ use game::boards::{self, BoardNumber, Boarding, Boards, Draft, Ended, NotSaved, 
 use game::calendar::UnixTime;
 use game::channels::log::{self, LogLine};
 use game::class::{Class, Levels};
-use game::commands::CommandNumber;
+use game::commands::{CommandNumber, Group, Groups};
+use game::gods::building::{self, Editing, Replaced, RoomText};
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
 use game::save::InFile;
@@ -29,9 +30,10 @@ use game::session::{
 use game::sight::View;
 use game::telling::{Attention, Connections, Noticed, Pages, Stage};
 use game::world::live::{CharacterId, Place, Player, RoomId, Things, World};
-use game::world::number::{ItemNumber, MonsterNumber};
+use game::world::number::{Direction, ItemNumber, MonsterNumber};
 use game::world::template::Notice;
 
+use super::field::{BOTH, LOST, Seen, Told, Workshop};
 use super::{FILE, GOD, OTHER_FILE, Server, Way};
 
 const BOARDS: [ItemNumber; 2] = [ItemNumber(3096), ItemNumber(3092)];
@@ -135,6 +137,39 @@ impl Rust {
         }
     }
 
+    fn comes_as(&mut self, person: &str, name: &str, trust: i8) {
+        let rest = &mut self.rest;
+        let traits = {
+            let wolf = rest.world.new_monster(WOLF, NOW, &mut rest.random).unwrap();
+            let traits = rest.world.character(wolf).unwrap().traits().clone();
+            let _ = rest.world.extract_character(wolf, Things::Go).unwrap();
+            traits
+        };
+        let mut trusted = Player::default();
+        trusted.rank.trust = trust;
+        if trust == 9 {
+            trusted.rank.god.commands = u32::MAX;
+        }
+        let who = somebody(
+            &mut rest.world,
+            name,
+            traits,
+            Levels::one(Class::Warrior, 1),
+            trusted,
+        );
+        let _ = rest.world.enter(who, rest.room).unwrap();
+        let name = Name::saved(name.as_bytes().to_vec());
+        let id = self.sessions.connect(b"10.0.0.1".to_vec(), b"").to;
+        let plays = Plays { id, name, who };
+        rest.people.insert(person.to_owned(), plays);
+        let typed = rest.people[person].name.as_bytes().to_vec();
+        for line in [&typed[..], b"secret", b"", b"1"] {
+            let heard = self.sessions.line(id, line, Site::Open, rest);
+            assert!(matches!(heard, Heard::Done(_)), "{heard:?}");
+        }
+        assert!(self.plays_now(person));
+    }
+
     fn name(&self, who: CharacterId) -> Option<&Name> {
         let who = self.rest.world.who_is(who);
         let mut people = self.rest.people.values();
@@ -185,33 +220,7 @@ impl Server for Rust {
     }
 
     fn comes(&mut self, person: &str, name: &str) {
-        let rest = &mut self.rest;
-        let traits = {
-            let wolf = rest.world.new_monster(WOLF, NOW, &mut rest.random).unwrap();
-            let traits = rest.world.character(wolf).unwrap().traits().clone();
-            let _ = rest.world.extract_character(wolf, Things::Go).unwrap();
-            traits
-        };
-        let mut trusted = Player::default();
-        trusted.rank.trust = NEEDS[2] as i8;
-        let who = somebody(
-            &mut rest.world,
-            name,
-            traits,
-            Levels::one(Class::Warrior, 1),
-            trusted,
-        );
-        let _ = rest.world.enter(who, rest.room).unwrap();
-        let name = Name::saved(name.as_bytes().to_vec());
-        let id = self.sessions.connect(b"10.0.0.1".to_vec(), b"").to;
-        let plays = Plays { id, name, who };
-        rest.people.insert(person.to_owned(), plays);
-        let typed = rest.people[person].name.as_bytes().to_vec();
-        for line in [&typed[..], b"secret", b"", b"1"] {
-            let heard = self.sessions.line(id, line, Site::Open, rest);
-            assert!(matches!(heard, Heard::Done(_)), "{heard:?}");
-        }
-        assert!(self.plays_now(person));
+        self.comes_as(person, name, NEEDS[2] as i8);
     }
 
     fn plays_now(&mut self, person: &str) -> bool {
@@ -350,8 +359,10 @@ impl Outside for Rest {
         on.text(&self.world)
     }
 
-    fn keeps_text(&mut self, on: &game::session::Surface, text: Vec<u8>) -> bool {
-        on.put(&mut self.world, text)
+    fn keeps_text(&mut self, by: &Name, on: &game::session::Surface, text: Vec<u8>) -> bool {
+        let who = self.people.values().find(|one| &one.name == by);
+        let who = who.map(|one| self.world.body_of(one.who));
+        on.put(&mut self.world, who, text)
     }
 
     fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
@@ -521,5 +532,94 @@ impl Boarding for Rust {
 
     fn clock(&mut self) -> Vec<u8> {
         b"Thu Dec 25 03:00:00 2026".to_vec()
+    }
+}
+
+impl game::calendar::Clock for Rust {
+    fn now(&self) -> UnixTime {
+        NOW
+    }
+}
+
+impl game::player::saving::Saving for Rust {
+    fn keeps(&mut self, _: game::player::ToWrite) -> Result<game::save::Installed, InFile> {
+        unreachable!("granting and removing commands never saves")
+    }
+}
+
+impl Editing for Rust {
+    fn writes_in_room(&mut self, who: CharacterId, on: RoomText) {
+        let name = self.name(who).unwrap().clone();
+        let sent = self.sessions.write_in_room(&name, on, &mut self.rest);
+        self.rest.sent(sent);
+    }
+
+    fn stops_writing_in(&mut self, what: &Replaced) {
+        self.rest.sent(self.sessions.stop_room_writing(what));
+    }
+}
+
+impl Workshop for Rust {
+    fn open(&mut self) {
+        *self = Self::new();
+        self.comes_as(GOD, "zorbane", 9);
+    }
+
+    fn number(&self) -> i64 {
+        self.rest.world.room(self.rest.room).unwrap().number().0
+    }
+
+    fn allow(&mut self, person: &str, can: bool) {
+        let turn = if can { "all" } else { "off" };
+        let line = format!("{turn} prop{person}");
+        let god = self.rest.people[GOD].who;
+        game::gods::powers::wizset(self, god, line.as_bytes());
+    }
+
+    fn edit(&mut self, person: &str, argument: &str) -> Told {
+        let who = self.rest.people[person].who;
+        self.rest.read.clear();
+        building::edit(self, who, argument.as_bytes());
+        let heard = |p: &&str| {
+            let who = self.rest.people[*p].who;
+            let Some(text) = self.rest.read.get(&who) else { return false };
+            let text = String::from_utf8_lossy(text);
+            assert!(text.matches(LOST).count() <= 1);
+            text.contains(LOST)
+        };
+        BOTH.into_iter().filter(heard).collect()
+    }
+
+    fn leave(&mut self, person: &str) {
+        let one = &self.rest.people[person];
+        let (id, name) = (one.id, one.name.clone());
+        let note = blank(ItemNumber::NONE);
+        let id_of_note = self.rest.world.add_item(note, Place::Carried(one.who)).unwrap();
+        let paper = game::session::Surface::paper(id_of_note);
+        let sent = self.sessions.write(&name, paper, 12, &mut self.rest);
+        assert!(sent.is_none());
+        let said = self.sessions.line(id, b"@", Site::Open, &mut self.rest);
+        assert!(matches!(said, Heard::Done(_)));
+        assert!(self.rest.world.remove_item(id_of_note).is_some());
+        assert!(!self.sessions.is_writing(&name, &self.rest));
+    }
+
+    fn seen(&mut self) -> Seen {
+        let mut allowed = Told::new();
+        let mut writes = Told::new();
+        let world = &self.rest.world;
+        for p in BOTH {
+            let one = &self.rest.people[p];
+            let player = world.character(one.who).unwrap().player().unwrap();
+            if Groups(player.rank.god.commands.into()).has(Group::Redit) {
+                allowed.insert(p);
+            }
+            if self.sessions.is_writing(&one.name, &self.rest) {
+                writes.insert(p);
+            }
+        }
+        let north = &world.room(self.rest.room).unwrap().exits[Direction::North];
+        let description = north.as_ref().map(|way| way.description.as_bytes().to_vec());
+        Seen { description, allowed, writes }
     }
 }

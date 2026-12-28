@@ -17,7 +17,7 @@ use game::commands::{CommandNumber, Whose, ask_specials};
 use game::fight::{self, Fate, Means};
 use game::giving::Gift;
 use game::gods::admission::Doorkeeping;
-use game::gods::building::{Drawings, Leaf, Reading, Source, Zoning};
+use game::gods::building::{Drawings, Editing, Leaf, Reading, Replaced, RoomText, Source, Zoning};
 use game::gods::messages::{self, Messages, Paging};
 use game::gods::setting::Setting;
 use game::gods::shutdown::{self, Ending};
@@ -362,6 +362,18 @@ impl<P> Stage for Play<'_, P> {
 impl<P> Making for Play<'_, P> {
     fn parts(&mut self) -> Parts<'_, impl Random> {
         self.game.parts()
+    }
+}
+
+impl<P> Editing for Play<'_, P> {
+    fn writes_in_room(&mut self, who: CharacterId, on: RoomText) {
+        let Some(name) = self.player_in(who).cloned() else { return };
+        let sent = self.sessions.write_in_room(&name, on, self.game);
+        self.game.sends(sent);
+    }
+
+    fn stops_writing_in(&mut self, what: &Replaced) {
+        self.game.sends(self.sessions.stop_room_writing(what));
     }
 }
 

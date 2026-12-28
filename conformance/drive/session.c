@@ -81,6 +81,8 @@
  *   write NAME MOST        they write a text of at most so many bytes, as a note is written
  *   tear NAME              what they write on is gone
  *   written N              what this client has written, of the last text
+ *   doorway NAME           whether they may edit and write on the north exit's description,
+ *                          and the visible text there if the exit exists
  *   floor NAME             1 if they see a thing on the floor of their room, or 0
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
@@ -1216,6 +1218,16 @@ static void answer(char *request)
         if (!why)
             do_save(who, "", 69);
         fprintf(answers, "%d\n", !why);
+        return;
+    } else if (IS("doorway", 1)) {
+        struct char_data *who = player(word[1]);
+        struct room_direction_data *door = real_roomp(who->in_room)->dir_option[0];
+        struct descriptor_data *d = who->desc;
+
+        fprintf(answers, "%d %d\n", !!HAS_GCMD(who, GCMD_REDIT),
+                door && d && d->str == &door->general_description);
+        if (door)
+            put_text("door", door->general_description);
         return;
     } else if (IS("floor", 1)) {
         struct char_data *who = curr_character(player(word[1]));

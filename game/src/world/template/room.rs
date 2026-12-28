@@ -30,9 +30,9 @@ pub struct RoomTraits {
     pub flags: RoomFlags,
     pub sector: Coded<Sector>,
     pub teleport: Option<Teleport>,
-    /// Only water has it that nobody can swim in, or that is all around.
+    /// Only water saves this, but a builder can set a current before picking the sector.
     pub river: Option<River>,
-    /// Only a room with [`RoomFlags::TUNNEL`] has it.
+    /// The limit stays while the tunnel flag is off. Only a tunnel record supplies it.
     pub most_monsters: Option<u8>,
     pub exits: PerDirection<Option<Exit>>,
     /// The last in the file is the first here, as in the server.

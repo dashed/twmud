@@ -1,0 +1,260 @@
+// One field in a room and everybody who can have it open. The projection
+// onto this field is Replaced::ends in session/rooms.rs. The room
+// and its exits have other fields which keep their writers independently.
+// A line is made visible immediately. Neither finishing nor a loss of the
+// connection has to write anything more. Sessions::stop_room_writing owns
+// the interruptions and RoomText::put sees the authority on each line.
+
+type Builder;
+type Fault =
+    | NoFault
+    | TwoAtOnce
+    | OldField
+    | NoWord
+    | OnceAllowed
+    | AsksWithoutPermission
+
+const FAULT: Fault;
+
+struct Field {
+    here: Bool,
+    allowed: Set<Builder>,
+    writes: Set<Builder>,
+    // What happened in the last step.
+    #replaced: Bool,
+    #new_writer: Set<Builder>,
+    #typed: Set<Builder>,
+    #asked: Set<Builder>,
+    changed: Set<Builder>,
+    told: Set<Builder>,
+}
+
+impl Field {
+    action init() -> Field {
+        Field {
+            here: true,
+            allowed: {},
+            writes: {},
+            #replaced: false,
+            #new_writer: {},
+            #typed: {},
+            #asked: {},
+            changed: {},
+            told: {},
+        }
+    }
+
+    fn rest(self) -> Field {
+        Self {
+            ..self,
+            #replaced: false,
+            #new_writer: {},
+            #typed: {},
+            #asked: {},
+            changed: {},
+            told: {},
+        }
+    }
+
+    action allow(self, p: Builder, right: Bool) -> Field {
+        let ready = self.rest();
+        Self {
+            ..ready,
+            allowed: if right { self.allowed | {p} } else { self.allowed - {p} },
+        }
+    }
+
+    action begin(self, p: Builder) -> Field {
+        require self.here && p in self.allowed;
+        let ready = self.rest();
+        Self {
+            ..ready,
+            writes: if FAULT == TwoAtOnce { self.writes | {p} } else { {p} },
+            #replaced: true,
+            #new_writer: {p},
+            told: self.writes,
+        }
+    }
+
+    // An immediate text, a reload, the removal of an exit or the room,
+    // or a new room of the same number. Only this action can change here.
+    action replace(self, remains: Bool) -> Field {
+        let ready = self.rest();
+        Self {
+            ..ready,
+            here: remains,
+            #replaced: true,
+            writes: if FAULT == OldField { self.writes } else { {} },
+            told: if FAULT == NoWord { {} } else { self.writes },
+        }
+    }
+
+    action line(self, p: Builder, last: Bool) -> Field {
+        require p in self.writes;
+        let ready = self.rest();
+        let may = p in self.allowed || FAULT == OnceAllowed;
+        Self {
+            ..ready,
+            #typed: {p},
+            changed: if may { {p} } else { {} },
+            writes: if may && !last { self.writes } else { self.writes - {p} },
+            told: if may { {} } else { {p} },
+        }
+    }
+
+    // A request for free space supplies no letters. It still needs
+    // permission, even before the first letter.
+    action memory(self, p: Builder) -> Field {
+        require p in self.writes;
+        let ready = self.rest();
+        let may = p in self.allowed || FAULT == AsksWithoutPermission;
+        Self {
+            ..ready,
+            #asked: {p},
+            writes: if may { self.writes } else { self.writes - {p} },
+            told: if may { {} } else { {p} },
+        }
+    }
+
+    // The writer loses the link, dies, or starts a different text.
+    action leave(self, p: Builder) -> Field {
+        require p in self.writes;
+        let ready = self.rest();
+        Self { ..ready, writes: self.writes - {p} }
+    }
+
+    action next(self) -> Field {
+        any {
+            any p: Builder { self.begin(p), self.leave(p), self.memory(p), },
+            any p: Builder, b: Bool { self.allow(p, b), self.line(p, b), },
+            any b: Bool { self.replace(b) },
+        }
+    }
+
+    action a_writer_leaves(self) -> Field {
+        any p: Builder { self.leave(p) }
+    }
+
+    // A replacement is immediate. Even if nobody replaces it, a field
+    // becomes free if somebody eventually finishes or leaves.
+    fn the_field_is_free_again() -> Temporal {
+        leads_to(fn(s: Field) { s.writes != {} }, fn(s: Field) { s.writes == {} },)
+    }
+
+    fn only_one(self) -> Bool {
+        all a: Builder, b: Builder {
+            a in self.writes && b in self.writes ==> a == b && self.here
+        }
+    }
+
+    // A replacement is complete in that step. The previous writers are
+    // all told and nobody can have a next line for the old field.
+    fn nobody_is_left(self, next: Field) -> Bool {
+        next.#replaced ==> next.writes == next.#new_writer && next.told == self.writes
+    }
+
+    fn still_needs_permission(self, next: Field) -> Bool {
+        all p: Builder {
+            p in next.#asked ==> (
+                next.changed == {}
+                && (p in next.writes) == (p in self.allowed)
+                && (p in next.told) == !(p in self.allowed)
+            )
+        }
+    }
+
+    // Ending a text does not put back a line the field no longer has.
+    fn what_is_visible(self, next: Field) -> Bool {
+        all p: Builder {
+            (p in next.changed) == (p in next.#typed && p in self.allowed && p in self.writes)
+            && (p in next.#typed && !(p in self.allowed)
+                ==> p in next.told && !(p in next.writes))
+        }
+    }
+}
+
+model room_text {
+    const FAULT = NoFault;
+    init = Field::init;
+    next = Field::next;
+    inductive = [Field::only_one];
+    invariants = [Field::only_one];
+    step_properties = [
+        Field::nobody_is_left,
+        Field::what_is_visible,
+        Field::still_needs_permission,
+    ];
+    deadlock = false;
+}
+
+model two_builders {
+    ..room_text;
+    inductive = [];
+    type Builder = {ann, ben};
+}
+
+model free_again {
+    ..two_builders;
+    invariants = [];
+    step_properties = [];
+    properties = [Field::the_field_is_free_again];
+    fairness = [weakly_fair(fn(s: Field) { s.a_writer_leaves() },),];
+}
+
+test field_cpp {
+    model = two_builders;
+    mode = drive;
+    runtime = exec;
+    entry = "boards-driver";
+    args = ["--field-cpp"];
+    seeds = 32;
+    steps = 48;
+    disabled_every = 5;
+}
+
+test field_rust {
+    ..field_cpp;
+    args = ["--field-rust"];
+    seeds = 96;
+}
+
+test replaces_just_the_number {
+    ..field_rust;
+    args = ["--field-old"];
+}
+
+model bug_both_write {
+    ..two_builders;
+    const FAULT = TwoAtOnce;
+    step_properties = [];
+    expect = invariant(Field::only_one);
+}
+
+model bug_keeps_the_old_field {
+    ..two_builders;
+    const FAULT = OldField;
+    invariants = [];
+    step_properties = [Field::nobody_is_left];
+    expect = step_property(Field::nobody_is_left);
+}
+
+model bug_the_writer_is_not_told {
+    ..bug_keeps_the_old_field;
+    const FAULT = NoWord;
+}
+
+model bug_only_checks_at_first {
+    ..two_builders;
+    const FAULT = OnceAllowed;
+    invariants = [];
+    step_properties = [Field::what_is_visible];
+    expect = step_property(Field::what_is_visible);
+}
+
+model bug_asks_without_permission {
+    ..two_builders;
+    const FAULT = AsksWithoutPermission;
+    invariants = [];
+    step_properties = [Field::still_needs_permission];
+    expect = step_property(Field::still_needs_permission);
+}

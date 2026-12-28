@@ -16,7 +16,7 @@ pub fn can_land(world: &World, ship: Pirates) -> bool {
 }
 
 /// Look the pier up each time. It can go while the ship is in town.
-pub fn happens(game: &mut (impl Making + Sweeps), event: AtPier) {
+pub fn happens(game: &mut (impl Making + Sweeps + crate::gods::building::Editing), event: AtPier) {
     match event {
         AtPier::Ship(ship) => {
             let Some(pier) = game.world().find_room(PIER) else {
@@ -29,9 +29,7 @@ pub fn happens(game: &mut (impl Making + Sweeps), event: AtPier) {
                 key: ItemNumber::NONE,
                 to: RoomNumber(kind.ship().into()),
             });
-            if let Some(room) = game.world_mut().room_mut(pier) {
-                room.exits[Direction::East] = exit;
-            }
+            crate::gods::building::replace_exit(game, pier, Direction::East, exit);
         }
         AtPier::Pirate => {
             let Some(pier) = game.world().find_room_or_void(PIER) else {

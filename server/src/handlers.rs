@@ -68,7 +68,7 @@ pub struct Given<'a> {
 
 type Does = fn(&mut Play<'_, Doer>, Given<'_>);
 
-/// None: nothing does it yet. Every new handler has to be named here.
+/// Only Ident is deliberately left out. Every new handler needs an entry here.
 pub fn doing(handler: Handler) -> Option<Does> {
     let does: Does = match handler {
         Handler::Absolve => |play, given| favors::absolve(play, given.who, given.argument),
@@ -160,6 +160,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Echo => |play, given| speech::echo(play, given.who, given.argument),
         Handler::EgoWhip => uses_a_skill,
         Handler::Emote => |play, given| speech::emote(play, given.who, given.argument),
+        Handler::Edit => |play, given| building::edit(play, given.who, given.argument),
         Handler::Enter => |play, given| movement::enter(play, given.who, given.argument),
         Handler::Equipment => |play, given| looking::equipment(play, given.who),
         Handler::Events => |play, given| {
@@ -587,9 +588,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
                 &play.texts().writings.guides,
             )
         },
-        // These are not ported yet. A comment stands here above them all: between them, it would keep rustfmt
-        // from this whole `match`.
-        Handler::Edit | Handler::Ident => return None,
+        Handler::Ident => return None,
     };
     Some(does)
 }

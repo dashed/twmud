@@ -207,7 +207,7 @@ impl Outside for Saves {
         unreachable!("no paper here")
     }
 
-    fn keeps_text(&mut self, _: &game::session::Surface, _: Vec<u8>) -> bool {
+    fn keeps_text(&mut self, _: &Name, _: &game::session::Surface, _: Vec<u8>) -> bool {
         unreachable!("no paper here")
     }
 

@@ -10,6 +10,7 @@ use std::rc::Rc;
 use game::channels::log::{self, Gods, Subject, logs};
 use game::commands::Words;
 use game::find::{self, Things, Wanted, unseen};
+use game::gods::building;
 use game::moment::{self, Deaths, Holds, Moment};
 use game::newcomers::{self, Making};
 use game::program::deeds;
@@ -520,17 +521,12 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn put_flags_of_room(&mut self, room: RoomId, flags: i64) {
-        if let Some(room) = self.game.world.room_mut(room) {
-            room.flags = flags::RoomFlags(flags as _);
-        }
+        building::flags_of_room(&mut self.game.world, room, flags::RoomFlags(flags));
     }
 
     fn lead_exit(&mut self, room: RoomId, direction: usize, to: i64) {
-        let direction = Direction::from_number(direction as i64);
-        let room = self.game.world.room_mut(room);
-        let exit = room.zip(direction);
-        if let Some(exit) = exit.and_then(|(room, direction)| room.exits[direction].as_mut()) {
-            exit.to = RoomNumber(to);
+        if let Some(way) = Direction::from_number(direction as i64) {
+            building::leads_to(&mut self.game.world, room, way, RoomNumber(to));
         }
     }
 
@@ -566,9 +562,7 @@ impl<P> program::World for Play<'_, P> {
     }
 
     fn name_room(&mut self, room: RoomId, name: &[u8]) {
-        if let Some(room) = self.game.world.room_mut(room) {
-            room.name = Text::from(name);
-        }
+        building::name_room(self, room, name);
     }
 
     // ---- What a program does ----

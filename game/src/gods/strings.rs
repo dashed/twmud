@@ -283,7 +283,7 @@ fn write(game: &mut impl Scene, who: CharacterId, at: At, field: Field, text: &[
     let on = Surface(at);
     let words = cut(game, who, field, text);
     let first = (!words.is_empty()).then(|| words.to_vec());
-    if !on.set(game.world_mut(), first) {
+    if !on.set(game.world_mut(), Some(who), first) {
         return;
     }
     if words.is_empty() {

@@ -1033,6 +1033,14 @@ impl Clock for Ours<'_> {
     }
 }
 
+impl game::gods::building::Editing for Ours<'_> {
+    fn writes_in_room(&mut self, _: CharacterId, _: game::gods::building::RoomText) {
+        unreachable!("this comparison has no room edits")
+    }
+
+    fn stops_writing_in(&mut self, _: &game::gods::building::Replaced) {}
+}
+
 impl game::gods::purging::Scene for Ours<'_> {
     fn leaves_the_auction(&mut self, _: CharacterId) {
         assert_eq!(self.auction, [None; 2]);

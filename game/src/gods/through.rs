@@ -2,17 +2,13 @@
 //! [`shapes::come_back`](crate::shapes::come_back).
 
 use super::whom::{Deed, Force, ForceAll, Right, Switch, right};
-use crate::commands::{Group, Groups, Whose, halves, whole};
+pub(crate) use crate::commands::has;
+use crate::commands::{Group, Whose, halves, whole};
 use crate::find::{self, People, Wanted, unseen};
 use crate::following::Obeying;
 use crate::sight::can_see;
 use crate::telling::{Act, Attention, Phrase, Stage, Telling, To};
-use crate::world::live::{CharacterId, World};
-
-pub(crate) fn has(world: &World, who: CharacterId, group: Group) -> bool {
-    let player = world.character(who).and_then(|is| is.player());
-    player.is_some_and(|player| Groups(player.rank.god.commands.into()).has(group))
-}
+use crate::world::live::CharacterId;
 
 const NO: &str = "Oh no you don't!!\n\r";
 

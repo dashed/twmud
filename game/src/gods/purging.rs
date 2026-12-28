@@ -1,6 +1,7 @@
 //! `purge` and `chomp`: a god takes away somebody or something, all that is in a room but the players, or
 //! whole rooms. `do_purge` in act.wizard.c.
 
+use super::building::{self, Editing};
 use super::places::is_a_monster;
 use super::snoop;
 use super::whom::{Purge, right, trust};
@@ -62,7 +63,7 @@ const NO: &str = "I'm sorry, Dave.  I can't let you do that.\n\r";
 
 /// `purge`, `purge NAME` and `purge room FIRST [LAST]`. In a shape and in a borrowed monster a god does
 /// nothing by it.
-pub fn purge(game: &mut impl Scene, who: CharacterId, argument: &[u8], how: How) {
+pub fn purge(game: &mut (impl Scene + Editing), who: CharacterId, argument: &[u8], how: How) {
     if is_a_monster(game.world(), who) {
         return;
     }
@@ -178,7 +179,7 @@ fn all_that_is_here(game: &mut impl Scene, who: CharacterId, how: How) {
 }
 
 /// The rooms with these numbers are gone, and whoever and whatever was there is in the void.
-fn rooms(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
+fn rooms(game: &mut (impl Scene + Editing), who: CharacterId, argument: &[u8]) {
     if trust(game.world(), who) < IMPLEMENTOR {
         return game.tell(who, NO);
     }
@@ -203,7 +204,7 @@ fn rooms(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
 }
 
 /// `purge_one_room`
-fn crumbles(game: &mut impl Scene, room: RoomId) {
+fn crumbles(game: &mut (impl Scene + Editing), room: RoomId) {
     let Some(void) = game.world().find_room(RoomNumber::VOID) else {
         return;
     };
@@ -230,8 +231,7 @@ fn crumbles(game: &mut impl Scene, room: RoomId) {
     for item in things {
         let _ = game.world_mut().put(item, Place::Room(void));
     }
-    let gone = game.world_mut().remove_room(room);
-    debug_assert!(gone.is_ok(), "nobody and nothing is there any more");
+    building::remove(game, room);
 }
 
 #[cfg(kani)]

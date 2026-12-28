@@ -41,6 +41,7 @@ mod outside;
 mod pager;
 mod password;
 mod player;
+pub(crate) mod rooms;
 pub(crate) mod surface;
 mod texts;
 
@@ -66,6 +67,7 @@ use crate::channels::entry::{self, Gods, Subject};
 use crate::world::template::Notice;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
 use player::{Adrift, Player};
+use rooms::{Replaced, RoomText};
 use texts::{MENU, MORE};
 
 /// A connection. The number of one that is gone is not used again.
@@ -838,6 +840,36 @@ impl Sessions {
         self.begin(body, Writing::InWorld(on, most), outside)
     }
 
+    /// One field of one room, as long as that field and the right to it stay.
+    #[must_use]
+    pub fn write_in_room(
+        &mut self,
+        body: &Name,
+        target: RoomText,
+        outside: &mut impl Outside,
+    ) -> Option<Sent> {
+        let most = target.most();
+        self.write(body, Surface::room(target), most, outside)
+    }
+
+    /// The room, an exit, or a particular text went away. Everybody
+    /// writing there is told once. What they type next is a command.
+    #[must_use]
+    pub fn stop_room_writing(&mut self, gone: &Replaced) -> Vec<Sent> {
+        let mut told = Vec::new();
+        for (id, session) in self.all.iter_mut().rev() {
+            if let Stage::Playing(_, busy) = &mut session.stage {
+                let ended = busy.writing.take_if(|writing| {
+                    matches!(writing, Writing::InWorld(on, _) if on.ends_with(gone))
+                });
+                if ended.is_some() {
+                    told.push(Sent::text(*id, texts::NOTHING_TO_WRITE_ON));
+                }
+            }
+        }
+        told
+    }
+
     /// Whoever controls this body writes a message for a board from now on. Only one can write on a
     /// board at a time, so if somebody does already, the draft comes back.
     pub fn write_on_board(
@@ -1133,15 +1165,15 @@ fn playing(
             };
             let empty = text.is_empty();
             let mut editor = Editor::new(text.to_vec(), *most);
-            let written = login::write(&mut editor, None, line, reader, answer, outside);
+            let edited = editor.line(line);
             // Viewing an unwritten field leaves it unwritten. @ and deleting
             // the last line both leave a real, empty string.
-            let writes = !empty || !editor.text().is_empty() || matches!(written, Written::Ends);
-            if on.keeps_line(writes) && !outside.keeps_text(on, editor.into_text()) {
+            let writes = !empty || !editor.text().is_empty() || matches!(edited, Edited::Done(_));
+            if on.keeps_line(writes) && !outside.keeps_text(&body, on, editor.into_text()) {
                 answer.say(texts::NOTHING_TO_WRITE_ON);
                 return (busy, None);
             }
-            written
+            login::edited(edited, reader, answer, outside)
         }
         Writing::Board(_, editor) | Writing::Notice(_, editor) => {
             login::write(editor, None, line, reader, answer, outside)

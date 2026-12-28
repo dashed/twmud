@@ -5,8 +5,15 @@
 % world itself, it does the other half as well, and gets its line here.
 %
 % A room has a possible number, and an existing room stays as it is.
-owner("makes_a_room", "game::gods::building").
-owner("loads_room", "game::gods::building::rooms").
+owner("makes_a_room", "game::gods::building::changes").
+owner("loads_room", "game::gods::building::changes").
+% A room line is accepted only from the same writer with the same right.
+owner("writes_room_field", "game::session::rooms::RoomText::put").
+
+% The builders end editors on the fields that they replace. Opening
+% a door and resetting a zone only change the state of a door.
+owner("room_mut", "game::gods::building::changes").
+owner("room_mut", "game::doors"). owner("room_mut", "game::zones::reset").
 owned("enter_room").
 % Coming into a room (B7): a zone that sleeps wakes first, or a mortal stays where they were, and what waits
 % for them there hears of it. A zone that is reset is awake, and `Play::is_reset` tells of it.
@@ -51,7 +58,7 @@ owner("join_gates", "game::gateways::gates"). owner("gate_stays", "game::gateway
 % The copy has its own timers. Changing an item or taking a room away has other effects too.
 owner("resembles", "game::newcomers::monster_like").
 owner("remodels", "game::gods::tinkering::fiddle").
-owner("remove_room", "game::gods::purging::crumbles").
+owner("remove_room", "game::gods::building::changes").
 % Items (B1): a new one that makes sounds has its first timer, and so has what comes out of a save.
 owner("add_item", "game::newcomers::Rolled::put").
 % The world's accounts change when an item gains a property or the pawnshop pays for it.

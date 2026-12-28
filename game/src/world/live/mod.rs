@@ -36,6 +36,7 @@ mod perishing;
 mod places;
 mod rhythm;
 mod rites;
+pub(crate) mod room_text;
 mod sale;
 pub mod tables;
 pub mod trail;

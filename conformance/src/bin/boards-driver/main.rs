@@ -12,6 +12,7 @@ use conformance::steps;
 use serde_json::{Value, json};
 
 mod cpp;
+mod field;
 mod rust;
 
 const ROOM: i64 = 373;
@@ -403,6 +404,12 @@ fn lines(text: &str) -> BTreeSet<String> {
 
 fn main() {
     let server: Box<dyn Server> = match std::env::args().nth(1).as_deref() {
+        Some("--field-cpp") => {
+            let program = std::env::var_os("SESSION").expect("SESSION is not set");
+            return field::drive(Box::new(cpp::Cpp::new(program.into())), false);
+        }
+        Some("--field-rust") => return field::drive(Box::new(rust::Rust::new()), false),
+        Some("--field-old") => return field::drive(Box::new(rust::Rust::new()), true),
         Some("--cpp") => {
             let program = std::env::var_os("SESSION").expect("SESSION is not set");
             Box::new(cpp::Cpp::new(program.into()))

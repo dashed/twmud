@@ -10,8 +10,13 @@ use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber, ZoneNumber};
 use crate::world::template::LAST_ROOM;
 
+mod changes;
+mod edit;
 mod plans;
 mod rooms;
+pub use crate::session::rooms::{Replaced, RoomText};
+pub(in crate::gods) use changes::remove;
+pub use changes::{Editing, edit, flags_of_room, leads_to, name_room, replace_exit};
 pub use plans::instazone;
 pub(super) use rooms::from_load;
 pub use rooms::{Leaf, Reading, Source, rload, rsave};
@@ -35,16 +40,6 @@ impl Site {
         (0..=LAST_ROOM.0).contains(&number).then_some(Site {
             number: RoomNumber(number),
         })
-    }
-
-    /// Keep a room already there, with everything and everybody in it.
-    pub(super) fn create(self, world: &mut World) -> RoomId {
-        if let Some(id) = world.find_room(self.number) {
-            return id;
-        }
-        world
-            .makes_a_room(self.number)
-            .unwrap_or_else(|there| there.0)
     }
 }
 
@@ -261,6 +256,10 @@ pub mod asked {
     use std::ops::RangeInclusive;
 
     use crate::world::flags::DoorFlags;
+
+    pub fn clock(time: i64, target: i64, mask: i64, count: Option<i64>) -> i32 {
+        super::edit::clock(time, target, mask, count)
+    }
 
     pub fn area(first: i64, last: i64) -> bool {
         super::Span::between(first, last).is_ok()

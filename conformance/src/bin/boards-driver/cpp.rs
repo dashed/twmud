@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use conformance::session::{Game, hex, state, unhex};
 
+use super::field::{BOTH, LOST, Seen, Told, Workshop};
 use super::{ELSEWHERE, FILE, GOD, OTHER_FILE, ROOM, Server, Way};
 
 /// A shape in which somebody can write.
@@ -209,5 +210,67 @@ impl Server for Cpp {
 
     fn end(self: Box<Self>) {
         self.game.end();
+    }
+}
+
+impl Workshop for Cpp {
+    fn open(&mut self) {
+        self.starts();
+    }
+
+    fn number(&self) -> i64 {
+        ROOM
+    }
+
+    fn allow(&mut self, person: &str, can: bool) {
+        let turn = if can { "all" } else { "off" };
+        let line = format!("wizset {turn} {}", self.people[person].0);
+        self.says(GOD, &line);
+    }
+
+    fn edit(&mut self, person: &str, argument: &str) -> Told {
+        let (name, _) = self.plays(person);
+        let line = hex(format!("edit {argument}").as_bytes());
+        let reply = self.game.see(&format!("do {name} {line}"));
+        let after = self.game.see("pulse");
+        let heard = |p: &&str| {
+            let client = self.people[*p].1;
+            let both = reply.clients[&client].text() + &after.clients[&client].text();
+            assert!(both.matches(LOST).count() <= 1);
+            both.contains(LOST)
+        };
+        BOTH.into_iter().filter(heard).collect()
+    }
+
+    fn leave(&mut self, person: &str) {
+        // A different text begins and ends. The old one stays as it was.
+        let (name, client) = self.plays(person);
+        self.game.see(&format!("write {name} 12"));
+        self.game.types(client, "@");
+        assert!(self.text(person).is_none());
+    }
+
+    fn seen(&mut self) -> Seen {
+        let mut allowed = Told::new();
+        let mut writes = Told::new();
+        let mut description = None;
+        for p in BOTH {
+            let name = &self.people[p].0;
+            let answer = self.game.ask(&format!("doorway {name}"));
+            let (can, writing) = answer[0].split_once(' ').unwrap();
+            if can == "1" {
+                allowed.insert(p);
+            }
+            if writing == "1" {
+                writes.insert(p);
+            }
+            let text = answer.get(1).map(|row| unhex(row.strip_prefix("door ").unwrap()));
+            if p == BOTH[0] {
+                description = text;
+            } else {
+                assert_eq!(description, text);
+            }
+        }
+        Seen { description, allowed, writes }
     }
 }

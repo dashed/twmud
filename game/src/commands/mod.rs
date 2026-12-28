@@ -21,6 +21,8 @@ mod programs;
 mod table;
 mod typing;
 
+use crate::world::live::{CharacterId, World};
+
 pub(crate) use crate::world::template::{is_space, number as scan_number};
 pub use actor::{Actor, Refusal, Rights, Watched};
 pub use dispatch::{
@@ -36,6 +38,12 @@ pub use programs::{Argument, MOST_WORDS, starts_at};
 pub use table::{Command, CommandNumber, Group, Groups, Handler, Needs};
 pub(crate) use typing::is_line_end;
 pub use typing::{LONGEST_LINE, Typed, TypedLine, Typing, Whose};
+
+/// A command group of the player in their own body. An assumed shape has none.
+pub(crate) fn has(world: &World, who: CharacterId, group: Group) -> bool {
+    let player = world.character(who).and_then(|is| is.player());
+    player.is_some_and(|player| Groups(player.rank.god.commands.into()).has(group))
+}
 
 /// What somebody types at the altar of a clan, and before the emperor.
 pub(crate) const BOW: CommandNumber = CommandNumber::of("bow");
