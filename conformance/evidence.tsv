@@ -2137,6 +2137,7 @@ play	live	play	prompts_are_taken_off_the_front_of_a_line	ok	any
 client	proof	kani	game::client::proofs::only_text_written_counts	proved	linux
 client	proof	kani	game::client::proofs::a_final_word_waits_but_an_empty_end_closes_the_line	proved	linux
 client	proof	kani	game::client::proofs::a_full_game_finishes_the_word_if_the_line_takes_it	proved	linux
+client	proof	kani	game::client::proofs::a_stalled_offer_keeps_its_boundary	proved	linux
 client	proof	kani	game::client::proofs::a_rewind_preserves_the_offer_at_every_byte	proved	linux
 client	proof	kani	game::session::gmcp::proofs::only_player_text_comes_out	proved	linux
 client	proof	kani	game::session::gmcp::proofs::the_offer_is_answered_once	proved	linux

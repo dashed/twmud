@@ -433,13 +433,83 @@ mod proofs {
         kani::cover!(short && next > 1, "finished after a short write");
     }
 
-    /// Every possible prefix of IAC WILL GMCP, followed by a stall.
-    /// Queue another offer and try every length of a second write.
+    /// There are seven possible suffixes of two offers. Check the
+    /// exact inputs to hand_over, including where each reply ends.
+    fn remaining(source: &Client, left: usize) {
+        let [a, b, c] = OFFER;
+        let both = [a, b, c, a, b, c];
+        assert!(source.unread() == &both[both.len() - left..]);
+        assert_eq!(source.text, 0..0);
+        let part = left % OFFER.len();
+        assert_eq!(source.partial, part);
+        assert_eq!(source.protocol.len(), left.div_ceil(OFFER.len()));
+        if left != 0 {
+            let first = if part == 0 { OFFER.len() } else { part };
+            assert_eq!(source.protocol[0], first);
+            if left > OFFER.len() {
+                assert_eq!(source.protocol[1], OFFER.len());
+            }
+        }
+    }
+
+    /// Check every prefix, a stall, an optional second offer, then
+    /// every length of the next write. Reuse the drained player queue.
     #[kani::proof]
-    #[kani::unwind(7)]
+    #[kani::unwind(8)]
+    fn a_stalled_offer_keeps_its_boundary() {
+        let mut source = Client::greeted();
+        let host = Client::default();
+        for first in 0..=OFFER.len() {
+            for offers in 1..=2 {
+                let more = offers == 2;
+                let total = offers * OFFER.len();
+                for took in 0..=total - first {
+                    let mut game = PartialWrite::default();
+                    remaining(&source, OFFER.len());
+                    let paid = game.offer(&host, source.unread(), |_| Ok(first)).unwrap();
+                    assert_eq!(paid, first);
+                    assert_eq!(source.took(paid), 0);
+                    assert_eq!(game.offer(&host, source.unread(), |_| Ok(0)).unwrap(), 0);
+                    if more {
+                        source.queue(&OFFER);
+                    }
+                    let paid = game.offer(&host, source.unread(), |_| Ok(took)).unwrap();
+                    assert_eq!(paid, took);
+                    assert_eq!(source.took(paid), 0);
+                    assert_eq!(source.took(0), 0);
+                    let end = first + took;
+                    remaining(&source, total - end);
+                    assert!(game.0.is_none());
+                    kani::cover!(
+                        more && took > 0 && end < OFFER.len(),
+                        "part of the first frame"
+                    );
+                    kani::cover!(more && end == OFFER.len(), "only the first frame");
+                    kani::cover!(
+                        more && first == 0 && took == OFFER.len(),
+                        "one whole offer after a stall"
+                    );
+                    kani::cover!(
+                        more && end > OFFER.len() && end < total,
+                        "part of the second frame"
+                    );
+                    kani::cover!(more && end == total, "both offers complete");
+                    kani::cover!(first == 0, "an untouched message");
+                    kani::cover!(first == 1, "only IAC got through");
+                    kani::cover!(first == 2, "only the option remains");
+                    kani::cover!(first == OFFER.len(), "nothing to finish");
+                    assert_eq!(source.took(total - end), 0);
+                    source.queue(&OFFER);
+                }
+            }
+        }
+    }
+
+    /// Reach those same seven suffixes by taking one byte at a time.
+    /// At each one, the replay and the parked game have the same credit.
+    #[kani::proof]
+    #[kani::unwind(8)]
     fn a_rewind_preserves_the_offer_at_every_byte() {
-        let first = usize::from(kani::any::<u8>());
-        kani::assume(first <= OFFER.len());
         let mut source = Client::greeted();
         let mut game = PartialWrite::default();
         let mut host = Client::default();
@@ -452,88 +522,60 @@ mod proofs {
         assert!(game.hand_over(&source, &mut host));
         assert!(host.unread() == b".");
         assert_eq!(host.took(1), 1);
+        assert!(game.0.is_none());
 
-        assert_eq!(
-            game.offer(&host, source.unread(), |_| Ok(first)).unwrap(),
-            first
-        );
-        assert_eq!(source.took(first), 0);
-        assert_eq!(game.offer(&host, source.unread(), |_| Ok(0)).unwrap(), 0);
-
-        // A refusal followed by acceptance queues a second offer.
-        // A write ending on their boundary has not begun that reply.
-        let more = kani::any::<bool>();
-        if more {
-            source.queue(&OFFER);
-        }
-        let took = usize::from(kani::any::<u8>());
-        let total = if more { 2 * OFFER.len() } else { OFFER.len() };
-        kani::assume(took <= total - first);
-        assert_eq!(
-            game.offer(&host, source.unread(), |_| Ok(took)).unwrap(),
-            took
-        );
-        assert_eq!(source.took(took), 0);
-        assert_eq!(source.took(0), 0);
-        let pending = source.unread();
-        assert_eq!(pending.len(), total - first - took);
-        let progress = (first + took) % OFFER.len();
-        let begun = progress != 0;
-        let owed = if begun { &OFFER[progress..] } else { &[][..] };
-        let snapshot = source.count_on_return();
-        assert!(game.hand_over(&source, &mut host));
-        let replayed: bool = kani::any();
-        let mut active = if replayed { snapshot } else { game };
-        assert!(active.hand_over(&source, &mut host));
-        if begun {
-            assert!(host.unread() == owed);
+        source.queue(&OFFER);
+        let total = 2 * OFFER.len();
+        for end in 0..=total {
+            remaining(&source, total - end);
+            let pending = source.unread();
+            let progress = end % OFFER.len();
+            let begun = progress != 0;
+            let owed = if begun { &OFFER[progress..] } else { &[][..] };
+            let snapshot = source.count_on_return();
+            assert!(game.hand_over(&source, &mut host));
+            assert_eq!(snapshot.0, NonZeroUsize::new(owed.len()));
+            assert_eq!(game.0, snapshot.0);
+            let replayed: bool = kani::any();
+            let mut active = if replayed { snapshot } else { game };
+            assert!(active.hand_over(&source, &mut host));
+            if begun {
+                assert!(host.unread() == owed);
+                assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
+                assert_eq!(host.took(owed.len()), owed.len());
+            }
+            assert!(!host.is_behind());
+            host.show(b"!");
             assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
-            assert_eq!(host.took(owed.len()), owed.len());
-        }
-        assert!(!host.is_behind());
-        host.show(b"!");
-        assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
-        assert!(active.hand_over(&source, &mut host));
-        assert!(host.unread() == b"!");
-        assert_eq!(host.took(1), 1);
-        assert!(active.hand_over(&source, &mut host));
-        assert!(!host.is_behind());
+            assert!(active.hand_over(&source, &mut host));
+            assert!(host.unread() == b"!");
+            assert_eq!(host.took(1), 1);
+            assert!(active.hand_over(&source, &mut host));
+            assert!(!host.is_behind());
 
-        let mut sent = 0;
-        let paid = active
-            .offer(&host, pending, |bytes| {
-                sent += bytes.len();
-                Ok(bytes.len())
-            })
-            .unwrap();
-        assert_eq!(paid, if begun { owed.len() } else { pending.len() });
-        assert_eq!(sent, if begun { 0 } else { pending.len() });
-        let later = &pending[paid..];
-        assert_eq!(
-            active.offer(&host, later, |bytes| Ok(bytes.len())).unwrap(),
-            later.len()
-        );
-        assert_eq!(active.offer(&host, b"?", |_| Ok(0)).unwrap(), 0);
-        kani::cover!(
-            more && took > 0 && first + took < OFFER.len(),
-            "part of the first frame"
-        );
-        kani::cover!(more && first + took == OFFER.len(), "only the first frame");
-        kani::cover!(
-            more && first == 0 && took == OFFER.len(),
-            "one whole offer after a stall"
-        );
-        kani::cover!(
-            more && first + took > OFFER.len() && begun,
-            "part of the second frame"
-        );
-        kani::cover!(more && pending.is_empty(), "both offers complete");
-        kani::cover!(begun && replayed, "a reconstructed moment");
-        kani::cover!(begun && !replayed, "an undo");
-        kani::cover!(first == 0, "an untouched message");
-        kani::cover!(first == 1, "only IAC got through");
-        kani::cover!(first == 2, "only the option remains");
-        kani::cover!(first == OFFER.len(), "nothing to finish");
+            let mut sent = 0;
+            let paid = active
+                .offer(&host, pending, |bytes| {
+                    sent += bytes.len();
+                    Ok(bytes.len())
+                })
+                .unwrap();
+            assert_eq!(paid, if begun { owed.len() } else { pending.len() });
+            assert_eq!(sent, if begun { 0 } else { pending.len() });
+            let later = &pending[paid..];
+            assert_eq!(
+                active.offer(&host, later, |bytes| Ok(bytes.len())).unwrap(),
+                later.len()
+            );
+            assert_eq!(active.offer(&host, b"?", |_| Ok(0)).unwrap(), 0);
+            kani::cover!(begun && replayed, "a reconstructed moment");
+            kani::cover!(begun && !replayed, "an undo");
+            assert!(active.0.is_none());
+            game = active;
+            if end < total {
+                assert_eq!(source.took(1), 0);
+            }
+        }
     }
 
     /// A handover has no last word. A connection with a word to
