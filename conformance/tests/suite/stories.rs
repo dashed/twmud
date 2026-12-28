@@ -11529,7 +11529,10 @@ fn programs_of_fights_do_the_same() {
         assert!(works.contains("Ok."), "{guest}");
         assert!(reply.contains("I heard that spell."), "{guest}");
         assert_eq!(guest.matches("I heard that spell.").count(), 1, "{guest}");
-        assert!(!guest.contains("The magic fizzles against the dead body"), "{guest}");
+        assert!(
+            !guest.contains("The magic fizzles against the dead body"),
+            "{guest}"
+        );
         let (awake, sleeping) = passing.split_once("Helen is sleeping here.").expect(guest);
         let (old, after) = awake.split_once("A last welcome.").expect(guest);
         assert!(old.contains("My old welcome still carries."), "{guest}");
