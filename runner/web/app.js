@@ -197,7 +197,7 @@ function roomInfo(info) {
     return;
   }
   // Before the room is placed: this can tell an exit where it leads.
-  const { room, way } = enter(atlas, from, info, walker.active ? null : trail);
+  const { room, way } = enter(atlas, from, info, trail, walker.active);
   if (room) {
     if (room !== here) setNote('');
     here = room;

@@ -62,10 +62,13 @@ export class Panels {
 }
 
 // A line may explain how one got here, before the room has a place on the map.
-// With automatic walking it cannot. There is no trail to follow then.
-export function enter(atlas, from, info, trail) {
-  const way = from === null || from === info.num || !trail ? null : trail.moved(atlas, from, info.num);
-  const room = atlas.enter(info, from);
+// A line typed before a map step cannot explain the next move. Treat
+// it as uncertain, as when coming out of the dark. Place the new room
+// relative to the real origin in either case.
+export function enter(atlas, origin, info, trail, walking = false) {
+  const from = walking ? null : origin;
+  const way = from === info.num || !trail ? null : trail.moved(atlas, from, info.num);
+  const room = atlas.enter(info, origin);
   if (room && way?.line === '') atlas.addWay(way.from, '', way.to);
   return { room, way };
 }

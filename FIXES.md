@@ -574,6 +574,7 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A door one character could not open could send a second character on the same page the long way round. | Each map remembers its own failed attempts. A different character can still try the door. | [Two maps at the same gate](runner/tests/page.test.mjs) |
 | A gate that opened onto a different room could send a walk into a marked danger. | The map stops before taking an exit that now leads somewhere else. | [A changed exit](runner/tests/page.test.mjs) |
 | A walk could type an old command even after you changed the route or removed it from the map. | The walk stops if that command no longer leads to the chosen room on your map. | [A changed way](runner/tests/page.test.mjs) |
+| The map could learn the wrong way from a command you typed in the dark or before an automatic walk. | Those earlier commands no longer get credit for a later move. | [Moves without a clear origin](runner/tests/page.test.mjs) |
 
 ## Only in the Rust server
 

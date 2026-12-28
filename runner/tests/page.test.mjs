@@ -564,6 +564,25 @@ test('lines typed ahead are not taken for a ride', () => {
   assert.equal(trail.moved(atlas, 2, 9), null, 'nor is it here');
   atlas.addWay(2, 'touch mirror', 9);
   assert.equal(trail.moved(atlas, 2, 9), null, 'known already');
+
+  // East came out of the dark. Being carried on immediately afterwards
+  // says nothing about the east exit of the room we have just found.
+  trail.typed('east');
+  enter(atlas, null, info(6, { e: {} }), trail);
+  assert.equal(enter(atlas, 6, info(7, {}), trail).way, null);
+  const six = atlas.rooms.get(6);
+  assert.equal(six.exits.e.to, undefined);
+  assert.deepEqual(six.ways, [], 'an earlier line also rules out a certain ride');
+  trail.typed('touch mirror');
+  assert.deepEqual(enter(atlas, 7, info(8, {}), trail).way, { from: 7, line: 'touch mirror', to: 8 });
+
+  // East did nothing. The map took us north before a room carried us on.
+  atlas.enter(info(8, { n: { to: 9 } }), 7);
+  trail.typed('east');
+  assert.equal(enter(atlas, 8, info(9, { e: {} }), trail, true).way, null);
+  assert.equal(enter(atlas, 9, info(10, {}), trail).way, null);
+  assert.equal(atlas.rooms.get(9).exits.e.to, undefined);
+  assert.deepEqual(atlas.rooms.get(9).ways, []);
 });
 
 // A street of `length` rooms from west to east, from room 1 on, each in the zone that

@@ -190,6 +190,12 @@ export class Trail {
     const room = atlas.rooms.get(from);
     const now = this.now();
     const lines = this.lines.filter(({ at }) => now - at <= LATER);
+    if (from === null || to === null) {
+      // A line typed before we could place the player cannot explain
+      // the next move. It still makes a ride uncertain.
+      this.lines = lines.map((entry) => ({ ...entry, unplaced: true }));
+      return null;
+    }
     this.lines = [];
     if (!room || !Number.isInteger(to) || from === to || from === VOID || to === VOID) return null;
     const exits = DIRECTIONS.filter((dir) => room.exits[dir]?.to === to);
@@ -200,7 +206,7 @@ export class Trail {
       this.lines = lines.slice(taken + 1);
       return null;
     }
-    if (lines.length > 1 || (lines.length === 1 && now - lines[0].at > AT_ONCE)) return null;
+    if (lines.length > 1 || lines[0]?.unplaced || (lines.length === 1 && now - lines[0].at > AT_ONCE)) return null;
     const line = lines[0]?.line ?? '';
     const exit = room.exits[direction(line)];
     if (exit) {
