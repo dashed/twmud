@@ -135,7 +135,9 @@ fn a_server_is_on_record_before_it_runs() {
         ("run_tw", "B"),
         ("stop_orphan", "A"),
     ];
-    act(&steps, "10", &recordings);
+    let state = act(&steps, "10", &recordings);
+    assert_eq!(state["runs[A].phase"], "TwKilled");
+    assert_eq!(state["runs[A].server"], json!({"Ended": "Saved"}));
     let recorded = read(&recordings);
     let [events] = &recorded[..] else {
         panic!("not one recording: {recorded:?}")
@@ -153,8 +155,8 @@ fn a_server_is_on_record_before_it_runs() {
     fs::remove_dir_all(recordings).unwrap();
 }
 
-/// Have the driver take these steps, each with a `tw`.
-fn act(actions: &[(&str, &str)], clock_speed: &str, recordings: &Path) {
+/// Take these steps with the driver and return the final state it saw.
+fn act(actions: &[(&str, &str)], clock_speed: &str, recordings: &Path) -> Value {
     let mut driver = Command::new(DRIVER)
         .current_dir(repo())
         .envs(environment(recordings))
@@ -171,7 +173,15 @@ fn act(actions: &[(&str, &str)], clock_speed: &str, recordings: &Path) {
     drop(input);
     let output = driver.wait_with_output().unwrap();
     let text = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(text.matches("\"took\"").count(), actions.len(), "{text}");
+    assert!(output.status.success(), "{text}");
+    let mut replies = text.lines();
+    let mut last = Value::Null;
+    for _ in actions {
+        last = serde_json::from_str(replies.next().expect("a reply to every step")).unwrap();
+        assert_eq!(last["outcome"], "took", "{last}");
+    }
+    assert_eq!(replies.next(), None);
+    last["state"].take()
 }
 
 /// Spock must reject the recording, and at the last step, which has this name.
