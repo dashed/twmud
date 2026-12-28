@@ -508,7 +508,10 @@ fn a_world_is_only_what_its_files_say() {
         .once_listening();
     assert_eq!(
         heard,
-        ["Loading pfiles and generating logs.\n", "Lawful mode selected."]
+        [
+            "Loading pfiles and generating logs.\n",
+            "Lawful mode selected."
+        ]
     );
     assert!(options.lawful && options.count_saves);
     assert_eq!(options.lib, bytes.lib);
