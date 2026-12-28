@@ -67,6 +67,15 @@ struct Save {
 }
 
 impl Save {
+    /// A player walking in and one called in by a god arrive by the same name.
+    fn arriving(&self, file: &Name) -> Account {
+        let mut account = self.account.clone();
+        if let Some(corrected) = file.replacement_for(account.name.as_bytes()) {
+            account.name = corrected;
+        }
+        account
+    }
+
     fn of(account: Account) -> Save {
         Save {
             account,
@@ -265,10 +274,7 @@ impl Outside for World<'_> {
     fn enter(&mut self, _: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         let name = entry.arrival.body();
         let save = &self.facts.saves[name];
-        let mut account = save.account.clone();
-        if save.copied {
-            account.name = name.clone();
-        }
+        let account = save.arriving(name);
         let rested = entry.from.is_one();
         let recovers = save.rests.map(|(since, hurt)| {
             let could = hurt && START + self.facts.later - since >= HOUR;
@@ -1071,12 +1077,17 @@ impl Both {
             }
             ["load", "player", name] => {
                 let name = named(name);
-                let save = world.facts.saves.get(&name).filter(|save| save.readable);
-                let account = save.map(|save| save.account.clone());
-                let Some(account) = account else { return };
-                let name = account.name.clone();
-                match self.sessions.load(name.clone()) {
-                    Ok(_) => {
+                match self.sessions.may_load(&name) {
+                    Ok(()) => {
+                        let Some(save) = world.facts.saves.get(&name) else {
+                            return;
+                        };
+                        if !save.readable {
+                            return;
+                        }
+                        let account = save.arriving(&name);
+                        let arrival = self.sessions.load(account.name.clone()).unwrap();
+                        let name = arrival.body().clone();
                         self.by_gods.push("loads somebody");
                         let body = Body {
                             account,

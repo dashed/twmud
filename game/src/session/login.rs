@@ -386,9 +386,9 @@ impl<O: Outside> Step<'_, O> {
     fn load(&mut self, name: &Name) -> Load {
         let mut load = self.outside.load(self.sessions, name);
         if let Load::Found(account) = &mut load
-            && account.name != *name
+            && let Some(corrected) = name.replacement_for(account.name.as_bytes())
         {
-            account.name = name.of_the_file();
+            account.name = corrected;
         }
         load
     }

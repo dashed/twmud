@@ -47,9 +47,11 @@ impl Name {
         self
     }
 
-    /// As whoever has this file is called if another name is in it.
-    pub(crate) fn of_the_file(&self) -> Name {
-        Name(self.small().collect()).capital()
+    /// A file with the wrong name inside belongs to its filename, with
+    /// one initial capital. A difference of case alone needs no correction.
+    pub fn replacement_for(&self, inside: &[u8]) -> Option<Name> {
+        (!inside.eq_ignore_ascii_case(self.as_bytes()))
+            .then(|| Name(self.small().collect()).capital())
     }
 
     pub fn as_bytes(&self) -> &[u8] {

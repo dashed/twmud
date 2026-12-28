@@ -2055,9 +2055,18 @@ fn logins_go_the_same_way() {
             }
             Loads => {
                 both.make_god(&name);
-                let absent = comes_new(both, "korbath", &[]);
+                let absent = comes_new(both, "kOrBaTh", &[]);
+                // Even with an unreadable save, the menu has the name.
+                both.spoil("korbath");
+                let before = both.by_gods.len();
+                both.send(other, b"load player korbath");
+                both.pulse();
+                assert_eq!(both.at(absent), Some(At::Menu));
+                assert_eq!(&both.by_gods[before..], &["cannot load somebody at the menu"]);
                 both.hang_up(absent);
                 both.pulse();
+                // Korbath's file now names the reader. The room still sees Korbath arrive.
+                both.mix_up("korbath", "zorbane");
                 // Only the saver hears of the save.
                 both.page(&old, book.as_bytes());
                 both.send(other, b"save");

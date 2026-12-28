@@ -143,8 +143,9 @@ impl Writable {
     /// The replacement name, if the file had another. The second read of a login already
     /// has this name from the first.
     pub(crate) fn replacement_name(inside: &[u8], whose: &Name) -> Option<LongText> {
-        (!inside.eq_ignore_ascii_case(whose.as_bytes()))
-            .then(|| LongText::cut(whose.of_the_file().as_bytes()).0)
+        whose
+            .replacement_for(inside)
+            .map(|name| LongText::cut(name.as_bytes()).0)
     }
 
     /// See [`ToWrite::to_bytes`](crate::player::ToWrite::to_bytes).
