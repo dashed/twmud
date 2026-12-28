@@ -220,21 +220,14 @@ theorem insert_changes_one_key : InsertChangesOneKey T := by
   apply spec_bind (below_spec _ key ordered.sorted)
   rintro place ⟨a, b, whole, at_, low, high⟩
   rw [same_list] at whole
-  -- With the old entry of the key out of the way, if there was one, there is a gap for the new one.
-  have finish : ∀ (old c : List (Entry T)) (v : alloc.vec.Vec (Entry T)) (before : Option T),
+  -- Both branches put the same new entry between the same two lists.
+  have finish : ∀ (old c : List (Entry T)) (v : alloc.vec.Vec (Entry T)),
       b = old ++ c → (∀ e ∈ old, e.key = key) → (∀ e ∈ c, key.val < e.key.val) →
-      v.val = a ++ c → before = t.has key.val →
-      (do let v1 ← alloc.vec.Vec.insert v place ({ key, value } : Entry T)
-          ok (before, ({ entries := v1 } : Table T))) ⦃ (before, t') =>
-        before = t.has key.val ∧ t'.Ordered ∧
-        ∀ k, t'.has k = if k = key.val then some value else t.has k ⦄ := by
-    intro old c v before hb own beyond hv hbefore
-    have total : t.entries.val.length = a.length + (old.length + c.length) := by simp [whole, hb]
-    have fits : v.val.length = a.length + c.length := by simp [hv]
-    step as ⟨v1, hv1⟩
-    have whole' : v1.val = a ++ ([({ key, value } : Entry T)] ++ c) := by
-      rw [hv1, hv, at_]; exact put_at a c _
-    refine ⟨hbefore, ?_, fun k => ?_⟩
+      v.val = a ++ ([({ key, value } : Entry T)] ++ c) →
+      ({ entries := v } : Table T).Ordered ∧
+        ∀ k, ({ entries := v } : Table T).has k = if k = key.val then some value else t.has k := by
+    intro old c v hb own beyond whole'
+    refine ⟨?_, fun k => ?_⟩
     · have := ordered
       unfold Table.Ordered Table.keys at this ⊢
       simp only [whole']
@@ -256,12 +249,21 @@ theorem insert_changes_one_key : InsertChangesOneKey T := by
     have : x = e := by simp [hx, whole, at_]
     subst this
     simp only [hk, ite_true]
-    step as ⟨y, hy, hv⟩
-    obtain ⟨y, v⟩ := y
-    simp only [uncurry_apply_pair, bind_ok] at hy hv ⊢
-    exact finish [x] c v (some y.value) rfl (by simpa using hk) beyond (by rw [hv, whole, at_, taken_at])
-      (by simp [hy, whole, at_, has])
-  · by_cases hlt : place < alloc.vec.Vec.len t.entries
+    step as ⟨y, back, hy, hback⟩
+    have same : y = x := by simp [hy, whole, at_]
+    rw [same]
+    refine ⟨has.symm, finish [x] c _ rfl (by simpa using hk) beyond ?_⟩
+    simp [hback, whole, at_, hk]
+  · have insert : (do
+          let v ← alloc.vec.Vec.insert t.entries place ({ key, value } : Entry T)
+          ok (none, ({ entries := v } : Table T))) ⦃ (before, t') =>
+        before = t.has key.val ∧ t'.Ordered ∧
+        ∀ k, t'.has k = if k = key.val then some value else t.has k ⦄ := by
+      have fits : t.entries.val.length = a.length + b.length := by simp [whole]
+      step as ⟨v, hv⟩
+      refine ⟨has.symm, finish [] b _ rfl (by simp) beyond ?_⟩
+      rw [hv, whole, at_]; exact put_at a b _
+    by_cases hlt : place < alloc.vec.Vec.len t.entries
     · simp only [hlt, ite_true]
       step as ⟨x, hx⟩
       have mem : x ∈ b := by
@@ -271,10 +273,10 @@ theorem insert_changes_one_key : InsertChangesOneKey T := by
         exact List.getElem_mem _
       have := beyond x mem
       have ne : ¬ x.key = key := by intro h; rw [h] at this; omega
-      simp only [ne, ite_false, bind_ok, uncurry_apply_pair]
-      exact finish [] b _ _ rfl (by simp) beyond whole has.symm
-    · simp only [hlt, ite_false, bind_ok, uncurry_apply_pair]
-      exact finish [] b _ _ rfl (by simp) beyond whole has.symm
+      simp only [ne, ite_false]
+      exact insert
+    · simp only [hlt, ite_false]
+      exact insert
 
 theorem remove_changes_one_key : RemoveChangesOneKey T := by
   intro t ordered key

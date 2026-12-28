@@ -9597,22 +9597,28 @@ def table.Table.insert
   let s := alloc.vec.Vec.deref self.entries
   let place ← table.below s key
   let i := alloc.vec.Vec.len self.entries
-  let (v, before) ←
-    if place < i
+  if place < i
+  then
+    let e ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
+        T)) self.entries place
+    if e.key = key
     then
-      do
-      let e ←
-        alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (table.Entry
-          T)) self.entries place
-      if e.key = key
-      then
-        let (e1, v1) ←
-          alloc.vec.Vec.remove alloc.alloc.Global self.entries place
-        ok (v1, some e1.value)
-      else ok (self.entries, none)
-    else ok (self.entries, none)
-  let v1 ← alloc.vec.Vec.insert v place ({ key, value } : table.Entry T)
-  ok (before, { entries := v1 })
+      let (e1, index_mut_back) ←
+        alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
+          (table.Entry T)) self.entries place
+      let (t, t1) := core.mem.replace e1.value value
+      let v := index_mut_back { e1 with value := t1 }
+      ok (some t, { entries := v })
+    else
+      let v ←
+        alloc.vec.Vec.insert self.entries place ({ key, value } : table.Entry
+          T)
+      ok (none, { entries := v })
+  else
+    let v ←
+      alloc.vec.Vec.insert self.entries place ({ key, value } : table.Entry T)
+    ok (none, { entries := v })
 
 /-- [rules::gold::{rules::gold::Gold}::open]:
 

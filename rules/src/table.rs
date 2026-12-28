@@ -82,13 +82,11 @@ impl<T> Table<T> {
     /// Puts the value at the key, and gives back the one that was there.
     pub fn insert(&mut self, key: Key, value: T) -> Option<T> {
         let place = below(&self.entries, key);
-        let before = if place < self.entries.len() && self.entries[place].key == key {
-            Some(self.entries.remove(place).value)
-        } else {
-            None
-        };
+        if place < self.entries.len() && self.entries[place].key == key {
+            return Some(core::mem::replace(&mut self.entries[place].value, value));
+        }
         self.entries.insert(place, Entry { key, value });
-        before
+        None
     }
 
     pub fn remove(&mut self, key: Key) -> Option<T> {
