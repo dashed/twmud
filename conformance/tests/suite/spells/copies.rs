@@ -110,6 +110,8 @@ pub(super) fn try_luck(g: &mut Source, scene: &Scene, cast: &mut Cast) {
 /// The original keeps its old number. The new copy has no such past.
 pub(super) fn a_copy_has_no_old_save() {
     let mut caster = super::somebody();
+    // Players also have the hit points of their age, above their base.
+    caster.most.hit_points = 100;
     caster.mana = 30_000;
     let mut scene = super::in_a_field(vec![caster]);
     scene.things = vec![Thing::from_an_old_save(At::Carried(0))];
