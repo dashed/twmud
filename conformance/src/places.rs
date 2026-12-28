@@ -12,15 +12,14 @@ use game::effects::change::{Change, Flags};
 use game::effects::lasting::{self, Lasts};
 use game::random::Random;
 use game::world::code::{Coded, ItemKind};
-use game::world::flags::{AffectFlags, ItemFlags, RoomFlags, WearFlags};
+use game::world::flags::{AffectFlags, RoomFlags};
 use game::world::live::money::{CannotHeap, CannotPay, Coins, Money, Outside, Purse};
 use game::world::live::player::Player;
 use game::world::live::{self, CannotFollow, CannotMount, CannotPut, Down, Slot, World};
 use game::world::live::{CharacterId, ItemId, RoomId, Things, Unbound};
 use game::world::making;
 use game::world::number::{ItemNumber, MonsterNumber, ZoneNumber};
-use game::world::template::{Definitions, Effect, ItemTemplate};
-use game::world::text::Text;
+use game::world::template::{Definitions, Effect};
 use rules::position::Position;
 use serde_json::Value;
 
@@ -504,27 +503,7 @@ impl Random for Lowest {
 
 /// An item with nothing but a number, as of a kind about which its file says nothing.
 pub fn blank(number: ItemNumber) -> live::Item {
-    let kind = ItemTemplate {
-        number,
-        name: Text::default(),
-        index_name: Text::default(),
-        short_description: Text::default(),
-        description: Text::default(),
-        action_description: Text::default(),
-        kind: Coded::from_number(0),
-        flags: ItemFlags::default(),
-        wear: WearFlags::default(),
-        values: [0; 4],
-        weight: 0,
-        cost: 0,
-        rent: 0,
-        level: 0,
-        durability: 0,
-        encumbrance: 0,
-        effects: Vec::new(),
-        extras: Vec::new(),
-    };
-    making::exact_item(&kind, &mut Lowest)
+    making::saved_item(number, None, &mut Lowest)
 }
 
 /// Of an effect that [`bind`] gives somebody. No other one has it.
