@@ -290,12 +290,21 @@ impl World {
     /// Their abilities are not cut yet to what their race can have. What asks how good somebody is
     /// at something wants [`World::abilities_of`].
     pub fn numbers_of(&self, character: CharacterId) -> Option<Numbers> {
+        self.numbers_with(character, &self.worn_changes(character))
+    }
+
+    /// The same spells and other effects, after taking everything off.
+    pub(in super::super) fn with_nothing_on(&self, character: CharacterId) -> Option<Numbers> {
+        self.numbers_with(character, &[])
+    }
+
+    fn numbers_with(&self, character: CharacterId, worn: &[Change]) -> Option<Numbers> {
         let who = self.character(character)?;
         let own = match who.player() {
             Some(player) => player.hands.trained(who.causes.own),
             None => who.causes.own,
         };
-        let changes = who.causes.effects.changes(&self.worn_changes(character));
+        let changes = who.causes.effects.changes(worn);
         Some(own.changed(&changes))
     }
 

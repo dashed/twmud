@@ -369,7 +369,11 @@ impl World {
 
     /// The most hit points that somebody can have: `hit_limit` in limits.c.
     pub fn most_hit_points(&self, who: CharacterId, now: UnixTime) -> i32 {
-        let (Some(is), Some(numbers)) = (self.character(who), self.numbers_of(who)) else {
+        self.hit_limit(who, now, self.numbers_of(who))
+    }
+
+    fn hit_limit(&self, who: CharacterId, now: UnixTime, numbers: Option<Numbers>) -> i32 {
+        let (Some(is), Some(numbers)) = (self.character(who), numbers) else {
             return 1;
         };
         let age = Span::between(UnixTime(numbers.born), now).years;
@@ -385,7 +389,10 @@ impl World {
     }
 
     fn share_of_health(&self, from: CharacterId, to: CharacterId, now: UnixTime, left: i32) -> i32 {
-        let [most, most_there] = [from, to].map(|who| f64::from(self.most_hit_points(who, now)));
+        // SwitchStuff takes the giver's equipment off first. A save
+        // reads that same limit without disturbing what the shape wears.
+        let most = f64::from(self.hit_limit(from, now, self.with_nothing_on(from)));
+        let most_there = f64::from(self.most_hit_points(to, now));
         let part = (f64::from(left) / most).min(1.0);
         ((part * most_there) as i32).max(1)
     }
