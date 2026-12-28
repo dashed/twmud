@@ -316,6 +316,13 @@ test('a walk opens a door, and goes round one that does not open', (t) => {
   assert.match(said(), /the gate did not open/);
   walker.start(atlas, 1, 4);
   assert.deepEqual(sent.slice(4), ['south'], 'the long way round');
+
+  // A different character on this page has a separate map of the same gate.
+  const other = ring();
+  other.enter(info(2, shut), 1);
+  walker.start(other, 1, 4);
+  walker.start(atlas, 1, 4);
+  assert.deepEqual(sent.slice(5), ['east', 'south'], 'only the first map has tried the door');
 });
 
 test('a walk types a remembered line, and waits to be carried', (t) => {

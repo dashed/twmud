@@ -19,7 +19,7 @@ export class Walker {
     this.say = say;
     this.forgot = forgot;
     this.walk = null;
-    this.stuck = new Set(); // the doors that did not open, for Atlas.path
+    this.stuck = new WeakMap(); // doors that did not open, for each map
   }
 
   get active() {
@@ -34,15 +34,17 @@ export class Walker {
       this.say(`${room.name} is marked as dangerous: the map does not walk there.`);
       return;
     }
-    const steps = atlas.path(from, to, { stuck: this.stuck });
+    const stuck = this.stuck.get(atlas) ?? new Set();
+    this.stuck.set(atlas, stuck);
+    const steps = atlas.path(from, to, { stuck });
     if (!steps) {
-      const barred = atlas.path(from, to, { stuck: this.stuck, dangers: true });
+      const barred = atlas.path(from, to, { stuck, dangers: true });
       this.say(barred ? `The only way to ${room.name} leads through a room marked as dangerous.`
         : atlas.entered(to) ? `No way to ${room.name} that you know of.`
           : `No exit that you have seen leads into ${room.name}.${atlas.recall ? '' : ' If a scroll or spell takes you there, the map can learn it.'}`);
       return;
     }
-    this.walk = { atlas, name: room.name, steps, at: 0, state: null, timer: null };
+    this.walk = { atlas, stuck, name: room.name, steps, at: 0, state: null, timer: null };
     this.step();
   }
 
@@ -94,7 +96,7 @@ export class Walker {
       // The same room again: a door, or a light.
       if (step.dir === undefined) return;
       const closed = atlas.rooms.get(num).exits[step.dir]?.closed === true;
-      if (state === 'opening' && !closed) this.stuck.delete(`${num}${step.dir}`);
+      if (state === 'opening' && !closed) this.walk.stuck.delete(`${num}${step.dir}`);
       if ((state === 'opening') !== closed) this.step();
       return;
     }
@@ -112,7 +114,7 @@ export class Walker {
     const { steps, at, state, atlas } = this.walk;
     const step = steps[at];
     if (state === 'opening') {
-      this.stuck.add(`${step.from}${step.dir}`);
+      this.walk.stuck.add(`${step.from}${step.dir}`);
       const door = doorWord(atlas.rooms.get(step.from).exits[step.dir]) ?? 'door';
       this.stop(`Stopped walking: the ${door} did not open.`);
       return;
