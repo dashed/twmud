@@ -118,7 +118,8 @@ impl<S> HeldNames<S> {
 
     pub fn answered<E>(&mut self, result: &Result<(), NotRenamed<E>>) {
         if matches!(self.0, Some((_, Operation::Rename(_))))
-            && !matches!(result, Err(NotRenamed::Unsettled(_))) {
+            && !matches!(result, Err(NotRenamed::Unsettled(_)))
+        {
             self.0 = None;
         }
     }
@@ -172,7 +173,15 @@ impl<S> HeldNames<S> {
     }
 
     fn resolve(&mut self, name: &Key, owner: Owner, settle: impl FnOnce(&Self, Option<S>)) {
-        let Some((_, Operation::Collect { to, may_save, uncertain })) = self.0.as_mut() else {
+        let Some((
+            _,
+            Operation::Collect {
+                to,
+                may_save,
+                uncertain,
+            },
+        )) = self.0.as_mut()
+        else {
             return;
         };
         if &*to != name || may_save.get() {
@@ -201,7 +210,11 @@ impl HeldNames {
     }
 
     pub fn resolve_collection(
-        &mut self, name: &Key, owner: Owner, world: &mut World, take_back: impl FnOnce(&mut World),
+        &mut self,
+        name: &Key,
+        owner: Owner,
+        world: &mut World,
+        take_back: impl FnOnce(&mut World),
     ) {
         self.resolve(name, owner, |_, save| {
             if owner == Owner::Previous {

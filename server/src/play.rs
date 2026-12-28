@@ -1011,7 +1011,8 @@ impl<P> Mailing for Play<'_, P> {
         {
             Ok(answer) => answer,
             Err(why) => {
-                self.game.log(format!("A collection needs recovery: {why:?}").as_bytes());
+                self.game
+                    .log(format!("A collection needs recovery: {why:?}").as_bytes());
                 return Recovering;
             }
         };

@@ -120,7 +120,10 @@ impl<'a> Collection<'a> {
             .ok()
             .filter(|saved| saved.file.of() == &self.to)
             .map(|_| Done(self.to));
-        Receipt { installed, brought: self.brought }
+        Receipt {
+            installed,
+            brought: self.brought,
+        }
     }
 }
 

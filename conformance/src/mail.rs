@@ -181,7 +181,9 @@ impl telling::Ours<'_> {
 /// Everybody whose save is written is an [`Event::Saved`].
 impl Saving for telling::Ours<'_> {
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
-        let Ours { files, cannot_save, .. } = &mut self.mail;
+        let Ours {
+            files, cannot_save, ..
+        } = &mut self.mail;
         let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
         // Nobody reads of the save of somebody who does not play.
         let who = self.land.world.find_player(&name);

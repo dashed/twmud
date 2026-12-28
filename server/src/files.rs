@@ -207,9 +207,8 @@ impl Files {
         let saved = receipt.installed().is_some_and(|saved| to.eq(saved.of()));
         let result = collection::settle(&self.lib, &to, saved);
         if let Ok((owner, _)) = &result {
-            self.changing.resolve_collection(&to, *owner, world, |world| {
-                receipt.take_back(world)
-            });
+            self.changing
+                .resolve_collection(&to, *owner, world, |world| receipt.take_back(world));
         }
         result
     }
@@ -768,7 +767,12 @@ impl Saves for OfPlayers<'_> {
             let save = collection::Receipt::for_player(&self.files.lib, who);
             return PlayerFile(Some(Writing::Collecting(save)));
         }
-        PlayerFile::ordinary(self.files.changing.available(who).then(|| self.files.place(who)))
+        PlayerFile::ordinary(
+            self.files
+                .changing
+                .available(who)
+                .then(|| self.files.place(who)),
+        )
     }
 
     fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {
