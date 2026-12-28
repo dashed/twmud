@@ -2652,7 +2652,7 @@ fn commands(seed: u64) -> History {
             ],
             14,
         )
-        .step("bob answers", &[(BOB, "reply here")], 3)
+        .step("bob replies", &[(BOB, "reply here")], 3)
         .step(
             "the first line",
             &[
@@ -4714,8 +4714,33 @@ impl Told {
     }
 }
 
+/// Check the exact input of this telling, even when a test runs only the second seed.
+fn known_words(history: &History) {
+    let aliases: BTreeSet<_> = history
+        .commands()
+        .filter_map(|line| line.strip_prefix("alias ")?.split(' ').next())
+        .collect();
+    let unknown: Vec<_> = history
+        .commands()
+        // A bare return turns the page. It has no command word.
+        .filter(|line| !line.is_empty())
+        .map(|line| line.split(' ').next().unwrap_or_default())
+        // A number is for the menu, and `!` is the last line again.
+        .filter(|word| word.parse::<u32>().is_err() && *word != "!")
+        .filter(|word| Command::find(word.as_bytes()).is_none())
+        .filter(|word| !ONLY_FOR_A_PROGRAM.contains(word) && !aliases.contains(word))
+        .collect();
+    assert!(
+        unknown.is_empty(),
+        "{} {}: {unknown:?} are no commands",
+        history.name,
+        history.seed
+    );
+}
+
 /// Tells it to both servers, and says what differs and nobody knows of.
 fn tell(history: &History) -> (Seen, Telling) {
+    known_words(history);
     names_nobody_by_half(history);
     let [(there, old_page), (here, new_page)] = std::thread::scope(|scope| {
         let there = scope.spawn(|| browser::record(history, &Side::of(REFERENCE)));
@@ -5039,22 +5064,6 @@ fn tell_all(story: impl Fn(u64) -> History + Sync, not_yet: &[&str]) -> Told {
 }
 
 fn tell_with(story: impl Fn(u64) -> History + Sync, not_yet: &[&str], seeds: &[u64]) -> Told {
-    let story_of_one = story(1);
-    let aliases: BTreeSet<_> = story_of_one
-        .commands()
-        .filter_map(|line| line.strip_prefix("alias ")?.split(' ').next())
-        .collect();
-    let unknown: Vec<_> = story_of_one
-        .commands()
-        // A bare return turns the page. It has no command word.
-        .filter(|line| !line.is_empty())
-        .map(|line| line.split(' ').next().unwrap_or_default().to_owned())
-        // A number is for the menu, and `!` is the last line again.
-        .filter(|word| word.parse::<u32>().is_err() && word != "!")
-        .filter(|word| Command::find(word.as_bytes()).is_none())
-        .filter(|word| !ONLY_FOR_A_PROGRAM.contains(&&word[..]) && !aliases.contains(&word[..]))
-        .collect();
-    assert_eq!(unknown, [""; 0], "are no commands");
     let mut all = Told::default();
     for (seen, telling) in two_at_once(seeds, |seed| tell(&story(*seed))) {
         all.seen.called.extend(seen.called);
@@ -11394,7 +11403,7 @@ fn commands_do_the_same() {
         &[
             ("they talk", BOB, "hello all"),
             ("they talk", BOB, "tells you 'where'"),
-            ("bob answers", ANN, "tells you 'here'"),
+            ("bob replies", ANN, "tells you 'here'"),
             ("the channels", CID, "they are deaf"),
             ("the channels", GOD, "they are deaf"),
             ("the first line", BOB, "It's blank."),
@@ -11418,7 +11427,7 @@ fn commands_do_the_same() {
         ],
         &[
             ("they talk", CID, "tells you 'where'"),
-            ("bob answers", CID, "tells you 'here'"),
+            ("bob replies", CID, "tells you 'here'"),
             ("while writing", ANN, "can't hear you"),
             ("while writing", BOB, "take shelter."),
             ("while writing", BOB, "SAVE FAILED"),
