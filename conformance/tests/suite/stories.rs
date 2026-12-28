@@ -9805,7 +9805,8 @@ fn messages(seed: u64) -> History {
         ),
     ];
     let after: &[(&str, Lines)] = &[
-        ("a god is back", &[(GOD, "return")]),
+        ("in a borrowed body", &[(GOD, "inventory")]),
+        ("a god is back", &[(GOD, "return"), (GOD, "inventory")]),
         (
             "it is answered",
             &[
@@ -9837,7 +9838,8 @@ fn messages(seed: u64) -> History {
         ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
     };
     let story = History::new("messages", seed, city_of_gods);
-    let [ann, bob, mut cid, god_player] = people([GUARDS, PARK, GUARDS, GUARDS]);
+    let [ann, bob, mut cid, mut god_player] = people([GUARDS, PARK, GUARDS, GUARDS]);
+    god_player.objects = vec![item(42, -1)];
     // Neither page nor laston reads the equipment. Otherwise the gods hear about the missing kind.
     cid.objects = vec![Object {
         vnum: 32060,
@@ -12849,6 +12851,10 @@ fn a_message_is_for_whom_it_names() {
         ("in the same body answers", GOD, "Reconnecting."),
         ("in the same body answers", GOD, "    is it you"),
         ("in the same body answers", GOD, "Last connected from: "),
+        ("in the same body answers", GOD, "*H:"),
+        ("in a borrowed body", GOD, "You are carrying:"),
+        ("a god is back", GOD, "You return to your original form."),
+        ("a god is back", GOD, "thing 42"),
         ("it is answered", GOD, "No appropriate pages."),
         ("it is taken back", ANN, "No appropriate pages."),
         // Else she would read all that follows in her own body.
@@ -12871,6 +12877,7 @@ fn a_message_is_for_whom_it_names() {
         ("for no god", EVE, "logged in from"),
         ("for a god in a monster", GOD, "logged in from"),
         ("in the same body answers", GOD, "PRESS RETURN"),
+        ("in a borrowed body", GOD, "thing 42"),
         ("a mortal asks", BOB, "No appropriate pages."),
         ("gods ask", EVE, "propfay"),
         ("propfay connects", DEE, "Page"),
