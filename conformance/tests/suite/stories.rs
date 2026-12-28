@@ -9827,7 +9827,11 @@ fn visitors(seed: u64) -> History {
         // everybody on the last stroke, even when that destination is the Void.
         .step(
             "a clock in the cafe",
-            &[(GOD, "edit tele 12 3110 1"), (GOD, "goto 3010"), (GOD, "goto 3106")],
+            &[
+                (GOD, "edit tele 12 3110 1"),
+                (GOD, "goto 3010"),
+                (GOD, "goto 3106"),
+            ],
             6,
         )
         .step(
@@ -9836,7 +9840,11 @@ fn visitors(seed: u64) -> History {
             4,
         )
         .step("the last stroke", &[], 14)
-        .step("after the last stroke", &[(GOD, "look room"), (EVE, "look room")], 4)
+        .step(
+            "after the last stroke",
+            &[(GOD, "look room"), (EVE, "look room")],
+            4,
+        )
         .stop()
 }
 

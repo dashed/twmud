@@ -283,7 +283,10 @@ impl Bank {
             }
             "clears" => {
                 let player = self.player;
-                let void = self.world.makes_a_room(RoomNumber::VOID).unwrap_or_else(|there| there.0);
+                let void = self
+                    .world
+                    .makes_a_room(RoomNumber::VOID)
+                    .unwrap_or_else(|there| there.0);
                 self.editing = true;
                 building::edit(self, player, b"tele 0 0 0");
                 self.editing = false;
@@ -391,11 +394,19 @@ impl View for Bank {
 
 impl Connections for Bank {
     fn attention(&self, who: CharacterId) -> Attention {
-        if self.editing && who == self.player { Attention::Reads } else { Attention::Away }
+        if self.editing && who == self.player {
+            Attention::Reads
+        } else {
+            Attention::Away
+        }
     }
 
     fn playing(&self) -> Vec<CharacterId> {
-        if self.editing { vec![self.player] } else { Vec::new() }
+        if self.editing {
+            vec![self.player]
+        } else {
+            Vec::new()
+        }
     }
 
     fn send(&mut self, _: CharacterId, _: &[u8]) {}

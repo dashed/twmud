@@ -1,7 +1,7 @@
 //! What the builders can change, including the text to which each new line belongs.
 
-use super::edit::{Change, Passage, read};
 use super::Site;
+use super::edit::{Change, Passage, read};
 use crate::commands::{Group, has};
 use crate::session::rooms::{Gone, Replaced, RoomText};
 use crate::telling::{Attention, Stage, Telling};
