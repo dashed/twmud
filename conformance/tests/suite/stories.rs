@@ -6997,6 +6997,13 @@ fn pets(seed: u64) -> History {
             ],
             9,
         )
+        // A shared name does not make these two one kind. Ann still
+        // sees a separate departure for each of the god's followers.
+        .step(
+            "the cubs leave",
+            &[(GOD, "string c bluecub name redcub"), (GOD, "east")],
+            4,
+        )
         .stop()
 }
 
@@ -12065,6 +12072,8 @@ fn gateways_pets_and_wishes_do_the_same() {
             ("an orc", HAL, "You polymorph into"),
             ("two cubs", GOD, "A red cub."),
             ("two cubs", GOD, "A blue cub."),
+            ("the cubs leave", ANN, "red cub leaves east."),
+            ("the cubs leave", ANN, "blue cub leaves east."),
             ("no orc for sale", BOB, "There is no such pet!"),
         ],
         &[("no orc for sale", BOB, " - an orc")],

@@ -25,7 +25,7 @@ use crate::spells::working::saves;
 use crate::telling::{Act, Attention, Connections, Line, Stage, Telling, To};
 use crate::world::code::{ItemKind, Sector};
 use crate::world::flags::{AffectFlags, DoorFlags, MonsterFlags, RoomFlags};
-use crate::world::live::{CannotEnter, CharacterId, Condition, Kind, Place, RoomId, World};
+use crate::world::live::{CannotEnter, CharacterId, Condition, Place, RoomId, World};
 use crate::world::number::{Direction, RoomNumber, ZoneNumber};
 use crate::world::template::{Exit, Room};
 use crate::world::trust;
@@ -626,9 +626,10 @@ fn is_one_of_the_kind(world: &World, one: CharacterId, other: CharacterId) -> bo
     let (Some(first), Some(next)) = (world.character(one), world.character(other)) else {
         return false;
     };
-    matches!(first.kind(), Kind::Monster(_))
-        && first.kind() == next.kind()
-        && real_names(world, one) == real_names(world, other)
+    let Some(kind) = first.monster_entry() else {
+        return false;
+    };
+    next.monster_entry() == Some(kind) && real_names(world, one) == real_names(world, other)
 }
 
 /// The exit, if it leads to a room.
