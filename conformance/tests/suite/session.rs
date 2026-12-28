@@ -1940,7 +1940,20 @@ fn logins_go_the_same_way() {
         both.pulse();
     }
 
-    both.until(1, 9);
+    // A name offered at 08:59:59 can still be confirmed at nine.
+    both.wait(3599);
+    let making = both.connect(HOSTS[0]);
+    both.pulse();
+    both.send(making, b"Thalgrin");
+    both.pulse();
+    assert_eq!(both.at(making), Some(At::NewName));
+    both.wait(1);
+    both.send(making, b"y");
+    both.pulse();
+    assert_eq!(both.at(making), Some(At::NewPassword));
+    both.hang_up(making);
+    both.pulse();
+
     let mortal_name = Name::saved(b"Zorbane".to_vec());
     let (one, _) = both_let_in(&mut both, &mortal_name, PASSWORD);
     assert_eq!(both.at(one), Some(At::Refused));
@@ -1952,20 +1965,25 @@ fn logins_go_the_same_way() {
     both.hang_up(one);
     both.pulse();
 
-    for (day, hour, expected) in [
-        (5, 17, At::Refused),
-        (5, 18, At::NewName),
-        (6, 9, At::NewName),
-        (0, 9, At::NewName),
+    for (day, hour, seconds, expected) in [
+        (5, 17, 0, At::Refused),
+        (5, 17, 3599, At::Refused),
+        (5, 18, 0, At::NewName),
+        (6, 9, 0, At::NewName),
+        (0, 9, 0, At::NewName),
     ] {
         both.until(day, hour);
+        both.wait(seconds);
         let one = both.connect(HOSTS[0]);
         both.pulse();
         both.send(one, b"Thalgrin");
         both.pulse();
         assert_eq!(both.at(one), Some(expected));
+        let answer = both.seen.clients[&one].text();
+        assert_eq!(answer.contains("Drexel"), expected == At::Refused);
         both.hang_up(one);
         both.pulse();
+        both.compare_saves(&["thalgrin"]);
     }
 
     both.game.end();

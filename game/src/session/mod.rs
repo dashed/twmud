@@ -26,10 +26,9 @@
 //! In the C++ server a connection can also control a body that is not its player's: a monster
 //! (`switch`, until `return`), or another shape of the player (`ch->orig`). A seat is for the
 //! player's own body, and these come with the commands and spells that do it, as does reading what
-//! another player reads (`snoop`). Two more are not here, and are off in the C++ server as it is
-//! run: asking a client who its user is (`ident.c`), and the option `-l`, which turns players away
-//! in working hours (`TimeCheck` in `interpreter.c`). What the C++ server tells its gods and logs
-//! about logins comes with the log.
+//! another player reads (`snoop`). Asking a client who its user is (`ident.c`) is off in the
+//! C++ server as it is run. What the C++ server tells its gods and logs about logins comes
+//! with the log.
 
 mod addresses;
 mod decide;

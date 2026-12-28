@@ -678,13 +678,17 @@ impl Both {
         self.sent(sent);
     }
 
-    /// Advance the two synthetic clocks to this local weekday and hour.
+    /// Advance both clocks to the first second of the requested local hour
+    /// that has not gone by. The local offset can include part of an hour.
     pub fn until(&mut self, day: u8, hour: u8) {
         let now = START + self.facts.later;
-        let wait = (0..=8 * 24)
+        let wanted = |n| machine::weekday_hour(now + n) == Some((day, hour));
+        let in_hour = (0..=8 * 24)
             .map(|n| n * 3600)
-            .find(|&n| machine::weekday_hour(now + n) == Some((day, hour)));
-        self.wait(wait.expect("a local hour in the coming week"));
+            .find(|&n| wanted(n))
+            .expect("a local hour in the coming week");
+        let from = (in_hour - 3599).max(0);
+        self.wait((from..=in_hour).find(|&n| wanted(n)).unwrap());
     }
 
     /// So much time goes by, in which nothing happens.
