@@ -10640,24 +10640,28 @@ fn commands_of_gods_do_the_same() {
 #[test]
 fn load_keeps_the_kind_chosen_by_name() {
     fn twins(label: &str) -> World {
-        let world = world_with(label, &[&format!("X 0 {BAG} {GUARDS}")]);
+        // VMOB_EROK assigns PracticeMaster to just one fox. The
+        // procedure of the astral berry likewise belongs to one bell.
+        const FOX: i32 = 699;
+        const BELL: i32 = 552;
+        let world = world_with(label, &[&format!("X 0 {BELL} {GUARDS}")]);
         fs::create_dir_all(world.lib().join("mail/p")).unwrap();
         let fox = |name| {
             format!(
-                "#{DUMMY}\n{name}fox~\na {name} fox~\nA {name} fox.\n~\nGrey.\n~\n\
-                 2 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+                "#{FOX}\n{name}fox~\na {name} fox~\nA {name} fox.\n~\nGrey.\n~\n\
+                 3 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
             )
         };
         let bell = |name| {
             format!(
-                "#{BAG}\n{name}bell~\na {name} bell~\nA small bell lies here.~\n~\n\
+                "#{BELL}\n{name}bell~\na {name} bell~\nA small bell lies here.~\n~\n\
                  12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n"
             )
         };
-        edit(&world, "tinyworld.mob", DUMMY, |_| {
+        edit(&world, "tinyworld.mob", FOX, |_| {
             fox("red") + &fox("blue")
         });
-        edit(&world, "tinyworld.obj", BAG, |_| {
+        edit(&world, "tinyworld.obj", BELL, |_| {
             bell("red") + &bell("blue")
         });
         let bells = ">command_prog(knock, ch=$n) {\n \
@@ -10669,19 +10673,19 @@ fn load_keeps_the_kind_chosen_by_name() {
         give_room_script(&world, GUARDS, "two-bells", bells);
         // A program read by number belongs to only one of each pair.
         let files = world.lib();
-        fs::write(files.join("mobprogs/mobprog.ini"), format!("{DUMMY} fox\n")).unwrap();
+        fs::write(files.join("mobprogs/mobprog.ini"), format!("{FOX} fox\n")).unwrap();
         fs::write(
             files.join("mobprogs/fox.prg"),
             ">speech_prog p copper\nmpsend here A fox listens.\n~\n@\n",
         )
         .unwrap();
-        fs::write(files.join("progs/mobprog.ini"), format!("{DUMMY} fox\n")).unwrap();
+        fs::write(files.join("progs/mobprog.ini"), format!("{FOX} fox\n")).unwrap();
         fs::write(
             files.join("progs/mobprogs/fox.prg"),
             ">speech_prog(violet, ch=$n) {\n SendToChar(\"A fox answers.\", ch)\n}\n",
         )
         .unwrap();
-        fs::write(files.join("progs/objprog.ini"), format!("{BAG} bell\n")).unwrap();
+        fs::write(files.join("progs/objprog.ini"), format!("{BELL} bell\n")).unwrap();
         fs::write(
             files.join("progs/objprogs/bell.prg"),
             ">drop_prog(100, ch=$n) {\n SendToChar(\"A bell rings.\", ch)\n}\n",
@@ -10692,6 +10696,7 @@ fn load_keeps_the_kind_chosen_by_name() {
     let trial = |seed| {
         let [_, bob, _, mut god] = people([GUARDS; 4]);
         god.points.gold = 2000;
+        god.flags |= PlayerFlags::CONTINUOUS.0 as i32;
         History::new("two of a number", seed, twins)
             .player(BOB, bob, false)
             .player(GOD, god, false)
@@ -10705,6 +10710,16 @@ fn load_keeps_the_kind_chosen_by_name() {
                     (GOD, "load o bluebell"),
                 ],
                 12,
+            )
+            .step(
+                "the assignments",
+                &[
+                    (GOD, "stat redfox"),
+                    (GOD, "stat bluefox"),
+                    (GOD, "stat redbell"),
+                    (GOD, "stat bluebell"),
+                ],
+                10,
             )
             .step("asked by a program", &[(GOD, "knock")], 3)
             .step(
@@ -10761,6 +10776,10 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("the names", GOD, "You load a blue fox."),
             ("the names", GOD, "You now have a red bell."),
             ("the names", GOD, "You now have a blue bell."),
+            ("the assignments", GOD, "Mobile Special procedure : Exists"),
+            ("the assignments", GOD, "Mobile Special procedure : None"),
+            ("the assignments", GOD, "Special procedure : exists"),
+            ("the assignments", GOD, "Special procedure : No\n"),
             ("asked by a program", GOD, "First came a red bell."),
             ("asked by a program", GOD, "Then came a blue bell."),
             ("which one", GOD, "Has no mobprograms2 attached"),

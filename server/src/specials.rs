@@ -24,7 +24,7 @@ use game::pawnshop::PAWNSHOP;
 use game::pets::PET_SHOPS;
 use game::player::saving::Kept;
 use game::shapes::Still;
-use game::world::live::{CharacterId, Item, RoomId, World};
+use game::world::live::{CharacterId, Item, ItemId, RoomId, World};
 use game::world::number::RoomNumber;
 use game::{
     bank, carrying, clans, drinking, dump, guilds, hero_ring, inn, lamp, masters, pawnshop,
@@ -176,7 +176,7 @@ fn found<P>(play: &Play<'_, P>, owner: Owner) -> Option<Found> {
         // Without this flag a monster has no procedure, whatever its kind has.
         Owner::Character(who) if !procedures::asked(world, who) => None,
         Owner::Character(who) => in_monster(world, who),
-        Owner::Item(item) => in_item(world.item(item)?),
+        Owner::Item(item) => assigned_item(world, item),
     }
 }
 
@@ -240,7 +240,7 @@ pub fn of_monster(world: &World, who: CharacterId) -> Option<Procedure> {
     in_monster(world, who).map(|found| found.procedure())
 }
 
-/// What an item has by its kind.
+/// What the list assigns to the number. For an item in play use assigned_item.
 pub fn of_item(item: &Item) -> Option<Procedure> {
     in_item(item).map(|found| found.procedure())
 }
@@ -267,6 +267,16 @@ fn in_monster(world: &World, who: CharacterId) -> Option<Found> {
             master.or_else(|| Gateway::of_monster(world, who).map(Found::Gateway))
         }
     }
+}
+
+/// Both commands and Stat ask if this is the entry assigned at boot.
+fn assigned_item(world: &World, id: ItemId) -> Option<Found> {
+    if !world.has_specials() {
+        return None;
+    }
+    let item = world.item(id)?;
+    world.item_kinds().indexed_number(item.entry())?;
+    in_item(item)
 }
 
 fn in_item(item: &Item) -> Option<Found> {
@@ -368,9 +378,7 @@ impl<P> stat::Scene for Play<'_, P> {
         let world = &self.game.world;
         match of {
             Owner::Character(who) => procedures::of(world, who).is_some(),
-            Owner::Item(item) => {
-                world.has_specials() && world.item(item).and_then(of_item).is_some()
-            }
+            Owner::Item(item) => assigned_item(world, item).is_some(),
             Owner::Room(room) => self.game.rooms.get(world, room).is_some(),
         }
     }

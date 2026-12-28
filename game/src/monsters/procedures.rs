@@ -61,7 +61,7 @@ pub fn of(world: &World, who: CharacterId) -> Option<Compiled> {
 }
 
 fn of_kind(world: &World, who: CharacterId, kind: MonsterNumber) -> Option<Compiled> {
-    if !world.has_specials() {
+    if !world.has_specials() || world.numbered_monster(who) != Some(kind) {
         return None;
     }
     match shops::kept_by(world, who) {
