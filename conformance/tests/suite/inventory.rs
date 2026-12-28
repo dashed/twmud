@@ -73,8 +73,36 @@ fn wrong_source(row: &Row) -> Option<String> {
 
 /// Evidence that is no test, or none that the default suite runs on Linux.
 fn wrong_evidence(row: &Row) -> Option<String> {
-    let wrong =
-        |test: &String| test != SWEEP && !crate::evidence::observes(test, row.kind == COMMAND);
+    // The table comparison checks omitted handlers against what the
+    // running game offers. It never exercises such a handler.
+    const TABLE: &str = "commands::the_table_is_the_servers";
+    let omitted = row.kind == COMMAND
+        && game::commands::Command::find(row.name.as_bytes()).is_some_and(|word| {
+            word.name() == row.name && server::handlers::LEFT_OUT.contains(&word.handler())
+        });
+    if row.kind == COMMAND && matches!(row.coverage, Coverage::Rust | Coverage::Changed) {
+        if omitted {
+            if row.coverage != Coverage::Changed || !row.evidence.iter().any(|e| e == TABLE) {
+                return Some("the table comparison must show the deliberate omission".into());
+            }
+        } else if !row.evidence.iter().any(|e| e.starts_with("stories::")) {
+            return Some("no paired story exercises this spelling".into());
+        }
+    }
+    // One story still needs both seeds after its two tellings became
+    // separate tests. Neither half can stand for the other.
+    if row.kind == COMMAND {
+        let claims = |name| row.evidence.iter().any(|e| e == name);
+        if claims("stories::commands_of_gods_do_the_same")
+            != claims("stories::commands_of_gods_do_the_same_again")
+        {
+            return Some("only one seed of the gods story".into());
+        }
+    }
+    let wrong = |test: &String| {
+        let support = omitted && row.coverage == Coverage::Changed && test == TABLE;
+        test != SWEEP && !crate::evidence::observes(test, row.kind == COMMAND && !support)
+    };
     let test = row.evidence.iter().find(|t| wrong(t))?;
     Some(format!(
         "its evidence {test} is no test of the default suite, or does not call shows_commands"
@@ -236,6 +264,20 @@ fn a_row_that_claims_too_much_is_refused() {
     };
     assert!(with("characterized", "game::a_test", "-").is_ok());
     assert!(with("unobserved", SWEEP, "-").is_ok());
+    let check = |test| {
+        let rows = with("rust", test, "-").unwrap();
+        let row = rows.iter().find(|row| row.key() == "command look").unwrap();
+        wrong_evidence(row)
+    };
+    // A real C++ observation of look is still insufficient for a Rust claim.
+    let old = "game::a_gift_to_lattimore_changes_him_and_not_the_giver";
+    assert!(check(old).is_some());
+    assert!(check("stories::commands_do_the_same").is_none());
+    let first = "stories::commands_of_gods_do_the_same";
+    let next = "stories::commands_of_gods_do_the_same_again";
+    assert!(check(first).is_some());
+    assert!(check(next).is_some());
+    assert!(check(&format!("{first} {next}")).is_none());
     for (coverage, evidence, note, why) in [
         (
             "characterized",
