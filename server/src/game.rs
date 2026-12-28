@@ -252,8 +252,16 @@ impl<P> Play<'_, P> {
     }
 
     /// `count_save` and `UpdateCharFull` take the items without the aliases.
-    pub(crate) fn counted_save(&mut self, name: &Name) -> Result<Option<Writable>, Unreadable> {
-        self.read_save(name, Read::Count)
+    pub(crate) fn counted_save(&mut self, name: &Name) -> Result<Option<Standing>, Unreadable> {
+        let Some(file) = FileName::of(name.as_bytes()) else {
+            return Ok(None);
+        };
+        let Some(bytes) = self.bytes_at(name, &file)? else {
+            return Ok(None);
+        };
+        readings::standing(self, name, &file, &bytes)
+            .map(Some)
+            .map_err(|_| Unreadable)
     }
 
     /// The player, what they own and the aliases, as for `copy_that_counts` and a resurrection.
@@ -544,8 +552,7 @@ impl Outside for Game {
 
     fn saved_standing(&mut self, sessions: &mut Sessions, name: &Name) -> Option<Standing> {
         // UpdateCharFull counts the equipment from the file, even for one who plays.
-        let save = self.play(sessions).counted_save(name).ok()??;
-        Some(player::standing(save.save()))
+        self.play(sessions).counted_save(name).ok()?
     }
 
     fn crypt(&mut self, typed: &[u8], salt: Salt) -> Option<Hash> {

@@ -3,7 +3,7 @@
 use crate::newcomers::{self, Parts};
 use crate::random::Random;
 use crate::save::record::{Item as Saved, ItemEffect};
-use crate::save::{Items, LongText, Save};
+use crate::save::{LongText, Save};
 use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, WearFlags};
 use crate::world::live::{CharacterId, Item, ItemId, Weight, World};
@@ -17,11 +17,6 @@ pub(super) fn number(saved: &Saved) -> ItemNumber {
         Saved::OF_NO_KIND => ItemNumber::NONE,
         number => ItemNumber(number.into()),
     }
-}
-
-/// The numbers of all items in a save.
-pub fn numbers(items: &Items) -> impl Iterator<Item = ItemNumber> {
-    items.iter().map(|(_, _, item)| number(item))
 }
 
 /// `object_from_data` first tries the numbered kind. Even without one the item comes back.

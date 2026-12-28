@@ -191,7 +191,16 @@ pub(crate) fn before_rent(world: &mut World, arrival: &Arrival, save: &Save) {
 }
 
 fn count_in(world: &mut World, name: &[u8], save: &Save) {
-    world.save_has(name, item::numbers(&save.items));
+    count_items(world, name, save.items.iter().map(|(.., item)| item));
+}
+
+/// The complete equipment of one file, with or without its aliases.
+pub(super) fn count_items<'a>(
+    world: &mut World,
+    name: &[u8],
+    items: impl IntoIterator<Item = &'a crate::save::Item>,
+) {
+    world.save_has(name, items.into_iter().map(item::number));
 }
 
 /// Their file has this. It was just read, or written.
@@ -201,7 +210,7 @@ pub(super) fn found(world: &mut World, is: &Save) {
 }
 
 /// The server has read all saves, at its start or because a god wants it: `boot_players`. Nobody else is
-/// known then. This says nothing of the things in them, which count when [`found`] says so.
+/// known then. The character lists are independent of the item counts in `count_items`.
 pub fn everybody_is_known(world: &mut World, known: Known) {
     world.saves_say(known);
 }

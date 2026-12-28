@@ -52,12 +52,19 @@ pub fn reader(flags: PlayerFlags) -> Reader {
 
 /// What `find` says of them: `UpdateCharFull` in trackchar.c.
 pub fn standing(save: &Save) -> Standing {
-    let is = &save.character;
-    let counts = |item: &Item| rent::counts(item::number(item), Coded::from_number(item.kind));
+    standing_with(&save.character, save.items.iter().map(|(.., item)| item))
+}
+
+pub(super) fn standing_with<'a>(
+    is: &crate::save::Character,
+    items: impl Iterator<Item = &'a Item>,
+) -> Standing {
     Standing {
-        level: level(save).into(),
+        level: level_of(is).into(),
         // What an inn does not keep is in no save.
-        things: save.items.iter().filter(|(.., item)| counts(item)).count() as i64,
+        things: items
+            .filter(|item| rent::counts(item::number(item), Coded::from_number(item.kind)))
+            .count() as i64,
         last_on: Some(UnixTime(is.times.logon.into())),
         host: is.host.0.as_bytes().to_vec(),
     }

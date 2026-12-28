@@ -5,7 +5,7 @@ use crate::channels::log::{all_gods_read, the_file_has};
 use crate::newcomers::Making;
 use crate::notes::{self, Full};
 use crate::save::{self, Character, Damage, FileName, Item, LongText, Reading, Writable};
-use crate::session::Name;
+use crate::session::{Name, Standing};
 use crate::sounds;
 use crate::telling::{Connections, Stage};
 use crate::world::live::Known;
@@ -284,9 +284,9 @@ pub fn look_up<T>(
     read.ok()
 }
 
-/// At startup ReadPlayer and count_save both make the items, then discard
-/// them. Their first sound is drawn both times, their turn only the first.
-fn at_start(stage: &mut impl Making, who: &Character, one: &Item, part: Read) {
+/// ReadPlayer and count_save both make the items, then discard them.
+/// At the turn of an hour they still draw their first sound.
+fn makes_briefly(stage: &mut impl Making, who: &Character, one: &Item, part: Read) {
     let mut notices = Vec::new();
     {
         let mut parts = stage.parts();
@@ -319,7 +319,7 @@ pub fn for_list(
         part,
         name,
         file,
-        |stage, who, one| at_start(stage, who, one, part),
+        |stage, who, one| makes_briefly(stage, who, one, part),
         |_, who, corrected, _| {
             if corrected.is_some() {
                 let start = format!("{label}: file contains wrong player (");
@@ -345,32 +345,57 @@ pub fn for_list(
     listed
 }
 
-/// The second read of a listed player at startup, as in count_save.
 /// A bad alias does not hide the equipment. A cut item list counts nothing.
+/// READ_TO_LOOK gives no item a turn. It still makes each one, even at play.
+fn counted<S: Reports + Making, T>(
+    stage: &mut S,
+    name: &Name,
+    file: &FileName,
+    bytes: &[u8],
+    see: impl FnOnce(&mut S, &Character, Vec<&Item>) -> T,
+) -> Result<T, Damage> {
+    let read = read_character(
+        stage,
+        Read::Count,
+        name,
+        bytes,
+        |stage, who, one| makes_briefly(stage, who, one, Read::Count),
+        |stage, who, corrected, items| {
+            if corrected.is_some() {
+                other_name(stage, file, who.names.name.as_bytes());
+            }
+            see(stage, who, items)
+        },
+    );
+    if read.is_err() {
+        could_not_read(stage, name.as_bytes());
+    }
+    read
+}
+
+/// Only the second read of a listed player at startup supplies new counts.
 pub fn count_at_start(
     stage: &mut (impl Reports + Making),
     name: &Name,
     file: &FileName,
     bytes: &[u8],
 ) {
-    let read = read_character(
-        stage,
-        Read::Count,
-        name,
-        bytes,
-        |stage, who, one| at_start(stage, who, one, Read::Count),
-        |stage, who, corrected, items| {
-            if corrected.is_some() {
-                other_name(stage, file, who.names.name.as_bytes());
-            }
-            stage
-                .world_mut()
-                .save_has(name.as_bytes(), items.into_iter().map(item::number));
-        },
-    );
-    if read.is_err() {
-        could_not_read(stage, name.as_bytes());
-    }
+    let _ = counted(stage, name, file, bytes, |stage, _, items| {
+        super::away::count_items(stage.world_mut(), name.as_bytes(), items);
+    });
+}
+
+/// What UpdateCharFull sees. At departure the world already knows what
+/// the save counts, but count_save reads the same records again.
+pub fn standing(
+    stage: &mut (impl Reports + Making),
+    name: &Name,
+    file: &FileName,
+    bytes: &[u8],
+) -> Result<Standing, Damage> {
+    counted(stage, name, file, bytes, |_, who, items| {
+        account::standing_with(who, items.into_iter())
+    })
 }
 
 /// The second read has the name used after the first correction, still with the saved host.

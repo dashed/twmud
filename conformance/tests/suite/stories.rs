@@ -1964,7 +1964,7 @@ fn things_that_sound(seed: u64) -> History {
     let at_start = Heart::<()>::start(UnixTime((START + seed) as i64)).tick().0;
     // What somebody types is done before the pulse counts. If the menus took us past the
     // first hour, wait for the next one.
-    on_the_second(story, hour, hour - at_start)
+    let story = on_the_second(story, hour, hour - at_start)
         .step("ann comes in", &[(ANN, "1")], 1)
         .step("bob comes in", &[(BOB, "1")], 1)
         .step("cid comes in", &[(CID, "1")], 1)
@@ -1999,8 +1999,15 @@ fn things_that_sound(seed: u64) -> History {
         // Ida is still reading the news when the game closes for repairs.
         .connects(IDA, &[IDA, PASSWORD])
         .step("closed for repairs", &[(GOD, "wizlock")], 2)
-        .step("ida reads of the closure", &[(IDA, "")], 2)
-        .step("a menu hour", &[], usize::from(PULSES_IN_AN_HOUR))
+        .step("ida reads of the closure", &[(IDA, "")], 2);
+    // Keep Eve's wait exactly one hour. Bob leaves at the same point in
+    // the hour as he entered. Counting his things makes the bell briefly.
+    let since = story.next_pulse() - story.pulse_of("bob comes in");
+    let wait = (hour - since % hour) % hour;
+    story
+        .step("before bob leaves", &[], wait as usize)
+        .step("bob leaves", &[(BOB, "quit")], 1)
+        .step("a menu hour", &[], (hour - wait - 1) as usize)
         .step("still choosing", &[(GOD, "events p aff")], 2)
         .step("the spell wears off", &[], usize::from(PULSES_IN_AN_HOUR))
         .step("nothing left here", &[(GOD, "events p aff")], 2)
@@ -10355,6 +10362,18 @@ fn things_sound_from_the_same_pulse_on() {
             .filter(|(step, (_, _, pulses))| one.drawn.contains(&(step.to_string(), (0, *pulses))));
         let by_luck: Vec<_> = by_luck.map(|(step, _)| *step).collect();
         assert_eq!(by_luck, ["bob comes in"], "with seed {}", one.seed);
+        for (step, (name, _, pulses), drawn) in [
+            ("ann leaves", SOUNDING[0], false),
+            ("bob leaves", SOUNDING[1], true),
+        ] {
+            let read = &one.read[&(step.to_owned(), name.to_owned())];
+            assert!(read.contains("Goodbye, friend.."), "{step}: {read}");
+            assert_eq!(
+                one.drawn.contains(&(step.to_owned(), (0, pulses))),
+                drawn,
+                "{step}"
+            );
+        }
         let first = &one.read[&("they listen".to_owned(), GOD.to_owned())];
         assert_eq!(first.matches(" affect ").count(), 2, "{first}");
         let fade = "Your bless spell fades .";

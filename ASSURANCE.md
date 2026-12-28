@@ -986,6 +986,9 @@ player who goes on changing, and may promise this and no more:
   contents of complete item lists. Neither read needs aliases. The Kani proof of report
   selection includes both reads. The god command histories compare both starts, a key
   in a bag, a sounding item, two limits, incomplete lists and the four reports.
+  On departure the file already counts, and the same reader runs for its effects.
+  `things_sound_from_the_same_pulse_on` compares the first sound draw when a
+  player leaves at the start of an hour, and no such draw later in the hour.
 - **B9** A player's command comes through `interpret` and `ask`. A monster's special procedure
   uses `decides`. Both give an `Able` only if the user may try. A draw consumes it, and examples
   of making one or spending it twice do not compile.
