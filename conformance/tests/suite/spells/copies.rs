@@ -107,6 +107,30 @@ pub(super) fn try_luck(g: &mut Source, scene: &Scene, cast: &mut Cast) {
     cast.seed = seeds.next().unwrap();
 }
 
+/// The original keeps its old number. The new copy has no such past.
+pub(super) fn a_copy_has_no_old_save() {
+    let mut caster = super::somebody();
+    caster.mana = 30_000;
+    let mut scene = super::in_a_field(vec![caster]);
+    scene.things = vec![Thing::from_an_old_save(At::Carried(0))];
+    let seed = (0..4096)
+        .find(|seed| Seeded::new(*seed).number(1, 100) <= 5)
+        .expect("one successful clone");
+    let cast = Cast {
+        spell: game::skills::Skill::Clone,
+        source: game::spells::working::Source::Spell,
+        level: 50,
+        on: Some(On::Thing(0)),
+        seed,
+    };
+    let (theirs, _) = scene.server(&mut super::rig(), &cast);
+    let [original, copy] = &theirs.things[..] else {
+        panic!("no copy");
+    };
+    assert_eq!((original.number, copy.number), (32767, -1));
+    assert_eq!(scene.ours(&cast), theirs);
+}
+
 /// What has come of it.
 pub(super) fn noted(seen: &Seen, scene: &Scene, cast: &Cast) -> Vec<&'static str> {
     let read = |part: &str| {

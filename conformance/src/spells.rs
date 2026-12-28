@@ -424,6 +424,16 @@ impl Thing {
         thing
     }
 
+    /// Something with a number left in a save but no entry in the world.
+    pub fn from_an_old_save(at: At) -> Thing {
+        let missing = ItemNumber(32767);
+        assert!(Kinds::All.known().items.find(missing).is_none());
+        Thing {
+            number: missing,
+            ..Thing::new(at, ItemNumber::NONE)
+        }
+    }
+
     /// The driver only puts what is worn in its place, but in the game its wearer has all that it gives.
     /// So it gives nothing here but what is not for the wearer: what helps the thing itself
     /// (`APPLY_SAVING_SPELL` and `APPLY_SAVE_ALL`), and the pages of a book (`APPLY_BOOK_SPELL`).

@@ -1,5 +1,5 @@
 //! One step of the zone scan on three arbitrary entries, even out of order or repeated.
-use super::{Count, KindRef, Kinds, Numbered, Table};
+use super::{Count, ItemNumber, KindRef, Kinds, Numbered, Table, making};
 
 struct Entry(i32);
 
@@ -80,6 +80,10 @@ fn a_copy_comes_and_goes(look_again: bool) {
     // A number alone never acquires an entry, even when it matches one.
     assert!(!KindRef::from(number).has_place());
     assert!(KindRef::at(number, at).has_place());
+    let item = ItemNumber(number);
+    let from_file = KindRef::at(item, at);
+    assert!(making::copied_kind(from_file) == from_file);
+    assert!(making::copied_kind(item.into()) == ItemNumber::NONE.into());
     let entry = if look_again {
         KindRef::from(number)
     } else {

@@ -215,13 +215,10 @@ fn what_breaks_is_what_breaks_in_the_server() {
     // The number survives only in a save. Even brittle belongings
     // of this kind stay where they were when the acid reaches them.
     let mut old = in_a_field(vec![somebody()]);
-    let missing = ItemNumber(32767);
-    assert!(Kinds::All.known().items.find(missing).is_none());
     for at in [At::Worn(0, Slot::Shield), At::Carried(0)] {
         old.things.push(Thing {
-            number: missing,
             flags: ItemFlags::BRITTLE,
-            ..Thing::new(at, ItemNumber::NONE)
+            ..Thing::from_an_old_save(at)
         });
     }
     let (theirs, _) = old.server_suffers(&mut server, how, 50, Duels::Off, seed);

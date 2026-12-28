@@ -703,6 +703,7 @@ fn forms() {
 #[test]
 fn copies() {
     compare("copies");
+    copies::a_copy_has_no_old_save();
 }
 
 /// Some of what somebody or a group is given is sung.

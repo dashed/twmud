@@ -268,9 +268,9 @@ fn makes<R: Random>(
     rolled.put(place, parts.world).map_err(CannotMake::Put)
 }
 
-/// Another one like this, which comes to this place: `copy_object`, for the spell `clone`. What it has of
-/// this one is for [`making::copy_of`] to say. A pile has as many coins as this one, and nobody pays for
-/// them. If this one rots or fades away, so does the other, in as many hours.
+/// Places a copy made by the clone spell or the clan shop. See [`making::copy_of`] for what
+/// the copy inherits. A pile has as many coins as the original and nobody pays for them.
+/// If the original rots or fades away, so does the copy in as many hours.
 pub fn copy(
     of: ItemId,
     place: Place,

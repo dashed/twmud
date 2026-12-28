@@ -342,8 +342,18 @@ pub(crate) fn give_property(world: &mut World, item: ItemId, random: &mut impl R
     }
 }
 
-/// Another item like one that is in the world: `copy_object`. Nobody else makes a second one of what
-/// there is, and only the spell `clone` asks for it. None if there is no such item.
+/// clone_object copies the real entry. Only the original keeps a
+/// number retained for the next save.
+pub(super) fn copied_kind(entry: KindRef<ItemNumber>) -> KindRef<ItemNumber> {
+    if entry.has_place() {
+        entry
+    } else {
+        ItemNumber::NONE.into()
+    }
+}
+
+/// The clone spell and the clan shop both use `copy_object` to copy an existing item.
+/// Returns none if the original is gone.
 ///
 /// It is as that one is now, but for what luck changes in it, as in [`varied_item`]. In the world it is one
 /// more of its kind for what the zones allow. It has no coins, nothing is in it, and it is nobody's
@@ -356,7 +366,7 @@ pub fn copy_of(world: &mut World, item: ItemId, random: &mut impl Random) -> Opt
         ..ItemTraits::clone(of)
     };
     let hours = of.hours();
-    let (mut copy, added) = varied(of.entry(), like, random);
+    let (mut copy, added) = varied(copied_kind(of.entry()), like, random);
     world.count_property(added);
     copy.has_hours(hours);
     Some(copy)
