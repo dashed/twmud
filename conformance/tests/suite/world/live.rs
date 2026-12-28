@@ -486,6 +486,7 @@ fn a_number_has_one_room() {
     );
     let new = world.enter_room(room).unwrap();
     assert_eq!(world.find_room(RoomNumber(1)), Some(new));
+    assert_eq!(world.highest_room(), Some(RoomNumber(3)));
     assert!(new != id && world.room(id).is_none());
     let numbers = world.rooms().map(|(_, room)| room.number().0);
     assert_eq!(numbers.collect::<Vec<_>>(), [1, 2]);

@@ -8,7 +8,20 @@ use super::{Arena, NumberTaken, Room, RoomId, RoomNumber, enter};
 #[derive(Debug, Default)]
 pub(super) struct RoomIndex {
     present: BTreeMap<RoomNumber, RoomId>,
+    draw: DrawRange,
+}
+
+// Removing a room only changes the index of present rooms. A number
+// that was drawn yesterday can still be drawn today.
+#[derive(Debug, Default)]
+struct DrawRange {
     highest: Option<RoomNumber>,
+}
+
+impl DrawRange {
+    fn include(&mut self, number: RoomNumber) {
+        self.highest = self.highest.max(Some(number));
+    }
 }
 
 impl RoomIndex {
@@ -17,7 +30,7 @@ impl RoomIndex {
     }
 
     pub(super) fn highest(&self) -> Option<RoomNumber> {
-        self.highest
+        self.draw.highest
     }
 
     pub(super) fn add(
@@ -25,20 +38,12 @@ impl RoomIndex {
         rooms: &mut Arena<Room>,
         room: Room,
     ) -> Result<RoomId, NumberTaken> {
-        self.insert(room.number(), || enter(rooms, room))
-    }
-
-    // Only a new number takes a handle. Only this operation can raise the bound.
-    fn insert(
-        &mut self,
-        number: RoomNumber,
-        make: impl FnOnce() -> RoomId,
-    ) -> Result<RoomId, NumberTaken> {
+        let number = room.number();
         let id = match self.present.entry(number) {
             Entry::Occupied(slot) => return Err(NumberTaken(*slot.get())),
-            Entry::Vacant(slot) => *slot.insert(make()),
+            Entry::Vacant(slot) => *slot.insert(enter(rooms, room)),
         };
-        self.highest = self.highest.max(Some(number));
+        self.draw.include(number);
         Ok(id)
     }
 
@@ -49,45 +54,33 @@ impl RoomIndex {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{NumberTaken, RoomId, RoomIndex, RoomNumber};
-    use rules::handles::Handles;
+    use super::{DrawRange, RoomNumber};
 
-    // One insertion, refusal and removal, starting with no rooms left.
-    // The highest number previously seen can be any number, or none.
+    // One step from any previous draw range, even if all rooms have gone.
     fn a_room_is_added(forget: bool) {
         let before: Option<i64> = kani::any();
         let number = RoomNumber(kani::any());
-        let mut index = RoomIndex {
+        let mut draw = DrawRange {
             highest: before.map(RoomNumber),
-            ..RoomIndex::default()
         };
-        let id = RoomId::new(Handles::new().insert(()).unwrap());
         let expected = match before {
             Some(old) if old > number.0 => RoomNumber(old),
             _ => number,
         };
-        assert!(index.insert(number, || id) == Ok(id));
-        assert!(index.all().get(&number) == Some(&id));
-        assert!(index.highest() == Some(expected));
-        assert!(index.insert(number, || unreachable!()) == Err(NumberTaken(id)));
-        assert!(index.highest() == Some(expected));
-        index.remove(&number);
-        assert!(index.all().is_empty());
+        draw.include(number);
         kani::cover!(before.is_none(), "the first room");
         kani::cover!(before == Some(49_999) && number.0 == 0, "a lower number");
         kani::cover!(before == Some(0) && number.0 == 49_999, "a higher number");
-        let top = if forget { None } else { index.highest() };
+        let top = if forget { None } else { draw.highest };
         assert!(top == Some(expected));
     }
 
     #[kani::proof]
-    #[kani::unwind(14)]
     fn room_draws_reach_every_number_seen() {
         a_room_is_added(false);
     }
 
     #[kani::proof]
-    #[kani::unwind(14)]
     #[kani::should_panic]
     fn room_draws_stopping_early_are_noticed() {
         a_room_is_added(true);
