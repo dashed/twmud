@@ -465,6 +465,9 @@ fn gods_read_the_same_of_everything() {
     assert!(score.contains("100(100) hit"));
 
     // Before 0187 the strength line replaced the heading of a bow.
+    let more = More::default();
+    server.shows(&high, &more);
+    ours.shows(&more);
     let bow = shown(&mut server, &mut ours, &does(GOD, "stat", " bow"));
     let [Event::Read(GOD, text)] = bow.as_slice() else {
         panic!("the god alone reads about the bow");
