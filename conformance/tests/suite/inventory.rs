@@ -85,7 +85,11 @@ fn wrong_evidence(row: &Row) -> Option<String> {
             if row.coverage != Coverage::Changed || !row.evidence.iter().any(|e| e == TABLE) {
                 return Some("the table comparison must show the deliberate omission".into());
             }
-        } else if !row.evidence.iter().any(|e| crate::evidence::observes_pair(e)) {
+        } else if !row
+            .evidence
+            .iter()
+            .any(|e| crate::evidence::observes_pair(e))
+        {
             return Some("no paired story exercises this spelling".into());
         }
     }
