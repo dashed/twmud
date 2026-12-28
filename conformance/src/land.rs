@@ -1,6 +1,7 @@
 //! A small land that a test makes: rooms, and who and what is in them. It is laid out in the C++ server
 //! (`drive/land.h`) and in the world of `game`, where the two are then asked the same.
 
+use std::collections::BTreeSet;
 use std::mem;
 
 use game::calendar::SECONDS_IN_A_YEAR;
@@ -563,7 +564,7 @@ pub struct Thing {
     pub effects: Vec<(i64, i64)>,
     /// It is of the only kind there is, which has the number 1. All others are of none.
     pub of_a_kind: bool,
-    /// It is a board, of the kind with this number. Only [`telling`](crate::telling) has boards.
+    /// One of the boards or clan items with a real entry in the driver.
     pub board: Option<i32>,
     /// It is of the kind with this number, one of the goods: see [`hero`](crate::hero).
     pub of: Option<i32>,
@@ -630,6 +631,19 @@ impl Character {
 }
 
 impl Land {
+    /// drive/telling.c assigns each of these numbers an entry.
+    /// is_board covers both boards and the goods of a clan keep.
+    pub(crate) fn goods(&self) -> Goods {
+        let mut goods = Goods::default();
+        let numbers = self.items.iter().filter_map(|thing| thing.board);
+        for number in numbers.collect::<BTreeSet<_>>() {
+            goods.items.push_str(&format!(
+                "#{number}\nboard~\na board~\nA board.~\n~\n24 0 1\n0 0 0 0\n1 1 0\n0 0 0\n"
+            ));
+        }
+        goods
+    }
+
     /// Gives each monster what it has from its kind, so that the server has the same. A weapon makes a
     /// monster stronger, and does so in both servers when it gets it: that is not from its kind.
     pub fn ask_monsters(&mut self) {
@@ -829,7 +843,7 @@ pub struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     pub fn new(land: &'a Land) -> Ours<'a> {
-        Ours::with_goods(land, &Goods::default())
+        Ours::with_goods(land, &land.goods())
     }
 
     pub fn with_goods(land: &'a Land, goods: &Goods) -> Ours<'a> {
@@ -1064,11 +1078,20 @@ impl<'a> Ours<'a> {
     }
 
     fn enter_item(&mut self, thing: &Thing) {
-        let mut item = blank(match (thing.board.or(thing.of), thing.of_a_kind) {
-            (Some(number), _) => ItemNumber(number),
-            (None, true) => ItemNumber(1),
-            (None, false) => ItemNumber::NONE,
-        });
+        let mut item = if let Some(number) = thing.board {
+            // The driver gives the item a real entry and all its own fields.
+            let table = self.world.item_kinds();
+            let kind = table.find(ItemNumber(number)).expect("an is_board entry");
+            let mut item = game::world::making::exact_item(kind, &mut Beat(0));
+            *item = Default::default();
+            item
+        } else {
+            blank(match (thing.of, thing.of_a_kind) {
+                (Some(number), _) => ItemNumber(number),
+                (None, true) => ItemNumber(1),
+                (None, false) => ItemNumber::NONE,
+            })
+        };
         item.name = thing.words.clone();
         item.short_description = thing.name.clone();
         item.description = Some(thing.description.clone());

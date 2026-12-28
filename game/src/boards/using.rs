@@ -88,7 +88,11 @@ pub fn hears(
 
 fn board_near(world: &World, who: CharacterId) -> Option<(BoardNumber, ItemId)> {
     let mut floor = world.items_in(Place::Room(world.room_of(who)?));
-    floor.find_map(|item| Some((BoardNumber::of(world.item(item)?.number())?, item)))
+    floor.find_map(|item| {
+        let entry = world.item(item)?.entry();
+        let number = world.item_kinds().indexed_number(entry)?;
+        Some((BoardNumber::of(number)?, item))
+    })
 }
 
 fn opened(game: &mut impl Boarding, board: BoardNumber, item: ItemId) -> Needs {

@@ -4921,7 +4921,23 @@ fn trade(seed: u64) -> History {
     let [bob, cid] = [(BOB, 5), (CID, 50)].map(|(name, level)| wanted(name, level));
     let often = [(BOB, "balance"), (CID, "balance")].repeat(40);
     let story = KEEPS.iter().fold(
-        History::new("trade", seed, city_with_an_inn),
+        History::new("trade", seed, |label| {
+            let world = city_with_an_inn(label);
+            edit(&world, "tinyworld.obj", 3097, |_| {
+                let board = |color| {
+                    format!(
+                        "#3097\n{color}board~\na {color} board~\nA {color} board.~\n~\n\
+                         24 0 1\n10 0 0 0\n1 1 0\n0 0 0\n"
+                    )
+                };
+                board("red") + &board("blue")
+            });
+            let file = world.lib().join("3097.messages");
+            if file.exists() {
+                fs::remove_file(file).unwrap();
+            }
+            world
+        }),
         |story, (name, room, _)| story.player(name, in_room(*room, name), false).log_in(name),
     );
     let story = KEEPS
@@ -5140,6 +5156,26 @@ fn trade(seed: u64) -> History {
         .player(GOD, god, false)
         .log_in(GOD)
         .step("after the sale", &[(GOD, "world")], 4)
+        // A board in front of the bank's own board. Only one of
+        // these two answers Look, and that one needs the highest rank.
+        .step(
+            "blue in front",
+            &[
+                (GOD, "load o full blueboard"),
+                (GOD, "drop blueboard"),
+                (GOD, "look at board"),
+            ],
+            5,
+        )
+        .step(
+            "red in front",
+            &[
+                (GOD, "load o full redboard"),
+                (GOD, "drop redboard"),
+                (GOD, "look at board"),
+            ],
+            5,
+        )
         .step(
             "the keep",
             &[(GOD, "goto 363"), (GOD, "look"), (GOD, "list")],
@@ -11968,6 +12004,8 @@ fn procedures_do_the_same() {
             ),
             ("the keep", GOD, missing),
             ("the bank", ANN, "The board is empty!"),
+            ("blue in front", GOD, "This is a bulletin board."),
+            ("red in front", GOD, "you can't understand anything on the board."),
             (
                 "the bank of the guilds",
                 ANN,

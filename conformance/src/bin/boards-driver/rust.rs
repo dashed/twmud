@@ -7,9 +7,9 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use conformance::disk::Files;
-use conformance::land::{Character, Land, Ours, Room as LandRoom};
+use conformance::land::{Character, Land, Ours, Room as LandRoom, Thing};
 use conformance::movement::flag::ACT_ISNPC;
-use conformance::places::blank;
+use conformance::places::{Place as In, blank};
 use conformance::shapes::{in_shape, somebody};
 use conformance::telling::seeded;
 use conformance::world::NOW;
@@ -76,6 +76,17 @@ fn land() -> &'static Land {
     static LAND: OnceLock<Land> = OnceLock::new();
     LAND.get_or_init(|| Land {
         rooms: vec![LandRoom::default(); 2],
+        items: BOARDS
+            .into_iter()
+            .enumerate()
+            .map(|(room, number)| Thing {
+                place: In::Room(room),
+                board: Some(number.0),
+                words: "board bulletin".into(),
+                values: NEEDS,
+                ..Thing::default()
+            })
+            .collect(),
         characters: vec![Character {
             words: "wolf".into(),
             name: "a wolf".into(),
@@ -92,15 +103,7 @@ const WOLF: MonsterNumber = MonsterNumber(1);
 
 impl Rest {
     fn new(files: Files) -> Rest {
-        let Ours {
-            mut world, rooms, ..
-        } = Ours::new(land());
-        for (board, room) in BOARDS.into_iter().zip(&rooms) {
-            let mut board = blank(board);
-            board.name = "board bulletin".into();
-            board.values = NEEDS;
-            world.add_item(board, Place::Room(*room)).unwrap();
-        }
+        let Ours { world, rooms, .. } = Ours::new(land());
         Rest {
             world,
             room: rooms[0],

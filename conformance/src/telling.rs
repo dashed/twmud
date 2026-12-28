@@ -635,7 +635,7 @@ pub struct Ours<'a> {
 
 impl<'a> Ours<'a> {
     pub fn new(scene: &'a Scene) -> Ours<'a> {
-        Ours::with_goods(scene, &Goods::default())
+        Ours::with_goods(scene, &scene.land.goods())
     }
 
     pub fn with_goods(scene: &'a Scene, goods: &Goods) -> Ours<'a> {
