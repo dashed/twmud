@@ -9,8 +9,8 @@ mod installed {
     mod without_template {
         use super::*;
 
-        fn of_kind(world: &World, who: CharacterId) { //~ assigned-procedures
-            let _ = world.numbered_monster(who);
+        fn of_kind(world: &World, who: CharacterId, kind: MonsterNumber) -> bool { //~ assigned-procedures
+            world.numbered_monster(who) == Some(kind)
         }
     }
 
