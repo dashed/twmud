@@ -423,7 +423,7 @@ static void everything(void)
         room_info(&message, ch);
         /* without IAC SB GMCP and IAC SE */
         message.text[message.length - 2] = 0;
-        printf("],\"map\":");
+        printf("],\"hit\":%d,\"max_hit\":%d,\"map\":", GET_HIT(ch), ch->points.max_hit);
         put_text((char *)message.text + 3);
         putchar('}');
     }

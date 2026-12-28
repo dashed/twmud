@@ -302,6 +302,8 @@ pub struct Now {
     pub fights: Option<usize>,
     pub position: i64,
     pub moves: i64,
+    /// The current hit points and their limit before the addition for age.
+    pub hit_points: [i64; 2],
     /// For so many pulses they do nothing by themselves.
     pub waits: i64,
     pub affected: i64,
@@ -378,10 +380,11 @@ impl Land {
         let numbers = numbers.collect();
         let mut all: Vec<_> = kinds.into_iter().map(|(is, number)| (number, is)).collect();
         all.sort();
+        // The driver starts each monster with 100 hit points. A one-sided die adds one.
         let files = all.into_iter().map(|(number, (_, body, level, position))| {
             format!(
                 "#{number}\nbody~\na body~\nA body.\n~\n~\n{body} 0 0 S\n\
-                 {level} 20 10 1d1+4 1d2+0\n10 50\n{position} 8 0\n"
+                 {level} 20 10 1d1+99 1d2+0\n10 50\n{position} 8 0\n"
             )
         });
         (numbers, files.collect())
@@ -597,7 +600,7 @@ impl Server {
         let one = Character::new(0);
         let who = game
             .world
-            .enter_player(login("Walker"), one.newcomer(), one.player());
+            .enter_player(login("Walker"), one.newcomer(0), one.player());
         assert!(game.world.room_of(who).is_none());
         let mut terminal = Terminal::default();
         let mut client = Client::greeted();
@@ -717,6 +720,7 @@ fn now(character: &Value) -> Option<Now> {
         fights: one(&character["fights"]),
         position: number("position"),
         moves: number("moves"),
+        hit_points: [number("hit"), number("max_hit")],
         waits: number("waits"),
         affected: number("affected"),
         effects: effects.map(|e| e.as_str().unwrap().to_string()).collect(),
@@ -822,7 +826,7 @@ impl Character {
         assert!(!is_monster || self.drunk == 0, "no monster gets drunk");
         let id = match is_monster {
             true => world.new_monster(kind, NOW, &mut Lowest).unwrap(),
-            false => world.enter_player(login("Walker"), self.newcomer(), self.player()),
+            false => world.enter_player(login("Walker"), self.newcomer(100), self.player()),
         };
         if is_monster && self.body & flag::ACT_POLYSELF != 0 {
             let theirs = levels(self.classes, self.level);
@@ -910,9 +914,14 @@ impl Character {
         player
     }
 
-    /// The body of a player.
-    fn newcomer(&self) -> Newcomer {
+    /// Only a player in a room starts with a limit too. The unplaced
+    /// player of the GMCP comparison has just been cleared.
+    fn newcomer(&self, most_hit_points: i32) -> Newcomer {
         let nothing = Text::default;
+        let numbers = Numbers {
+            most_hit_points,
+            ..Numbers::default()
+        };
         Newcomer {
             about: About {
                 short_description: nothing(),
@@ -929,7 +938,7 @@ impl Character {
                 default_position: Position::Standing.into(),
                 beat: 0,
             },
-            causes: Causes::new(Numbers::default(), OwnFlags::OfRace, Effects::default()),
+            causes: Causes::new(numbers, OwnFlags::OfRace, Effects::default()),
             energy: Energy::new(0, 0),
             life: Life::new(
                 100,
@@ -979,7 +988,7 @@ impl<'a> Ours<'a> {
         // Whoever attacks them is nowhere, and has nothing else to do with the walk.
         for (who, id) in land.characters.iter().zip(&characters) {
             for _ in 0..who.attackers {
-                let one = Character::new(0).newcomer();
+                let one = Character::new(0).newcomer(0);
                 let one = world.enter_player(login("Attacker"), one, Player::default());
                 world.start_fight(one, *id).unwrap();
             }
@@ -1086,6 +1095,10 @@ impl<'a> Ours<'a> {
                 fights: world.opponent(*who).map(number),
                 position: is.life().position().number().into(),
                 moves: is.energy().movement().into(),
+                hit_points: [
+                    is.life().hit_points().into(),
+                    world.numbers_of(*who)?.most_hit_points.into(),
+                ],
                 waits: waits.of(world, *who, self.land.characters[number(*who)].connected),
                 affected: world.flags_of(*who)?.affected.0.cast_signed(),
                 effects: effects.map(|(name, _)| name.to_string()).collect(),
