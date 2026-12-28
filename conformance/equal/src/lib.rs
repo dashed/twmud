@@ -45,6 +45,8 @@ mod lesson;
 #[cfg(kani)]
 mod level;
 #[cfg(all(kani, feature = "game"))]
+mod limits;
+#[cfg(all(kani, feature = "game"))]
 mod mistake;
 #[cfg(kani)]
 mod position;

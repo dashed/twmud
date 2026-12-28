@@ -472,7 +472,9 @@ static void property(int choice = -1)
 static void limits(void)
 {
     struct index_data kinds[1] = {{0}}, *all = obj_index;
-    int kind = argument(), level = argument(), top = top_of_objt, limit, init, count, i;
+    int kind = argument();
+    long level = argument();
+    int top = top_of_objt, limit, init, count, i;
 
     obj_index = kinds;
     top_of_objt = 0;

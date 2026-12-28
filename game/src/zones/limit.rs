@@ -35,7 +35,8 @@ pub fn is_item_wanted(
     if is_any_number(limit) {
         return true;
     }
-    let chance = match level {
+    // The item keeps its long level. UnderLimit takes an int at each reset.
+    let chance = match level as i32 {
         ..100 => 95,
         100..120 => 85,
         120.. => 65,
