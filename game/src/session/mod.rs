@@ -125,10 +125,8 @@ enum Stage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Refusal {
     /// The door is locked for them, or they typed too many wrong passwords.
-    Locked,
-    /// The world closed while they read the news. Their spells still have a clock
-    /// until this connection ends, just as on the preceding page.
-    AfterNews(MenuEffects),
+    /// Any spells read for this connection last until it ends.
+    Locked(MenuEffects),
     /// They are none who could play, or their save cannot be read.
     Closed,
 }
@@ -1251,7 +1249,7 @@ impl Stage {
             Stage::ChangePassword(_) | Stage::RetypeChange(..) => "PASS_CHNGE",
             Stage::City(_) => "SLCT_CITY",
             Stage::Playing(..) => "PLAYING",
-            Stage::Refused(_, Refusal::Locked | Refusal::AfterNews(_)) => "WIZLCK_MSG",
+            Stage::Refused(_, Refusal::Locked(_)) => "WIZLCK_MSG",
             Stage::Refused(_, Refusal::Closed) => "CLOSE",
         }
     }

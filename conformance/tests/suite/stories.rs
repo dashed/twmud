@@ -9346,6 +9346,7 @@ fn the_log(seed: u64) -> History {
         name: b"ribbon".to_vec(),
         ..item(7, -1)
     });
+    people[2].affects.push(blessing_for(20, 7));
     people[2].objects.push(Object {
         vnum: 32060,
         name: b"relic".to_vec(),
@@ -9396,7 +9397,10 @@ fn the_log(seed: u64) -> History {
             ],
             8,
         )
-        .connects(CID, &[CID, "a", "b", "c", "d"])
+        .connects(CID, &[CID, "a", "b", "c"])
+        .step("the notice waits", &[(GOD, "events p aff")], 2)
+        .step("propcid answers", &[(CID, "d")], 2)
+        .step("the notice is gone", &[(GOD, "events p aff")], 2)
         .hangs_up(DEE, 5)
         .connects(DEE, &[DEE, PASSWORD])
         .stop()
@@ -11752,6 +11756,8 @@ fn gods_read_of_the_log_what_they_want() {
             GOD,
             "[Too many attempts: Propcid (127.0.0.1)]",
         ),
+        ("the notice waits", GOD, " affect 3 20 7 0"),
+        ("the notice is gone", GOD, "Pulse Events: ("),
         ("propfay answers", FAY, "Last connected from"),
         ("propfay answers", FAY, "[Adding Propfay to "),
         (
@@ -11771,6 +11777,7 @@ fn gods_read_of_the_log_what_they_want() {
         ("no such topic", ANN, no_help),
         ("no such topic", EVE, no_help),
         ("extra description answers", GOD, no_help),
+        ("the notice is gone", GOD, " affect 3 20 7 0"),
         ("cid answers", CID, no_help),
         ("for any god", EVE, any),
         ("in a monster", GOD, "[Page"),

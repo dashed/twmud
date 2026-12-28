@@ -20,6 +20,14 @@ use crate::random::Random;
 use crate::world::number::RoomNumber;
 use crate::world::template::without_space;
 
+impl Stage {
+    /// The notice keeps the last read until the next input ends this connection.
+    fn locked(account: Option<Account>) -> Stage {
+        let (name, spells) = account.map(|a| (Some(a.name), a.menu)).unwrap_or_default();
+        Stage::Refused(name, Refusal::Locked(spells))
+    }
+}
+
 /// Somebody who has a name and a password, and no character yet.
 #[derive(Clone, Debug)]
 pub(super) struct Named {
@@ -177,13 +185,11 @@ impl<O: Outside> Step<'_, O> {
             Stage::Class(sized) => Some(self.class(sized, line)),
             Stage::Behavior(classed) => Some(self.behavior(classed, line)),
             Stage::Approval(newcomer, asked) => self.approve(newcomer, asked),
-            Stage::News(mut player) => {
+            Stage::News(player) => {
                 self.answer.say(MENU);
                 if self.sessions.door.locked && player.account().trust == 0 {
                     self.answer.say(texts::LOCKED);
-                    let name = Some(player.name().clone());
-                    let spells = std::mem::take(player.menu_effects());
-                    return Some(Stage::Refused(name, Refusal::AfterNews(spells)));
+                    return Some(Stage::locked(Some(player.into_account())));
                 }
                 Some(Stage::Menu(player))
             }
@@ -249,7 +255,7 @@ impl<O: Outside> Step<'_, O> {
                     self.answer.say("Sorry, ");
                     self.answer.say(name.as_bytes());
                     self.answer.say(", no new characters at this time\n\r");
-                    return Some(Stage::Refused(None, Refusal::Locked));
+                    return Some(Stage::locked(None));
                 }
                 if self.outside.is_monster(&name) {
                     self.answer.say(texts::ILLEGAL_NAME);
@@ -304,7 +310,7 @@ impl<O: Outside> Step<'_, O> {
             let name = account.name.as_bytes();
             self.logs(&[b"Too many attempts: ", name, b" (", self.host, b")"].concat());
             self.answer.say("Too many attempts.\n\r");
-            return Some(Stage::Refused(Some(account.name), Refusal::Locked));
+            return Some(Stage::locked(Some(account)));
         };
         self.answer.say("Wrong password.\n\rPassword: ");
         self.answer.echo.extend(ECHO_OFF);

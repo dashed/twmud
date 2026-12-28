@@ -82,7 +82,7 @@ impl Stage {
             | Stage::RetypeChange(player, _)
             | Stage::Deleting(player)
             | Stage::City(player) => player.menu_effects(),
-            Stage::Refused(_, super::Refusal::AfterNews(menu)) => menu,
+            Stage::Refused(_, super::Refusal::Locked(menu)) => menu,
             _ => return None,
         };
         menu.0.as_deref_mut()

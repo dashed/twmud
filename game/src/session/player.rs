@@ -60,6 +60,10 @@ impl Player {
         &self.0
     }
 
+    pub(super) fn into_account(self) -> Account {
+        self.0
+    }
+
     pub(super) fn menu_effects(&mut self) -> &mut super::MenuEffects {
         &mut self.0.menu
     }
