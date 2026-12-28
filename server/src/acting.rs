@@ -286,6 +286,8 @@ impl Scene for Acting<'_> {
                 if let Source::Program = self.source
                     && let Some(actor) = self.play.game.world.character(given.who)
                     && !actor.is_player()
+                    && game::telling::Connections::attention(&self.play, given.who)
+                        == Attention::Away
                 {
                     self.play.game.called.insert(Called::ByProgram(command));
                 }
