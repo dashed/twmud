@@ -475,6 +475,8 @@ impl<W: World + ?Sized> Run<'_, W> {
         if comparison.value.is_empty() {
             return Answer::Yes;
         }
+        // The variable still exists when its character or item has left.
+        let value = value.now(self.world, self.moment).kept();
         let (text, number) = match &value {
             Value::Number(number) => (&b""[..], *number as i32),
             Value::Text(text) => (text.bytes(), i32::from(!text.bytes().is_empty())),
