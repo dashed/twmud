@@ -8047,8 +8047,11 @@ fn whoever_is_purged(seed: u64) -> History {
         log_flags: 0,
         ..expert(GUARDS, EVE, Class::Mage, &[Skill::PolymorphSelf])
     };
-    let story = History::new("purged", seed, |label| {
+    fn city_with_bell(label: &str) -> World {
         let world = city_of_gods(label);
+        let bell =
+            ">command_prog(knock, ch=$n) {\n SendToChar(\"The bell rings.\", ch)\n return 1\n}\n";
+        give_room_script(&world, 3111, "bell", bell);
         // When Ann is sent to the Void it wakes. Its command brings another monster
         // into the room that is being taken away, ahead of the secretary.
         let zones = world.lib().join("tinyworld.zon");
@@ -8056,7 +8059,8 @@ fn whoever_is_purged(seed: u64) -> History {
         files.extend(fs::read(&zones).unwrap());
         fs::write(zones, files).unwrap();
         world
-    });
+    }
+    let story = History::new("purged", seed, city_with_bell);
     // A god who was away. Only a login would give him a fresh purse.
     let mut hal = god(HAL, PARK);
     // A dwarf. Only in one telling does an effect give him infravision too.
@@ -8139,6 +8143,8 @@ fn whoever_is_purged(seed: u64) -> History {
             &[
                 (DEE, "goto 3111"),
                 (DEE, "load o 3022"),
+                (DEE, "knock"),
+                (DEE, "rpstat 3111"),
                 (DEE, "drop sword"),
                 (DEE, "load m secretary"),
                 (DEE, "transfer propann"),
@@ -8157,6 +8163,8 @@ fn whoever_is_purged(seed: u64) -> History {
                 (DEE, "look"),
                 (ANN, "look"),
                 (DEE, "goto 3111"),
+                (DEE, "knock"),
+                (DEE, "rpstat 3111"),
                 (DEE, "goto propbob"),
             ],
         ),
@@ -10891,6 +10899,9 @@ fn whoever_is_purged_leaves_the_same() {
         ("they are back", BOB, "thing 1"),
         // He got it when the last save was over.
         ("they are back", BOB, "danish"),
+        ("a room fills", DEE, "The bell rings."),
+        ("a room fills", DEE, "Roomprogs2:"),
+        ("it is gone", DEE, "Has no roomprogams2 attached to it."),
         ("a room goes", ANN, "fluid fountain"),
         ("a room goes", DEE, "A drunk tumbles into the Void."),
         ("a room goes", DEE, "The secretary tumbles into the Void."),
@@ -10920,7 +10931,7 @@ fn whoever_is_purged_leaves_the_same() {
             "Sorry, but you cannot do that here!",
         ),
     ];
-    told.are_read_in(&reads, &[]);
+    told.are_read_in(&reads, &[("it is gone", DEE, "The bell rings.")]);
 }
 
 #[test]

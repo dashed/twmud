@@ -22,7 +22,7 @@ use super::world::{
     PLACES_TO_WEAR, ValueHere, ValueIn, World,
 };
 use super::wrong::Wrong;
-use crate::world::number::{self as world, MonsterNumber, RoomNumber};
+use crate::world::number::{self as world, MonsterNumber};
 
 /// How many rounds there are from one turn of a room or an item to the next, unless its program
 /// says it.
@@ -277,7 +277,10 @@ impl Moment {
         let (name, value) = match owner {
             Owner::Character(who) => ("$t", somebody::<W>(self.here(world, who)?)),
             Owner::Item(item) => ("$o", Value::Item(Some(self.here(world, item)?))),
-            Owner::Room(room) => ("$rm", Value::Room(Some(room))),
+            Owner::Room(room) => {
+                world.room_with_script(room)?;
+                ("$rm", Value::Room(Some(room)))
+            }
         };
         Some(Given {
             name: name.as_bytes(),
@@ -305,7 +308,7 @@ impl Programs {
                 let number = world.number_of_item(item, ItemNumber::Number);
                 self.items.get(&world::ItemNumber(number as i32))
             }
-            Owner::Room(room) => self.rooms.get(&RoomNumber(world.number_of_room(room))),
+            Owner::Room(room) => self.rooms.get(&world.room_with_script(room)?),
         };
         script.map(|script| &**script)
     }

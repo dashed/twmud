@@ -5,7 +5,7 @@ use crate::random::Chances;
 use crate::world::flags::{MonsterFlags, RoomFlags};
 use crate::world::flags::{MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Habits, Unbound};
-use crate::world::number::ZoneNumber;
+use crate::world::number::{RoomNumber, ZoneNumber};
 
 use super::old::{self, Act};
 use super::script::Function;
@@ -123,6 +123,8 @@ pub trait World:
 
     fn room(&self, number: i64) -> Option<Self::Room>;
     fn number_of_room(&self, room: Self::Room) -> i64;
+    /// Only while this room still owns its program.
+    fn room_with_script(&self, room: Self::Room) -> Option<RoomNumber>;
     fn zone_of(&self, room: Self::Room) -> ZoneNumber;
     fn name_of_room(&self, room: Self::Room) -> &[u8];
     fn flags_of_room(&self, room: Self::Room) -> i64;

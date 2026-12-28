@@ -329,6 +329,13 @@ impl World {
         &self.programs
     }
 
+    /// Only a live room can own a program. A new room with the same number
+    /// starts with none, even while the old program is still compiled.
+    pub fn room_with_script(&self, room: RoomId) -> Option<RoomNumber> {
+        let number = self.room(room)?.number();
+        self.programs.rooms.contains_key(&number).then_some(number)
+    }
+
     pub(crate) fn total_rooms(&self) -> usize {
         self.rooms.len()
     }
@@ -444,6 +451,7 @@ impl World {
         self.ends_in(id);
         let room = self.rooms.remove(id).ok_or(CannotRemove::Gone)?;
         self.by_number.remove(&room.number());
+        self.programs.rooms.remove(&room.number());
         Ok(room)
     }
 

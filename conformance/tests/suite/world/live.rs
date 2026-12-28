@@ -457,7 +457,13 @@ fn items_are_counted_as_they_come_and_go() {
 /// A room is found by its number until it goes, and two never have the same one.
 #[test]
 fn a_number_has_one_room() {
-    let mut world = world();
+    let mut files = files(&lib());
+    files.insert("progs/roomprog.ini", b"1 bell\n2 bell\n".to_vec());
+    files.insert(
+        "progs/roomprogs/bell.prg",
+        b">command_prog(knock) { return 1 }\n".to_vec(),
+    );
+    let mut world = World::new(template::load(&files).unwrap().definitions);
     let id = world.find_room(RoomNumber(1)).unwrap();
     let room = world.room(id).unwrap().clone();
     assert_eq!(world.enter_room(room.clone()), Err(NumberTaken(id)));
@@ -475,7 +481,10 @@ fn a_number_has_one_room() {
     world.leave(wolf);
     world.put(sword, Place::Room(id)).unwrap();
     assert_eq!(world.remove_room(id), Err(CannotRemove::InUse));
+    assert_eq!(world.room_with_script(id), Some(RoomNumber(1)));
     world.put(sword, Place::Carried(wolf)).unwrap();
+    // A failed attempt takes nothing from the room.
+    assert_eq!(world.programs().rooms.len(), 2);
     assert_eq!(world.remove_room(id).as_ref(), Ok(&room));
     assert_eq!(world.remove_room(id), Err(CannotRemove::Gone));
     assert_eq!(world.enter(wolf, id), Err(CannotEnter::Gone));
@@ -488,6 +497,13 @@ fn a_number_has_one_room() {
     assert_eq!(world.find_room(RoomNumber(1)), Some(new));
     assert_eq!(world.highest_room(), Some(RoomNumber(3)));
     assert!(new != id && world.room(id).is_none());
+    let neighbor = world.find_room(RoomNumber(2)).unwrap();
+    assert_eq!(world.room_with_script(neighbor), Some(RoomNumber(2)));
+    assert_eq!(world.room_with_script(id), None);
+    assert_eq!(world.room_with_script(new), None);
+    // A successful one also takes its program. The number can be used again.
+    let scripts: Vec<_> = world.programs().rooms.keys().copied().collect();
+    assert_eq!(scripts, [RoomNumber(2)]);
     let numbers = world.rooms().map(|(_, room)| room.number().0);
     assert_eq!(numbers.collect::<Vec<_>>(), [1, 2]);
     fits(&world);

@@ -367,6 +367,10 @@ impl<P> program::World for Play<'_, P> {
         room.map_or(NOWHERE, |room| room.number().0)
     }
 
+    fn room_with_script(&self, room: RoomId) -> Option<RoomNumber> {
+        self.game.world.room_with_script(room)
+    }
+
     fn zone_of(&self, room: RoomId) -> ZoneNumber {
         let room = self.game.world.room(room);
         room.map_or(ZoneNumber(0), |room| room.zone)

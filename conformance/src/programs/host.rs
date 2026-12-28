@@ -22,7 +22,7 @@ use game::program::{
 use game::random::{Chances, Random};
 use game::world::flags::{AffectFlags, MonsterFlags};
 use game::world::live::{Habits, Unbound};
-use game::world::number::ZoneNumber;
+use game::world::number::{RoomNumber, ZoneNumber};
 use rules::experience;
 use rules::life::Living;
 
@@ -1052,6 +1052,11 @@ impl World for Host<'_> {
 
     fn number_of_room(&self, room: Where) -> i64 {
         room.0
+    }
+
+    fn room_with_script(&self, room: Where) -> Option<RoomNumber> {
+        // The small world has the same rooms throughout a history.
+        Some(RoomNumber(room.0))
     }
 
     fn zone_of(&self, room: Where) -> ZoneNumber {
