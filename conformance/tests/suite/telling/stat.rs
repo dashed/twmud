@@ -6,10 +6,11 @@ use conformance::stat::{Ground, Lasting, More, Wear};
 use conformance::telling::PLR_CONTINUOUS;
 use game::effects::change::Change;
 use game::slot::Slot;
+use game::world::code::{Code, ItemKind};
 use game::world::number::Direction;
 use game::world::template::Extra;
 
-use super::looking::{both, does, in_one};
+use super::looking::{both, does, in_one, shown};
 use super::oneself::some_own;
 use super::*;
 use crate::shapes::takes_shape;
@@ -442,10 +443,15 @@ fn gods_read_the_same_of_everything() {
     let mut high = scene(vec![seer, wolf]);
     high.connections = vec![Some(GOD)];
     high.land.ask_monsters();
+    high.land.items.push(Thing {
+        kind: ItemKind::FireWeapon.number().into(),
+        values: [10, 2, 3, 1],
+        ..thing("bow", "a yew bow")
+    });
     let mut ours = both(&mut server, &high, 1);
     // Both start with 100 of 100. A player's age raises the limit a little.
     let look = does(GOD, "look", " at seer");
-    let read = super::looking::shown(&mut server, &mut ours, &look);
+    let read = shown(&mut server, &mut ours, &look);
     let [Event::Read(GOD, text)] = read.as_slice() else {
         panic!("the god alone looks");
     };
@@ -457,6 +463,16 @@ fn gods_read_the_same_of_everything() {
     let score = String::from_utf8_lossy(text.as_bytes());
     assert!(score.contains("a level 130 Lady Slaver"));
     assert!(score.contains("100(100) hit"));
+
+    // Before 0187 the strength line replaced the heading of a bow.
+    let bow = shown(&mut server, &mut ours, &does(GOD, "stat", " bow"));
+    let [Event::Read(GOD, text)] = bow.as_slice() else {
+        panic!("the god alone reads about the bow");
+    };
+    let text = String::from_utf8_lossy(text.as_bytes());
+    assert!(text.contains("Object name: [bow]"));
+    assert!(text.contains("Item type: FIRING WEAPON\n\rShort description: a yew bow"));
+    assert!(text.contains("Strength to draw: 10\n\rTohit: 2\n\rMax range/Todam: 3\n\rType: 1"));
 
     for trust in [5, 6, 7, 8, 9] {
         let mut scene = examining(trust);
