@@ -66,6 +66,7 @@ fn a_copy_comes_and_goes(look_again: bool) {
     let mut kinds = Kinds::new(Table::for_proof(vec![Entry(a), Entry(b), Entry(c)]));
     for count in &mut kinds.counts {
         count.in_game = kani::any_where(|before: &u32| *before < u32::MAX);
+        count.in_files = kani::any_where(|before: &u32| *before < u32::MAX);
     }
     let before = [kinds.counts[0], kinds.counts[1], kinds.counts[2]];
     let at: u16 = kani::any();
@@ -92,6 +93,13 @@ fn a_copy_comes_and_goes(look_again: bool) {
     }
     if gained {
         kinds.drops(entry);
+        kinds.file_counts(entry, true);
+        for (i, old) in before.iter().enumerate() {
+            let mut expected = *old;
+            expected.in_files += u32::from(i == slot);
+            assert!(kinds.counts[i] == expected);
+        }
+        kinds.file_counts(entry, false);
     }
     assert!(kinds.counts.as_slice() == before);
 }

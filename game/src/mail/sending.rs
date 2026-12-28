@@ -335,7 +335,7 @@ impl<G: Mailing> Owner<G> for Letter<'_> {
         pays(game, *who);
         let world = game.world_mut();
         if let Some(sent) = world.remove_item(*item) {
-            world.letter_counts(to.as_str().as_bytes(), sent.number());
+            world.letter_counts(to.as_str().as_bytes(), &sent);
         }
         true
     }

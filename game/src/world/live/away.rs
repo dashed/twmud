@@ -11,13 +11,15 @@
 
 use std::collections::BTreeMap;
 
-use super::World;
+use super::{Item, World};
 use crate::save::FileName;
 use crate::session::Name;
 use crate::world::number::ItemNumber;
+use crate::world::template::{ItemTemplate, KindRef};
 
 /// By the name of the player, in small letters.
-type Files = BTreeMap<Vec<u8>, Vec<ItemNumber>>;
+type Entries = Vec<KindRef<ItemNumber>>;
+type Files = BTreeMap<Vec<u8>, Entries>;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Away {
@@ -30,8 +32,12 @@ pub(super) struct Away {
 impl World {
     /// The save of `name` has these items from now on, and no others.
     pub(crate) fn save_has(&mut self, name: &[u8], items: impl Iterator<Item = ItemNumber>) {
-        let known = items.filter(|item| self.items.count(*item).is_some());
-        let kinds = known.collect();
+        // A save is read back by number. Unlike a newly posted item it has
+        // no record of the position in the old server's index.
+        let kinds = items
+            .filter_map(|number| self.items.table.find(number))
+            .map(ItemTemplate::entry)
+            .collect();
         self.changes_save(name, |saves, name| {
             saves.insert(name, kinds);
         });
@@ -64,21 +70,21 @@ impl World {
             return;
         }
         let kinds = self.away.saves.get(&name.to_ascii_lowercase());
-        for number in kinds.into_iter().flatten() {
-            if let Some(count) = self.items.count_mut(*number) {
-                match counts {
-                    true => count.in_files += 1,
-                    false => count.in_files -= 1,
-                }
-            }
+        for entry in kinds.into_iter().flatten() {
+            self.items.file_counts(*entry, counts);
         }
     }
 
-    /// One more letter waits for `name`, with this in it: `count_letter`.
-    pub(crate) fn letter_counts(&mut self, name: &[u8], item: ItemNumber) {
-        let kinds = self.count_in_file([item].into_iter());
+    /// Keep exactly the row of the sent item until this letter is removed,
+    /// even if reading the letter will make a different item by number.
+    pub(crate) fn letter_counts(&mut self, name: &[u8], item: &Item) {
+        let Some(kind) = self.items.table.find(item.entry()) else {
+            return;
+        };
+        let entry = kind.entry();
+        self.items.file_counts(entry, true);
         let letters = self.away.letters.entry(name.to_ascii_lowercase());
-        letters.or_default().extend(kinds);
+        letters.or_default().push(entry);
     }
 
     /// The letters for `name` are deleted: `uncount_letters`.
@@ -108,43 +114,29 @@ impl World {
         }
     }
 
-    /// Says which of them count: an item can be of no kind.
-    fn count_in_file(&mut self, items: impl Iterator<Item = ItemNumber>) -> Vec<ItemNumber> {
-        let mut kinds = Vec::new();
-        for number in items {
-            if let Some(count) = self.items.count_mut(number) {
-                count.in_files += 1;
-                kinds.push(number);
-            }
-        }
-        kinds
-    }
-
-    fn uncount_in_file(&mut self, kinds: Option<Vec<ItemNumber>>) {
-        for number in kinds.into_iter().flatten() {
-            if let Some(count) = self.items.count_mut(number) {
-                count.in_files -= 1;
-            }
+    fn uncount_in_file(&mut self, kinds: Option<Entries>) {
+        for entry in kinds.into_iter().flatten() {
+            self.items.file_counts(entry, false);
         }
     }
 
     pub(super) fn check_files(&self) -> Vec<String> {
-        let kinds = self.items.table.iter().map(|kind| kind.number);
+        let kinds = self.items.table.iter().map(ItemTemplate::entry);
         let is_away = |name: &[u8]| self.find_player(&Name::saved(name.to_vec())).is_none();
         let saves = self.away.saves.iter().filter(|(name, _)| is_away(name));
         let files = saves.chain(&self.away.letters).map(|(_, kinds)| kinds);
         let counting: Vec<_> = files.collect();
-        let wrong = kinds.filter(|number| {
+        let wrong = kinds.filter(|entry| {
             let there = counting
                 .iter()
                 .copied()
                 .flatten()
-                .filter(|kind| *kind == number);
-            let count = self.items.count(*number);
+                .filter(|kind| *kind == entry);
+            let count = self.items.count(*entry);
             count.is_some_and(|count| count.in_files as usize != there.count())
         });
         wrong
-            .map(|number| format!("item {number} counts wrongly for files"))
+            .map(|entry| format!("item {} counts wrongly for files", entry.number()))
             .collect()
     }
 }

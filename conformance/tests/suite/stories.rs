@@ -108,6 +108,9 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     // The game knows them in another way: by their file, by their connection, by who is in the room.
     ("commands", "post thing propbob"),
     ("commands", "post thing propdee"),
+    // Bob is offline. Both packages must wait for him.
+    ("two of a number", "post redbell propbob"),
+    ("two of a number", "post bluebell propbob"),
     ("the log", "post clasp propjan"),
     ("the log", "post ribbon propbob"),
     ("gods", "auth propgus wait  a bit"),
@@ -10638,6 +10641,7 @@ fn commands_of_gods_do_the_same() {
 fn load_keeps_the_kind_chosen_by_name() {
     fn twins(label: &str) -> World {
         let world = empty_world(label);
+        fs::create_dir_all(world.lib().join("mail/p")).unwrap();
         let fox = |name| {
             format!(
                 "#{DUMMY}\n{name}fox~\na {name} fox~\nA {name} fox.\n~\nGrey.\n~\n\
@@ -10686,8 +10690,10 @@ fn load_keeps_the_kind_chosen_by_name() {
         world
     }
     let trial = |seed| {
-        let [_, _, _, god] = people([GUARDS; 4]);
+        let [_, bob, _, mut god] = people([GUARDS; 4]);
+        god.points.gold = 2000;
         History::new("two of a number", seed, twins)
+            .player(BOB, bob, false)
             .player(GOD, god, false)
             .log_in(GOD)
             .step(
@@ -10712,6 +10718,16 @@ fn load_keeps_the_kind_chosen_by_name() {
                 10,
             )
             .step("a call", &[(GOD, "say copper"), (GOD, "say violet")], 8)
+            .step(
+                "letters waiting",
+                &[
+                    (GOD, "post redbell propbob"),
+                    (GOD, "post bluebell propbob"),
+                    (GOD, "show objects redbell"),
+                    (GOD, "show objects bluebell"),
+                ],
+                12,
+            )
             .step("they go", &[(GOD, "drop all"), (GOD, "purge")], 6)
             .stop()
     };
@@ -10727,6 +10743,10 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("which one", GOD, "Has no objprogams2 attached"),
             ("a call", GOD, "A fox listens."),
             ("a call", GOD, "A fox answers."),
+            ("letters waiting", GOD, "500 coins, and a a red bell."),
+            ("letters waiting", GOD, "500 coins, and a a blue bell."),
+            ("letters waiting", GOD, "   2    -1  redbell"),
+            ("letters waiting", GOD, "   2    -1  bluebell"),
             ("they go", GOD, "A bell rings."),
         ],
         &[],

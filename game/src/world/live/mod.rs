@@ -248,6 +248,17 @@ impl<T: Numbered> Kinds<T> {
             count.in_game -= 1;
         }
     }
+
+    /// What a save or a waiting letter adds to a limit. Take it back from
+    /// the very same entry when the file stops counting.
+    fn file_counts(&mut self, entry: KindRef<T::Number>, counts: bool) {
+        if let Some(count) = self.count_mut(entry) {
+            match counts {
+                true => count.in_files += 1,
+                false => count.in_files -= 1,
+            }
+        }
+    }
 }
 
 impl Kinds<MonsterTemplate> {
