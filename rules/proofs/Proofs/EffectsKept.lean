@@ -8,8 +8,8 @@ variable {W : Type}
 private theorem saves_one (copy : core.marker.Copy W) (e : lasting.Effect W) :
     e.kept copy = ok e.saved := by
   unfold lasting.Effect.kept lasting.Effect.saved
-  cases e.lasts <;> simp [lasting.Lasts.upkeep, lift, signed_word] <;>
-    (repeat' split) <;> simp_all
+  cases e.lasts <;> simp [lasting.Lasts.upkeep, lift, signed_word]
+  (repeat' split) <;> simp_all
 
 theorem only_effects_without_upkeep_are_written_in_order :
     OnlyEffectsWithoutUpkeepAreWrittenInOrder W := by
