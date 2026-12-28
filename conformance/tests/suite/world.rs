@@ -432,7 +432,13 @@ fn a_world_is_only_what_its_files_say() {
 
     // With -s the shop file is skipped. Programs still load, and
     // the flagged shifter begins with the numbers of its ordinary kind.
-    let mut little = live::with_monsters(&[3, 1505, 1505, 5432]);
+    // Give the ordinary assignments to flagged kinds that usually keep
+    // shops, have no flag, or have no entry at all in the shipped world.
+    let mut little = live::with_monsters(&[
+        3, 162, 1163, 1505, 1505, 1506, 1808, 2935, 3000, 3003, 3004, 3034, 3040, 3042, 3043, 3044,
+        3045, 3161, 3166, 3167, 3169, 3605, 3679, 3680, 3838, 5432, 6813, 6814, 8003, 8005, 8007,
+        8023, 16116, 16117, 16118, 31570, 32432,
+    ]);
     for (file, bytes) in &mut little.0 {
         if file == "tinyworld.mob" {
             *bytes = String::from_utf8_lossy(bytes)
@@ -441,27 +447,32 @@ fn a_world_is_only_what_its_files_say() {
         }
     }
     let lib = write(&little);
-    let original = run(Build::Normal, &lib, &["plain".into(), "7".into()], 20);
-    let (_, after) = original.out.split_once("begins\n").unwrap();
-    let (theirs, _) = after.split_once("done\n").unwrap();
-    // Only the entry reachable by number begins here.
-    assert_eq!(theirs.matches("1505 is not found").count(), 1);
+    let compare = |how: &str, definitions| {
+        let original = run(Build::Normal, &lib, &[how.into(), "7".into()], 20);
+        let (_, after) = original.out.split_once("begins\n").unwrap();
+        let (theirs, _) = after.split_once("done\n").unwrap();
+        // Only the entry reachable by number begins here.
+        assert_eq!(theirs.matches("1505 is not found").count(), 1);
+        let ours = world::beginners(definitions, 7);
+        assert_eq!(ours.len(), theirs.lines().count());
+        for (one, expected) in ours.iter().zip(theirs.lines()) {
+            assert_eq!(one, expected);
+        }
+    };
     let opt = server::options::Options::read(["-s", "1025"].map(Into::into)).unwrap();
     let usual = server::options::Options::read(["1025".into()]).unwrap();
     let disk = server::files::Files::of(&lib);
     let read = disk.of_the_world(usual.specials).unwrap();
     assert!(read.get(SHOPS).is_some());
+    compare("begins", template::load(&read).unwrap().definitions);
     let read = disk.of_the_world(opt.specials).unwrap();
     let loaded = template::load(&read).unwrap();
     assert!(read.get(SHOPS).is_none());
-    delete(lib);
     let all = loaded.definitions;
     assert!(!all.programs.monsters.is_empty());
     assert!(all.shops.is_empty());
-    assert_eq!(
-        world::beginners(all.clone(), 7),
-        theirs.lines().collect::<Vec<_>>()
-    );
+    compare("plain", all.clone());
+    delete(lib);
     let night = server::options::Options::read(["-x", "1025"].map(Into::into)).unwrap();
     let chaos = night.world(template::Definitions::default());
     assert!(chaos.is_chaos_night());
