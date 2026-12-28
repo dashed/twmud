@@ -252,6 +252,106 @@ fn the_evidence_of_the_inventory_must_run() {
     assert!(both.iter().all(|n| !known.contains(&n.id)));
 }
 
+/// Only synthetic identities. Each deliberate substitution must fail for its own reason.
+#[test]
+fn a_rehearsal_needs_the_package_that_was_played() {
+    use conformance::evidence::rehearsal::{digest, review};
+    use inventory::Coverage;
+
+    let files = scratch("candidate");
+    let commit = "0123456789012345678901234567890123456789";
+    let archive = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    for system in ["linux", "macos"] {
+        let path = files.join(system);
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("tw"), format!("{system} launcher")).unwrap();
+        fs::write(path.join("server"), format!("{system} game")).unwrap();
+    }
+    fs::write(files.join("image.tar.zst"), b"abc").unwrap();
+
+    let receipts = |system: On, phases: &[&str], suffix: &str| {
+        let dir = files.join(system.to_string());
+        let tw = digest(&dir.join("tw")).unwrap();
+        let server = digest(&dir.join("server")).unwrap();
+        let mut text = String::new();
+        for phase in phases {
+            let what = format!("{commit} tw={tw} server={server}{suffix}");
+            text += &format!("rehearsal\t{system}/{phase}\t{what}\n");
+        }
+        if system == On::Linux {
+            text += "suite\tsynthetic::case\tok\n";
+        }
+        (system, log("rehearsal.tsv", &text).unwrap())
+    };
+    let linux = [
+        "launch",
+        "replacement",
+        "rollback",
+        "resume",
+        "future",
+        "concurrent",
+        "crash",
+        "reboot",
+        "timing",
+        "campaign",
+    ];
+    let mac = ["launch", "recording"];
+    let both = [
+        receipts(On::Linux, &linux, &format!(" image={archive}")),
+        receipts(On::Macos, &mac, ""),
+    ];
+    let mut pair: Vec<_> = inventory::list()
+        .into_iter()
+        .filter(|row| row.kind == "command" && row.facts[0] == "454")
+        .collect();
+    assert_eq!(pair.len(), 2);
+    // Stand-ins for the two different spellings. Neither changes the real inventory.
+    for row in &mut pair {
+        row.coverage = Coverage::Rust;
+        row.evidence = vec!["synthetic::case".into()];
+    }
+    let check = |rows: &[inventory::Row], runs: &[(On, Ran)]| {
+        review(&files, commit, rows, &[], runs).unwrap().0
+    };
+    assert_eq!(check(&pair, &both), Vec::<String>::new());
+    let missing = check(&pair, &both[..1]);
+    assert!(missing.iter().any(|why| why == "no macos rehearsal"));
+    let dirty = format!("{commit}-dirty");
+    assert!(review(&files, &dirty, &pair, &[], &both).is_err());
+    let mut one = pair.clone();
+    let unobserved = one.iter_mut().find(|row| row.name == "mpstat").unwrap();
+    unobserved.coverage = Coverage::Unobserved;
+    unobserved.evidence.clear();
+    assert_eq!(
+        check(&one, &both),
+        ["command mpstat: missing Rust disposition"]
+    );
+    for (at, phases) in [linux.as_slice(), mac.as_slice()].into_iter().enumerate() {
+        for phase in phases {
+            let mut runs = both.clone();
+            let absent = format!("{}/{phase}", runs[at].0);
+            runs[at].1.retain(|(id, _)| id.name != absent);
+            let missing = check(&pair, &runs);
+            assert_eq!(missing.len(), 1);
+            assert!(missing[0].contains(&absent));
+        }
+    }
+    for (file, phase) in [
+        ("linux/server", "linux/launch"),
+        ("linux/tw", "linux/reboot"),
+        ("image.tar.zst", "linux/replacement"),
+        ("macos/tw", "macos/recording"),
+        ("macos/server", "macos/launch"),
+    ] {
+        let original = fs::read(files.join(file)).unwrap();
+        fs::write(files.join(file), b"different").unwrap();
+        let wrong = check(&pair, &both);
+        assert!(wrong.iter().any(|why| why.contains(phase)), "{wrong:?}");
+        fs::write(files.join(file), original).unwrap();
+    }
+    fs::remove_dir_all(files).unwrap();
+}
+
 const CARGO: &str = "   Compiling conformance v0.1.0 (/twmud/conformance)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.10s
 \x1b[1m\x1b[92m     Running\x1b[0m unittests src/lib.rs (target/debug/deps/tw-0c8d8a8bd1b0e8a5)

@@ -48,9 +48,19 @@ impl Tw {
         confined: Option<&Path>,
         adjust: impl FnOnce(&mut Command),
     ) -> Tw {
+        Tw::launch(&tw(), world, label, confined, adjust)
+    }
+
+    fn launch(
+        launcher: &Path,
+        world: &World,
+        label: &str,
+        confined: Option<&Path>,
+        adjust: impl FnOnce(&mut Command),
+    ) -> Tw {
         let said = world.root.join(label);
         let file = File::create(&said).unwrap();
-        let mut command = Command::new(tw());
+        let mut command = Command::new(launcher);
         adjust(&mut command);
         command.arg("--dir").arg(&world.root);
         if let Some(server) = confined {

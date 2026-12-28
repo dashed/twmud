@@ -2,6 +2,8 @@
 //! `inventory.tsv` ask for on this system, all of it for the commit that is checked out; and on the
 //! other one too, if some of them are from there. Prints a report for that commit. README.md, "What
 //! must have run", says how to make the logs.
+//! With --rehearsal PACKAGE before the logs, require the two platforms,
+//! a disposition for every registration and results for the same files.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -34,13 +36,25 @@ fn main() -> ExitCode {
 fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     let mut needs = list("evidence.tsv", needs)?;
     let may_be_slow = list("slow.tsv", may_be_slow)?;
-    needs.extend(from_inventory(&needs, &inventory::list()));
+    let rows = inventory::list();
+    let (package, folders) = match folders {
+        [mode, path, logs @ ..] if mode == Path::new("--rehearsal") => (Some(path), logs),
+        [mode] if mode == Path::new("--rehearsal") => {
+            return Err("expected --rehearsal PACKAGE LOGS...".into());
+        }
+        _ => (None, folders),
+    };
 
     let commit = commit()?;
     let runs = folders.iter().map(|logs| folder(logs, &commit));
     let runs = runs.collect::<Result<Vec<_>, _>>()?;
     let system = On::here();
-    let (mut problems, report) = judge_all(&needs, &runs, system);
+    let (mut problems, report) = if let Some(path) = package {
+        conformance::evidence::rehearsal::review(path, &commit, &rows, &needs, &runs)?
+    } else {
+        needs.extend(from_inventory(&needs, &rows));
+        judge_all(&needs, &runs, system)
+    };
     let places = properties::places(repo(), "conformance/tests/suite")?;
     let generated = folders.iter().zip(&runs);
     let generated = generated.map(|(logs, (from, _))| Ok((*from, properties::folder(logs)?)));

@@ -2,9 +2,11 @@
 //! the recording, using only the ordinary generated world and clients.
 
 use std::fs::{self, File};
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 
+use conformance::asked::Asked;
+use conformance::evidence::rehearsal::digest;
 use conformance::playable::PASSWORD;
 use conformance::server::{Client, Ports, World};
 use machine::recording::Format;
@@ -35,13 +37,23 @@ fn same_file(first: &Path, second: &Path) {
 }
 
 pub(super) fn play_and_watch() {
+    let launcher = crate::supervisor::tw();
+    let binary = crate::supervisor::game_binary();
+    exercise(&launcher, &binary, None);
+    if let Some(output) = Asked::MacRehearsal.path() {
+        let files = output.join("macos").canonicalize().unwrap();
+        exercise(&files.join("tw"), &files.join("server"), Some(&output));
+    }
+}
+
+fn exercise(launcher: &Path, binary: &Path, receipt: Option<&Path>) {
     let world = World::for_client("recorded-mac");
     let ports = Ports::reserve();
     let mut hero = player();
     hero.aliases.push((b"mark".to_vec(), b"1".to_vec()));
     fs::write(world.save_path(NAME), hero.encode()).unwrap();
-    let binary = crate::supervisor::game_binary();
-    let mut serve = Tw::run(&world, "serve", |cmd| {
+    let events = world.root.join("play.jsonl");
+    let mut serve = Tw::launch(launcher, &world, "serve", None, |cmd| {
         cmd.args([
             "serve",
             "--time-travel",
@@ -49,16 +61,26 @@ pub(super) fn play_and_watch() {
             "--port",
             &ports.first.to_string(),
         ])
-        .env("TW_SERVER", &binary)
+        .env("TW_EVENTS", &events)
+        .env("TW_SERVER", binary)
         // The first moment and the ones after changing time must
         // be available without waiting for a periodic copy.
         .env("TW_TIMELINE_EVERY_MS", "3600000");
     });
     serve.wait_until_it_says("server is ready");
-    check_server(&world, &serve, &binary);
+    let process = check_server(&world, &serve, binary);
+    let observed = receipt.map(|output| {
+        let active = crate::timeline::program(serve.child.id().try_into().unwrap()).unwrap();
+        assert_eq!(
+            active.canonicalize().unwrap(),
+            launcher.canonicalize().unwrap()
+        );
+        let child = crate::timeline::program(process).unwrap();
+        (output, digest(&active).unwrap(), digest(&child).unwrap())
+    });
 
     let ask = |words: &[&str], expected: &str| {
-        let mut command = Tw::run(&world, "query", |cmd| {
+        let mut command = Tw::launch(launcher, &world, "query", None, |cmd| {
             // A replay must use the archived server even in a different
             // checkout where the current build has gone away.
             cmd.args(words).env("TW_SERVER", world.root.join("absent"));
@@ -93,15 +115,18 @@ pub(super) fn play_and_watch() {
     // A successful undo also makes that moment reachable again.
     let answer = ask(&["timeline"], "1 moment to go back to");
     assert!(answer.contains("undo last rewind"));
-    check_server(&world, &serve, &binary);
+    check_server(&world, &serve, binary);
     serve.interrupt();
+    let supervisor = serve.child.id();
     let stopped = serve.ends_well();
+    crate::supervisor::played(&events, supervisor, process);
+    assert!(stopped.contains("the server is confined:"), "{stopped}");
     assert!(!stopped.contains("starting the server (run "), "{stopped}");
     let third = saved(&world, b"3");
 
     let archive = world.root.join("recordings/1");
     let program = archive.join("server");
-    same_file(&binary, &program);
+    same_file(binary, &program);
     let name = world.save_path(NAME);
     let lib = world.lib();
     let relative = name.strip_prefix(&lib).unwrap();
@@ -126,6 +151,13 @@ pub(super) fn play_and_watch() {
         assert_eq!(&check_save(&played, mark), expected);
         assert_eq!(saved(&world, b"3"), third);
         assert_eq!(check_save(&original, b"1"), first);
+    }
+    if let Some((output, tw, server)) = observed {
+        assert_eq!(digest(launcher).unwrap(), tw);
+        assert_eq!(digest(&program).unwrap(), server);
+        let mut file = File::create_new(output.join("observed")).unwrap();
+        writeln!(file, "tw={tw} server={server}").unwrap();
+        file.sync_all().unwrap();
     }
     world.delete();
 }

@@ -15,6 +15,8 @@ use serde_json::Value;
 use crate::inventory::{Row, SWEEP};
 use crate::{properties, spock};
 
+pub mod rehearsal;
+
 pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";
 /// The outcome of a test that passed and of a model whose rules hold.
 const OK: &str = "ok";

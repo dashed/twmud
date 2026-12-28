@@ -75,6 +75,8 @@ asked! {
     ProgramCases = "PROGRAM_CASES", ShortCut;
     /// The file for a line on each property. `log-tests.sh` sets it itself.
     PropertiesLog = "PROPERTIES_LOG", Harmless;
+    /// Also exercise the actual Mac package after the ordinary comparison.
+    MacRehearsal = "REHEARSE_MACOS", Harmless;
     /// Longer games are replayed for so long, whatever they come to.
     ReplaySeconds = "REPLAY_SECONDS", ShortCut;
     /// Only these commands.
