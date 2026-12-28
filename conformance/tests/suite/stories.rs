@@ -9812,8 +9812,16 @@ fn visitors(seed: u64) -> History {
         )
         .step("a mortal", &[(GOD, change)], 5)
         .step("same cafe", &[(GOD, "get bread"), (EVE, "look room")], 5)
-        .step("away from the cafe", &[(GOD, "goto 3010"), (GOD, "transfer propeve")], 5)
-        .step("back to the cafe", &[(GOD, "goto 3106"), (GOD, "transfer propeve")], 5)
+        .step(
+            "away from the cafe",
+            &[(GOD, "goto 3010"), (GOD, "transfer propeve")],
+            5,
+        )
+        .step(
+            "back to the cafe",
+            &[(GOD, "goto 3106"), (GOD, "transfer propeve")],
+            5,
+        )
         .step("breakfast", &[(GOD, "get bread")], 5)
         .stop()
 }
