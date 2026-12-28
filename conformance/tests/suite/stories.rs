@@ -5753,6 +5753,13 @@ fn fights(seed: u64) -> History {
                 .replace("2 0 0 A 1", "3 0 0 A 1")
                 .replace("50 20 -30 30000 1d1+0", "8 20 20 30000 1d1+0")
         });
+        // An ogre mage of its usual level. Give it enough hit points for the whole fight.
+        edit(&world, "tinyworld.mob", 257, |monster| {
+            toughen(monster)
+                .replace("dummy~", "apprentice~")
+                .replace("2 0 0 A 1", "3 0 0 A 1")
+                .replace("50 20 -30 30000 1d1+0", "6 20 20 30000 1d1+0")
+        });
         world
     }
     let healthy = |room, name| {
@@ -5873,6 +5880,13 @@ fn fights(seed: u64) -> History {
         .step("a dragon comes", &[(GOD, "load m 2021")], 4)
         .step("the dragon breathes", &[(EVE, "hit dragon")], 36)
         .step("fay breathes", &[(FAY, "breath poisongas")], 20)
+        .step(
+            "the apprentice comes",
+            &[(GOD, "purge dragon"), (GOD, "load m 257")],
+            3,
+        )
+        .step("the apprentice fights", &[(EVE, "hit apprentice")], 24)
+        .step("what it spent", &[(GOD, "stat apprentice")], 3)
         .stop()
 }
 
@@ -11225,10 +11239,16 @@ fn fights_are_the_same() {
             (when, FAY, trapped),
             (when, GOD, "A billowing green cloud of poison gas"),
             ("fay breathes", FAY, "You breath..."),
+            // All four spells in its first set have equal merit against Eve. Lava storm
+            // takes the highest level. It cannot cast it yet, but each of two attempts
+            // costs half of 30. It received 200 before it took up its class.
+            ("what it spent", GOD, "Fighting: Propeve"),
+            ("what it spent", GOD, "Mana p.:[170/260+"),
         ],
         &[
             ("a dragon comes", GOD, "rears back and inhales..."),
             (when, GOD, trapped),
+            ("the apprentice fights", GOD, "Lava erupts from below."),
         ],
     );
 }
