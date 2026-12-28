@@ -9777,6 +9777,47 @@ fn the_same_hands_and_gold_at_blackjack() {
     );
 }
 
+/// Changing office keeps the visitor in the cafe. Leaving and coming back
+/// as a mortal brings the food from the ordinary room reset.
+fn visitors(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = empty_world(label);
+        edit(&world, "tinyworld.zon", 480, |zone| {
+            assert!(zone.contains("3147 10 6"));
+            // A food reset with -1 is certain, even after the initial load.
+            zone.replace("3147 10 6", &format!("3147 10 1\nO 0 {BREAD} -1 {CAFE}"))
+        });
+        world
+    }
+    let god = |name, trust| Save {
+        trust,
+        god_info: [1, -1],
+        ..in_room(GROCER, name)
+    };
+    let change = if seed == SEEDS[0] {
+        "@set trust propeve 0"
+    } else {
+        "wizset init propeve noposition"
+    };
+    History::new("visitors", seed, world)
+        .player(GOD, god(GOD, 10), false)
+        .player(EVE, god(EVE, 5), false)
+        .log_in(GOD)
+        .log_in(EVE)
+        .step("visit", &[(GOD, "goto 3106"), (EVE, "goto 3106")], 5)
+        .step(
+            "still a god",
+            &[(GOD, "@set trust propeve 3"), (GOD, "get bread")],
+            5,
+        )
+        .step("a mortal", &[(GOD, change)], 5)
+        .step("same cafe", &[(GOD, "get bread"), (EVE, "look room")], 5)
+        .step("away from the cafe", &[(GOD, "goto 3010"), (GOD, "transfer propeve")], 5)
+        .step("back to the cafe", &[(GOD, "goto 3106"), (GOD, "transfer propeve")], 5)
+        .step("breakfast", &[(GOD, "get bread")], 5)
+        .stop()
+}
+
 /// A sweep, before anybody has been idle long enough to go to Limbo.
 /// One connected player holds the zone open for both. The god is elsewhere.
 fn swept(seed: u64) -> History {
@@ -9837,6 +9878,27 @@ fn whoever_waits_goes_to_the_same_void() {
         ],
         &[],
     );
+
+    let visit = tell_all(visitors, &not_yet);
+    let bread = "You get a loaf of bread";
+    visit.are_read_in(
+        &[
+            ("still a god", GOD, "trust set to 3."),
+            ("same cafe", EVE, "Park Cafe"),
+            ("back to the cafe", EVE, "Park Cafe"),
+            ("breakfast", GOD, bread),
+        ],
+        &[("still a god", GOD, bread), ("same cafe", GOD, bread)],
+    );
+    for one in &visit.tellings {
+        let read = &one.read[&("a mortal".to_owned(), GOD.to_owned())];
+        let result = if one.seed == SEEDS[0] {
+            "trust set to 0."
+        } else {
+            "is now a noposition with default god commands."
+        };
+        assert!(read.contains(result), "{read}");
+    }
 
     let told = tell_all(swept, &not_yet);
     let leaves = "[clean_one_room: Sending character to the void]";

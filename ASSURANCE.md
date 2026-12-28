@@ -854,8 +854,12 @@ player who goes on changing, and may promise this and no more:
   Its walks drive the Rust server. A sweep never clears the Void. The two servers agree
   on the order of its visitors, the sleep after a sweep and who wakes the zone next.
   Kani checks the same room selection for clearing and for putting the zone to sleep.
-  Ways around it: `room_mut` can put a room into another zone, and a god who becomes a mortal in a
-  zone that sleeps would be there, which nothing does yet; `making::varied_item` makes something
+  Its Rust driver follows the same player through a change of office with `wizset`.
+  The model covers that change outside the zone or while it is open.
+  `stories::whoever_waits_goes_to_the_same_void` checks both commands during a visit.
+  A god who becomes mortal in a sleeping zone stays there until leaving.
+  The next ordinary visit wakes it. The comparison uses `@set trust` and `wizset init`.
+  A caller of `room_mut` can move a room to another zone. `making::varied_item` makes something
   without asking for a limit, beside `newcomers` (`World::new_monster` is only for that one, which
   `world-through-its-owner` sees to);
   and dropping a `Waiting` taken from the heart loses the timer. The model

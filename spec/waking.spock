@@ -160,7 +160,8 @@ impl Zone {
         }
     }
 
-    // A god takes the trust of somebody away.
+    // A god takes the trust of somebody away. This model covers the change outside
+    // this zone or while it is open. The driver asks the same player to give up office.
     action becomes_mortal(self, p: Player) -> Zone {
         require p in self.gods;
         require self.is_open() || !(p in self.is_in) || MISTAKE == BecomesOneThere;
@@ -362,5 +363,12 @@ test waking_rust {
 test waking_begins_again {
     ..waking_rust;
     args = ["--begins-again"];
+    expect = diverges;
+}
+
+// The visitor chooses an office that still carries trust.
+test waking_keeps_a_god {
+    ..waking_rust;
+    args = ["--keeps-office"];
     expect = diverges;
 }

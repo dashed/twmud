@@ -689,12 +689,14 @@ fn both_servers_follow_the_model_of_zones() {
 /// god waits for nothing.
 #[test]
 fn the_rust_server_wakes_a_zone_as_the_model_does() {
-    spock_test("spec/waking.spock")
+    let walks = spock_test("spec/waking.spock")
         .driver("waking-driver", env!("CARGO_BIN_EXE_waking-driver"))
         .gives(&[
             agrees("waking_rust"),
             differs("waking_begins_again", "Zone::goes_on", &["sleeps", "left"]),
+            differs("waking_keeps_a_god", "Zone::becomes_mortal", &["gods"]),
         ]);
+    walks.assert_often("--rust", 25, &["becomes_mortal"]);
 }
 
 /// The first zone ends at 20, the second has no rooms and the third ends at 29.

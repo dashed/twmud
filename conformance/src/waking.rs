@@ -1,9 +1,15 @@
 //! The Rust server through the steps of `spec/waking.spock`: a zone that sleeps, and three who want to
 //! go there. What a step does there is done here by `game`, and how things are is read from its world.
 
-use game::calendar::EPOCH;
+use game::calendar::{Clock, EPOCH, UnixTime};
+use game::channels::log::LogLine;
 use game::newcomers::Parts;
 use game::pulse::Heart;
+use game::random::{Chances, Random};
+use game::save::{InFile, Installed};
+use game::sight::View;
+use game::telling::{Attention, Connections, Noticed, Pages, Stage};
+use game::world::live::player::Player as Saved;
 use game::world::live::{CannotEnter, CharacterId, RoomId, Things, Timer, World};
 use game::world::number::{RoomNumber, ZoneNumber};
 use game::world::template::{self, Files};
@@ -27,9 +33,17 @@ const QUIET: usize = 1;
 const STEPS: i64 = 4;
 const STANDING: i8 = Position::Standing as i8;
 
-pub struct Waking {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mistake {
+    None,
     /// Who wants to come in begins a reset of their own, also when one is on its way.
-    begins_again: bool,
+    BeginsAgain,
+    /// The visitor changes to another office instead of leaving it.
+    KeepsOffice,
+}
+
+pub struct Waking {
+    mistake: Mistake,
     world: World,
     zones: Zones,
     heart: Heart<Timer>,
@@ -46,7 +60,7 @@ pub struct Waking {
 }
 
 impl Waking {
-    pub fn new(begins_again: bool) -> Waking {
+    pub fn new(mistake: Mistake) -> Waking {
         let mut files = Files::default();
         for (name, bytes) in small::files(&small::driven()) {
             files.insert(name, bytes);
@@ -55,7 +69,14 @@ impl Waking {
         let mut world = World::new(loaded.definitions);
         let room = |zone| world.find_room(RoomNumber(small::room(zone, 0).into()));
         let (here, outside) = (room(STAGE).unwrap(), room(QUIET).unwrap());
-        let players = [false, false, true].map(|god| new_player(&mut world, STANDING, god));
+        let mut zeus = Saved::default();
+        zeus.rank.trust = 9;
+        zeus.rank.god.commands = u32::MAX;
+        let players = [
+            new_player(&mut world, STANDING, false),
+            new_player(&mut world, STANDING, false),
+            crate::zones::visitor(&mut world, STANDING, zeus),
+        ];
         for who in players {
             let _ = world.enter(who, outside).unwrap();
         }
@@ -68,7 +89,7 @@ impl Waking {
             drop(event);
         }
         Waking {
-            begins_again,
+            mistake,
             world,
             zones,
             heart,
@@ -105,7 +126,7 @@ impl Waking {
     /// forgot them or they reentered. Count resets and ask whether the zone sleeps.
     /// The separate two-server comparison uses room zero itself.
     pub fn sweeps_around_somebody(reenters: bool) -> (usize, bool) {
-        let mut game = Waking::new(false);
+        let mut game = Waking::new(Mistake::None);
         assert!(game.wants_in(0) && game.tries(0));
         while game.goes_on() {}
         assert!(game.tries(0) && game.is_in(0) && game.clears());
@@ -194,7 +215,7 @@ impl Waking {
             Err(CannotEnter::Gone) => panic!("{} is gone", PLAYERS[who]),
             Err(CannotEnter::Asleep(zone)) => {
                 self.waits[who] = true;
-                let begins_again = self.begins_again;
+                let begins_again = self.mistake == Mistake::BeginsAgain;
                 let (zones, mut parts) = self.zones_and_parts();
                 self.going = match begins_again {
                     true => Some(zones.reset(zone, &mut parts)),
@@ -217,22 +238,21 @@ impl Waking {
         true
     }
 
-    /// Nothing takes the trust of somebody yet. So here comes somebody else, who has none, and is
-    /// where they were.
+    /// The model only changes a rank outside the zone or while the zone is open.
+    /// The command acts on the same visitor, in the same room.
     fn becomes_mortal(&mut self, who: usize) -> bool {
         let is_open = self.world.is_open(self.zone());
         if !self.is_god(who) || self.is_in(who) && !is_open {
             return false;
         }
-        let room = self.world.room_of(self.players[who]).unwrap();
-        let things = Things::Go;
-        drop(
-            self.world
-                .extract_unsaved(self.players[who], things)
-                .unwrap(),
-        );
-        self.players[who] = new_player(&mut self.world, STANDING, false);
-        let _ = self.world.enter(self.players[who], room).unwrap();
+        let visitor = self.players[who];
+        let room = self.world.room_of(visitor).unwrap();
+        let change: &[u8] = match self.mistake {
+            Mistake::KeepsOffice => b"init self builder",
+            _ => b"init self noposition",
+        };
+        game::gods::powers::wizset(self, visitor, change);
+        assert_eq!(self.world.room_of(visitor), Some(room));
         true
     }
 
@@ -305,5 +325,63 @@ impl Waking {
         let (zones, mut parts) = self.zones_and_parts();
         self.going = Some(zones.due(waiting, true, &mut parts));
         true
+    }
+}
+
+impl View for Waking {
+    fn world(&self) -> &World {
+        &self.world
+    }
+
+    fn night(&self, _: RoomId) -> bool {
+        false
+    }
+}
+
+impl Connections for Waking {
+    fn attention(&self, _: CharacterId) -> Attention {
+        Attention::Away
+    }
+
+    fn playing(&self) -> Vec<CharacterId> {
+        Vec::new()
+    }
+
+    fn send(&mut self, _: CharacterId, _: &[u8]) {}
+
+    fn watches(&self, _: CharacterId) -> bool {
+        false
+    }
+
+    fn noticed(&mut self, _: CharacterId, _: Noticed) {}
+
+    fn keep(&mut self, _: LogLine<'_>) {}
+}
+
+impl Pages for Waking {
+    fn page(&mut self, _: CharacterId, _: &[u8]) {}
+}
+
+impl Clock for Waking {
+    fn now(&self) -> UnixTime {
+        crate::world::NOW
+    }
+}
+
+impl Chances for Waking {
+    fn random(&mut self) -> &mut impl Random {
+        &mut self.random
+    }
+}
+
+impl Stage for Waking {
+    fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+}
+
+impl game::player::saving::Saving for Waking {
+    fn keeps(&mut self, _: game::player::ToWrite) -> Result<Installed, InFile> {
+        Err(InFile::Last)
     }
 }

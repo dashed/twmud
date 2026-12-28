@@ -190,8 +190,14 @@ pub enum Mistake {
     StopsHalfway,
 }
 
-/// Nothing makes a player yet, so this is a monster that becomes one. They are nowhere yet.
+/// A visitor with the body of the first monster in the little world. They are nowhere yet.
 pub fn new_player(world: &mut World, position: i8, god: bool) -> CharacterId {
+    let mut saved = Saved::default();
+    saved.rank.trust = i8::from(god);
+    visitor(world, position, saved)
+}
+
+pub(super) fn visitor(world: &mut World, position: i8, saved: Saved) -> CharacterId {
     let kind = world.monster_kinds().iter().next().unwrap();
     let random = &mut Seeded::new(0);
     let (_, mut somebody) = making::monster(kind, Rolled::new(kind, random), NOW, random);
@@ -202,8 +208,6 @@ pub fn new_player(world: &mut World, position: i8, god: bool) -> CharacterId {
         0,
         Levels::one(Class::Warrior, 1),
     );
-    let mut saved = Saved::default();
-    saved.rank.trust = i8::from(god);
     world.enter_player(login("Somebody"), somebody, saved)
 }
 
