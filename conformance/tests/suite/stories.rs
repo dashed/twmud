@@ -9181,7 +9181,7 @@ fn whoever_is_purged(seed: u64) -> History {
         trust: 8,
         ..god(CID, GONE)
     };
-    let story = with(story, people)
+    let mut story = with(story, people)
         .player(DEE, god(DEE, ROAD), false)
         .player(EVE, hardly, false)
         .player(FAY, god(FAY, PARK), false)
@@ -9193,6 +9193,13 @@ fn whoever_is_purged(seed: u64) -> History {
         .log_in(BOB)
         .log_in(FAY)
         .log_in(DEE);
+    // In one telling Ida's file still names Ann, who is already playing.
+    // The full server has to bring Ida in by the name of her file.
+    if seed == SEEDS[1] {
+        let ida = story.players.iter_mut().find(|p| p.name == IDA).unwrap();
+        let save = ida.save.take().unwrap();
+        ida.save = Some(conformance::playable::named(save, ANN));
+    }
     let story = (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines));
     // A shape alone goes, and she stands there as herself.
     let wolf: Lines = &[(EVE, "cast 'polymorph self' wolf"); 3];
@@ -13228,6 +13235,7 @@ fn whoever_is_purged_leaves_the_same() {
             DEE,
             "Apply saving throws: [3] [1] [-2] [0] [7]",
         ),
+        ("an old save", DEE, "out of the smoke steps Propida!"),
         ("an old save", DEE, "Hit p.:[21474836/"),
         ("hal sits and gets up", HAL, "You're sitting already."),
         ("hal sits and gets up", HAL, "You are in a pretty bad shape"),

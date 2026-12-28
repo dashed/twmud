@@ -274,7 +274,7 @@ impl Outside for World<'_> {
     fn enter(&mut self, _: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         let name = entry.arrival.body();
         let save = &self.facts.saves[name];
-        let account = save.arriving(name);
+        let mut account = save.arriving(name);
         let rested = entry.from.is_one();
         let recovers = save.rests.map(|(since, hurt)| {
             let could = hurt && START + self.facts.later - since >= HOUR;
