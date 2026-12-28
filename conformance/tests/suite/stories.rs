@@ -11564,7 +11564,7 @@ fn programs_of_fights_do_the_same() {
         !told.tellings.iter().any(goes_on),
         "somebody who was purged goes on"
     );
-    let read = "Programs: older language: monsters 5, newer one: monsters 7, items 1, rooms 1, \
+    let read = "Programs: older language: monsters 5, newer one: monsters 8, items 1, rooms 1, \
                 zones 2. Files that are not there: 0.";
     told.are_logged(&[read]);
 }
