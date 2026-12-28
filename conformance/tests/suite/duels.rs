@@ -197,10 +197,7 @@ fn replacements(mut land: Land) {
     use game::program::{Owner, Value};
     use game::world::live::{Duels, Place, Things};
 
-    land.characters.push(Character {
-        body: ACT_ISNPC,
-        ..duellist("a wolf", 0)
-    });
+    land.characters.push(monster("a wolf"));
     let mut scene = Ours::new(&land);
     scene.world.allow_duels(Duels::Everybody);
     let (ann, ben) = (scene.characters[0], scene.characters[1]);
@@ -341,6 +338,15 @@ fn duellist(name: &str, guild: i32) -> Character {
     }
 }
 
+fn monster(name: &str) -> Character {
+    Character {
+        body: ACT_ISNPC,
+        classes: 0,
+        has_agreed: false,
+        ..duellist(name, 0)
+    }
+}
+
 /// What `may_attack` of both says: they agree.
 fn both(scene: &Scene) -> Vec<Vec<Result<(), CannotAttack>>> {
     both_in(&mut Server::new(program()), scene)
@@ -361,12 +367,6 @@ fn both_in(server: &mut Server, scene: &Scene) -> Vec<Vec<Result<(), CannotAttac
 /// decision.
 #[test]
 fn the_pet_of_a_shape_may_attack_nobody() {
-    let monster = |name| Character {
-        body: ACT_ISNPC,
-        classes: 0,
-        has_agreed: false,
-        ..duellist(name, 0)
-    };
     let [ann, ben, bear, wolf] = [0, 1, 2, 3];
     let mut characters = vec![duellist("Ann", 1), duellist("Ben", 2)];
     characters.extend([monster("a bear"), monster("a wolf")]);
