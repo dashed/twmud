@@ -38,3 +38,9 @@ static void planted_origin(struct spevent_type *se, struct room_data *room)
     se->follows_caster = TRUE; //~ fields-have-owners
     spevent_origin(se, room);
 }
+
+static void planted_writer(struct descriptor_data *d, char **text, struct char_data *ch)
+{
+    d->room_writer = ch; //~ fields-have-owners
+    begin_text(d, text, 50, ch);
+}

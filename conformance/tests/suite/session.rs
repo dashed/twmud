@@ -246,7 +246,7 @@ fn who_dies_while_writing_or_reading_is_done_with_it() {
 // ---- compat/0121 ----
 
 /// One god writes on something, and another one takes it away: what the one types, and the other.
-const GONE: [(&[&str], &str); 7] = [
+const GONE: [(&[&str], &str); 9] = [
     (&["load mob 1", "string char herald long"], "purge herald"),
     (
         &["load obj 18", "drop parchment", "string obj parchment long"],
@@ -276,7 +276,9 @@ const GONE: [(&[&str], &str); 7] = [
         &["goto 3005", "rsave 3005 3005 area", "edit extra sign"],
         "rload 3005 3005 area",
     ),
-    (&["edit exdsc n"], "edit exit n -1"),
+    (&["edit exit n 3005", "edit exdsc n"], "edit exit n -1"),
+    (&["edit desc"], "edit desc A new description"),
+    (&["edit extra sign"], "edit extra SIGN"),
 ];
 
 /// Beginners who die look around where they wake up. A thing on the floor is shown as a text of a

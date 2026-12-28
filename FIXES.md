@@ -478,6 +478,8 @@ so whether there were any is not known.
 | A failed Instazone could replace the last copy of an area. | It checks the range first and finishes the new file before replacing the old one. | [0455](compat/0455-whole-zone.patch) |
 | An unsuccessful Rsave could leave a builder without the previous rooms. | Rsave keeps them until the new file and the backup are ready. Room ranges and the order of extra descriptions agree with the reader. | [0456](compat/0456-rooms-kept.patch) |
 | Reloading rooms could change a room outside the range, leave a half-loaded area or close the bank. An impossible exit direction could also leave the game with a damaged room at startup. | Rload and Load Room read a complete set first. The people, items, bank and room programs stay in place. At startup the game stops and reports the room and the impossible direction. | [0457](compat/0457-read-rooms.patch) |
+| A rejected Edit could still change a room or create an exit. | Edit checks the whole request before creating rooms. It uses each field’s own length limit and keeps all flag names available. | [0461](compat/0461-edit.patch) |
+| Builders could keep writing on text someone else had replaced. | Only one builder writes on a field at a time. The editor tells them when the field or their permission is gone. | [0461](compat/0461-edit.patch) |
 
 ## Memory that was used wrongly
 

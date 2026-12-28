@@ -1,0 +1,801 @@
+Finish each room edit on the field that was opened
+
+Read the whole request before creating rooms. Keep an editor attached only
+while the field, its writer and their permission remain.
+
+diff --git a/src/act.wizard.c b/src/act.wizard.c
+--- a/src/act.wizard.c
++++ b/src/act.wizard.c
+@@ -1138,7 +1138,7 @@
+ 
+ /* Builder commands keep the complete number until it has been checked.
+    strtol stops at the first other character, including a second sign. */
+-static bool builder_number(const char *&input, long &value)
++bool builder_number(const char *&input, long &value)
+ {
+   char *end;
+   long got = strtol(input, &end, 10);
+@@ -5579,9 +5579,7 @@
+    Last Area (rooms 36401-49899), has 13,499. */
+ #define CREATE_MAX_ROOMS 13500
+ 
+-enum room_range { RANGE_OK, BACKWARDS, OUTSIDE_WORLD, TOO_MANY_ROOMS };
+-
+-static enum room_range checked_rooms(room_num first, room_num last)
++enum room_range checked_rooms(room_num first, room_num last)
+ {
+     if (first > last) return BACKWARDS;
+     if (!builder_range(first, last)) return OUTSIDE_WORLD;
+diff --git a/src/comm.c b/src/comm.c
+--- a/src/comm.c
++++ b/src/comm.c
+@@ -485,6 +485,7 @@
+     newd->prompt_mode = 0;
+     *newd->buf = '\0';
+     newd->str = 0;
++    newd->room_writer = 0;
+     newd->showstr_head = 0;
+     newd->showstr_point = 0;
+     *newd->last_input= '\0';
+@@ -810,6 +811,7 @@
+ 
+     d->str = 0;
+     d->sstr = 0;
++    d->room_writer = 0;
+     if(text == &fedit.content)
+     {
+ 	fedit.ch = 0;
+@@ -827,10 +829,12 @@
+    Whoever writes already is made to do this, by a god or a script, and what
+    they were writing ends first.  Nothing but these two sets d->str and
+    d->sstr to a text. */
+-void begin_text(struct descriptor_data *d, char **text, int most)
++void begin_text(struct descriptor_data *d, char **text, int most,
++                struct char_data *room_writer)
+ {
+     end_text(d);
+     d->str = text;
++    d->room_writer = room_writer;
+     d->max_str = most;
+ }
+ 
+@@ -873,6 +877,7 @@
+ 	{
+ 	    d->str = 0;
+ 	    d->sstr = 0;
++	    d->room_writer = 0;
+ 	    /* unless it is they who go */
+ 	    if (d->character && d->character != memory)
+ 		send_to_char("You have nothing left to write on.\n\r",
+diff --git a/src/comm.h b/src/comm.h
+--- a/src/comm.h
++++ b/src/comm.h
+@@ -72,7 +72,8 @@
+ int init_socket(int port);
+ extern struct in_addr bind_addr;
+ void close_sockets(int s);
+-void begin_text(struct descriptor_data *d, char **text, int most);
++void begin_text(struct descriptor_data *d, char **text, int most,
++                struct char_data *room_writer = 0);
+ void begin_text(struct descriptor_data *d, struct sstring_t **text, int most);
+ void end_text(struct descriptor_data *d);
+ void stop_writing(struct char_data *ch);
+diff --git a/src/db.h b/src/db.h
+--- a/src/db.h
++++ b/src/db.h
+@@ -310,6 +310,11 @@
+     return first >= 0 && first <= last && last < WORLD_SIZE;
+ }
+ 
++/* Create and Edit accept the same room numbers and the same number of rooms. */
++bool builder_number(const char *&input, long &value);
++enum room_range { RANGE_OK, BACKWARDS, OUTSIDE_WORLD, TOO_MANY_ROOMS };
++enum room_range checked_rooms(room_num first, room_num last);
++
+ /* A reset record, with its newline and terminating zero. */
+ #define ZONE_LINE 256
+ int MobVnum(struct char_data* ch);
+diff --git a/src/mobprog2.c b/src/mobprog2.c
+--- a/src/mobprog2.c
++++ b/src/mobprog2.c
+@@ -3843,6 +3843,7 @@
+ 	 room_data *rtmp;
+ 	 rtmp = (room_data *) VarList[0].Value();
+ 	 if(rtmp) {
++	    stop_writing_in(&rtmp->name, sizeof(rtmp->name));
+ 	    char *old = rtmp->name;
+ 	    rtmp->name = str_dup(VarList[1].CValue());
+ 	    FREE(old);
+diff --git a/src/modify.c b/src/modify.c
+--- a/src/modify.c
++++ b/src/modify.c
+@@ -2,6 +2,8 @@
+ #include "config.h"
+ #include <stdio.h>
+ #include <ctype.h>
++#include <limits.h>
++#include <strings.h>
+ #include <string.h>
+ #include <time.h>
+ 
+@@ -113,6 +115,11 @@
+ *  modification of allocated strings                                      *
+ ************************************************************************ */
+ 
++static bool may_edit(struct char_data *ch)
++{
++    return ch && ch->desc && !IS_NPC(ch) && HAS_GCMD(ch, GCMD_REDIT);
++}
++
+ /* Add user input to the 'current' string (as defined by d->str) */
+ void string_add(struct descriptor_data *d, char *str)
+ {
+@@ -127,7 +134,17 @@
+ 	return;
+     }
+  
+-    /* before we do anything, lets call the handy-dandy editor */
++#endif
++
++    /* Losing permission or changing bodies ends this edit before another line. */
++    if (d->room_writer && (d->room_writer != d->character || !may_edit(d->character) ||
++                           d->character->desc != d)) {
++        end_text(d);
++        if (d->character)
++            send_to_char("You have nothing left to write on.\n\r", d->character);
++        return;
++    }
++#if LINE_EDITOR
+     if( editor_parser(d, str) ) return;
+ #endif
+ 
+@@ -467,23 +484,6 @@
+ }
+ 
+ 
+-
+-
+-void bisect_arg(char *arg, int *field, char *string)
+-{
+-    char buf[MAX_INPUT_LENGTH];
+-  
+-    /* field name and number */
+-    arg = one_argument(arg, buf);
+-    if (!(*field = old_search_block(buf, 0, strlen(buf), room_fields, 0)))
+-	return;
+-  
+-    /* string */
+-    for (; isspace(*arg); arg++);
+-    for (; (*string = *arg); arg++, string++);
+-  
+-    return;
+-}
+ 
+ /*
+ unsigned int parse_affection(unsigned int curflags, char *args)
+@@ -707,333 +707,295 @@
+ }
+ */
+ 
+-unsigned int parse_edit_flags(unsigned int curflags, char *args, struct flagdata *FD) {
+-    unsigned int rf=0;
++/* Each builder reads the same flag names. "current" is local to this edit,
++   even when this room has no flags at all. */
++static unsigned int parse_edit_flags(unsigned int curflags, const char *args)
++{
+     char choice[MAX_INPUT_LENGTH];
+-    int a, current=-1;
+-
++    unsigned int flags = 0;
+     args = one_argument(args, choice);
+-    while(*args==' ') args++;
+-    if(!*args) return ~1;
+-    if(!is_number(choice)) return ~1;
+-
+-    while(FD[++current].flag);
+-    FD[--current].flag = curflags;
+-
+-    while(1==1) {
+-	args = one_argument(args, choice);
+-	while(*args==' ') args++;
+-	if(!*choice) return rf;
+-	if(is_number(choice)) return atoi(choice);
+-	if(is_abbrev(choice, "none")) return 0;
+-
+-	for(a=0;FD[a].flag;a++)
+-	    if((is_abbrev(choice, FD[a].name) ||
+-		is_abbrev(choice+1, FD[a].name))) {
+-		switch(*choice) {
+-		case '-':
+-		    REMOVE_BIT(rf, FD[a].flag);
+-		    break;
+-		default:
+-		    SET_BIT(rf, FD[a].flag);
+-		    break;
+-		}
+-		break;
+-	    }
+-    }
+-
+-    FD[current].flag=1;
+-
+-    return rf;
++    while (*args == ' ') args++;
++    if (!*args || !is_number(choice)) return ~1U;
++
++    for (;;) {
++        args = one_argument(args, choice);
++        if (!*choice) return flags;
++        if (is_number(choice)) {
++            long bits = strtol(choice, 0, 10);
++            return bits > UINT_MAX ? ~1U : (unsigned int)bits;
++        }
++        if (is_abbrev(choice, "none")) return 0;
++        for (const flagdata *f = edit_room_flag; f->flag; ++f) {
++            if (is_abbrev(choice, f->name) || is_abbrev(choice + 1, f->name)) {
++                unsigned int bits = !strcmp(f->name, "current") ? curflags : f->flag;
++                if (*choice == '-') flags &= ~bits;
++                else flags |= bits;
++                break;
++            }
++        }
++    }
++}
++
++/* Like search_block on the first word only. */
++static int edit_direction(const char *&input)
++{
++    const char *word = input;
++    while (*input && !isspace((unsigned char)*input)) input++;
++    size_t n = input - word;
++    while (isspace((unsigned char)*input)) input++;
++    for (int dir = 0; dir < NUM_OF_DIRS; ++dir)
++        if (n && !strncasecmp(word, dirs[dir], n)) return dir;
++    return -1;
++}
++
++enum edit_clock { CLOCK_READY = 0, CLOCK_BAD = -1, CLOCK_COUNT = -2 };
++
++static enum edit_clock checked_clock(long time, long target, long flags, bool given, long *count)
++{
++    if (time < 0 || time > SCHAR_MAX || target < 0 || target >= WORLD_SIZE ||
++        flags < 0 || flags > SCHAR_MAX) return CLOCK_BAD;
++    if (flags & TELE_COUNT) {
++        if (!given || *count < 0 || *count > SCHAR_MAX) return CLOCK_COUNT;
++    } else {
++        *count = 0;
++    }
++    return CLOCK_READY;
+ }
+ 
+ void do_edit(struct char_data *ch, char *arg, int cmd)
+ {
+-  int field, dflags, dir, exroom, dkey, rspeed, rdir,
+-  tele_room, tele_time, tele_mask, moblim, tele_cnt, a, multi=0;
+-  unsigned int r_flags;
+-  int s_type, rmin, rmax;
+-  char string[512], dirstr[MAX_INPUT_LENGTH];
+-  char buf[MAX_INPUT_LENGTH];
+-  struct extra_descr_data *ed, *tmp;
+-  struct room_data *rp;
+-  char **text = 0;
+-  
+-  rp = real_roomp(rmin = rmax = ch->in_room);
+-  
+-  if (IS_NPC(ch))
+-    return;
+-
+-  if (!ch->desc)	/* someone is forced to do something. can be bad! */
+-    return;		/* the ch->desc->str field will cause problems... */
+-
+-  one_argument(arg, buf);
+-  if(isdigit(*buf)) {
++    char buf[MAX_INPUT_LENGTH];
++    if (!may_edit(ch)) return;
++    room_data *rp = real_roomp(ch->in_room);
++    if (!rp) return;
++
++    room_num first = ch->in_room, last = first;
+     arg = one_argument(arg, buf);
+-    rmin=atoi(buf);
+-    arg = one_argument(arg, buf);
+-    if(isdigit(*buf)) {
+-      rmax=atoi(buf);
+-      multi = -1;
++    if (isdigit((unsigned char)*buf)) {
++        first = strtol(buf, 0, 10);
++        arg = one_argument(arg, buf);
++        if (!isdigit((unsigned char)*buf)) {
++            send_to_char("Must be in the format: edit <min> <max> <command>\n\r", ch);
++            return;
++        }
++        last = strtol(buf, 0, 10);
++        arg = one_argument(arg, buf);
++    }
++    int field = old_search_block(buf, 0, strlen(buf), room_fields, 0);
++    if (!field) {
++        send_to_char("No field by that name. Try 'help redit'.\n\r", ch);
++        return;
++    }
++    if (checked_rooms(first, last) != RANGE_OK) {
++        send_to_char("Format for a range is: redit <min> <max> <command>", ch);
++        return;
++    }
++
++    /* Read everything, without creating even the first room on a bad request. */
++    while (isspace((unsigned char)*arg)) arg++;
++    const char *input = arg;
++    int dir = -1;
++    unsigned int flags = 0;
++    long sector = 0, to = -1, door = 0, key = 0, speed = 0, limit = 0;
++    long time = 0, target = 0, mask = 0, count = 0;
++    bool deleting = false;
++    switch (field) {
++    case 1:
++    case 2:
++        break;
++    case 3:
++        flags = parse_edit_flags(rp->room_flags, arg);
++        if (flags == ~1U || !builder_number(input, sector) || sector < 0 || sector > 11) {
++            send_to_char("Flags must be 0 or positive, sectors must be from 0 to 11\n\r", ch);
++            send_to_char("Usage: edit fs <flags> <sector_type>\n\r", ch);
++            send_to_char("  or   edit fs <sector> <+-flag word>\n\r", ch);
++            return;
++        }
++        break;
++    case 4: {
++        dir = edit_direction(input);
++        bool read = !*input || builder_number(input, to);
++        if (builder_number(input, door)) builder_number(input, key);
++        if (dir < 0 || !read || to < -1 || to >= WORLD_SIZE ||
++            door < SHRT_MIN || door > SHRT_MAX || key < INT_MIN || key > INT_MAX) {
++            send_to_char("Usage: edit exit <dir> <to_room> <doorflags> <key>\n\r", ch);
++            send_to_char("Where dir is one of these: n e s w u d\n\r", ch);
++            return;
++        }
++        deleting = !(first <= to && to <= last) && (to == -1 || !real_roomp(to));
++        if (deleting && !rp->dir_option[dir]) {
++            send_to_char("That target room doesn't seem to exist.\n\r", ch);
++            return;
++        }
++        break;
++    }
++    case 5:
++        dir = edit_direction(input);
++        if (dir < 0) {
++            send_to_char("Usage: edit exdsc <dir>\n\r", ch);
++            send_to_char("Where dir is one of these: n e s w u d\n\r", ch);
++            send_to_char("You will be prompted for text.\n\r", ch);
++            return;
++        }
++        if (!rp->dir_option[dir]) {
++            send_to_char("That exit doesn't seem to exist.\n\r", ch);
++            return;
++        }
++        break;
++    case 6:
++        if (!*arg) {
++            send_to_char("Usage: edit extra <keyword>\n\r", ch);
++            return;
++        }
++        break;
++    case 7:
++        dir = edit_direction(input);
++        if (dir < 0 || !builder_number(input, speed) || speed < 0 || speed > SCHAR_MAX) {
++            send_to_char("Usage: edit river <dir> <speed>\n\r", ch);
++            send_to_char("Where dir is one of these: n e s w u d\n\r", ch);
++            return;
++        }
++        break;
++    case 8: {
++        enum edit_clock why = CLOCK_BAD;
++        if (builder_number(input, time) && builder_number(input, target) &&
++            builder_number(input, mask)) {
++            bool given = builder_number(input, count);
++            why = checked_clock(time, target, mask, given, &count);
++        }
++        if (why == CLOCK_COUNT) {
++            send_to_char("Usage: edit tele <time> <room_nr> <tele-flags> [tele-count]\n\r", ch);
++            return;
++        }
++        if (why != CLOCK_READY) {
++            send_to_char("Usage: edit tele <time> <room_nr> <tele-flags>\n\r", ch);
++            return;
++        }
++        break;
++    }
++    case 9:
++        if (!builder_number(input, limit) || limit < 0 || limit > UCHAR_MAX) {
++            send_to_char("Usage: edit tunnel <mob_limit>\n\r", ch);
++            return;
++        }
++        break;
++    default:
++        send_to_char("I'm so confused :-)\n\r", ch);
++        return;
++    }
++
++    /* Only fs applies to every room. Other edits are made where the god stands. */
++    for (room_num n = first; n <= last; ++n) {
++        if (!real_roomp(n)) CreateOneRoom(n);
++        if (field == 3) {
++            room_data *room = real_roomp(n);
++            room->room_flags = flags;
++            room->sector_type = sector;
++            if (sector == SECT_WATER_NOSWIM) {
++                room->river_speed = 0;
++                room->river_dir = 0;
++            }
++        }
++    }
++
++    char **text = 0;
++    const char *words = "";
++    switch (field) {
++    case 1:
++        text = &rp->name;
++        words = arg;
++        break;
++    case 2:
++        text = &rp->description;
++        words = arg;
++        break;
++    case 3:
++        if (sector == SECT_WATER_NOSWIM) {
++            send_to_char("You need to do speed and flow for this river.\n\r", ch);
++            send_to_char("(Set to 0 by default)\n\r", ch);
++        }
++        return;
++    case 4: {
++        room_direction_data *&exit = rp->dir_option[dir];
++        if (exit) {
++            send_to_char("Modifying exit.\n\r", ch);
++            if (deleting) {
++                send_to_char("Deleting exit.\n\r", ch);
++                free_exit(exit);
++                exit = 0;
++                return;
++            }
++        } else {
++            send_to_char("New exit.\n\r", ch);
++            CREATE(exit, struct room_direction_data, 1);
++        }
++        exit->to_room = to;
++        exit->exit_info = door;
++        exit->key = key;
++        if (door <= 0) return;
++        send_to_char("Enter keywords.  Use only 1 line.\n\r", ch);
++        send_to_char("Terminate with an @ on the same line.\n\r", ch);
++        text = &exit->keyword;
++        break;
++    }
++    case 5:
++        send_to_char("Enter text, terminate with '@' on a blank line\n\r", ch);
++        text = &rp->dir_option[dir]->general_description;
++        break;
++    case 6: {
++        extra_descr_data *ed = rp->ex_description;
++        while (ed && str_cmp(ed->keyword, arg)) ed = ed->next;
++        const char *answer = ed ? "Modifying description.\n\r" : "New field.\n\r";
++        if (!ed) {
++            CREATE(ed, struct extra_descr_data, 1);
++            ed->next = rp->ex_description;
++            rp->ex_description = ed;
++            ed->keyword = str_dup(arg);
++        }
++        stop_writing_in(&ed->description, sizeof(ed->description));
++        FREE(ed->description);
++        ed->description = 0;
++        begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH, ch);
++        send_to_char(answer, ch);
++        return;
++    }
++    case 7:
++        rp->river_speed = speed;
++        rp->river_dir = dir;
++        return;
++    case 8:
++        rp->tele_time = time;
++        rp->tele_targ = target;
++        rp->tele_mask = mask;
++        rp->tele_cnt = count;
++        return;
++    case 9:
++        rp->moblim = limit;
++        SET_BIT(rp->room_flags, TUNNEL);
++        return;
++    default:
++        return;
++    }
++
++    size_t n = strlen(words);
++    size_t most = room_length[field - 1];
++    if (n > most) {
++        send_to_char("String too long - truncated.\n\r", ch);
++        n = most;
++    }
++    if (!n) send_to_char("Enter string. terminate with '@'.\n\r", ch);
++    stop_writing_in(text, sizeof(*text));
++    FREE(*text);
++    *text = 0;
++    if (n) {
++        CREATE(*text, char, n + 1);
++        memcpy(*text, words, n);
++        (*text)[n] = 0;
++        send_to_char("Ok.\n\r", ch);
+     } else {
+-      send_to_char("Must be in the format: edit <min> <max> <command>\n\r", ch);
+-      rmin=ch->in_room;
+-    }
+-  }
+-
+-  bisect_arg(arg, &field, string);
+-  
+-  if (!field)	{
+-    send_to_char("No field by that name. Try 'help redit'.\n\r", ch);
+-    return;
+-  }
+-  
+-  r_flags = ~1;
+-  s_type = -1;
+-  
+-  if((rmin<0) || (rmin>WORLD_SIZE) || (rmax<0) ||
+-     (rmax>WORLD_SIZE)||(rmin>rmax)) {
+-    send_to_char("Format for a range is: redit <min> <max> <command>", ch);
+-    return;
+-  }
+-
+-  for(a=rmin;a<=rmax;a++)
+-    if(real_roomp(a)==NULL) CreateOneRoom(a);
+-
+-  switch(field) {
+-    
+-  case 1: text = &rp->name; break;
+-  case 2: text = &rp->description; break;
+-  case 3: sscanf(string,"%d ",&s_type);
+-    r_flags = parse_edit_flags((real_roomp(ch->in_room))->room_flags, string, edit_room_flag);
+-    if ((r_flags == (unsigned int) ~1)  || (s_type < 0) || (s_type > 11)) {
+-      send_to_char("Flags must be 0 or positive, sectors must be from 0 to 11\n\r",ch);
+-      send_to_char("Usage: edit fs <flags> <sector_type>\n\r",ch);
+-      send_to_char("  or   edit fs <sector> <+-flag word>\n\r",ch);
+-      return;
+-    }
+-
+-    for(a=rmin;a<=rmax;a++) {
+-      rp = real_roomp(a);
+-      rp->room_flags = r_flags;
+-      rp->sector_type = s_type;
+-      if (rp->sector_type == SECT_WATER_NOSWIM) {
+-        rp->river_speed = 0;
+-        rp->river_dir = 0;
+-      }
+-    }
+-
+-    if (rp->sector_type == SECT_WATER_NOSWIM) {
+-      send_to_char("You need to do speed and flow for this river.\n\r",ch);
+-      send_to_char("(Set to 0 by default)\n\r",ch);
+-    }
+-    return;
+-    break;
+-    
+-  case 4:
+-    strcpy(dirstr, "");
+-    dflags = 0;
+-    dkey = 0;
+-    exroom = -1;
+-    sscanf(string, "%s %d %d %d ", dirstr, &exroom, &dflags, &dkey);
+-
+-    /* check if the exit exists */
+-    if((dir = search_block(dirstr, dirs, 0)) == -1)
+-    {
+-      send_to_char("Usage: edit exit <dir> <to_room> <doorflags> <key>\n\r",
+-		   ch);
+-      send_to_char("Where dir is one of these: n e s w u d\n\r", ch);
+-      return;
+-    }
+-    
+-    if (rp->dir_option[dir]) {
+-      send_to_char("Modifying exit.\n\r",ch);
+-      rp->dir_option[dir]->exit_info = dflags;
+-      rp->dir_option[dir]->key = dkey;
+-      if (real_roomp(exroom) != NULL) {
+-	rp->dir_option[dir]->to_room = exroom;
+-      } else {
+-	send_to_char("Deleting exit.\n\r",ch);
+-	free_exit(rp->dir_option[dir]);
+-	rp->dir_option[dir] = 0;
+-	return;
+-      }
+-    } else if (real_roomp(exroom)==NULL) {
+-      send_to_char("That target room doesn't seem to exist.\n\r", ch);
+-      return;
+-    } else {
+-      send_to_char("New exit.\n\r",ch);
+-      CREATE(rp->dir_option[dir], struct room_direction_data, 1);
+-      rp->dir_option[dir]->exit_info = dflags;
+-      rp->dir_option[dir]->key = dkey;
+-      rp->dir_option[dir]->to_room = exroom;
+-    }
+-    
+-    if (rp->dir_option[dir]->exit_info>0) {
+-      string[0] = 0;
+-      send_to_char("Enter keywords.  Use only 1 line.\n\r",ch);
+-      send_to_char("Terminate with an @ on the same line.\n\r",ch);
+-      text = &rp->dir_option[dir]->keyword; 
+-      break;
+-    } else {
+-      return;
+-    }   
+-    
+-  case 5: dir = -1; strcpy(dirstr,"");
+-    sscanf(string, "%s", dirstr);
+-    if((dir = search_block(dirstr, dirs, 0)) == -1)
+-    {
+-      send_to_char("Usage: edit exdsc <dir>\n\r", ch);
+-      send_to_char("Where dir is one of these: n e s w u d\n\r", ch);
+-      send_to_char("You will be prompted for text.\n\r", ch);
+-      return;
+-    }
+-    send_to_char("Enter text, terminate with '@' on a blank line\n\r",ch);
+-    string[0] = 0;
+-    if (rp->dir_option[dir]) {
+-      text = &rp->dir_option[dir]->general_description;
+-    } else {
+-      CREATE(rp->dir_option[dir], struct room_direction_data, 1);
+-      text = &rp->dir_option[dir]->general_description;
+-    }
+-    break;
+-  case 6: 
+-    /* 
+-       extra descriptions 
+-       */
+-    if (!*string) {
+-      send_to_char("Usage: edit extra <keyword>\n\r", ch);
+-      return;
+-    }
+-    /* try to locate extra description */
+-    for (ed = rp->ex_description; ; ed = ed->next)
+-      if (!ed) {
+-	CREATE(ed , struct extra_descr_data, 1);
+-	ed->next = rp->ex_description;
+-	rp->ex_description = ed;
+-	CREATE(ed->keyword, char, strlen(string) + 1);
+-	strcpy(ed->keyword, string);
+-	ed->description = 0;
+-	begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH);
+-	send_to_char("New field.\n\r", ch);
+-	break;
+-      }  else if (!str_cmp(ed->keyword, string)) {
+-	/* the field exists */
+-	FREE(ed->description);
+-	ed->description = 0;
+-	begin_text(ch->desc, &ed->description, MAX_TEXT_LENGTH);
+-	send_to_char("Modifying description.\n\r", ch);
+-	break;
+-      }
+-    return; 
+-    break;
+-    
+-  case 7: strcpy(dirstr, ""); rspeed = -1; rdir = -1;
+-    sscanf(string, "%s %d", dirstr, &rspeed);
+-    if((rdir = search_block(dirstr, dirs, 0)) == -1)
+-    {
+-      send_to_char("Usage: edit river <dir> <speed>\n\r", ch);
+-      send_to_char("Where dir is one of these: n e s w u d\n\r", ch);
+-      return;
+-    }
+-    rp->river_speed = rspeed;
+-    rp->river_dir = rdir;
+-    return;
+-
+-  case 8:
+-    tele_room = -1; tele_time = -1; tele_mask = -1;
+-    sscanf(string,"%d %d %d", &tele_time, &tele_room, &tele_mask);
+-    if (tele_room < 0 || tele_time < 0 || tele_mask < 0) {
+-      send_to_char("Usage: edit tele <time> <room_nr> <tele-flags>\n\r", ch);
+-      return;
+-      break;
+-    } else {
+-      if (IS_SET(TELE_COUNT, tele_mask)) {
+-	sscanf(string,"%d %d %d %d", 
+-	       &tele_time, &tele_room, &tele_mask, &tele_cnt);
+-	if (tele_cnt < 0) {
+-	  send_to_char("Usage: edit tele <time> <room_nr> <tele-flags> [tele-count]\n\r", ch);
+-	  return;
+-	} else {
+-	  real_roomp(ch->in_room)->tele_time = tele_time;
+-	  real_roomp(ch->in_room)->tele_targ = tele_room;
+-	  real_roomp(ch->in_room)->tele_mask = tele_mask;
+-	  real_roomp(ch->in_room)->tele_cnt  = tele_cnt;
+-	}
+-      } else {
+-	real_roomp(ch->in_room)->tele_time = tele_time;
+-	real_roomp(ch->in_room)->tele_targ = tele_room;
+-	real_roomp(ch->in_room)->tele_mask = tele_mask;
+-	real_roomp(ch->in_room)->tele_cnt  = 0;
+-	return;
+-      }
+-    }
+-    
+-    return;
+-  case 9:
+-    if (sscanf(string, "%d", &moblim) < 1) {
+-      send_to_char("Usage: edit tunnel <mob_limit>\n\r", ch);
+-      return;
+-      break;
+-    } else {
+-      real_roomp(ch->in_room)->moblim = moblim;
+-      if (!IS_SET(real_roomp(ch->in_room)->room_flags, TUNNEL))
+-	SET_BIT(real_roomp(ch->in_room)->room_flags, TUNNEL);
+-      return;
+-      break;
+-    }
+-  case 20: 
+-    /* deletion */
+-    if (!*string)  	{
+-      send_to_char("You must supply a field name.\n\r", ch);
+-      return;
+-    }
+-    /* try to locate field */
+-    for (ed = rp->ex_description; ; ed = ed->next)
+-      if (!ed) {
+-	send_to_char("No field with that keyword.\n\r", ch);
+-	return;
+-      } else if (!str_cmp(ed->keyword, string)) {
+-	/* delete the entry in the desr list */						
+-	if (ed == rp->ex_description)
+-	  rp->ex_description = ed->next;
+-	else {
+-	  for(tmp = rp->ex_description; tmp->next != ed; 
+-	      tmp = tmp->next);
+-	  tmp->next = ed->next;
+-	}
+-	free_extra_descr(ed);
+-	  
+-	send_to_char("Field deleted.\n\r", ch);
+-	return;
+-      }
+-    break;				
+-    
+-  default:
+-    send_to_char("I'm so confused :-)\n\r",ch);
+-    return;
+-    break;
+-  }
+-  
+-  if (*text)	{
+-    FREE(*text);
+-  }
+-  
+-  if (*string) {		/* there was a string in the argument array */ 
+-    if (strlen(string) > (size_t) room_length[field - 1])	{
+-      send_to_char("String too long - truncated.\n\r", ch);
+-      *(string + length[field - 1]) = '\0';
+-    }
+-    CREATE(*text, char, strlen(string) + 1);
+-    strcpy(*text, string);
+-    send_to_char("Ok.\n\r", ch);
+-  } else {			/* there was no string. enter string mode */
+-    send_to_char("Enter string. terminate with '@'.\n\r", ch);
+-    *text = 0;
+-    begin_text(ch->desc, text, room_length[field - 1]);
+-  }
+-}
+-
++        begin_text(ch->desc, text, most, ch);
++    }
++}
+ 
+ /* **********************************************************************
+ *  Modification of character skills                                     *
+diff --git a/src/structs.h b/src/structs.h
+--- a/src/structs.h
++++ b/src/structs.h
+@@ -1582,6 +1582,7 @@
+   char *showstr_head;             /* for paging through texts   */
+   char *showstr_point;            /*       -                    */
+   char **str;                     /* for the modify-str system  */
++  struct char_data *room_writer;  /* only for Edit, while writing on this body */
+   int max_str;                    /* -                          */
+   sstring_t** sstr;		  /* alternate form...		*/
+   void (*input_fun)(struct char_data *, char *);

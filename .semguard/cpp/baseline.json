@@ -2371,13 +2371,6 @@
       "rule": "room-for-text",
       "bindings": {
         "How": "copy_text",
-        "In": "do_edit"
-      }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "copy_text",
         "In": "do_name"
       },
       "count": 2
@@ -2643,14 +2636,6 @@
         "How": "sscanf",
         "In": "boot_zprog2"
       }
-    },
-    {
-      "rule": "room-for-text",
-      "bindings": {
-        "How": "sscanf",
-        "In": "do_edit"
-      },
-      "count": 3
     },
     {
       "rule": "room-for-text",

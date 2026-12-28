@@ -38,6 +38,8 @@ own("learned", "learns").
 own("pwd", "nanny"). own("pwd", "do_passwd"). own("pwd", "empty_char").
 own("sstr", "begin_text"). own("sstr", "end_text"). own("sstr", "stop_writing_in").
 own("max_str", "begin_text").
+% The writer belongs to the field currently open on this connection.
+own("room_writer", "begin_text"). own("room_writer", "end_text"). own("room_writer", "stop_writing_in").
 own("character", "push_character"). own("character", "pop_character"). own("character", "nanny").
 own("desc", "set_descriptor"). own("desc", "push_character"). own("desc", "pop_character").
 % What is on sale is nowhere else: only the auction can tell that it has left the game (0328).

@@ -340,6 +340,46 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
     game.types(god, "rload 40001 40001 sketch");
     game.types(god, "rsave 40001 40001 still");
     assert_eq!(fs::read(&still).unwrap(), written);
+    // A bad number cannot change the room or bring any of the others into being.
+    for (line, why) in [
+        ("edit 40003 name name Elsewhere", "Must be in the format"),
+        ("edit 40003 40004 fs 3", "Flags must be"),
+        ("edit river east 256", "Usage: edit river"),
+        ("edit teleport 256 40002 0", "Usage: edit tele"),
+        ("edit teleport 1 40002 2", "[tele-count]"),
+        ("edit teleport 1 40002 2 256", "[tele-count]"),
+        ("edit tunnel 256", "Usage: edit tunnel"),
+        ("edit exdsc west", "That exit doesn't seem to exist."),
+    ] {
+        let said = game.types(god, line).text();
+        assert!(
+            said.contains(why) && !said.contains("Ok."),
+            "{line}: {said:?}"
+        );
+    }
+    game.types(god, "rsave 40001 40001 still");
+    assert_eq!(fs::read(&still).unwrap(), written);
+    game.types(god, "rsave 40003 40004 still");
+    assert!(fs::read(&still).unwrap().is_empty());
+    // Each time, a room with no flags still knows the last flag name.
+    for flags in ["0", "none", "brujah_rm", "current"] {
+        game.types(god, &format!("edit fs 0 {flags}"));
+    }
+    game.types(god, "rsave 40001 40001 still");
+    assert!(
+        fs::read_to_string(&still)
+            .unwrap()
+            .contains("\n148 262144 0\n")
+    );
+    let name = "a".repeat(81);
+    let said = game.types(god, &format!("edit name {name}")).text();
+    assert!(said.contains("String too long - truncated."), "{said:?}");
+    game.types(god, "rsave 40001 40001 still");
+    let made = fs::read_to_string(&still).unwrap();
+    assert_eq!(
+        made.lines().nth(1),
+        Some(format!("{}~", &name[..80]).as_str())
+    );
     game.types(god, &format!("goto {ROOM}"));
     game.types(god, "edit extra wall");
     let mut lines = 0;
