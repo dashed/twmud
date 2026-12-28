@@ -85,8 +85,8 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     if is_murder && !scene.world().is_free_for_all() {
         takes_two(scene, killer, &during);
     }
+    tear_off(scene, &during, killer);
     let shown = during.finish();
-    tear_off(scene, who, killer);
     let death = death.after_words(shown, scene.now());
     let remains = dies(
         scene,

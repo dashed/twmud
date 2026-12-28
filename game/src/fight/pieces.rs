@@ -1,7 +1,9 @@
 //! The parts of somebody that a blow may tear off as they die: `make_fun_body_pieces` in fight.c.
 
-use super::death::{Dying, HOURS_OF_A_MONSTER, OF_A_MONSTER};
+use super::Killing;
+use super::death::{HOURS_OF_A_MONSTER, OF_A_MONSTER};
 use crate::decay::Origin;
+use crate::moment::WhileDying;
 use crate::newcomers;
 use crate::random::Random;
 use crate::telling::{Act, Telling, To};
@@ -237,7 +239,8 @@ const SELDOM: i32 = 19;
 
 /// Something may fly off as the killer strikes, who may have left by now. It lies where they died, and
 /// rots as the corpse of a monster does.
-pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: CharacterId) {
+pub(super) fn tear_off(scene: &mut impl Killing, during: &WhileDying<'_>, killer: CharacterId) {
+    let who = during.death.who();
     if scene.random().number(1, 20) < SELDOM {
         return;
     }
@@ -260,7 +263,8 @@ pub(super) fn tear_off(scene: &mut impl Dying, who: CharacterId, killer: Charact
     // Nobody reads who did it if they are gone.
     let act = |text| Act::new(text, killer).towards(who);
     scene.act(&act(piece.room), To::Room);
-    scene.act(&act(piece.killer), To::Actor);
+    // Explode can have made the speaker their own killer.
+    scene.act_during(during, &act(piece.killer), To::Actor);
     let Some(room) = scene.world().room_of(who) else {
         return;
     };

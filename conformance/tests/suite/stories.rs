@@ -11233,6 +11233,15 @@ fn programs_of_fights(seed: u64) -> History {
     (eve.points.hit, eve.points.max_hit) = (4, 500);
     let mut gus = expert(PARK, GUS, Class::Mage, &[Skill::PolymorphSelf]);
     (gus.points.hit, gus.points.max_hit) = (4, 500);
+    let mut jan = expert(
+        PARK,
+        JAN,
+        Class::Mage,
+        &[Skill::PolymorphSelf, Skill::Explode],
+    );
+    jan.class |= 1 << Class::Shifter as i32;
+    (jan.level, jan.max_level) = ([65; 16], [65; 16]);
+    (jan.points.hit, jan.points.max_hit) = (4, 500);
     let mut ida = expert(PARK, IDA, Class::Mage, &[Skill::PolymorphSelf]);
     (ida.points.hit, ida.points.max_hit) = (4, 500);
     ida.flags |= PlayerFlags::CONTINUOUS.0 as i32;
@@ -11248,7 +11257,7 @@ fn programs_of_fights(seed: u64) -> History {
             ..item(i as i16, -1)
         })
         .collect();
-    History::new("programs-of-fights", seed, makes)
+    let mut story = History::new("programs-of-fights", seed, makes)
         .player(GOD, reader, false)
         .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
@@ -11325,7 +11334,27 @@ fn programs_of_fights(seed: u64) -> History {
             8,
         )
         .step("the follower takes a ring", &[(IDA, "hit bystander")], 100)
-        .stop()
+        .player(JAN, jan, false)
+        .log_in(JAN)
+        .step(
+            "another wolf",
+            &[(JAN, "cast 'polymorph self' wolf"); 3],
+            65,
+        )
+        .step("back to the field", &[(GOD, "goto 33300")], 4);
+    // A fatal cost of Explode makes the dying speaker the killer too.
+    // Stop at the first piece each of these two seeds produces.
+    let last = if seed == SEEDS[0] { 6 } else { 9 };
+    for turn in 1..=last {
+        story = story
+            .step(
+                &format!("another attempt {turn}"),
+                &[(GOD, "transfer propjan"), (GOD, "@set hitpts propjan 1")],
+                4,
+            )
+            .step(&format!("the wolf pays {turn}"), &[(JAN, "explode")], 27);
+    }
+    story.stop()
 }
 
 #[test]
@@ -11383,6 +11412,9 @@ fn programs_of_fights_do_the_same() {
             ("still a wolf", GUS, "You return to your original form."),
             ("the attacker follows", GOD, "starts following you."),
             ("an orc fights", IDA, "You polymorph into"),
+            ("another wolf", JAN, "You polymorph into"),
+            ("the wolf pays 1", JAN, "You are hurt from the effort"),
+            ("the wolf pays 1", JAN, "The wolf speaks at full strength."),
             ("ready to fight", IDA, "You now follow Propgod."),
             (
                 "the follower takes a ring",
@@ -11413,11 +11445,27 @@ fn programs_of_fights_do_the_same() {
         ],
     );
     for one in &told.tellings {
+        let (step, text) = if one.seed == SEEDS[0] {
+            (
+                "the wolf pays 6",
+                "You laugh as you sever a Wolf's rear end!",
+            )
+        } else {
+            ("the wolf pays 9", "You remove a Wolf's arm!")
+        };
+        let heard = &one.read[&(step.to_owned(), JAN.to_owned())];
+        assert!(heard.contains(text), "{heard}");
         let read = &one.read[&("the follower takes a ring".to_owned(), IDA.to_owned())];
         let (_, second) = read.split_once("The ring gives me seven.").expect(read);
         let (first, zone) = second.split_once("The ring saw 7 points.").expect(read);
-        assert!(first.contains("from an Orcish Raider's dead corpse."), "{read}");
-        assert!(zone.contains("from the last raider's dead corpse."), "{read}");
+        assert!(
+            first.contains("from an Orcish Raider's dead corpse."),
+            "{read}"
+        );
+        assert!(
+            zone.contains("from the last raider's dead corpse."),
+            "{read}"
+        );
         assert!(zone.contains("After the ring I have 7 points."), "{read}");
     }
     told.are_read_in(
