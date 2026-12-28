@@ -357,7 +357,11 @@ impl Game {
                         let heard = sounds::due(sounding, &mut self.world, &mut self.random);
                         self.hear(heard);
                     }
-                    Timer::Decay(_) | Timer::Effect(_) | Timer::Rite(_) | Timer::Shutdown(_) => {
+                    Timer::Decay(_)
+                    | Timer::Effect(_)
+                    | Timer::Menu(_)
+                    | Timer::Rite(_)
+                    | Timer::Shutdown(_) => {
                         unreachable!("a zone brings none of them")
                     }
                 },
@@ -553,7 +557,11 @@ impl Game {
                         format!("item {}", self.world.item(item).unwrap().number())
                     }
                 },
-                Timer::Decay(_) | Timer::Effect(_) | Timer::Rite(_) | Timer::Shutdown(_) => {
+                Timer::Decay(_)
+                | Timer::Effect(_)
+                | Timer::Menu(_)
+                | Timer::Rite(_)
+                | Timer::Shutdown(_) => {
                     unreachable!("a zone brings none of them")
                 }
             };

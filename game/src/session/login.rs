@@ -177,12 +177,13 @@ impl<O: Outside> Step<'_, O> {
             Stage::Class(sized) => Some(self.class(sized, line)),
             Stage::Behavior(classed) => Some(self.behavior(classed, line)),
             Stage::Approval(newcomer, asked) => self.approve(newcomer, asked),
-            Stage::News(player) => {
+            Stage::News(mut player) => {
                 self.answer.say(MENU);
                 if self.sessions.door.locked && player.account().trust == 0 {
                     self.answer.say(texts::LOCKED);
                     let name = Some(player.name().clone());
-                    return Some(Stage::Refused(name, Refusal::Locked));
+                    let spells = std::mem::take(player.menu_effects());
+                    return Some(Stage::Refused(name, Refusal::AfterNews(spells)));
                 }
                 Some(Stage::Menu(player))
             }

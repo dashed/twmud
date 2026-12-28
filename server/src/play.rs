@@ -256,6 +256,11 @@ impl<P> Play<'_, P> {
             }
             Timer::Decay(item) => game::decay::due(item, self),
             Timer::Effect(timer) => due::goes_off(self, timer),
+            Timer::Menu(timer) => match self.sessions.menu_hour(&mut self.game.world, timer) {
+                Some(Ok(sent)) => self.game.sends([sent]),
+                Some(Err(missing)) => all_gods_read(self, &missing.to_string()),
+                None => {}
+            },
             Timer::Rite(rite) => {
                 if let Some(beat) = together::goes_on(self, rite) {
                     beat.goes_on(self);

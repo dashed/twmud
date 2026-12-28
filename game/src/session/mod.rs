@@ -37,6 +37,7 @@ mod editor;
 pub mod gmcp;
 mod login;
 mod making;
+mod menu;
 mod names;
 mod outside;
 mod pager;
@@ -53,6 +54,7 @@ pub use crate::color::colored;
 pub use addresses::{Addresses, Standing, Unsaved};
 pub use editor::{Edited, Editor};
 pub use making::{CLASSES, Choice, Classes, Needs, RACES, Race, Scores, Size};
+pub use menu::{MenuEffects, MenuTimer};
 pub use names::Hostname;
 pub use outside::{
     Account, Back, Change, Entry, Help, Load, Name, Newcomer, Outside, Reader, Returning, Room,
@@ -120,10 +122,13 @@ enum Stage {
 }
 
 /// Why somebody cannot come in, as far as a god sees it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Refusal {
     /// The door is locked for them, or they typed too many wrong passwords.
     Locked,
+    /// The world closed while they read the news. Their spells still have a clock
+    /// until this connection ends, just as on the preceding page.
+    AfterNews(MenuEffects),
     /// They are none who could play, or their save cannot be read.
     Closed,
 }
@@ -1246,7 +1251,7 @@ impl Stage {
             Stage::ChangePassword(_) | Stage::RetypeChange(..) => "PASS_CHNGE",
             Stage::City(_) => "SLCT_CITY",
             Stage::Playing(..) => "PLAYING",
-            Stage::Refused(_, Refusal::Locked) => "WIZLCK_MSG",
+            Stage::Refused(_, Refusal::Locked | Refusal::AfterNews(_)) => "WIZLCK_MSG",
             Stage::Refused(_, Refusal::Closed) => "CLOSE",
         }
     }

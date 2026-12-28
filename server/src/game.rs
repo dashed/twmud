@@ -501,7 +501,7 @@ impl Outside for Game {
     fn load(&mut self, sessions: &mut Sessions, name: &Name) -> Load {
         match self.play(sessions).save_of(name) {
             Ok(None) => Load::Nobody,
-            Ok(Some(save)) => Load::Found(player::account(save.save())),
+            Ok(Some(save)) => Load::Found(player::at_menu(&mut self.world, save.save())),
             Err(Unreadable) => Load::Unreadable,
         }
     }

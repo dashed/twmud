@@ -186,6 +186,7 @@ fn account(name: &Name, room: Room) -> Account {
         home: Room(0),
         host: None,
         description: None,
+        menu: Default::default(),
     }
 }
 

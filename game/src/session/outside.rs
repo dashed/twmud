@@ -136,6 +136,8 @@ pub struct Account {
     /// From where they were connected the last time.
     pub host: Option<Vec<u8>>,
     pub description: Option<Vec<u8>>,
+    /// Saved spells that wait for an hour while the connection is at the menu.
+    pub menu: super::MenuEffects,
 }
 
 impl Account {
@@ -158,6 +160,7 @@ impl Account {
             home: Room(0),
             host: None,
             description: None,
+            menu: Default::default(),
         }
     }
 }

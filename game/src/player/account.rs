@@ -5,12 +5,22 @@ use crate::calendar::UnixTime;
 use crate::class::Class;
 use crate::rent;
 use crate::save::{Item, Save};
-use crate::session::{Account, Name, Password, Reader, Room, Standing};
+use crate::session::{Account, MenuEffects, Name, Password, Reader, Room, Standing};
 use crate::world::code::Coded;
 use crate::world::flags::PlayerFlags;
-use crate::world::live::Mark;
+use crate::world::live::{Mark, World};
 
-/// The login asks for this when somebody types a name, and the menu has it after they have played.
+/// The first read in the old game gives a connection its own temporary effects.
+/// Entering the world reads the save afresh. Merely returning from play does not.
+pub fn at_menu(world: &mut World, save: &Save) -> Account {
+    let (effects, _) = crate::effects::saved::of_save(&save.character.effects.0);
+    Account {
+        menu: MenuEffects::begin(world, effects),
+        ..account(save)
+    }
+}
+
+/// The menu gets this after play. For a first read use [`at_menu`] so that the effects have timers.
 pub fn account(save: &Save) -> Account {
     let is = &save.character;
     let flags = PlayerFlags(is.flags.into());
@@ -27,6 +37,7 @@ pub fn account(save: &Save) -> Account {
         home: Room(is.home.into()),
         host: Some(is.host.0.as_bytes().to_vec()).filter(|host| !host.is_empty()),
         description: Some(is.names.description.as_bytes().to_vec()),
+        menu: MenuEffects::default(),
     }
 }
 

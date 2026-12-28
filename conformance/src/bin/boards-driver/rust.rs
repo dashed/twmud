@@ -342,6 +342,7 @@ fn account(name: &Name) -> Account {
         home: Room(0),
         host: None,
         description: None,
+        menu: Default::default(),
     }
 }
 

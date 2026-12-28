@@ -1,2 +1,5 @@
-% A read used by the server must settle a previous uncertain payment before any more work on the save.
-ref(From, "game::save::reading::read", _, File, Line), runs(From, _), within(From, "server")
+% Reading for the server settles a previous uncertain payment before any more work on the save.
+% Reading for the menu also starts the saved effects. A return from play has no such timers.
+skips("game::save::reading::read").
+skips("game::player::account::account").
+ref(From, To, _, File, Line), skips(To), runs(From, _), within(From, "server")

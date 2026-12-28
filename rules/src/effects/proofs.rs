@@ -9,6 +9,24 @@ use super::numbers::{Numbers, Strength, skill};
 use super::{Besides, Effects, LONGEST_ABSENCE};
 use crate::abilities::heaviest_weapon;
 
+impl<W: Copy> Effects<W> {
+    /// The one or two arrivals in the menu proof, newest first. A fresh
+    /// list has no flags held down. Putting these effects on keeps it so.
+    pub fn for_menu_proof(spell: Effect<W>, older: Option<Effect<W>>) -> (Self, super::EffectId) {
+        let which = super::EffectId(u64::from(older.is_some()));
+        let mut list = alloc::vec![(which, spell), (super::EffectId(0), older.unwrap_or(spell))];
+        if older.is_none() {
+            let _ = list.pop();
+        }
+        let effects = Self {
+            list,
+            came: which.0 + 1,
+            ..Self::new()
+        };
+        (effects, which)
+    }
+}
+
 fn any_change() -> Change {
     Change {
         on: kani::any(),

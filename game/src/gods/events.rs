@@ -78,6 +78,7 @@ fn tag(timer: &Timer, world: &World) -> Option<Vec<u8>> {
         Timer::Decay(decay) => decay.tag().to_vec(),
         Timer::Rite(rite) => format!("spevent {}", rite.event_number(world)?).into_bytes(),
         Timer::Effect(lasting) => affect(lasting.on(world)?),
+        Timer::Menu(timer) => affect(timer.label()?),
     })
 }
 

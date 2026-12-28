@@ -1850,7 +1850,16 @@ fn comings_and_goings(seed: u64) -> History {
 /// long as its kind says, but in the first pulse of an hour luck decides it, as whole zones come then. So it
 /// does for Bob alone: Ann comes in a pulse before that one, and Cid a pulse later.
 fn things_that_sound(seed: u64) -> History {
-    let story = History::new("sounds", seed, empty_world);
+    let blessed = |name, by| Save {
+        affects: vec![Affect {
+            duration: 1,
+            ..blessing_for(20, by)
+        }],
+        ..in_room(3001, name)
+    };
+    let story = History::new("sounds", seed, empty_world)
+        .player(FAY, blessed(FAY, 3), false)
+        .player(IDA, blessed(IDA, 4), false);
     let known = [Skill::Armor, Skill::MonsterSummoning];
     let god = Save {
         trust: 10,
@@ -1923,6 +1932,27 @@ fn things_that_sound(seed: u64) -> History {
         .step("cid ends the aura", &[(CID, "aura decompose")], 2)
         .step("no aura", &[(GOD, "events p spevent")], 44)
         .step("no trap", &[(GOD, "events r spevent")], 2)
+        // The first read begins an hour even while Fay chooses. Her body gets
+        // a fresh copy on entry. The menu after quitting has none.
+        .connects(FAY, &[FAY, PASSWORD, ""])
+        .step("while fay chooses", &[(GOD, "events p aff")], 2)
+        .hangs_up(FAY, 2)
+        .step("fay hangs up", &[(GOD, "events p aff")], 2)
+        .connects(FAY, &[FAY, PASSWORD, ""])
+        // Ida is still reading the news when the game closes for repairs.
+        .connects(IDA, &[IDA, PASSWORD])
+        .step("closed for repairs", &[(GOD, "wizlock")], 2)
+        .step("ida reads of the closure", &[(IDA, "")], 2)
+        .step("a menu hour", &[], usize::from(PULSES_IN_AN_HOUR))
+        .step("still choosing", &[(GOD, "events p aff")], 2)
+        .step("the spell wears off", &[], usize::from(PULSES_IN_AN_HOUR))
+        .step("nothing left here", &[(GOD, "events p aff")], 2)
+        .hangs_up(IDA, 2)
+        .step("open again", &[(GOD, "wizlock")], 2)
+        .step("fay comes in", &[(FAY, "1")], 4)
+        .step("fay plays", &[(GOD, "events p aff")], 2)
+        .step("fay leaves", &[(FAY, "quit")], 5)
+        .step("back at the menu", &[(GOD, "events p aff")], 2)
         // The same charm from a save has an ordinary timer, as does a spell paid for by the hour.
         .player(EVE, eve, false)
         .log_in(EVE)
@@ -9429,6 +9459,8 @@ fn things_sound_from_the_same_pulse_on() {
             ("no aura", CID, "Your sleep trap goes off..."),
             ("no aura", GOD, "Pulse Events: ("),
             ("no trap", GOD, "Real Events: ("),
+            ("ida reads of the closure", IDA, "Sorry, the game is locked"),
+            ("still choosing", GOD, " affect 3 20 4 0"),
             ("ordinary timers", GOD, " affect 76 0 0 4194304"),
             ("ordinary timers", GOD, " affect 1 "),
             ("a goblin follows", GOD, " charm\n\r"),
@@ -9453,6 +9485,27 @@ fn things_sound_from_the_same_pulse_on() {
         assert_eq!(by_luck, ["bob comes in"], "with seed {}", one.seed);
         let first = &one.read[&("they listen".to_owned(), GOD.to_owned())];
         assert_eq!(first.matches(" affect ").count(), 2, "{first}");
+        let fade = "Your bless spell fades .";
+        for name in [FAY, IDA] {
+            let ended = &one.read[&("the spell wears off".to_owned(), name.to_owned())];
+            assert_eq!(ended.matches(fade).count(), 1, "{ended}");
+        }
+        for (step, count) in [
+            ("while fay chooses", 1),
+            ("fay hangs up", 0),
+            ("still choosing", 1),
+            ("nothing left here", 0),
+            ("fay plays", 1),
+            ("back at the menu", 0),
+        ] {
+            let text = &one.read[&(step.to_owned(), GOD.to_owned())];
+            assert!(text.contains("Pulse Events: ("), "{step}: {text}");
+            assert_eq!(
+                text.matches(" affect 3 20 3 0").count(),
+                count,
+                "{step}: {text}"
+            );
+        }
         for (step, count) in [
             ("they listen", 3),
             ("near the hour", 3),

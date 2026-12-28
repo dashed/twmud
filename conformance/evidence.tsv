@@ -838,6 +838,7 @@ effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
 effects	proof	kani	rules::abilities::proofs::each_has_its_row	proved	linux
 effects	proof	kani	rules::effects::proofs::each_number_is_about_one_thing	proved	linux
 effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	linux
+effects	proof	kani	game::session::menu::proofs::only_a_remaining_hour_waits_at_the_menu	proved	linux
 effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	linux
 effects	proof	kani	rules::effects::proofs::only_the_caster_can_stop_paying	proved	linux
 effects	proof	kani	rules::effects::proofs::a_released_spell_lasts_to_its_next_hour	proved	linux

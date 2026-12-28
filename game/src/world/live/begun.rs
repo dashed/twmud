@@ -14,6 +14,7 @@ use crate::effects::EffectId;
 use crate::effects::lasting::Effect;
 use crate::gods::shutdown::Next;
 use crate::pulse::{Event, Heart};
+use crate::session::MenuTimer;
 use crate::sounds::Sounding;
 use crate::zones::Waiting;
 
@@ -24,6 +25,7 @@ pub enum Timer {
     Sound(Sounding),
     Decay(Decaying),
     Effect(Lasting),
+    Menu(MenuTimer),
     Rite(Performing),
     /// A god has set a time for the end of the game.
     Shutdown(Next),
@@ -78,6 +80,7 @@ impl Timer {
             Timer::Sound(sound) => sound.source().is_there(world),
             Timer::Decay(item) => world.item(item.item()).is_some(),
             Timer::Effect(lasting) => lasting.on(world).is_some(),
+            Timer::Menu(timer) => timer.label().is_some(),
             Timer::Rite(rite) => rite.is_there(world),
         }
     }
