@@ -126,7 +126,10 @@ impl State {
         let (next, is_due) = self.after_an_hour(rules);
         *self = next;
         if is_due {
-            queue.post(random.number(0, i32::from(PULSES_IN_AN_HOUR)), Waiting(zone));
+            queue.post(
+                random.number(0, i32::from(PULSES_IN_AN_HOUR)),
+                Waiting(zone),
+            );
         }
     }
 
@@ -334,8 +337,14 @@ mod proofs {
             }
         }
 
-        kani::cover!(turn == Turn::Hour && posted.at == 300 && !by_hand, "last pulse");
-        kani::cover!(turn == Turn::Fires && expected.is_some() && !by_hand, "next hour");
+        kani::cover!(
+            turn == Turn::Hour && posted.at == 300 && !by_hand,
+            "last pulse"
+        );
+        kani::cover!(
+            turn == Turn::Fires && expected.is_some() && !by_hand,
+            "next hour"
+        );
         kani::cover!(turn == Turn::Fires && state == State::Sleeps, "swept");
         kani::cover!(turn == Turn::Wakes && state == State::Grows(0), "visited");
         kani::cover!(
@@ -343,7 +352,10 @@ mod proofs {
             "swept with a timer"
         );
         kani::cover!(turn == Turn::ByHand && timers > 0, "timer still runs");
-        kani::cover!(turn == Turn::Hour && timers > 0 && posted.count == 1, "two after a god");
+        kani::cover!(
+            turn == Turn::Hour && timers > 0 && posted.count == 1,
+            "two after a god"
+        );
         kani::cover!(
             turn == Turn::Fires && expected.is_some() && state == State::Grows(1),
             "still ages after a god"
