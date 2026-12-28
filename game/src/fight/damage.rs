@@ -21,7 +21,7 @@ use crate::slot::Slot;
 use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::Sector;
 use crate::world::flags::{ItemFlags, MonsterFlags, PlayerFlags, RoomFlags};
-use crate::world::live::{CharacterId, Death, Gone, Here, ItemId, World};
+use crate::world::live::{CharacterId, Death, Gone, Here, ItemId, Team, World};
 use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
@@ -118,17 +118,17 @@ fn hurts(
     with: Means,
     way: Way,
 ) -> Fate {
-    match may_hurt(scene, by, who, with) {
-        Ok(()) => {}
+    let room = match may_hurt(scene, by, who, with) {
+        Ok(room) => room,
         Err(fate) => return fate,
-    }
-    let is_ours = way == Way::ByHand && are_in_one_team(scene.world(), by, who);
-    let Some(points) =
-        of_mortals(scene.world(), who, points).filter(|points| *points >= 0 && !is_ours)
-    else {
-        return Fate::Lives;
     };
     let world = scene.world();
+    if flag_protects(way, room, || [world.team_of(by), world.team_of(who)]) {
+        return Fate::Lives;
+    }
+    let Some(points) = of_mortals(world, who, points).filter(|points| *points >= 0) else {
+        return Fate::Lives;
+    };
     if by == who || !reaches(with) && world.room_of(by) != world.room_of(who) {
         return Fate::Lives;
     }
@@ -169,23 +169,28 @@ fn hurts(
     Fate::Lives
 }
 
-/// Whether two capture flags for the same team, where that is played. Any number but 0 counts here, and
-/// not only those above it as in [`World::may_attack`].
-fn are_in_one_team(world: &World, by: CharacterId, who: CharacterId) -> bool {
-    let room = world.room_of(by).and_then(|room| world.room(room));
-    let team = world.team_of(by);
-    room.is_some_and(|room| FIELD.contains(&room.number().0))
-        && team.is_some()
-        && team == world.team_of(who)
+/// On the flag field, even a shared negative team stops ordinary damage.
+/// MissileDamage skips this rule. A duel has its own test in World::may_attack.
+fn flag_protects(
+    way: Way,
+    room: Option<RoomNumber>,
+    teams: impl FnOnce() -> [Option<Team>; 2],
+) -> bool {
+    if way == Way::FromAfar || !room.is_some_and(|room| FIELD.contains(&room.0)) {
+        return false;
+    }
+    let [one, other] = teams();
+    one.is_some() && one == other
 }
 
-/// Whether anybody can be hurt here at all: `DamCheckDeny`. If not, what is so.
+/// Whether anybody can be hurt here at all. On success, keep the attacker's
+/// room number for the flag rule.
 fn may_hurt(
     scene: &mut impl Scene,
     by: CharacterId,
     who: CharacterId,
     with: Means,
-) -> Result<(), Fate> {
+) -> Result<Option<RoomNumber>, Fate> {
     let world = scene.world();
     let Some(struck) = world.character(who) else {
         return Err(Fate::Died);
@@ -207,7 +212,7 @@ fn may_hurt(
         all_gods_read(scene, &text);
         return Err(Fate::Lives);
     }
-    Ok(())
+    Ok(room.map(|room| room.number()))
 }
 
 /// Nothing hurts a god, but everybody sees that it misses. Nobody even notices for some monsters:
@@ -646,4 +651,26 @@ fn joins(scene: &mut impl Scene, by: CharacterId, who: CharacterId) {
 fn is_up(world: &World, who: CharacterId) -> bool {
     let position = world.character(who).map(|is| is.life().position());
     position.is_some_and(|now| now.number() > Position::Stunned as i8)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{RoomNumber, Team, Way, flag_protects};
+
+    #[kani::proof]
+    fn only_teammates_on_the_field_are_spared() {
+        let at: Option<i64> = kani::any();
+        let [one, other]: [i64; 2] = kani::any();
+        let shot: bool = kani::any();
+        let way = if shot { Way::FromAfar } else { Way::ByHand };
+        let spare = flag_protects(way, at.map(RoomNumber), || {
+            [one, other].map(Team::number)
+        });
+
+        let field = matches!(at, Some(33300..=33398));
+        assert!(spare == (!shot && field && one != 0 && one == other));
+        kani::cover!(spare && one < 0 && at == Some(33300), "negative at the start");
+        kani::cover!(spare && one > 0 && at == Some(33398), "positive at the end");
+        kani::cover!(shot && field && one == other && one != 0, "a shot at a teammate");
+    }
 }

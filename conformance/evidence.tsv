@@ -1506,6 +1506,7 @@ duels	proof	kani	equal::duels::one_wrong_level_here_is_noticed	refuted	linux
 duels	proof	kani	equal::duels::ten_and_one_apart_there_is_noticed	refuted	linux
 duels	proof	kani	game::world::live::duels::proofs::a_refusal_says_what_is_so	proved	linux
 duels	proof	kani	game::world::live::duels::proofs::an_attack_can_be_answered	proved	linux
+duels	proof	kani	game::fight::damage::proofs::only_teammates_on_the_field_are_spared	proved	linux
 zones	live	suite	zones::nobody_goes_on_without_numbers	ok	any
 zones	live	suite	zones::every_random_property_is_as_in_the_original	ok	any
 zones	proof	kani	game::world::making::property::proofs::only_a_position_in_the_table_can_be_chosen	proved	linux

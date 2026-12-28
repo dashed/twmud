@@ -965,6 +965,8 @@ player who goes on changing, and may promise this and no more:
   server and that the reason given is true.
   The comparison includes teams given by number and the names of colours that the flag
   programs use. Two nonempty names have the same value to this rule.
+  Kani also checks the separate shield against ordinary damage for any room number and
+  two numeric teams. Matching negative numbers count on that field. Shots bypass it.
   Ways around it: whoever attacks and does not ask. `compat/README.md` lists who does
   not in the C++ server; that is only read there, and nothing compares it.
 - **B16** Only `Field::number` and `Field::added` make a `Number`, from what was typed, and an example

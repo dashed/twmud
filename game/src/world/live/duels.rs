@@ -162,6 +162,10 @@ pub enum Team {
 }
 
 impl Team {
+    pub(crate) fn number(n: i64) -> Option<Self> {
+        (n != 0).then_some(Self::Number(n))
+    }
+
     fn positive(self) -> bool {
         !matches!(self, Self::Number(n) if n <= 0)
     }
@@ -434,7 +438,7 @@ impl World {
     pub(crate) fn team_of(&self, body: CharacterId) -> Option<Team> {
         let variables = self.variables_of(Owner::Character(body));
         match variables.get(b"ctf_team")? {
-            Value::Number(n) if *n != 0 => Some(Team::Number(*n)),
+            Value::Number(n) => Team::number(*n),
             Value::Text(text) if !text.bytes().is_empty() => Some(Team::Number(1)),
             Value::Character(Some(id)) => self.character(*id).map(|_| Team::Character(*id)),
             Value::Item(Some(id)) => self.item(*id).map(|_| Team::Item(*id)),
