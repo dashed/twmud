@@ -21,7 +21,7 @@ use crate::tells;
 use crate::world::code::ItemKind;
 use crate::world::flags::ItemFlags;
 use crate::world::live::money::{CannotPay, MOST, Purse};
-use crate::world::live::{CharacterId, Item, ItemId, Kind, Place, World};
+use crate::world::live::{CharacterId, Item, ItemId, Place, World};
 use crate::world::number::ItemNumber;
 use crate::world::template::{Message, Shop};
 use crate::world::trust;
@@ -44,9 +44,7 @@ pub trait Scene: Speaking + Saving + Acting + Making + crate::calendar::Daytime 
 
 /// The shop of a keeper, if they have one.
 pub fn kept_by(world: &World, keeper: CharacterId) -> Option<&Shop> {
-    let Kind::Monster(kind) = world.character(keeper)?.kind() else {
-        return None;
-    };
+    let kind = world.numbered_monster(keeper)?;
     world.shops().iter().find(|shop| shop.keeper == kind)
 }
 
@@ -274,7 +272,11 @@ impl<S: Scene> Deal<'_, S> {
     fn hands_over(&mut self, ware: ItemId) -> ItemId {
         let hands = Place::Carried(self.who);
         let world = self.scene.world();
-        let number = world.item(ware).map(|ware| ware.number());
+        // The shop makes only the real entries selected at boot. It may
+        // also have bought another entry of the same number from a player.
+        let number = world
+            .item(ware)
+            .and_then(|item| world.item_kinds().indexed_number(item.entry()));
         let number = number.filter(|number| self.shop.sells.contains(number));
         let kind = number.and_then(|number| world.item_kinds().find(number));
         let kind = kind.filter(|kind| kind.cost == self.cost_of(ware));

@@ -10646,11 +10646,14 @@ fn load_keeps_the_kind_chosen_by_name() {
         const BELL: i32 = 552;
         let world = world_with(label, &[&format!("X 0 {BELL} {GUARDS}")]);
         fs::create_dir_all(world.lib().join("mail/p")).unwrap();
-        let fox = |name| {
-            format!(
-                "#{FOX}\n{name}fox~\na {name} fox~\nA {name} fox.\n~\nGrey.\n~\n\
-                 3 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
-            )
+        let pair = |number, beast| {
+            let one = |color| {
+                format!(
+                    "#{number}\n{color}{beast}~\na {color} {beast}~\nA {color} {beast}.\n~\nGrey.\n~\n\
+                     3 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+                )
+            };
+            one("red") + &one("blue")
         };
         let bell = |name| {
             format!(
@@ -10658,7 +10661,8 @@ fn load_keeps_the_kind_chosen_by_name() {
                  12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n"
             )
         };
-        edit(&world, "tinyworld.mob", FOX, |_| fox("red") + &fox("blue"));
+        edit(&world, "tinyworld.mob", FOX, |_| pair(FOX, "fox"));
+        edit(&world, "tinyworld.mob", DUMMY, |_| pair(DUMMY, "swan"));
         edit(&world, "tinyworld.obj", BELL, |_| {
             bell("red") + &bell("blue")
         });
@@ -10669,8 +10673,15 @@ fn load_keeps_the_kind_chosen_by_name() {
             SendToChar(\"Then came \" + GetShort(two) + \".\", ch)\n \
             return 1\n}\n";
         give_room_script(&world, GUARDS, "two-bells", bells);
-        // A program read by number belongs to only one of each pair.
+        // A shop buys either bell but makes only the one its number finds.
         let files = world.lib();
+        let reply = "%s Very well.~\n".repeat(7);
+        let shop = format!(
+            "#0~\n{BELL}\n-1\n-1\n-1\n-1\n1.0\n1.0\n12\n12\n12\n12\n12\n\
+             {reply}1\n0\n{DUMMY}\n0\n{GUARDS}\n0\n12\n13\n28\n2000\n$~\n"
+        );
+        fs::write(files.join("tinyworld.shp"), shop).unwrap();
+        // A program read by number belongs to only one of each pair.
         fs::write(files.join("mobprogs/mobprog.ini"), format!("{FOX} fox\n")).unwrap();
         fs::write(
             files.join("mobprogs/fox.prg"),
@@ -10766,6 +10777,29 @@ fn load_keeps_the_kind_chosen_by_name() {
                 ],
                 14,
             )
+            .step(
+                "the shop opens",
+                &[
+                    (GOD, "load m redswan"),
+                    (GOD, "load m blueswan"),
+                    (GOD, "stat redswan"),
+                    (GOD, "stat blueswan"),
+                ],
+                12,
+            )
+            .step(
+                "the two bells",
+                &[
+                    (GOD, "load o full redbell"),
+                    (GOD, "load o full bluebell"),
+                    (GOD, "sell redbell"),
+                    (GOD, "sell bluebell"),
+                    (GOD, "buy redbell"),
+                    (GOD, "buy bluebell"),
+                    (GOD, "list"),
+                ],
+                16,
+            )
             .stop()
     };
     tell_with(trial, &NOT_YET_IN_GODS, &[SEEDS[0]]).are_read_in(
@@ -10794,6 +10828,13 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("alike", GOD, "A blue fox."),
             ("they go", GOD, "The zone is now loaded and reset."),
             ("they go", GOD, "   2    -1  "),
+            ("the shop opens", GOD, "Items in inventory: 0,"),
+            ("the shop opens", GOD, "Items in inventory: 1,"),
+            ("the two bells", GOD, "The shopkeeper now has a red bell."),
+            ("the two bells", GOD, "The shopkeeper now has a blue bell."),
+            ("the two bells", GOD, "You buy a red bell."),
+            ("the two bells", GOD, "You buy a blue bell."),
+            ("the two bells", GOD, "You can buy:"),
         ],
         &[
             ("alike", GOD, "A small bell lies here.[2]"),
