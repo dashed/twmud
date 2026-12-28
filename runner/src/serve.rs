@@ -118,6 +118,13 @@ pub fn run(
 
 /// Say what save recovery did: character names and file paths, never their contents.
 pub fn report_recovery(recovery: &Recovery) {
+    if let Some(name) = recovery.change_of_name {
+        let which = match name {
+            rules::rename::Name::Former => "former",
+            rules::rename::Name::Latter => "new",
+        };
+        status!("settled an interrupted change of name. The player and mail have the {which} name");
+    }
     for (name, suffix) in &recovery.restored {
         status!(
             "restored players.d/{name} from {name}{suffix}: the server was stopped in the middle of saving it"

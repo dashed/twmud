@@ -3,10 +3,30 @@
 
 use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
 use std::path::{Path, PathBuf};
 
 use rules::install::{self, Disk, Failed, Installed, Removal};
+
+pub mod rename;
+
+/// These are the bytes the OS takes, including on recovery before the game starts.
+trait OnDisk {
+    fn leaf(&self) -> &std::ffi::OsStr;
+    fn mail(&self) -> PathBuf;
+}
+
+impl OnDisk for rules::name::FileName {
+    fn leaf(&self) -> &std::ffi::OsStr {
+        std::ffi::OsStr::from_bytes(self.as_bytes())
+    }
+
+    fn mail(&self) -> PathBuf {
+        let mut path = [0; Self::MAIL_LENGTH];
+        std::ffi::OsStr::from_bytes(self.mailbox(&mut path)).into()
+    }
+}
 
 /// A report is an ordinary file. Fail on a symbolic link. Never wait for a pipe reader.
 pub const REPORT_FLAGS: i32 = libc::O_NOFOLLOW | libc::O_NONBLOCK;
@@ -24,14 +44,26 @@ pub struct Place {
 }
 
 impl Place {
-    /// The save of a player, by the name of the file, which has small letters only.
-    pub fn of_player(lib: &Path, name: &str) -> Place {
-        let folder = lib.join("players.d").join(&name[..1]);
-        Place {
-            name: folder.join(name),
-            new: folder.join(format!("{name}.tmp")),
+    /// The temporary belongs beside the file and keeps its whole name.
+    pub fn ordinary(name: PathBuf) -> Self {
+        let mut new = name.as_os_str().to_os_string();
+        new.push(".tmp");
+        Self {
+            new: new.into(),
+            name,
             from: None,
         }
+    }
+
+    /// The save of a player, by the name of the file, which has small letters only.
+    pub fn of_player(lib: &Path, name: &str) -> Place {
+        Self::player(lib, std::ffi::OsStr::new(name))
+    }
+
+    fn player(lib: &Path, name: &std::ffi::OsStr) -> Place {
+        let initial = std::ffi::OsStr::from_bytes(&name.as_bytes()[..1]);
+        let folder = lib.join("players.d").join(initial);
+        Self::ordinary(folder.join(name))
     }
 
     /// `new` holds these bytes, and then it is NAME.

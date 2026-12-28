@@ -1,7 +1,11 @@
-% The server takes a file away only with `machine::install::remove`.
+% Only machine::install changes a file name. A board can also keep its last file.
 %
 % What was in the file may be somewhere else already: in another save, or with whoever read the letter. After a
 % loss of power the file would be there again if its folder was not flushed. `rules::install` proves that of
 % this one function.
-ref(From, To, _, File, Line), startsWith(To, "std::fs::remove"), runs(From, _),
+change_name(Op, File, Line) :- ref(Op, To, _, File, Line), startsWith(To, "std::fs::remove").
+change_name(Op, File, Line) :- ref(Op, "std::fs::rename", _, File, Line).
+change_name(Op, File, Line) :- ref(Op, "std::fs::hard_link", _, File, Line),
+    Op != "<server::files::OnTheShelf as game::boards::Shelf>::also_call".
+change_name(From, File, Line), runs(From, _),
 !within(From, "machine::install")

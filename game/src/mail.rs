@@ -86,7 +86,7 @@ pub trait Mailing: Saving + Making + crate::player::readings::Reports {
 
 /// The file of these letters, as it also appears in the log.
 pub fn file_name(to: &FileName) -> String {
-    format!("mail/{}/{}.mail", to.letter(), to.as_str())
+    to.mail()
 }
 
 /// What waits for somebody.

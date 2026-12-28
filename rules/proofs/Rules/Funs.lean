@@ -11701,6 +11701,228 @@ def morals.after_a_kill
     then ok i3
     else ok (IScalar.cast .I32 stands)
 
+/-- [rules::name::LETTERS]
+ -/
+@[global_simps, irreducible] def name.LETTERS : Std.Usize := 16#usize
+
+/-- [rules::name::{impl core::clone::Clone for rules::name::FileName}::clone]:
+
+    Visibility: public -/
+def name.FileName.Insts.CoreCloneClone.clone
+  (self : name.FileName) : Result name.FileName := do
+  ok self
+
+/-- Trait implementation: [rules::name::{impl core::clone::Clone for rules::name::FileName}]
+ -/
+@[reducible]
+def name.FileName.Insts.CoreCloneClone : core.clone.Clone name.FileName := {
+  clone := name.FileName.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::name::{impl core::marker::Copy for rules::name::FileName}]
+ -/
+@[reducible]
+def name.FileName.Insts.CoreMarkerCopy : core.marker.Copy name.FileName := {
+  cloneInst := name.FileName.Insts.CoreCloneClone
+}
+
+/-- [rules::name::{impl core::cmp::PartialEq<rules::name::FileName> for rules::name::FileName}::eq]:
+
+    Visibility: public -/
+def name.FileName.Insts.CoreCmpPartialEqFileName.eq
+  (self : name.FileName) (other : name.FileName) : Result Bool := do
+  let b ←
+    core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.letters
+      other.letters
+  if b
+  then ok (self.used = other.used)
+  else ok false
+
+/-- Trait implementation: [rules::name::{impl core::cmp::PartialEq<rules::name::FileName> for rules::name::FileName}]
+ -/
+@[reducible]
+impl_def name.FileName.Insts.CoreCmpPartialEqFileName : core.cmp.PartialEq
+  name.FileName name.FileName := {
+  eq := name.FileName.Insts.CoreCmpPartialEqFileName.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    name.FileName.Insts.CoreCmpPartialEqFileName
+}
+
+/-- Trait implementation: [rules::name::{impl core::marker::StructuralPartialEq for rules::name::FileName}]
+ -/
+@[reducible]
+def name.FileName.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq name.FileName := {
+}
+
+/-- [rules::name::{impl core::cmp::Eq for rules::name::FileName}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def name.FileName.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : name.FileName) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::name::{impl core::cmp::Eq for rules::name::FileName}]
+ -/
+@[reducible]
+def name.FileName.Insts.CoreCmpEq : core.cmp.Eq name.FileName := {
+  partialEqInst := name.FileName.Insts.CoreCmpPartialEqFileName
+  assert_fields_are_eq := name.FileName.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::name::{rules::name::FileName}::LONGEST]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def name.FileName.LONGEST : Std.Usize := name.LETTERS
+
+/-- [rules::name::{rules::name::FileName}::MAIL_LENGTH]
+
+    Visibility: public -/
+@[global_simps, irreducible]
+def name.FileName.MAIL_LENGTH : Result Std.Usize :=
+  name.FileName.LONGEST + 12#usize
+
+/-- [rules::name::{rules::name::FileName}::of]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def name.FileName.of_loop.body
+  (spelling : Slice Std.U8) (letters : Array Std.U8 16#usize)
+  («at» : Std.Usize) :
+  Result (ControlFlow ((Array Std.U8 16#usize) × Std.Usize) (Option
+    name.FileName))
+  := do
+  let i := Slice.len spelling
+  if «at» < i
+  then
+    let byte ← Slice.index_usize spelling «at»
+    if 65#u8 <= byte
+    then
+      if byte <= 90#u8
+      then
+        let i1 ← 97#u8 - 65#u8
+        let byte1 ← byte + i1
+        let a ← Array.update letters «at» byte1
+        let at1 ← «at» + 1#usize
+        ok (cont (a, at1))
+      else
+        if 97#u8 <= byte
+        then
+          if byte <= 122#u8
+          then
+            let a ← Array.update letters «at» byte
+            let at1 ← «at» + 1#usize
+            ok (cont (a, at1))
+          else ok (done none)
+        else ok (done none)
+    else
+      if 97#u8 <= byte
+      then
+        if byte <= 122#u8
+        then
+          let a ← Array.update letters «at» byte
+          let at1 ← «at» + 1#usize
+          ok (cont (a, at1))
+        else ok (done none)
+      else ok (done none)
+  else let i1 := Slice.len spelling
+       ok (done (some { letters, used := i1 }))
+
+/-- [rules::name::{rules::name::FileName}::of]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def name.FileName.of_loop
+  (spelling : Slice Std.U8) (letters : Array Std.U8 16#usize)
+  («at» : Std.Usize) :
+  Result (Option name.FileName)
+  := do
+  loop
+    (fun (letters1, at1) => name.FileName.of_loop.body spelling letters1 at1)
+    (letters, «at»)
+
+/-- [rules::name::{rules::name::FileName}::of]:
+
+    Visibility: public -/
+def name.FileName.of
+  (spelling : Slice Std.U8) : Result (Option name.FileName) := do
+  let b ← core.slice.Slice.is_empty spelling
+  if b
+  then ok none
+  else
+    let i := Slice.len spelling
+    if i > name.FileName.LONGEST
+    then ok none
+    else
+      let letters := Array.repeat 16#usize 0#u8
+      name.FileName.of_loop spelling letters 0#usize
+
+/-- [rules::name::{rules::name::FileName}::as_bytes]:
+
+    Visibility: public -/
+def name.FileName.as_bytes (self : name.FileName) : Result (Slice Std.U8) := do
+  core.array.Array.index (core.ops.index.IndexSlice
+    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.letters
+    { «end» := self.used }
+
+/-- [rules::name::{rules::name::FileName}::letter]:
+
+    Visibility: public -/
+def name.FileName.letter (self : name.FileName) : Result (Slice Std.U8) := do
+  core.array.Array.index (core.ops.index.IndexSlice
+    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) self.letters
+    { «end» := 1#usize }
+
+/-- [rules::name::{rules::name::FileName}::mailbox]:
+
+    Visibility: public -/
+def name.FileName.mailbox
+  (self : name.FileName) (path : Array Std.U8 28#usize) :
+  Result ((Slice Std.U8) × (Array Std.U8 28#usize))
+  := do
+  let spelling ← name.FileName.as_bytes self
+  let i := Slice.len spelling
+  let «end» ← 7#usize + i
+  let (s, index_mut_back) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) path
+      { «end» := 5#usize }
+  let s1 ←
+    lift (Array.to_slice
+      (Array.make 5#usize [ 109#u8, 97#u8, 105#u8, 108#u8, 47#u8 ]))
+  let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+  let path1 := index_mut_back s2
+  let (s3, index_mut_back1) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) path1
+      { start := 5#usize, «end» := 6#usize }
+  let s4 ← name.FileName.letter self
+  let s5 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s3 s4
+  let path2 := index_mut_back1 s5
+  let path3 ← Array.update path2 6#usize 47#u8
+  let (s6, index_mut_back2) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) path3
+      { start := 7#usize, «end» }
+  let s7 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s6 spelling
+  let path4 := index_mut_back2 s7
+  let i1 ← «end» + 5#usize
+  let (s8, index_mut_back3) ←
+    core.array.Array.index_mut (core.ops.index.IndexMutSlice
+      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) path4
+      { start := «end», «end» := i1 }
+  let s9 ←
+    lift (Array.to_slice
+      (Array.make 5#usize [ 46#u8, 109#u8, 97#u8, 105#u8, 108#u8 ]))
+  let s10 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s8 s9
+  let path5 := index_mut_back3 s10
+  let s11 ←
+    core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) path5
+      { «end» := i1 }
+  ok (s11, path5)
+
 /-- [rules::position::{impl core::clone::Clone for rules::position::Position}::clone]:
 
     Visibility: public -/

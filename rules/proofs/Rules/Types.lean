@@ -639,6 +639,13 @@ inductive morals.Side where
 | Evil : morals.Side
 | Neither : morals.Side
 
+/-- [rules::name::FileName]
+
+    Visibility: public -/
+structure name.FileName where
+  letters : Array Std.U8 16#usize
+  used : Std.Usize
+
 /-- [rules::progress::Progress]
 
     Visibility: public -/

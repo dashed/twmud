@@ -763,68 +763,59 @@ fn nothing_that_names_a_monster_names_a_player() {
 #[test]
 fn a_new_name_is_the_same_in_both_servers() {
     const TAKEN: &str = "proptaken";
-    const FREE: &str = "PropFree";
+    const FREE: &str = "APropFree";
     let mut both = Both::start();
     let file = |name: &str| FileName::of(name.as_bytes()).unwrap();
     let [taken, free, old] = [TAKEN, FREE, NAME].map(file);
     use ephyra::gens;
-    use rename::{Store, letter};
+    use conformance::disk::Folder;
+    use rename::{contents, letter};
 
-    let library = both.files.lib().to_path_buf();
-    let mail = |name| library.join(game::mail::file_name(name));
-    fs::create_dir_all(both.files.lib().join("mail/p")).unwrap();
+    for name in [&old, &free] {
+        fs::create_dir_all(both.files.lib().join("mail").join(name.letter())).unwrap();
+    }
     let setup = (characters(), gens::bool(), gens::bool(), gens::bool());
-    let cases = [
-        "has another name",
-        "takes letters",
-        "leaves none",
-        "a restart",
-    ];
+    let cases = ["has another name", "takes letters", "leaves none", "a restart", "the folder is missing"];
     reaches(&cases, 60, setup, |(save, incoming, stale, interrupt)| {
-        let mut files = Store::default();
+        let dir = conformance::scratch("name-change");
+        let ours = Folder(dir.join("lib"));
+        let paths = |name: &FileName| [
+            (both.files.save_path(name.as_str()), ours.save(name).name),
+            (both.files.lib().join(game::mail::file_name(name)), ours.0.join(name.mail())),
+        ];
+        for name in [&old, &free, &taken] {
+            for (_, file) in paths(name) {
+                fs::create_dir_all(file.parent().unwrap()).unwrap();
+            }
+        }
         for name in [NAME, TAKEN] {
             let bytes = named(save.clone(), name).encode();
-            files.saves.insert(file(name), bytes.into());
+            fs::write(ours.save(&file(name)).name, bytes).unwrap();
         }
         if incoming {
-            files.letters.insert(old.clone(), letter(&old, 1));
+            fs::write(ours.0.join(old.mail()), letter(&old, 1)).unwrap();
         }
         if stale {
-            files.letters.insert(free.clone(), letter(&free, 2));
+            fs::write(ours.0.join(free.mail()), letter(&free, 2)).unwrap();
         }
         for name in [&old, &free, &taken] {
-            for (file, bytes) in [
-                (both.files.save_path(name.as_str()), files.saves.get(name)),
-                (mail(name), files.letters.get(name)),
-            ] {
-                if let Some(bytes) = bytes {
+            for (file, mine) in paths(name) {
+                if let Some(bytes) = contents(&mine) {
                     fs::write(file, bytes).unwrap();
                 } else if file.try_exists().unwrap() {
                     fs::remove_file(file).unwrap();
                 }
             }
         }
-        let are_there = |files: &Store, when: &str| {
+        let are_there = |when: &str| {
             for name in [&taken, &free, &old] {
-                for (file, bytes) in [
-                    (both.files.save_path(name.as_str()), files.saves.get(name)),
-                    (mail(name), files.letters.get(name)),
-                ] {
-                    let there = match fs::read(&file) {
-                        Ok(bytes) => Some(bytes),
-                        Err(why) if why.kind() == std::io::ErrorKind::NotFound => None,
-                        Err(why) => panic!("{}: {why}", file.display()),
-                    };
-                    assert!(
-                        there.as_deref() == bytes.map(|b| &b[..]),
-                        "{when}: {name:?}"
-                    );
+                for (file, mine) in paths(name) {
+                    assert!(contents(&file) == contents(&mine), "{when}: {name:?}");
                 }
             }
         };
-        let (save, _) = game::save::read(&files.saves[&old])
-            .unwrap()
-            .accept_losses();
+        let bytes = fs::read(ours.save(&old).name).unwrap();
+        let (save, _) = game::save::read(&bytes).unwrap().accept_losses();
         let (mut sessions, arrival) = alone(NAME.as_bytes());
         let entered = enter(&mut parts(&mut both.world, &mut Lowest), arrival, save);
         let (who, room) = (entered.who, entered.room);
@@ -835,7 +826,7 @@ fn a_new_name_is_the_same_in_both_servers() {
             (TAKEN, "refused"),
             (NAME, "done"),
             (FREE, "done"),
-            ("PROPFREE", "done"),
+            ("APROPFREE", "done"),
         ] {
             use game::world::live::{Place, Remains};
 
@@ -859,7 +850,7 @@ fn a_new_name_is_the_same_in_both_servers() {
                 both.world.add_item(one, Place::Carried(who)).unwrap()
             });
             assert_eq!(there[0], expected);
-            let moves = |from: &FileName, to: &FileName| files.change(from, to, interrupt);
+            let moves = |from: &FileName, to: &FileName| rename::change(&ours, from, to, interrupt);
             let renamed = both
                 .world
                 .rename_player(who, new.as_bytes(), &mut sessions, moves);
@@ -873,18 +864,20 @@ fn a_new_name_is_the_same_in_both_servers() {
                 assert_eq!(there.remove(1), format!("{}\t{owner}", body.name));
             }
             both.is_same(there, (who, room), expected);
-            are_there(&files, expected);
+            are_there(expected);
         }
         let (bodies, new) = (sessions.bodies(), Name::saved(FREE.as_bytes().to_vec()));
         assert_eq!(bodies, [(&new, None)]);
         assert!(!both.world.known().has(NAME.as_bytes()));
 
         assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
-        let left = leaves(&mut both.world, who, LEFT.0, LEFT.1.into());
-        files
-            .saves
-            .insert(free.clone(), left.saved.save.to_bytes().unwrap().into());
-        are_there(&files, "after a save");
+        let saved = player::save(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
+        assert_eq!(saved, player::save(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap());
+        let installed = saved.save.install(&mut both.world, &mut Folder(ours.0.clone())).unwrap();
+        assert_eq!(installed.of(), &free);
+        let _ = both.world.extract_saved(who, installed).unwrap();
+        are_there("after a save");
+        fs::remove_dir_all(dir).unwrap();
         assert_eq!(both.world.check(), Vec::<String>::new());
         cover(true, "has another name");
         cover(incoming, "takes letters");

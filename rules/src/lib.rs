@@ -34,6 +34,7 @@ pub mod handles;
 pub mod install;
 pub mod life;
 pub mod morals;
+pub mod name;
 pub mod position;
 pub mod progress;
 pub mod recovery;

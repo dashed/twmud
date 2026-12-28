@@ -6,4 +6,7 @@ outside(From, File, Line) :- seat(From, File, Line), !of_world(From, "rename_pla
 % A new name goes through the auction payment sweep before moving any file.
 outside(From, File, Line) :- asks_world(From, "rename_player", File, Line),
   From != "game::player::renaming::AfterPayments::change".
+outside(From, File, Line) :- ref(From, "machine::install::rename::resume", _, File, Line),
+  From != "tw::runtime::recover_saves".
+outside(From, File, Line) :- ref(From, "machine::install::rename::change", _, File, Line).
 outside(From, File, Line), ships(From, _)

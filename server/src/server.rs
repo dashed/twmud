@@ -94,6 +94,7 @@ impl<H: Host> Server<H> {
         let lib = options.lib.display();
         let failed = |why: &dyn Display| format!("Cannot start in {lib}: {why}");
         let files = Files::of(&options.lib);
+        files.names_are_settled().map_err(|why| failed(&why))?;
         let calendar = Calendar::start(now, &mut random);
         let calendar = calendar.map_err(|_| failed(&"the clock is before the calendar begins"))?;
         let read = files

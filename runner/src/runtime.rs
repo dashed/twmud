@@ -384,6 +384,8 @@ fn copy_tree(from: &Path, to: &Path, top_level: bool) -> io::Result<()> {
 /// What [`recover_saves`] did. Characters are named `letter/name`, as under `players.d`.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Recovery {
+    /// An interrupted name change was resolved before looking at individual saves.
+    pub change_of_name: Option<rules::rename::Name>,
     /// Characters whose save was missing or unreadable, put back from `NAME.tmp` or
     /// `NAME.bak`: (character, the suffix of the copy used).
     pub restored: Vec<(String, &'static str)>,
@@ -422,7 +424,8 @@ pub struct Mending {
 
 /// Finish or undo the saves that a server was killed in the middle of, install the saves
 /// that it made as it crashed, and mend a save that was cut off at the end. `dir` is the
-/// runtime directory, which the caller has locked. Follows the rule model-checked in
+/// runtime directory, which the caller has locked. First settle an unfinished change
+/// of name with [`rules::rename`]. Then follow the rule model-checked in
 /// spec/save.spock, which [`rules::recovery`] alone decides, for each character that has a `NAME.tmp`,
 /// a `NAME.bak`, a crash save in `lib/panic.d`, a `NAME.mended`, or a `NAME` that was cut
 /// off. "Readable" means that `tw check-saves` finds the save exact.
@@ -459,6 +462,10 @@ pub struct Mending {
 /// the 1,391 in the repository's `lib/`, most of it to open the files.
 pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     let lib = dir.join("lib");
+    // The two names might still refer to the same player. Neither can
+    // be recovered as a separate save until the transfer is settled.
+    let change_of_name = machine::install::rename::resume(&lib)
+        .context("finishing an interrupted change of name")?;
     let mut characters = std::collections::BTreeSet::new();
     let players = lib.join("players.d");
     for letter in entries(&players)? {
@@ -497,7 +504,10 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
             _ => {}
         }
     }
-    let mut recovery = Recovery::default();
+    let mut recovery = Recovery {
+        change_of_name,
+        ..Recovery::default()
+    };
     // Gathered before any save is mended, so that a mended one never counts.
     let mut evidence = None;
     for character in characters {

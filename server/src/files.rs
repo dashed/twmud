@@ -95,6 +95,11 @@ impl Files {
         }
     }
 
+    /// Only the launcher does recovery under the library lock.
+    pub fn names_are_settled(&self) -> io::Result<()> {
+        machine::install::rename::ready(&self.lib)
+    }
+
     /// Those of the world and of the texts. No player's file is opened.
     pub fn of_the_world(&self, specials: template::Specials) -> io::Result<template::Files> {
         let mut files = template::Files::for_game(specials);

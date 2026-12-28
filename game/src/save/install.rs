@@ -1,40 +1,53 @@
 //! A save takes the place of the last one of the same player.
 
-use std::fmt;
-
 use rules::install::{Disk, Failed, install};
 
 use super::{TooLong, Writable};
 
-/// The name of the file of a player: small letters and nothing else, so it leads to no other folder.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct FileName(String);
+/// A text view constructed once from the same key that recovery uses.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FileName {
+    key: rules::name::FileName,
+    text: String,
+}
+
+fn letters(bytes: &[u8]) -> String {
+    bytes.iter().copied().map(char::from).collect()
+}
 
 impl FileName {
-    /// The longest name that somebody can choose.
-    pub const LONGEST: usize = 16;
+    pub const LONGEST: usize = rules::name::FileName::LONGEST;
 
-    /// Of the character with this name.
-    pub fn of(name: &[u8]) -> Option<FileName> {
-        let letters = !name.is_empty() && name.iter().all(u8::is_ascii_alphabetic);
-        let small = |letter: &u8| char::from(letter.to_ascii_lowercase());
-        (letters && name.len() <= FileName::LONGEST)
-            .then(|| FileName(name.iter().map(small).collect()))
+    pub fn of(name: &[u8]) -> Option<Self> {
+        let key = rules::name::FileName::of(name)?;
+        Some(Self { key, text: letters(key.as_bytes()) })
     }
 
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.text
     }
 
-    /// The folder that the file is in.
     pub fn letter(&self) -> &str {
-        &self.0[..1]
+        &self.text[..self.key.letter().len()]
+    }
+
+    pub fn mail(&self) -> String {
+        let mut path = [0; rules::name::FileName::MAIL_LENGTH];
+        letters(self.key.mailbox(&mut path))
     }
 }
 
-impl fmt::Debug for FileName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+impl std::ops::Deref for FileName {
+    type Target = rules::name::FileName;
+
+    fn deref(&self) -> &Self::Target {
+        &self.key
+    }
+}
+
+impl std::fmt::Debug for FileName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self.as_str(), f)
     }
 }
 
