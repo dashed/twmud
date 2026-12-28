@@ -97,22 +97,28 @@ static void closes(int what)
  * name or a title. None is requested in the mode of the shipped game. */
 static void crowd(void)
 {
-    static struct char_data people[6];
-    static struct descriptor_data linked[5];
-    for (int i = 0; i < 5; ++i) people[i].desc = &linked[i];
+    static struct char_data people[8];
+    static struct descriptor_data linked[7];
+    static char *draft;
+    for (int i = 0; i < 7; ++i) people[i].desc = &linked[i];
+    linked[0].str = &draft;
     people[1].player.trust = TRUST_GRUNT;
     people[2].player.trust = TRUST_GRUNT;
     people[2].specials.flags = PLR_NOWIZ;
     people[3].invis_level = 1;
     people[4].specials.mob_act = ACT_ISNPC;
-    for (int i = 0; i < 6; ++i) array_insert(&character_list, &people[i]);
+    people[5].player.trust = TRUST_LORD;
+    people[5].specials.flags = PLR_NOWIZ;
+    people[6].player.trust = TRUST_GRUNT;
+    people[6].invis_level = 1;
+    for (int i = 0; i < 8; ++i) array_insert(&character_list, &people[i]);
 }
 
 int main(void)
 {
     if (scanf("%19s", which) != 1) return 2;
     list_init(&descriptor_list, 0);
-    array_init(&character_list, 6, 1);
+    array_init(&character_list, 8, 1);
     init_whod(1025);
     opens(1025); /* The ordinary opening in run_the_game, after init_whod. */
     for (poll_turn = 0; poll_turn < 8 && strcmp(which, "end"); ++poll_turn) {

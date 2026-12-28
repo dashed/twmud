@@ -121,7 +121,7 @@ fn answer(send: Sender<Option<Vec<u8>>>) {
 }
 
 fn scene(retry: bool) -> Scene {
-    let names = ["Ann", "Bob", "Cid", "Dee", "Eve", "Fay"];
+    let names = ["Ann", "Bob", "Cid", "Dee", "Eve", "Fay", "Gus", "Hal"];
     let mut people = names.map(|name| Character {
         room: Some(0),
         name: name.into(),
@@ -135,13 +135,19 @@ fn scene(retry: bool) -> Scene {
     people[2].flags = 1 << 24;
     people[3].invisible = 1;
     people[4].body = ACT_ISNPC;
+    // Cid and Fay hide their rank. Only Bob counts as a god.
+    people[5].trust = 8;
+    people[5].flags = 1 << 24;
+    people[6].trust = 1;
+    people[6].invisible = 1;
     Scene {
         land: Land {
             rooms: vec![Room::default()],
             characters: people.into(),
             ..Land::default()
         },
-        connections: (0..5).filter(|_| retry).map(Some).collect(),
+        connections: (0..7).filter(|_| retry).map(Some).collect(),
+        writing: if retry { vec![0] } else { Vec::new() },
         ..Scene::default()
     }
 }
@@ -270,6 +276,9 @@ fn the_first_wait() {
         let expected = conformance::drive::Program::new(&binary).ask(which);
         assert_eq!(ours(which, 0), expected, "{which}");
         if which == "retry" {
+            // Ann is writing. Invisible Dee and Gus, the monster and
+            // the disconnected player add nothing to either count.
+            assert!(expected.contains("Players : 3     Gods : 1"));
             assert_eq!(ours(which, waits), expected, "waiting for a name");
         }
     }
