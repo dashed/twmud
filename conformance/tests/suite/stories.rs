@@ -10641,7 +10641,7 @@ fn load_keeps_the_kind_chosen_by_name() {
         let fox = |name| {
             format!(
                 "#{DUMMY}\n{name}fox~\na {name} fox~\nA {name} fox.\n~\nGrey.\n~\n\
-                 0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+                 2 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
             )
         };
         let bell = |name| {
