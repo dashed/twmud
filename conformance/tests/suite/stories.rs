@@ -11236,10 +11236,18 @@ fn programs_of_fights(seed: u64) -> History {
         .log_in(GUS)
         .step(
             "on the field",
-            &[(GOD, "goto 33300"), (GOD, "transfer propgus"), (GOD, "load m 552")],
+            &[
+                (GOD, "goto 33300"),
+                (GOD, "transfer propgus"),
+                (GOD, "load m 552"),
+            ],
             8,
         )
-        .step("a field wolf", &[(GUS, "cast 'polymorph self' wolf"); 3], 65)
+        .step(
+            "a field wolf",
+            &[(GUS, "cast 'polymorph self' wolf"); 3],
+            65,
+        )
         .step("a wolf stays", &[(GUS, "hit bystander")], 100)
         .step("still a wolf", &[(GUS, "return")], 8)
         .stop()
@@ -11287,7 +11295,11 @@ fn programs_of_fights_do_the_same() {
             ("eve dies", EVE, "I wake with one point."),
             ("a field wolf", GUS, "You polymorph into"),
             ("a wolf stays", GUS, "The wolf speaks at full strength."),
-            ("a wolf stays", GUS, "I kept the wolf's strength on the field."),
+            (
+                "a wolf stays",
+                GUS,
+                "I kept the wolf's strength on the field.",
+            ),
             ("a wolf stays", GUS, "The field gives me seven."),
             ("a wolf stays", GUS, "I wake with one point on the field."),
             ("still a wolf", GUS, "You return to your original form."),

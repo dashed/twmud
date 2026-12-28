@@ -1115,7 +1115,11 @@ mod proofs {
             if kani::any() {
                 settled = settled.for_the_morgue();
             }
-            let sent = if stays { None } else { settled.points_for_return() };
+            let sent = if stays {
+                None
+            } else {
+                settled.points_for_return()
+            };
             (settled, sent)
         }
     }
