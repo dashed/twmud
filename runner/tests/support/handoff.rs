@@ -200,6 +200,10 @@ fn the_same_player_returns_across_both_servers() {
         let here = witness.room(|r| r["num"].is_i64());
         assert_eq!(page.room(|r| r["num"].is_i64())["num"], here["num"]);
         things(&mut page, greeting);
+        // The last person to tell them something belongs to the waiting
+        // character. Reloading equipment and aliases alone would lose it.
+        witness.send(&format!("tell {MORTAL} wait here"));
+        page.expect("tells you 'wait here'");
         page.socket.close(None).unwrap();
         drop(page);
         witness.expect("has lost his link.");
@@ -212,7 +216,10 @@ fn the_same_player_returns_across_both_servers() {
             greeting = "The tide turns";
             back.send(&format!("alias greet say {greeting}"));
         }
+        back.send("reply still here");
         things(&mut back, greeting);
+        let heard = witness.expect(greeting);
+        assert!(heard.contains("tells you 'still here'"), "{heard}");
         let [saved, _] = saves(&runtime);
         carried(saved, greeting);
         assert_eq!(owner(&runtime, &live, binary), pid);
