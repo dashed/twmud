@@ -14,7 +14,6 @@ use conformance::held;
 use game::random::generators::Generators;
 use server::host::machine::{self, Clock, Port};
 use server::host::{Host, Line, NameReply, Read};
-use server::options::Options;
 use server::server::Server;
 
 /// In the slow-client comparison only, make a chosen connection take a
@@ -116,7 +115,7 @@ impl Host for Hangs {
 }
 
 fn main() -> Result<ExitCode, String> {
-    let options = Options::read(env::args_os().skip(1))?;
+    let options = machine::options(env::args_os().skip(1))?;
     if let Some(socket) = env::var_os("LOCKSTEP_SOCKET") {
         return held::run(&options, &socket).map(machine::exit_code);
     }

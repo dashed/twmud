@@ -41,6 +41,14 @@ pub struct Options {
 impl Options {
     /// The words behind the name of the program, or why they are none that it knows.
     pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
+        Self::read_with(words, |_| {})
+    }
+
+    /// The switches are announced as they come, even before the game opens.
+    pub fn read_with(
+        words: impl IntoIterator<Item = OsString>,
+        mut announce: impl FnMut(&'static str),
+    ) -> Result<Options, String> {
         let mut port = None;
         let mut options = Options {
             address: Ipv4Addr::LOCALHOST,
@@ -64,11 +72,23 @@ impl Options {
                 }
             };
             match word.as_bytes() {
-                b"-a" => options.asks_gods = false,
+                b"-a" => {
+                    options.asks_gods = false;
+                    announce("Player authorization turned off.");
+                }
                 b"-n" => options.passwords = false,
-                b"-s" => options.specials = Specials::Suppressed,
-                b"-w" => options.locked = true,
-                b"-x" => options.chaos = true,
+                b"-s" => {
+                    options.specials = Specials::Suppressed;
+                    announce("Suppressing assignment of special routines.");
+                }
+                b"-w" => {
+                    options.locked = true;
+                    announce("WizLock engaged");
+                }
+                b"-x" => {
+                    options.chaos = true;
+                    announce("CHAOS engaged");
+                }
                 [b'-', b'd', folder @ ..] => options.lib = value(folder)?.into(),
                 [b'-', b'b', address @ ..] => {
                     let word = value(address)?.into_string().ok();

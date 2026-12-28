@@ -484,6 +484,22 @@ fn a_world_is_only_what_its_files_say() {
     let bytes = server::options::Options::read([raw.into(), "1025".into()]).unwrap();
     assert_eq!(bytes.lib.as_os_str().as_bytes(), b"dir\xff");
     let usual = server::options::Options::read(["1025".into()]).unwrap();
+    let mut notices = Vec::new();
+    let closed =
+        server::options::Options::read_with(["-w", "-a", "-w", "1025"].map(Into::into), |line| {
+            notices.push(line)
+        })
+        .unwrap();
+    assert_eq!(
+        notices,
+        [
+            "WizLock engaged",
+            "Player authorization turned off.",
+            "WizLock engaged",
+        ]
+    );
+    assert!(!usual.locked);
+    assert!(closed.locked && !closed.asks_gods);
     let disk = server::files::Files::of(&opt.lib);
     let read = disk.of_the_world(usual.specials).unwrap();
     assert!(read.get(SHOPS).is_some());

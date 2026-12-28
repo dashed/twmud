@@ -27,6 +27,15 @@ pub struct Port {
     resolver: machine::Resolver,
 }
 
+fn announce(line: &str) {
+    crate::files::log(seconds(since_1970()), line.as_bytes());
+}
+
+/// Read and announce the command line before the first listener opens.
+pub fn options(words: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Options, String> {
+    Options::read_with(words, announce)
+}
+
 impl Port {
     /// # Errors
     ///
@@ -39,7 +48,6 @@ impl Port {
             port.set_nonblocking(true).map_err(failed)?;
             Ok(port)
         };
-        let announce = |line: &str| crate::files::log(seconds(since_1970()), line.as_bytes());
         let ports = startup::open(options.port, announce, listen);
         let (listener, who) = match ports {
             Ok(ports) => ports,

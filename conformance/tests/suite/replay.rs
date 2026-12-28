@@ -213,6 +213,28 @@ fn two_players_keep_their_coins_across_servers() {
         bob.log_in(NAMES[1], PASSWORD);
         bob.enter_game();
         wait_for_room(&mut ann, SQUARE);
+        // No one visits WHO. It must already be closed, before the stop.
+        // The launcher appends each game to this same file.
+        let log = fs::read(world.root.join("logs/server.log")).unwrap();
+        let log = String::from_utf8_lossy(&log);
+        let notices: Vec<_> = log
+            .lines()
+            .filter_map(|line| line.rsplit_once(" :: ").map(|(_, text)| text))
+            .filter(|text| {
+                text.starts_with("WHOD port ")
+                    || *text == "Player authorization turned off."
+                    || *text == "WizLock engaged"
+            })
+            .collect();
+        assert_eq!(
+            notices,
+            [
+                "Player authorization turned off.",
+                "WHOD port opened.",
+                "WHOD port closed."
+            ]
+            .repeat(round + 1)
+        );
         ann.send("give 17 coins propbob");
         ann.expect("Ok.");
         bob.expect(" gives you 17 gold coins.");

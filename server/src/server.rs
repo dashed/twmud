@@ -158,12 +158,6 @@ impl<H: Host> Server<H> {
             end: None,
             files,
         };
-        if !game.world.has_specials() {
-            game.log(b"Suppressing assignment of special routines.");
-        }
-        if game.world.is_chaos_night() {
-            game.log(b"CHAOS engaged");
-        }
         if let Err(why) = game.files.is_ready_for_a_crash() {
             game.log(format!("There is no place for the saves of a crash: {why}").as_bytes());
         }

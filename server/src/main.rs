@@ -17,7 +17,7 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    let options = match Options::read(words) {
+    let options = match machine::options(words) {
         Ok(options) => options,
         Err(why) => {
             eprintln!("{why}\n\n{USAGE}");
