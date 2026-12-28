@@ -5,6 +5,7 @@
 //! The wraith who fetches it from everybody else is [`crate::monsters::wraiths`].
 
 use crate::calendar::Clock;
+use crate::channels::log::{Entry, Gods, Subject, logs};
 use crate::commands::{BOW, CommandNumber, GET, GIVE, first_that_counts, without_blanks};
 use crate::fame;
 use crate::find::{self, People, Things, Wanted, is_named, unseen};
@@ -37,8 +38,14 @@ pub fn emperor(
     let is_somebody = world
         .character(who)
         .is_some_and(|who| !who.traits().flags.has(MonsterFlags::ISNPC));
-    let is_there = world.item_kinds().find(RING).is_some();
-    if command != BOW || !is_somebody || !is_there {
+    if world.item_kinds().find(RING).is_none() {
+        if command.0 != 0 {
+            let note = Entry::new(Subject::Programs, Gods::All, "The Hero Ring is missing!");
+            logs(game, note);
+        }
+        return false;
+    }
+    if command != BOW || !is_somebody {
         return false;
     }
     let is_first = fame::is_the_first_hero(world, who, now);

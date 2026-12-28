@@ -9153,6 +9153,9 @@ fn messages(seed: u64) -> History {
 fn the_log(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = city_of_gods(label);
+        edit(&world, "tinyworld.obj", game::hero_ring::RING.0, |_| {
+            String::new()
+        });
         // An unknown topic still gets its answer if the separate report has nowhere to go.
         fs::remove_dir(world.root.join("logs/help_request")).unwrap();
         fs::write(
@@ -9296,6 +9299,11 @@ fn the_log(seed: u64) -> History {
                 (GOD, "setlog show"),
             ],
         ),
+        // The emperor asks for his ring before he knows whether anybody bows.
+        ("an emperor", &[(DEE, "load m 3206")]),
+        ("he looks for the ring", &[(ANN, "look")]),
+        ("he has none", &[(ANN, "bow")]),
+        ("the emperor goes", &[(DEE, "purge emperor")]),
     ];
     let mut people = people([GUARDS, PARK, GUARDS, GUARDS]);
     people[0].points.gold = 5000;
@@ -11564,6 +11572,7 @@ fn gods_read_of_the_log_what_they_want() {
     let any = "[Page: Propann any who reads $n]";
     let no_help = "[Error in fil_log! Couldn't open filepointer to help_request/unknown_topic.log]";
     let bell = "[Bell [Room #3110]]";
+    let no_ring = "[The Hero Ring is missing!]";
     let missing = "had no argument in mpset]";
     let vanished = "couldn't find vanished in mpset]";
     let word = "[Illegal name format in mpset: no ~ at variable name]";
@@ -11616,6 +11625,8 @@ fn gods_read_of_the_log_what_they_want() {
         ("the bell", GOD, bell),
         ("the bell", EVE, bell),
         ("it rings again", DEE, bell),
+        ("he looks for the ring", EVE, no_ring),
+        ("he has none", EVE, no_ring),
         ("in a monster", DEE, "[Page: Propann any or you]"),
         ("in a monster", GOD, "PLAYER ERROR \n"),
         ("propcid answers", GOD, cid),
@@ -11715,13 +11726,18 @@ fn gods_read_of_the_log_what_they_want() {
         ("a monster", DEE, vanished),
         ("it rings again", GOD, bell),
         ("it rings again", EVE, bell),
+        ("he looks for the ring", DEE, no_ring),
+        ("he has none", GOD, no_ring),
+        ("he has none", ANN, no_ring),
         ("propfay answers", FAY, fay),
         ("propfay answers", GOD, fay),
         ("find again", ANN, "whole cloth"),
         ("propfay answers", EVE, fay),
         ("propfay answers", GOD, "[Propfay"),
     ];
-    tell_all(the_log, &not_yet).are_read_in(&reads, &reads_not);
+    let told = tell_all(the_log, &not_yet);
+    told.are_read_in(&reads, &reads_not);
+    told.are_logged(&["The Hero Ring is missing!"]);
 }
 
 /// Whoever a god takes away has all that they had, and is in no body but their own. They read nothing of it,
