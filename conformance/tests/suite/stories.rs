@@ -10419,6 +10419,34 @@ fn visitors(seed: u64) -> History {
             &[(GOD, "look room"), (EVE, "look room")],
             4,
         )
+        // The first player is new. The two who have played before slept
+        // in the academy and have it as their home.
+        .step("no academy", &[(GOD, "purge room 1800")], 3)
+        .newcomer(GUS)
+        .makes(GUS)
+        .step("first lessons", &[(GUS, "1")], 5)
+        .step("no first room", &[(GUS, "look room")], 3)
+        .step(
+            "no portals",
+            &[(GOD, "purge room 3001"), (GOD, "purge room 1000")],
+            5,
+        )
+        .player(ANN, in_room(1800, ANN), false)
+        .player(
+            BOB,
+            Save {
+                trust: 5,
+                ..in_room(1800, BOB)
+            },
+            false,
+        )
+        .log_in(ANN)
+        .log_in(BOB)
+        .step(
+            "no other start",
+            &[(ANN, "look room"), (BOB, "look room")],
+            4,
+        )
         .stop()
 }
 
@@ -10514,6 +10542,11 @@ fn whoever_waits_goes_to_the_same_void() {
             ("before the last stroke", EVE, "Park Cafe"),
             ("after the last stroke", EVE, floating),
             ("after the last stroke", GOD, floating),
+            ("first lessons", GUS, "Welcome to Thieves World."),
+            ("first lessons", GUS, floating),
+            ("no first room", GUS, floating),
+            ("no other start", ANN, floating),
+            ("no other start", BOB, floating),
         ],
         &[
             ("still a god", GOD, bread),

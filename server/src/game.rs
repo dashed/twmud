@@ -591,7 +591,7 @@ impl Outside for Game {
             .ok_or(Unreadable)?;
         let coming = presence::Coming {
             arrival,
-            room: self.world.find_room(RoomNumber(room.0)),
+            room: self.world.find_room_or_void(RoomNumber(room.0)),
             save,
             from,
             host,

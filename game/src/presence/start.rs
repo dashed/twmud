@@ -30,9 +30,8 @@ pub(super) fn begins(game: &mut impl Scene, who: CharacterId, sees_colors: bool)
             newcomers::item_or_log(game, ItemNumber(thing), Place::Carried(who), Finish::Varied);
     }
     recovery::is_well(game, who, now);
-    if let Some(phoenix) = game.world().find_room(RoomNumber::PHOENIX) {
-        // They stay where they are if they cannot go there.
-        let _ = come_into(game, who, phoenix);
+    if let Some(room) = game.world().find_room_or_void(RoomNumber::PHOENIX) {
+        let _ = come_into(game, who, room);
     }
 }
 
