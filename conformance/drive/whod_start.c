@@ -83,7 +83,14 @@ static void closes(int what)
 #define write(fd, text, length) sends(fd, text, length)
 #define time(out) ((time_t)(100 + poll_turn / 3))
 #define close(fd) closes(fd)
+/* These declarations in db.h lie outside its include guard. */
+#define ban_list_element ban_list_element_again
+#define special_affect_type special_affect_type_again
+#define specialaffects specialaffects_again
 #include "whod.c"
+#undef specialaffects
+#undef special_affect_type
+#undef ban_list_element
 
 /* Normally the first poll comes before any game connections. After a
  * failed accept it is possible to reach another poll. Nobody here has a
