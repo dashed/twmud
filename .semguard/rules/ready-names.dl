@@ -1,0 +1,15 @@
+% Only the separate name worker asks for a real name. Nobody admitting
+% a player may wait for room in its queue or for its reply (A10).
+% An impl method belongs to the module. Only the worker sends the answer.
+% The separate WHO visitor sends a game reply on its own line.
+quick(F) :- within(F, "machine::resolver"), !within(F, "machine::resolver::worker").
+quick(F) :- within(F, "server::host"), !within(F, "server::host::who").
+wait("recv"). wait("recv_timeout"). wait("send"). wait("join").
+slow(F, File, Line) :- quick(F), rust:method_call(F, Name, File, Line), wait(Name).
+slow(F, File, Line) :- quick(F), ref(F, To, Kind, File, Line),
+  Kind != "method", Kind != "use", matchesRegex(To, "::(recv|recv_timeout|send|join)$").
+slow(F, File, Line) :- ref(F, "machine::resolver::name_of", Kind, File, Line),
+  Kind != "use", !within(F, "machine::resolver::worker").
+slow(F, File, Line) :- ref(F, "libc::getnameinfo", Kind, File, Line),
+  Kind != "use", !within(F, "machine::resolver::name_of").
+slow(F, File, Line), runs(F, _)

@@ -20,14 +20,9 @@ impl Resolver {
     pub fn ask(&mut self, address: Ipv4Addr) -> Option<Receiver<Option<Vec<u8>>>> {
         if self.0.is_none() {
             let (send, requests) = mpsc::sync_channel::<Request>(1);
-            let work = move || {
-                for request in requests {
-                    let _ = request.reply.send(name_of(request.address));
-                }
-            };
             thread::Builder::new()
                 .name("hosts".into())
-                .spawn(work)
+                .spawn(move || worker(requests))
                 .map(drop)
                 .ok()?;
             self.0 = Some(send);
@@ -35,6 +30,13 @@ impl Resolver {
         let (reply, result) = mpsc::channel();
         self.0.as_ref()?.try_send(Request { address, reply }).ok()?;
         Some(result)
+    }
+}
+
+/// Only the worker may wait for a name.
+fn worker(requests: Receiver<Request>) {
+    for request in requests {
+        let _ = request.reply.send(name_of(request.address));
     }
 }
 

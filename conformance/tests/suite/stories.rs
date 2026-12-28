@@ -11891,6 +11891,31 @@ fn check_gods(seed: u64) {
     );
     // The steps on which more depends than that both servers say the same.
     for one in &told.tellings {
+        // Cid arrived while names were on. The others arrived before
+        // then and all keep their own addresses after the second switch.
+        let text = &one.read[&("numbers again".to_owned(), GOD.to_owned())];
+        let listed = |number: &str, name: &str, host: &str| {
+            text.lines().any(|row| {
+                let mut fields = row.split_ascii_whitespace();
+                fields.next() == Some(number)
+                    && fields
+                        .next()
+                        .is_some_and(|who| who.eq_ignore_ascii_case(name))
+                    && row.ends_with(host)
+            })
+        };
+        assert!(listed(
+            "[46]",
+            CID,
+            " : caller.example.east.west.south.north.central.marketplace.sanctuar"
+        ));
+        assert!(listed("[40]", ANN, " : 127.0.0.1"));
+        assert_eq!(
+            text.matches(" : caller.example.east.west.south.north.central.marketplace.sanctuar")
+                .count(),
+            1
+        );
+
         let text = one.read[&("path".to_owned(), GOD.to_owned())].replace('\r', "");
         let route = "shortest route to the sanctuary grocer\ned\n";
         assert_eq!(text.matches(route).count(), 2);
@@ -12032,12 +12057,6 @@ fn check_gods(seed: u64) {
         ("stats", GOD, "Stats [stop|start [freq]|reset]"),
         ("slownames", GOD, "Names will be looked up!"),
         ("numbers again", GOD, "Names will not be looked up!"),
-        (
-            "numbers again",
-            GOD,
-            "caller.example.east.west.south.north.central.marketplace.sanctuar",
-        ),
-        ("numbers again", GOD, "127.0.0.1"),
         // Each command finds her there, or it would not have asked whom it may touch.
         (finds_dee, GOD, "I think "),
         (finds_dee, GOD, "Maybe you shouldn't do that."),
