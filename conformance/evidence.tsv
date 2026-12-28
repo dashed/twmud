@@ -394,6 +394,7 @@ login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its
 login	proof	kani	game::session::decide::proofs::only_what_crypt_can_make_is_a_hash	proved	linux
 login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	linux
 login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	linux
+login	proof	kani	game::session::decide::proofs::only_a_mortal_has_to_wait_for_evening	proved	linux
 login	proof	kani	game::session::decide::proofs::the_third_wrong_password_ends_it	proved	linux
 login	proof	kani	game::session::decide::proofs::whoever_plays_ends_and_is_the_last_who_does	proved	linux
 login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any

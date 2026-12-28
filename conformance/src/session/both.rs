@@ -344,6 +344,10 @@ impl Outside for World<'_> {
         Some(standing)
     }
 
+    fn weekday_hour(&mut self, time: UnixTime) -> Option<(u8, u8)> {
+        machine::weekday_hour(time.0)
+    }
+
     fn ctime(&mut self, time: UnixTime) -> Vec<u8> {
         machine::ctime(time.0)
     }
@@ -539,6 +543,7 @@ impl Both {
     fn open() -> Door {
         Door {
             locked: false,
+            lawful: false,
             newcomers: Newcomers::Welcome,
             nobody_yet: false,
             passwords: true,
@@ -597,6 +602,7 @@ impl Both {
         self.log.push(format!("{door:?}"));
         for (what, value) in [
             ("locked", door.locked.into()),
+            ("lawful", door.lawful.into()),
             ("newcomers", newcomers),
             ("players", i32::from(!door.nobody_yet)),
             ("passwords", door.passwords.into()),
@@ -670,6 +676,15 @@ impl Both {
         self.game.ask(&format!("authorize {what}"));
         let sent = self.sessions.authorize_all(newcomers);
         self.sent(sent);
+    }
+
+    /// Advance the two synthetic clocks to this local weekday and hour.
+    pub fn until(&mut self, day: u8, hour: u8) {
+        let now = START + self.facts.later;
+        let wait = (0..=8 * 24)
+            .map(|n| n * 3600)
+            .find(|&n| machine::weekday_hour(now + n) == Some((day, hour)));
+        self.wait(wait.expect("a local hour in the coming week"));
     }
 
     /// So much time goes by, in which nothing happens.

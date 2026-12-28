@@ -11,6 +11,6 @@ mod clock;
 mod password;
 mod resolver;
 
-pub use clock::{ctime, local_date, worked};
+pub use clock::{ctime, local_date, weekday_hour, worked};
 pub use password::crypt;
 pub use resolver::Resolver;

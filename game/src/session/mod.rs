@@ -256,6 +256,8 @@ pub struct Door {
     /// Off with `--no-passwords`: a name is enough for a character that has a save. Nothing
     /// changes this while the server runs.
     pub passwords: bool,
+    /// Keep the weekday hours chosen at startup with `-l`.
+    pub lawful: bool,
 }
 
 /// `authorize all`.

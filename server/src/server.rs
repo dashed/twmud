@@ -127,6 +127,7 @@ impl<H: Host> Server<H> {
             },
             nobody_yet: files.players().map_err(|why| failed(&why))?.is_empty(),
             passwords: options.passwords,
+            lawful: options.lawful,
         };
         let addresses = files.addresses().map_err(|why| failed(&why))?;
         let bans = files.bans().map_err(|why| failed(&why))?;

@@ -1077,6 +1077,7 @@ impl Players {
         let nobody_yet = seed % 6 == 4;
         self.both.starts_with(Door {
             locked: false,
+            lawful: false,
             // Then they are let in without being asked for.
             newcomers: if nobody_yet {
                 Newcomers::Asked
@@ -1818,6 +1819,7 @@ fn without_passwords_a_name_is_enough() {
         both.start_again(1);
         both.starts_with(Door {
             locked: false,
+            lawful: false,
             newcomers: Newcomers::Welcome,
             nobody_yet: false,
             passwords: false,
@@ -1917,6 +1919,57 @@ fn a_copied_save_is_of_whom_its_file_is_named_after() {
 /// saves have the same.
 #[test]
 fn logins_go_the_same_way() {
+    let mut both = Both::new(Game::in_local_time(Build::Normal));
+    both.start_again(1);
+    let schedule = server::options::Options::read(["-l", "1025"].map(Into::into)).unwrap();
+    assert!(schedule.lawful);
+    both.starts_with(Door {
+        lawful: schedule.lawful,
+        ..both.door()
+    });
+
+    // The old notice says eight. One can still come in at eight.
+    both.until(1, 8);
+    let mortal = comes_new(&mut both, "zorbane", &["1"]);
+    let god = comes_new(&mut both, "melkorin", &["1"]);
+    let god_name = Name::saved(b"Melkorin".to_vec());
+    both.make_god(&god_name);
+    for one in [mortal, god] {
+        assert_eq!(both.at(one), Some(At::Playing));
+        both.hang_up(one);
+        both.pulse();
+    }
+
+    both.until(1, 9);
+    let mortal_name = Name::saved(b"Zorbane".to_vec());
+    let (one, _) = both_let_in(&mut both, &mortal_name, PASSWORD);
+    assert_eq!(both.at(one), Some(At::Refused));
+    assert!(both.seen.clients[&one].text().contains("Drexel"));
+    both.hang_up(one);
+    both.pulse();
+    let (one, _) = both_let_in(&mut both, &god_name, PASSWORD);
+    assert_eq!(both.at(one), Some(At::Playing));
+    both.hang_up(one);
+    both.pulse();
+
+    for (day, hour, expected) in [
+        (5, 17, At::Refused),
+        (5, 18, At::NewName),
+        (6, 9, At::NewName),
+        (0, 9, At::NewName),
+    ] {
+        both.until(day, hour);
+        let one = both.connect(HOSTS[0]);
+        both.pulse();
+        both.send(one, b"Thalgrin");
+        both.pulse();
+        assert_eq!(both.at(one), Some(expected));
+        both.hang_up(one);
+        both.pulse();
+    }
+
+    both.game.end();
+
     let mut players = Players::new(Both::new(Game::start(Build::Normal)));
     // A name can change between the last pulse and the one in which its owner quits.
     // The list then gets the new level under the new name.
@@ -2342,6 +2395,7 @@ fn both_control_bodies_as_the_spec_says() {
 fn nobody_gets_the_name_of_a_body_without_a_link() {
     let door = Door {
         locked: false,
+        lawful: false,
         newcomers: Newcomers::Welcome,
         nobody_yet: false,
         passwords: true,

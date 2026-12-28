@@ -540,6 +540,10 @@ impl Outside for Game {
         self.heart.now()
     }
 
+    fn weekday_hour(&mut self, time: UnixTime) -> Option<(u8, u8)> {
+        machine::weekday_hour(time.0)
+    }
+
     fn ctime(&mut self, time: UnixTime) -> Vec<u8> {
         machine::ctime(time.0)
     }

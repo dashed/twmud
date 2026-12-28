@@ -184,6 +184,7 @@ fn ours(which: &str, waits: u64) -> String {
         newcomers: Newcomers::Welcome,
         nobody_yet: true,
         passwords: true,
+        lawful: false,
     };
     let mut sessions = Sessions::new(door, vec![], Addresses::default());
     let after = scene(false);

@@ -73,6 +73,7 @@ pub struct Seen {
 /// The server.
 pub struct Game {
     program: PathBuf,
+    local_time: bool,
     world: World,
     process: Child,
     requests: ChildStdin,
@@ -119,6 +120,11 @@ impl Game {
         Game::of(driver("session", build))
     }
 
+    /// A comparison of the local clock uses the same time zone as the caller.
+    pub fn in_local_time(build: Build) -> Game {
+        Game::starting(driver("session", build), None, true)
+    }
+
     /// With drive/session.c built before.
     pub fn of(program: PathBuf) -> Game {
         Game::watching(program, None)
@@ -142,10 +148,16 @@ impl Game {
     }
 
     fn watching(program: PathBuf, watched: Option<(String, Fault)>) -> Game {
+        Game::starting(program, watched, false)
+    }
+
+    fn starting(program: PathBuf, watched: Option<(String, Fault)>, local_time: bool) -> Game {
         let world = World::new("session");
-        let (process, requests, answers) = Game::launch(&program, &world, watched.as_ref());
+        let (process, requests, answers) =
+            Game::launch(&program, &world, watched.as_ref(), local_time);
         let mut game = Game {
             program,
+            local_time,
             world,
             process,
             requests,
@@ -183,6 +195,7 @@ impl Game {
         program: &Path,
         world: &World,
         watched: Option<&(String, Fault)>,
+        local_time: bool,
     ) -> (Child, ChildStdin, BufReader<ChildStdout>) {
         let output = fs::File::create(world.root.join("output")).unwrap();
         let mut command = Command::new(program);
@@ -191,9 +204,11 @@ impl Game {
             command.env("FILEOPS_WATCH", watched);
             fault.give(&mut command);
         }
+        if !local_time {
+            command.env("TZ", "UTC");
+        }
         let mut process = command
             .current_dir(world.lib())
-            .env("TZ", "UTC")
             // As World::launch_with has it. And without `verify_asan_link_order=0` the sanitizer does not
             // start when the recorder is loaded before it. With it, the recorder still refuses a write, and
             // a use after free is still reported.
@@ -315,7 +330,7 @@ impl Game {
     /// so that a shorter history can be looked for that ends it.
     pub fn start_again(&mut self, seed: u64) {
         if self.process.try_wait().unwrap().is_some() {
-            *self = Game::watching(self.program.clone(), self.watched.take());
+            *self = Game::starting(self.program.clone(), self.watched.take(), self.local_time);
         }
         self.ask(&format!("new {seed}"));
         self.offers.clear();
@@ -362,8 +377,12 @@ impl Game {
         if let Some((_, fault)) = &mut self.watched {
             *fault = Fault::None;
         }
-        (self.process, self.requests, self.answers) =
-            Game::launch(&self.program, &self.world, self.watched.as_ref());
+        (self.process, self.requests, self.answers) = Game::launch(
+            &self.program,
+            &self.world,
+            self.watched.as_ref(),
+            self.local_time,
+        );
         assert_eq!(self.answer(), ["ready"]);
         self.offers.clear();
         self.last = 0;

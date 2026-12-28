@@ -14,7 +14,7 @@
  *   making                 the tables of char_create.c: see making() below
  *   new SEED               start again: nobody is connected, and nobody has a character. The
  *                          random numbers for line number N of client C come from SEED, C and N
- *   door WHAT VALUE        who may come in: locked (WizLock), newcomers (AUTH_PLAYER),
+ *   door WHAT VALUE        who may come in: locked (WizLock), lawful, newcomers (AUTH_PLAYER),
  *                          players (player_count), or passwords, where 0 is the option -n
  *   ban SITE TYPE          a site is banned (ban.c)
  *   clock SECONDS          so much time passes
@@ -632,7 +632,7 @@ static void start_again(void)
         ban_list = first->next;
         FREE(first);
     }
-    WizLock = AUTH_PLAYER = no_passwords = 0;
+    WizLock = lawful = AUTH_PLAYER = no_passwords = 0;
     player_count = 1;
     now = START;
     TrackingSystem.~CharTracker();
@@ -1041,6 +1041,8 @@ static void answer(char *request)
 
         if (!strcmp(word[1], "locked"))
             WizLock = value;
+        else if (!strcmp(word[1], "lawful"))
+            lawful = value;
         else if (!strcmp(word[1], "newcomers"))
             AUTH_PLAYER = value;
         else if (!strcmp(word[1], "players"))

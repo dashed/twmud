@@ -224,6 +224,21 @@ impl<O: Outside> Step<'_, O> {
         }
     }
 
+    /// The notice and time go straight to the client after the echo command.
+    fn has_to_wait(&mut self, trust: i32) -> bool {
+        let when = decide::closed_at(self.sessions.door.lawful, trust, || {
+            let at = self.outside.now();
+            (at, self.outside.weekday_hour(at))
+        });
+        let Some(at) = when else {
+            return false;
+        };
+        self.answer.echo.extend(texts::HOURS.as_bytes());
+        self.answer.echo.extend(self.outside.ctime(at));
+        self.answer.echo.extend(b"\n\n\r\n\r");
+        true
+    }
+
     fn name(&mut self, line: &[u8]) -> Option<Stage> {
         if line.is_empty() {
             return None;
@@ -250,6 +265,9 @@ impl<O: Outside> Step<'_, O> {
             // Somebody is still making the character.
             Load::Nobody if in_use => Some(self.ask_to_take_over(None)),
             Load::Nobody => {
+                if self.has_to_wait(0) {
+                    return Some(Stage::locked(None));
+                }
                 let door = &self.sessions.door;
                 if door.locked || door.newcomers == Newcomers::Refused {
                     self.answer.say("Sorry, ");
@@ -409,6 +427,9 @@ impl<O: Outside> Step<'_, O> {
 
     /// To the body, if there is one in the world that nobody controls, or else to the news.
     fn let_in(&mut self, player: Player, took_over: bool) -> Option<Stage> {
+        if !took_over && self.has_to_wait(player.account().trust) {
+            return Some(Stage::locked(Some(player.into_account())));
+        }
         let from = Returning {
             host: self.host,
             took_over,

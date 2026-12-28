@@ -9,6 +9,12 @@ pub(super) const ECHO_OFF: &[u8] = b"\xff\xfb\x01\0";
 /// After the greeting: the second wipes out the first.
 pub(super) const WAIT: &str = "Please wait\x1b[2K\n\r";
 pub(super) const WHO: &str = "By what name do you wish to be known? ";
+pub(super) const HOURS: &str = concat!(
+    "Unfortunately, Drexel has required that we not accept connections\n\r",
+    "from mortals during the hours of 8 AM - 6 PM, Mon - Fri.  While these\n\r",
+    "restrictions are in place, rent on items that are not limited has\n\r",
+    "eliminated.  Please call back after 6.\n\r",
+);
 pub(super) const ILLEGAL_NAME: &str = "Illegal name, please try another.Name: ";
 pub(super) const IN_USE: &str =
     "Already playing, to Csocket current character and reconnect.\n\rEnter Password:";

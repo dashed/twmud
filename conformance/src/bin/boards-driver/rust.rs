@@ -194,6 +194,7 @@ impl Rust {
 fn nobody() -> Sessions {
     let door = Door {
         locked: false,
+        lawful: false,
         newcomers: Newcomers::Welcome,
         nobody_yet: false,
         passwords: true,
@@ -442,6 +443,10 @@ impl Outside for Rest {
     }
 
     fn saved_standing(&mut self, _: &mut Sessions, _: &Name) -> Option<Standing> {
+        None
+    }
+
+    fn weekday_hour(&mut self, _: UnixTime) -> Option<(u8, u8)> {
         None
     }
 

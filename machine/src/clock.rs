@@ -15,24 +15,43 @@ pub fn ctime(seconds: i64) -> Vec<u8> {
     text[..end.unwrap_or(text.len())].to_vec()
 }
 
-/// The local date and time, including the zone in effect at that instant.
-pub fn local_date(seconds: i64) -> Vec<u8> {
+fn local(seconds: i64) -> Option<libc::tm> {
     let mut stamp = std::mem::MaybeUninit::<libc::tm>::uninit();
-    let mut date = [0u8; 96];
-    // SAFETY: localtime_r writes one tm and returns its address on success. Only then
-    // does strftime read it, with a terminated format and room for the given length.
-    let length = unsafe {
+    // SAFETY: localtime_r writes one whole tm when it returns its address.
+    // On failure the uninitialised storage is never read.
+    unsafe {
         let local = libc::localtime_r(&raw const seconds, stamp.as_mut_ptr());
         if local.is_null() {
-            0
+            None
         } else {
-            libc::strftime(
-                date.as_mut_ptr().cast(),
-                date.len(),
-                c"%a %b %e %H:%M:%S %Y (%Z)".as_ptr(),
-                local,
-            )
+            Some(stamp.assume_init())
         }
+    }
+}
+
+/// Day of the week, with Sunday zero, and hour on the local clock.
+pub fn weekday_hour(seconds: i64) -> Option<(u8, u8)> {
+    let local = local(seconds)?;
+    Some((
+        local.tm_wday.try_into().ok()?,
+        local.tm_hour.try_into().ok()?,
+    ))
+}
+
+/// The local date and time, including the zone in effect at that instant.
+pub fn local_date(seconds: i64) -> Vec<u8> {
+    let Some(local) = local(seconds) else {
+        return b"unknown".to_vec();
+    };
+    let mut date = [0u8; 96];
+    // SAFETY: a complete tm, a terminated format and room for the given length.
+    let length = unsafe {
+        libc::strftime(
+            date.as_mut_ptr().cast(),
+            date.len(),
+            c"%a %b %e %H:%M:%S %Y (%Z)".as_ptr(),
+            &raw const local,
+        )
     };
     if length == 0 {
         b"unknown".to_vec()

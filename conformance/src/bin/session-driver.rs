@@ -290,6 +290,10 @@ impl Outside for Saves {
         None
     }
 
+    fn weekday_hour(&mut self, _: UnixTime) -> Option<(u8, u8)> {
+        None
+    }
+
     fn ctime(&mut self, _: UnixTime) -> Vec<u8> {
         Vec::new()
     }
@@ -333,6 +337,7 @@ impl Rust {
     fn new(mistake: Mistake) -> Rust {
         let door = Door {
             locked: false,
+            lawful: false,
             newcomers: Newcomers::Welcome,
             nobody_yet: false,
             passwords: true,

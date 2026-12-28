@@ -9,10 +9,11 @@ use game::world::live::World;
 use game::world::template::{Definitions, Specials};
 
 pub const USAGE: &str = "\
-Usage: server [-a] [-n] [-s] [-w] [-x] [-b ADDRESS] [-d FOLDER] PORT
+Usage: server [-a] [-l] [-n] [-s] [-w] [-x] [-b ADDRESS] [-d FOLDER] PORT
        server --missing
 
   -a  new characters need nobody to let them in
+  -l  turn away mortals during weekday working hours
   -n  no passwords, on an address of this machine only
   -s  leave compiled procedures unassigned
   -w  only gods may come in
@@ -30,6 +31,8 @@ pub struct Options<P = u16> {
     /// Whether a god has to let in whoever makes a character.
     pub asks_gods: bool,
     pub passwords: bool,
+    /// Whether the weekday schedule applies at login.
+    pub lawful: bool,
     /// Whether rooms, monsters and items get their compiled procedures.
     pub specials: Specials,
     /// Start with the same setting as when a god starts a night of chaos.
@@ -47,6 +50,7 @@ impl Options {
             lib,
             asks_gods,
             passwords,
+            lawful,
             specials,
             chaos,
             locked,
@@ -57,6 +61,7 @@ impl Options {
             lib,
             asks_gods,
             passwords,
+            lawful,
             specials,
             chaos,
             locked,
@@ -135,6 +140,7 @@ impl<P> Options<P> {
             lib: PathBuf::from("lib"),
             asks_gods: true,
             passwords: true,
+            lawful: false,
             specials: Specials::Assigned,
             chaos: false,
             locked: false,
@@ -146,6 +152,10 @@ impl<P> Options<P> {
             Some("-a") => {
                 self.asks_gods = false;
                 "Player authorization turned off."
+            }
+            Some("-l") => {
+                self.lawful = true;
+                "Lawful mode selected."
             }
             Some("-n") => {
                 self.passwords = false;

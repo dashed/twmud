@@ -285,6 +285,8 @@ pub trait Outside: Chances {
     /// `crypt` of the C library, or nothing if that has no answer. Then the password is wrong.
     fn crypt(&mut self, typed: &[u8], salt: Salt) -> Option<Hash>;
     fn now(&mut self) -> UnixTime;
+    /// Local weekday (Sunday zero) and hour, for the server option `-l`.
+    fn weekday_hour(&mut self, time: UnixTime) -> Option<(u8, u8)>;
     /// A time as `ctime` writes it where the server is, without the end of the line.
     fn ctime(&mut self, time: UnixTime) -> Vec<u8>;
 

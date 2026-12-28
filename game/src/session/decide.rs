@@ -1,6 +1,25 @@
 //! What the login decides about who comes in, each as a function of values and nothing else. The
 //! proofs are for every input up to the lengths that they name.
 
+use crate::calendar::UnixTime;
+
+/// `TimeCheck` on a weekday from nine through five. The message says eight.
+/// If local time is unavailable, the scheduled door stays shut for mortals.
+pub(super) fn closed_at(
+    lawful: bool,
+    trust: i32,
+    clock: impl FnOnce() -> (UnixTime, Option<(u8, u8)>),
+) -> Option<UnixTime> {
+    if !lawful || trust != 0 {
+        return None;
+    }
+    let (at, hour) = clock();
+    match hour {
+        Some((1..=5, 9..=17)) | None => Some(at),
+        _ => None,
+    }
+}
+
 /// What counts of a hash: `chpwd` keeps no more than so many letters.
 pub(super) const COUNTED: usize = 10;
 
@@ -68,6 +87,23 @@ pub(super) fn how_many_end(plays: &[bool]) -> usize {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn only_a_mortal_has_to_wait_for_evening() {
+        let (lawful, trust, at) = (kani::any(), kani::any(), UnixTime(kani::any()));
+        let hour: Option<(u8, u8)> = kani::any();
+        let mut consulted = false;
+        let when = closed_at(lawful, trust, || {
+            consulted = true;
+            (at, hour)
+        });
+        let working = hour.is_none_or(|(day, h)| day > 0 && day < 6 && h > 8 && h < 18);
+        assert_eq!(consulted, lawful && trust == 0);
+        assert_eq!(when, (consulted && working).then_some(at));
+        kani::cover!(consulted && hour == Some((1, 8)) && when.is_none(), "eight");
+        kani::cover!(when.is_some() && hour == Some((5, 17)), "last hour");
+        kani::cover!(lawful && trust > 0 && working && !consulted, "a god");
+    }
 
     /// Longer than what the C library gives for two letters of salt.
     const LONGEST: usize = 14;

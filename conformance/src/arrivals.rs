@@ -13,6 +13,7 @@ pub fn arrival(name: &[u8]) -> Arrival {
 pub fn alone(name: &[u8]) -> (Sessions, Arrival) {
     let door = Door {
         locked: false,
+        lawful: false,
         newcomers: Newcomers::Welcome,
         nobody_yet: false,
         passwords: true,
