@@ -334,8 +334,6 @@ fn takes_two(scene: &mut impl Killing, killer: CharacterId, during: &WhileDying<
         .filter(|item| can_be_taken(world, *item))
         .count()
         .min(2);
-    let name = world.character(dead).map(|dead| shown(dead).to_vec());
-    let name = name.unwrap_or_default();
     // Each draw is as likely to end it, so nobody ever comes near this.
     for _ in 0..MOST_DRAWS {
         if tries == 0 {
@@ -363,8 +361,12 @@ fn takes_two(scene: &mut impl Killing, killer: CharacterId, during: &WhileDying<
         if scene.world_mut().put(item, Place::Carried(killer)).is_err() {
             continue;
         }
-        let mine = Phrase::from("You take $p from ").words(&name);
-        let theirs = Phrase::from("$n takes $p from ").words(&name);
+        // The thing's program may have changed the name of its wearer.
+        let Some(name) = scene.world().character(dead).map(shown) else {
+            return;
+        };
+        let mine = Phrase::from("You take $p from ").words(name);
+        let theirs = Phrase::from("$n takes $p from ").words(name);
         let end = "'s dead corpse.\n\r";
         scene.act_during(
             during,

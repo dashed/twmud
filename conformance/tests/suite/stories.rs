@@ -6902,6 +6902,9 @@ say I should be gone.
 >remove_prog(100, me=$n) {
   if(GetName(me) == \"propida\") {
     SendToChar(\"The ring saw \" + Str(GetFlags(me, \"HP\")) + \" points.\", me)
+    if(GetFlags(me, \"HP\") == 7) {
+      SetShort(me, \"the last raider\")
+    }
     if(GetFlags(me, \"HP\") > 1) {
       SendToChar(\"The ring heard the orc.\", me)
     }
@@ -11413,8 +11416,8 @@ fn programs_of_fights_do_the_same() {
         let read = &one.read[&("the follower takes a ring".to_owned(), IDA.to_owned())];
         let (_, second) = read.split_once("The ring gives me seven.").expect(read);
         let (first, zone) = second.split_once("The ring saw 7 points.").expect(read);
-        let taken = "from an Orcish Raider's dead corpse.";
-        assert!(first.contains(taken) && zone.contains(taken), "{read}");
+        assert!(first.contains("from an Orcish Raider's dead corpse."), "{read}");
+        assert!(zone.contains("from the last raider's dead corpse."), "{read}");
         assert!(zone.contains("After the ring I have 7 points."), "{read}");
     }
     told.are_read_in(
