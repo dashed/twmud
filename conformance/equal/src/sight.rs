@@ -151,7 +151,10 @@ fn rooms_are_seen_the_same(rule: impl Fn(&Looks, Coded<Position>, Light) -> bool
         .is_some_and(|light| rule(&own.looks(), position, light));
     assert!(here == (there && own.is_somewhere));
     kani::cover!(here && own.position == 10, "above the named positions");
-    kani::cover!(own.is_somewhere && !there && own.position < 0, "below the named positions");
+    kani::cover!(
+        own.is_somewhere && !there && own.position < 0,
+        "below the named positions"
+    );
     kani::cover!(there && own.is_night && !own.is_lit, "in the dark");
 }
 
