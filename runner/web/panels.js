@@ -65,3 +65,8 @@ export function enter(atlas, from, info, trail) {
   const way = from === null || from === info.num || !trail ? null : trail.moved(atlas, from, info.num);
   return { room: atlas.enter(info, from), way };
 }
+
+// Which pair the player sees at each meter.
+export function meters(v) {
+  return [['v-hp', v.hp, v.maxhp], ['v-mana', v.mana, v.maxmana], ['v-move', v.move, v.maxmove]];
+}

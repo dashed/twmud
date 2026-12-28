@@ -8,7 +8,7 @@ import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, WORDS, DIRECTIONS, NOTE_MAX } from './map.js';
 import { Trail, Walker } from './walk.js';
-import { Panels, enter } from './panels.js';
+import { Panels, enter, meters } from './panels.js';
 
 const HISTORY_MAX = 200;
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
@@ -375,7 +375,7 @@ function closeOffer() {
 function vitals(v) {
   if (!v || typeof v !== 'object') return;
   ui.vitals.hidden = false;
-  for (const [id, now, max] of [['v-hp', v.hp, v.maxhp], ['v-mana', v.mana, v.maxmana], ['v-move', v.move, v.maxmove]]) {
+  for (const [id, now, max] of meters(v)) {
     if (!Number.isFinite(now) || !Number.isFinite(max)) continue;
     const meter = $(id);
     const top = Math.max(1, max);

@@ -2,7 +2,7 @@
 // Replies to the game and observations for the comparison travel only on the pipes.
 import assert from 'node:assert/strict';
 import { createInterface } from 'node:readline';
-import { Panels, enter } from '../web/panels.js';
+import { Panels, enter, meters } from '../web/panels.js';
 import { parse } from '../web/text.js';
 import { Atlas, Memory } from '../web/map.js';
 import { Trail } from '../web/walk.js';
@@ -52,6 +52,8 @@ const page = new Panels({
         here = null;
         seen.push({ kind: 'menu' });
       }
+      const score = line.match(/You have: (-?\d+\(-?\d+\)) hit, (-?\d+\(-?\d+\)) mana and (-?\d+\(-?\d+\)) move points\./);
+      if (score) seen.push({ kind: 'score', read: score.slice(1) });
       line = '';
     }
   },
@@ -79,7 +81,9 @@ const page = new Panels({
     for (const key of ['hp', 'mana', 'move']) {
       assert.ok(Number.isInteger(v[key]) && Number.isInteger(v['max' + key]), key);
     }
-    seen.push({ kind: 'vitals', points: v });
+    const pairs = new Map(meters(v).map(([id, now, max]) => [id, now + '(' + max + ')']));
+    const shown = ['v-hp', 'v-mana', 'v-move'].map((id) => pairs.get(id));
+    seen.push({ kind: 'vitals', points: v, shown });
   },
 });
 

@@ -131,6 +131,18 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
         );
         spec.assert_conforms(&death(first, next, died, false));
         spec.assert_diverges(&death(first, next, died, true));
+    } else if name == "bodies" {
+        // Cid asks for a score before, during and after the shapes. If the
+        // points just changed, the updated meters follow the text.
+        assert_eq!(of("score").count(), 6);
+        for (at, score) in events.iter().enumerate().filter(|(_, v)| v["kind"] == "score") {
+            let last = events[..at].iter().rfind(|v| v["kind"] == "vitals");
+            let next = events.get(at + 1).filter(|v| v["kind"] == "vitals");
+            assert!(
+                last.into_iter().chain(next).any(|v| v["shown"] == score["read"]),
+                "the meters disagree with {score}"
+            );
+        }
     } else if name == "trade" {
         for room in [BANK, GROCER, PAWNSHOP] {
             assert!(of("room").any(|v| v["num"] == room), "room {room}");
