@@ -46,6 +46,8 @@ fn driver(build: Build) -> &'static Path {
 struct Original {
     /// What it has, or None if it crashed, ended or never came to an end.
     world: Option<String>,
+    /// Whether it chose to stop, and with what code.
+    status: ExitStatus,
     /// Whether it wrote more than it may.
     never_ended: bool,
     /// What it said meanwhile.
@@ -60,6 +62,7 @@ fn original(build: Build, lib: &Path, seeds: &[u64], megabytes: u64) -> Original
     let done = ran.status.success() && ran.out.contains("\ntotal\t0\t");
     Original {
         world: done.then_some(ran.out),
+        status: ran.status,
         never_ended: ran.status.signal() == Some(libc::SIGXFSZ),
         log: ran.log,
     }
@@ -1313,13 +1316,14 @@ enum Does {
     NeverEnds,
     /// Ends, or crashes.
     Ends,
+    /// Reports this problem and exits with an error.
+    Refuses(&'static str),
     /// Starts with whatever it has by then.
     GoesOn,
 }
 
-/// Files that the C++ server cannot make sense of. It takes memory that is not its own for more of
-/// the file, never ends, or plays with half a room, and says so in a log if at all. Here each is
-/// an error that says where: "Only in the Rust server" in FIXES.md.
+/// Damaged world files. Check each outcome of the C++ server, including its refusal of an
+/// impossible direction. Rust must report the location and cause in every case.
 #[test]
 fn what_the_original_cannot_read_is_an_error_that_says_where() {
     let cases: &[(&str, &str, &str, &str, Does)] = &[
@@ -1335,7 +1339,7 @@ fn what_the_original_cannot_read_is_an_error_that_says_where() {
             "D0",
             "D6",
             "5, room 1: a direction cannot be 6",
-            Does::WrongMemory,
+            Does::Refuses("room 1: a direction cannot be 6"),
         ),
         // The file breaks off in a text, and in a room.
         (
@@ -1467,7 +1471,14 @@ fn what_the_original_cannot_read_is_an_error_that_says_where() {
         {
             Does::WrongMemory
         } else if cpp.world.is_none() {
-            Does::Ends
+            match *does {
+                Does::Refuses(reason)
+                    if cpp.status.code() == Some(1) && cpp.log.contains(reason) =>
+                {
+                    Does::Refuses(reason)
+                }
+                _ => Does::Ends,
+            }
         } else {
             Does::GoesOn
         };

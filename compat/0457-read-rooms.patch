@@ -10,7 +10,7 @@ diff --git a/src/db.world.c b/src/db.world.c
  long room_count=0;
  
 -int setup_dir(FILE *fl, int room, int dir);
-+static int setup_dir(FILE *fl, struct room_data *rp, int dir);
++static room_read setup_dir(FILE *fl, struct room_data *rp, int dir);
  int is_empty(int zone_nr);
  void swap_zone(int zone);
  
@@ -22,7 +22,12 @@ diff --git a/src/db.world.c b/src/db.world.c
  
      /* no dangling events */
      event_cancel(rp->tele_event, 1);
-@@ -120,10 +121,9 @@
+@@ -116,14 +117,13 @@
+     long tmp; \
+ 	  if(!parse_number("room file", #fld, \
+ 			   rp->number, (const char**) &ptr, &tmp)) \
+-			       return 0; \
++			       return room_incomplete; \
  				   fld = tmp; \
  				   }
  
@@ -30,30 +35,47 @@ diff --git a/src/db.world.c b/src/db.world.c
 -{
 -    char chk[50];
 -    int dir;
-+int load_one_room(FILE *fl, struct room_data *rp, room_source source)
++room_read load_one_room(FILE *fl, struct room_data *rp, room_source source)
 +{
 +    long dir;
      int   bc=0;
      int	tmp;
      char buf[256];
-@@ -210,11 +210,14 @@
+@@ -156,7 +156,7 @@
+ 	    ;
+ 	if (zone > top_of_zone_table) {
+ 	    fprintf(stderr, "Room %ld is outside of any zone.\n", rp->number);
+-	    return 0;
++	    return room_incomplete;
+ 	}
+ 	rp->zone = zone;
+     }
+@@ -210,11 +210,18 @@
      
      while((ptr = fgets(buf, sizeof(buf), fl)))
      {
 +        if (source == room_for_builder && (*ptr == '#' || *ptr == '$'))
-+            return 0;  /* a replacement must have its own end */
++            return room_incomplete;  /* a replacement must have its own end */
  	switch (*ptr++)
  	{
  	case 'D':
  	    GETN(dir);
 -	    setup_dir(fl, rp->number, dir);
-+	    if (dir < 0 || dir >= NUM_OF_DIRS || !setup_dir(fl, rp, (int)dir))
-+		return 0;
++	    if (dir < 0 || dir >= NUM_OF_DIRS) {
++		fprintf(stderr, "room %ld: a direction cannot be %ld\n", rp->number, dir);
++		return room_bad_direction;
++	    }
++	    if (setup_dir(fl, rp, (int)dir) != room_complete)
++		return room_incomplete;
  	    bc += sizeof(struct room_direction_data);
  	    break;
  	    
-@@ -247,14 +250,14 @@
- 	    return 1;
+@@ -244,39 +251,27 @@
+ 		fprintf(stderr, "Byte count for this room[%ld]: %d\n",rp->number,  bc);
+ #endif
+ 	    total_bc += bc;
+-	    return 1;
++	    return room_complete;
  
  	default:
 -	   sprintf(buf,"unknown auxiliary code `%s' in room load of #%ld",
@@ -68,14 +90,53 @@ diff --git a/src/db.world.c b/src/db.world.c
      }
 -
 -    return 1;
-+    return 0;
++    return room_incomplete;
  }
    
    
-@@ -311,23 +314,13 @@
-     fclose(fl);
- }
  
+-/* load the rooms */
+-void boot_world(const char* file)
+-{
+-    FILE *fl;
++static bool read_world(FILE *fl)
++{
+     long virtual_nr;
+     struct room_data	*rp;
+     char* ptr, buf[256];
+-  
+-#ifdef HASH
+-    init_world();
+-#endif    
+-
+-    if (!(fl = fopen(file, "r")))	{
+-	perror(file);
+-	log_msg("boot_world: could not open world file.");
+-	exit(0);
+-    }
+-  
++
+     while(!feof(fl))
+     {
+ 	if(!(ptr = fgets(buf, sizeof(buf), fl)))
+@@ -294,7 +289,8 @@
+ 	    rp = room_find_or_create(virtual_nr);
+ 	    bzero(rp, sizeof(*rp));
+ 	    rp->number = virtual_nr;
+-	    load_one_room(fl, rp);
++	    if (load_one_room(fl, rp, room_at_boot) == room_bad_direction)
++		return false;
+ 	}
+ 	else if(!strncmp(ptr, "$~", 2))
+ 	    break;
+@@ -307,27 +303,36 @@
+ 	    log_msg(logbuf);
+ 	}
+     }
+-  
+-    fclose(fl);
+-}
+-
 -/* read direction data */
 -int setup_dir(FILE *fl, int room, int dir)
 -{
@@ -93,9 +154,32 @@ diff --git a/src/db.world.c b/src/db.world.c
 -	dummy.number = room;	/* stop crashing   */
 -    }
 -
++    return true;
++}
++
++/* Only startup decides whether a bad world prevents the game from starting.
++   A builder who gets the same error keeps the rooms already in use. */
++void boot_world(const char* file)
++{
++#ifdef HASH
++    init_world();
++#endif
++    FILE *fl = fopen(file, "r");
++    const int status = fl ? 1 : 0;  /* preserve the missing-file status */
++    if (fl) {
++        bool ok = read_world(fl);
++        fclose(fl);
++        if (ok) return;
++    } else {
++        perror(file);
++        log_msg("boot_world: could not open world file.");
++    }
++    exit(status);
++}
++
 +/* Read into the room under construction, even when a room of the same
 +   number exists. A builder can read past it without loading it. */
-+static int setup_dir(FILE *fl, struct room_data *rp, int dir)
++static room_read setup_dir(FILE *fl, struct room_data *rp, int dir)
 +{
 +    char *ptr, buf[256];
 +    if (rp->dir_option[dir])
@@ -103,6 +187,15 @@ diff --git a/src/db.world.c b/src/db.world.c
      CREATE(rp->dir_option[dir], struct room_direction_data, 1);
  
      rp->dir_option[dir]->general_description = fread_string_or_null(fl);
+@@ -340,7 +345,7 @@
+     GETN(rp->dir_option[dir]->key);
+     GETN(rp->dir_option[dir]->to_room);
+ 
+-    return 1;
++    return room_complete;
+ }
+ 
+ 
 diff --git a/src/utility.c b/src/utility.c
 --- a/src/utility.c
 +++ b/src/utility.c
@@ -213,7 +306,7 @@ diff --git a/src/utility.c b/src/utility.c
 +        room_data *read;
 +        CREATE(read, struct room_data, 1);
 +        read->number = number;
-+        if (!load_one_room(fp, read, room_for_builder)) {
++        if (load_one_room(fp, read, room_for_builder) != room_complete) {
 +            cleanout_room(read);
 +            FREE(read);
 +            return false;
@@ -453,13 +546,14 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
 diff --git a/src/db.h b/src/db.h
 --- a/src/db.h
 +++ b/src/db.h
-@@ -96,7 +96,8 @@
+@@ -96,7 +96,9 @@
  void free_obj(struct obj_data* obj);
  void free_extra_descr(struct extra_descr_data* ed);
  void free_exit(struct room_direction_data* exit);
 -int load_one_room(FILE* fl, struct room_data* p);
 +enum room_source { room_at_boot, room_for_builder };
-+int load_one_room(FILE* fl, struct room_data* p, room_source source = room_at_boot);
++enum room_read { room_incomplete, room_complete, room_bad_direction };
++room_read load_one_room(FILE* fl, struct room_data* p, room_source source);
  struct index_data* generate_indices(FILE* fl, int* top);
  int UnderLimit(int rnum, int most, int init, int level, int type);
  void extract_obj(struct obj_data *obj);

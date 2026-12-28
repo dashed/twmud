@@ -7,7 +7,7 @@ uses. Keep the upper bound for rooms added beyond the last zone.
 diff --git a/src/db.world.c b/src/db.world.c
 --- a/src/db.world.c
 +++ b/src/db.world.c
-@@ -678,13 +678,19 @@
+@@ -690,13 +690,19 @@
  #define ZCMD zone_table[zone].cmd[cmd_no]
  
  
@@ -30,7 +30,7 @@ diff --git a/src/db.world.c b/src/db.world.c
      return;
  
    send_to_room("The world is cleaner.\n\r", rnum);
-@@ -713,7 +719,6 @@
+@@ -725,7 +731,6 @@
  /* swap out a zone by purging all rooms and clearing protos with 0 existing */
  void swap_zone(int zone)
  {
@@ -38,7 +38,7 @@ diff --git a/src/db.world.c b/src/db.world.c
    char buf[MAX_STRING_LENGTH];
  
    assert( (zone >= 0) && (zone <= top_of_zone_table) );
-@@ -724,15 +729,7 @@
+@@ -736,15 +741,7 @@
    swapped_zones++;
    loaded_zones--;
  
