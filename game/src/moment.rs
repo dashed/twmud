@@ -42,6 +42,8 @@ use std::marker::PhantomData;
 use rules::life::Living;
 use rules::position::Position;
 
+use crate::world::code::Coded;
+use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, ItemId, Settled, World};
 
 /// Whatever knows whether somebody or something is in the game: the world.
@@ -179,6 +181,12 @@ impl<T: Copy + Eq> LastWords<'_, T> {
 
     pub fn position(&self, who: T) -> Option<Position> {
         self.shown(who).map(|_| AT_DEATH)
+    }
+
+    /// The position of a speaker counts when a room hears an act.
+    pub(crate) fn awake(&self, who: T, now: Coded<Position>, affected: AffectFlags) -> bool {
+        let position = self.position(who).map_or(now, Coded::from);
+        position.is_above(Position::Sleeping) && !affected.has(AffectFlags::PARALYSIS)
     }
 
     pub fn hit_points(&self, who: T) -> Option<i32> {
@@ -345,7 +353,7 @@ impl<'moment, T: Copy> Last<'moment, T> {
 
 #[cfg(kani)]
 mod proofs {
-    use super::{Acting, Deaths, Holds, LastWords, Moment, WhileDying};
+    use super::{Acting, AffectFlags, Coded, Deaths, Holds, LastWords, Moment, WhileDying};
     use rules::life::Living;
     use rules::position::Position;
 
@@ -427,6 +435,16 @@ mod proofs {
                     (seen == who).then_some(Position::Standing)
                 );
                 assert!(none.position(seen).is_none());
+                // AWAKE in utils.h, with POSITION_SLEEPING and AFF_PARALYSIS from structs.h.
+                let now = Coded::from_number(kani::any());
+                let signs = AffectFlags(kani::any());
+                let free = signs.0 & 0x4000 == 0;
+                let up = now.number() > 4;
+                assert_eq!(none.awake(seen, now, signs), up && free);
+                assert_eq!(first.awake(seen, now, signs), (up || seen == who) && free);
+                assert_eq!(reply.awake(seen, now, signs), (up || both) && free);
+                kani::cover!(both && !up && !free, "a paralysed speaker");
+                kani::cover!(seen == who && who != also && !up && free, "the outer voice");
                 if who != also {
                     let (asked, most) = (kani::any(), kani::any());
                     let shown = Living::nearest(asked, most).points();

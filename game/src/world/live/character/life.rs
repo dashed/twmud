@@ -1034,9 +1034,7 @@ impl World {
         let (Some(is), Some(flags)) = (self.character(who), self.flags_of(who)) else {
             return false;
         };
-        let position = words.position(who).map_or(is.life.position(), Coded::from);
-        position.number() > Coded::from(Position::Sleeping).number()
-            && !flags.affected.has(AffectFlags::PARALYSIS)
+        words.awake(who, is.life.position(), flags.affected)
     }
 
     /// Their experience goes along into another body, and their levels into a shape, which has none of

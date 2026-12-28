@@ -788,6 +788,8 @@ player who goes on changing, and may promise this and no more:
   A follower that kills for a player can take worn items before that return.
   The fight story compares the number a ring sees and what it leaves the
   player with. Kani checks a further request in that interval.
+  The same proof checks who hears a room act, including the first speaker
+  during a second death, for every position and paralysis flag.
 - **Missing** Other sequences in the game, including fights and skills, still have to ask about
   each continuation. The program walks use one real world for presence and the trace for other
   properties. They do not prove every effect of a command in the server.
