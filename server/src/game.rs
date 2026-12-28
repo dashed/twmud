@@ -289,8 +289,12 @@ impl<P> Play<'_, P> {
         let mut known = Known::default();
         let mut count = 0_usize;
         for name in self.game.files.players()? {
-            let Some(file) = FileName::of(name.as_bytes()) else { continue };
-            let Ok(Some(bytes)) = self.bytes_at(&name, &file) else { continue };
+            let Some(file) = FileName::of(name.as_bytes()) else {
+                continue;
+            };
+            let Ok(Some(bytes)) = self.bytes_at(&name, &file) else {
+                continue;
+            };
             if readings::for_list(self, &mut known, &name, &files::player_file(&file), &bytes) {
                 count += 1;
             }

@@ -199,7 +199,10 @@ fn read_character<S: Reports + Stage, T>(
     };
     let mut answer = None;
     let _ = save::inspect(file, |seen| {
-        if part.rows(seen.alias_error.is_none(), seen.item_error.is_none()).player {
+        if part
+            .rows(seen.alias_error.is_none(), seen.item_error.is_none())
+            .player
+        {
             answer = Some(visit(seen.character));
         }
     });
@@ -215,12 +218,18 @@ pub fn look_up<T>(
     see: impl FnOnce(&Character, &LongText) -> T,
 ) -> Option<T> {
     let owner = Name::saved(name.as_str().as_bytes().to_vec());
-    let read = read_character(stage, Read::Character, &owner, file, |stage, who, corrected| {
-        if corrected.is_some() {
-            other_name(stage, name, who.names.name.as_bytes());
-        }
-        see(who, corrected.as_ref().unwrap_or(&who.names.name))
-    });
+    let read = read_character(
+        stage,
+        Read::Character,
+        &owner,
+        file,
+        |stage, who, corrected| {
+            if corrected.is_some() {
+                other_name(stage, name, who.names.name.as_bytes());
+            }
+            see(who, corrected.as_ref().unwrap_or(&who.names.name))
+        },
+    );
     if read.is_err() {
         could_not_read(stage, owner.as_bytes());
     }
