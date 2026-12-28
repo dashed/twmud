@@ -40,6 +40,7 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.waits_no_longer(who, Skill::GroupAttack); //~ world-through-its-owner
     let _ = world.are_areas_deadly(); //~ world-through-its-owner
     world.sets_hit_points(who, 1); //~ world-through-its-owner
+    world.update_position(who); //~ world-through-its-owner
     let _ = world.has_gold(Purse::Hand(who), 1); //~ world-through-its-owner
     let _ = world.is_trusted(who, 1); //~ world-through-its-owner
     let _ = world.turns_mark(who, Mark::Protect); //~ world-through-its-owner

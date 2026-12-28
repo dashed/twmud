@@ -18,6 +18,8 @@ all("game::gods::shutdown").
 all("game::clans::punish").
 % A spell that changes the weather tells all who are outdoors, as the weather does.
 all("game::spells::skies").
+% A disaster tells everybody of a death after the one who died has gone.
+all("game::disasters::hurt").
 % A monster boasts of whom it killed, and a program forces all who are there.
 all("game::fight::killed::is_told"). all("game::program::deeds::force").
 % All read that a meteor falls, also whoever writes a text.

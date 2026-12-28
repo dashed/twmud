@@ -29,7 +29,7 @@ use game::session::{
 use game::telling::Telling;
 use game::world::template::{self, Note, Oddity};
 use game::zones::Zones;
-use game::{auction, fight, guilds, monsters, pirates, plants, recovery, votes};
+use game::{auction, disasters, fight, guilds, monsters, pirates, plants, recovery, votes};
 
 use crate::acting::Acting;
 use crate::crash::LastLines;
@@ -668,7 +668,7 @@ impl<H: Host> Server<H> {
                 Hour::PlantsGrow => {
                     plants::in_season(&mut self.play());
                 }
-                Hour::Disaster(_) => self.game.is_missing(Part::Disasters),
+                Hour::Disaster(what) => disasters::strike(&mut self.play(), what),
                 Hour::Pier(event) => pirates::happens(&mut self.play(), event),
                 Hour::CasinoEarns(gold) => self.game.world.casino_gets(gold),
                 Hour::WeatherPrograms(stroke) => self.play().hears_the_hour(stroke.number()),

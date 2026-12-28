@@ -18,8 +18,7 @@
 //! ([`Calendar::shows`]). Each step draws its random numbers when it comes to it, because the game
 //! draws from the same source for what it does in between, such as a program that throws dice.
 //!
-//! What a disaster does to each character that it strikes, from lost mana to a flight through the
-//! air, needs characters and is not here either: only [`Disaster::strikes`] is.
+//! What happens to each character after the announcements is in [`crate::disasters`].
 
 use std::collections::VecDeque;
 
@@ -72,6 +71,7 @@ fn told_in_colour(to: Audience, text: &'static str) -> Event {
 }
 
 /// Its number is what a god gives to `set disaster`.
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Disaster {
     Earthquake = 1,

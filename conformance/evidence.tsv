@@ -1013,6 +1013,8 @@ calendar	proof	kani	game::calendar::proofs::a_month_is_30_days	proved	linux
 calendar	proof	kani	game::calendar::proofs::a_year_is_12_months	proved	linux
 calendar	proof	kani	game::calendar::proofs::the_moon_has_28_stages	proved	linux
 calendar	proof	kani	game::calendar::proofs::a_date_adds_up	proved	linux
+calendar	proof	kani	game::disasters::proofs::only_the_exposed_pay_and_the_storm_draws_each_cost	proved	linux
+calendar	proof	kani	game::disasters::proofs::sparing_a_sixteenth_level_hero_is_noticed	refuted	linux
 calendar	proof	kani	game::calendar::proofs::dates_begin_with_the_epoch	proved	linux
 calendar	proof	kani	game::calendar::proofs::an_hour_later_is_the_next_date	proved	linux
 calendar	proof	kani	game::calendar::proofs::one_wrong_number_is_noticed	refuted	linux

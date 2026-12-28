@@ -3561,6 +3561,35 @@ fn favors(seed: u64) -> History {
     story.step("time passes", &[], 150).stop()
 }
 
+/// One order before the hour, one outdoors, one indoors, and one who has just lost
+/// the connection. The two servers must agree on every draw as well as what they read.
+fn an_eruption(seed: u64) -> History {
+    let young = |name, room| Save {
+        level: [15; 16],
+        max_level: [15; 16],
+        ..in_room(room, name)
+    };
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(PARK, GOD)
+    };
+    History::new("an eruption", seed, empty_world)
+        .player(ANN, young(ANN, PARK), false)
+        .player(BOB, young(BOB, BANK), false)
+        .player(CID, young(CID, PARK), false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(CID)
+        .log_in(GOD)
+        .hangs_up(CID, 3)
+        .step("the order", &[(GOD, "@set disaster 2")], 3)
+        .step("two in the morning", &[], usize::from(PULSES_IN_AN_HOUR))
+        .stop()
+}
+
 /// A god sets what there is to set, for everybody and for one. Ann wears a thing that makes her quicker, stronger
 /// and warm, and has a spell on her strength. Bob wears nothing. Eve is a wolf. Cid is nearly dead. Fay is a god
 /// who makes nobody one, and Dee one of the highest. Gus begs at the fountain, before a night of chaos and in it.
@@ -10693,6 +10722,20 @@ fn a_god_sets_everything_by_hand() {
     ];
     told.are_read_in(&reads, &not);
     told.are_logged(&["Chaos variables turned on.", "Pkill turned off."]);
+
+    let told = tell_all(an_eruption, &NOT_YET_IN_GODS);
+    let hour = "two in the morning";
+    let out = "You are belted with debis from a volcanoe!";
+    let inside = "You hear the cries of people caught by the volcano!";
+    told.are_read_in(
+        &[
+            ("the order", GOD, "at 2am game time."),
+            (hour, ANN, out),
+            (hour, BOB, inside),
+        ],
+        &[(hour, ANN, inside), (hour, BOB, out)],
+    );
+    told.are_logged(&["begin Volcano effect"]);
 }
 
 /// Both ways of giving rank refuse a monster.

@@ -4,5 +4,6 @@ asks("game/src/asking.rs", "terrain").
 asks("game/src/telling.rs", "tell_all").
 asks("game/src/spells/working.rs", "is_around").
 asks("game/src/lightning.rs", "reaches").
+asks("game/src/disasters.rs", "strike").
 checks(F) :- rust:method_call(F, "outdoors", _, _).
 asks(File, Name), symbol(F, function, Name), defined_at(F, File, Line), runs(F, _), !checks(F)

@@ -22,6 +22,7 @@ pub mod client;
 pub mod color;
 pub mod commands;
 pub mod decay;
+pub mod disasters;
 pub mod doors;
 pub mod drinking;
 pub mod drinks;

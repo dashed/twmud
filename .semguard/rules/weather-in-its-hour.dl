@@ -1,2 +1,4 @@
-% Only the hour that announces a ship can open its way and bring pirates.
-ref(From, "game::pirates::happens", Kind, File, Line), Kind != "use", runs(From, _), !within(From, "server::server::Server::an_hour_begins")
+% Only the change of hour brings a ship or applies an announced disaster.
+% Lightning between hours has a separate clock.
+at_hour("game::pirates::happens"). at_hour("game::disasters::strike").
+at_hour(To), ref(From, To, Kind, File, Line), Kind != "use", runs(From, _), !within(From, "server::server::Server::an_hour_begins")

@@ -3,21 +3,24 @@
 
 use std::path::Path;
 
-use game::calendar::hour::Disaster;
+use game::calendar::hour::{Calendar, Disaster, Event as Hour};
 use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
 use game::channels::log::LogLine;
 use game::decay::{self, How};
 use game::effects::change::Flags;
 use game::lightning::Lightning;
+use game::movement::Arrives;
 use game::pulse::{Event as Beat, Heart, PULSES_IN_AN_HOUR, Phase};
 use game::random::{Chances, Random};
-use game::recovery;
 use game::sight::View;
-use game::telling::{Attention, Connections, Noticed, Stage};
+use game::telling::{Attention, Connections, Noticed, Stage, Telling};
 use game::world::code::Coded;
+use game::world::flags::RoomFlags;
 use game::world::live::{CharacterId, Condition, ItemId, Place, RoomId, Settled, Timer, World};
 use game::world::number::ZoneNumber;
+use game::zones::Sweeps;
+use game::{disasters, recovery};
 use rules::flags::{Immunities, Immunity};
 
 use crate::commands::hex;
@@ -111,6 +114,9 @@ impl Server {
         }
         for who in scene.listeners.connections.iter().flatten() {
             requests.push(format!("connect {who}"));
+            if scene.listeners.writing.contains(who) {
+                requests.push(format!("writes {who}"));
+            }
         }
         requests.push(format!("seed {}", scene.seed));
         self.0.tell_all(&requests);
@@ -225,6 +231,54 @@ impl<'a> Ours<'a> {
         lightning.may_strike(storm.sky, self);
         self.lightning = lightning;
         self.lines()
+    }
+
+    /// The clock asks the same questions in order through the weather programs.
+    pub fn disaster(&mut self, what: Disaster, hour: i64) -> Vec<String> {
+        // The extra rooms of the miniature world are holes in the other server.
+        let land = &mut self.inner.land;
+        let others = land.world.rooms().map(|(room, _)| room);
+        let others: Vec<_> = others.filter(|id| !land.rooms.contains(id)).collect();
+        for room in others {
+            land.world.room_mut(room).unwrap().flags = RoomFlags::NO_TRAVEL_IN;
+        }
+        let now = UnixTime(crate::calendar::at_hour(hour - 1));
+        let mut calendar = Calendar::start(now, &mut Seeded::new(0)).unwrap();
+        calendar.disaster_ordered = what.number();
+        loop {
+            let event = calendar.advance(&mut self.random, |_| false).unwrap();
+            match event {
+                Hour::Told(told) => self.tell_all(told.line, told.to),
+                Hour::Logged(_) => {}
+                Hour::Disaster(comes) => {
+                    assert_eq!(comes, what);
+                    disasters::strike(self, comes);
+                }
+                Hour::WeatherPrograms(stroke) => {
+                    let land = &self.inner.land;
+                    for (id, _) in land.world.characters() {
+                        let (who, hour) = (land.number(id), stroke.number());
+                        self.noted.push(format!("program {who} {hour}"));
+                        self.noted.push(format!("program2 {who} {hour}"));
+                    }
+                    break;
+                }
+                _ => panic!("a different hour {event:?}"),
+            }
+        }
+        let land = &self.inner.land;
+        for (who, &id) in land.characters.iter().enumerate() {
+            let room = land.world.room_of(id).map_or(-1, |r| land.room_number(r) as i64);
+            self.noted.push(format!("room {who} {room}"));
+        }
+        self.lines()
+    }
+
+    fn sees(&mut self, event: &str, who: CharacterId) {
+        let land = &self.inner.land;
+        let room = land.room_number(land.world.room_of(who).unwrap());
+        let who = land.number(who);
+        self.noted.push(format!("{event} {who} {room}"));
     }
 
     /// How all is now, and what was read since the last time.
@@ -351,6 +405,20 @@ impl decay::Fading for Ours<'_> {
     }
 }
 
+impl Sweeps for Ours<'_> {
+    fn wake(&mut self, _: ZoneNumber) {}
+}
+
+impl Arrives for Ours<'_> {
+    fn look(&mut self, who: CharacterId) {
+        self.sees("look", who);
+    }
+
+    fn die(&mut self, who: CharacterId) {
+        self.sees("trap", who);
+    }
+}
+
 impl recovery::Scene for Ours<'_> {
     fn idles(&mut self, who: CharacterId) {
         let who = self.inner.land.number(who);
@@ -363,6 +431,9 @@ impl game::fight::WithoutKiller for Ours<'_> {
     fn dies(&mut self, death: Settled) {
         let who = self.inner.land.number(death.who());
         self.noted.push(format!("dies {who}"));
+        if death.is_for_the_morgue() {
+            self.noted.push(format!("morgue {who}"));
+        }
         self.inner.land.world.revive(death);
     }
 }

@@ -651,8 +651,8 @@ impl Both {
 
 /// Two servers that run for more than a year, with every disaster and every ship of pirates. All
 /// that weather.c asks of the game is the same, in the same order, with 72 different texts for
-/// players and the log. That is all that it has, but for what a disaster says to one character
-/// and for the thunder between the hours (`beware_lightning`), which are not ported yet.
+/// players and the log. The comparisons in recovery also follow the people struck by a
+/// disaster or by the lightning between the hours.
 #[test]
 fn every_hour_of_a_year_is_the_same_in_rust() {
     let mut both = Both::new();

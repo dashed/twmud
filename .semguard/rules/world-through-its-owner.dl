@@ -89,6 +89,8 @@ owner("are_areas_deadly", "game::asking::world::world").
 owner("set_wimpy", "game::settings::wimpy").
 % Only the gods' commands assign numbers directly. These check the bounds and the actor's rights.
 owner("sets_hit_points", "game::gods::setting").
+% A cloud or the wind may update a position without wounding anyone.
+owner("update_position", "game::disasters::strike").
 owner("has_gold", "game::gods::setting"). owner("turns_mark", "game::gods::setting").
 owner("has_level", "game::gods::setting"). owner("has_classes", "game::gods::setting").
 owner("has_experience", "game::gods::setting"). owner("has_practices", "game::gods::setting").

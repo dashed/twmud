@@ -245,6 +245,8 @@ pub(super) fn when_struck(what: Disaster, hour: i64, drawn: i64) {
         // All three bodies, the hour and the cost of the wind. No search if there is no way in.
         let limit = if case == Shut { 5 } else { 0 };
         let theirs = server.disaster(what, hour, limit);
+        let mut ours = Ours::new(&scene);
+        assert_eq!(ours.disaster(what, hour), theirs, "{what:?} {case:?}");
         let at = |text: &str| theirs.iter().position(|line| line == text);
         let struck = matches!(case, Exposed | Writer | Borrowed | Frail | IntoATrap | Shut);
         assert_eq!(at("drawn 4").is_none(), struck);

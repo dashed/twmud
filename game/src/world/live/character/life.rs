@@ -554,6 +554,13 @@ impl World {
         self.live(who, |life, body| life.wounded(by, body))
     }
 
+    /// The same change of position without a wound, as after a dark cloud or a tornado.
+    pub(crate) fn update_position(&mut self, who: CharacterId) {
+        if let Some(is) = self.character(who) {
+            self.sets_hit_points(who, is.life().hit_points());
+        }
+    }
+
     /// Poison takes hit points. Nobody dies of it, and nobody gets up or falls: see
     /// [`life::Life::drained`].
     pub fn drain_life(&mut self, who: CharacterId, by: i32) {
@@ -572,7 +579,7 @@ impl World {
         got.map_or(0, |(now, before)| now - before)
     }
 
-    /// A god sets this exact number and the position that goes with it. Nobody dies by that.
+    /// Set the exact number and the position that goes with it. Nobody dies by that.
     pub(crate) fn sets_hit_points(&mut self, who: CharacterId, points: i32) {
         let death = self.live(who, |life, body| {
             (life.adjusted(points, body), Outcome::Nothing)

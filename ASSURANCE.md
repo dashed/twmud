@@ -109,11 +109,11 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
 | `news-through-channels` | Who may speak to all who play without asking `channels::who_hears` (B14): the weather, thunder and the welcome of a newcomer, which are on no channel |
-| `weather-in-its-hour` | Only the change of hour calls the operation that opens or closes the gangway and lands the crew |
+| `weather-in-its-hour` | Only the change of hour opens or closes the gangway, lands the crew and applies a disaster before weather programs. Lightning between hours has its own clock |
 | `one-behind-each-handle` | Flags character and item constructors outside their owners and calls to `std::mem::swap` in the files with the tables (A4, B1, B2) |
 | `rooms-at-startup` | Only startup assigns compiled room commands. During play both the command and `stat` look for the room by its handle (A4) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
-| `outdoor-weather` | Weather reports, terrain, announcements, spells and lightning ask `World::outdoors` about the character’s current room. Someone with no room hears indoor announcements. Lightning also checks the sector. |
+| `outdoor-weather` | Weather reports, terrain, announcements, spells, disasters and lightning ask `World::outdoors` about the character’s current room. Someone with no room hears indoor announcements. Lightning also checks the sector. |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
 | `spock-drives-what-is-linked` | A driver that spock starts links no program of `drive/`, and gets the one that its test has linked. Spock starts one for each `test` of a spec, and two tests took twice as long for it |
@@ -775,6 +775,12 @@ player who goes on changing, and may promise this and no more:
   pulses that it has missed, does them without a pause, and is right again after that. A restart before
   then skips those pulses, and so an hour for each 75 seconds or part of them. Only read: that the server
   in Rust starts its heart and its calendar with the same second, and does each pulse when it is due.
+  For all five disasters Kani checks the first draw, the level and immunity rules and the
+  number, order and range of each extra cost in `game::disasters::impact`. The comparison
+  `calendar::a_disaster_strikes_the_same_in_rust` exercises all 1,000 first draws and compares
+  each strike in the original hour with real bodies in both games. It follows calls to look,
+  death, a death trap and both weather programs up to the handoff. The ordinary death and
+  program comparisons continue from those calls.
 - **B5** Proved (Kani), for bounds whose difference fits 32 bits: whatever is drawn, `number` and
   `number_range` stay within them. For each number between them there is a draw of 31 bits with which
   `number` gives it. The generator behind `number_range` draws 24 bits, whatever it drew before, so each
