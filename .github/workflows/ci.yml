@@ -179,7 +179,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
       # The models without sizes are proved, with z3.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends z3
+      - run: &install_z3 sudo apt-get update && sudo apt-get install -y --no-install-recommends z3
       - run: spock fmt --check spec
       - *start_logs
       - &note_tools
@@ -219,7 +219,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      # Kani brings a compiler and a solver of its own, made for each other.
+      # Only the proof of signed division in monster programs uses Z3.
+      - if: matrix.run == 'conformance/prove.sh'
+        run: *install_z3
       - run: cargo install --locked "$KANI" && cargo kani setup
       - *start_logs
       - name: Note the version of Kani

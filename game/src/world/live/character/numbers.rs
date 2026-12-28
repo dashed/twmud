@@ -65,30 +65,35 @@ mod proofs {
     use super::*;
 
     /// No choice of either old number or of the command's operand can change the other one.
-    fn number(write: impl FnOnce(&mut Notes, Note)) {
+    fn number(write: impl Fn(&mut Notes, Note)) {
         let state: i32 = kani::any();
         let quest: i32 = kani::any();
         let by: i32 = kani::any();
-        let mut notes = Notes { state, quest };
-        let (s, n) = (i64::from(state), i64::from(by));
-        let (note, wide) = match kani::any::<u8>() {
-            0 => (Note::State(by), n),
-            1 => (Note::Add(by), s + n),
-            2 => (Note::Subtract(by), s - n),
-            3 => (Note::Multiply(by), s * n),
-            4 => (Note::Divide(by), if n == 0 { s } else { s / n }),
-            _ => (Note::Quest(by), s),
+
+        kani::cover!(state == i32::MAX && by == 2, "too big");
+        kani::cover!(by != quest, "another quest");
+
+        // Apply each command to the same arbitrary pair. A command without
+        // a representable answer must leave both numbers alone.
+        let check = |note, expected| {
+            let mut notes = Notes { state, quest };
+            write(&mut notes, note);
+            assert!(notes.state == expected);
+            assert!(
+                notes.quest
+                    == if matches!(note, Note::Quest(_)) {
+                        by
+                    } else {
+                        quest
+                    }
+            );
         };
-        write(&mut notes, note);
-        let changes_quest = matches!(note, Note::Quest(_));
-        assert!(notes.quest == if changes_quest { by } else { quest });
-        assert!(notes.state == i32::try_from(wide).unwrap_or(state));
-        let too_big = matches!(note, Note::Multiply(_)) && wide > i64::from(i32::MAX);
-        kani::cover!(too_big, "too big");
-        kani::cover!(matches!(note, Note::Divide(0)), "no divisor");
-        let impossible = matches!(note, Note::Divide(-1)) && state == i32::MIN;
-        kani::cover!(impossible, "no quotient");
-        kani::cover!(changes_quest && quest != notes.quest, "another quest");
+        check(Note::State(by), by);
+        check(Note::Quest(by), state);
+        let (s, n) = (i64::from(state), i64::from(by));
+        check(Note::Add(by), i32::try_from(s + n).unwrap_or(state));
+        check(Note::Subtract(by), i32::try_from(s - n).unwrap_or(state));
+        check(Note::Multiply(by), i32::try_from(s * n).unwrap_or(state));
     }
 
     #[kani::proof]
@@ -112,5 +117,26 @@ mod proofs {
             Note::Quest(n) => notes.write(Note::State(n)),
             _ => notes.write(note),
         });
+    }
+
+    /// There is just one non-zero divisor with an unrepresentable signed quotient.
+    #[kani::proof]
+    // Z3 can share the division in checked_div and in the comparison.
+    #[kani::solver(z3)]
+    fn division_keeps_the_old_number_if_needed() {
+        let state: i32 = kani::any();
+        let quest: i32 = kani::any();
+        let by: i32 = kani::any();
+        let mut notes = Notes { state, quest };
+        notes.write(Note::Divide(by));
+        assert!(notes.quest == quest);
+        if by == 0 || state == i32::MIN && by == -1 {
+            assert!(notes.state == state);
+        } else {
+            assert!(notes.state == state / by);
+        }
+        kani::cover!(by == 0, "no divisor");
+        kani::cover!(by == -1 && state == i32::MIN, "no quotient");
+        kani::cover!(state == -9 && by == 2 && notes.state == -4, "toward zero");
     }
 }

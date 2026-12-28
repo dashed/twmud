@@ -23,7 +23,7 @@ REPLAY_SECONDS=600 cargo test -p conformance -- --nocapture a_replay_repeats_the
 # More generated rewinds: seeds 4 to 9, which add the SIGKILL crashes
 TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 
-# What is proved of the Rust code, for every input (needs Kani: see the script); or one of these proofs.
+# What is proved of the Rust code, for every input (needs Kani and z3, see the script); or one of these proofs.
 # Use this and not `cargo kani`, which is content with a proof about no case at all
 conformance/prove.sh
 conformance/prove.sh game::pulse::proofs::an_hour_is_300_pulses
