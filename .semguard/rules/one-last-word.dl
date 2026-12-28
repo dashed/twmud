@@ -32,4 +32,9 @@ body("game::world::live::character::life::Life::position").
 body("game::world::live::character::life::Life::hit_points").
 again(F, File, Line) :- ref(F, Part, K, File, Line), K != "use",
   shows(File), body(Part), runs(F, _).
+% Room messages and program triggers must both ask about a speaker's pose.
+hears("game/src/telling.rs").
+hears("server/src/programs.rs").
+again(F, File, Line) :- hears(File), runs(F, _),
+  ref(F, "game::world::live::World::is_awake", K, File, Line), K != "use".
 again(F, File, Line)
