@@ -419,6 +419,11 @@ impl Server {
         self.events(&format!("wears_off {who}"))
     }
 
+    /// The parting on loss of a link. The character stays.
+    pub fn loses_link(&mut self, who: usize) -> Vec<Event> {
+        self.events(&format!("part {who}"))
+    }
+
     /// Somebody leaves the world.
     pub fn leaves(&mut self, who: usize) -> Vec<Event> {
         self.events(&format!("gone {who}"))
@@ -847,6 +852,11 @@ impl<'a> Ours<'a> {
     pub fn wears_off(&mut self, who: usize) -> Vec<Event> {
         stop(self, self.land.characters[who]);
         std::mem::take(&mut self.events)
+    }
+
+    pub fn loses_link(&mut self, who: usize) -> Vec<Event> {
+        game::following::stop_all(self, self.land.characters[who]);
+        self.happened()
     }
 
     pub fn leaves(&mut self, who: usize) -> Vec<Event> {

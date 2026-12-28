@@ -151,8 +151,25 @@ fn tell_of(game: &mut impl Stage, who: CharacterId, leader: CharacterId, manner:
 /// They follow nobody any more, and nobody follows them: `die_follower`. This comes before somebody
 /// leaves the world, whose followers would else be free without a word.
 pub fn part(game: &mut impl Stage, who: CharacterId) {
+    stop_in_order(game, who, |_| {});
+}
+
+/// When the leader loses their link or takes a new shape, stop_all_followers
+/// visits the newest character first. Handles of one world are in arrival order.
+pub fn stop_all(game: &mut impl Stage, who: CharacterId) {
+    stop_in_order(game, who, |all| {
+        all.sort_unstable_by_key(|id| std::cmp::Reverse(*id));
+    });
+}
+
+fn stop_in_order(
+    game: &mut impl Stage,
+    who: CharacterId,
+    order: impl FnOnce(&mut [CharacterId]),
+) {
     stop(game, who);
-    let followers: Vec<_> = game.world().followers(who).collect();
+    let mut followers: Vec<_> = game.world().followers(who).collect();
+    order(&mut followers);
     for follower in followers {
         stop(game, follower);
     }

@@ -73,7 +73,7 @@ pub fn polymorph(
     let tree = Tree::of(level, most_in_a_tree as i32);
     let tree = into.is_a_tree().then_some(tree);
 
-    following::part(game, own);
+    following::stop_all(game, own);
     stands_by(game, monster, own);
     let taking = game.world_mut().steps_in(own, monster, store, now)?;
     let act = |text| Act::new(text, own).towards(monster).hidden();

@@ -239,7 +239,7 @@ pub fn loses_the_link(game: &mut impl Scene, who: CharacterId, why: Lost) {
     if why == Lost::Link {
         tells_of_the_link(game, who);
     }
-    following::part(game, who);
+    following::stop_all(game, who);
     // Nobody below a great god sees them without a link.
     let own = trust_of(game, who);
     let below = if i32::from(own) >= trust::GREAT_GOD {

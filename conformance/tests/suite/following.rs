@@ -794,10 +794,14 @@ fn a_leader_has_place_for_so_many() {
             assert_eq!(ours.company(), server.company(), "{who} of {most}");
             ours.company()[0].as_ref().unwrap().followers.len()
         };
-        for who in 1..=most {
-            assert_eq!(follows(who), who);
+        // The first to arrive follows last. When the leader loses the link,
+        // everybody reads in which order the others are freed.
+        for (n, who) in (2..=most).chain([1]).enumerate() {
+            assert_eq!(follows(who), n + 1);
         }
         assert_eq!(follows(most + 1), most);
+        assert!(ours.loses_link(0) == server.loses_link(0), "the partings differ");
+        assert_eq!(ours.company(), server.company());
     }
 }
 

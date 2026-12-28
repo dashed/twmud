@@ -140,7 +140,7 @@ fn leaves_all(
         other => other?,
     };
     game.world().can_go_into(own, shape)?;
-    following::part(game, own);
+    following::stop_all(game, own);
     Ok(own)
 }
 

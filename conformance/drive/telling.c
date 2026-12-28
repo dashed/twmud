@@ -22,6 +22,7 @@
  *   follow C LEADER              C follows LEADER, and nobody is told
  *   charm C LEADER               C obeys LEADER from now on, if they can follow: the end of spell_charm
  *   wears_off C                  the effect that charms C is over: affect_event
+ *   part C                       C loses their link and those who followed them go their own way
  *   gone C                       C leaves the world: extract_char. Nothing can be asked of them again
  *   company                      for everybody whom they follow, who follows them from the head of the
  *                                list, who told them something last, and what charms them: the skill,
@@ -967,6 +968,12 @@ static bool obey(char *kind)
         tell_events();
     }
     else if (!strcmp(kind, "wears_off")) wears_off();
+    else if (!strcmp(kind, "part")) {
+        struct char_data *ch = who[number()];
+        if (ch->master) stop_follower(ch);
+        stop_all_followers(ch);
+        tell_events();
+    }
     else if (!strcmp(kind, "gone")) gone();
     else if (!strcmp(kind, "casts")) casts();
     else if (!strcmp(kind, "pulses")) pulses(number());
