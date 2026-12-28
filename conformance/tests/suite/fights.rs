@@ -116,7 +116,7 @@ fn step(wish: Wish, rust: &Rust, riding: &[Who], going: bool) -> Option<Step> {
 /// Four monsters per friend fit in an ordinary fight. One Heroic Rescue brings them all
 /// against the Paladin. The combat driver runs both the skill and the real set_fighting.
 fn heroic_rescue(server: &mut Server) {
-    use conformance::combat::{Answer, number::ACT_ISNPC};
+    use conformance::combat::{Answer, Event, number::ACT_ISNPC};
     use conformance::spells::{KINDS, in_a_field, somebody};
     use game::skills::Skill;
     use game::world::flags::AffectFlags;
@@ -157,7 +157,18 @@ fn heroic_rescue(server: &mut Server) {
             }
             people.push(one);
         }
-        let counts = |answer: Answer, at: usize| {
+        server.set("mprog");
+        let mut notices = Vec::new();
+        let mut counts = |answer: Answer, at: usize| {
+            let mut heard = String::new();
+            for event in answer.events {
+                if let Event::Told(how, None, text) = event
+                    && how == "mprog"
+                {
+                    heard += &text;
+                }
+            }
+            notices.push(heard);
             let seen = answer.seen;
             let number = usize::try_from(seen.body(at).attackers).unwrap();
             let fighting = seen
@@ -185,7 +196,19 @@ fn heroic_rescue(server: &mut Server) {
         );
         let passed = counts(answer, own);
         assert_eq!([left, passed], [(1, counted), (counted, counted)]);
-        let ours = in_a_field(people).after_rescue(first, last);
+        let expected = if attackers == 127 {
+            ["", "", "", ""]
+        } else {
+            [
+                "[more than 126 people attacking one target]\n\r",
+                "",
+                "",
+                "[too few people attacking]\n\r",
+            ]
+        };
+        assert_eq!(notices, expected, "C++ log with {attackers} attackers");
+        let (ours, heard) = in_a_field(people).after_rescue(first, last);
+        assert_eq!(heard, notices[..], "Heroic Rescue log with {attackers} attackers");
         assert_eq!(
             ours,
             [before, after, left, passed],

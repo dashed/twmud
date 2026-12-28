@@ -87,6 +87,7 @@
  *   chaos N, killable N     CHAOS and PKILLABLE, until `new`
  *   follow C LEADER, mount C MOUNT, hold C OTHER
  *   aims C OTHER            set_fighting for an ordinary monster, before any messages or draws
+ *   mprog                   the distant Listener reads only LOG_MPROG until `new`
  *   choices N...            what the next draws choose: the number N % size of those from the
  *                           lowest on. When there are none left, a generator of its own goes on
  *   then N gone C           what comes of the event number N, from 0: a program may end somebody,
@@ -1146,6 +1147,9 @@ static struct obj_data *something(void)
 static void start_again(void)
 {
     /* Nothing of the last time is given back. */
+    listener.player.trust = 0;
+    GCMD_FLAGS(&listener) = 0;
+    listener.log_flags = 0;
     forget_texts();
     for (int i = 0; i < characters; i++) hangs_up(i);
     /* All of them would be 40 MB. */
@@ -1409,6 +1413,11 @@ static void apply(struct obj_data *obj)
 static bool sets(const char *kind)
 {
     if (!strcmp(kind, "new")) start_again();
+    else if (!strcmp(kind, "mprog")) {
+        listener.player.trust = 1;
+        GCMD_FLAGS(&listener) = GCMD_GEN;
+        listener.log_flags = LOG_MPROG;
+    }
     else if (!strcmp(kind, "room")) new_room();
     else if (!strcmp(kind, "field")) is_a_field();
     else if (!strcmp(kind, "exit")) new_exit();
@@ -1704,6 +1713,10 @@ static bool plays(const char *kind)
     else if (!strcmp(kind, "pick")) {
         answers = true;
         n = character(n == 0 ? FindVictim(ch) : n == 1 ? FindMetaVictim(ch) : FindAnAttacker(ch));
+    }
+    if (listener.log_flags == LOG_MPROG) {
+        char text[MAX_STRING_LENGTH];
+        while (get_from_q(&ear.output, text, sizeof text)) told("mprog", -1, text);
     }
     printf("],\"answer\":%ld,", answers ? n : 0);
     everything();

@@ -1679,21 +1679,46 @@ impl Scene {
 
     /// The actual opponents and the number used for a blow, after the rescue, after one leaves,
     /// with just one left and after the rescuer goes back into their own body.
-    pub fn after_rescue(&self, first: usize, leaves: usize) -> [(usize, usize); 4] {
-        let mut ours = Ours::new(self, 0);
+    /// A god in another room reads only the program log at each of these steps.
+    pub fn after_rescue(
+        mut self,
+        first: usize,
+        leaves: usize,
+    ) -> ([(usize, usize); 4], [String; 4]) {
+        let reader = self.people.len();
+        let mut listener = somebody();
+        listener.is_god = true;
+        listener.place = Place::Far;
+        self.people.push(listener);
+        let mut ours = Ours::with_reader(&self, 0, Some(reader));
+        let read = |ours: &mut Ours<'_>| {
+            ours.happens(None);
+            let mut heard = String::new();
+            for event in ours.events.drain(..) {
+                if let Event::Reads { who, text } = event
+                    && who == reader as i64
+                {
+                    heard += &text;
+                }
+            }
+            heard
+        };
         ours.reads("hrescue");
         let rescuer = ours.ids[0];
         let counts = |world: &World, who| (world.attackers(who).count(), world.attacker_count(who));
         let before = counts(&ours.world, rescuer);
+        let high = read(&mut ours);
         let _ = ours
             .world
             .extract_unsaved(ours.ids[leaves], Things::Go)
             .unwrap();
         let after = counts(&ours.world, rescuer);
+        let gone = read(&mut ours);
         for &who in &ours.ids[first + 1..leaves] {
             assert_eq!(ours.world.stop_fight(who), Some(rescuer));
         }
         let last = counts(&ours.world, rescuer);
+        let one = read(&mut ours);
         let own = ours.owns[0];
         shapes::come_back(&mut ours, rescuer);
         assert!(ours.world.character(rescuer).is_none());
@@ -1703,7 +1728,8 @@ impl Scene {
             ours.world.opponent(ours.ids[first]),
             (passed.0 == 1).then_some(own)
         );
-        [before, after, last, passed]
+        let low = read(&mut ours);
+        ([before, after, last, passed], [high, gone, one, low])
     }
 
     /// The same with `game::commands`, `game::spells` and `game::skills`.
@@ -2752,6 +2778,10 @@ const BEHIND_A_MONSTER: i8 = 9;
 
 impl<'a> Ours<'a> {
     fn new(scene: &'a Scene, seed: u64) -> Ours<'a> {
+        Ours::with_reader(scene, seed, None)
+    }
+
+    fn with_reader(scene: &'a Scene, seed: u64, reader: Option<usize>) -> Ours<'a> {
         let mut world = World::new(scene.kinds.known().clone());
         if scene.has_orc() {
             add_outpost(&mut world);
@@ -2824,6 +2854,10 @@ impl<'a> Ours<'a> {
                 let mut player = Player::default();
                 player.learned.classes = person.classes.set.0;
                 player.rank.trust = person.trust();
+                if reader == Some(ids.len()) {
+                    player.rank.god.commands = 1 << game::commands::Group::General as u32;
+                    player.rank.log = game::channels::log::Wanted::from_bits(1); // LOG_MPROG
+                }
                 player.home = Home::new(person.home, 0);
                 player.settings.flags = person.chosen;
                 let mut skills = Vec::new();
