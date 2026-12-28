@@ -72,7 +72,7 @@ command	hi	70	do_hi	Fighting	0	-	hi	-	unobserved	sweep	-
 command	string	71	do_string	Sleeping	0	string	str	-	unobserved	sweep	-
 command	give	72	do_give	Resting	0	-	giv	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
 command	quit	73	do_quit	Dead	0	-	quit	-	characterized	effects::saved_effects_count_once_and_end_cleanly	compat/0061-effects-after-menu.patch
-command	stat	74	do_stat	Dead	0	stat	stat	-	characterized	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly sweep	no header for a missile weapon: compat/README.md, known and left alone
+command	stat	74	do_stat	Dead	0	stat	stat	-	characterized	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly sweep	the heading of a firing weapon and of a room (compat/0187-one-way-to-make-a-list.patch)
 command	guard	75	do_guard	Standing	1	-	gu	-	unobserved	sweep	-
 command	time	76	do_time	Dead	0	-	ti	-	characterized	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it sweep	-
 command	load	77	do_make	Dead	0	load	loa	-	characterized	game::the_avatar_of_mallune_takes_her_three_items_or_none sweep	-
@@ -90,7 +90,7 @@ command	sip	88	do_sip	Resting	0	-	sip	-	unobserved	sweep	-
 command	taste	89	do_taste	Resting	0	-	ta	-	unobserved	sweep	-
 command	snoop	90	do_snoop	Dead	0	snoop	sno	-	unobserved	sweep	-
 command	follow	91	do_follow	Resting	0	-	fol	-	unobserved	sweep	-
-command	rent	92	do_not_here	Standing	1	-	ren	-	unobserved	sweep	-
+command	rent	92	do_not_here	Standing	1	-	ren	-	unobserved	sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
 command	offer	93	do_not_here	Standing	1	-	of	-	unobserved	sweep	-
 command	poke	94	do_action	Resting	0	-	pok	-	unobserved	-	-
 command	advance	95	do_advance	Dead	0	advance	ad	-	unobserved	sweep	-
@@ -245,7 +245,7 @@ command	gain	243	do_gain	Dead	1	-	gai	-	unobserved	sweep	-
 command	instazone	244	do_instazone	Dead	0	redit	inst	-	unobserved	sweep	-
 command	disarm	245	do_disarm	Fighting	1	-	di	-	unobserved	sweep	-
 command	bonk	246	do_action	Sitting	1	-	bon	-	unobserved	-	-
-command	chpwd	247	do_passwd	Sitting	0	chpwd	chp	-	unobserved	sweep	compat/0032-chpwd-logging.patch; makes the password lowercase: compat/README.md, known and left alone
+command	chpwd	247	do_passwd	Sitting	0	chpwd	chp	-	unobserved	sweep	compat/0032-chpwd-logging.patch compat/0345-chpwd-as-it-was-typed.patch
 command	fill	248	do_not_here	Sitting	0	-	fi	-	unobserved	sweep	-
 command	quickdraw	249	do_quick_draw	Fighting	1	-	quic	-	unobserved	sweep	-
 command	path	251	do_path	Dead	0	high	path	-	unobserved	sweep	-
@@ -369,7 +369,7 @@ command	adrenalize	369	do_adrenalize	Standing	0	-	adr	-	unobserved	sweep	-
 command	ggate	370	do_gateway	Standing	0	-	gg	-	unobserved	sweep	-
 command	judge	371	do_judge	Standing	0	judge	jud	-	unobserved	sweep	-
 command	vanish	372	do_invisibility	Standing	0	-	van	-	unobserved	sweep	-
-command	canibalize	373	do_canibalize	Standing	0	-	can	-	unobserved	sweep	overflows for a huge number: compat/README.md, known and left alone
+command	canibalize	373	do_canibalize	Standing	0	-	can	-	unobserved	sweep	compat/0192-canibalize-a-number.patch
 command	illusion	374	do_illusionary_shroud	Standing	0	-	il	-	unobserved	sweep	-
 command	trip	375	do_trip	Fighting	0	-	tri	-	unobserved	sweep	-
 command	circle	376	do_backstab	Fighting	0	-	ci	-	unobserved	-	-
@@ -425,7 +425,7 @@ command	plate	427	do_plate	Standing	0	-	pl	-	unobserved	sweep	-
 command	herolist	428	do_herolist	Dead	0	-	her	-	unobserved	sweep	-
 command	logall	429	do_logall	Dead	0	high	loga	-	unobserved	sweep	-
 command	crash	430	do_action	Sitting	1	-	cra	-	unobserved	-	-
-command	brainstorm	431	do_brainstorm	Fighting	0	-	bra	-	unobserved	sweep	shifts a negative number: compat/README.md, known and left alone
+command	brainstorm	431	do_brainstorm	Fighting	0	-	bra	-	unobserved	sweep	-
 command	appraise	432	do_appraise	Sitting	0	-	appr	-	unobserved	sweep	-
 command	player	433	do_player	Sitting	0	player	play	-	unobserved	sweep	-
 command	feint	434	do_feint	Fighting	0	-	fe	-	unobserved	sweep	-
@@ -489,7 +489,7 @@ command	rub	480	do_action	Resting	0	-	rub	-	unobserved	-	-
 command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
 command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
 command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	mail::mail_brings_what_was_sent sweep	-
-command	checkin	484	do_not_here	Standing	1	-	checki	-	unobserved	sweep	-
+command	checkin	484	do_not_here	Standing	1	-	checki	-	unobserved	sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
 command	holler	485	do_comm	Resting	1	-	holl	-	unobserved	-	-
 command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-
 command	gills	487	do_gills	Resting	1	-	gil	-	unobserved	sweep	-
