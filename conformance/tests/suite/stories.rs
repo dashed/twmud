@@ -4710,6 +4710,23 @@ fn tell(history: &History) -> (Seen, Telling) {
             assert_eq!(asked((0, 199)), 0, "no turn");
         }
     }
+    if name == "messages" {
+        for side in [&there, &here] {
+            // The file still has the thing in hand. Only then does
+            // the wolf take it into its pack.
+            let hands = side.observed.iter().filter_map(|(at, result)| {
+                if at.who != EVE || at.step_name != "the wolf saves" {
+                    return None;
+                }
+                let Ok(Value::Save(save)) = result else {
+                    return None;
+                };
+                let gift = save.objects.iter().find(|item| item.short == b"thing 42")?;
+                Some(gift.position)
+            });
+            assert_eq!(hands.collect::<Vec<_>>(), [HELD]);
+        }
+    }
     if name == "gifts" {
         for side in [&there, &here] {
             // The gift saves the current shape's home. Returning with no
@@ -10034,6 +10051,18 @@ fn messages(seed: u64) -> History {
             (FAY, "page list"),
         ],
     )
+    // Give her waiting body something that the wolf never had.
+    .step(
+        "a gift in the store",
+        &[
+            (GOD, "goto 3"),
+            (GOD, "give thing propeve"),
+            (GOD, "force propeve hold thing"),
+            (GOD, "goto 3110"),
+        ],
+        7,
+    )
+    .step("before the gift is saved", &[(EVE, "inventory")], 3)
     // The wolf came last. The second match is the player waiting in the store.
     .step(
         "her waiting body",
@@ -10064,7 +10093,7 @@ fn messages(seed: u64) -> History {
         &[(GOD, "@set gold 2.propeve 29"), (GOD, "stat 2.propeve")],
         4,
     )
-    .step("the wolf saves", &[(EVE, "save")], 3)
+    .step("the wolf saves", &[(EVE, "save"), (EVE, "inventory")], 4)
     .step(
         "after the wolf saves",
         &[
@@ -13652,6 +13681,8 @@ fn a_message_is_for_whom_it_names() {
             "[Page: Propann propeve are you a wolf]",
         ),
         ("for a god in a shape", EVE, "    are you a wolf"),
+        ("a gift in the store", GOD, "grabs thing 42."),
+        ("the wolf saves", EVE, "thing 42"),
         ("propeve answers", EVE, "Last connected from: "),
         ("propeve answers", EVE, "    are you a wolf"),
         (comes, FAY, "    last"),
@@ -13690,6 +13721,7 @@ fn a_message_is_for_whom_it_names() {
         ("a mortal asks", BOB, "No appropriate pages."),
         ("gods ask", EVE, "propfay"),
         ("propfay connects", DEE, "Page"),
+        ("before the gift is saved", EVE, "thing 42"),
         ("for one", DEE, "Page"),
     ];
     tell_all(messages, &not_yet).are_read_in(&reads, &reads_not);
