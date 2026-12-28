@@ -9,6 +9,8 @@
 # passwords are in this repository for all to see, and some of them are gods.
 /lib/players.d
 /lib/gods.d
+# A fresh game has no address history, including copies of the list.
+/lib/trackchar.list*
 
 # Junk that the server never reads (`skip` in runner/src/runtime.rs).
 /lib/z

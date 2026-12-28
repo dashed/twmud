@@ -54,17 +54,20 @@ if [[ -z $trial ]]; then
     --tag "$image" .
 fi
 
+locked=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 512m)
+check_template() {
+  docker run --rm --network none "${locked[@]}" -i --workdir /game --entrypoint sh "$1" -s \
+    < container/check-template.sh
+}
+check_template "$image"
+if [[ -n $rehearsal ]]; then check_template "$trial"; fi
+
 # The server has what counts the calls of the rules that were asked for, and of no others.
 has() { docker run --rm --entrypoint grep "$image" -qF "$1" /usr/local/bin/thievesworld; }
 rules=
 if has cpp_position_calls; then rules=cpp; fi
 if has RULES_POSITION_ANSWERS; then rules=${rules:+both}; rules=${rules:-rust}; fi
 [ "$rules" = "${RULES:-cpp}" ] || { echo "the image has the rules '$rules'"; exit 1; }
-
-old=$(docker run --rm --entrypoint find "$image" /game/lib/players.d /game/lib/gods.d -type f 2>/dev/null || true)
-[ -z "$old" ] || { echo "old characters are in the image:"; echo "$old" | head; exit 1; }
-
-locked=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 512m)
 
 serve=() page=() selected=()
 # start [IMAGE]

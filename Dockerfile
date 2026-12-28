@@ -10,6 +10,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /game
 COPY . .
+RUN sh container/check-template.sh
 RUN cargo build --release --locked -p tw
 # Who decides the rules that are ported to Rust, as `tw build --rules` has it: cpp, rust or both.
 # Without it, whoever does in `tw serve`.
