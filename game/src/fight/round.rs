@@ -52,14 +52,31 @@ pub enum Besides {
     Items,
 }
 
-impl Besides {
-    /// A monster that is [held back](World::held_back) does none of these.
-    const OF_A_MONSTER: [Besides; 4] = [
-        Besides::Special,
-        Besides::Health,
-        Besides::Program,
-        Besides::Script,
-    ];
+/// After the blows the delay is read once. Each action needs the current opponent,
+/// since the last one may have ended or changed the fight.
+struct AfterBlows(Option<Besides>);
+
+impl AfterBlows {
+    fn new(delay: u32) -> Self {
+        Self(Some(if delay == 0 {
+            Besides::Special
+        } else {
+            Besides::Items
+        }))
+    }
+
+    fn against(&mut self, opponent: Option<CharacterId>) -> Option<(Besides, CharacterId)> {
+        let act = self.0.take()?;
+        let whom = opponent?;
+        self.0 = match act {
+            Besides::Special => Some(Besides::Health),
+            Besides::Health => Some(Besides::Program),
+            Besides::Program => Some(Besides::Script),
+            Besides::Script => Some(Besides::Items),
+            Besides::Items => None,
+        };
+        Some((act, whom))
+    }
 }
 
 /// One round for all.
@@ -150,14 +167,11 @@ fn fights(scene: &mut impl Scene, who: CharacterId, whom: CharacterId, is_apart:
     } else {
         blows(scene, who);
     }
-    let is_free = scene.world().held_back(who) == 0;
-    let of_a_monster = Besides::OF_A_MONSTER.iter().filter(|_| is_free);
-    for besides in of_a_monster.chain(&[Besides::Items]) {
-        // Each of them can end the fight, or one of the two.
-        let Some(whom) = scene.world().opponent(who) else {
-            return;
-        };
-        scene.does(who, *besides, whom);
+    let mut turn = AfterBlows::new(scene.world().held_back(who));
+    while turn.0.is_some()
+        && let Some((besides, whom)) = turn.against(scene.world().opponent(who))
+    {
+        scene.does(who, besides, whom);
     }
 }
 
@@ -293,4 +307,37 @@ fn can_charge(world: &World, who: CharacterId) -> bool {
 /// A player, in whatever shape: `IS_PC`.
 fn is_played(world: &World, who: CharacterId) -> bool {
     world.character(who).is_some_and(|is| is.is_player())
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{AfterBlows, Besides, CharacterId};
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn each_action_needs_the_current_opponent() {
+        use Besides::{Health, Items, Program, Script, Special};
+        let (one, other) = CharacterId::two_for_proof();
+        let delay: u32 = kani::any();
+        let changes: u8 = kani::any();
+        let ends = usize::from(kani::any::<u8>());
+        let order = [Special, Health, Program, Script, Items];
+        let first = if delay == 0 { 0 } else { 4 };
+
+        let mut turn = AfterBlows::new(delay);
+        // Any switches between the two adversaries. Take the opponent away
+        // once and put one back. The turn cannot resume.
+        for n in 0..6 {
+            let enemy = if changes & (1 << n) == 0 { one } else { other };
+            let next = turn.against((n != ends).then_some(enemy));
+            if n >= ends || n + first >= order.len() {
+                assert!(next.is_none());
+            } else {
+                assert!(next == Some((order[n + first], enemy)));
+            }
+        }
+        kani::cover!(delay > 0 && ends == 1);
+        kani::cover!(delay == 0 && ends == 2);
+        kani::cover!(delay == 0 && ends > 4 && changes == 10);
+    }
 }

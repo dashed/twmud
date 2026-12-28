@@ -267,6 +267,7 @@ fn a_whole_round_is_as_in_the_server() {
     let mut server = server();
     let mut rounds = 0;
     held_in_the_arena(&mut server);
+    thrown_in_a_fight(&mut server);
     reaches(&outcomes, 400, fights, |(setting, steps, choices)| {
         let mut ours = Ours::new(&setting);
         ours.enter(&mut server, &choices);
@@ -304,9 +305,7 @@ fn a_whole_round_is_as_in_the_server() {
     println!("{rounds} rounds");
 }
 
-/// A captive is killed and brought back elsewhere. Only one who fought back
-/// stops fighting on death. Otherwise it takes the holder a turn to let go.
-fn held_in_the_arena(server: &mut conformance::combat::Server) {
+fn arena() -> Setting {
     let mut one = super::whole::monster();
     one.played = Some(conformance::blow::Played {
         is_god: false,
@@ -315,7 +314,7 @@ fn held_in_the_arena(server: &mut conformance::combat::Server) {
         home: 0,
         learned: Vec::new(),
     });
-    let setting = Setting {
+    Setting {
         flags: RoomFlags::ARENA,
         sector: game::world::code::Sector::Inside,
         exits: Vec::new(),
@@ -324,7 +323,66 @@ fn held_in_the_arena(server: &mut conformance::combat::Server) {
         is_chaos_night: false,
         people: vec![one; 2],
         things: Vec::new(),
-    };
+    }
+}
+
+/// A dose throws a player in a shape from the saddle. The fall delays
+/// commands. Only the monster's delay keeps it from using its special and
+/// programs. Whichever fights first, its program removes the monster.
+fn thrown_in_a_fight(server: &mut conformance::combat::Server) {
+    let mut setting = arena();
+    setting.people.truncate(1);
+    setting.people.resize(4, super::whole::monster());
+    setting.people[0].under.push((Skill::Poison, drains(8)));
+    let rider = &mut setting.people[1];
+    rider.rides = Some(3);
+    rider.position = Position::Mounted;
+    rider.shape_of = Some(0);
+    rider.habits.attacks = 1;
+    rider.habits.does[2] = Flight::OtherLeaves;
+    let opponent = &mut setting.people[2];
+    opponent.flags = MonsterFlags::SPEC;
+    opponent.habits.held_back = 7;
+    opponent.habits.does[4] = Flight::Leaves;
+    setting.people[3].flags = MonsterFlags::STEED;
+    for (first, last) in [(1, 2), (2, 1)] {
+        let mut ours = Ours::new(&setting);
+        ours.enter(server, &[0; 80]);
+        let mut compare = |step| {
+            let there = theirs(server, step, |_| None);
+            assert_eq!(ours.does(step), there, "{step:?} with {first} first");
+            there
+        };
+        let before = compare(Step::Poison(121));
+        let rider = before.then.people[1].as_ref().unwrap();
+        assert_eq!(rider.mount, Some(3));
+        compare(Step::Begins(last, first));
+        compare(Step::Begins(first, last));
+        // At pulse 132 the dose and round coincide.
+        let during = compare(Step::Poison(132));
+        let fallen = during.then.people[1].as_ref().unwrap();
+        assert_eq!(fallen.hit_points, rider.hit_points - 8);
+        assert_eq!(
+            (fallen.mount, fallen.waits, fallen.fights),
+            (None, 24, Some(2))
+        );
+        let after = compare(Step::Round);
+        let asked = |name| Mark::Part(name).is_in(&after.events);
+        assert!(!asked("special"));
+        assert_eq!(asked("health"), first == 1);
+        assert_eq!(asked("fight1"), first == 1);
+        assert!(!asked("fight2"));
+        assert_eq!(asked("items"), first == 2);
+        assert!(after.then.people[2].is_none());
+        let left = after.then.people[1].as_ref().unwrap();
+        assert!(left.fights.is_none() && !left.attacked_first);
+    }
+}
+
+/// A captive is killed and brought back elsewhere. Only one who fought back
+/// stops fighting on death. Otherwise it takes the holder a turn to let go.
+fn held_in_the_arena(server: &mut conformance::combat::Server) {
+    let setting = arena();
     for fights_back in [false, true] {
         let mut ours = Ours::new(&setting);
         ours.enter(server, &[0; 80]);
