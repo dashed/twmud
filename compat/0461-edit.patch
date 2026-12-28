@@ -92,7 +92,7 @@ diff --git a/src/comm.h b/src/comm.h
 diff --git a/src/db.h b/src/db.h
 --- a/src/db.h
 +++ b/src/db.h
-@@ -310,6 +310,11 @@
+@@ -311,6 +311,11 @@
      return first >= 0 && first <= last && last < WORLD_SIZE;
  }
  
