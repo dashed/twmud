@@ -8663,9 +8663,8 @@ fn whoever_is_purged(seed: u64) -> History {
     };
     fn city_with_bell(label: &str) -> World {
         let world = city_of_gods(label);
-        let bell =
-            ">command_prog(knock, ch=$n) {\n SendToChar(\"The bell rings.\", ch)\n return 1\n}\n";
-        give_room_script(&world, 3111, "bell", bell);
+        let bell = conformance::programs::room_bell(7);
+        give_room_script(&world, 3111, "bell", &bell);
         let files = world.lib();
         // A monster remembers how many times it has rung, even when a god
         // changes its program. There are two files for it at startup.
@@ -8799,6 +8798,14 @@ fn whoever_is_purged(seed: u64) -> History {
                 (DEE, "load o 3022"),
                 (DEE, "knock"),
                 (DEE, "rpstat 3111"),
+            ],
+        ),
+        // Reloading the program does not replace the room.
+        (
+            "the bell remembers",
+            &[
+                (DEE, "load file roomprog2"),
+                (DEE, "knock"),
                 (DEE, "drop sword"),
                 (DEE, "load m secretary"),
                 (DEE, "transfer propann"),
@@ -12254,12 +12261,14 @@ fn whoever_is_purged_leaves_the_same() {
         ("they are back", BOB, "thing 1"),
         // He got it when the last save was over.
         ("they are back", BOB, "danish"),
-        ("a room fills", DEE, "The bell rings."),
         ("a room fills", DEE, "Roomprogs2:"),
+        ("a room fills", DEE, "The bell rings. Note 7"),
+        ("the bell remembers", DEE, "The room remembers 7"),
+        ("the bell remembers", DEE, "The bell rings. Note 7"),
         ("it is gone", DEE, "Has no roomprogams2 attached to it."),
         ("the bell returns", DEE, "[Starting roomprog read]"),
         ("the bell returns", DEE, "Roomprogs2:"),
-        ("the bell returns", DEE, "The bell rings."),
+        ("the bell returns", DEE, "The bell rings. Note 7"),
         ("the bell returns", DEE, "A program is still running."),
         ("the bell returns", DEE, "The first stroke."),
         ("the bell returns", DEE, "Brass 2"),
@@ -12338,6 +12347,8 @@ fn whoever_is_purged_leaves_the_same() {
         &reads,
         &[
             ("it is gone", DEE, "The bell rings."),
+            ("a room fills", DEE, "The room remembers 7"),
+            ("the bell returns", DEE, "The room remembers 7"),
             ("silver", DEE, "[Starting mobprog read]"),
             ("silver", DEE, "[Expecting rhs, but got none! (SAFE)]"),
             ("brass", DEE, "The first stroke."),

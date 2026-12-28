@@ -1,0 +1,192 @@
+// A room has a program with one constant. A knock writes that value
+// to the room itself. Replacing the program changes only the constant.
+// Reading the room back keeps both. Removing it ends both lifetimes.
+
+type Last =
+    | Start
+    | Brass
+    | Silver
+    | Missing
+    | Reload
+    | Knock
+    | NewRoom
+
+type Fault =
+    | Sound
+    | Forgets
+    | Reuses
+    | Clears
+    | Silent
+
+const FAULT: Fault;
+
+struct Bell {
+    note: Nat,
+    heard: Nat,
+    #last: Last,
+}
+
+impl Bell {
+    action init() -> Bell {
+        Bell {
+            note: 0,
+            heard: 0,
+            #last: Start,
+        }
+    }
+
+    fn reads(self, code: Nat, change: Last) -> Bell {
+        Self {
+            note: code,
+            heard: if FAULT == Forgets { 0 } else { self.heard },
+            #last: change,
+        }
+    }
+
+    action brass(self) -> Bell {
+        self.reads(1, Brass)
+    }
+
+    action silver(self) -> Bell {
+        self.reads(2, Silver)
+    }
+
+    action missing(self) -> Bell {
+        Self {
+            ..self,
+            note: if FAULT == Clears { 0 } else { self.note },
+            #last: Missing,
+        }
+    }
+
+    action reads_again(self) -> Bell {
+        Self { ..self, #last: Reload }
+    }
+
+    action knock(self) -> Bell {
+        require self.note > 0;
+        Self {
+            ..self,
+            heard: if FAULT == Silent { self.heard } else { self.note },
+            #last: Knock,
+        }
+    }
+
+    action rebuild(self) -> Bell {
+        Self {
+            note: if FAULT == Reuses { self.note } else { 0 },
+            heard: 0,
+            #last: NewRoom,
+        }
+    }
+
+    action next(self) -> Bell {
+        any {
+            self.brass(),
+            self.silver(),
+            self.missing(),
+            self.reads_again(),
+            self.knock(),
+            self.rebuild(),
+        }
+    }
+
+    fn fresh(self) -> Bool {
+        self.#last == NewRoom ==> self.note == 0 && self.heard == 0
+    }
+
+    fn keeps_its_program(self, next: Bell) -> Bool {
+        match next.#last {
+            Brass => next.note == 1,
+            Silver => next.note == 2,
+            NewRoom => next.note == 0,
+            _ => next.note == self.note,
+        }
+    }
+
+    fn remembers(self, next: Bell) -> Bool {
+        match next.#last {
+            Knock => next.heard == self.note,
+            NewRoom => next.heard == 0,
+            _ => next.heard == self.heard,
+        }
+    }
+
+    fn a_turn_comes() -> Temporal {
+        leads_to(
+            fn(s: Bell) { s.note > 0 && s.heard == 0 },
+            fn(s: Bell) { s.note == 0 || s.heard > 0 },
+        )
+    }
+}
+
+model room_owns_bell {
+    const FAULT = Sound;
+    init = Bell::init;
+    next = Bell::next;
+    invariants = [Bell::fresh];
+    step_properties = [Bell::keeps_its_program, Bell::remembers];
+    properties = [Bell::a_turn_comes];
+    fairness = [weakly_fair(fn(s: Bell) { s.knock() })];
+    deadlock = false;
+}
+
+model bug_file_clears_room {
+    ..room_owns_bell;
+    const FAULT = Forgets;
+    properties = [];
+    fairness = [];
+    expect = step_property(Bell::remembers);
+}
+
+model bug_old_bell {
+    ..room_owns_bell;
+    const FAULT = Reuses;
+    step_properties = [];
+    properties = [];
+    fairness = [];
+    expect = invariant(Bell::fresh);
+}
+
+model bug_missing_file_clears_bell {
+    ..room_owns_bell;
+    const FAULT = Clears;
+    properties = [];
+    fairness = [];
+    expect = step_property(Bell::keeps_its_program);
+}
+
+model bug_bell_never_rings {
+    ..room_owns_bell;
+    const FAULT = Silent;
+    step_properties = [];
+    expect = property(Bell::a_turn_comes);
+}
+
+test bell_cpp {
+    model = room_owns_bell;
+    mode = drive;
+    runtime = exec;
+    entry = "timers-driver";
+    args = ["--rooms-bell-cpp"];
+    seeds = 20;
+    steps = 30;
+    disabled_every = 4;
+}
+
+test bell_rust {
+    ..bell_cpp;
+    args = ["--rooms-bell-rust"];
+}
+
+test wrong_bell {
+    ..bell_cpp;
+    args = ["--rooms-bell-wrong"];
+    expect = diverges;
+}
+
+test forgotten_bell {
+    ..bell_rust;
+    args = ["--rooms-bell-forgets"];
+    expect = diverges;
+}

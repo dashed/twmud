@@ -726,6 +726,12 @@ player who goes on changing, and may promise this and no more:
   across one command with two character identities and two item identities. Either original
   can leave, including while the first character's death is being told. A room reference
   keeps its value, including a null room. The proof does not read a deleted room.
+- In `spec/room_owners.spock` one room has two possible bell programs and one number
+  kept by that room. Both drivers read and replace real programs and room records. They
+  inspect which program belongs to the room and what it remembers after each change.
+  C++ runs the command. The Rust walk writes the compiled constant through the same
+  room variable operation as `SetVar`. The purge history runs the command in both games,
+  including after a file reload and after another room takes the same number.
 - **Shown:** `spec/gone.spock`, proved for any number of characters and items, drives the C++ server
   and asks each entrance by itself. `spec/programs.spock`, proved for any number of characters and
   programs, says that nobody who has left does anything, that nobody who comes in their place is

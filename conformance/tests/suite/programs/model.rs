@@ -40,6 +40,20 @@ fn both_do_what_the_spec_says() {
         walks.assert_often(&watching, 50, &["see", "act_on_it", "leave"]);
         walks.assert_often(&watching, 15, &["act_on_nobody"]);
     }
+
+    // Reuse the room fixture. The program and its room have different lifetimes.
+    let bells = spock_test("spec/room_owners.spock")
+        .driver("timers-driver", env!("CARGO_BIN_EXE_timers-driver"))
+        .env("ROOM_TIMERS", driver("room_timers", Build::Normal))
+        .gives(&[
+            agrees("bell_cpp"),
+            agrees("bell_rust"),
+            differs("wrong_bell", "Bell::brass", &["note"]),
+            differs("forgotten_bell", "Bell::reads_again", &["heard", "note"]),
+        ]);
+    for side in ["--rooms-bell-cpp", "--rooms-bell-rust"] {
+        bells.assert_often(side, 10, &["brass", "silver", "missing", "knock", "reads_again", "rebuild"]);
+    }
 }
 
 /// A step that the driver refuses is a mistake that has to be noticed for what it is, as any other is

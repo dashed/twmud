@@ -3,6 +3,8 @@
 #include "main.c"
 #undef main
 #include "act.h"
+#include "mobprog2.h"
+#include "varfunc.h"
 
 static void watching(struct char_data *, char *, int);
 #define do_look watching
@@ -114,6 +116,51 @@ static void occupied_by(struct char_data *next)
     if (next) place_at(next, 1);
 }
 
+static void read_bank()
+{
+    struct room_data *was = real_roomp(1);
+    RoomLoad(&walker, 1, 1, "Bank");
+    if (real_roomp(1) != was || strcmp(was->name, "Changed")) abort();
+}
+
+/* One room at its old number. Read the actual constant and the live
+   variable independently, including immediately after each read. */
+static long value_of(Variable *v, const char *name)
+{
+    if (!v) return 0;
+    if (v->next || v->type != 0 || strcasecmp(v->name, name)) abort();
+    return v->Value();
+}
+
+static void bell(const char *what)
+{
+    if (!strcmp(what, "reset") || !strcmp(what, "rebuild")) {
+        river = false;
+        place_at(&walker, 2);
+        rebuild();
+    } else if (!strcmp(what, "reads_again")) {
+        read_bank();
+    } else if (!strcmp(what, "knock")) {
+        char word[] = "knock", empty[] = "";
+        place_at(&walker, 1);
+        if (!rprog_command_trigger(word, empty, &walker)) abort();
+        place_at(&walker, 2);
+    } else if (!strcmp(what, "read")) {
+        char file[] = "file roomprog2";
+        int before = walker.player.trust;
+        walker.player.trust = TRUST_LORD;
+        do_make(&walker, file, 0);
+        walker.player.trust = before;
+    } else abort();
+    struct room_data *room = real_roomp(1);
+    long note = value_of(room->global_vars, "NOTE");
+    Function *f = room->roomprogs2;
+    if ((note != 0) != (f != NULL)) abort();
+    if (f && (f->next || strcasecmp(f->name, "command_prog"))) abort();
+    printf("%ld %ld\n", note, value_of(room->vars, "heard"));
+    fflush(stdout);
+}
+
 static void step()
 {
     bool rode = false;
@@ -142,9 +189,7 @@ static void step()
         occupied_by(doing("empty") ? 0 : doing("arrives") ? &walker : &animal);
     } else if (doing("rebuild")) rebuild();
     else if (doing("reads_again") || doing("rearms")) {
-        struct room_data *was = real_roomp(1);
-        RoomLoad(&walker, 1, 1, "Bank");
-        if (real_roomp(1) != was || strcmp(was->name, "Changed")) abort();
+        read_bank();
         if (doing("rearms")) occupied_by(&walker);
     }
     else if (doing("clears")) {
@@ -204,7 +249,8 @@ int main()
     while (fgets(request, sizeof request, stdin)) {
         action = strtok(request, " \n");
         if (!action) return 2;
-        step();
+        if (!strncmp(action, "bell-", 5)) bell(action + 5);
+        else step();
     }
     return 0;
 }

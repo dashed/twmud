@@ -25,6 +25,9 @@ use game::zones::Sweeps;
 use rules::position::Position;
 use serde_json::{Value, json};
 
+#[path = "bells.rs"]
+mod bells;
+
 /// Both readers get this exact record. The destination and speed stay
 /// the same so the only change to a later tick comes from cancellation.
 fn record(river: bool) -> Vec<u8> {
@@ -38,6 +41,9 @@ fn record(river: bool) -> Vec<u8> {
 
 pub(super) fn serve(which: &str) {
     let (kind, side) = which.split_once('-').unwrap();
+    if kind == "bell" {
+        return bells::serve(side);
+    }
     match side {
         "cpp" | "quiet" | "file" => {
             let path = std::env::var_os("ROOM_TIMERS").expect("ROOM_TIMERS is not set");
@@ -215,6 +221,13 @@ impl Bank {
         }
     }
 
+    fn read_bank(&mut self) {
+        let (who, source) = (self.player, self.source);
+        building::rload(self, who, b"1 1 Bank");
+        assert_eq!(self.world.find_room(RoomNumber(1)), Some(source));
+        assert_eq!(self.world.room(source).unwrap().name.as_bytes(), b"Changed");
+    }
+
     fn replace(&mut self) {
         let old = self.world.remove_room(self.source).unwrap();
         self.source = self.world.enter_room(old).unwrap();
@@ -273,12 +286,9 @@ impl Bank {
         match action {
             "reset" => {}
             "reads_again" | "rearms" => {
-                let who = self.player;
-                building::rload(self, who, b"1 1 Bank");
-                assert_eq!(self.world.find_room(RoomNumber(1)), Some(source));
-                assert_eq!(self.world.room(source).unwrap().name.as_bytes(), b"Changed");
+                self.read_bank();
                 if action == "rearms" {
-                    self.occupied_by(Some(who));
+                    self.occupied_by(Some(self.player));
                 }
             }
             "clears" => {

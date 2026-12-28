@@ -2232,6 +2232,11 @@ programs	model	spec/gone.spock	bug_nobody_empties_the_list	property(Game::everyb
 programs	trace	suite	gone::whoever_has_left_is_freed_once	ok	linux
 programs	live	suite	gone::programs_take_people_out_of_a_running_server	ok	linux
 programs	model	spec/programs.spock	programs	ok	any
+programs	model	spec/room_owners.spock	room_owns_bell	ok	any
+programs	model	spec/room_owners.spock	bug_file_clears_room	step_property(Bell::remembers)	any
+programs	model	spec/room_owners.spock	bug_old_bell	invariant(Bell::fresh)	any
+programs	model	spec/room_owners.spock	bug_missing_file_clears_bell	step_property(Bell::keeps_its_program)	any
+programs	model	spec/room_owners.spock	bug_bell_never_rings	property(Bell::a_turn_comes)	any
 programs	model	spec/programs.spock	programs_of_anybody	proved	any
 programs	model	spec/programs.spock	programs_end	ok	any
 programs	model	spec/programs.spock	bug_the_gone_are_remembered	invariant(Game::only_those_here_act)	any
