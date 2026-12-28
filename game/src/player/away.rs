@@ -17,7 +17,7 @@ use crate::mail::{self, Letters};
 use crate::newcomers::{self, Parts};
 use crate::random::Random;
 use crate::save::{FileName, Holder, InFile, Installed, Save, TooLong, Why, Writable};
-use crate::session::{Change, Name};
+use crate::session::{Arrival, Change, Name};
 use crate::world::live::money::{Outside, Purse, hand_or_pile};
 use crate::world::live::{CharacterId, Item, Known, LotId, Place, Slot, Stale, World};
 
@@ -183,10 +183,20 @@ pub fn read(
     Ok(reading)
 }
 
+/// On entry remember everything left in the file, even if the inn takes it.
+/// The file can still say the previous name. Only a successful save puts
+/// the new name on the lists.
+pub(crate) fn before_rent(world: &mut World, arrival: &Arrival, save: &Save) {
+    count_in(world, arrival.body().as_bytes(), save);
+}
+
+fn count_in(world: &mut World, name: &[u8], save: &Save) {
+    world.save_has(name, item::numbers(&save.items));
+}
+
 /// Their file has this. It was just read, or written.
-pub(crate) fn found(world: &mut World, is: &Save) {
-    let name = is.character.names.name.as_bytes();
-    world.save_has(name, item::numbers(&is.items));
+pub(super) fn found(world: &mut World, is: &Save) {
+    count_in(world, is.character.names.name.as_bytes(), is);
     world.save_says(is);
 }
 

@@ -1869,7 +1869,7 @@ fn comings_and_goings(seed: u64) -> History {
         .connects(ANN, &[ANN, "simsim", PASSWORD, "", "1"])
         .log_in(CID)
         .step("cid has another home", &[(CID, "temple")], 3)
-        .step("time passes", &[], 320)
+        .step("time passes", &[(CID, "world")], 320)
         .step("cid goes", &[(CID, "quit")], 3)
         .player(
             IDA,
@@ -1893,10 +1893,13 @@ fn comings_and_goings(seed: u64) -> History {
         .step("ida drops one", &[(IDA, "drop thing")], 3)
         .step("ida looks again", &[(IDA, "inventory")], 3)
         .stop();
-    // Jan writes a description at the menu. The two saves used to have the same name.
-    let jan = story.players.iter_mut().find(|p| p.name == JAN).unwrap();
-    let save = jan.save.take().unwrap();
-    jan.save = Some(conformance::playable::named(save, IDA));
+    // Cid comes in after a rename, before a fresh save. Jan writes
+    // at the menu with a name inside the file still shared by Ida.
+    for (name, old) in [(CID, "propformer"), (JAN, IDA)] {
+        let player = story.players.iter_mut().find(|p| p.name == name).unwrap();
+        let save = player.save.take().unwrap();
+        player.save = Some(conformance::playable::named(save, old));
+    }
     story
 }
 
@@ -10022,9 +10025,8 @@ fn comings_and_goings_are_the_same() {
     let not_yet = [];
     let told = tell_all(comings_and_goings, &not_yet);
     told.are_read_in(
-        // Cid, Ida, Gear and Alias are known from boot. Jan and Other
-        // have a different name inside the file and do not count.
-        // Each newcomer adds one name, even after connecting twice.
+        // Ida, Gear and Alias are known from boot. Each newcomer adds
+        // one name, even after connecting twice. Cid adds just one too.
         &[
             (
                 "ida sees her spells",
@@ -10033,10 +10035,15 @@ fn comings_and_goings_are_the_same() {
             ),
             ("ida drops one", IDA, "You drop thing 1."),
             ("ida looks again", IDA, "thing 2"),
-            ("before bob", ANN, "Total number of registered players: 5\n"),
+            ("before bob", ANN, "Total number of registered players: 4\n"),
             (
                 "bob is still there",
                 ANN,
+                "Total number of registered players: 5\n",
+            ),
+            (
+                "time passes",
+                CID,
                 "Total number of registered players: 6\n",
             ),
         ],

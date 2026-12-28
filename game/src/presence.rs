@@ -87,8 +87,7 @@ pub fn comes(game: &mut impl Scene, coming: Coming<'_>) -> Vec<Adjustment> {
     // A god whom others do not see comes without their knowledge.
     let hidden = Gods::From(save.save().character.invisible.into());
     let now = game.now();
-    // It has all that is in their file, also if they lose some of it now.
-    player::away::found(game.world_mut(), save.save());
+    player::away::before_rent(game.world_mut(), &arrival, save.save());
     let bill = rent::charge(&mut save, from, now);
     player::readings::at_login(game, game.world().item_kinds(), &save, arrival.body());
     for (subject, line) in &bill.log {
