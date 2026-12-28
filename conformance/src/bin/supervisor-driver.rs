@@ -62,9 +62,13 @@ fn need(name: &str) -> PathBuf {
 /// it: where process 1 does not do that, as in some containers, an orphan stays in the list of
 /// processes, with its files closed.
 fn alive(pid: i32) -> bool {
+    // A reaped zombie disappears from /proc. Check for its disappearance
+    // last, or the two observations can make it look alive again.
+    if cfg!(target_os = "linux") && ended(pid) {
+        return false;
+    }
     // SAFETY: signal 0 only asks whether the process exists.
-    let listed = unsafe { libc::kill(pid, 0) == 0 };
-    listed && !(cfg!(target_os = "linux") && ended(pid))
+    unsafe { libc::kill(pid, 0) == 0 }
 }
 
 /// Linux: whether /proc lists the process as a zombie. Its state follows its name, which is in
@@ -162,19 +166,26 @@ impl World {
     }
 
     fn phase(&mut self, t: usize) -> Value {
-        let said = self.said(t);
         let Some(tw) = &mut self.runs[t] else {
             return json!("NotRun");
         };
-        match tw.child.try_wait().unwrap() {
-            None => json!("Watching"),
-            Some(status) if status.signal() == Some(libc::SIGKILL) => json!("TwKilled"),
-            Some(status) if status.success() && said.contains("shut down from inside") => {
+        // Its last line may have been written just before it exited.
+        let Some(status) = tw.child.try_wait().unwrap() else {
+            return json!("Watching");
+        };
+        let said = self.said(t);
+        if status.signal() == Some(libc::SIGKILL) {
+            json!("TwKilled")
+        } else if status.success() {
+            if said.contains("shut down from inside") {
                 json!({"Done": "ShutDown"})
+            } else {
+                json!({"Done": "Stopped"})
             }
-            Some(status) if status.success() => json!({"Done": "Stopped"}),
-            Some(_) if said.contains("is in use") => json!({"Done": "InUse"}),
-            Some(_) => json!({"Done": "Failed"}),
+        } else if said.contains("is in use") {
+            json!({"Done": "InUse"})
+        } else {
+            json!({"Done": "Failed"})
         }
     }
 
@@ -242,15 +253,19 @@ impl World {
         });
     }
 
-    /// Wait until `tw` has dealt with the end of `old`: it started another server, or ended.
+    /// Wait for a later server or for both the launcher and its game to end.
+    /// A scan can miss the latest report and find an earlier game or none at all.
     fn replaced(&mut self, t: usize, old: &Server) {
         self.wait(|w| {
-            let watching = w.phase(t) == json!("Watching");
-            match w.server(t) {
-                Some(s) if s.pid == old.pid && watching => false,
-                Some(s) if s.pid == old.pid => s.state.starts_with("Ended"),
-                _ => true,
-            }
+            let Some(s) = w.server(t) else {
+                return false;
+            };
+            // Even an orphan holds the lock until its process has gone.
+            s.start > old.start
+                || (s.start == old.start
+                    && s.pid == old.pid
+                    && s.state.starts_with("Ended ")
+                    && w.phase(t) != json!("Watching"))
         });
     }
 
@@ -348,10 +363,11 @@ impl World {
             "stop_in_pause" => self.stop_after(t, "tw_restarts", |w, _| w.order(t, "crash")),
             "stop_twice" => self.stop_after(t, "tw_sends_term", |_, tw| interrupt(tw)),
             "stop_orphan" => {
+                let old = old.unwrap();
                 // SAFETY: the process said a moment ago that it is our stand-in.
-                unsafe { libc::kill(old.unwrap().pid, libc::SIGTERM) };
+                unsafe { libc::kill(old.pid, libc::SIGTERM) };
                 self.note(t, "orphan_gets_term");
-                self.wait(|w| !w.server_is(t, &["Booting", "Up", "Ending"]));
+                self.replaced(t, &old);
             }
             _ => unreachable!(),
         }
