@@ -169,16 +169,18 @@ pub fn observe(
                 .write(reports, kinds, who, name, items);
         }
         Err(file) => before_damage(file, part, |rows, who, items| {
-            rows.write(reports, kinds, who, who.names.name.as_bytes(), items.into_iter());
+            rows.write(
+                reports,
+                kinds,
+                who,
+                who.names.name.as_bytes(),
+                items.into_iter(),
+            );
         }),
     }
 }
 
-fn before_damage(
-    file: &[u8],
-    part: Read,
-    see: impl FnOnce(Rows, &Character, Vec<&Item>),
-) {
+fn before_damage(file: &[u8], part: Read, see: impl FnOnce(Rows, &Character, Vec<&Item>)) {
     let _ = save::inspect(file, |seen| {
         let rows = part.rows(seen.alias_error.is_none(), seen.item_error.is_none());
         let items = part.selected(seen.items.map(|(.., item)| item));
@@ -188,11 +190,7 @@ fn before_damage(
 
 /// A successful load makes the items at entry or payment. On failure, getobjects
 /// still made each complete item it reached before abandoning the whole save.
-pub fn after_read(
-    stage: &mut (impl Reports + Making),
-    part: Read,
-    read: Result<&Reading, &[u8]>,
-) {
+pub fn after_read(stage: &mut (impl Reports + Making), part: Read, read: Result<&Reading, &[u8]>) {
     if let (Read::Load, Err(file)) = (part, read) {
         before_damage(file, part, |rows, who, items| {
             if rows.items {
