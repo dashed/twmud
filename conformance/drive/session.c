@@ -82,7 +82,7 @@
  *   tear NAME              what they write on is gone
  *   written N              what this client has written, of the last text
  *   doorway NAME           whether they may edit and write on the north exit's description,
- *                          and the visible text there if the exit exists
+ *                          and its text and destination if the exit exists
  *   floor NAME             1 if they see a thing on the floor of their room, or 0
  *   saved NAME             what their save has: see saved() below
  *   spoil NAME             their save cannot be read any more
@@ -1224,12 +1224,18 @@ static void answer(char *request)
         struct room_direction_data *door = real_roomp(who->in_room)->dir_option[0];
         struct descriptor_data *d = who->desc;
 
-        fprintf(answers, "%d %d\n", !!HAS_GCMD(who, GCMD_REDIT),
-                door && d && d->str == &door->general_description);
+        bool writing = door && d && d->str == &door->general_description;
+        if (!d || d->sstr || (d->str && !writing) || d->room_writer != (writing ? who : 0)) {
+            fprintf(stderr, "session: unexpected editor at the north exit\n");
+            exit(2);
+        }
+        fprintf(answers, "%d %d\n", !!HAS_GCMD(who, GCMD_REDIT), writing);
         if (door && door->general_description)
             put_text("door", door->general_description);
         else if (door)
             fputs("unwritten\n", answers);
+        if (door)
+            fprintf(answers, "%ld\n", door->to_room);
         return;
     } else if (IS("floor", 1)) {
         struct char_data *who = curr_character(player(word[1]));

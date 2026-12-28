@@ -569,6 +569,10 @@ impl Workshop for Rust {
         self.rest.world.room(self.rest.room).unwrap().number().0
     }
 
+    fn elsewhere(&self) -> i64 {
+        self.rest.world.room(self.rest.elsewhere).unwrap().number().0
+    }
+
     fn allow(&mut self, person: &str, can: bool) {
         let turn = if can { "all" } else { "off" };
         let line = format!("{turn} prop{person}");
@@ -607,7 +611,6 @@ impl Workshop for Rust {
         let said = self.sessions.line(id, b"@", Site::Open, &mut self.rest);
         assert!(matches!(said, Heard::Done(_)));
         assert!(self.rest.world.remove_item(id_of_note).is_some());
-        assert!(!self.sessions.is_writing(&name, &self.rest));
     }
 
     fn seen(&mut self) -> Seen {
@@ -621,7 +624,13 @@ impl Workshop for Rust {
                 allowed.insert(p);
             }
             if self.sessions.is_writing(&one.name, &self.rest) {
+                assert!(self.prompt(one.id).is_some());
                 writes.insert(p);
+            } else {
+                // A stale editor no longer hides the news, but the next
+                // line still belongs to it until a game prompt returns.
+                let prompt = self.sessions.prompt(one.id, &self.rest);
+                assert_eq!(prompt, Prompt::Game(one.name.clone()));
             }
         }
         let north = &world.room(self.rest.room).unwrap().exits[Direction::North];
@@ -633,6 +642,7 @@ impl Workshop for Rust {
             },
         };
         Seen {
+            to: north.as_ref().map(|way| way.to.0),
             description,
             allowed,
             writes,

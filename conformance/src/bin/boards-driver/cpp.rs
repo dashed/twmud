@@ -222,6 +222,10 @@ impl Workshop for Cpp {
         ROOM
     }
 
+    fn elsewhere(&self) -> i64 {
+        ELSEWHERE
+    }
+
     fn allow(&mut self, person: &str, can: bool) {
         let turn = if can { "all" } else { "off" };
         let line = format!("wizset {turn} {}", self.people[person].0);
@@ -251,6 +255,7 @@ impl Workshop for Cpp {
     }
 
     fn seen(&mut self) -> Seen {
+        let mut to = None;
         let mut allowed = Told::new();
         let mut writes = Told::new();
         let mut description = Description::Gone;
@@ -269,13 +274,17 @@ impl Workshop for Cpp {
                 Some("unwritten") => Description::Unwritten,
                 Some(row) => Description::Written(unhex(row.strip_prefix("door ").unwrap())),
             };
+            let target = answer.get(2).map(|row| row.parse::<i64>().unwrap());
             if p == BOTH[0] {
                 description = text;
+                to = target;
             } else {
                 assert_eq!(description, text);
+                assert_eq!(to, target);
             }
         }
         Seen {
+            to,
             description,
             allowed,
             writes,

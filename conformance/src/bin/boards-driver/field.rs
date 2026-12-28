@@ -23,6 +23,7 @@ pub(super) enum Description {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Seen {
+    pub to: Option<i64>,
     pub description: Description,
     pub allowed: Told,
     pub writes: Told,
@@ -34,6 +35,7 @@ pub(super) trait Workshop: Server {
     fn allow(&mut self, person: &str, can: bool);
     fn leave(&mut self, person: &str);
     fn number(&self) -> i64;
+    fn elsewhere(&self) -> i64;
     fn seen(&mut self) -> Seen;
 }
 
@@ -83,6 +85,22 @@ pub(super) fn drive(mut server: Box<dyn Workshop>, wrong: bool) {
                     assert_eq!(was, server.seen());
                     return (false, last.clone());
                 }
+            }
+            "retarget" => {
+                if was.writes.is_empty() {
+                    return (false, last.clone());
+                }
+                let to = if was.to == Some(server.number()) {
+                    server.elsewhere()
+                } else {
+                    server.number()
+                };
+                assert_ne!(was.to, Some(to));
+                told = server.edit(GOD, &format!("exit north {to}"));
+                let now = server.seen();
+                assert_eq!(now.to, Some(to));
+                assert_eq!(now.description, was.description);
+                assert_eq!(now.writes, was.writes);
             }
             "replace" => {
                 let remains = args[0] == "true";

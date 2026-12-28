@@ -135,6 +135,13 @@ impl Field {
         }
     }
 
+    // Only the destination changes. Both drivers check the new number
+    // and that every byte and the same writer are still there.
+    action retarget(self) -> Field {
+        require self.writes != {};
+        self.rest()
+    }
+
     action next(self) -> Field {
         any {
             any p: Builder { self.begin(p), self.leave(p), self.memory(p), },
@@ -143,6 +150,7 @@ impl Field {
             any b: Bool {
                 self.replace(b)
             },
+            self.retarget(),
         }
     }
 
