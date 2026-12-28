@@ -115,7 +115,6 @@ ui.latest.addEventListener('click', () => {
 
 // The map, and where the character is.
 const memory = new Memory(localStorage);
-let character = null;
 let atlas = new Atlas();
 let here = null; // the room on the map the character is in, or null
 let saveTimer = null;
@@ -131,7 +130,7 @@ const walker = new Walker({
   forgot: () => changed(),
 });
 
-function save() {
+function save(character = panels?.name) {
   clearTimeout(saveTimer);
   saveTimer = null;
   if (character && !memory.save(character, atlas)) {
@@ -145,37 +144,31 @@ addEventListener('pagehide', () => {
   if (saveTimer) save();
 });
 
-function setCharacter(name) {
-  if (typeof name !== 'string' || name === '' || name === character) return;
-  if (saveTimer) save();
-  closeDetails();
-  character = name.slice(0, 40);
-  atlas = memory.load(character);
+function setCharacter(character, previous) {
+  // On returning to the same character the room may be different, too.
   here = null;
+  if (character === previous) return;
+  if (saveTimer) save(previous);
+  refused.clear();
+  setNote('');
+  atlas = memory.load(character);
   ui.who.textContent = character;
   ui.who.hidden = false;
   document.title = `${character} · Thieves' World`;
-  view.show(atlas, null);
+  view.clear();
+  outOfPlay();
 }
 
 // A new connection starts outside the game, with no character yet.
 function leaveGame() {
   if (saveTimer) save();
-  character = null;
-  here = null;
+  panels = null;
   ui.who.hidden = true;
-  ui.vitals.hidden = true;
-  ui.zone.textContent = '';
-  ui.name.textContent = 'Not in the game';
-  ui.exits.textContent = '';
   setNote('');
-  closeOffer();
-  closeDetails();
   document.title = "Thieves' World";
   atlas = new Atlas();
   view.clear();
-  showPlace();
-  showMarks();
+  outOfPlay();
 }
 
 function setNote(text) {
@@ -333,15 +326,25 @@ function mark(marks) {
   changed();
 }
 
-// The character left the game.
+// Keep the map and its marks at the menu, but nobody is standing on it.
 function outOfPlay() {
   walker.stop('');
   trail.left();
   here = null;
+  ui.vitals.hidden = true;
+  ui.zone.textContent = '';
+  ui.name.textContent = 'Not in the game';
+  ui.exits.textContent = '';
+  closeOffer();
+  closeDetails();
+  view.show(atlas, null);
+  showPlace();
+  showMarks();
 }
 
 // The game says so of a death, and tells the room of it first. In a maze it has no number.
 function died(num) {
+  walker.stop('');
   const room = atlas.died(num);
   if (!room) return;
   changed();
@@ -471,11 +474,7 @@ function connect() {
     echo: setEcho,
     end: (why) => { ended = why; },
     playing: () => { screen.login = false; },
-    character: (name) => {
-      // The first message about a character who enters the game, perhaps in another room.
-      here = null;
-      setCharacter(name);
-    },
+    character: setCharacter,
     room: roomInfo,
     died,
     vitals,

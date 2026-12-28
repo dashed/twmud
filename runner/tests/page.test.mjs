@@ -393,11 +393,15 @@ test('a death marks the room that the game names', () => {
   assert.equal(atlas.rooms.get(4).note, 'Shop');
 
   const sent = [];
+  let map = atlas;
   const page = new Panels({
     send: (text) => sent.push(text),
     playing() {},
-    room: (info) => enter(atlas, null, info, null),
-    died: (num) => atlas.died(num),
+    character(name, previous) {
+      if (previous && previous !== name) map = new Atlas();
+    },
+    room: (info) => enter(map, null, info, null),
+    died: (num) => map.died(num),
   });
   page.ask();
   assert.deepEqual(sent, [], 'no negotiation yet');
@@ -406,13 +410,28 @@ test('a death marks the room that the game names', () => {
   page.ask();
   const supports = 'GCore.Supports.Set ["Char 1","Room 1"]';
   assert.deepEqual(sent, ['GCore.Hello {"client":"tw web","version":"1"}', supports, 'Least', supports]);
-  page.receive('GRoom.Info {"num":99,"name":"Shop","exits":{}}');
+  sent.length = 0;
+  page.receive('GChar.Name {"name":"Propann"}');
+  const shop = 'GRoom.Info {"num":99,"name":"Shop","exits":{}}';
+  page.receive(shop);
   page.receive('GChar.Died {"num":99}');
   assert.equal(atlas.rooms.get(99).danger, true);
   page.receive('GRoom.Info {"num":null}');
   page.receive('GChar.Died {"num":100}');
   assert.equal(atlas.rooms.has(100), false, 'not seen');
   page.receive('GChar.Died {');
+
+  // A god renames a player who has not moved. Only the name changed.
+  page.receive(shop);
+  assert.deepEqual(sent, []);
+  page.receive('GChar.Name {"name":"Azalea"}');
+  assert.deepEqual(sent, [supports]);
+  page.receive('GChar.Name {"name":"Azalea"}');
+  page.receive(shop);
+  assert.deepEqual(sent, [supports], 'the answer should not start another refresh');
+  assert.equal(map.rooms.get(99).name, 'Shop');
+  assert.equal(map.rooms.get(99).danger, false);
+  assert.equal(atlas.rooms.get(99).danger, true, 'the first map keeps its own marks');
 });
 
 // A room that only leads out, as the Portal of Creation does, down to a street of three.

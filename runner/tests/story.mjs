@@ -16,7 +16,6 @@ const memory = new Memory({
 const trail = new Trail(() => 0);
 let atlas = new Atlas();
 let here = null;
-let character = null;
 let echo = true;
 
 let style = { fg: -1, bg: -1, bold: false, underline: false, inverse: false };
@@ -26,6 +25,7 @@ const sent = [];
 const seen = [];
 
 function note(kind, num) {
+  const character = page.name;
   assert.ok(character, 'a character must be known first');
   const rooms = [...atlas.rooms.keys()];
   const marked = rooms.filter((n) => atlas.rooms.get(n).danger);
@@ -58,11 +58,11 @@ const page = new Panels({
   echo(on) { echo = on; },
   end() {},
   playing() {},
-  character(name) {
+  character(name, previous) {
     assert.ok(typeof name === 'string' && name.length > 0);
     here = null;
-    if (name !== character) {
-      character = name;
+    if (name !== previous) {
+      trail.left();
       atlas = memory.load(name);
     }
     seen.push({ kind: 'character', name });

@@ -6,6 +6,7 @@ export class Panels {
   constructor(page) {
     this.page = page;
     this.on = false;
+    this.name = null;
   }
 
   line(text) {
@@ -45,8 +46,14 @@ export class Panels {
         return;
       }
     }
-    if (name === 'char.name') this.page.character(data?.name);
-    else if (name === 'room.info') this.page.room(data);
+    if (name === 'char.name') {
+      if (typeof data?.name !== 'string' || data.name === '') return;
+      const previous = this.name;
+      this.name = data.name.slice(0, 40);
+      this.page.character(this.name, previous);
+      // A new name has its own map. The game skips an unchanged room.
+      if (previous !== null && previous !== this.name) this.ask();
+    } else if (name === 'room.info') this.page.room(data);
     else if (name === 'char.died') this.page.died(data?.num);
     else if (name === 'char.vitals') this.page.vitals(data);
   }
