@@ -9700,6 +9700,7 @@ fn in_a_monster(story: History) -> History {
                 (GOD, "snoop propgod"),
                 (GOD, "goto home"),
                 (GOD, "transfer dummy"),
+                (GOD, "string c dummy short a brass dummy"),
             ],
         ),
         (
@@ -9719,7 +9720,10 @@ fn in_a_monster(story: History) -> History {
             "eve listens to a monster",
             &[(EVE, "switch dummy"), (EVE, "snoop dummy")],
         ),
-        ("dee listens to a monster", &[(DEE, "snoop dummy")]),
+        (
+            "dee listens to a monster",
+            &[(DEE, "snoop dummy"), (DEE, "snoop")],
+        ),
         // Their own body has a save of its own.
         ("it is saved", &[(DEE, "force propgod save")]),
         (
@@ -9731,7 +9735,7 @@ fn in_a_monster(story: History) -> History {
                 (GOD, "look"),
             ],
         ),
-        ("nobody listens", &[(DEE, "snoop propdee")]),
+        ("nobody listens", &[(DEE, "snoop"), (DEE, "snoop propdee")]),
     ];
     (steps.iter()).fold(story, |story, (name, lines)| told(story, name, lines))
 }
@@ -13596,6 +13600,12 @@ fn check_gods(seed: u64) {
         ("eve listens to a monster", EVE, "is already in use"),
         ("eve listens to a monster", EVE, "You failed."),
         ("dee listens to a monster", DEE, "Ok."),
+        (
+            "dee listens to a monster",
+            DEE,
+            "You are snooping: a brass dummy",
+        ),
+        ("nobody listens", DEE, "You are snooping: Propgod"),
         ("a monster goes and comes back", DEE, "% "),
         ("a monster bans", DEE, "*H:"),
         ("a monster bans", DEE, "Site banned."),
