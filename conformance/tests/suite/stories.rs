@@ -2713,6 +2713,8 @@ fn commands(seed: u64) -> History {
         .step(
             "a god writes the news",
             &[
+                (ANN, "fedit motd"),
+                (BOB, "fsave"),
                 (GOD, "fsave"),
                 (GOD, "fedit news"),
                 (GOD, "look out, it rains.@"),
@@ -11200,6 +11202,17 @@ fn commands_do_the_same() {
     );
     told.are_read_in(
         &[
+            ("a god writes the news", ANN, "Wanna try typing that again?"),
+            ("a god writes the news", BOB, "Wanna try typing that again?"),
+            (
+                "a god writes the news",
+                GOD,
+                "There is no file to be saved.",
+            ),
+            ("a god writes the news", GOD, "Writing news."),
+            ("a god writes the news", GOD, "Filename: news"),
+            ("a god writes the news", GOD, "look out, it rains."),
+            ("a god writes the news", GOD, "NEWS saved."),
             ("the files again", GOD, "I don't recognize that name."),
             ("the files again", GOD, "Actions/Socials re-loaded."),
             ("the files again", GOD, "Help Table Reloaded"),
