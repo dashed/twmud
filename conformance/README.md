@@ -27,6 +27,9 @@ TIMELINE_SEED=4 TIMELINE_RUNS=6 cargo test -p conformance timeline::rewinds
 # Use this and not `cargo kani`, which is content with a proof about no case at all
 conformance/prove.sh
 conformance/prove.sh game::pulse::proofs::an_hour_is_300_pulses
+# CI divides the game proofs by name, including expected failures. Both parts need jq.
+conformance/prove.sh --part 1  # also proves savefile
+conformance/prove.sh --part 2  # also proves rules
 # That a function of the C++ server and a rule in Rust give the same for every input
 conformance/equal.sh [NAME...]
 # And for any number of entries, in Lean: see rules/proofs/README.md (gets 1.2 GB into DIR)
