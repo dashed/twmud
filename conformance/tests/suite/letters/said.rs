@@ -663,7 +663,11 @@ fn whatever_is_in_a_letter_and_a_save_is_told() {
             });
             assert_eq!(warned, which == 2, "{events:?}");
         }
-        assert_eq!(mail_events(here), mail_events(theirs), "refused save {which}");
+        assert_eq!(
+            mail_events(here),
+            mail_events(theirs),
+            "refused save {which}"
+        );
         fs::remove_dir_all(folder).unwrap();
     }
 
@@ -682,7 +686,11 @@ fn whatever_is_in_a_letter_and_a_save_is_told() {
         ours.mail.files.fault = Some(Fault::SwapReported("mail/dan".into(), went));
         let theirs = server.mails(0, Mails::Post, b" ring dan");
         let ours_said = ours.mails(0, Mails::Post, b" ring dan");
-        assert_eq!(mail_events(ours_said), mail_events(theirs), "swapped={went}");
+        assert_eq!(
+            mail_events(ours_said),
+            mail_events(theirs),
+            "swapped={went}"
+        );
         let ours_has = ours.wares();
         assert_eq!(ours_has, server.wares(), "swapped={went}");
         let letter = match fs::read(path(&folder, "dan")) {

@@ -455,7 +455,11 @@ mod proofs {
     fn only_the_proposed_file_confirms_a_swap() {
         let before: Option<(u8, u8)> = kani::any();
         let after: Option<(u8, u8)> = kani::any();
-        let attempt: Result<(), u8> = if kani::any() { Ok(()) } else { Err(kani::any()) };
+        let attempt: Result<(), u8> = if kani::any() {
+            Ok(())
+        } else {
+            Err(kani::any())
+        };
         let mut looked = false;
         let result = after_swap(attempt, before, || {
             looked = true;

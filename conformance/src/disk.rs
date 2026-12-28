@@ -120,7 +120,9 @@ impl Disk for New<'_> {
             if *swapped {
                 self.files.all.insert(self.name.clone(), self.new.clone());
             }
-            return rules::install::after_swap(Err(BROKEN), Some(1_u8), || Some(u8::from(*swapped)));
+            return rules::install::after_swap(Err(BROKEN), Some(1_u8), || {
+                Some(u8::from(*swapped))
+            });
         }
         if let Some(Fault::SwapUnchecked(of, swapped)) = &self.files.fault
             && self.name == *of
