@@ -317,7 +317,10 @@ impl Files {
         options.append(true).create(true);
         let (path, private) = match &addition {
             Addition::Collector => {
-                return options.open(self.lib.join(STATS)).map(drop).map_err(AppendError::Open);
+                return options
+                    .open(self.lib.join(STATS))
+                    .map(drop)
+                    .map_err(AppendError::Open);
             }
             Addition::Note(note, _) => (self.lib.join(note.file()), false),
             Addition::Report(entry) => (self.lib.join(entry.report().file()), true),
