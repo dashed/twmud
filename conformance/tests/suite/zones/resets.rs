@@ -406,28 +406,30 @@ fn whoever_can_hear_a_noise_does() {
         });
     }
     let said = both.does(Step::Beat(9000));
-    // How often each has heard the growling, whoever is as able to as any other.
-    let mut heard = vec![0; listeners.len()];
-    for line in said.iter().filter(|line| line.contains("growls")) {
-        heard[line.split(' ').nth(1).unwrap().parse::<usize>().unwrap()] += 1;
-    }
-    let most = *heard.iter().max().unwrap();
-    assert!(most > 10, "it growled {most} times in the ears of anybody");
-    for (heard, &(room, shape, silenced, position)) in heard.iter().zip(&listeners) {
-        let near = room == 0;
-        let hears = !silenced
-            && position > 4
-            && match shape {
-                Shape::Player => true,
-                Shape::Monster => false,
-                Shape::PlayerAsMonster => !near,
-            };
-        let times = if near { most / 2 } else { most };
-        let should = if hears { times } else { 0 };
-        assert_eq!(
-            *heard, should,
-            "{shape:?} in {room}, {silenced}, {position}"
-        );
+    // Each timer must fire again and be heard through both doors.
+    for sound in ["growls", "rings"] {
+        let mut heard = vec![0; listeners.len()];
+        for line in said.iter().filter(|line| line.contains(sound)) {
+            heard[line.split(' ').nth(1).unwrap().parse::<usize>().unwrap()] += 1;
+        }
+        let most = *heard.iter().max().unwrap();
+        assert!(most > 10, "it {sound} {most} times in the ears of anybody");
+        for (heard, &(room, shape, silenced, position)) in heard.iter().zip(&listeners) {
+            let near = room == 0;
+            let hears = !silenced
+                && position > 4
+                && match shape {
+                    Shape::Player => true,
+                    Shape::Monster => false,
+                    Shape::PlayerAsMonster => !near,
+                };
+            let times = if near { most / 2 } else { most };
+            let should = if hears { times } else { 0 };
+            assert_eq!(
+                *heard, should,
+                "{sound}, {shape:?} in {room}, {silenced}, {position}"
+            );
+        }
     }
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
