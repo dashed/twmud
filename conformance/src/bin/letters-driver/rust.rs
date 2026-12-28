@@ -335,6 +335,17 @@ impl Clock for Rust {
 }
 
 impl Saving for Rust {
+    fn saves_together(
+        &mut self,
+        prepare: impl FnOnce(&Self) -> Option<game::player::saving::handover::Pair>,
+    ) -> Option<game::player::saving::handover::Outcome> {
+        if self.files.fault.is_some() || self.files.is_full || self.files.is_killed {
+            return None;
+        }
+        let pair = prepare(self)?;
+        conformance::mail::paired(pair, &mut self.world, &mut self.files)
+    }
+
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         self.files.save(&mut self.world, save)
     }

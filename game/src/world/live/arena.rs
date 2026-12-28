@@ -168,10 +168,19 @@ mod proofs {
     use super::*;
 
     impl super::super::CharacterId {
-        pub(crate) fn two_for_proof() -> (Self, Self) {
+        fn next_for_proof() -> impl FnMut() -> Self {
             let mut ids = Handles::new();
-            let mut next = || Id::new(ids.insert(()).unwrap_or_else(|()| unreachable!()));
+            move || Id::new(ids.insert(()).unwrap_or_else(|()| unreachable!()))
+        }
+
+        pub(crate) fn two_for_proof() -> (Self, Self) {
+            let mut next = Self::next_for_proof();
             (next(), next())
+        }
+
+        pub(crate) fn three_for_proof() -> (Self, Self, Self) {
+            let mut next = Self::next_for_proof();
+            (next(), next(), next())
         }
 
         pub(crate) fn for_proof() -> Self {

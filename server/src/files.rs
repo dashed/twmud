@@ -182,6 +182,66 @@ impl Files {
         self.changing.who()
     }
 
+    /// Only the online pair owner has both final images and a corpse
+    /// clearance. Release both together, or leave them for the launcher.
+    pub fn keep_delivery(
+        &mut self,
+        pair: game::player::saving::handover::Pair,
+        world: &mut World,
+        apart: Apart,
+        now: UnixTime,
+        report: &mut Option<String>,
+        copies: &mut Vec<String>,
+    ) -> Option<game::player::saving::handover::Outcome> {
+        use game::player::saving::handover::{Outcome, To};
+        use machine::install::handover::{self, Target};
+        use rules::install::collection::Owner;
+
+        if self.is_crash { return None; }
+        let (from, target) = pair.files();
+        let (kind, to, bytes, recipient) = match target {
+            To::Hand(body) => (Target::Player, &body.name, &body.bytes, Some(body)),
+            To::Letters { name, bytes, .. } => (Target::Letters, name, bytes, None),
+        };
+        if !self.changing.giving(from.who, &from.name, to, recipient.map(|to| to.who)) {
+            return Some(Outcome::Recovering);
+        }
+        let done = match handover::deliver(&self.lib, kind, &from.name, to, &from.bytes, bytes) {
+            Ok(done) => done,
+            Err(why) => {
+                *report = Some(format!("A delivery needs recovery: {why:?}"));
+                return Some(Outcome::Recovering);
+            }
+        };
+        if done.prepared.is_some() || done.first.is_some() {
+            *report = Some(format!("Delivery decision: {done:?}"));
+        }
+        let delivered = done.owner == Owner::Transferred;
+        if delivered {
+            let mut reports = self.of_players(now);
+            for player in recipient.into_iter().chain(std::iter::once(from)) {
+                player.list_after_delivery(&mut reports);
+                if player.god() && let Err(why) = self.copy_god_file(&player.name) {
+                    copies.push(why);
+                }
+            }
+        }
+        let (sender, recipient) = (*from.name, **to);
+        let settled = self.changing.delivery_settled(&sender, &recipient, |_| {
+            if delivered {
+                pair.record_delivery(world, apart);
+            }
+        });
+        if !settled {
+            return Some(Outcome::Recovering);
+        }
+        delivered.then_some(Outcome::Written)
+    }
+
+    pub fn skips_save(&self, who: CharacterId) -> bool {
+        self.changing.skips(who)
+    }
+
     pub fn starts_collection(&mut self, who: CharacterId, to: &FileName) -> bool {
         !self.is_crash && self.changing.collecting(who, to)
     }
@@ -317,10 +377,13 @@ impl Files {
     /// The folder of gods gets the save that a god has now, for whoever wants it back. In a crash it stays
     /// as it is.
     pub fn copy_to_gods(&self, god: &Installed) -> Result<(), String> {
+        self.copy_god_file(god.of())
+    }
+
+    fn copy_god_file(&self, name: &FileName) -> Result<(), String> {
         if self.is_crash {
             return Ok(());
         }
-        let name = god.of();
         let file = god_file(name);
         // write_copy reads the original while writing the new file.
         let save = fs::read(self.place(name).name).map_err(|why| {
@@ -774,7 +837,7 @@ impl Saves for OfPlayers<'_> {
         PlayerFile::ordinary(
             self.files
                 .changing
-                .available(who)
+                .may_save(who)
                 .then(|| self.files.place(who)),
         )
     }
@@ -824,30 +887,26 @@ impl OfPlayers<'_> {
     }
 
     /// `make_mail_filename`
-    fn name(&self, to: &FileName, behind: &str) -> PathBuf {
-        self.files
-            .lib
-            .join(format!("{}{behind}", mail::file_name(to)))
+    fn name(&self, to: &FileName) -> PathBuf {
+        self.files.lib.join(mail::file_name(to))
     }
 }
 
 impl Letters for OfPlayers<'_> {
     fn read(&mut self, to: &FileName) -> io::Result<Option<Vec<u8>>> {
         self.files.available(to)?;
-        there(fs::read(self.name(to, "")))
+        there(fs::read(self.name(to)))
     }
 
     fn disk(&mut self, to: &FileName, _: Apart) -> PlayerFile {
-        PlayerFile::ordinary(self.files.changing.available(to).then(|| Place {
-            name: self.name(to, ""),
-            new: self.name(to, ".tmp"),
-            from: None,
-        }))
+        PlayerFile::ordinary(
+            self.files.changing.available(to).then(|| Place::ordinary(self.name(to))),
+        )
     }
 
     fn delete(&mut self, letters: Done) -> io::Result<()> {
         self.files.available(letters.of())?;
-        remove(&self.name(letters.of(), "")).map(drop)
+        remove(&self.name(letters.of())).map(drop)
     }
 }
 

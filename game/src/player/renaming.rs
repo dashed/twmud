@@ -84,6 +84,10 @@ impl<S> Default for HeldNames<S> {
 // record. It never needs a second copy of their display text.
 enum Operation<S> {
     Rename([Key; 2]),
+    Giving {
+        names: [Key; 2],
+        recipient: Option<CharacterId>,
+    },
     Collect {
         to: Key,
         may_save: Cell<bool>,
@@ -98,9 +102,58 @@ impl<S> HeldNames<S> {
 
     pub fn available(&self, name: &Key) -> bool {
         self.0.as_ref().is_none_or(|(_, op)| match op {
-            Operation::Rename([from, to]) => name != from && name != to,
+            Operation::Rename(names) | Operation::Giving { names, .. } => {
+                let [from, to] = names;
+                name != from && name != to
+            }
             Operation::Collect { to, .. } => to != name,
         })
+    }
+
+    /// A mailbox in a transfer does not own its reader's player save.
+    pub fn may_save(&self, name: &Key) -> bool {
+        self.available(name)
+            || matches!(&self.0, Some((_, Operation::Giving { names, recipient: None }))
+                if &names[1] == name)
+    }
+
+    pub fn skips(&self, who: CharacterId) -> bool {
+        self.who() == Some(who)
+            || matches!(&self.0, Some((_, Operation::Giving { recipient: Some(to), .. }))
+                if *to == who)
+    }
+
+    #[must_use]
+    pub fn giving(
+        &mut self,
+        who: CharacterId,
+        from: &Key,
+        to: &Key,
+        recipient: Option<CharacterId>,
+    ) -> bool {
+        from != to
+            && self.reserve(
+                who,
+                Operation::Giving {
+                    names: [*from, *to],
+                    recipient,
+                },
+            )
+    }
+
+    #[must_use]
+    pub fn delivery_settled(
+        &mut self, from: &Key, to: &Key, commit: impl FnOnce(&Self),
+    ) -> bool {
+        if matches!(&self.0, Some((_, Operation::Giving { names, .. }))
+            if &names[0] == from && &names[1] == to)
+        {
+            commit(self);
+            self.0 = None;
+            true
+        } else {
+            false
+        }
     }
 
     fn reserve(&mut self, who: CharacterId, op: Operation<S>) -> bool {
@@ -259,7 +312,7 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(18)]
     fn neither_name_can_be_used_while_in_doubt() {
-        let who = CharacterId::for_proof();
+        let (who, _) = CharacterId::two_for_proof();
         let [old, new, other, ann, bea] = spellings();
         let mut held = HeldNames::<u8>::default();
         assert!(held.hold(who, &old, &new));
@@ -268,6 +321,8 @@ mod proofs {
         assert!(held.awaiting_collection().is_none());
         held.resolve(&ann, Owner::Previous, |_, _| unreachable!());
         assert!(held.who() == Some(who));
+        assert!(held.skips(who));
+        assert!(!held.may_save(&ann) && !held.may_save(&bea));
         assert!(!held.available(&ann) && !held.available(&bea));
         assert!(held.available(&other));
 
@@ -287,6 +342,8 @@ mod proofs {
         assert!(held.available(&ann) == free && held.available(&bea) == free);
         assert!(held.available(&other));
         assert!(held.who() == (!free).then_some(who));
+        assert!(held.skips(who) != free);
+        assert!(held.may_save(&ann) == free && held.may_save(&bea) == free);
         assert!(held.hold(who, &new, &other) == free);
         kani::cover!(answer == 0);
         kani::cover!(answer == 1);
@@ -302,10 +359,11 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(18)]
     fn the_reader_gets_only_one_receipt() {
-        let who = CharacterId::for_proof();
+        let (who, partner) = CharacterId::two_for_proof();
         let [old, new, other, ann, bea] = spellings();
         let mut delivery = HeldNames::<u8>::default();
         assert!(delivery.collecting(who, &old));
+        assert!(delivery.skips(who) && !delivery.skips(partner));
         assert!(!delivery.hold(who, &new, &other));
         delivery.answered(&Ok::<(), NotRenamed<()>>(()));
         delivery.resolve(&ann, Owner::Previous, |_, _| unreachable!());
@@ -321,10 +379,12 @@ mod proofs {
         delivery.resolve(&other, Owner::Previous, |_, _| unreachable!());
         assert!(delivery.who() == Some(who));
         assert!(!delivery.available(&ann) && delivery.available(&bea));
+        assert!(delivery.skips(who) && !delivery.skips(partner));
         delivery.resolve(&ann, Owner::Previous, |held, save| {
             assert!(held.who() == Some(who) && !held.available(&old));
             assert!(save.is_none());
         });
+        assert!(!delivery.skips(who) && !delivery.skips(partner));
         assert!(delivery.who().is_none() && delivery.available(&old));
         assert!(delivery.0.is_none());
         kani::cover!(writes);
@@ -397,5 +457,68 @@ mod proofs {
         kani::cover!(writes && transferred && file == InFile::Unknown && spelling > 1);
         kani::cover!(writes && transferred && file == InFile::This && spelling == 0);
         kani::cover!(writes && transferred && file == InFile::Last && spelling == 0);
+    }
+
+    // Both ways of sending see the same sequence of attempts. Observe
+    // whose save is held on the way and whether the receipt releases it.
+    fn sending(hand: bool) {
+        let (who, partner, bystander) = CharacterId::three_for_proof();
+        let [old, new, other, ann, bea] = spellings();
+        let mut delivery = HeldNames::<u8>::default();
+        let recipient = hand.then_some(partner);
+        assert!(who != partner && who != bystander && partner != bystander);
+        assert!(!delivery.giving(who, &ann, &old, recipient));
+        assert!(delivery.giving(who, &ann, &bea, recipient));
+        assert!(!delivery.giving(who, &old, &other, None));
+        assert!(!delivery.collecting(partner, &new));
+        assert!(!delivery.hold(who, &new, &other));
+        delivery.answered(&Ok::<(), NotRenamed<()>>(()));
+        delivery.resolve(&old, Owner::Previous, |_, _| unreachable!());
+        assert!(!delivery.delivery_settled(&bea, &ann, |_| unreachable!()));
+        assert!(!delivery.delivery_settled(&ann, &other, |_| unreachable!()));
+        assert!(!delivery.delivery_settled(&other, &bea, |_| unreachable!()));
+        assert!(delivery.skips(who) && delivery.skips(partner) == hand);
+        assert!(!delivery.skips(bystander));
+
+        // Choose any one of the three observers. Every proof checks each
+        // role before and after the same settlement, including case changes.
+        let role: u8 = kani::any();
+        let (before, after, available, may_save) = match role {
+            0 => (old, ann, false, false),
+            1 => (new, bea, false, !hand),
+            _ => (other, other, true, true),
+        };
+        assert!(delivery.available(&before) == available);
+        assert!(delivery.may_save(&before) == may_save);
+        assert!(!delivery.takes_receipt(&old) && !delivery.takes_receipt(&new));
+        let mut recorded = false;
+        assert!(delivery.delivery_settled(&old, &new, |held| {
+            assert!(held.skips(who) && held.skips(partner) == hand);
+            assert!(!held.skips(bystander));
+            recorded = true;
+        }));
+        assert!(recorded);
+        assert!(!delivery.delivery_settled(&old, &new, |_| unreachable!()));
+        assert!(!delivery.skips(who) && !delivery.skips(partner));
+        assert!(!delivery.skips(bystander));
+        assert!(delivery.available(&after) && delivery.may_save(&after));
+        assert!(delivery.0.is_none());
+        kani::cover!(role == 0);
+        kani::cover!(role == 1);
+        kani::cover!(role > 1);
+    }
+
+    /// Handing an item to another player holds both saves.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn a_delivery_keeps_both_names_until_it_settles() {
+        sending(true);
+    }
+
+    /// Posting a letter holds the recipient's mailbox but leaves their save free.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn a_letter_only_reserves_the_senders_save() {
+        sending(false);
     }
 }

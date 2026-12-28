@@ -105,14 +105,20 @@ pub enum Why<E> {
 }
 
 impl Writable {
+    /// The validated name and all ordinary file bytes, before publication.
+    pub(crate) fn image<E>(&self) -> Result<(FileName, Vec<u8>), Why<E>> {
+        let name = self.save().character.names.name.as_bytes();
+        let of = FileName::of(name).ok_or(Why::Name)?;
+        let bytes = self.to_bytes().map_err(|TooLong| Why::TooLong)?;
+        Ok((of, bytes))
+    }
+
     /// See [`ToWrite::install`](crate::player::ToWrite::install), without which nobody gets here.
     pub(crate) fn install<D: Disk>(
         &self,
         files: impl FnOnce(&FileName) -> D,
     ) -> Result<Installed, Why<D::Error>> {
-        let name = self.save().character.names.name.as_bytes();
-        let of = FileName::of(name).ok_or(Why::Name)?;
-        let bytes = self.to_bytes().map_err(|TooLong| Why::TooLong)?;
+        let (of, bytes) = self.image::<D::Error>()?;
         install(&mut files(&of), &bytes).map_err(Why::Disk)?;
         Ok(Installed { of })
     }

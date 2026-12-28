@@ -60,7 +60,7 @@ impl<H: Host> Server<H> {
                 .log(b"Something is broken. Everybody is saved in panic.d, and the server ends.");
         }
         for who in alone(|| players(&self.game.world)).unwrap_or_default() {
-            if self.game.files.reserved_player() == Some(who) {
+            if self.game.files.skips_save(who) {
                 continue;
             }
             let why = match alone(|| keep(&mut self.play(), who, IN_THE_GAME)) {

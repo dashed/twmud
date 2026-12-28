@@ -11,13 +11,30 @@ use crate::telling::{Stage, Telling};
 use crate::world::live::money::CannotPay;
 use crate::world::live::{CannotPut, CharacterId, Given, ItemId, Lodged, World};
 
+pub mod handover;
+use handover::{Outcome, Pair};
+
 /// `AUTO_RENT`: they were saved in the game, and not in an inn.
 pub const IN_THE_GAME: i32 = -2;
 
 pub trait Saving: Stage + Clock {
+    /// An earlier callback has already left a file for recovery.
+    fn transfer_pending(&self) -> bool {
+        false
+    }
+
     /// This takes the place of their last save, for good. If it cannot, or that is not certain, the reason
     /// is in the log, and what a login would find now is the error.
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile>;
+
+    /// None leaves the original recipient-first saves to the caller.
+    /// Implementations without a durable decision need no extra image.
+    fn saves_together(&mut self, _prepare: impl FnOnce(&Self) -> Option<Pair>) -> Option<Outcome>
+    where
+        Self: Sized,
+    {
+        None
+    }
 }
 
 /// Somebody is in their file as they are now.
@@ -97,6 +114,14 @@ pub fn save_here(game: &mut impl Saving, who: CharacterId) -> bool {
 
 /// Who has something in a file of their own: a player, the guilds, or the letters of somebody.
 pub(crate) trait Owner<G> {
+    fn giver(&self, _: &G) -> Option<CharacterId> {
+        None
+    }
+
+    fn paired_with(&self, _: &mut G, _: CharacterId) -> Option<Outcome> {
+        None
+    }
+
     /// Their file is to have all that they have now. False unless that is certain.
     fn is_written(&self, game: &mut G) -> bool;
 
@@ -109,6 +134,17 @@ pub(crate) trait Owner<G> {
 
 /// Whoever has no save loses nothing with it.
 impl<G: Saving> Owner<G> for CharacterId {
+    fn giver(&self, game: &G) -> Option<CharacterId> {
+        self.keeps_it(game).then_some(*self)
+    }
+
+    fn paired_with(&self, game: &mut G, from: CharacterId) -> Option<Outcome> {
+        if !self.keeps_it(game) {
+            return None;
+        }
+        game.saves_together(|game| Pair::gift(game, from, *self))
+    }
+
     fn is_written(&self, game: &mut G) -> bool {
         !game.world().has_a_save(*self) || keep(game, *self, IN_THE_GAME).is_ok()
     }
@@ -128,7 +164,8 @@ impl<G: Saving> Owner<G> for CharacterId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct NotWritten;
 
-/// Something has gone from one to the other, and two files cannot change at the same time. So whoever
+/// A recoverable pair can complete both after interruption. Otherwise
+/// two files cannot change at the same time. So whoever
 /// has it now is first, and unless that is certain the other file is left alone. Whenever the server
 /// ends, one of the two files has it, or both. It is in both for longer only if the second one cannot be
 /// written, and the log says so. Nobody else says who is first: spec/treasury.spock, spec/letters.spock.
@@ -136,7 +173,12 @@ pub(crate) fn write_both<G: Saving>(
     game: &mut G,
     from: &impl Owner<G>,
     to: &impl Owner<G>,
-) -> Result<(), NotWritten> {
+) -> Result<Outcome, NotWritten> {
+    if let Some(giver) = from.giver(game)
+        && let Some(delivered) = to.paired_with(game, giver)
+    {
+        return Ok(delivered);
+    }
     if !to.is_written(game) {
         return Err(NotWritten);
     }
@@ -151,7 +193,7 @@ pub(crate) fn write_both<G: Saving>(
         ];
         all_gods_read(game, &words.concat());
     }
-    Ok(())
+    Ok(Outcome::Written)
 }
 
 /// What goes from hand to hand in one go: see [`handing`], which alone has one.
@@ -174,10 +216,15 @@ pub struct Hands {
 pub fn handing<S: Saving, T>(game: &mut S, does: impl FnOnce(&mut S, &mut Hands) -> T) -> T {
     let mut hands = Hands { last: None };
     let done = does(game, &mut hands);
-    if let Some(given) = hands.last {
-        save_both(game, given);
-    }
+    let _ = save_both(game, hands.last);
     done
+}
+
+/// Why the next thing or payment never left the giver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotGive<E> {
+    Recovering,
+    Refused(E),
 }
 
 impl Hands {
@@ -187,9 +234,13 @@ impl Hands {
         game: &mut impl Saving,
         item: ItemId,
         to: CharacterId,
-    ) -> Result<(), CannotPut> {
-        self.turn_to(game, to);
-        self.last = Some(game.world_mut().give_item(item, to)?);
+    ) -> Result<(), CannotGive<CannotPut>> {
+        self.turn_to(game, to)?;
+        self.last = Some(
+            game.world_mut()
+                .give_item(item, to)
+                .map_err(CannotGive::Refused)?,
+        );
         Ok(())
     }
 
@@ -201,23 +252,68 @@ impl Hands {
         (from, to): (CharacterId, CharacterId),
         coins: u32,
         made: bool,
-    ) -> Result<(), CannotPay> {
-        self.turn_to(game, to);
-        self.last = Some(game.world_mut().give_gold(from, to, coins, made)?);
+    ) -> Result<(), CannotGive<CannotPay>> {
+        self.turn_to(game, to)?;
+        self.last = Some(
+            game.world_mut()
+                .give_gold(from, to, coins, made)
+                .map_err(CannotGive::Refused)?,
+        );
         Ok(())
     }
 
     /// A program can send away whoever got the last one, and the next one of that name gets the next.
-    fn turn_to(&mut self, game: &mut impl Saving, to: CharacterId) {
-        if let Some(given) = self.last.take_if(|given| given.goes_to() != to) {
-            save_both(game, given);
-        }
+    fn turn_to<E>(&mut self, game: &mut impl Saving, to: CharacterId) -> Result<(), CannotGive<E>> {
+        let last = self.last.take_if(|given| given.goes_to() != to);
+        save_both(game, last)
+            .then_some(())
+            .ok_or(CannotGive::Recovering)
     }
 }
 
-/// Something has gone from hand to hand, and both are saved. If whoever has it now cannot be, the other
-/// one still has it in their last save, until one of them is saved.
-fn save_both(game: &mut impl Saving, given: Given) {
-    let (from, to) = given.both();
-    let _ = write_both(game, &from, &to);
+/// Write the last gift when the recipient changes and at the end.
+fn save_both(game: &mut impl Saving, last: Option<Given>) -> bool {
+    may_continue(game.transfer_pending(), last, |given| {
+        let (from, to) = given.both();
+        write_both(game, &from, &to)
+    })
+}
+
+/// A refused ordinary save lets the command continue as in do_give.
+/// A reservation prevents both the next write and the next transfer.
+fn may_continue<T>(
+    held: bool,
+    last: Option<T>,
+    write: impl FnOnce(T) -> Result<Outcome, NotWritten>,
+) -> bool {
+    !held && !matches!(last.map(write), Some(Ok(Outcome::Recovering)))
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn one_recipient_at_a_time() {
+        let held: bool = kani::any();
+        let another: bool = kani::any();
+        let answer: u8 = kani::any();
+        let mut called = false;
+        let next = may_continue(held, another.then_some(()), |()| {
+            called = true;
+            match answer {
+                0 => Ok(Outcome::Written),
+                1 => Err(NotWritten),
+                _ => Ok(Outcome::Recovering),
+            }
+        });
+        assert!(called == (another && !held));
+        assert!(next == (!held && (!another || answer <= 1)));
+        kani::cover!(held && another && !called);
+        kani::cover!(held && !another && !next);
+        kani::cover!(called && answer == 0 && next);
+        kani::cover!(called && answer == 1 && next);
+        kani::cover!(called && !next);
+        kani::cover!(!called && next);
+    }
 }

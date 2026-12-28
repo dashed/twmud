@@ -967,8 +967,32 @@ impl<P> Notes for Play<'_, P> {
 }
 
 impl<P> saving::Saving for Play<'_, P> {
+    fn transfer_pending(&self) -> bool {
+        self.game.files.reserved_player().is_some()
+    }
+
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         self.keep_save(save)
+    }
+
+    fn saves_together(
+        &mut self, prepare: impl FnOnce(&Self) -> Option<saving::handover::Pair>,
+    ) -> Option<saving::handover::Outcome> {
+        let pair = prepare(self)?;
+        let now = self.game.heart.now();
+        let files = &mut self.game.files;
+        let world = &mut self.game.world;
+        let apart = game::last_corpse::settle(world, &mut files.of_players(now));
+        let mut report = None;
+        let mut copies = Vec::new();
+        let answer = files.keep_delivery(pair, world, apart, now, &mut report, &mut copies);
+        if let Some(line) = report {
+            the_file_has(self, &line);
+        }
+        for warning in copies {
+            all_gods_read(self, &warning);
+        }
+        answer
     }
 }
 

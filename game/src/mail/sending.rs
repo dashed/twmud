@@ -12,6 +12,7 @@ use crate::find::{self, Things, Wanted};
 use crate::last_corpse::settle_for_a_letter;
 use crate::player::away::Saves;
 use crate::player::item::to_save;
+use crate::player::saving::handover::{Outcome, Pair};
 use crate::player::saving::{Owner, handing, write_both};
 use crate::save::FileName;
 use crate::sight::is_immortal;
@@ -207,7 +208,7 @@ fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: 
     let has_come = handing(game, |game, hands| {
         let has_come = hands.give(game, item, to).is_ok();
         if has_come {
-            pays(game, who);
+            pays(game.world_mut(), who);
             tells_of_the_elf(game, who, to, item, &name);
         }
         has_come
@@ -280,16 +281,19 @@ fn stores(
         return game.tell(who, text);
     }
     let name = short(game.world(), item);
-    let posted = waits.is_ok_and(|waits| {
+    let posted = waits.ok().and_then(|waits| {
         let letter = Letter {
             who,
             item,
             to,
             waits,
         };
-        write_both(game, &who, &letter).is_ok()
+        write_both(game, &who, &letter).ok()
     });
-    if !posted {
+    if posted == Some(Outcome::Recovering) {
+        return;
+    }
+    if posted.is_none() {
         let world = game.world();
         let sender = real_names(world, who);
         let last = format!("({}) to {}", world.level_of(who), to.as_str());
@@ -320,23 +324,59 @@ struct Letter<'a> {
     waits: Waiting,
 }
 
+impl Letter<'_> {
+    fn image(&self, game: &impl Mailing) -> Option<Result<Vec<u8>, crate::save::TooLong>> {
+        let world = game.world();
+        let (is, _) = to_save(world, self.item)?;
+        Some(file::add(
+            &self.waits.whole,
+            real_names(world, self.who),
+            self.to.as_str().as_bytes(),
+            game.now().0,
+            &is,
+        ))
+    }
+
+    fn posted(&self, game: &mut impl Mailing) {
+        if self.waits.has_half {
+            log_half_a_letter(game, self.to);
+        }
+    }
+}
+
 impl<G: Mailing> Owner<G> for Letter<'_> {
+    fn paired_with(&self, game: &mut G, from: CharacterId) -> Option<Outcome> {
+        if from != self.who { return None; }
+        let result = game.saves_together(|game| {
+            let bytes = self.image(game)?.ok()?;
+            Pair::with_posted_item(game, from, self.item, PRICE, self.to, bytes)
+        })?;
+        if result == Outcome::Written {
+            self.posted(game);
+        }
+        Some(result)
+    }
+
     /// Once it is in the letter, whoever sent it has it no more, and has paid.
     fn is_written(&self, game: &mut G) -> bool {
-        let Letter {
-            who,
-            item,
-            to,
-            waits,
-        } = self;
-        if !writes(game, *who, *item, to, waits) {
+        let Some(file) = self.image(game) else { return false; };
+        let Ok(file) = file else {
+            let name = self.to.as_str();
+            let line = format!("ERROR - a letter for {name} would be too long");
+            the_file_has(game, &line);
             return false;
+        };
+        let apart = settle_for_a_letter(game);
+        let written = install(&mut game.letters().disk(self.to, apart), &file);
+        if let Err(failed) = written {
+            all_gods_read(game, &not_written(super::file_name(self.to), &failed));
+            // After a successful swap the letter already has the item.
+            if failed.step != Step::FlushFolder {
+                return false;
+            }
         }
-        pays(game, *who);
-        let world = game.world_mut();
-        if let Some(sent) = world.remove_item(*item) {
-            world.letter_counts(to.as_str().as_bytes(), &sent);
-        }
+        sent(game.world_mut(), self.who, self.item, self.to);
+        self.posted(game);
         true
     }
 
@@ -349,51 +389,17 @@ impl<G: Mailing> Owner<G> for Letter<'_> {
     }
 }
 
-/// A letter with this goes into their file, behind those that are whole. Whether it is there. If not, the
-/// file is as it was.
-fn writes(
-    game: &mut impl Mailing,
-    who: CharacterId,
-    item: ItemId,
-    to: &FileName,
-    waits: &Waiting,
-) -> bool {
-    let now = game.now();
-    let world = game.world();
-    let Some((is, _)) = to_save(world, item) else {
-        return false;
-    };
-    let name = to.as_str();
-    let file = file::add(
-        &waits.whole,
-        real_names(world, who),
-        name.as_bytes(),
-        now.0,
-        &is,
-    );
-    let Ok(file) = file else {
-        let line = format!("ERROR - a letter for {name} would be too long");
-        the_file_has(game, &line);
-        return false;
-    };
-    let apart = settle_for_a_letter(game);
-    let written = install(&mut game.letters().disk(to, apart), &file);
-    if let Err(failed) = written {
-        all_gods_read(game, &not_written(super::file_name(to), &failed));
-        // Later the letter is in its place, and whoever sent it must not have the item as well.
-        if failed.step != Step::FlushFolder {
-            return false;
-        }
+/// Only a confirmed post spends the coins and removes the parcel.
+pub(crate) fn sent(world: &mut World, who: CharacterId, item: ItemId, to: &FileName) {
+    pays(world, who);
+    if let Some(sent) = world.remove_item(item) {
+        world.letter_counts(to.as_str().as_bytes(), &sent);
     }
-    if waits.has_half {
-        log_half_a_letter(game, to);
-    }
-    true
 }
 
 /// The elf has it, and nobody else will ever.
-fn pays(game: &mut impl Mailing, who: CharacterId) {
+fn pays(world: &mut World, who: CharacterId) {
     let (from, to) = (Purse::Hand(who), Purse::Outside(Outside::Spent));
     // They had it when they asked her, and nothing has happened since.
-    let _paid = game.world_mut().pay(from, to, PRICE);
+    let _paid = world.pay(from, to, PRICE);
 }

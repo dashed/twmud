@@ -10,7 +10,7 @@ use conformance::compile::Build;
 use conformance::save::{Object, Save};
 use conformance::server::{Client, Server, World};
 
-use crate::game::{enter, new_reports, person, shown};
+use crate::game::{enter, new_reports, person};
 use crate::side_by_side;
 use crate::sweep::{QUIET_ROOM, assert_indoors, sheltered};
 
@@ -19,6 +19,7 @@ const FRIEND: &str = "propfriend";
 /// Nobody can read what they have.
 const DAMAGED: &str = "propdamaged";
 const PRICE: i32 = 500;
+const SENT: [&str; 4] = ["needle", "letter", "relic", "box"];
 const TUNE: &str = "The box plays a sad tune.";
 /// What each pulse of the servers takes here at least, in microseconds.
 // Each check of a shortened file takes a separate pulse. Keep every cut, with a shorter clock.
@@ -111,10 +112,22 @@ fn letters(world: &World) -> PathBuf {
     world.lib().join("mail/p").join(format!("{FRIEND}.mail"))
 }
 
-/// What the character has in its save, apart from the places, in a fixed order; and its gold.
+/// The usual marker is a save, which could hide a missing write by
+/// the command itself. Inventory also comes a pulse later and only reads.
+fn shown(client: &mut Client, command: &str) -> String {
+    client.send(command);
+    client.send("inventory");
+    client.expect("You are carrying:")
+}
+
 fn owns(world: &World, client: &mut Client, name: &str) -> (Vec<Object>, i32) {
     client.send("save");
     client.expect("Saving.");
+    saved(world, name)
+}
+
+/// What the character has in its save, apart from the places, in a fixed order; and its gold.
+fn saved(world: &World, name: &str) -> (Vec<Object>, i32) {
     let save = Save::decode(&fs::read(world.save_path(name)).unwrap()).unwrap();
     let mut objects = save.objects;
     for object in &mut objects {
@@ -153,11 +166,19 @@ fn post(world: &World, server: &Server<'_>, problems: &mut Vec<String>) -> (Clie
     let (sent, gold) = owns(world, &mut sender, SENDER);
     assert_eq!(sent.len(), 4);
     let mut ends = vec![0];
-    for name in ["needle", "letter", "relic", "box"] {
+    let mut remaining = sent.clone();
+    let mut purse = gold;
+    for name in SENT {
         let said = shown(&mut sender, &format!("post {name} {FRIEND}"));
         if !said.contains(&format!("You give her {PRICE} coins, and a a {name}.")) {
             problems.push(format!("post {name}: {said}"));
         }
+        remaining.retain(|thing| thing.name != name.as_bytes());
+        purse -= PRICE;
+        let (mut bag, coins) = saved(world, SENDER);
+        forget_the_hours(&mut bag, &remaining, then);
+        assert_eq!(bag, remaining, "post {name}");
+        assert_eq!(coins, purse, "post {name}");
         ends.push(fs::metadata(letters(world)).map_or(0, |file| file.len() as usize));
     }
     let left = owns(world, &mut sender, SENDER);
@@ -243,6 +264,7 @@ fn brings(build: Build) {
     let mut problems = Vec::new();
     let (mut sender, posted) = post(&world, &server, &mut problems);
     let mut friend = enter(&server, FRIEND);
+    let (_, old_gold) = owns(&world, &mut friend, FRIEND);
     check_cuts(
         &world,
         &mut friend,
@@ -280,8 +302,17 @@ fn brings(build: Build) {
 
     fs::write(letters(&world), &whole).unwrap();
     let said = shown(&mut friend, "receive");
-    let brought = said.contains("She hands you a relic from Propsender.");
-    if !brought || !said.contains("she vanishes with a POP!") {
+    let (mut arrived, coins) = saved(&world, FRIEND);
+    forget_the_hours(&mut arrived, &sent, then);
+    assert_eq!(coins, old_gold);
+    assert_eq!(arrived, sent);
+    let mut rest = said.as_str();
+    assert_eq!(said.matches("She hands you ").count(), SENT.len());
+    for name in SENT {
+        let line = format!("She hands you a {name} from Propsender.");
+        rest = rest.split_once(&line).unwrap_or_else(|| panic!("{said}")).1;
+    }
+    if !rest.contains("she vanishes with a POP!") {
         problems.push(format!("receive: {said}"));
     }
     let patience = Duration::from_secs(20);
@@ -388,6 +419,7 @@ fn mail_waits_for_who_carries_too_much() {
 fn waits(build: Build) {
     let world = world("heavy-mail", build);
     person(&world, FRIEND, |save| {
+        save.points.gold = 41;
         save.objects = vec![Object {
             weight: 5_000,
             ident: 1,
@@ -403,6 +435,9 @@ fn waits(build: Build) {
     fs::write(world.save_path(DAMAGED), save).unwrap();
     let mut sender = enter(&server, SENDER);
     let mut friend = enter(&server, FRIEND);
+    let before = owns(&world, &mut friend, FRIEND);
+    assert_eq!(before.0.len(), 1);
+    assert_eq!(before.0[0].name.as_slice(), b"boulder");
     let mut problems = Vec::new();
     let mut tell = |client: &mut Client, command: &str, answer: &str| {
         let said = shown(client, command);
@@ -410,16 +445,52 @@ fn waits(build: Build) {
             problems.push(format!("{command}: {said}"));
         }
     };
+    let lists = world.lib().join("eqlist.d/p");
+    fs::create_dir_all(&lists).unwrap();
+    let from = lists.join(SENDER);
+    let to = lists.join(FRIEND);
+    fs::write(&to, b"waiting").unwrap();
     let post = format!("post needle {FRIEND}");
     tell(&mut sender, &post, "She smiles and melts into the earth.");
+    // Posting updates the sender's list, never the mailbox owner's.
+    let posted = fs::read_to_string(&from).unwrap();
+    assert!(posted.contains(" - letter\n") && !posted.contains(" - needle\n"));
+    assert_eq!(fs::read(&to).unwrap(), b"waiting");
     tell(
         &mut friend,
         "check",
         "You have a package waiting in storage.",
     );
+    // A blocked save must leave even a heavy parcel in its letter.
+    let waiting = fs::read(letters(&world)).unwrap();
+    let blocked = world.save_path(FRIEND).with_extension("tmp");
+    fs::create_dir(&blocked).unwrap();
+    tell(&mut friend, "receive", "cannot write down that you have got it");
+    fs::remove_dir(&blocked).unwrap();
+    assert_eq!(fs::read(letters(&world)).unwrap(), waiting);
+    assert_eq!(fs::read(&to).unwrap(), b"waiting");
+    assert_eq!(saved(&world, FRIEND), before);
+    assert!(!shown(&mut friend, "look").contains("A needle lies here."));
+
     let floor = "Hey... you can't carry that... here I'll put it on the floor for you.";
     tell(&mut friend, "receive", floor);
+    assert_eq!(saved(&world, FRIEND), before, "the floor was saved as his bag");
+    assert!(!letters(&world).exists());
     tell(&mut friend, "look", "A needle lies here.");
+
+    // Coins can still change hands. Read both files before either player saves again.
+    let carried = fs::read_to_string(&to).unwrap();
+    assert!(carried.ends_with(" - boulder\n"));
+    // The coins do not change either list. Require a fresh copy of both.
+    fs::remove_file(&from).unwrap();
+    fs::remove_file(&to).unwrap();
+    let purse = saved(&world, SENDER).1;
+    tell(&mut sender, &format!("give 37 coins {FRIEND}"), "Ok.");
+    assert_eq!(saved(&world, SENDER).1, purse - 37);
+    assert_eq!(saved(&world, FRIEND).1, before.1 + 37);
+    assert_eq!(fs::read_to_string(&from).unwrap(), posted);
+    assert_eq!(fs::read_to_string(&to).unwrap(), carried);
+    tell(&mut friend, "look", "gives you 37 gold coins.");
     let (left, _) = owns(&world, &mut friend, FRIEND);
     if left.len() != 1 || server.ended().is_some() {
         problems.push(format!("the friend has {left:?}"));

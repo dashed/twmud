@@ -47,7 +47,7 @@ pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<
 /// What the lists of the gods have of somebody who is in the world, as they are now.
 pub fn standing_of(world: &World, who: CharacterId) -> Option<Standing> {
     let logon = world.player_of(who)?.account.logon;
-    let (save, _) = written(world, who, 0, logon).ok()?;
+    let (save, _) = written(world, who, 0, logon, None).ok()?;
     Some(standing(save.save()))
 }
 
@@ -58,11 +58,39 @@ fn write_down(world: &mut World, who: CharacterId, room: i32, now: i64) -> Writt
     if !world.was_saved(who, now) {
         return Err(CannotSave::NoPlayer);
     }
-    written(world, who, room, now)
+    written(world, who, room, now, None)
+}
+
+/// A proposed player save does not yet change the clock, rent or worn
+/// flags. A posted item stays in hand until the delivery is certain.
+struct Preview {
+    rent: i32,
+    sent: Option<(ItemId, i32)>,
+}
+
+pub(super) fn proposed(
+    world: &World, who: CharacterId, now: i64, post: Option<(ItemId, u32)>,
+) -> Option<ToWrite> {
+    let room = super::saving::IN_THE_GAME;
+    let rent = crate::rent::Rates::of(room).asks(world, who);
+    let sent = if let Some((item, price)) = post {
+        let owner = world.to_save(who, UnixTime(now))?;
+        if owner.has != who || world.place(item) != Some(Place::Carried(who)) {
+            return None;
+        }
+        let left = owner.money.in_hand().checked_sub(price)?;
+        Some((item, left.cast_signed()))
+    } else {
+        None
+    };
+    let (save, _) = written(world, who, room, now, Some(Preview { rent, sent })).ok()?;
+    Some(save)
 }
 
 /// What a save has of somebody, who is only looked at.
-fn written(world: &World, who: CharacterId, room: i32, now: i64) -> WrittenDown {
+fn written(
+    world: &World, who: CharacterId, room: i32, now: i64, preview: Option<Preview>,
+) -> WrittenDown {
     let to_save = world.to_save(who, UnixTime(now));
     let to_save = to_save.ok_or(CannotSave::NoPlayer)?;
     let ToSave { login, player, .. } = to_save;
@@ -70,10 +98,20 @@ fn written(world: &World, who: CharacterId, room: i32, now: i64) -> WrittenDown 
     let names = names(to_save.about, login, player, &mut lost);
     let (password, more) = ShortText::cut(login.password().as_bytes());
     lost += more;
+    let mut character = numbers(&to_save, names, Private(password), room);
+    let omit = preview.and_then(|preview| {
+        character.rent = preview.rent;
+        character.times.played = player.account.played_through(now);
+        character.times.logon = now as i32;
+        preview.sent.map(|(item, coins)| {
+            character.points.gold = coins;
+            item
+        })
+    });
     let mut list = Equipment::default();
     let save = Save {
-        character: numbers(&to_save, names, Private(password), room),
-        items: items(world, to_save.has, &mut lost, &mut list).map_err(CannotSave::Items)?,
+        character,
+        items: items(world, to_save.has, &mut lost, omit, &mut list).map_err(CannotSave::Items)?,
         aliases: player.settings.aliases.to_save(),
     };
     Ok((ToWrite::new(Writable::of_the_world(save), list), lost))
@@ -95,17 +133,24 @@ fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Nam
 
 /// All that they wear and carry and a save keeps.
 fn items(
-    world: &World,
-    who: CharacterId,
-    lost: &mut usize,
-    list: &mut Equipment,
+    world: &World, who: CharacterId, lost: &mut usize, omit: Option<ItemId>, list: &mut Equipment,
 ) -> Result<Items, NotPacked> {
     let mut items = Items::default();
     let holder = |place| match place {
         Place::Worn(_, slot) => Holder::Worn(slot),
         _ => Holder::Carried,
     };
-    list.pack(world, world.to_write_down(who), holder, &mut items, lost)?;
+    let mut things = world.to_write_down(who);
+    // Keep every index used by the other containers. A posted item has
+    // no contents and is carried directly by the sender.
+    if let Some(omit) = omit {
+        for entry in &mut things {
+            if entry.item == omit {
+                entry.is_kept = false;
+            }
+        }
+    }
+    list.pack(world, things, holder, &mut items, lost)?;
     Ok(items)
 }
 

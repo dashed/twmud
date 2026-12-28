@@ -21,6 +21,8 @@ reservation("collecting", "server::files::Files::starts_collection").
 reservation("takes_receipt", "new_save").
 reservation("awaiting_collection", "server::files::Files::ends_collection").
 reservation("resolve_collection", "server::files::Files::ends_collection").
+reservation("giving", "server::files::Files::keep_delivery").
+reservation("delivery_settled", "server::files::Files::keep_delivery").
 uses(From, Owner, File, Line) :- reservation(Name, Owner), rust:method_call(From, Name, File, Line).
 uses(From, Owner, File, Line) :- reservation(Name, Owner), symbol(To, function, Name),
   startsWith(To, "game::player::renaming::HeldNames::"), ref(From, To, _, File, Line).
@@ -30,8 +32,26 @@ bad(From, File, Line) :- ref(From, "machine::install::collection::resume", _, Fi
   From != "tw::runtime::recover_saves".
 bad(From, File, Line) :- ref(From, "machine::install::collection::Receipt::for_player", _, File, Line),
   !at_save(From), !within(From, "machine::install::collection").
+% Both exact online images are held until the two files are settled.
+pair_step(From, File, Line) :- rust:method_call(From, "keep_delivery", File, Line).
+pair_step(From, File, Line) :- ref(From, "server::files::Files::keep_delivery", _, File, Line).
+at_pair(F) :- symbol(F, function, "saves_together"), within(F, "server::play").
+bad(From, File, Line) :- pair_step(From, File, Line), !at_pair(From).
 bad(From, File, Line) :- ref(From, "machine::install::handover::deliver", _, File, Line),
   From != "server::files::Files::keep_delivery".
 bad(From, File, Line) :- ref(From, "machine::install::handover::resume_delivery", _, File, Line),
   From != "tw::runtime::recover_saves".
+bad(From, File, Line) :- ref(From, "game::player::saving::handover::Pair::with_posted_item", _, File, Line),
+  !within(From, "game::mail::sending").
+bad(From, File, Line) :- rust:method_call(From, "record_delivery", File, Line),
+  From != "server::files::Files::keep_delivery".
+bad(From, File, Line) :- ref(From, "game::player::saving::handover::Pair::record_delivery", _, File, Line),
+  From != "server::files::Files::keep_delivery".
+% Only the letter writer and the confirmed two-file transfer may spend
+% the sender's coins and take away the posted item.
+posted("game::mail::sent"). posted("game::mail::sending::sent").
+bad(From, File, Line) :- posted(To), ref(From, To, Kind, File, Line), Kind != "method",
+  symbol(From, function, _),
+  !within(From, "game::mail::sending"),
+  From != "game::player::saving::handover::Pair::record_delivery".
 bad(From, File, Line), ships(From, _)

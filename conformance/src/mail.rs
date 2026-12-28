@@ -126,6 +126,13 @@ pub struct Ours {
     pub cannot_save: Option<InFile>,
     /// What an emergency save could take before and after the reservation.
     pub at_collection: Option<(usize, usize)>,
+    /// Compare one prepared pair with both ordinary saves in the same scene.
+    pub check_pair: bool,
+    /// Coins and carried items eligible for the first emergency save.
+    pub at_delivery: Option<(i64, usize)>,
+    /// A prepared pair still needs recovery when the command would go on.
+    pub stop_at_pair: bool,
+    pub held: bool,
 }
 
 /// What somebody types, or that they come into the game.
@@ -193,8 +200,53 @@ impl telling::Ours<'_> {
     }
 }
 
+/// The two exact images of an uninterrupted transfer. The disk with
+/// interruptions exercises the original fallback in the same histories.
+pub fn paired(
+    pair: game::player::saving::handover::Pair,
+    world: &mut World,
+    files: &mut Files,
+) -> Option<game::player::saving::handover::Outcome> {
+    use game::player::saving::handover::{Outcome, To};
+
+    let apart = game::last_corpse::settle(world, files);
+    let (sender, to) = pair.files();
+    let (target, bytes) = match to {
+        To::Hand(body) => (save_of(body.name.as_str()), &body.bytes),
+        To::Letters { name, bytes, .. } => (letters_of(name.as_str()), bytes),
+    };
+    files.all.insert(target, bytes.clone());
+    files.all.insert(save_of(sender.name.as_str()), sender.bytes.clone());
+    pair.record_delivery(world, apart);
+    Some(Outcome::Written)
+}
+
 /// Everybody whose save is written is an [`Event::Saved`].
 impl Saving for telling::Ours<'_> {
+    fn transfer_pending(&self) -> bool {
+        self.mail.held
+    }
+
+    fn saves_together(
+        &mut self,
+        prepare: impl FnOnce(&Self) -> Option<game::player::saving::handover::Pair>,
+    ) -> Option<game::player::saving::handover::Outcome> {
+        if !self.mail.check_pair {
+            return None;
+        }
+        let pair = prepare(self)?;
+        self.mail.check_pair = false;
+        if self.mail.stop_at_pair {
+            self.mail.held = true;
+            return Some(game::player::saving::handover::Outcome::Recovering);
+        }
+        let sender = self.land.number(pair.files().0.who);
+        let done = paired(pair, &mut self.land.world, &mut self.mail.files);
+        let carried = &self.wares()[sender];
+        self.mail.at_delivery = Some((carried.0, carried.1.len()));
+        done
+    }
+
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
         let Ours {
             files, cannot_save, ..

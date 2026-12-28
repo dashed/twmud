@@ -26,8 +26,19 @@ fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut W
     let _ = files.has_player_file(to);
 }
 
-fn outside_recovery(files: &mut Files, to: &FileName) {
+fn outside_delivery(
+    files: &mut Files, [pair, other, last]: [game::player::saving::handover::Pair; 3], world: &mut World,
+    to: &FileName, apart: impl Fn() -> Apart,
+) {
     use machine::install::handover::{self, Target};
+    let (from, _) = pair.files();
+    let _ = files.changing.giving(from.who, &from.name, to, None); //~ one-collection
+    let _ = files.changing.delivery_settled(&from.name, to, |_| {}); //~ one-collection
+    let _ = HeldNames::delivery_settled(&mut files.changing, &from.name, to, |_| {}); //~ one-collection
+    let _ = files.changing.may_save(to);
+    last.record_delivery(world, apart()); //~ one-collection
+    let _ = files.keep_delivery(pair, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
+    let _ = Files::keep_delivery(files, other, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
     let _ = handover::deliver(&files.lib, Target::Player, to, to, b"", b""); //~ one-collection
     let _ = handover::resume_delivery(&files.lib); //~ one-collection
 }

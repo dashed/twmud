@@ -715,6 +715,7 @@ fn whatever_is_in_a_letter_and_a_save_is_told() {
 #[test]
 fn a_file_that_is_there_is_no_file_that_is_not() {
     let goods = goods();
+    let mut paid = Vec::new();
     for ben in [false, true] {
         let scene = with_a_ring(ben);
         let mut ours = Ours::with_goods(&scene, &goods);
@@ -736,6 +737,33 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
         // Whoever has sent a letter is saved without the ring, and whoever gave it to somebody is not.
         let saved = |who| events.contains(&Event::Saved(who, false));
         assert_eq!([saved(0), saved(1)], [!ben, ben]);
+
+        // Her ordinary save after posting is the same in both scenes.
+        // The second scene refuses confirmation before saving her.
+        if !ben {
+            paid = files.all["save/ann"].clone();
+        }
+        let mut paired = Ours::with_goods(&scene, &goods);
+        paired.is_saved_as("ben");
+        paired.has_coins(0, 1000);
+        paired.carries(0, &RING);
+        paired.mail.check_pair = true;
+        let dispatched = paired.mails(0, Mails::Post, b" ring ben");
+        assert!(!paired.mail.check_pair, "{dispatched:?}");
+        assert_eq!(paired.mail.at_delivery, Some((500, 0)), "at delivery, online={ben}");
+        // The paired save is one operation. Everybody still reads the
+        // same messages as when the two files are written separately.
+        let read = |event: &&Event| matches!(event, Event::Read(..));
+        assert!(
+            dispatched
+                .iter()
+                .filter(read)
+                .eq(events.iter().filter(read)),
+            "{dispatched:?} beside {events:?}"
+        );
+        assert_eq!(paired.wares(), ours.wares());
+        assert_eq!(paired.mail.files.all["save/ann"], paid);
+        assert_eq!(paired.mail.files.all[file], files.all[file]);
         if !ben {
             // His letter is still there when the unlink itself is refused.
             let here = with_a_ring(true);
@@ -744,12 +772,22 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
             back.mail.files.fault = Some(Fault::Fails(file.into()));
             let denied = back.mails(1, Mails::Receive, b"");
             assert_eq!(back.mail.at_collection, Some((0, 0)), "refused collection");
+            let tells = |events: &[Event], words: &str| {
+                events
+                    .iter()
+                    .filter_map(text)
+                    .any(|line| line.contains(words))
+            };
+            assert!(tells(&denied, "cannot write down"));
+            assert!(!tells(&denied, "She hands you") && !tells(&denied, "POP!"));
             assert!(back.mail.files.all.contains_key(file), "{denied:?}");
             assert!(back.wares()[1].1.is_empty());
             // Only the directory flush fails now. The only copy is in his save.
             back.mail.files.fault = Some(Fault::IsNotFlushed(file.into()));
             let got = back.mails(1, Mails::Receive, b"");
             assert_eq!(back.mail.at_collection, Some((0, 1)), "accepted collection");
+            assert!(tells(&got, "She hands you") && tells(&got, "POP!"));
+            assert!(!tells(&got, "cannot write down"));
             assert!(!back.mail.files.all.contains_key(file), "{got:?}");
             let saved = Save::decode(&back.mail.files.all["save/ben"]).unwrap();
             assert_eq!(saved.objects.len(), 1, "{got:?}");
@@ -766,7 +804,49 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
                 &back.mail.files.all["save/ben"],
             );
             let again = back.mails(1, Mails::Receive, b"");
+            assert!(tells(&again, "nothing in storage"));
+            assert!(!tells(&again, "She hands you") && !tells(&again, "POP!"));
             assert_eq!(back.wares()[1].1.len(), 1, "{again:?}");
+        }
+    }
+
+    // As in the two orcs in the gifts story, the second item goes to
+    // somebody else. The first pair must have finished before it moves.
+    let mut scene = with_a_ring(true);
+    let cid = with_a_ring(false).land.characters.pop().unwrap();
+    scene.land.characters.push(cid);
+    scene.connections.push(Some(2));
+    for (held, stops, refused) in [
+        (false, false, false),
+        (false, false, true),
+        (false, true, false),
+        (true, false, false),
+    ] {
+        use game::world::live::Place::Carried;
+
+        let mut game = Ours::with_goods(&scene, &goods);
+        for _ in 0..2 {
+            game.carries(0, &RING);
+        }
+        let [ann, ben, cid] = [0, 1, 2].map(|i| game.land.characters[i]);
+        let rings: Vec<_> = game.land.world.items_in(Carried(ann)).collect();
+        assert_eq!(rings.len(), 2);
+        game.mail.check_pair = !refused;
+        game.mail.stop_at_pair = stops;
+        game.mail.cannot_save = refused.then_some(InFile::Last);
+        let next = game::player::saving::handing(&mut game, |game, hands| {
+            hands.give(game, rings[0], ben).unwrap();
+            game.mail.held = held;
+            hands.give(game, rings[1], cid)
+        });
+        let interrupted = held || stops;
+        assert_eq!(game.mail.held, interrupted);
+        assert_eq!(next.is_err(), interrupted);
+        assert_eq!(game.land.world.place(rings[0]), Some(Carried(ben)));
+        let keeps = if interrupted { ann } else { cid };
+        assert_eq!(game.land.world.place(rings[1]), Some(Carried(keeps)));
+        if interrupted {
+            assert!(game.mail.files.all.is_empty());
         }
     }
 }

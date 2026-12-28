@@ -47,6 +47,12 @@ pub struct Account {
     pub deletion: i16,
 }
 
+impl Account {
+    pub(crate) fn played_through(&self, now: i64) -> i32 {
+        self.played.wrapping_add((now - self.logon) as i32)
+    }
+}
+
 /// What they are and know. Effects and worn items can add to a skill, which is not in here: see
 /// [`skill`](crate::effects::numbers::skill).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -239,7 +245,7 @@ impl World {
             return false;
         };
         let account = &mut player.account;
-        account.played = account.played.wrapping_add((now - account.logon) as i32);
+        account.played = account.played_through(now);
         account.logon = now;
         if let Some(mut effects) = self.effects_mut(has) {
             effects.saved();

@@ -1,8 +1,9 @@
 //! What happens to the file of a player, and the world that has to know of it.
 //!
 //! What is in the save of somebody who is not in the world counts for the limits of the zones, so the
-//! world keeps what each file has. It hears of that here only: nothing of `game` writes such a file but
-//! [`ToWrite::install`], and nothing deletes one but [`delete`]. Whoever has the files has to be given
+//! world keeps what each file has. [`ToWrite::install`] and the paired
+//! [`record_delivery`](super::saving::handover::Pair::record_delivery) report each new file
+//! through this module. Nothing deletes one but [`delete`]. Whoever has the files has to be given
 //! a [`ToWrite`] or a [`ToDelete`] for that, which nobody else can make.
 
 use std::fmt;
@@ -98,6 +99,14 @@ impl ToWrite {
 
     pub fn save(&self) -> &Save {
         self.0.save()
+    }
+
+    pub fn of_a_god(&self) -> bool {
+        self.save().character.trust > 0
+    }
+
+    pub(super) fn for_delivery(&self) -> Option<(FileName, Vec<u8>)> {
+        self.0.image::<()>().ok()
     }
 
     /// The bytes of the file, for whoever only looks.

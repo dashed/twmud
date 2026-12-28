@@ -155,6 +155,8 @@ saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_t
 saves	proof	kani	game::player::renaming::proofs::neither_name_can_be_used_while_in_doubt	proved	linux
 saves	proof	kani	game::player::renaming::proofs::the_reader_gets_only_one_receipt	proved	linux
 saves	proof	kani	game::player::renaming::proofs::only_the_winning_receipt_reports_a_change	proved	linux
+saves	proof	kani	game::player::renaming::proofs::a_delivery_keeps_both_names_until_it_settles	proved	linux
+saves	proof	kani	game::player::renaming::proofs::a_letter_only_reserves_the_senders_save	proved	linux
 saves	proof	kani	rules::name::proofs::a_bad_spelling_gets_no_file	proved	linux
 saves	proof	kani	rules::name::proofs::every_good_name_is_lowercase	proved	linux
 saves	proof	kani	rules::name::proofs::the_letters_and_their_folder	proved	linux
@@ -1259,6 +1261,7 @@ letters	live	suite	letters::said::everybody_reads_the_same_of_letters	ok	any
 letters	live	suite	letters::said::a_file_that_is_there_is_no_file_that_is_not	ok	any
 letters	proof	kani	rules::install::collection::proofs::one_letter_or_one_delivery	proved	linux
 letters	proof	kani	rules::install::handover::proofs::both_files_after_a_delivery	proved	linux
+letters	proof	kani	game::player::saving::proofs::one_recipient_at_a_time	proved	linux
 saves	proof	kani	rules::install::proofs::only_the_proposed_file_confirms_a_swap	proved	linux
 letters	live	suite	letters::an_item_is_read_as_it_was_written	ok	any
 letters	live	suite	letters::whatever_else_is_wrong_is_said	ok	any

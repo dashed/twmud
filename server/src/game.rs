@@ -323,7 +323,7 @@ impl<P> Play<'_, P> {
     }
 
     fn install_save(&mut self, save: player::ToWrite) -> Result<Installed, InFile> {
-        let is_god = save.save().character.trust > 0;
+        let is_god = save.of_a_god();
         let now = self.game.heart.now();
         let installed = save.install(&mut self.game.world, &mut self.game.files.of_players(now));
         let installed = match installed {

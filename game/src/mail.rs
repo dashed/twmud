@@ -36,6 +36,7 @@ mod sending;
 
 use file::Letter;
 pub use sending::sends;
+pub(crate) use sending::sent;
 
 /// Where the letters are, and the saves of those who are not in the game.
 pub trait Letters: Saves {
