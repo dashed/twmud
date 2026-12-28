@@ -82,12 +82,23 @@ pub fn number_of(world: &World, who: CharacterId) -> Option<u32> {
 /// Which one it is of all items with the first name of one of them: `GetUName`. None if it is gone.
 pub fn number_of_item(world: &World, item: ItemId) -> Option<u32> {
     let names = world.item(item)?.name.as_bytes();
+    let items = world.items().map(|(id, is)| (id, is.name.as_bytes()));
+    Some(number_among_items(item, names, items))
+}
+
+/// `GetUName` tries the first word of each item against all the names of the one
+/// being numbered. The items come newest first, including the item itself.
+pub fn number_among_items<'a, I: Eq>(
+    item: I,
+    names: &[u8],
+    items: impl Iterator<Item = (I, &'a [u8])>,
+) -> u32 {
     let mut number = 0;
-    for (other, is) in world.items() {
-        number += u32::from(is_named(first_letters(is.name.as_bytes()), names));
+    for (other, named) in items {
+        number += u32::from(is_named(first_letters(named), names));
         if other == item {
             break;
         }
     }
-    Some(number)
+    number
 }

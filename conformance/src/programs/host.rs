@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
 use game::effects::change::Flags;
-use game::find::{first_letters, is_named};
+use game::find::{is_named, unseen};
 use game::moment::{Acting, Deaths, Here, Holds, Moment};
 use game::program::{
     Act, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
@@ -1137,15 +1137,11 @@ impl World for Host<'_> {
     fn rank_of_item(&self, item: Here<What>) -> i64 {
         let item = item.id();
         let names = self.what(item).text("name");
-        let mut count = 0;
-        for other in self.thing(Id::World).list("items") {
-            let other_names = self.what(What(*other)).text("name");
-            count += i64::from(is_named(first_letters(other_names), names));
-            if *other == item.0 {
-                break;
-            }
-        }
-        count
+        let items = self.thing(Id::World).list("items").iter().map(|&id| {
+            let other = What(id);
+            (other, self.what(other).text("name"))
+        });
+        i64::from(unseen::number_among_items(item, names, items))
     }
 
     fn item_with_script(&self, item: Here<What>) -> Option<number::ItemNumber> {
