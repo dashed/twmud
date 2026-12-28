@@ -12,7 +12,7 @@ use crate::effects::lasting::{Effect, Lasts};
 use crate::effects::race;
 use crate::find::{self, People, Things, Wanted, first_letters};
 use crate::oneself::name_of_effect;
-use crate::program::Owner;
+use crate::program::{Owner, Value};
 use crate::recovery;
 use crate::sight::can_see;
 use crate::skills::Skill;
@@ -335,6 +335,7 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
     sheet.put(leader.map_or(&b"NOBODY"[..], |leader| name_of(world, leader)));
     sheet.put("'\n\rFollowers are:\n\r");
     sheet.list(world.followers(other).map(|one| name_of(world, one)));
+    variables(&mut sheet, world, other);
 
     let flags = world.flags_of(other)?;
     let kinds = flags.immunity;
@@ -356,6 +357,38 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
         lasts(&mut sheet, world, effect);
     }
     Some(sheet)
+}
+
+/// Their variables, beginning with the last one added. For a reference the
+/// kind and a single digit say whether there is anything in it.
+fn variables(sheet: &mut Sheet, world: &World, other: CharacterId) {
+    let list = world.variables_of(Owner::Character(other));
+    let mut variables = list.iter().peekable();
+    if variables.peek().is_none() {
+        return;
+    }
+    sheet.put("Variables are:\n\r");
+    for (name, value) in variables {
+        sheet.put("  ");
+        sheet.put(name);
+        sheet.put(&b"          "[name.len().min(10)..]);
+        sheet.put(": ");
+        match value {
+            Value::None => sheet.put("-NULL-"),
+            Value::Number(n) => sheet.form(format_args!("{n}")),
+            Value::Text(text) => sheet.put(text.bytes()),
+            Value::Character(id) => {
+                let held = id.and_then(|id| world.character(id)).is_some();
+                sheet.form(format_args!("(char){}", u8::from(held)));
+            }
+            Value::Item(id) => {
+                let held = id.and_then(|id| world.item(id)).is_some();
+                sheet.form(format_args!("(obj){}", u8::from(held)));
+            }
+            Value::Room(id) => sheet.form(format_args!("(room){}", u8::from(id.is_some()))),
+        }
+        sheet.put("\n\r");
+    }
 }
 
 /// Up to their classes.

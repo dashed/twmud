@@ -6637,6 +6637,11 @@ fn programs(seed: u64) -> History {
             &[(ANN, "say clearflag"), (ANN, "hit propgod")],
             8,
         )
+        .step(
+            "the referee looks",
+            &[(GOD, "stat propann"), (GOD, ""), (GOD, "")],
+            8,
+        )
         .stop()
 }
 
@@ -10439,6 +10444,10 @@ fn programs_do_the_same() {
             ("the referee comes", GOD, "Arena Pkill is now turned on"),
             ("two colours", ANN, teams),
             ("one colour", ANN, god),
+            ("the referee looks", GOD, "Mpstate: 7"),
+            ("the referee looks", GOD, "Total     : 7"),
+            ("the referee looks", GOD, "Known     : A Mixed Tale"),
+            ("the referee looks", GOD, "Affected by:"),
         ],
         &[("two colours", ANN, god), ("one colour", ANN, teams)],
     );
