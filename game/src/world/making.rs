@@ -401,11 +401,7 @@ pub(crate) fn with_property(
     Some((item, added))
 }
 
-fn varied(
-    number: KindRef<ItemNumber>,
-    like: ItemTraits,
-    random: &mut impl Random,
-) -> (Item, bool) {
+fn varied(number: KindRef<ItemNumber>, like: ItemTraits, random: &mut impl Random) -> (Item, bool) {
     const HIGHEST_LEVEL: i64 = 125;
     let mut item = copied(number, like, false, random);
     if item.cost > COSTLY {

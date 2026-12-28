@@ -21,9 +21,7 @@ pub(super) fn copy(stage: &mut impl Magic, working: &Working, item: ItemId) {
     }
     let world = stage.world();
     // What is of no kind has no limit.
-    let count = world
-        .item(item)
-        .and_then(|of| world.item_count(of.entry()));
+    let count = world.item(item).and_then(|of| world.item_count(of.entry()));
     let chance = count.map_or(RARELY, |count| chance(count.limit, count.all()));
     let is_carried = matches!(world.place(item), Some(Place::Carried(_)));
 

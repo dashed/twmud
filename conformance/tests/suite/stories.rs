@@ -10650,8 +10650,12 @@ fn load_keeps_the_kind_chosen_by_name() {
                  12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n"
             )
         };
-        edit(&world, "tinyworld.mob", DUMMY, |_| fox("red") + &fox("blue"));
-        edit(&world, "tinyworld.obj", BAG, |_| bell("red") + &bell("blue"));
+        edit(&world, "tinyworld.mob", DUMMY, |_| {
+            fox("red") + &fox("blue")
+        });
+        edit(&world, "tinyworld.obj", BAG, |_| {
+            bell("red") + &bell("blue")
+        });
         world
     }
     let trial = |seed| {

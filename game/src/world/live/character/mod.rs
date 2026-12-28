@@ -447,10 +447,7 @@ impl Character {
         state: Option<i32>,
     ) {
         if let Who::Monster(Monster {
-            entry,
-            name,
-            plays,
-            ..
+            entry, name, plays, ..
         }) = &self.who
         {
             let name = [name.as_bytes(), player].join(&b' ');
