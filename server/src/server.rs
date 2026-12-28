@@ -272,9 +272,10 @@ impl<H: Host> Server<H> {
     /// very first player arrives.
     pub fn before_wait(&mut self, now: UnixTime) {
         let mut play = self.game.play(&mut self.sessions);
-        self.who.before_wait(now, &mut self.host, &mut play, |play, address, host| {
-            play.sessions.hostname(address, |from| host.lookup(from))
-        });
+        self.who
+            .before_wait(now, &mut self.host, &mut play, |play, address, host| {
+                play.sessions.hostname(address, |from| host.lookup(from))
+            });
     }
 
     /// All that is done four times in a second, once. It begins now.

@@ -213,10 +213,7 @@ impl Host for Port {
     type Line = TcpStream;
     type Visitor = Visitor;
 
-    fn accept_who(
-        &mut self,
-        _: super::who::Pass,
-    ) -> io::Result<Option<(Visitor, Vec<u8>)>> {
+    fn accept_who(&mut self, _: super::who::Pass) -> io::Result<Option<(Visitor, Vec<u8>)>> {
         let Some(listener) = &self.who else {
             return Ok(None);
         };

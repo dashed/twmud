@@ -194,11 +194,15 @@ fn ours(which: &str, waits: u64) -> String {
         trace.record(&mut game);
         let record = |step: &str, waited: u64| {
             let seen = trace.calls.borrow();
-            visit.step(step, (), json!({
-                "polls": seen.matches("poll;").count(),
-                "answers": seen.matches("Players : ").count(),
-                "waits": waited,
-            }));
+            visit.step(
+                step,
+                (),
+                json!({
+                    "polls": seen.matches("poll;").count(),
+                    "answers": seen.matches("Players : ").count(),
+                    "waits": waited,
+                }),
+            );
         };
         match (which, pass) {
             ("idle", 0) => record("idle", 0),
@@ -230,11 +234,15 @@ fn ours(which: &str, waits: u64) -> String {
         check.finish(&mut host, &mut game);
         trace.record(&mut game);
         let seen = trace.calls.borrow();
-        visit.step("finish", (), json!({
-            "polls": seen.matches("poll;").count(),
-            "answers": seen.matches("Players : ").count(),
-            "closes": seen.matches("close;").count(),
-        }));
+        visit.step(
+            "finish",
+            (),
+            json!({
+                "polls": seen.matches("poll;").count(),
+                "answers": seen.matches("Players : ").count(),
+                "closes": seen.matches("close;").count(),
+            }),
+        );
     }
     spock_trace::Spec::new(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/first_wait.spock"),
@@ -250,7 +258,10 @@ fn ours(which: &str, waits: u64) -> String {
 fn the_first_wait() {
     // Hold the real reply for the shortest delay that breaks the faulty model.
     let reports = conformance::spock::check("spec/first_wait.spock").unwrap();
-    let fault = reports.iter().find(|r| r["model"] == "bug_polls_while_waiting").unwrap();
+    let fault = reports
+        .iter()
+        .find(|r| r["model"] == "bug_polls_while_waiting")
+        .unwrap();
     let last = fault["trace"].as_array().unwrap().last().unwrap();
     let waits = last["state"]["waits"].as_u64().unwrap();
     assert_eq!(waits, 2);

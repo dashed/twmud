@@ -111,12 +111,7 @@ pub fn totals(game: &impl Telling) -> Totals {
 
 /// whod.c has all display bits clear. A linked, visible player gets
 /// one blank line. Keep the spelling of MUDNAME and the write boundaries.
-pub fn serve(
-    game: &mut impl Telling,
-    totals: Totals,
-    from: &[u8],
-    mut write: impl FnMut(&[u8]),
-) {
+pub fn serve(game: &mut impl Telling, totals: Totals, from: &[u8], mut write: impl FnMut(&[u8])) {
     let Totals { players, gods } = totals;
     let note = [b"WHO request from ".as_slice(), from, b" served."].concat();
     all_gods_read(game, &note);
@@ -143,22 +138,26 @@ mod proofs {
         let mut calls = 0u8;
         let released = Cell::new(0);
         let announced = Cell::new(false);
-        let result = open(game, |_| announced.set(true), |port| {
-            assert!(announced.get());
-            calls += 1;
-            let fail = if calls == 1 {
-                assert!(port > game);
-                second_fails
-            } else {
-                assert_eq!(port, game);
-                game_fails
-            };
-            if fail {
-                Err(port)
-            } else {
-                Ok((port, Held(&released)))
-            }
-        });
+        let result = open(
+            game,
+            |_| announced.set(true),
+            |port| {
+                assert!(announced.get());
+                calls += 1;
+                let fail = if calls == 1 {
+                    assert!(port > game);
+                    second_fails
+                } else {
+                    assert_eq!(port, game);
+                    game_fails
+                };
+                if fail {
+                    Err(port)
+                } else {
+                    Ok((port, Held(&released)))
+                }
+            },
+        );
         assert_eq!(announced.get(), game < u16::MAX);
         assert_eq!(released.get(), u8::from(result.is_err() && calls == 2));
         let result = result.map(|((a, _), (b, _))| (a, b));
@@ -175,7 +174,10 @@ mod proofs {
             assert_eq!(calls, 2);
             assert_eq!(result, Ok((game, game + 1)));
         }
-        assert_eq!(released.get(), calls - u8::from(calls != 0 && result.is_err()));
+        assert_eq!(
+            released.get(),
+            calls - u8::from(calls != 0 && result.is_err())
+        );
         kani::cover!(calls == 0, "no next port");
         kani::cover!(calls == 1, "the first opening failed");
         kani::cover!(calls == 2 && result.is_err(), "the game failed to open");
