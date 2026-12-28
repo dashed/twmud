@@ -6580,7 +6580,27 @@ fn programs(seed: u64) -> History {
 /// with it, or else he could lose it, and Ann would not have it back.
 fn gifts(seed: u64) -> History {
     fn world(label: &str) -> World {
-        let world = world_with(label, &["M 0 545 1 3111", "M 0 546 1 3111"]);
+        let world = world_with(label, &["M 0 545 1 3111", "M 0 546 1 3111", "L 0 3032 11"]);
+        // Only one of the owls teaches mana. Of the two matching
+        // charms, only the one with the limit makes the master's list.
+        edit(&world, "tinyworld.mob", 21, |_| {
+            let owl = |color| {
+                format!(
+                    "#21\n{color}owl~\na {color} owl~\nA {color} owl.\n~\nGrey.\n~\n\
+                     3 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+                )
+            };
+            owl("red") + &owl("blue")
+        });
+        edit(&world, "tinyworld.obj", BAG, |_| {
+            let charm = |color| {
+                format!(
+                    "#{BAG}\n{color}charm~\na {color} charm~\nA {color} charm.~\n~\n\
+                     12 0 1\n0 0 0 0\n1 1 0\n0 0 0\nA\n12 20\n"
+                )
+            };
+            charm("red") + &charm("blue")
+        });
         edit(&world, "tinyworld.mob", DUMMY, toughen);
         edit(&world, "tinyworld.mob", WALKER, |monster| {
             toughen(monster).replace("dummy~", "orc~")
@@ -6597,6 +6617,7 @@ fn gifts(seed: u64) -> History {
     (bob.points.mana, bob.points.max_mana) = (900, 900);
     bob.objects = vec![torch()];
     let [_, _, _, mut god] = people([ROAD; 4]);
+    god.points.exp = 0;
     god.points.gold = 0;
     god.points.moves = 100;
     god.points.max_move = 100;
@@ -6663,6 +6684,21 @@ fn gifts(seed: u64) -> History {
         )
         .step("the small orc", &[(GOD, "give thing lattimore")], 3)
         .step("still in hand", &[(GOD, "inventory")], 3)
+        .step(
+            "two owls",
+            &[
+                (GOD, "goto 3110"),
+                (GOD, "load m redowl"),
+                (GOD, "load m blueowl"),
+                (GOD, "load o full redcharm"),
+                (GOD, "load o full bluecharm"),
+            ],
+            8,
+        )
+        .step("the right charm", &[(GOD, "give redcharm redowl")], 3)
+        .step("the other charm", &[(GOD, "give bluecharm redowl")], 3)
+        .step("the other owl", &[(GOD, "give redcharm blueowl")], 3)
+        .step("keeps the gift", &[(GOD, "inventory")], 2)
         .stop()
 }
 
@@ -10289,11 +10325,17 @@ fn gifts_do_the_same() {
             ("kept", GOD, "thing 1"),
             ("the small orc", GOD, "looks at thing 1 curiously."),
             ("still in hand", GOD, "thing 1"),
+            ("the right charm", GOD, "You need to be more experienced"),
+            ("the other charm", GOD, "Thank you, but that's useless to me."),
+            ("the other owl", GOD, "You give a red charm to a blue owl"),
+            ("keeps the gift", GOD, "a blue charm"),
         ],
         &[
             ("a refusal", GOD, "Held at "),
             ("a farewell", GOD, "Heard nice"),
             ("a farewell", GOD, "gives you thing 1."),
+            ("the other owl", GOD, "I think I'll be nice today."),
+            ("keeps the gift", GOD, "a red charm"),
         ],
     );
     told.are_read(&[

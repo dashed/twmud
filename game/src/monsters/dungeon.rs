@@ -14,7 +14,7 @@ use crate::telling::{Act, Phrase, Stage, Telling, To};
 use crate::world::code::name_of_change;
 use crate::world::flags::ItemFlags;
 use crate::world::live::lessons::{Lesson, Note, Refusal, Warning};
-use crate::world::live::{CharacterId, Gone, ItemId, Kind, World};
+use crate::world::live::{CharacterId, Gone, ItemId, World};
 use crate::world::number::MonsterNumber;
 use crate::world::trust;
 use rules::position::Position;
@@ -104,7 +104,7 @@ pub fn command(
     }
     match command {
         LIST => {
-            if let Some(kind) = kind(scene.world(), teacher)
+            if let Some(kind) = scene.world().numbered_monster(teacher)
                 && let Some(lesson) = asks(scene, teacher, kind)
             {
                 list(scene, teacher, who, lesson);
@@ -113,13 +113,6 @@ pub fn command(
         }
         GIVE => give(scene, who, argument),
         _ => false,
-    }
-}
-
-fn kind(world: &World, who: CharacterId) -> Option<MonsterNumber> {
-    match world.character(who)?.kind() {
-        Kind::Monster(kind) => Some(kind),
-        Kind::Player => None,
     }
 }
 
@@ -193,7 +186,7 @@ fn give(scene: &mut (impl Making + Speaking), who: CharacterId, argument: &[u8])
         scene.tell(who, "To whom?\n\r");
         return false;
     };
-    let Some(kind) = kind(scene.world(), teacher) else {
+    let Some(kind) = scene.world().numbered_monster(teacher) else {
         return false;
     };
     if Lesson::of(kind).is_none() || shops::kept_by(scene.world(), teacher).is_some() {

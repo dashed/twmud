@@ -2,7 +2,7 @@
 //! each kind keeps its list, while each teacher remembers a single choice.
 
 use super::search::Duty;
-use super::{CharacterId, Condition, Conditions, Kind, World};
+use super::{CharacterId, Condition, Conditions, World};
 use crate::class::{Class, ClassSet};
 use crate::random::Random;
 use crate::skills::Skill;
@@ -297,26 +297,29 @@ impl World {
         item: ItemId,
     ) -> Result<Option<Note>, Refusal> {
         use Refusal::Gone;
-        let Kind::Monster(kind) = self.character(teacher).ok_or(Gone)?.kind() else {
-            return Err(Gone);
-        };
+        let kind = self.numbered_monster(teacher).ok_or(Gone)?;
         let lesson = Lesson::of(kind).ok_or(Gone)?;
         if self.place(item) != Some(Place::Carried(who))
             || self.room_of(teacher) != self.room_of(who)
         {
             return Err(Gone);
         }
-        let number = self.item(item).ok_or(Gone)?.number();
+        let entry = self.item(item).ok_or(Gone)?.entry();
+        let number = self.item_kinds().indexed_number(entry);
         let modifier = self
             .offerings(lesson)
             .iter()
             .rev()
-            .find(|one| one.number == number)
+            .find(|one| Some(one.number) == number)
             .map(|one| one.modifier);
         if modifier.is_some() {
-            self.wants_now(teacher, Some(number));
+            self.wants_now(teacher, number);
         }
-        let right = self.wants(teacher).unwrap_or(ItemNumber::NONE) == number;
+        let right = match self.wants(teacher) {
+            Some(wanted) => number == Some(wanted),
+            // Both the empty list and an item without any kind have index -1.
+            None => self.item_kinds().place(entry).is_none(),
+        };
         let pupil = self.character(who).ok_or(Gone)?;
         if pupil.player().is_none() {
             return Err(Gone);
