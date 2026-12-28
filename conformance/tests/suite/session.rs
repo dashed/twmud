@@ -1544,7 +1544,7 @@ fn whoever_dies_before_they_have_played_has_their_gold_in_the_bank() {
 fn a_whole_text_leaves_the_pages_of_another() {
     let mut both = Both::new(Game::start(Build::Normal));
     both.start_again(1);
-    let client = comes_new(&mut both, "zorbane", &["1"]);
+    let client = comes_new(&mut both, "zorbane", &["3", "1"]);
     assert_eq!(both.at(client), Some(At::Playing));
     let name = Name::saved(b"Zorbane".to_vec());
     let text = |line: &str, lines| line.repeat(lines).into_bytes();
