@@ -441,8 +441,17 @@ impl Server<'_> {
 
     /// Or why there is no greeting.
     fn open(&self, parser: Parser) -> Result<Client, String> {
+        self.greeting(|port| Client::open(port, parser))
+    }
+
+    /// Take plain text and check separately that the game respected the choice.
+    pub fn watching_refusal(&self) -> Result<Client, String> {
+        self.greeting(Client::watching_refusal)
+    }
+
+    fn greeting(&self, open: impl FnOnce(u16) -> Result<Client, String>) -> Result<Client, String> {
         let _turn = self.connecting.lock().unwrap_or_else(|e| e.into_inner());
-        Client::open(self.ports.first, parser)
+        open(self.ports.first)
     }
 
     /// Connect without waiting for the greeting, which a server that is held does not send.
@@ -473,12 +482,14 @@ pub trait Page: Send + Sync {
 pub struct Client {
     stream: TcpStream,
     parser: Parser,
+    /// Listens only. Every reply still comes from the actual client.
+    observer: Option<Parser>,
     /// A plain terminal that leaves a GMCP offer unanswered.
     pub(crate) ignores_gmcp: bool,
     unread: Vec<u8>,
     pub(crate) page: Option<Box<dyn Page>>,
     transcript: Vec<u8>,
-    /// The GMCP messages so far, if this client takes them.
+    /// GMCP messages heard by the client or its passive observer.
     pub gmcp: Vec<Vec<u8>>,
     /// The server has asked for typing not to be shown.
     pub hidden: bool,
@@ -510,9 +521,27 @@ impl Client {
         Client::open(port, Parser::new()).ok()
     }
 
-    fn open(port: u16, parser: Parser) -> Result<Client, String> {
+    /// Use the same greeting for the supervised server and a child of the test.
+    pub fn open(port: u16, parser: Parser) -> Result<Client, String> {
+        Self::greeting(port, parser, None)
+    }
+
+    /// Decline GMCP. A second parser sees the offer and would decode
+    /// any panels the server sent in spite of the refusal.
+    pub fn watching_refusal(port: u16) -> Result<Client, String> {
+        Self::greeting(port, Parser::new(), Some(Parser::with_gmcp()))
+    }
+
+    /// Both games offer GMCP before the greeting. Neither sends WONT
+    /// for the first refusal, so the observer must still be listening.
+    pub fn heard_no_panels(&self) -> bool {
+        self.observer.as_ref().is_some_and(Parser::gmcp_on) && self.gmcp.is_empty()
+    }
+
+    fn greeting(port: u16, parser: Parser, observer: Option<Parser>) -> Result<Client, String> {
         let client = Client::dial(port, parser);
         let mut client = client.map_err(|e| format!("cannot connect: {e}"))?;
+        client.observer = observer;
         if client.wait_for(&["wish to be known? "], PATIENCE).is_some() {
             return Ok(client);
         }
@@ -529,6 +558,7 @@ impl Client {
         Ok(Client {
             stream,
             parser,
+            observer: None,
             ignores_gmcp: false,
             unread: Vec::new(),
             page: None,
@@ -575,6 +605,9 @@ impl Client {
             Ok(n) => {
                 self.taken += n as u64;
                 let out = self.parser.feed(&buf[..n]);
+                if let Some(observer) = &mut self.observer {
+                    self.gmcp.extend(observer.feed(&buf[..n]).gmcp);
+                }
                 self.unread.extend(&out.data);
                 self.transcript.extend(&out.data);
                 if let Some(echo) = out.local_echo {

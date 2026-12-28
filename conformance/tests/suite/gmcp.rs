@@ -69,13 +69,33 @@ fn messages(client: &Client) -> Vec<(String, Value)> {
     client.gmcp.iter().map(read).collect()
 }
 
+/// A fresh connection gets all three panels in order, even when the
+/// character was already in the game. Read after the following command.
+pub(super) fn first_panels(client: &Client, player: &str) -> Value {
+    display(&messages(client), player)
+}
+
+fn display(heard: &[(String, Value)], player: &str) -> Value {
+    let [who, place, points, ..] = heard else {
+        panic!("no complete display for {player}: {heard:?}");
+    };
+    assert_eq!(who.0, "Char.Name");
+    assert_eq!(who.1, json!({"name": player}));
+    assert_eq!(place.0, "Room.Info");
+    assert_eq!(points.0, "Char.Vitals");
+    for key in ["hp", "maxhp", "mana", "maxmana", "move", "maxmove"] {
+        assert!(points.1[key].is_i64(), "{player}: {points:?}");
+    }
+    place.1.clone()
+}
+
 fn room(client: &Client) -> Option<i64> {
     let all = messages(client);
     let last = all.iter().rev().find(|(name, _)| name == "Room.Info")?;
     last.1["num"].as_i64()
 }
 
-fn wait_for_room(client: &mut Client, number: i64) {
+pub(super) fn wait_for_room(client: &mut Client, number: i64) {
     let start = Instant::now();
     while room(client) != Some(number) {
         assert!(!client.closed, "the server closed the connection");
@@ -91,7 +111,7 @@ fn wait_for_room(client: &mut Client, number: i64) {
 
 /// Fountain Square, and what changes the player's room and ends there. A sleeper is told of
 /// no room, and it costs no movement points. Who wakes is sitting, and cannot walk yet.
-const SQUARE: i64 = 3005;
+pub(super) const SQUARE: i64 = 3005;
 const AROUND: [&str; 5] = ["sleep", "wake", "stand", "north", "south"];
 
 fn at_the_square(server: &Server, name: &str) -> Client {
@@ -162,12 +182,27 @@ fn a_client_that_reads_nothing_is_dropped_and_holds_up_nobody() {
 fn dropped(build: Build) {
     let world = World::for_client(&format!("gmcp-stuck-{build:?}"));
     let server = launch(&world, build, 1);
-    let mut other = server.connect();
+    let mut other = server.watching_refusal().unwrap();
     other.create("Quickly", "secret1");
     other.enter_game();
     let mut stuck = at_the_square(&server, "Stuckly");
+    // Finish the updates for the walk down to the square before
+    // interrupting the next one. Remember the destination it showed.
+    stuck.send("save");
+    stuck.expect("Saving.");
+    let before = messages(&stuck);
+    let (_, square) = before
+        .iter()
+        .rfind(|(kind, _)| kind == "Room.Info")
+        .unwrap();
+    assert_eq!(square["num"], SQUARE);
+    let south = square["exits"]["s"]["to"].as_i64().unwrap();
+    assert_ne!(south, SQUARE);
+    assert_ne!(south, SOUTH);
     slow_down(&world, &stuck, "cut");
-    stuck.send("south");
+    // Ask for two steps together. The unfinished panel after the first
+    // keeps the next one waiting until this connection goes away.
+    stuck.send_raw(&tw::telnet::encode_input(b"south\nsouth\n"));
     let start = Instant::now();
     let mut slowest = Duration::ZERO;
     while !stuck.closed {
@@ -182,7 +217,7 @@ fn dropped(build: Build) {
     let least = Duration::from_micros(u64::from(PULSE * STUCK_PULSES));
     assert!(waited >= least, "dropped after {waited:?} already");
     assert!(slowest < least / 2, "the other player waited {slowest:?}");
-    messages(&stuck);
+    assert_eq!(room(&stuck), Some(SQUARE), "the cut panel was incomplete");
     if build == Build::Port {
         assert!(
             world
@@ -197,16 +232,13 @@ fn dropped(build: Build) {
     back.send("Stuckly");
     back.expect("Password: ");
     back.send("secret1");
-    let start = Instant::now();
-    while room(&back).is_none() {
-        assert!(start.elapsed() < PATIENCE, "{}", back.transcript());
-        back.poll();
-    }
-    assert_ne!(room(&back), Some(SQUARE), "the step south was taken");
-    assert_eq!(
-        messages(&back).iter().find(|(n, _)| n == "Char.Name"),
-        Some(&("Char.Name".to_owned(), json!({"name": "Stuckly"})))
-    );
+    back.expect("Reconnecting.");
+    back.send("save");
+    back.expect("Saving.");
+    let here = first_panels(&back, "Stuckly");
+    assert_eq!(here["num"], south, "the step south was taken");
+    assert_eq!(room(&back), Some(south), "the second step did not follow");
+    assert!(other.heard_no_panels());
     server.stop();
     world.delete();
 }
@@ -241,13 +273,15 @@ fn colours(build: Build) {
     // The message of the day, as a new character gets it: lib/motd says $CMFLoWeR.
     assert!(page.transcript().contains("\x1b[35;1mFLoWeR"));
     assert!(!page.transcript().contains("$C"));
-    let mut plain = server.connect();
+    let mut plain = server.watching_refusal().unwrap();
     plain.create("Plain", "secret1");
     plain.enter_game();
     assert!(!coloured(&mut plain), "colour nobody asked for");
-    assert!(plain.gmcp.is_empty());
+    assert!(plain.heard_no_panels());
     assert!(plain.transcript().contains("FLoWeR has given us"));
     assert!(!plain.transcript().contains("$C"));
+
+    switches(&mut page);
 
     // The player's own choice stays, whatever they connect with next.
     page.send("color");
@@ -262,4 +296,53 @@ fn colours(build: Build) {
     );
     drop(server);
     world.delete();
+}
+
+/// The same connection plays with panels, then with just text,
+/// then with panels again. No password or echo command in this part.
+fn switches(page: &mut Client) {
+    // When the server confirms the change the real parser answers
+    // once, with three bytes. The next command marks the end of a read.
+    let choose = |client: &mut Client, choice| {
+        client.send_raw(&[255, choice, 201]);
+        client.send("save");
+        let sent = client.sent;
+        client.expect("Saving.");
+        assert_eq!(client.sent - sent, 3);
+    };
+    choose(page, 254); // DONT
+    let before = page.gmcp.len();
+    let wire = page.taken;
+    let text = page.received().len();
+    for line in ["down", "down", "save"] {
+        page.send(line);
+    }
+    page.expect("Saving.");
+    // Even a panel ignored by the parser would add bytes on the wire.
+    assert_eq!(page.taken - wire, (page.received().len() - text) as u64);
+    assert_eq!(page.gmcp.len(), before);
+
+    choose(page, 253); // DO
+    page.send("save");
+    page.expect("Saving.");
+    let here = display(&messages(page)[before..], "Painter");
+    assert_eq!(here["num"], SQUARE);
+
+    // Asking again brings all three, even when nothing has changed.
+    for request in ["Core.Supports.Set", "Core.Supports.Add"] {
+        let start = page.gmcp.len();
+        page.send_raw(&encode_gmcp(request.as_bytes()));
+        // The first reply can precede the panels, the second cannot.
+        for _ in 0..2 {
+            page.send("save");
+            page.expect("Saving.");
+        }
+        let sent = messages(page);
+        let fresh = &sent[start..];
+        let at = fresh
+            .iter()
+            .position(|(kind, _)| kind == "Char.Name")
+            .unwrap();
+        assert_eq!(display(&fresh[at..], "Painter"), here);
+    }
 }
