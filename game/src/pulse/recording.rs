@@ -76,8 +76,17 @@ impl Order {
             next: self.next.checked_add(1)?,
             pulses: self
                 .pulses
-                .checked_add(u64::from(event == Event::Settled))?,
+                .checked_add(u64::from(matches!(event, Event::Settled | Event::Last)))?,
         })
+    }
+
+    /// The pulse the operator is inspecting, including an incomplete
+    /// turn. Only a settled turn can be used as a continuation.
+    pub fn pulse(self) -> u64 {
+        match self.phase {
+            Phase::Waiting | Phase::Playing => self.pulses.saturating_add(1),
+            _ => self.pulses,
+        }
     }
 
     pub fn boundary(self) -> Option<Boundary> {
@@ -107,6 +116,14 @@ impl Budget {
 
     pub fn left(&self) -> usize {
         self.0.get()
+    }
+
+    /// Dropping shared records may free only part of their byte count.
+    /// Report just the storage returned to this budget.
+    pub fn release<T>(&self, held: T) -> usize {
+        let before = self.left();
+        drop(held);
+        self.left().saturating_sub(before)
     }
 
     pub fn claim(&self, bytes: usize) -> Option<Claim> {
@@ -199,7 +216,7 @@ mod proofs {
         let more = available.claim(tail);
         assert_eq!(more.is_some(), tail <= cap - charged);
         let used = if more.is_some() { tail } else { 0 };
-        drop(first);
+        assert_eq!(available.release(first), 0);
         assert_eq!(available.left(), cap - charged - used);
         kani::cover!(
             charged > 0 && tail > 0 && more.is_some() && available.left() == 0,
@@ -210,13 +227,13 @@ mod proofs {
             "the last write does not fit"
         );
         if kani::any() {
-            drop(second);
+            assert_eq!(available.release(second), charged);
             assert_eq!(available.left(), cap - used);
-            drop(more);
+            assert_eq!(available.release(more), used);
         } else {
-            drop(more);
+            assert_eq!(available.release(more), used);
             assert_eq!(available.left(), cap - charged);
-            drop(second);
+            assert_eq!(available.release(second), charged);
         }
         assert_eq!(available.left(), cap);
     }
@@ -349,6 +366,7 @@ mod proofs {
             observed == n && n < u64::MAX
         );
         assert!(order.boundary().is_none());
+        assert_eq!(order.pulse(), pulses.saturating_add(1));
         assert!(order.after(n, Event::Stop).is_none());
         assert!(order.after(n, Event::Parked).is_none());
         let Some(done) = order.after(n, Event::Command) else {
@@ -356,14 +374,17 @@ mod proofs {
             return;
         };
         assert!(done.boundary().is_none());
+        assert_eq!(done.pulse(), order.pulse());
         assert!(done.after(n, Event::Command).is_none());
         assert!(order.after(done.next_event(), Event::Settled).is_none());
         if let Some(last) = done.after(done.next_event(), Event::Last) {
             assert!(last.boundary().is_none());
+            assert_eq!(last.pulse(), done.pulse());
             assert!(last.after(last.next_event(), Event::BeforeWait).is_none());
             assert!(last.after(last.next_event(), Event::Parked).is_none());
             if let Some(saving) = last.after(last.next_event(), Event::Stop) {
                 assert!(saving.boundary().is_none());
+                assert_eq!(saving.pulse(), done.pulse());
                 kani::cover!(true, "a partial final pulse permits shutdown only");
             }
         }
@@ -374,11 +395,15 @@ mod proofs {
             assert_eq!(at.pulses(), pulses + 1);
             let resumed = at.resume();
             assert_eq!(resumed, sealed);
+            assert_eq!(resumed.pulse(), at.pulses());
             assert_eq!(resumed.next_event(), n + 2);
             assert!(resumed.after(n + 2, Event::Command).is_none());
             assert!(!resumed.finished());
             if n < u64::MAX - 2 {
+                let waiting = resumed.after(n + 2, Event::BeforeWait).unwrap();
+                assert_eq!(waiting.pulse(), at.pulses().saturating_add(1));
                 let parked = resumed.after(n + 2, Event::Parked).unwrap();
+                assert_eq!(parked.pulse(), resumed.pulse());
                 assert!(parked.finished() && parked.boundary().is_none());
                 assert!(parked.after(n + 3, Event::Stop).is_none());
                 kani::cover!(pulses > 0, "a branch ends without a shutdown save");

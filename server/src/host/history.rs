@@ -16,7 +16,7 @@ mod watch;
 mod wire;
 
 pub(crate) use replay::Returning;
-pub use replay::{Finish, Playback, Step};
+pub use replay::{Difference, Finish, Playback, Step};
 pub use wire::{Cut, Recorded};
 
 const ABSENT: u64 = 0;
@@ -43,7 +43,11 @@ fn observe(moment: Moment<'_>, mut note: impl FnMut(Tag, u64, &[u8])) {
         Moment::Started(at, random) => note(Tag::Started, at.0 as u64, &draws(random)),
         Moment::BeforeWait(at) => note(Tag::Before, at.0 as u64, &[]),
         Moment::Shown(bytes) => note(Tag::Show, 0, &offered(bytes)),
-        Moment::Begin(at) => note(Tag::Begin, at.0 as u64, &[]),
+        Moment::Begin(at) => {
+            let n = at.subsec_micros();
+            let bytes = n.to_le_bytes();
+            note(Tag::Begin, at.as_secs(), if n == 0 { &[] } else { &bytes });
+        }
         Moment::Settled(random) => note(Tag::Settled, 0, &draws(random)),
         Moment::Last(random) => note(Tag::Last, 0, &draws(random)),
         Moment::Stop(why) => note(Tag::Stop, why as u64, &[]),

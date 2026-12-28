@@ -181,8 +181,12 @@ impl Recording {
         Ok(Recording { program, dir })
     }
 
+    pub(crate) fn first(&self) -> PathBuf {
+        self.dir.join("1.rec")
+    }
+
     pub(crate) fn confirm(&self) -> Result<()> {
-        let path = self.dir.join("1.rec");
+        let path = self.first();
         let matches = File::open(&path)
             .and_then(|file| self.program.confirms(file))
             .context(format_args!("checking {}", path.display()))?;
@@ -197,12 +201,12 @@ impl Recording {
 
     /// Make the server that `command` starts record itself.
     pub fn attach(&self, command: &mut Command) {
-        command.env("TW_RECORD", self.dir.join("1.rec"));
+        command.env("TW_RECORD", self.first());
     }
 
     /// Where the server goes on recording after it has been rewound.
-    pub fn next_part(&self) -> PathBuf {
-        machine::install::timeline::next_part(&self.dir).expect("an unused number")
+    pub fn next_part(&self) -> Result<PathBuf> {
+        machine::install::timeline::next_part(&self.dir).context("choosing a recording part")
     }
 }
 
@@ -1835,7 +1839,7 @@ mod tests {
             )
             .unwrap();
             fs::write(made.dir.join("1.rec"), file("", 0, b"")).unwrap();
-            assert_eq!(made.next_part(), made.dir.join("2.rec"));
+            assert_eq!(made.next_part().unwrap(), made.dir.join("2.rec"));
         }
         // How the server ran, which a replay runs it with; or, for an older recording, what
         // the person says.

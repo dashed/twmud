@@ -79,6 +79,12 @@ pub struct Origin {
 }
 
 impl Origin {
+    /// This folder is fresh at every launch. The game makes the complete
+    /// original before boot and the supervisor checks for it at readiness.
+    pub fn first(root: &Path) -> PathBuf {
+        root.join("timeline").join("before")
+    }
+
     pub fn capture(current: &Path) -> io::Result<Self> {
         let root = current.parent().ok_or(io::ErrorKind::InvalidInput)?;
         if current != root.join("lib") {
@@ -92,7 +98,7 @@ impl Origin {
             }
         }
         super::ready(current)?;
-        let first = history.join("before");
+        let first = Self::first(root);
         clone_tree(current, &first)?;
         let original = Folder::hold(&first)?;
         Ok(Self {
@@ -176,10 +182,16 @@ pub struct Part {
     pending: Option<PathBuf>,
 }
 
-pub fn next_part(dir: &Path) -> Option<PathBuf> {
-    (2..=u64::MAX)
-        .map(|n| dir.join(format!("{n}.rec")))
-        .find(|p| !p.exists())
+/// A failed publication keeps its own number under the temporary
+/// name. Only choose part numbers that the launcher can also read.
+pub fn next_part(dir: &Path) -> io::Result<PathBuf> {
+    for number in 2..=u32::MAX {
+        let path = dir.join(format!("{number}.rec"));
+        if !path.try_exists()? && !path.with_extension("pending").try_exists()? {
+            return Ok(path);
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
 }
 
 impl Part {
@@ -207,7 +219,7 @@ impl Part {
         use io::Read;
         use io::Seek;
         let dir = self.path.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        let next = next_part(dir).ok_or(io::ErrorKind::AlreadyExists)?;
+        let next = next_part(dir)?;
         let path = next.with_extension("pending");
         #[cfg(target_os = "macos")]
         let file = {

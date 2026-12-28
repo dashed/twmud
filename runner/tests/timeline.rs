@@ -159,6 +159,10 @@ impl Player {
             if let Ok(n) = answer.trim().parse() {
                 return n;
             }
+            assert!(
+                !answer.contains("Connect again to play on."),
+                "unexpected warning: {answer:?}"
+            );
         }
     }
 }

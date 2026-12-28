@@ -1,6 +1,7 @@
 //! Version one of the game host stream.
 
 use std::io;
+use std::time::Duration;
 
 // Explicit tags are part of the format. A line number is its opening
 // event within this part. The time of a moment is a signed Unix second.
@@ -66,6 +67,18 @@ impl Header {
     }
 }
 
+/// Only Begin has a fractional part. Whole-second samples carry no
+/// payload, so earlier turns play at the precision they were recorded.
+pub fn pulse_at(second: u64, bytes: &[u8]) -> Option<Duration> {
+    if bytes.is_empty() {
+        return Some(Duration::from_secs(second));
+    }
+    let micros = u32::from_le_bytes(bytes.try_into().ok()?);
+    (1..1_000_000)
+        .contains(&micros)
+        .then(|| Duration::new(second, micros * 1000))
+}
+
 /// The game sees whole seconds. A correction to the wall clock must
 /// never make the time of a later pulse wrap around.
 #[derive(Default)]
@@ -75,11 +88,16 @@ pub struct Clock {
 }
 
 impl Clock {
-    pub fn micros(&mut self, second: u64) -> u64 {
-        let now = second as i64;
+    pub fn micros(&mut self, at: Duration) -> u64 {
+        let now = at.as_secs().cast_signed();
         let first = *self.first.get_or_insert(now);
-        let passed = now.saturating_sub(first).max(0) as u64;
-        self.elapsed = self.elapsed.max(passed.saturating_mul(1_000_000));
+        if now >= first {
+            let passed = now.saturating_sub(first) as u64;
+            let micros = passed
+                .saturating_mul(1_000_000)
+                .saturating_add(at.subsec_micros().into());
+            self.elapsed = self.elapsed.max(micros);
+        }
         self.elapsed
     }
 }
@@ -117,7 +135,14 @@ impl Index {
                 return None;
             }
             match header.tag {
-                Tag::Started | Tag::Begin => result.clock.push(time.micros(header.value)),
+                Tag::Started | Tag::Begin => {
+                    let at = if header.tag == Tag::Started {
+                        Duration::from_secs(header.value)
+                    } else {
+                        pulse_at(header.value, &rest[..header.length as usize])?
+                    };
+                    result.clock.push(time.micros(at));
+                }
                 Tag::Arrival if header.value == PRESENT => result.connections += 1,
                 Tag::Ended | Tag::Parked if !after.is_empty() => return None,
                 _ => {}

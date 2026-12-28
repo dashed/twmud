@@ -162,6 +162,26 @@ pub enum Finish {
     Parked(Cut),
 }
 
+/// As in replay_ends, the acknowledgement includes the pulse at which
+/// play differed. A recording that cannot be opened is at pulse zero.
+#[derive(Debug)]
+pub struct Difference {
+    pulse: u64,
+    detail: String,
+}
+
+impl From<String> for Difference {
+    fn from(detail: String) -> Self {
+        Self { pulse: 0, detail }
+    }
+}
+
+impl std::fmt::Display for Difference {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "diverged {} {}", self.pulse, self.detail)
+    }
+}
+
 pub enum Step {
     Settled(Cut),
     Stopping,
@@ -211,11 +231,9 @@ impl Playback {
         match self.book.peek()? {
             (Tag::Before, now) if !self.server.is_over() => {
                 self.server.before_wait(UnixTime(now as i64));
-                let (Tag::Begin, at) = self.book.peek()? else {
-                    return Err("the next pulse did not begin".into());
-                };
+                let at = self.book.next_pulse()?;
                 self.server.host.showing.begins(at);
-                self.server.pulse(UnixTime(at as i64));
+                self.server.pulse_at(at);
                 self.book.status()?;
                 if self.server.is_over() {
                     Ok(Step::Stopping)
@@ -254,7 +272,18 @@ impl Playback {
 
     /// Pause before the first host operation of this pulse. At a stop
     /// the world is still running and shutdown saves have not run.
-    pub fn before(&mut self, pulse: std::num::NonZeroU64) -> Result<(), String> {
+    pub fn before(&mut self, pulse: std::num::NonZeroU64) -> Result<(), Difference> {
+        self.pause(pulse).map_err(|why| self.difference(why))
+    }
+
+    fn difference(&self, detail: String) -> Difference {
+        Difference {
+            pulse: self.book.pulse(),
+            detail,
+        }
+    }
+
+    fn pause(&mut self, pulse: std::num::NonZeroU64) -> Result<(), String> {
         let target = pulse.get() - 1;
         self.through(target)?;
         if self.cut()?.pulses() != target || self.book.peek()?.0 != Tag::Before {
@@ -286,9 +315,9 @@ impl Playback {
             .resume(Returning(()), host, |past| link(past.seat))
     }
 
-    pub fn finish(mut self) -> Result<Finish, String> {
+    pub fn finish(mut self) -> Result<Finish, Difference> {
         loop {
-            if let Step::Ended(ended) = self.step()? {
+            if let Step::Ended(ended) = self.step().map_err(|why| self.difference(why))? {
                 return Ok(ended);
             }
         }

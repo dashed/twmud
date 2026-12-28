@@ -353,8 +353,14 @@ impl<H: Host> Server<H> {
 
     /// All that is done four times in a second, once. It begins now.
     pub fn pulse(&mut self, now: UnixTime) {
-        self.host.observes(Moment::Begin(now));
-        self.play_pulse(now);
+        self.pulse_at(std::time::Duration::from_secs(now.0.cast_unsigned()));
+    }
+
+    /// The recorder and viewer retain the spacing between pulses. The
+    /// game still takes its one whole-second reading for the entire turn.
+    pub(crate) fn pulse_at(&mut self, at: std::time::Duration) {
+        self.host.observes(Moment::Begin(at));
+        self.play_pulse(crate::host::machine::seconds(at));
         self.host.observes(if self.is_over() {
             Moment::Last(&self.game.random)
         } else {

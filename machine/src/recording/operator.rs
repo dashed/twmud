@@ -44,6 +44,31 @@ impl Request {
 
 pub type Reply = Result<String, String>;
 
+/// A label or undo can be replaced when room returns. The input from
+/// the beginning of the game, once gone, cannot be recovered.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Released {
+    Moment,
+    History(usize),
+}
+
+impl Released {
+    pub fn answer(self) -> String {
+        match self {
+            Self::Moment => String::new(),
+            Self::History(n) => n.to_string(),
+        }
+    }
+
+    pub fn read(text: &str) -> Option<Self> {
+        if text.is_empty() {
+            Some(Self::Moment)
+        } else {
+            text.parse().ok().map(Self::History)
+        }
+    }
+}
+
 struct Pipe {
     socket: UnixStream,
     input: Vec<u8>,

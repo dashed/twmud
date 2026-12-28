@@ -330,15 +330,21 @@ cargo run -- rewind 5m             # take the game back 5 minutes
 cargo run -- rewind --undo         # return to where the last rewind left
 ```
 
-With `--time-travel`, the server makes a frozen copy of itself, with its own
-copy of `run/lib`, every 10 seconds. `tw rewind` takes the running game back to
-one of them: it goes on exactly where it was then, with the players who were
-connected then, and with the saves of that moment. The present it left stays
-frozen, for `--undo`. Files of an abandoned present go to `run/rewound/`, which
-`tw` never deletes. Frozen copies count against the memory ceiling; the oldest
-is let go first.
+With `--time-travel`, the game keeps a moment every 10 seconds. A rewind
+returns the players and their saves together to one of these moments.
+The game keeps the present for `--undo` and puts the files of abandoned
+presents in the `rewound` folder. It never deletes those files.
 
-What to know before you rewind:
+The C++ server keeps frozen copies of itself. The Rust server keeps the
+starting files and retraces the game up to the selected turn. This can
+take longer late in a game. The players stay on the same server and the
+clock resumes from that turn.
+
+Without `--record`, the Rust server keeps the inputs needed for rewinding
+in memory only. If that memory runs out, normal play and saving continue.
+Rewinding becomes available again on the next start.
+
+Keep these points in mind before rewinding.
 
 - You can go back up to an hour: to every 10 seconds of the last 2 minutes,
   every minute of the last 15, and every 5 minutes before that. `tw` picks the
@@ -352,8 +358,10 @@ What to know before you rewind:
 - When the server restarts, after a crash too, the moments and the undo are
   gone. The game goes on from the saves, and those are the ones you went back
   to.
-- A copy takes about 1.3 MB of memory and delays the game by less than a tenth
-  of a second. The undo takes about 50 MB.
+- Frozen games count towards the memory ceiling. The oldest moments go
+  first, then the undo. On the C++ server a copy takes about 1.3 MB and
+  delays the game by less than a tenth of a second. The undo takes about
+  50 MB. On the Rust server moments share memory with the running game.
 
 `--record` keeps everything that reaches the server, players' passwords too,
 in `run/recordings/` (readable only by you; the last 5 runs are kept), so that
@@ -370,13 +378,15 @@ cargo run -- replay 3 --at 1200 --debug   # ...or before pulse 1200, in lldb
 A replay runs in `run/replay/`, never in `run/lib`, and needs no server
 stopped. A recording that was rewound continues in `3.2`, `3.3` and so on.
 
-A replay checks itself as it goes. In each pulse, what the game sends to its
-players, and how often it draws a random number, must be what the recording
-says, up to the last pulse when the game stops or crashes. `tw` says at which
-pulse a replay differs. A replay that ends before the recording does, or that
-never begins, failed. The recording of a server that was killed (a second
-Ctrl-C), or of a part that a rewind left, stops there, and its replay ends
-there too: what the game would have done next is not known.
+A replay uses the server saved with the recording. It checks each pulse
+against the game that was played and reports where the two first differ.
+A replay that never starts or ends too early fails. A part left by a
+rewind ends at the last turn played there, without a new shutdown save.
+
+The two servers have separate recording formats. An interrupted native
+recording can end at its last complete entry. A Rust recording needs a
+confirmed ending or rewind point to count as complete. In either case
+the replay can only tell us what happened up to the interruption.
 
 A recording keeps how the server ran, such as `--no-passwords`, and its
 replay runs the server the same way. Recordings made before 2026-12-23 do not:
@@ -402,12 +412,14 @@ god who snoops a player sees it: there the password of `chpwd` is shown as
 `********`. Recordings from before `--watch` replay as they did, but cannot be
 watched.
 
-`spec/timetravel.spock` describes how rewinding works and what must always
-hold, such as that exactly one server is live. To check a real run against it,
-set `TW_TIMELINE_EVENTS=FILE` for `tw serve` and give the file to
-`spock trace spec/timetravel_trace.slow FILE`. The conformance tests do this
-for real rewinds, undos, crashes and stops
+`spec/timetravel.spock` describes how rewinding on the C++ server keeps
+one server live. To check a run against it, set `TW_TIMELINE_EVENTS=FILE`
+for `tw serve` and give the file to `spock trace spec/timetravel_trace.slow FILE`.
+The conformance tests do this for rewinds, undos, crashes and stops
 ([conformance/tests/suite/timeline.rs](conformance/tests/suite/timeline.rs)).
+The [Rust replay comparison](conformance/tests/suite/replay/host.rs) follows
+the commands, replies and saves on both sides of a rewind. On macOS
+it also runs the launcher and the server kept with the recording.
 
 `tw sandbox` does both by default; `--no-time-travel` and `--no-record` turn
 them off. Use `--dir sandbox` with `timeline` and `rewind` there.
@@ -466,7 +478,7 @@ and `src/Makefile`) to `build/<variant>/stage/`. They apply the patches in
 `-lcrypt` on macOS) are passed to make as variable overrides, so the Makefile
 needs no patch.
 
-On macOS the server is also linked with `build/<variant>/libtwtime.dylib`,
+On macOS the C++ server is also linked with `build/<variant>/libtwtime.dylib`,
 built from `runner/native/timetravel.c`, for time travel and recording. It does
 nothing unless `tw` turns it on.
 

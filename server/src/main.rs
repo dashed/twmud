@@ -7,7 +7,7 @@ use ::machine::recording::{
     operator::Control,
 };
 use game::gods::shutdown::End;
-use server::host::history::{Finish, Playback, branch::Turns, record};
+use server::host::history::{Difference, Finish, Playback, branch::Turns, record};
 use server::host::machine::{self, Clock, Port};
 use server::missing;
 use server::options::{Options, USAGE};
@@ -35,7 +35,7 @@ fn main() -> ExitCode {
             return match replay(job, &words) {
                 Ok(how) => machine::exit_code(how),
                 Err(why) => {
-                    let _ = tell(format_args!("different 0 {why}"));
+                    let _ = tell(format_args!("{why}"));
                     eprintln!("{why}");
                     ExitCode::FAILURE
                 }
@@ -85,7 +85,7 @@ fn run(options: Options, mode: Mode) -> Result<End, String> {
 }
 
 /// A replay is never passed to the live server's startup function.
-fn replay(job: Replay, flags: &[std::ffi::OsString]) -> Result<End, String> {
+fn replay(job: Replay, flags: &[std::ffi::OsString]) -> Result<End, Difference> {
     let options = Options::replay(job.lib, flags)?;
     let source = server::files::recording(&job.session)?;
     let mut play = if job.showing {

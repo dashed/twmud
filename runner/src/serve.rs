@@ -25,6 +25,8 @@ use std::process::{Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use machine::install::timeline::Origin;
+use machine::recording::launch::History;
 use machine::signals;
 use savefile::Note;
 
@@ -38,6 +40,8 @@ use crate::repo;
 use crate::rules::Rules;
 use crate::runtime::{self, DirLock, Recovery, Runtime};
 use crate::timeline::{self, Process, Timeline};
+
+pub(crate) const DEFAULT_MIB: u64 = 256;
 
 /// The server logs this once it has loaded the world and accepts players.
 const READY_MARKER: &[u8] = b"Entering game loop";
@@ -426,19 +430,16 @@ impl Travel {
 
     /// The automatic setting requires support for both operations.
     pub fn available(binary: &Path) -> bool {
-        Program::of(binary) == Some(Program::Linked)
+        Program::of(binary).is_some()
     }
 
     /// Refuse an unsupported program before preparing the world.
     pub fn check_binary(self, binary: &Path) -> Result<Travel> {
-        if self.any() {
-            let present = Program::of(binary);
-            if present.is_none() || (self.timeline && present != Some(Program::Linked)) {
-                return Err(Error::msg(format!(
-                    "{} does not support the requested recording or time travel",
-                    binary.display()
-                )));
-            }
+        if self.any() && !Self::available(binary) {
+            return Err(Error::msg(format!(
+                "{} does not support the requested recording or time travel",
+                binary.display()
+            )));
         }
         Ok(self)
     }
@@ -646,6 +647,7 @@ fn supervise_runs(server: &Server, runs: &mut Vec<RunRecord>) -> Result<ExitCode
 struct Start {
     log_from: u64,
     recording: Option<Recording>,
+    origin: Option<PathBuf>,
     failed: Option<Error>,
 }
 
@@ -653,6 +655,14 @@ impl Start {
     /// This also runs when a game writes its marker just before exiting.
     fn ready(&mut self, log: &mut Option<LogScan>) -> bool {
         if self.failed.is_some() || !log.as_mut().is_some_and(|scan| scan.saw(READY_MARKER)) {
+            return false;
+        }
+        if let Some(origin) = &self.origin
+            && !origin.is_dir()
+        {
+            let why = Error::msg("the game did not prepare a copy for rewinding");
+            status!("{why}");
+            self.failed = Some(why);
             return false;
         }
         if let Some(recording) = &self.recording
@@ -743,9 +753,29 @@ impl Server {
         if let Some(recording) = &recording {
             recording.attach(&mut command);
         }
+        let mut origin = None;
         let mut timeline = timeline;
         if let Some(t) = timeline.as_deref_mut() {
-            t.attach(&mut command, recording.clone())?;
+            match Program::of(&self.binary) {
+                Some(Program::Linked) => t.attach(&mut command, recording.clone())?,
+                Some(Program::Host) => {
+                    let history = if let Some(recording) = &recording {
+                        History::Archive(recording.first())
+                    } else {
+                        let ceiling = self.max_memory.unwrap_or(DEFAULT_MIB << 20);
+                        let bytes = usize::try_from(ceiling)
+                            .ok()
+                            .and_then(std::num::NonZeroUsize::new)
+                            .ok_or_else(|| {
+                                Error::msg("invalid memory allowance for time travel")
+                            })?;
+                        History::Memory(bytes)
+                    };
+                    t.attach_host(&mut command, &history)?;
+                    origin = Some(Origin::first(&self.rt.dir));
+                }
+                None => return Err(Error::msg("the selected server cannot be rewound")),
+            }
         }
         // Last, so that nothing but the exec can still fail.
         events::emit_from(
@@ -771,6 +801,7 @@ impl Server {
             Start {
                 log_from,
                 recording,
+                origin,
                 failed: None,
             },
         ))
@@ -804,14 +835,15 @@ impl Server {
         let mut known_pid = live.pid();
         loop {
             if let Some(status) = live.try_wait().context("waiting for the server")? {
-                // Before anything restarts: frozen copies hold the ports and the lock.
-                if let Some(t) = timeline.as_deref_mut() {
-                    t.end();
-                }
                 // It may have logged the marker just before exiting.
+                // Inspect the initial copy before clearing this timeline.
                 if !ready && start.ready(&mut log) {
                     ready = true;
                     events::emit("server_ready", true, &[("server", V::I(live.pid().into()))]);
+                }
+                // Before anything restarts: frozen copies hold the ports and the lock.
+                if let Some(t) = timeline.as_deref_mut() {
+                    t.end();
                 }
                 let how = match (status.code(), status.signal()) {
                     (Some(code), _) => ("exit", code),
@@ -908,6 +940,12 @@ impl Server {
                         f.record(run, bytes);
                     }
                 }
+                if let (Some(limit), Some(bytes), Some(t)) =
+                    (self.max_memory, footprint, timeline.as_deref_mut())
+                    && bytes <= limit
+                {
+                    t.room_again();
+                }
                 let shed = |timeline: &mut Option<&mut Timeline>| {
                     timeline.as_deref_mut().is_some_and(Timeline::shed)
                 };
@@ -917,7 +955,7 @@ impl Server {
                         if bytes > limit && acted_on.is_none() && shed(&mut timeline) =>
                     {
                         status!(
-                            "{} used, over the memory ceiling of {}: let the oldest frozen copy go",
+                            "{} used, over the memory ceiling of {}: released rewind state",
                             memory::format_size(bytes),
                             memory::format_size(limit)
                         );

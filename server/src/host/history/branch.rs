@@ -15,7 +15,7 @@ use machine::install::timeline::{Candidate, Origin, Part};
 use machine::recording::{
     Exchanged, To,
     launch::History,
-    operator::{Control, Request},
+    operator::{Control, Released, Request},
 };
 
 use super::{Capturing, Cut, Host, Line, NameReply, Playback, Read, Recorded, Seat, record, who};
@@ -334,9 +334,11 @@ impl<L: Line> Switched<L> {
         let previous = self.old.0.parked(self.old.1);
         let current = self.live.0.publish(self.live.1);
         let late = format!("\r\n*** {} ***\r\n", machine::recording::TOO_LATE);
+        // The game put aside still owns its later arrivals. As in
+        // freeze, warn them, then leave the line alone until undo.
         for older in self.previous {
             if !self.entered.iter().any(|kept| Rc::ptr_eq(kept, &older))
-                && let Some(mut client) = older.borrow_mut().take()
+                && let Some(client) = older.borrow_mut().as_mut()
             {
                 let _ = client.write(late.as_bytes());
             }
@@ -419,6 +421,7 @@ pub struct Turns<H: Host> {
     games: Present<Playing<H>>,
     retained: Vec<Snapshot<H::Line>>,
     since: usize,
+    orders_started: bool,
 }
 
 impl<H: Host> Turns<H> {
@@ -458,6 +461,7 @@ impl<H: Host> Turns<H> {
             }),
             retained: Vec::new(),
             since: 0,
+            orders_started: false,
         })
     }
 
@@ -476,8 +480,31 @@ impl<H: Host> Turns<H> {
 
     fn advance(&mut self, now: Duration) {
         let here = self.games.play();
-        here.server.pulse(seconds(now));
+        here.server.pulse_at(now);
         here.clock = now;
+        if here.server.host.book.stopped() {
+            let _ = self.let_go_of_history("recording stopped");
+        }
+    }
+
+    /// Keep a full input prefix until nothing can use it again. The
+    /// supervisor asks for this last, after all moments and the undo.
+    /// A failed in-memory recording already made every mark unusable.
+    fn let_go_of_history(&mut self, why: &'static str) -> Option<usize> {
+        let here = self.games.now();
+        let Tape::Memory(tape) = &here.tape else {
+            return None;
+        };
+        let held = std::mem::take(&mut *tape.blocks.borrow_mut());
+        if held.is_empty() {
+            return None;
+        }
+        let room = tape.room.clone();
+        here.server.host.book.stop(why);
+        self.retained.clear();
+        self.since = 0;
+        self.games.discard_undo();
+        Some(room.release(held))
     }
 
     /// A loss of the history must be visible to the caller. Playing and
@@ -667,11 +694,21 @@ impl<H: Host> Turns<H> {
         control: &mut Control,
         moved: impl FnOnce(Duration),
     ) -> io::Result<()> {
+        // The supervisor queues its first copy before launch. The
+        // visitor can still own the listener after a complete pulse.
+        // Leave that request queued until the first resumable turn.
+        if !self.orders_started {
+            if self.games.now().server.ready_to_resume().is_err() {
+                return Ok(());
+            }
+            self.orders_started = true;
+        }
         control.poll(|request| match request {
             Request::Keep => self.keep().map(|_| String::new()),
+            Request::Shed if self.discard_oldest() => Ok(Released::Moment.answer()),
             Request::Shed => self
-                .discard_oldest()
-                .then(String::new)
+                .let_go_of_history("the memory ceiling ended rewinding for this game")
+                .map(|bytes| Released::History(bytes).answer())
                 .ok_or_else(|| "no copies left".into()),
             Request::List => {
                 let _ = self.bytes_left()?;

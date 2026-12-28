@@ -56,11 +56,13 @@ impl Window {
 
     pub(super) fn starts(&self, at: u64) {
         if let Some(view) = &self.audience {
-            view.borrow_mut().clock.micros(at);
+            view.borrow_mut()
+                .clock
+                .micros(std::time::Duration::from_secs(at));
         }
     }
 
-    pub(super) fn begins(&self, at: u64) {
+    pub(super) fn begins(&self, at: std::time::Duration) {
         if let Some(view) = &self.audience {
             let mut view = view.borrow_mut();
             let clock = view.clock.micros(at);

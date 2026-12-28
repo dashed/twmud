@@ -183,6 +183,14 @@ impl Recorded {
         self.0.borrow().status()
     }
 
+    pub(super) fn stopped(&self) -> bool {
+        self.0.borrow().failed.is_some()
+    }
+
+    pub(super) fn stop(&self, why: &'static str) {
+        self.0.borrow_mut().fail(why);
+    }
+
     pub fn cut(&self) -> Result<Cut, String> {
         self.0.borrow().cut()
     }
@@ -295,8 +303,24 @@ impl ReadBack {
         self.0.borrow().stream.cut()
     }
 
+    pub(super) fn pulse(&self) -> u64 {
+        self.0.borrow().stream.order.pulse()
+    }
+
     pub(super) fn fail(&self, what: &'static str) {
         self.0.borrow_mut().stream.fail(what);
+    }
+
+    pub(super) fn next_pulse(&self) -> Result<std::time::Duration, String> {
+        let (Tag::Begin, second) = self.peek()? else {
+            return Err("the next pulse did not begin".into());
+        };
+        let input = self.0.borrow();
+        input
+            .pending
+            .as_ref()
+            .and_then(|frame| machine::recording::host::pulse_at(second, &frame.bytes))
+            .ok_or_else(|| "invalid fractional time of a pulse".into())
     }
 
     pub(super) fn peek(&self) -> Result<(Tag, u64), String> {

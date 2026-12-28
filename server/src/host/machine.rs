@@ -116,7 +116,7 @@ pub(crate) trait Running {
     fn between(&mut self, _: &mut Clock) {}
 
     fn advance(&mut self, now: Duration) {
-        self.live().pulse(seconds(now));
+        self.live().pulse_at(now);
     }
 }
 

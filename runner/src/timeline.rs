@@ -28,6 +28,14 @@ use std::process::{Child, Command, ExitCode, ExitStatus};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod single;
+
+use machine::recording::{
+    launch::History,
+    operator::{Reply, Request},
+};
+use single::{Progress, Single};
+
 use crate::error::{Context, Error, Result};
 use crate::memory;
 use crate::replay::{Recording, private_dir};
@@ -297,6 +305,7 @@ pub struct Timeline {
     /// Of the live server. After a rewind it goes on in another file there.
     recording: Option<Recording>,
     listener: Option<UnixListener>,
+    single: Option<Single>,
     /// To the live server, and its end until it has been started.
     control: Option<UnixStream>,
     theirs: Option<UnixStream>,
@@ -355,6 +364,7 @@ impl Timeline {
             every,
             recording: None,
             listener,
+            single: None,
             control: None,
             theirs: None,
             ready: false,
@@ -369,6 +379,12 @@ impl Timeline {
             behind: Duration::ZERO,
             events: Events::default(),
         })
+    }
+
+    pub(crate) fn attach_host(&mut self, command: &mut Command, history: &History) -> Result<()> {
+        self.single = Some(Single::attach(command, history)?);
+        self.next_copy = Instant::now() + self.every;
+        Ok(())
     }
 
     /// Let the server that `command` starts take orders. Call [`Timeline::spawned`] after.
@@ -402,6 +418,26 @@ impl Timeline {
     /// Do what is due: make a copy, let old ones go, and answer `tw rewind` and
     /// `tw timeline`. Call it often. After a rewind, `live` is another process.
     pub fn tick(&mut self, live: &mut Process) {
+        if let Some(single) = &mut self.single {
+            match single.poll() {
+                Progress::Waiting => return,
+                // As after an exchange of native copies, make the
+                // restored moment reachable again before the next list.
+                Progress::Changed if single.copy() => {
+                    self.next_copy = Instant::now() + self.every;
+                    return;
+                }
+                Progress::Idle | Progress::Changed => {}
+            }
+            self.answer(live);
+            if let Some(single) = &mut self.single
+                && Instant::now() >= self.next_copy
+                && single.copy()
+            {
+                self.next_copy = Instant::now() + self.every;
+            }
+            return;
+        }
         self.listen_to_server(live);
         self.bury();
         if self.ready && self.asked.is_none() && Instant::now() >= self.next_copy {
@@ -421,8 +457,19 @@ impl Timeline {
             .sum()
     }
 
-    /// Let the oldest copy go to free memory, and the undo last. False if there is none.
+    /// Only a new measurement below the ceiling allows more automatic
+    /// snapshots. A short sample interval must not refill the queue.
+    pub(crate) fn room_again(&mut self) {
+        if let Some(single) = &mut self.single {
+            single.room_again();
+        }
+    }
+
+    /// The oldest copy, then the undo, then any temporary input history.
     pub fn shed(&mut self) -> bool {
+        if let Some(single) = &mut self.single {
+            return single.shed();
+        }
         let oldest = match self.copies.is_empty() {
             false => Some(self.copies.remove(0)),
             true => self.undo.take(),
@@ -433,12 +480,14 @@ impl Timeline {
     /// The live server is about to be told to stop. Do not call [`Timeline::tick`] after this.
     /// Without it, a server that was slow to freeze for a failed rewind would wait to be woken.
     pub fn stop(&mut self) {
+        self.single = None;
         self.control = None;
     }
 
     /// The live server has ended, and so has every copy when this returns: they hold its
     /// ports and the lock.
     pub fn end(&mut self) {
+        self.single = None;
         if self.ready {
             self.log("dies", &[self.live]);
             self.log("server_is_gone", &[]);
@@ -656,6 +705,12 @@ impl Timeline {
         now: Duration,
         text: &str,
     ) -> Result<Moment> {
+        // Find an unused name before either the game or its files move.
+        let recording = match &self.recording {
+            Some(recording) => recording.next_part()?.display().to_string(),
+            None => "-".to_owned(),
+        };
+
         // 1. Freeze the present.
         self.log("rewind", &[past.name]);
         self.order(&format!(
@@ -697,10 +752,6 @@ impl Timeline {
         self.log("swap", &[]);
 
         // 3. Wake the past.
-        let recording = match &self.recording {
-            Some(recording) => recording.next_part().display().to_string(),
-            None => "-".to_owned(),
-        };
         self.log("wake", &[]);
         let answer = send(&past.wake, &format!("run {recording} {text}"))
             .and_then(|()| receive_within(&past.wake, PATIENCE));
@@ -795,26 +846,19 @@ impl Timeline {
         let mut request = [0u8; 64];
         let n = client.read(&mut request).unwrap_or(0);
         let request = String::from_utf8_lossy(&request[..n]);
-        let words: Vec<&str> = request.split_whitespace().collect();
-        let answer = match words.as_slice() {
-            ["list"] => Ok(self.describe()),
-            ["undo"] => self.rewind(live, To::Undo),
-            ["ago", seconds] => match seconds.parse() {
-                Ok(seconds) => self.rewind(live, To::Ago(Duration::from_secs(seconds))),
-                Err(_) => Err(Error::msg("not a number of seconds")),
-            },
-            _ => Err(Error::msg("unknown request")),
+        let question = match Request::from_client(&request) {
+            Ok(which) => which,
+            Err(why) => return tell(client, false, Err(why)),
         };
-        if words != ["list"] {
-            match &answer {
-                Ok(text) => status!("{text}"),
-                Err(e) => status!("no rewind: {e}"),
-            }
+        if let Some(single) = &mut self.single {
+            return single.request(client, question);
         }
-        let _ = match answer {
-            Ok(text) => write!(client, "ok {text}"),
-            Err(e) => write!(client, "no {e}"),
+        let answer = match question {
+            Request::List => Ok(self.describe()),
+            Request::Change(to) => self.rewind(live, to).map_err(|why| why.to_string()),
+            Request::Shed | Request::Keep => Err("unknown request".into()),
         };
+        tell(client, question == Request::List, answer);
     }
 
     fn describe(&self) -> String {
@@ -840,6 +884,19 @@ impl Timeline {
         self.events
             .write(&self.dir, &self.lib, self.live, action, args);
     }
+}
+
+fn tell(mut client: UnixStream, list: bool, answer: Reply) {
+    if !list {
+        match &answer {
+            Ok(text) => status!("{text}"),
+            Err(e) => status!("no rewind: {e}"),
+        }
+    }
+    let _ = match answer {
+        Ok(text) => write!(client, "ok {text}"),
+        Err(e) => write!(client, "no {e}"),
+    };
 }
 
 fn real_time() -> Duration {

@@ -36,7 +36,7 @@ pub enum Moment<'a> {
     Started(UnixTime, &'a Generators),
     BeforeWait(UnixTime),
     Shown(&'a [u8]),
-    Begin(UnixTime),
+    Begin(std::time::Duration),
     Settled(&'a Generators),
     Last(&'a Generators),
     Stop(Closing),
