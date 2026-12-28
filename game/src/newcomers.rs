@@ -17,6 +17,7 @@ use crate::world::live::money::{Outside, Purse};
 use crate::world::live::{CannotPut, CharacterId, Item, ItemId, Kind, Missing, Place, World};
 use crate::world::making;
 use crate::world::number::{ItemNumber, MonsterNumber};
+use crate::world::template::KindRef;
 use crate::world::text::Text;
 
 /// Whoever can make something new in the world, which draws while it changes that.
@@ -64,7 +65,7 @@ impl<'a, R: Random> Parts<'a, R> {
 }
 
 pub fn monster(
-    number: MonsterNumber,
+    number: impl Into<KindRef<MonsterNumber>>,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<CharacterId, Missing> {
     let who = parts.world.new_monster(number, parts.now, parts.random)?;
@@ -183,11 +184,11 @@ pub enum CannotMake {
 /// One that differs a little from others of its kind, and comes to this place: `make_object`
 /// without `NORAND`.
 pub fn item(
-    number: ItemNumber,
+    number: impl Into<KindRef<ItemNumber>>,
     place: Place,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotMake> {
-    item_somewhere(number, |_, _| Some(place), parts)
+    makes(number.into(), Finish::Varied, |_, _| Some(place), parts)
 }
 
 /// How closely a new item follows its file.
@@ -204,7 +205,7 @@ pub(crate) fn item_or_log(
     place: Place,
     finish: Finish,
 ) -> Result<ItemId, CannotMake> {
-    let made = makes(number, finish, |_, _| Some(place), &mut game.parts());
+    let made = makes(number.into(), finish, |_, _| Some(place), &mut game.parts());
     if matches!(made, Err(CannotMake::Missing(Missing::Unknown))) {
         all_gods_read(game, &missing_kind(number));
     }
@@ -218,18 +219,18 @@ pub(crate) fn missing_kind(number: ItemNumber) -> String {
 
 /// One that is just as its file has it: `make_object` with `NORAND`.
 pub fn exact_item(
-    number: ItemNumber,
+    number: impl Into<KindRef<ItemNumber>>,
     place: Place,
     parts: &mut Parts<'_, impl Random>,
 ) -> Result<ItemId, CannotMake> {
-    makes(number, Finish::Exact, |_, _| Some(place), parts)
+    makes(number.into(), Finish::Exact, |_, _| Some(place), parts)
 }
 
 /// A god requests a particular property. Whether it took effect is settled
 /// and counted when the item is made, before it finds its place.
 pub(crate) fn with_property(
     game: &mut impl Making,
-    number: ItemNumber,
+    number: KindRef<ItemNumber>,
     place: Place,
     chosen: making::Chosen,
 ) -> Result<ItemId, CannotMake> {
@@ -253,11 +254,11 @@ pub fn item_somewhere<R: Random>(
     place: impl FnOnce(&World, &mut R) -> Option<Place>,
     parts: &mut Parts<'_, R>,
 ) -> Result<ItemId, CannotMake> {
-    makes(number, Finish::Varied, place, parts)
+    makes(number.into(), Finish::Varied, place, parts)
 }
 
 fn makes<R: Random>(
-    number: ItemNumber,
+    number: KindRef<ItemNumber>,
     finish: Finish,
     place: impl FnOnce(&World, &mut R) -> Option<Place>,
     parts: &mut Parts<'_, R>,
@@ -296,7 +297,7 @@ pub fn copy(
 /// go, and throws them away.
 pub fn item_for_nobody(number: ItemNumber, parts: &mut Parts<'_, impl Random>) {
     // Nothing is made of a kind that there is not.
-    let _ = roll(number, Finish::Varied, parts);
+    let _ = roll(number.into(), Finish::Varied, parts);
 }
 
 /// All that luck has to say about a new item.
@@ -309,7 +310,7 @@ impl Rolled {
     /// The kind sounded before a save gave the item its values, or a death made a container of it.
     /// Only something made from whole cloth starts with its own interval.
     fn changed(item: Item, parts: &mut Parts<'_, impl Random>) -> Self {
-        let kind = parts.world.item_kinds().find(item.number());
+        let kind = parts.world.item_kinds().find(item.entry());
         let pulses = kind.map_or_else(|| sounds::of_item(&item), sounds::of_kind);
         let name = pulses.map(|_| kind.map_or(&item.name, |kind| &kind.name).clone());
         let first_sound = sounds::first(pulses, parts).zip(name);
@@ -331,7 +332,7 @@ impl Rolled {
 }
 
 fn roll<R: Random>(
-    number: ItemNumber,
+    number: KindRef<ItemNumber>,
     finish: Finish,
     parts: &mut Parts<'_, R>,
 ) -> Result<Rolled, Missing> {

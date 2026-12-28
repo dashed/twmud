@@ -6,6 +6,37 @@ use std::sync::Arc;
 use super::reader::{INDEX_LINE, Reader};
 use super::report::{LoadError, Oddity, Problem, Record};
 
+/// A kind named by its number in a file, or by the exact entry already found.
+/// A name can pick a row the number alone would miss, or a different row with
+/// that number. The place stays in memory. Saves still have only the number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KindRef<N> {
+    number: N,
+    place: Option<u16>,
+}
+
+impl<N> From<N> for KindRef<N> {
+    fn from(number: N) -> Self {
+        Self {
+            number,
+            place: None,
+        }
+    }
+}
+
+impl<N> KindRef<N> {
+    pub(in crate::world) fn at(number: N, place: u16) -> Self {
+        Self {
+            number,
+            place: Some(place),
+        }
+    }
+
+    pub fn number(self) -> N {
+        self.number
+    }
+}
+
 /// Something with a number in the files.
 pub trait Numbered {
     type Number: Copy + Ord;
@@ -41,14 +72,19 @@ impl<T: Numbered> Table<T> {
     }
 
     /// Finds one by its number, as the C++ server does: it halves the table again and again. What
-    /// is not in order in the file may not be found, and then it is nowhere in the game: a command
-    /// that names it does nothing. The report of the loader names these.
-    pub fn find(&self, number: T::Number) -> Option<&T> {
+    /// is not in order in the file may not be found this way. An entry selected by name keeps its
+    /// place even if it is hidden from the search by number.
+    pub fn find(&self, number: impl Into<KindRef<T::Number>>) -> Option<&T> {
         self.place(number).map(|place| &self.entries[place])
     }
 
     /// Which entry it is, counted from 0.
-    pub fn place(&self, number: T::Number) -> Option<usize> {
+    pub fn place(&self, number: impl Into<KindRef<T::Number>>) -> Option<usize> {
+        let KindRef { number, place } = number.into();
+        if let Some(place) = place {
+            let at = usize::from(place);
+            return (self.entries.get(at)?.number() == number).then_some(at);
+        }
         let (mut bottom, mut top) = (0, self.entries.len());
         while bottom < top {
             let middle = (bottom + top - 1) / 2;
@@ -82,7 +118,7 @@ impl<T: Numbered> Table<T> {
     pub(super) fn load(
         file: &mut Reader,
         name: impl Fn(i32) -> (T::Number, Record),
-        entry: impl Fn(&mut Reader, T::Number, &[u8]) -> Result<T, LoadError>,
+        entry: impl Fn(&mut Reader, T::Number, u16, &[u8]) -> Result<T, LoadError>,
     ) -> Result<Table<T>, LoadError> {
         let starts = starts(file, &name)?;
         let mut entries = Vec::with_capacity(starts.len());
@@ -90,7 +126,8 @@ impl<T: Numbered> Table<T> {
             let (number, record) = name(start.number);
             file.record = Some(record);
             file.go_to(start.at);
-            entries.push(entry(file, number, &start.words)?);
+            // starts has already checked the signed 16-bit limit on the table.
+            entries.push(entry(file, number, which as u16, &start.words)?);
             let next = starts.get(which + 1).map(|next| next.at);
             if next.is_some_and(|next| file.position() > next) {
                 return Err(file.error(Problem::RunsIntoTheNext));

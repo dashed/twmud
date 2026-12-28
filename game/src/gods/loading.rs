@@ -263,7 +263,7 @@ fn monster(game: &mut (impl Making + Sweeps), who: CharacterId, word: &[u8]) {
     let Some((_, kind)) = listed(kinds, word, MonsterNumber) else {
         return game.tell(who, "There is no such monster.\n\r");
     };
-    let Ok(one) = newcomers::monster(kind.number, &mut game.parts()) else {
+    let Ok(one) = newcomers::monster(kind.entry(), &mut game.parts()) else {
         return game.tell(who, "Internal Errors Occured\n\r");
     };
     if let Some(room) = game.world().room_of(who) {
@@ -281,21 +281,21 @@ fn item(game: &mut impl Making, who: CharacterId, word: &[u8], finish: How) {
     let Some((_, kind)) = listed(kinds, word, ItemNumber) else {
         return game.tell(who, "There is no such object.\n\r");
     };
-    let number = kind.number;
+    let entry = kind.entry();
     if !has(world, who, Group::Oload) {
-        if is_special(number) {
+        if is_special(kind.number) {
             return game.tell(who, "*cackle*  Your not a TACO!\n\r");
         }
-        if !world.item_count(number).is_some_and(Count::has_room) {
+        if !world.item_count(entry).is_some_and(Count::has_room) {
             let text = "It takes REAL power to make non-loading items\n\r";
             return game.tell(who, text);
         }
     }
     let hand = Place::Carried(who);
     let made = match finish {
-        How::Ordinary => newcomers::item(number, hand, &mut game.parts()),
-        How::Full => newcomers::exact_item(number, hand, &mut game.parts()),
-        How::Random(choice) => newcomers::with_property(game, number, hand, choice),
+        How::Ordinary => newcomers::item(entry, hand, &mut game.parts()),
+        How::Full => newcomers::exact_item(entry, hand, &mut game.parts()),
+        How::Random(choice) => newcomers::with_property(game, entry, hand, choice),
     };
     let Ok(item) = made else {
         return game.tell(who, "Internal Errors Occured.\n\r");
@@ -343,6 +343,13 @@ pub fn duplicate(game: &mut (impl Making + Sweeps), who: CharacterId, argument: 
     let is_player = |is: &Character| is.is_player();
     if game.world().character(like).is_none_or(is_player) {
         return game.tell(who, "No mobile by that name in the world\n\r");
+    }
+    // Dup deliberately looks the number up again, even for zero copies.
+    let world = game.world();
+    if let Some(entry) = world.character(like).and_then(Character::monster_entry)
+        && world.monster_kinds().find(entry.number()).is_none()
+    {
+        return game.tell(who, "There is no such monster.\n\r");
     }
     for _ in 0..copies {
         let Some(copy) = newcomers::monster_like(like, &mut game.parts()) else {

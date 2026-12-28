@@ -36,7 +36,7 @@ pub(super) use room::empty;
 pub use room::{Exit, ExitText, LAST_ROOM, River, Room, RoomDescription, RoomTraits, Teleport};
 pub(crate) use room::{ReadRoom, read_rooms};
 pub use shop::{Hours, Message, Messages, Shop};
-pub use table::{Numbered, Table};
+pub use table::{KindRef, Numbered, Table};
 pub use writing::{Guide, Notice, Page, Topic, Writings};
 pub use zone::{Action, Command, Zone};
 

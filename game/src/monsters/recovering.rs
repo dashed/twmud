@@ -4,7 +4,7 @@ use super::Procedure;
 use super::abilities::Scene;
 use crate::movement::come_into;
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{CharacterId, Count, Gone, Kind};
+use crate::world::live::{CharacterId, Count, Gone};
 use crate::{newcomers, recovery};
 
 struct Wound {
@@ -59,10 +59,10 @@ fn enough_room(wounded: Option<Wound>, count: Option<&Count>) -> bool {
 pub(super) fn splits(scene: &mut impl Scene, who: CharacterId) -> Result<Procedure, Gone> {
     let world = scene.world();
     let here = world.still_there(who)?;
-    let Kind::Monster(number) = world.character(who).ok_or(Gone)?.kind() else {
+    let Some(entry) = world.character(who).ok_or(Gone)?.monster_entry() else {
         return Ok(Procedure::GoesOn(here));
     };
-    if !enough_room(Wound::of(scene, who)?, world.monster_count(number)) {
+    if !enough_room(Wound::of(scene, who)?, world.monster_count(entry)) {
         return Ok(Procedure::GoesOn(here));
     }
     let Some(room) = world.room_of(who) else {
@@ -70,7 +70,7 @@ pub(super) fn splits(scene: &mut impl Scene, who: CharacterId) -> Result<Procedu
     };
     let text = "Drops of $n's blood hit the ground, and spring up into another one!";
     scene.act(&Act::new(text, who).hidden(), To::Room);
-    let Ok(one) = newcomers::monster(number, &mut scene.parts()) else {
+    let Ok(one) = newcomers::monster(entry, &mut scene.parts()) else {
         return Ok(Procedure::GoesOn(here));
     };
     let came = come_into(scene, one, room);

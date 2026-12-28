@@ -6,7 +6,7 @@ use super::code::ItemKind;
 use super::making::{self, Rolled};
 use super::number::{ItemNumber, MonsterNumber, RoomNumber};
 use super::template::{Definitions, ItemTemplate, MonsterTemplate, Programs, Room, RoomTraits};
-use super::template::{Numbered, Shop, Specials, Table, Target, Zone, empty};
+use super::template::{KindRef, Numbered, Shop, Specials, Table, Target, Zone, empty};
 use super::variables::Owner;
 use crate::calendar::UnixTime;
 use crate::random::Random;
@@ -228,12 +228,25 @@ impl<T: Numbered> Kinds<T> {
         }
     }
 
-    fn count(&self, number: T::Number) -> Option<&Count> {
+    fn count(&self, number: impl Into<KindRef<T::Number>>) -> Option<&Count> {
         Some(&self.counts[self.table.place(number)?])
     }
 
-    fn count_mut(&mut self, number: T::Number) -> Option<&mut Count> {
+    fn count_mut(&mut self, number: impl Into<KindRef<T::Number>>) -> Option<&mut Count> {
         Some(&mut self.counts[self.table.place(number)?])
+    }
+
+    /// The entry in this table is the one that gains or loses a copy.
+    /// A thing of no kind counts nowhere.
+    fn gains(&mut self, entry: KindRef<T::Number>) -> Option<()> {
+        self.count_mut(entry)?.in_game += 1;
+        Some(())
+    }
+
+    fn drops(&mut self, entry: KindRef<T::Number>) {
+        if let Some(count) = self.count_mut(entry) {
+            count.in_game -= 1;
+        }
     }
 }
 
@@ -241,11 +254,10 @@ impl Kinds<MonsterTemplate> {
     /// A monster leaves or becomes a shape. When the shape itself leaves it no longer counts:
     /// `becomes_a_shape` and `extract_char`.
     fn loses(&mut self, body: &Character) {
-        if let Kind::Monster(number) = body.kind()
+        if let Some(entry) = body.monster_entry()
             && !body.is_shape()
-            && let Some(count) = self.count_mut(number)
         {
-            count.in_game -= 1;
+            self.drops(entry);
         }
     }
 }
@@ -486,12 +498,13 @@ impl World {
     /// Makes a monster: `make_mobile` in db.mobile.c.
     pub fn new_monster(
         &mut self,
-        number: MonsterNumber,
+        number: impl Into<KindRef<MonsterNumber>>,
         now: UnixTime,
         random: &mut impl Random,
     ) -> Result<CharacterId, Missing> {
-        let place = self.monsters.table.place(number).ok_or(Missing::Unknown)?;
-        let template = self.monsters.table.find(number).ok_or(Missing::Unknown)?;
+        let entry = number.into();
+        let place = self.monsters.table.place(entry).ok_or(Missing::Unknown)?;
+        let template = self.monsters.table.find(entry).ok_or(Missing::Unknown)?;
         let count = &mut self.monsters.counts[place];
         let rolled = *count
             .rolled
@@ -506,8 +519,7 @@ impl World {
         monster: Monster,
         newcomer: Newcomer,
     ) -> Result<CharacterId, Missing> {
-        let count = self.monsters.count_mut(monster.number);
-        count.ok_or(Missing::Unknown)?.in_game += 1;
+        self.monsters.gains(monster.entry).ok_or(Missing::Unknown)?;
         let who = Who::Monster(monster);
         Ok(self.enter_character(who, newcomer, Outside::New))
     }
@@ -679,14 +691,15 @@ impl World {
 
     /// The newest monster of a kind: `get_char_num` in find.c.
     pub fn newest_monster(&self, number: MonsterNumber) -> Result<CharacterId, Missing> {
-        self.monsters.table.find(number).ok_or(Missing::Unknown)?;
-        let found = self
-            .characters()
-            .find(|(_, one)| one.kind() == Kind::Monster(number));
+        let table = &self.monsters.table;
+        let wanted = table.place(number).ok_or(Missing::Unknown)?;
+        let found = self.characters().find(|(_, one)| {
+            one.monster_entry().and_then(|entry| table.place(entry)) == Some(wanted)
+        });
         found.map(|(id, _)| id).ok_or(Missing::NoneInGame)
     }
 
-    pub fn monster_count(&self, number: MonsterNumber) -> Option<&Count> {
+    pub fn monster_count(&self, number: impl Into<KindRef<MonsterNumber>>) -> Option<&Count> {
         self.monsters.count(number)
     }
 
@@ -746,15 +759,13 @@ impl World {
     pub fn add_item(&mut self, mut item: Item, place: Place) -> Result<ItemId, CannotPut> {
         self.may_come(place)?;
         item.hours.come();
-        let number = item.number();
+        let entry = item.entry();
         let coins = (item.kind.known() == Some(ItemKind::Money)).then(|| {
             let coins = std::mem::take(&mut item.values[COINS]);
             coins.max(0).unsigned_abs()
         });
         let id = self.things.add(item, place)?;
-        if let Some(count) = self.items.count_mut(number) {
-            count.in_game += 1;
-        }
+        let _ = self.items.gains(entry);
         if let Some(coins) = coins {
             self.heaps(id, coins, Outside::Item);
         }
@@ -780,7 +791,7 @@ impl World {
         let Some(item) = self.things.get_mut(id) else {
             return;
         };
-        let kind = self.items.table.find(item.number());
+        let kind = self.items.table.find(item.entry());
         let is = item.about_mut();
         if let Some(coins) = coins {
             is.values[COINS] = coins.cast_signed();
@@ -809,9 +820,7 @@ impl World {
             if let Some(coins) = self.melts(id, Outside::Item) {
                 item.values[COINS] = coins.cast_signed();
             }
-            if let Some(count) = self.items.count_mut(item.number()) {
-                count.in_game -= 1;
-            }
+            self.items.drops(item.entry());
             item
         };
         let mut gone = gone.into_iter().map(&mut end);
@@ -831,8 +840,11 @@ impl World {
 
     /// The newest item of a kind: `get_obj_num` in db.utility.c.
     pub fn newest_item(&self, number: ItemNumber) -> Result<ItemId, Missing> {
-        self.items.table.find(number).ok_or(Missing::Unknown)?;
-        let found = self.items().find(|(_, item)| item.number() == number);
+        let table = &self.items.table;
+        let wanted = table.place(number).ok_or(Missing::Unknown)?;
+        let found = self
+            .items()
+            .find(|(_, item)| table.place(item.entry()) == Some(wanted));
         found.map(|(id, _)| id).ok_or(Missing::NoneInGame)
     }
 
@@ -864,7 +876,7 @@ impl World {
     ///     world.save_has(b"ann", [kind, kind].into_iter());
     /// }
     /// ```
-    pub fn item_count(&self, number: ItemNumber) -> Option<&Count> {
+    pub fn item_count(&self, number: impl Into<KindRef<ItemNumber>>) -> Option<&Count> {
         self.items.count(number)
     }
 
@@ -891,8 +903,9 @@ impl World {
         // By their place, as a number may be there twice: only one of the two is ever found.
         let mut monsters = vec![0; self.monsters.counts.len()];
         for (id, character) in self.characters.iter() {
-            if let Kind::Monster(number) = character.kind() {
-                match self.monsters.table.place(number) {
+            if let Some(entry) = character.monster_entry() {
+                let number = entry.number();
+                match self.monsters.table.place(entry) {
                     Some(place) => monsters[place] += u32::from(!character.is_player()),
                     None => wrong.push(format!("character {id:?} is of no kind: {number}")),
                 }
@@ -907,7 +920,7 @@ impl World {
         // An item may be of no kind.
         let mut items = vec![0; self.items.counts.len()];
         for (_, item) in self.things.iter() {
-            if let Some(place) = self.items.table.place(item.number()) {
+            if let Some(place) = self.items.table.place(item.entry()) {
                 items[place] += 1;
             }
         }

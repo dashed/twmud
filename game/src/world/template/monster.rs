@@ -14,7 +14,7 @@ use super::super::text::Text;
 use super::Files;
 use super::reader::{Findings, Reader};
 use super::report::{LoadError, Oddity, Problem, Record};
-use super::table::{Numbered, Table};
+use super::table::{KindRef, Numbered, Table};
 
 /// A kind of monster, as its file has it.
 ///
@@ -24,6 +24,7 @@ use super::table::{Numbered, Table};
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonsterTemplate {
     pub number: MonsterNumber,
+    place: u16,
     pub name: Text,
     /// The words by which the index knows this kind.
     pub index_name: Text,
@@ -89,6 +90,11 @@ impl Numbered for MonsterTemplate {
 }
 
 impl MonsterTemplate {
+    /// As found in the index, including any entry hidden from a search by number.
+    pub fn entry(&self) -> KindRef<MonsterNumber> {
+        KindRef::at(self.number, self.place)
+    }
+
     /// How much gold a monster of this kind has, give or take a fifth: `balance_gold`.
     pub fn gold(&self) -> i32 {
         let level = i32::from(self.level);
@@ -119,6 +125,7 @@ pub(super) fn load<'a>(
 fn monster(
     file: &mut Reader,
     number: MonsterNumber,
+    place: u16,
     index: &[u8],
 ) -> Result<MonsterTemplate, LoadError> {
     let (name, index_name) = file.names(index)?;
@@ -188,6 +195,7 @@ fn monster(
     let worst: i16 = if simple { 10 } else { 20 };
     Ok(MonsterTemplate {
         number,
+        place,
         name,
         index_name,
         short_description,

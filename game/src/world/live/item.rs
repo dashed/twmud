@@ -4,7 +4,7 @@ use super::super::code::{Coded, ItemKind, Liquid};
 use super::super::flags::{ItemFlags, WearFlags};
 use super::super::known::Known;
 use super::super::number::{ItemNumber, MonsterNumber};
-use super::super::template::{Effect, Extra, MOST_EFFECTS};
+use super::super::template::{Effect, Extra, KindRef, MOST_EFFECTS};
 use super::super::text::Text;
 use super::kept::Rent;
 use super::perishing::Hours;
@@ -51,7 +51,7 @@ use std::ops::{Deref, DerefMut};
 /// ```
 #[derive(Debug, PartialEq)]
 pub struct Item {
-    known: Known<ItemNumber, ItemTraits>,
+    known: Known<KindRef<ItemNumber>, ItemTraits>,
     pub(super) hours: Hours,
 }
 
@@ -133,15 +133,19 @@ impl Item {
         Item::by(number, ItemTraits::default())
     }
 
-    pub(in crate::world) fn by(number: ItemNumber, about: ItemTraits) -> Item {
+    pub(in crate::world) fn by(number: impl Into<KindRef<ItemNumber>>, about: ItemTraits) -> Item {
         Item {
-            known: Known::by(number, about),
+            known: Known::by(number.into(), about),
             hours: Hours::default(),
         }
     }
 
     /// Of which kind it is, for good.
     pub fn number(&self) -> ItemNumber {
+        self.entry().number()
+    }
+
+    pub(crate) fn entry(&self) -> KindRef<ItemNumber> {
         self.known.number()
     }
 

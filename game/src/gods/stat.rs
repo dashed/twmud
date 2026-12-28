@@ -24,7 +24,7 @@ use crate::world::code::{Coded, ItemKind, Sex, UNDEFINED, name_of_change};
 use crate::world::flags::{Immunities, MonsterFlags, Worded, names};
 use crate::world::live::money::Purse;
 use crate::world::live::{
-    CharacterId, Condition, Item, ItemId, ItemTraits, Kind, Place, RoomId, World,
+    Character, CharacterId, Condition, Item, ItemId, ItemTraits, Kind, Place, RoomId, World,
 };
 use crate::world::number::{ItemNumber, RoomNumber};
 use crate::world::template;
@@ -297,7 +297,7 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
     sheet.line(format_args!("Timer [{}] ", game.idle(other)));
     let wimpy = world.weak_at(other);
     sheet.line(format_args!("Wimpy Value: {wimpy} "));
-    if place_of_kind(world, is.kind()).is_some() {
+    if place_of_kind(world, is).is_some() {
         let has = game.has_procedure(Owner::Character(other));
         let has = if has { "Exists" } else { "None" };
         sheet.line(format_args!("\n\rMobile Special procedure : {has}"));
@@ -374,7 +374,7 @@ fn who_they_are(
         Some(Sex::Female) => "FEMALE",
         None => "ILLEGAL-SEX!!",
     });
-    let place = place_of_kind(world, is.kind());
+    let place = place_of_kind(world, is);
     sheet.put(match (is.traits().flags.has(MonsterFlags::ISNPC), place) {
         (false, _) => " PC - Name : ",
         (true, None) => " NPC - Name : ",
@@ -423,11 +423,8 @@ fn who_they_are(
 }
 
 /// Which entry of the table its kind is. A player is of no kind.
-fn place_of_kind(world: &World, kind: Kind) -> Option<usize> {
-    match kind {
-        Kind::Player => None,
-        Kind::Monster(number) => world.monster_kinds().place(number),
-    }
+fn place_of_kind(world: &World, who: &Character) -> Option<usize> {
+    world.monster_kinds().place(who.monster_entry()?)
 }
 
 fn lasts(sheet: &mut Sheet, world: &World, effect: &Effect) {
@@ -469,7 +466,7 @@ fn of_something(game: &impl Scene, item: ItemId) -> Option<Sheet> {
     let mut sheet = Sheet::default();
     sheet.put("Object name: [");
     sheet.put(is.name.as_bytes());
-    let place = world.item_kinds().place(is.number());
+    let place = world.item_kinds().place(is.entry());
     let number = place.map_or(ItemNumber(0), |_| is.number());
     let place = or_none(place);
     sheet.line(format_args!(

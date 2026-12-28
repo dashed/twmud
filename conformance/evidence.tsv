@@ -1251,6 +1251,8 @@ world	model	spec/handles.spock	bug_what_is_gone_comes_back	step_property(State::
 world	model	spec/handles.spock	limit_nothing_more_gets_in	invariant(State::something_can_come)	any
 world	proof	kani	game::world::proofs::six_numbers_are_directions	proved	linux
 world	proof	kani	game::world::live::proofs::only_the_entry_found_gets_the_larger_limit	proved	linux
+world	proof	kani	game::world::live::proofs::only_the_entry_chosen_gains_and_loses_the_copy	proved	linux
+world	proof	kani	game::world::live::proofs::looking_up_the_number_again_is_noticed	refuted	linux
 world	proof	kani	game::world::live::index::proofs::room_draws_reach_every_number_seen	proved	linux
 world	proof	kani	game::world::live::index::proofs::room_draws_stopping_early_are_noticed	refuted	linux
 world	proof	kani	game::world::proofs::a_flag_that_brings_others_is_noticed	refuted	linux

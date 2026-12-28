@@ -97,11 +97,11 @@ fn all_who_play(game: &impl Pages, trust: Trust) -> Vec<u8> {
 /// Everything of a kind. What is of no kind is of the same as a number that no kind has.
 fn of_kind(game: &impl Pages, who: CharacterId, number: i32) -> Vec<u8> {
     let world = game.world();
-    let kind = |number| world.item_kinds().place(number);
-    let kind_wanted = kind(ItemNumber(number));
+    let kinds = world.item_kinds();
+    let kind_wanted = kinds.place(ItemNumber(number));
     let mut text = Vec::new();
     for (item, is) in world.items() {
-        if kind(is.number()) == kind_wanted {
+        if kinds.place(is.entry()) == kind_wanted {
             thing(game, who, item, &mut text);
         }
     }

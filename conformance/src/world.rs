@@ -16,10 +16,10 @@ use game::pulse::Heart;
 use game::random::Random;
 use game::skills::Skill;
 use game::world::code::Code;
-use game::world::flags::{AffectFlags, MonsterFlags, PlayerFlags};
+use game::world::flags::{AffectFlags, PlayerFlags};
 use game::world::live::money::{Coins, MOST, Outside, Purse};
 use game::world::live::{self, CharacterId, Condition, Item, Kind, Newcomer, Place, World};
-use game::world::making::{self, GivenLevel, Rolled};
+use game::world::making::{self, GivenLevel};
 use game::world::number::{MonsterNumber, PerDirection, RoomNumber, ZoneNumber};
 use game::world::template::{
     self, Action, Definitions, Extra, Files, OldProgram, Room, Script, Shop, Table, Trigger, Zone,
@@ -669,45 +669,27 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
     for (place, monster) in definitions.monsters.iter().enumerate() {
         lines.which = monster.number.0.into();
         let mut random = Seeded::new(seed.wrapping_add_signed(lines.which));
-        // Neither server finds monster 17001 by its number. The driver has the place of each,
-        // and here is its template.
-        let hidden = definitions.monsters.place(monster.number) != Some(place);
-        let rolled = hidden.then(|| Rolled::new(monster, &mut random));
+        // make_mobile(i, REAL) uses the file entry even for a kind hidden
+        // from the search by number. Only the latter search permits raising.
+        let entry = monster.entry();
+        let found = definitions.monsters.place(monster.number) == Some(place);
+        let in_game = |world: &World| world.monster_index().nth(place).unwrap().1.in_game;
+        let before = in_game(&world);
         for kind in ["first_mob", "second_mob"] {
             lines.kind = kind;
-            match rolled {
-                Some(rolled) => {
-                    let (named, mut made) = making::monster(monster, rolled, NOW, &mut random);
-                    // The world takes this from whoever comes into it, and this one does not come.
-                    let flags = made.traits.flags;
-                    made.traits.flags = flags.without(MonsterFlags::POLYSELF);
-                    let name = named.name.as_bytes();
-                    describe_monster(
-                        lines,
-                        name,
-                        &made,
-                        ClassSet::default(),
-                        PlayerFlags::ECHO,
-                        place,
-                    );
-                }
-                None => {
-                    let made = world.new_monster(monster.number, NOW, &mut random).unwrap();
-                    let is = world.character(made).unwrap();
-                    assert_eq!(is.kind(), Kind::Monster(monster.number));
-                    describe_living(lines, &world, made, place);
-                    if kind == "second_mob" {
-                        let level = (place % LEVELS) as i32 - 1;
-                        raise(&mut world, made, level, &mut random);
-                        lines.kind = "raised_mob";
-                        describe_living(lines, &world, made, place);
-                    }
-                }
+            let made = world.new_monster(entry, NOW, &mut random).unwrap();
+            let is = world.character(made).unwrap();
+            assert_eq!(is.kind(), Kind::Monster(monster.number));
+            describe_living(lines, &world, made, place);
+            if kind == "second_mob" && found {
+                let level = (place % LEVELS) as i32 - 1;
+                raise(&mut world, made, level, &mut random);
+                lines.kind = "raised_mob";
+                describe_living(lines, &world, made, place);
             }
         }
         lines.put("drawn", random.drawn);
-        let (_, count) = world.monster_index().nth(place).unwrap();
-        lines.put("more", count.in_game);
+        lines.put("more", in_game(&world) - before);
     }
     let (floor, _) = world.rooms().next().expect("a room");
     let floor = live::Place::Room(floor);

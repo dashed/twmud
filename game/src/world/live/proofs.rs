@@ -1,5 +1,5 @@
 //! One step of the zone scan on three arbitrary entries, even out of order or repeated.
-use super::{Count, Kinds, Numbered, Table};
+use super::{Count, KindRef, Kinds, Numbered, Table};
 
 struct Entry(i32);
 
@@ -51,4 +51,54 @@ fn only_the_entry_found_gets_the_larger_limit() {
     kani::cover!(which == Some(0) && limit < before[0].limit);
     kani::cover!(which == Some(2) && limit == i32::MAX);
     kani::cover!(which.is_none() && wanted == a);
+}
+
+// A name has selected one file entry. It may have the same number as
+// another or sit out of order. An entry from a different table need
+// not exist here, or may have a different number at the same place.
+fn a_copy_comes_and_goes(look_again: bool) {
+    let numbers: [i32; 3] = kani::any();
+    let [a, b, c] = numbers;
+    let mut kinds = Kinds::new(Table::for_proof(vec![Entry(a), Entry(b), Entry(c)]));
+    for count in &mut kinds.counts {
+        count.in_game = kani::any_where(|before: &u32| *before < u32::MAX);
+    }
+    let before = [kinds.counts[0], kinds.counts[1], kinds.counts[2]];
+    let at: u16 = kani::any();
+    let number: i32 = kani::any();
+    let slot = usize::from(at);
+    let valid = numbers.get(slot) == Some(&number);
+    kani::cover!(valid && at == 0 && a == b, "a repeated number");
+    kani::cover!(valid && at == 2 && c < b, "out of order");
+    kani::cover!(at == 3 && number == a, "no such place");
+    kani::cover!(at == 1 && number != b, "another number at this place");
+    let entry = if look_again {
+        KindRef::from(number)
+    } else {
+        KindRef::at(number, at)
+    };
+    let gained = kinds.gains(entry).is_some();
+    assert!(gained == valid);
+    for (i, old) in before.iter().enumerate() {
+        let mut expected = *old;
+        expected.in_game += u32::from(valid && i == slot);
+        assert!(kinds.counts[i] == expected);
+    }
+    if gained {
+        kinds.drops(entry);
+    }
+    assert!(kinds.counts.as_slice() == before);
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn only_the_entry_chosen_gains_and_loses_the_copy() {
+    a_copy_comes_and_goes(false);
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+#[kani::should_panic]
+fn looking_up_the_number_again_is_noticed() {
+    a_copy_comes_and_goes(true);
 }

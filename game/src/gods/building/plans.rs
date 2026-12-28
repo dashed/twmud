@@ -4,7 +4,7 @@ use super::{Drawings, Leaf, Span, is_a_monster};
 use crate::commands::{halves, scan_number};
 use crate::world::code::ItemKind;
 use crate::world::flags::DoorFlags;
-use crate::world::live::{CharacterId, ItemId, Kind, Place, RoomId, Slot, World};
+use crate::world::live::{CharacterId, ItemId, Place, RoomId, Slot, World};
 use crate::world::number::Direction;
 use crate::world::template::{RECORD_SIZE, Room};
 
@@ -47,7 +47,7 @@ impl Plan {
         let mut pending = vec![(id, letter, last)];
         while let Some((id, letter, last)) = pending.pop() {
             let Some(item) = world.item(id) else { continue };
-            let Some(count) = world.item_count(item.number()) else {
+            let Some(count) = world.item_count(item.entry()) else {
                 continue;
             };
             let number = i64::from(item.number().0);
@@ -73,13 +73,13 @@ impl Plan {
             let Some(is) = world.character(who) else {
                 continue;
             };
-            let Kind::Monster(number) = is.kind() else {
+            let Some(entry) = is.monster_entry() else {
                 continue;
             };
-            let Some(count) = world.monster_count(number) else {
+            let Some(count) = world.monster_count(entry) else {
                 continue;
             };
-            let args = [i64::from(number.0), i64::from(count.all()), at];
+            let args = [i64::from(entry.number().0), i64::from(count.all()), at];
             self.line('M', false, args, is.about().short_description.as_bytes());
             for slot in Slot::ALL {
                 if let Some(item) = world.worn(who, slot) {

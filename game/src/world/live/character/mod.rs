@@ -35,7 +35,7 @@ use self::chosen::Chosen;
 use super::super::code::Coded;
 use super::super::flags::MonsterFlags;
 use super::super::number::{Direction, MonsterNumber};
-use super::super::template::Sounds;
+use super::super::template::{KindRef, Sounds};
 use super::super::text::Text;
 use super::{CharacterId, Money, World};
 use crate::calendar::UnixTime;
@@ -238,7 +238,7 @@ impl PlayTime {
 /// What only a monster has.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monster {
-    pub number: MonsterNumber,
+    pub(super) entry: KindRef<MonsterNumber>,
     /// The words that mean it.
     pub name: Text,
     plays: PlayTime,
@@ -253,9 +253,9 @@ pub struct Monster {
 }
 
 impl Monster {
-    pub fn new(number: MonsterNumber, name: Text, now: UnixTime) -> Monster {
+    pub fn new(number: impl Into<KindRef<MonsterNumber>>, name: Text, now: UnixTime) -> Monster {
         Self::since(
-            number,
+            number.into(),
             name,
             PlayTime {
                 since: now,
@@ -264,9 +264,9 @@ impl Monster {
         )
     }
 
-    fn since(number: MonsterNumber, name: Text, plays: PlayTime) -> Monster {
+    fn since(entry: KindRef<MonsterNumber>, name: Text, plays: PlayTime) -> Monster {
         Monster {
-            number,
+            entry,
             name,
             plays,
             guild: player::GuildRank::default(),
@@ -370,11 +370,15 @@ impl Character {
     }
 
     pub fn kind(&self) -> Kind {
-        match self.who {
-            Who::Player(..) => Kind::Player,
-            Who::Monster(Monster { number, .. }) | Who::Shape(Monster { number, .. }) => {
-                Kind::Monster(number)
-            }
+        self.monster_entry()
+            .map_or(Kind::Player, |entry| Kind::Monster(entry.number()))
+    }
+
+    /// The precise kind of a monster or shape, even if its number is repeated.
+    pub(crate) fn monster_entry(&self) -> Option<KindRef<MonsterNumber>> {
+        match &self.who {
+            Who::Player(..) => None,
+            Who::Monster(one) | Who::Shape(one) => Some(one.entry),
         }
     }
 
@@ -443,14 +447,14 @@ impl Character {
         state: Option<i32>,
     ) {
         if let Who::Monster(Monster {
-            number,
+            entry,
             name,
             plays,
             ..
         }) = &self.who
         {
             let name = [name.as_bytes(), player].join(&b' ');
-            let mut shape = Monster::since(*number, Text::from(name), *plays);
+            let mut shape = Monster::since(*entry, Text::from(name), *plays);
             shape.classes = classes;
             self.who = Who::Shape(shape);
             self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);

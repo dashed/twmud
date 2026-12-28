@@ -21,7 +21,7 @@ impl World {
     pub(crate) fn join_gates(&mut self, here: CharacterId, there: CharacterId, value: u16) -> bool {
         let unused = |id| {
             matches!(self.character(id).map(|who| &who.who), Some(Who::Monster(monster))
-                     if monster.number == MonsterNumber::GATE && monster.gate.is_none())
+                     if monster.entry.number() == MonsterNumber::GATE && monster.gate.is_none())
         };
         if here == there || !unused(here) || !unused(there) {
             return false;

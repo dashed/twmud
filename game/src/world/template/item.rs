@@ -8,7 +8,7 @@ use super::super::number::ItemNumber;
 use super::super::text::Text;
 use super::reader::{Findings, LINE, Reader};
 use super::report::{LoadError, Oddity, Record, Reference, Target};
-use super::table::{Numbered, Table};
+use super::table::{KindRef, Numbered, Table};
 use super::{Extra, Files};
 
 /// How many effects an item can have: `MAX_OBJ_AFFECT` in structs.h.
@@ -31,6 +31,7 @@ pub(crate) fn with_the_place_of_a_light(
 #[derive(Clone, Debug, PartialEq)]
 pub struct ItemTemplate {
     pub number: ItemNumber,
+    place: u16,
     /// The words that players can call it by.
     pub name: Text,
     /// The words by which the index knows this kind.
@@ -78,6 +79,13 @@ impl Effect {
     }
 }
 
+impl ItemTemplate {
+    /// As found in the index, including any entry hidden from a search by number.
+    pub fn entry(&self) -> KindRef<ItemNumber> {
+        KindRef::at(self.number, self.place)
+    }
+}
+
 impl Numbered for ItemTemplate {
     type Number = ItemNumber;
 
@@ -99,7 +107,12 @@ pub(super) fn load<'a>(
     )
 }
 
-fn item(file: &mut Reader, number: ItemNumber, index: &[u8]) -> Result<ItemTemplate, LoadError> {
+fn item(
+    file: &mut Reader,
+    number: ItemNumber,
+    place: u16,
+    index: &[u8],
+) -> Result<ItemTemplate, LoadError> {
     let (name, index_name) = file.names(index)?;
     let short_description = file.long_text()?;
     let description = file.long_text()?;
@@ -157,6 +170,7 @@ fn item(file: &mut Reader, number: ItemNumber, index: &[u8]) -> Result<ItemTempl
     }
     Ok(ItemTemplate {
         number,
+        place,
         name,
         index_name,
         short_description,

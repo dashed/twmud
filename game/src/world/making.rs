@@ -9,7 +9,9 @@ use super::live::{
     Newcomer, OwnFlags, Traits, Weight, World,
 };
 use super::number::ItemNumber;
-use super::template::{Extra, HitPoints, ItemTemplate, MOST_EFFECTS, MonsterTemplate, Table};
+use super::template::{
+    Extra, HitPoints, ItemTemplate, KindRef, MOST_EFFECTS, MonsterTemplate, Table,
+};
 use crate::calendar::UnixTime;
 use crate::class::{Class, Levels};
 use crate::effects::Effects;
@@ -153,7 +155,7 @@ pub fn monster(
         immunity: template.immunity,
         ..Flags::default()
     };
-    let monster = Monster::new(template.number, template.name.clone(), now);
+    let monster = Monster::new(template.entry(), template.name.clone(), now);
     let newcomer = Newcomer {
         about: About {
             short_description: template.short_description.clone(),
@@ -188,7 +190,7 @@ pub fn monster(
 pub fn exact_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
     let mut item = as_in_the_file(template);
     item.beat = beat(random);
-    Item::by(template.number, item)
+    Item::by(template.entry(), item)
 }
 
 /// The one from which the others of its kind are made. Nothing is drawn for it.
@@ -317,17 +319,17 @@ fn looks_like(amount: u32, random: &mut impl Random) -> String {
 /// An item as a reset or a shop gets it: `clone_object` in db.object.c. It differs a little from
 /// others of its kind if it is worth something, and one in 25 has a [`property`] on top.
 pub fn varied_item(template: &ItemTemplate, random: &mut impl Random) -> Item {
-    varied(template.number, as_in_the_file(template), random).0
+    varied(template.entry(), as_in_the_file(template), random).0
 }
 
 /// A new item of this kind, including one whose place has not been decided yet.
 pub(crate) fn rolled_item(
     world: &mut World,
-    number: ItemNumber,
+    number: impl Into<KindRef<ItemNumber>>,
     random: &mut impl Random,
 ) -> Option<Item> {
     let template = world.item_kinds().find(number)?;
-    let (item, added) = varied(number, as_in_the_file(template), random);
+    let (item, added) = varied(template.entry(), as_in_the_file(template), random);
     world.count_property(added);
     Some(item)
 }
@@ -354,7 +356,7 @@ pub fn copy_of(world: &mut World, item: ItemId, random: &mut impl Random) -> Opt
         ..ItemTraits::clone(of)
     };
     let hours = of.hours();
-    let (mut copy, added) = varied(of.number(), like, random);
+    let (mut copy, added) = varied(of.entry(), like, random);
     world.count_property(added);
     copy.has_hours(hours);
     Some(copy)
@@ -363,7 +365,12 @@ pub fn copy_of(world: &mut World, item: ItemId, random: &mut impl Random) -> Opt
 /// From this cost on, an ordinary clone may lose effects.
 const COSTLY: i32 = 5000;
 
-fn copied(number: ItemNumber, like: ItemTraits, chosen: bool, random: &mut impl Random) -> Item {
+fn copied(
+    number: KindRef<ItemNumber>,
+    like: ItemTraits,
+    chosen: bool,
+    random: &mut impl Random,
+) -> Item {
     // The order of the draws is that of the server.
     let kept: [bool; MOST_EFFECTS] =
         std::array::from_fn(|_| random.percent() < 65 || chosen || like.cost < COSTLY);
@@ -383,18 +390,22 @@ fn copied(number: ItemNumber, like: ItemTraits, chosen: bool, random: &mut impl 
 /// item keeps its effects and cannot receive the new one.
 pub(crate) fn with_property(
     world: &mut World,
-    number: ItemNumber,
+    number: KindRef<ItemNumber>,
     chosen: Chosen,
     random: &mut impl Random,
 ) -> Option<(Item, bool)> {
     let kind = world.item_kinds().find(number)?;
-    let mut item = copied(number, as_in_the_file(kind), true, random);
+    let mut item = copied(kind.entry(), as_in_the_file(kind), true, random);
     let added = chosen.apply_property(&mut item, random);
     world.count_property(added);
     Some((item, added))
 }
 
-fn varied(number: ItemNumber, like: ItemTraits, random: &mut impl Random) -> (Item, bool) {
+fn varied(
+    number: KindRef<ItemNumber>,
+    like: ItemTraits,
+    random: &mut impl Random,
+) -> (Item, bool) {
     const HIGHEST_LEVEL: i64 = 125;
     let mut item = copied(number, like, false, random);
     if item.cost > COSTLY {
