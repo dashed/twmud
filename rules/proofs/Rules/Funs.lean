@@ -12272,6 +12272,14 @@ def life.Life.risen
   then life.Life.new 1#i32 body
   else ok self
 
+/-- [rules::life::{rules::life::Life}::after_death]:
+
+    Visibility: public -/
+def life.Life.after_death
+  (self : life.Life) (body : life.Body) : Result life.Life := do
+  let l ← life.Life.risen self body
+  life.Life.given l 1#i32 body
+
 /-- [rules::morals::FAR]
 
     Visibility: public -/

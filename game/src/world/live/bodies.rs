@@ -51,6 +51,8 @@
 //! }
 //! ```
 
+use rules::life::Living;
+
 use crate::calendar::{Span, UnixTime};
 use crate::class::Levels;
 use crate::effects::numbers::Numbers;
@@ -63,7 +65,7 @@ use super::places::Entered;
 use super::within::Within;
 use super::{
     About, Character, CharacterId, Conditions, Energy, Kind, Left, Login, Money, Place, Player,
-    RoomId, World,
+    RoomId, Settled, World,
 };
 
 /// See the head of this module.
@@ -243,7 +245,7 @@ enum Coming {
     /// They live on in it.
     Alive(UnixTime),
     /// The shape has died, and they die where it did.
-    Dying,
+    Dying(Option<(Living, UnixTime)>),
     /// They leave the game where the shape was, as they are.
     Going(UnixTime),
     /// They leave the game, and their own body goes from where it waits.
@@ -379,6 +381,10 @@ impl World {
     /// have there, and at least one.
     fn hit_points_in(&self, from: CharacterId, to: CharacterId, now: UnixTime) -> i32 {
         let left = self.character(from).map_or(0, |is| is.life().hit_points());
+        self.share_of_health(from, to, now, left)
+    }
+
+    fn share_of_health(&self, from: CharacterId, to: CharacterId, now: UnixTime, left: i32) -> i32 {
         let [most, most_there] = [from, to].map(|who| f64::from(self.most_hit_points(who, now)));
         let part = (f64::from(left) / most).min(1.0);
         ((part * most_there) as i32).max(1)
@@ -610,7 +616,10 @@ impl World {
         // By now it has nothing on, but all effects.
         let hit_points = match coming {
             Coming::Alive(now) | Coming::Going(now) => Some(self.hit_points_in(from, to, now)),
-            Coming::Dying => Some(1),
+            Coming::Dying(Some((shown, now))) => {
+                Some(self.share_of_health(from, to, now, shown.points()))
+            }
+            Coming::Dying(None) => Some(1),
             // Nobody asks any more.
             Coming::Leaving => None,
         };
@@ -628,12 +637,16 @@ impl World {
     /// Whoever dies or leaves does it in their own body, with all that is theirs, whichever of their
     /// bodies was named. A borrowed monster goes itself, and the god is back before. Who goes, and what
     /// they came back from.
-    pub(super) fn come_back_to_go(
+    pub(super) fn come_back_to_die(
         &mut self,
-        body: CharacterId,
-        dies: bool,
+        death: &Settled,
+        shown: Option<(Living, UnixTime)>,
     ) -> (CharacterId, Option<Back>) {
-        self.come_back_as(body, if dies { Coming::Dying } else { Coming::Leaving })
+        self.come_back_as(death.who(), Coming::Dying(shown))
+    }
+
+    pub(super) fn come_back_to_go(&mut self, body: CharacterId) -> (CharacterId, Option<Back>) {
+        self.come_back_as(body, Coming::Leaving)
     }
 
     /// If it was the shape that was named. A body that waits has not died where the shape is.

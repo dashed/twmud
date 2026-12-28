@@ -1,9 +1,12 @@
 % Only the killing starts the view of a speaker shared by both languages.
 % Starting it again for a later callback loses what the first program gave.
 % A repeated call on the same line is left to the paired fight story.
-starts(F, File, Line) :- ref(F, "game::moment::WhileDying::new", Kind, File, Line),
-  Kind != "use", runs(F, _).
+% Only the same killing can send the last number on with the death.
+part("game::moment::WhileDying::new").
+part("game::world::live::character::life::Settled::after_words").
+uses_part(F, Part, File, Line) :- ref(F, Part, Kind, File, Line),
+  Kind != "use", part(Part), runs(F, _).
 telling(F) :- symbol(F, function, "killed"), defined_at(F, "game/src/fight/killed.rs", _).
-again(F, File, Line) :- starts(F, File, Line), !telling(F).
-again(F, File, Line) :- starts(F, File, Line), starts(F, File, Other), Line != Other.
+again(F, File, Line) :- uses_part(F, _, File, Line), !telling(F).
+again(F, File, Line) :- uses_part(F, Part, File, Line), uses_part(F, Part, File, Other), Line != Other.
 again(F, File, Line)

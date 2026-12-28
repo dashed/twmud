@@ -709,7 +709,7 @@ impl World {
             }
             Things::Go => bodies.iter().for_each(|body| self.remove_belongings(*body)),
         }
-        let (own, back) = self.come_back_to_go(own, false);
+        let (own, back) = self.come_back_to_go(own);
         let (character, left) = self.end_character(own).ok_or(CannotLeave::Gone)?;
         let shape = back.and_then(|back| back.from).map(|from| from.left);
         Ok((character, left.with(shape)))

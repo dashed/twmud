@@ -100,6 +100,10 @@ impl<'a, D> WhileDying<'a, D> {
             points: Cell::new(None),
         }
     }
+
+    pub(crate) fn finish(self) -> Option<Living> {
+        self.points.into_inner()
+    }
 }
 
 /// What a program can see during a death. A reply can start another death.
@@ -423,6 +427,9 @@ mod proofs {
                     let mut later = none.inside(&world, &new);
                     later.rises(&world, dying.death());
                     assert!(later.hit_points(who).is_none());
+                    assert!(new.finish().is_none());
+                    assert_eq!(other.finish().map(Living::points), Some(inner));
+                    assert_eq!(during.finish().map(Living::points), left);
                 }
                 kani::cover!(who != also && seen == who, "the first speaker");
                 kani::cover!(who != also && seen == also, "the second speaker");

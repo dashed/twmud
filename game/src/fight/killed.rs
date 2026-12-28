@@ -66,13 +66,14 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     };
     let loot = !by_a_player && wants_loot(scene.world(), killer, who);
 
-    {
+    let shown = {
         let during = WhileDying::new(&death);
         scene.runs(Moment::Kills, &during, killer);
         scene.runs(Moment::Dies, &during, killer);
         cries(scene, who);
         scene.runs(Moment::DiesByScript, &during, killer);
-    }
+        during.finish()
+    };
     if scene.world().character(who).is_none() {
         return;
     }
@@ -85,6 +86,7 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
         takes_two(scene, killer, who);
     }
     tear_off(scene, who, killer);
+    let death = death.after_words(shown, scene.now());
     let remains = dies(
         scene,
         match is_murder {

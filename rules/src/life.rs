@@ -243,6 +243,13 @@ impl Life {
         })
     }
 
+    /// The arena or a new life after the corpse. A player's own body can be
+    /// alive already after a shape died. It too starts with one hit point.
+    #[must_use]
+    pub fn after_death(self, body: Body) -> Life {
+        self.risen(body).given(Living(1), body)
+    }
+
     /// The dead are back, with one hit point. Whoever lives stays as they are.
     #[must_use]
     pub fn risen(self, body: Body) -> Life {
@@ -552,7 +559,14 @@ mod proofs {
     #[kani::proof]
     fn only_the_dead_rise() {
         let before = any_life();
-        let after = before.risen(any_body());
+        let body = any_body();
+        let back = before.after_death(body);
+        assert!(is_sound(back) && !back.is_dead() && back.hit_points() == 1);
+        kani::cover!(
+            !before.is_dead() && before.hit_points() > 1,
+            "a shape returned with strength to spare"
+        );
+        let after = before.risen(body);
         assert!(is_sound(after) && !after.is_dead());
         if before.is_dead() {
             assert!(after.hit_points() == 1);

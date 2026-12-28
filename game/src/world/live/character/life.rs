@@ -137,6 +137,7 @@ pub struct Settled {
     who: CharacterId,
     attacked_first: bool,
     for_the_morgue: bool,
+    last_points: Option<(Living, UnixTime)>,
 }
 
 /// Whoever died is in their own body, where they died: [`World::comes_home`]. They lose something for it
@@ -193,6 +194,7 @@ impl Death {
             who: self.who,
             attacked_first: self.attacked_first,
             for_the_morgue: false,
+            last_points: None,
         }
     }
 }
@@ -200,6 +202,12 @@ impl Death {
 impl Settled {
     pub fn who(&self) -> CharacterId {
         self.who
+    }
+
+    /// Only a shape going back to its own body can pass these points on.
+    pub(crate) fn after_words(mut self, shown: Option<Living>, now: UnixTime) -> Self {
+        self.last_points = shown.map(|points| (points, now));
+        self
     }
 
     /// Whether they had begun the fight in which they died: [`World::is_aggressor`].
@@ -742,9 +750,13 @@ impl World {
         Some(&mut self.characters.get_mut(id)?.life.progress)
     }
 
-    /// The dead live on, with one hit point: in the arena.
+    /// Both arena_die and raw_kill give one hit point, even when the
+    /// zone has just seen another number on a player back from a shape.
     pub fn revive(&mut self, death: Settled) {
-        self.rises(death.who);
+        let body = self.body(death.who);
+        if let Some(who) = self.characters.get_mut(death.who) {
+            who.life.settle(who.life.now.after_death(body));
+        }
     }
 
     fn rises(&mut self, who: CharacterId) {
@@ -757,8 +769,9 @@ impl World {
     /// Whoever died is in their own body again, where they died. The shape is gone, and what has become
     /// of it is in [`Back`]. A monster that a god had borrowed has died itself, and the god is back in
     /// their own body. Nothing changes for anybody else.
-    pub fn comes_home(&mut self, death: Settled) -> (AtHome, Option<Back>) {
+    pub fn comes_home(&mut self, mut death: Settled) -> (AtHome, Option<Back>) {
         let died = death.who;
+        let shown = death.last_points.take();
         let is_alone = self.who_is(died) == died && self.body_of(died) == died;
         if self.character(died).is_none() || is_alone {
             return (AtHome(death), None);
@@ -767,7 +780,7 @@ impl World {
             // Whoever comes back out of a shape is not dead in their own body.
             self.rises(died);
         }
-        let (who, back) = self.come_back_to_go(died, true);
+        let (who, back) = self.come_back_to_die(&death, shown);
         (AtHome(Settled { who, ..death }), back)
     }
 

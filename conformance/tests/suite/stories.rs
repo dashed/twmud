@@ -6675,14 +6675,14 @@ endif
 ];
 
 /// The programs of [`programs_of_fights`]: of monsters in both languages, and of a ring.
-const PROGRAMS_OF_FIGHTS: [(&str, &str); 16] = [
+const PROGRAMS_OF_FIGHTS: [(&str, &str); 17] = [
     (
         "mobprogs/mobprog.ini",
         "545 boxer\n546 victim\n549 ghost\n550 victim\n552 mourner\n",
     ),
     (
         "progs/mobprog.ini",
-        "545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n",
+        "60 wolf\n545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n",
     ),
     ("progs/objprog.ini", "1597 ring\n"),
     ("progs/roomprog.ini", "3106 cafe\n"),
@@ -6708,6 +6708,12 @@ endif
         "progs/zoneprogs/city.prg",
         "\
 >death_prog(ch=$n) {
+  if(GetName(ch) == \"propeve\") {
+    SendToChar(\"In my own body I have \" + Str(GetFlags(ch, \"HP\")) + \" points.\", ch)
+    if(GetFlags(ch, \"HP\") > 1) {
+      SendToChar(\"I kept the wolf's strength.\", ch)
+    }
+  }
   if(GetName(ch) == \"propfay\") {
     return 2
   }
@@ -6716,6 +6722,11 @@ endif
 }
 
 >arena_prog(ch=$n) {
+  if(GetName(ch) == \"propeve\") {
+    if(GetFlags(ch, \"HP\") == 1) {
+      SendToChar(\"I wake with one point.\", ch)
+    }
+  }
   if(GetName(ch) != \"propdee\") {
     return 0
   }
@@ -6814,6 +6825,17 @@ say I should be gone.
   [
   say I should be gone.
   ]
+}
+",
+    ),
+    (
+        "progs/mobprogs/wolf.prg",
+        "\
+>death_prog(100, me=$t) {
+  SetFlags(me, \"HP\", GetFlags(me, \"MaxHP\"))
+  if(GetFlags(me, \"HP\") > 1) {
+    SendToChar(\"The wolf speaks at full strength.\", me)
+  }
 }
 ",
     ),
@@ -11088,6 +11110,12 @@ fn programs_of_fights(seed: u64) -> History {
                 let own = "50 20 -30 30000 1d1+0";
                 assert!(monster.contains(own), "{monster}");
                 let monster = monster.replace(own, is);
+                // The synthetic attacker must kill even a fully healed wolf in one hit.
+                let monster = if kind == 552 {
+                    monster.replace("1d1+10", "1d1+2000")
+                } else {
+                    monster
+                };
                 // A timid one helps nobody, so only who is struck fights, whatever the dice say.
                 let (stays, timid) = ("\n2 0 0 A 1\n", "\n130 0 0 A 1\n");
                 assert!(monster.contains(stays), "{monster}");
@@ -11141,13 +11169,15 @@ fn programs_of_fights(seed: u64) -> History {
     } else {
         |label| world(label, "2")
     };
+    let mut eve = expert(PARK, EVE, Class::Mage, &[Skill::PolymorphSelf]);
+    (eve.points.hit, eve.points.max_hit) = (4, 500);
     History::new("programs-of-fights", seed, makes)
         .player(GOD, reader, false)
         .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
         .player(CID, healthy(CID), false)
         .player(DEE, weak(DEE), false)
-        .player(EVE, weak(EVE), false)
+        .player(EVE, eve, false)
         .player(FAY, weak(FAY), false)
         .log_in(ANN)
         .log_in(BOB)
@@ -11166,6 +11196,7 @@ fn programs_of_fights(seed: u64) -> History {
         .step("dee dies", &[(DEE, "hit bystander")], 100)
         .step("dee goes on", &[(DEE, "score")], 5)
         .log_in(EVE)
+        .step("a wolf", &[(EVE, "cast 'polymorph self' wolf"); 3], 65)
         .step("eve dies", &[(EVE, "hit bystander")], 100)
         .step("eve goes on", &[(EVE, "score")], 5)
         .log_in(FAY)
@@ -11219,6 +11250,10 @@ fn programs_of_fights_do_the_same() {
         &[
             ("fay dies", FAY, menu),
             ("dee dies", DEE, "The city sees to you."),
+            ("a wolf", EVE, "You polymorph into"),
+            ("eve dies", EVE, "The wolf speaks at full strength."),
+            ("eve dies", EVE, "I kept the wolf's strength."),
+            ("eve dies", EVE, "I wake with one point."),
             ("eve dies", EVE, "A man in black appears before you"),
             ("fay dies", GOD, "[Propfay killed by "),
             (
@@ -11261,7 +11296,7 @@ fn programs_of_fights_do_the_same() {
         !told.tellings.iter().any(goes_on),
         "somebody who was purged goes on"
     );
-    let read = "Programs: older language: monsters 5, newer one: monsters 5, items 1, rooms 1, \
+    let read = "Programs: older language: monsters 5, newer one: monsters 6, items 1, rooms 1, \
                 zones 1. Files that are not there: 0.";
     told.are_logged(&[read]);
 }
