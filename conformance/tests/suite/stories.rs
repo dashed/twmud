@@ -11300,10 +11300,17 @@ fn commands_do_the_same() {
         assert!(census.0.contains(word), "no pair for {word}");
     }
     let both = paired([&told, &by_positions, &shoots, &counted]);
-    for word in ["say", "tell", "reply", "rumor"] {
+    for word in ["say", "tell", "reply", "rumor", "alias", "unalias"] {
         assert!(both.0.contains(word), "no pair for {word}");
     }
-    both.shows_commands("stories::commands_do_the_same");
+    for one in &told.tellings {
+        let read = &one.read[&("alias".to_owned(), ANN.to_owned())];
+        let (listed, after) = read.split_once("hey: say hello").expect("alias is listed");
+        let unknown = "Wanna try typing that again?";
+        assert!(!listed.contains(unknown));
+        assert_eq!(after.matches(unknown).count(), 1);
+    }
+    told.are_read_in(&[("alias", BOB, "hello")], &[]);
     told.are_read_in(
         &[
             ("world", ANN, "Total number of rooms in world:"),
@@ -11503,6 +11510,7 @@ fn commands_do_the_same() {
          an entry in COMMANDS or OF_GODS, in conformance/tests/suite/stories.rs, or in SKILLS or \
          ATTACKS if it is a skill. If it has one, it was refused there."
     );
+    both.shows_commands("stories::commands_do_the_same");
 }
 
 /// Each coin and each thing is somebody's, and each reads what they read there.
@@ -13794,6 +13802,9 @@ fn commands_of_gods_do_the_same_again() {
 fn check_gods(seed: u64) -> Paired {
     let told = tell_with(gods, &NOT_YET_IN_GODS, &[seed]);
     let both = paired([&told]);
+    for word in ["slownames", "wizset", "edit", "rload"] {
+        assert!(both.0.contains(word), "no pair for {word}");
+    }
     let count = program_words().count();
     for command in program_words() {
         let word = command.name();
