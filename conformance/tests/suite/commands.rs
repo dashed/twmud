@@ -572,6 +572,17 @@ fn note(case: &Case, outcome: Outcome, result: &conformance::commands::Result) {
 #[test]
 fn a_line_goes_the_same_way() {
     let mut server = Server::new(program());
+    // A word can follow the shorthand immediately. A god also has the think channel.
+    let world = World {
+        character: vec![Change::Level(60), Change::RealTrust(10), Change::Groups(-1)],
+        ..World::default()
+    };
+    for line in ["'hello", ":waves", ";hello"] {
+        let (outcome, ours) = interpreted(&world, line.as_bytes());
+        assert_eq!(outcome, Outcome::Ran(command(&line[..1])));
+        assert_eq!(ours, server.interpret(&world, line.as_bytes()).unwrap());
+    }
+
     reaches(&OUTCOMES, 12_000, cases(), |case| {
         let (outcome, ours) = interpreted(&case.world, &case.line);
         note(&case, outcome, &ours);
@@ -785,6 +796,7 @@ fn both_do_what_the_spec_says() {
 /// What the C++ server makes of so many reads, and `Typing` of the same.
 fn check_typing(server: &mut Server, reads: &[Vec<u8>]) {
     let servers = server.typed(reads);
+    assert_eq!(servers.len(), reads.len());
     let mut typing = Typing::default();
     let mut sent = Vec::new();
     let mut full = false;
@@ -894,6 +906,16 @@ fn bytes_become_the_same_lines() {
     reaches(&outcomes, 10_000, reads(), |reads| {
         check_typing(&mut server, &reads);
     });
+
+    // Remember the corrected line when the player repeats it.
+    check_typing(
+        &mut server,
+        &[
+            b"say east\n".to_vec(),
+            b"^east^west\n".to_vec(),
+            b"!\n".to_vec(),
+        ],
+    );
 }
 
 // ---- With real clients ----
