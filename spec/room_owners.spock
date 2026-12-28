@@ -28,19 +28,11 @@ struct Bell {
 
 impl Bell {
     action init() -> Bell {
-        Bell {
-            note: 0,
-            heard: 0,
-            #last: Start,
-        }
+        Bell { note: 0, heard: 0, #last: Start, }
     }
 
     fn reads(self, code: Nat, change: Last) -> Bell {
-        Self {
-            note: code,
-            heard: if FAULT == Forgets { 0 } else { self.heard },
-            #last: change,
-        }
+        Self { note: code, heard: if FAULT == Forgets { 0 } else { self.heard }, #last: change, }
     }
 
     action brass(self) -> Bell {
@@ -60,7 +52,10 @@ impl Bell {
     }
 
     action reads_again(self) -> Bell {
-        Self { ..self, #last: Reload }
+        Self {
+            ..self,
+            #last: Reload,
+        }
     }
 
     action knock(self) -> Bell {
@@ -73,11 +68,7 @@ impl Bell {
     }
 
     action rebuild(self) -> Bell {
-        Self {
-            note: if FAULT == Reuses { self.note } else { 0 },
-            heard: 0,
-            #last: NewRoom,
-        }
+        Self { note: if FAULT == Reuses { self.note } else { 0 }, heard: 0, #last: NewRoom, }
     }
 
     action next(self) -> Bell {
@@ -114,8 +105,12 @@ impl Bell {
 
     fn a_turn_comes() -> Temporal {
         leads_to(
-            fn(s: Bell) { s.note > 0 && s.heard == 0 },
-            fn(s: Bell) { s.note == 0 || s.heard > 0 },
+            fn(s: Bell) {
+                s.note > 0 && s.heard == 0
+            },
+            fn(s: Bell) {
+                s.note == 0 || s.heard > 0
+            },
         )
     }
 }
@@ -125,7 +120,10 @@ model room_owns_bell {
     init = Bell::init;
     next = Bell::next;
     invariants = [Bell::fresh];
-    step_properties = [Bell::keeps_its_program, Bell::remembers];
+    step_properties = [
+        Bell::keeps_its_program,
+        Bell::remembers,
+    ];
     properties = [Bell::a_turn_comes];
     fairness = [weakly_fair(fn(s: Bell) { s.knock() })];
     deadlock = false;
