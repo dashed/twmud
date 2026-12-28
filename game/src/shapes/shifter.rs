@@ -91,6 +91,20 @@ pub(crate) fn shifts_into(
     shape: CharacterId,
     remains: ItemId,
 ) -> Result<(), CannotChange> {
+    // do_shift counts the new body as a shape before giving up the
+    // old one. Either return can wake a zone, even on a failed change.
+    let was = game.world_mut().begins_shift(shape);
+    let result = take_sample(game, who, shape, remains);
+    game.world_mut().ends_shift(was);
+    result
+}
+
+fn take_sample(
+    game: &mut (impl Saving + Sweeps),
+    who: CharacterId,
+    shape: CharacterId,
+    remains: ItemId,
+) -> Result<(), CannotChange> {
     let now = game.now();
     let own = leaves_all(game, who, shape, now)?;
     changes_into(game, own, shape, |game, store| {

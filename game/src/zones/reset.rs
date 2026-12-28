@@ -223,10 +223,10 @@ impl Reset {
                 let Some(room) = world.find_room(room) else {
                     return complain(Complaint::MonsterWithoutRoom(room));
                 };
-                let Some(count) = world.monster_count(monster) else {
+                let Some(count) = world.number_for_reset(monster) else {
                     return (false, None);
                 };
-                if !is_monster_wanted(limit, count.all()) {
+                if !is_monster_wanted(limit, count) {
                     self.leader = None;
                     return (false, None);
                 }
@@ -244,8 +244,8 @@ impl Reset {
                 let Some((leader, room)) = leader else {
                     return complain(Complaint::NoLeader(known_monster(world, monster)));
                 };
-                let count = world.monster_count(monster);
-                if !count.is_some_and(|count| is_monster_wanted(limit, count.all())) {
+                let count = world.number_for_reset(monster);
+                if !count.is_some_and(|count| is_monster_wanted(limit, count)) {
                     return (false, None);
                 }
                 let made = self.make(monster, parts);

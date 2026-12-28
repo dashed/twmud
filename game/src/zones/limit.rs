@@ -75,10 +75,38 @@ mod proofs {
     /// It comes as long as there is room for it, and only then.
     #[kani::proof]
     fn a_monster_does_not_come_over_the_limit() {
+        use crate::world::live::Count;
+        use crate::world::number::MonsterNumber;
+
         let (limit, count): (i32, i32) = (kani::any(), kani::any());
         let with_it = i64::from(count) + 1;
         assert!(is_monster_wanted(limit, count) == (with_it <= i64::from(limit)));
         kani::cover!(is_monster_wanted(limit, count), "it comes");
+
+        // A missing body or a second entry hidden by the same number
+        // has no indexed kind. A shape already taken no longer counts.
+        let number = MonsterNumber(kani::any());
+        let kind = MonsterNumber(kani::any());
+        let indexed: bool = kani::any();
+        let taken: bool = kani::any();
+        let total = Count {
+            in_game: kani::any(),
+            in_files: kani::any(),
+            ..Count::default()
+        };
+        let seen = total.at_monster_reset(number, indexed.then_some((kind, taken)));
+        let released = indexed && kind == number && !taken && total.in_game > 0;
+        let then = i64::from(total.in_game) + i64::from(total.in_files) - i64::from(released);
+        assert!(i64::from(seen) == then.min(i64::from(i32::MAX)));
+        assert!(is_monster_wanted(limit, seen) == (then < i64::from(limit)));
+        kani::cover!(released && seen == 0 && limit == 1, "a leader can come");
+        kani::cover!(
+            released && total.in_game == 2 && seen == 1 && limit == 2,
+            "its follower too"
+        );
+        kani::cover!(indexed && taken && kind == number && seen == 1, "already taken");
+        kani::cover!(!indexed && kind == number && seen == 1, "no indexed body");
+        kani::cover!(indexed && kind != number && seen == 1, "another kind");
     }
 
     /// Whatever stays is within the limit, but for what comes once when the server starts, and for a

@@ -59,7 +59,7 @@ use crate::effects::numbers::Numbers;
 use crate::effects::{EffectId, Effects};
 use crate::recovery::amounts;
 use crate::world::flags::MonsterFlags;
-use crate::world::number::{RoomNumber, ZoneNumber};
+use crate::world::number::{MonsterNumber, RoomNumber, ZoneNumber};
 
 use super::places::Entered;
 use super::within::Within;
@@ -76,7 +76,12 @@ pub(super) struct Bodies {
     /// During an arrival reset the player hears through their own
     /// body, even though their things are still in the shape.
     returning: Option<CharacterId>,
+    /// Shift alone frees the new monster's place before storage wakes.
+    shifting: Option<CharacterId>,
 }
+
+#[must_use]
+pub(crate) struct Shifting(Option<CharacterId>);
 
 #[must_use]
 pub(crate) struct Hearing(Option<CharacterId>);
@@ -445,6 +450,25 @@ impl World {
             .map_err(|(zone, _)| CannotChange::Asleep(zone))?;
         let taking = self.steps_in(own, monster, store, now)?;
         Ok(self.shape_begins(taking, None))
+    }
+
+    /// The new body still belongs to the world until the change
+    /// succeeds or is cancelled. Only a reset sees the earlier count.
+    pub(crate) fn begins_shift(&mut self, shape: CharacterId) -> Shifting {
+        Shifting(self.bodies.shifting.replace(shape))
+    }
+
+    pub(crate) fn ends_shift(&mut self, was: Shifting) {
+        self.bodies.shifting = was.0;
+    }
+
+    pub(crate) fn number_for_reset(&self, number: MonsterNumber) -> Option<i32> {
+        let count = self.monster_count(number)?;
+        let shifting = self.bodies.shifting.and_then(|who| {
+            let kind = self.numbered_monster(who)?;
+            Some((kind, self.is_shape(who)))
+        });
+        Some(count.at_monster_reset(number, shifting))
     }
 
     /// Room 3 or the Void. Only the game can arrange a reset when

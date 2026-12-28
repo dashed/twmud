@@ -730,6 +730,9 @@ player who goes on changing, and may promise this and no more:
   drives both servers through changes of shape, deaths, purges, lost links and logins. The walks
   check both links and read which bodies wait from the rooms themselves, including the Void
   when there is no store. No ordinary move into either room is made on these walks.
+  Shift frees the new monster's place before either move. The visitor story
+  requires the store reset to bring both a leader and its follower at their limits
+  before the cafe gets a second loaf.
   The two servers also show who sees a new follower at the first reset of the store.
   The change of shape is visible first and the player has already left the room.
   Giving up office in a sleeping area and taking a shape there still leave it
@@ -938,6 +941,9 @@ player who goes on changing, and may promise this and no more:
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
   and hours, and both servers driven by it; every shipped zone compared, command by command. Kani
   proves the limit and the clock of one zone on the code.
+  Given the indexed kind of a pending Shift, the monster limit proof checks
+  that only that kind frees one place, and only until the handover.
+  The visitor story checks both admissions during the reset.
   Kani compares the rooms each server clears on a sweep. A sweep by hand and one
   by timer both leave the Void and other zones alone, even when boundaries overlap.
   A new room beyond the last boundary counts towards the last zone but is left alone too.

@@ -165,6 +165,13 @@ owner("has_a_lesson", "game::masters").
 owner("buys_practice", "game::masters").
 % Whose body is whose (A12): a god who is let out of a monster is told so.
 owner("give_back", "game::shapes").
+% Only Shift makes room for another monster before either body moves.
+owner("begins_shift", "game::shapes::shifter::shifts_into").
+owner("ends_shift", "game::shapes::shifter::shifts_into").
+% Only the reset sees the place that the next body has already freed.
+owner("number_for_reset", "game::zones::reset").
+owner("monster_count", "game::gods::building::plans").
+owner("monster_count", "game::monsters::recovering").
 % If the store is asleep, a new shape needs the visit before anything changes hands.
 owner("store_for", "game::shapes::changes_into").
 owner("leaves_storage", "game::zones::comes_from_storage").

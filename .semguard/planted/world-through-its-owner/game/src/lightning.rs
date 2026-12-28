@@ -11,6 +11,11 @@ fn planted_hero(world: &mut crate::world::live::World, name: Name) {
 fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom: CharacterId, room: RoomId) {
     let _ = world.makes_a_room(planted()); //~ world-through-its-owner
     let _ = world.room_mut(room); //~ world-through-its-owner
+    let shift = world.begins_shift(who); //~ world-through-its-owner
+    world.ends_shift(shift); //~ world-through-its-owner
+    let wolf = crate::world::number::MonsterNumber(60);
+    let _ = world.number_for_reset(wolf); //~ world-through-its-owner
+    let _ = world.monster_count(wolf); //~ world-through-its-owner
     let _ = world.store_for(who); //~ world-through-its-owner
     let (_, was) = world.leaves_storage(who); //~ world-through-its-owner
     world.store_visit_ends(was); //~ world-through-its-owner
