@@ -71,7 +71,7 @@ impl World {
         if own == who {
             kept
         } else {
-            handed_on(&kept, own, self.to_keep(own))
+            handed_on(&kept, own, &self.to_keep(own))
         }
     }
 
@@ -134,32 +134,40 @@ fn carried_and_worn(who: CharacterId) -> impl Iterator<Item = Place> {
 
 /// What the shape hands over goes at the front of the pack in reverse order,
 /// between what the waiting body wears and what it already carries.
-fn handed_on(kept: &[Belonging], to: CharacterId, mut all: Vec<Belonging>) -> Vec<Belonging> {
-    let carried = all
-        .iter()
-        .position(|one| matches!(one.at, At::Place(Place::Carried(_))))
-        .unwrap_or(all.len());
-    let mut later = all.split_off(carried);
-    all.reserve(kept.len());
-    let mut stood = kept.len();
-    let each = kept.chunk_by(|_, next| matches!(next.at, At::Inside(_)));
-    for with_all_in_it in each.rev() {
-        stood -= with_all_in_it.len();
-        let stands = all.len();
-        all.extend(with_all_in_it.iter().map(|one| Belonging {
-            at: match one.at {
-                At::Place(_) => At::Place(Place::Carried(to)),
-                At::Inside(bag) => inside(bag, stood, stands),
-            },
-            ..*one
-        }));
+fn handed_on(kept: &[Belonging], to: CharacterId, waiting: &[Belonging]) -> Vec<Belonging> {
+    let mut all = Vec::with_capacity(waiting.len() + kept.len());
+    let mut carried = 0;
+    while carried < waiting.len() && !matches!(waiting[carried].at, At::Place(Place::Carried(_))) {
+        all.push(waiting[carried]);
+        carried += 1;
     }
-    for one in &mut later {
-        if let At::Inside(bag) = one.at {
-            one.at = inside(bag, carried, all.len());
+
+    let mut end = kept.len();
+    while end != 0 {
+        let mut stood = end - 1;
+        while stood > 0 && matches!(kept[stood].at, At::Inside(_)) {
+            stood -= 1;
         }
+        let stands = all.len();
+        for &one in &kept[stood..end] {
+            all.push(Belonging {
+                at: match one.at {
+                    At::Place(_) => At::Place(Place::Carried(to)),
+                    At::Inside(bag) => inside(bag, stood, stands),
+                },
+                ..one
+            });
+        }
+        end = stood;
     }
-    all.extend(later);
+
+    let stands = all.len();
+    for mut one in waiting[carried..].iter().copied() {
+        if let At::Inside(bag) = one.at {
+            one.at = inside(bag, carried, stands);
+        }
+        all.push(one);
+    }
     all
 }
 
@@ -188,7 +196,7 @@ mod proofs {
     /// One thing with each body, either worn or carried. A third thing
     /// can go inside either one, or behind the first one with the shape.
     #[kani::proof]
-    #[kani::unwind(8)]
+    #[kani::unwind(4)]
     fn a_shape_and_a_waiting_body_share_one_save() {
         let (own, shape) = CharacterId::two_for_proof();
         let (first, second, third) = ItemId::three_for_proof();
@@ -203,20 +211,22 @@ mod proofs {
         };
         let held: bool = kani::any();
         let by = has(first, own, held);
-        let mut waiting = vec![by];
-        let mut with_shape = vec![has(second, shape, kani::any())];
+        let carried = has(second, shape, kani::any());
         let in_bag = Belonging {
             item: third,
             at: At::Inside(0),
             is_kept: true,
         };
         let where_is: u8 = kani::any();
-        match where_is {
-            0 => waiting.push(in_bag),
-            1 => with_shape.push(in_bag),
-            _ => with_shape.push(has(third, shape, false)),
-        }
-        let saved = handed_on(&with_shape, own, waiting);
+        let waiting = [by, in_bag];
+        let other = if where_is == 1 {
+            in_bag
+        } else {
+            has(third, shape, false)
+        };
+        let with_shape = [carried, other];
+        let own_count = 1 + usize::from(where_is == 0);
+        let saved = handed_on(&with_shape[..3 - own_count], own, &waiting[..own_count]);
         let position = |here: bool| match (held, here) {
             (true, true) => 0,
             (true, false) => 1 + usize::from(where_is == 0),
@@ -233,6 +243,7 @@ mod proofs {
             let at = if where_is == 0 { own_at } else { from };
             assert!(saved[at + 1].item == third);
             assert!(saved[at + 1].at == At::Inside(at));
+            assert!(saved[at + 1].is_kept);
         } else {
             assert!(saved[pack] == has(third, own, false));
         }
