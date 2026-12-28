@@ -2333,6 +2333,7 @@ gods	proof	kani	game::gods::shutdown::proofs::the_waits_add_up	proved	linux
 gods	proof	kani	game::gods::stats::proofs::alarms_only_when_due	proved	linux
 gods	proof	kani	game::gods::stats::proofs::a_late_alarm_keeps_its_time	proved	linux
 gods	proof	kani	game::gods::purging::proofs::only_a_certain_save_lets_a_player_leave	proved	linux
+gods	proof	kani	game::world::making::level::proofs::questup_leaves_the_last_class_alone	proved	linux
 gods	model	spec/room_magic.spock	room_spell	ok	any
 gods	model	spec/room_magic.spock	caster_spell	ok	any
 gods	model	spec/room_magic.spock	bug_spell_remembers_the_room	invariant(Spell::no_old_link)	any

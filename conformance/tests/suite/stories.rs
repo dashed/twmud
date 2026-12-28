@@ -8612,6 +8612,18 @@ fn whoever_is_purged(seed: u64) -> History {
         "hal sits and gets up",
         &[(HAL, "sit"), (HAL, "sit"), (HAL, "stand"), (HAL, "sit")],
     );
+    // The last class keeps its level. It is still the highest and counts for armor.
+    let story = told(
+        story,
+        "a bard",
+        &[
+            (DEE, "load m secretary"),
+            (DEE, "@set level secretary 80 bard"),
+            (DEE, "questup secretary 45"),
+            (DEE, "player score secretary"),
+            (DEE, "purge secretary"),
+        ],
+    );
     // And at last themselves.
     told(story, "dee goes", &[(DEE, "purge propdee")])
         .step("time passes", &[], 20)
@@ -11648,6 +11660,9 @@ fn whoever_is_purged_leaves_the_same() {
         ("hal sits and gets up", HAL, "You are in a pretty bad shape"),
         ("the old bank", DEE, "Special procedure : Exists"),
         ("the old bank", DEE, "Your balance is "),
+        ("a bard", DEE, "Mobile has been updated"),
+        ("a bard", DEE, "Wa:45"),
+        ("a bard", DEE, "Ba:80"),
         (
             "a new room with the same number",
             DEE,

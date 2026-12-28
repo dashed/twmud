@@ -8,9 +8,9 @@ use crate::world::making::{self, GivenLevel};
 use rules::life::Living;
 
 impl World {
-    /// A monster has this level from now on in each class in which it has one, and the hit points, the
-    /// strength of its blows, the armor, energy, gold and worth that go with it: `generate_mob_by_level` in
-    /// act.wizard.c. It has all of its hit points, and gets up if it lay there wounded.
+    /// A monster keeps its bard level. It gets this level in every other class in which it has one,
+    /// together with the hit points, strength of its blows, armor, energy, gold and worth that go with
+    /// the change. See generate_mob_by_level in act.wizard.c. Its wounds heal and it gets up.
     ///
     /// False, and nothing changes, for who is gone, and for players in whatever shape.
     pub fn gets_level(

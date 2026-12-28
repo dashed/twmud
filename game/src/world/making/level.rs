@@ -25,6 +25,13 @@ impl GivenLevel {
     pub fn get(self) -> u8 {
         self.0.get()
     }
+
+    /// The loop in generate_mob_by_level stops before bard. That level still counts for armor.
+    fn for_monster(self, was: Levels) -> Levels {
+        let mut given = was.all_at(self.get());
+        given.0[Class::Bard as usize] = was.of(Class::Bard);
+        given
+    }
 }
 
 /// What a monster has of its own by its level alone.
@@ -130,7 +137,7 @@ pub(in crate::world) fn raised(
     random: &mut impl Random,
 ) -> Raised {
     let has = ByLevel::of(level);
-    let levels = levels.all_at(level.get());
+    let levels = level.for_monster(levels);
     let worth = Worth {
         attacks,
         hit_points: has.hit_points,
@@ -168,5 +175,30 @@ pub(in crate::world) fn raised(
         gold: gold.max(0).unsigned_abs(),
         levels,
         experience,
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn questup_leaves_the_last_class_alone() {
+        let before = Levels(kani::any());
+        let asked: i32 = kani::any();
+        let now = GivenLevel::nearest(asked).for_monster(before);
+        let given = asked.clamp(1, 250) as u8;
+        let mut highest = 0;
+        for i in 0..11 {
+            let old = before.0[i];
+            let level = if old == 0 || i == 10 { old } else { given };
+            assert_eq!(now.0[i], level);
+            highest = highest.max(level);
+        }
+        assert_eq!(now.learner().highest(), highest);
+        kani::cover!(asked == 45 && now.0[2] == 45 && now.0[10] == 80 && highest == 80);
+        kani::cover!(asked > 250 && now.0[9] == 250 && highest == 255);
+        kani::cover!(asked <= 0 && now.0[2] == 1 && now.0[10] == 0);
     }
 }
