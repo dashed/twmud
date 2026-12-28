@@ -112,6 +112,7 @@ fn watched(mut bytes: &[u8], clocks: &[u64]) -> [Vec<u8>; 2] {
 }
 
 struct Start {
+    retry: bool,
     incoming: Rc<RefCell<Option<Player>>>,
     alarm: Rc<Cell<bool>>,
 }
@@ -125,6 +126,9 @@ impl Host for Start {
     }
 
     fn accept_who(&mut self, _: Pass) -> io::Result<Option<(Infallible, Vec<u8>)>> {
+        if std::mem::take(&mut self.retry) {
+            return Err(io::ErrorKind::ConnectionAborted.into());
+        }
         Ok(None)
     }
 
@@ -189,6 +193,7 @@ fn before_acting() {
     let player = Player::default();
     player.lines.borrow_mut().push_back("save");
     let start = Start {
+        retry: false,
         incoming: Rc::new(RefCell::new(Some(player))),
         alarm: Rc::default(),
     };
@@ -319,6 +324,7 @@ fn play(archived: bool) {
     let newcomer = Rc::new(RefCell::new(Vec::new()));
     let alarm = Rc::new(Cell::new(false));
     let start = Start {
+        retry: archived,
         incoming: Rc::clone(&incoming),
         alarm: Rc::clone(&alarm),
     };
@@ -344,6 +350,8 @@ fn play(archived: bool) {
     let left = Rc::new(Cell::new(false));
     // The launcher sends this before spawning the game. With no
     // visitor, the first wait decides to close, the second closes.
+    // In the archived game a failed accept costs one more turn.
+    let ready = if archived { 3 } else { 2 };
     pair.0.ask(Request::Keep).unwrap();
     server.take_order(&mut pair.1, |_| unreachable!()).unwrap();
     assert_eq!(pair.0.reply().unwrap(), None);
@@ -357,15 +365,15 @@ fn play(archived: bool) {
             sample(UnixTime(now.0 + beat / 4))
         };
         server.pulse(UnixTime(now.0 + (beat - 1) / 4), reading);
-        if beat <= 2 {
+        if beat <= ready {
             server.take_order(&mut pair.1, |_| unreachable!()).unwrap();
-            if beat == 1 {
+            if beat < ready {
                 assert_eq!(pair.0.reply().unwrap(), None);
                 assert!(server.keep().is_err());
             } else {
                 assert_eq!(pair.0.reply().unwrap(), Some(Ok(String::new())));
                 let kept = server.nearest(std::time::Duration::ZERO).unwrap();
-                assert_eq!(kept.cut().pulses(), 2);
+                assert_eq!(kept.cut().pulses(), ready as u64);
                 assert!(server.discard_oldest());
                 assert_eq!(
                     order(&mut server, &mut pair, Request::List).unwrap(),
@@ -725,6 +733,7 @@ fn after_pressure(world: &World, options: Options<()>, history: History, now: Un
         blocked: false,
     };
     let start = Start {
+        retry: false,
         incoming: Rc::new(RefCell::new(Some(player))),
         alarm: Rc::default(),
     };
