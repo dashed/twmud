@@ -11098,6 +11098,89 @@ fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) -> Paired {
     both
 }
 
+/// A name that shares a handler can be missing even when that handler runs.
+fn shared_words() -> impl Iterator<Item = Command> {
+    Command::all().filter(Command::is_original).filter(|word| {
+        matches!(
+            word.handler(),
+            Handler::Action | Handler::Comm | Handler::NotHere | Handler::Plrtog
+        )
+    })
+}
+
+fn shared(seed: u64) -> History {
+    let [mut ann, bob, _, mut god] = people([GUARDS; 4]);
+    ann.objects.clear();
+    ann.flags = 0;
+    god.trust = 10;
+    god.channels = 0;
+    god.flags = 0;
+    god.log_flags = 0;
+    let mut story = History::new("shared words", seed, empty_world)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .log_in(GOD)
+        .step("in the room", &[(ANN, "' the green bell")], 3)
+        .step("quietly", &[(ANN, "shadow propbob")], 3)
+        .step("without a target", &[(GOD, "slay")], 3);
+    for (handler, who, step) in [
+        (Handler::Action, ANN, "gestures"),
+        (Handler::Comm, GOD, "channels"),
+        (Handler::NotHere, GOD, "no service"),
+        (Handler::Plrtog, ANN, "switches"),
+    ] {
+        let lines: Vec<_> = shared_words()
+            .filter(|word| word.handler() == handler)
+            .map(|word| (who, word.name()))
+            .collect();
+        for part in lines.chunks(16) {
+            story = story.step(step, part, part.len() + 3);
+        }
+    }
+    story
+        .step("keep the switches", &[(ANN, "flags"), (ANN, "save")], 6)
+        .stop()
+}
+
+#[test]
+fn the_other_names_do_the_same() {
+    let all = tell_all(shared, &[]);
+    let both = paired([&all]);
+    let names = shared_words().map(Command::name);
+    for word in names.chain(["'", "slay", "shadow"]) {
+        assert!(both.0.contains(word), "no pair for {word}");
+    }
+    both.shows_commands("stories::the_other_names_do_the_same");
+    all.are_read_in(
+        &[
+            ("in the room", BOB, "the green bell"),
+            ("quietly", ANN, "You start shadowing"),
+            ("without a target", GOD, "Kill who?"),
+            (
+                "channels",
+                GOD,
+                "You will not hear the think channel anymore.",
+            ),
+            ("channels", GOD, "You will now hear the think channel."),
+            ("switches", ANN, "You will now split any gold you get."),
+        ],
+        &[
+            ("quietly", BOB, "starts following you."),
+            ("switches", ANN, "You will no longer split gold you get."),
+        ],
+    );
+    for one in &all.tellings {
+        let read = |step: &str, who: &str| &one.read[&(step.to_owned(), who.to_owned())];
+        let quiet = read("gestures", ANN).matches("That action is not supported.");
+        assert_eq!(quiet.count(), 11);
+        let away = read("no service", GOD).matches("Sorry, but you cannot do that here!");
+        assert_eq!(away.count(), 13);
+    }
+}
+
 #[test]
 fn skills_do_the_same() {
     let combat = [ATTACKS, FIRE_AURA, THE_DUEL].concat();
