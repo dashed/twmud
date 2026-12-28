@@ -27,7 +27,7 @@ pub fn act_out(
     command: CommandNumber,
     argument: &[u8],
 ) {
-    let Some(social) = deeds.socials.find(command.0.into()) else {
+    let Some(social) = deeds.socials.find(i32::from(command.0)) else {
         return game.tell(who, "That action is not supported.\n\r");
     };
     let name = whole(argument);
