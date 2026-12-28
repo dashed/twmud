@@ -154,6 +154,23 @@ pub trait Removal {
 
 pub mod collection;
 
+/// A reported failure can follow a successful swap. Only the identity
+/// of the file just written confirms it. Keep the original error if
+/// either identity is unavailable.
+pub fn after_swap<I: Eq, E>(
+    attempted: Result<(), E>,
+    proposed: Option<I>,
+    visible: impl FnOnce() -> Option<I>,
+) -> Result<(), E> {
+    match (attempted, proposed) {
+        (Err(why), Some(file)) => match visible() {
+            Some(seen) if file == seen => Ok(()),
+            _ => Err(why),
+        },
+        (result, _) => result,
+    }
+}
+
 /// Only the owner of the unlink can report how far it got.
 #[derive(Debug, PartialEq, Eq)]
 pub enum RemovalError<E> {
@@ -432,6 +449,28 @@ mod proofs {
         kani::cover!(told && !at_once, "it is gone when somebody tries again");
         kani::cover!(!told && machine.name == Save::Last, "it is there still");
         kani::cover!(!told && machine.name == Save::None, "nobody was told");
+    }
+
+    #[kani::proof]
+    fn only_the_proposed_file_confirms_a_swap() {
+        let before: Option<(u8, u8)> = kani::any();
+        let after: Option<(u8, u8)> = kani::any();
+        let attempt: Result<(), u8> = if kani::any() { Ok(()) } else { Err(kani::any()) };
+        let mut looked = false;
+        let result = after_swap(attempt, before, || {
+            looked = true;
+            after
+        });
+        let same = match (before, after) {
+            (Some((dev, ino)), Some((disk, file))) => dev == disk && ino == file,
+            _ => false,
+        };
+        assert!(looked == (attempt.is_err() && before.is_some()));
+        assert!(result == if same { Ok(()) } else { attempt });
+        kani::cover!(attempt.is_err() && result.is_ok());
+        kani::cover!(attempt.is_ok() && !looked);
+        kani::cover!(result.is_err() && before.is_none() && after.is_none());
+        kani::cover!(result.is_err() && looked && after.is_some());
     }
 
     #[kani::proof]

@@ -147,7 +147,10 @@ impl Disk for Place {
     }
 
     fn swap(&mut self) -> io::Result<()> {
-        fs::rename(&self.new, &self.name)
+        let identity = |path: &Path| regular(path).ok().flatten().as_ref().map(inode);
+        let proposed = identity(&self.new);
+        let attempted = fs::rename(&self.new, &self.name);
+        install::after_swap(attempted, proposed, || identity(&self.name))
     }
 
     fn flush_folder(&mut self) -> io::Result<()> {

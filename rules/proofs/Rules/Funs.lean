@@ -10969,6 +10969,31 @@ def install.keeping_previous
     ok (core.result.Result.Err (install.KeptError.Current why), current1,
       previous)
 
+/-- [rules::install::after_swap]:
+
+    Visibility: public -/
+def install.after_swap
+  {I : Type _} {E : Type _} {T2 : Type _} (corecmpEqInst : core.cmp.Eq I)
+  (coreopsfunctionFnOnceT2TupleOptionInst : core.ops.function.FnOnce T2 Unit
+  (Option I)) (attempted : core.result.Result Unit E) (proposed : Option I)
+  (visible : T2) :
+  Result (core.result.Result Unit E)
+  := do
+  match attempted with
+  | core.result.Result.Ok _ => ok (core.result.Result.Ok ())
+  | core.result.Result.Err _ =>
+    match proposed with
+    | none => ok attempted
+    | some file =>
+      let o ← coreopsfunctionFnOnceT2TupleOptionInst.call_once visible ()
+      match o with
+      | none => ok attempted
+      | some seen =>
+        let b ← corecmpEqInst.partialEqInst.eq file seen
+        if b
+        then ok (core.result.Result.Ok ())
+        else ok attempted
+
 /-- [rules::install::{impl core::fmt::Debug for rules::install::RemovalError<E>}::fmt]:
 
     Visibility: public -/
