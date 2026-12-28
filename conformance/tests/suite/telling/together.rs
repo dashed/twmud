@@ -130,12 +130,44 @@ fn traps(server: &mut Server) {
     assert!(step(Step::Seconds(40)).is_empty());
 }
 
+/// Both preparations last until the first pulse away. A return before that
+/// pulse still counts, even after the spell has renewed twice.
+fn waiting(server: &mut Server) {
+    for (spell, together) in [
+        (Skill::Enforest, "You now will convert"),
+        (Skill::Inferno, "Casters are:\nDruida\n"),
+    ] {
+        for away in [false, true] {
+            let scene = druids(2);
+            server.lay_out(&scene);
+            let mut ours = Together::new(&scene);
+            let mut step = |step| {
+                let theirs = server.does(step);
+                assert_eq!(ours.does(step), theirs, "{spell:?} {step:?}");
+                theirs
+            };
+            step(Step::Casts(spell, 0));
+            step(Step::Pulses(2));
+            step(Step::Comes(0, 1));
+            if away {
+                step(Step::Pulses(1));
+            }
+            step(Step::Comes(0, 0));
+            let read = text_for(1, &step(Step::Casts(spell, 1)));
+            assert_eq!(read.contains(together), !away, "{spell:?} {read}");
+            step(Step::Goes(1));
+            step(Step::Goes(0));
+        }
+    }
+}
+
 /// Whatever the two do, what was a forest by magic alone is none when all have gone.
 #[test]
 fn spells_for_several_go_on_as_in_the_server() {
     const FOREST: i64 = 3;
     let mut server = careful();
     traps(&mut server);
+    waiting(&mut server);
     reaches(&OUTCOMES, 400, some_case, |case| {
         server.lay_out(&case.scene);
         let mut ours = Together::new(&case.scene);
