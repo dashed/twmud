@@ -54,10 +54,9 @@ pub fn standing_of(world: &World, who: CharacterId) -> Option<Standing> {
 type WrittenDown = Result<(ToWrite, usize), CannotSave>;
 
 fn write_down(world: &mut World, who: CharacterId, room: i32, now: i64) -> WrittenDown {
-    if !world.was_saved(who, now) {
-        return Err(CannotSave::NoPlayer);
-    }
-    written(world, who, room, now, None)
+    world
+        .was_saved(who, now, |world| written(world, who, room, now, None))
+        .ok_or(CannotSave::NoPlayer)?
 }
 
 /// A proposed player save does not yet change the clock, rent or worn

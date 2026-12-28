@@ -302,7 +302,7 @@ impl World {
 
     /// Whether a save of this body is one of a player: `has_a_save` in act.other.c. It is for the body in
     /// which they act, and also for their own one while they have borrowed a monster. Whoever is in a shape
-    /// has all things there, and a save by the own body that waits would lose them. Nobody in the
+    /// has taken their things along. Their waiting body cannot save for them. Nobody in the
     /// [store](RoomNumber::STORAGE) is saved, not even a god who only stands there.
     pub fn has_a_save(&self, body: CharacterId) -> bool {
         let acts = self.body_of(body);

@@ -1,7 +1,7 @@
 //! What of somebody's things a save keeps, and an inn takes.
 
 use super::places::places_with;
-use super::{Character, CharacterId, ItemId, ItemTraits, Place, World};
+use super::{CharacterId, ItemId, ItemTraits, Place, World};
 use crate::slot::Slot;
 
 /// What an inn asks for a thing and a day, before its [`Rates`](crate::rent::Rates): `cost_per_day`. Below
@@ -63,14 +63,15 @@ impl World {
         self.kept_of(places_with(who))
     }
 
-    /// The same as a save has it. Whoever is saved in another shape has all of it there as in their own
-    /// body once they are back: they wear nothing, and what was the last thing is the first.
+    /// What a save sees after the shape has handed everything to its owner. The body in the
+    /// store may itself have received something since the change of shape.
     pub fn to_write_down(&self, who: CharacterId) -> Vec<Belonging> {
         let kept = self.to_keep(who);
-        if self.character(who).is_some_and(Character::is_shape) {
-            handed_on(&kept, who)
-        } else {
+        let own = self.whose(who);
+        if own == who {
             kept
+        } else {
+            handed_on(&kept, own, self.to_keep(own))
         }
     }
 
@@ -131,9 +132,15 @@ fn carried_and_worn(who: CharacterId) -> impl Iterator<Item = Place> {
     [Place::Carried(who)].into_iter().chain(worn)
 }
 
-/// The last thing comes first, and each is still followed by what is in it. `to` carries them all.
-fn handed_on(kept: &[Belonging], to: CharacterId) -> Vec<Belonging> {
-    let mut all = Vec::with_capacity(kept.len());
+/// What the shape hands over goes at the front of the pack in reverse order,
+/// between what the waiting body wears and what it already carries.
+fn handed_on(kept: &[Belonging], to: CharacterId, mut all: Vec<Belonging>) -> Vec<Belonging> {
+    let carried = all
+        .iter()
+        .position(|one| matches!(one.at, At::Place(Place::Carried(_))))
+        .unwrap_or(all.len());
+    let mut later = all.split_off(carried);
+    all.reserve(kept.len());
     let mut stood = kept.len();
     let each = kept.chunk_by(|_, next| matches!(next.at, At::Inside(_)));
     for with_all_in_it in each.rev() {
@@ -142,10 +149,95 @@ fn handed_on(kept: &[Belonging], to: CharacterId) -> Vec<Belonging> {
         all.extend(with_all_in_it.iter().map(|one| Belonging {
             at: match one.at {
                 At::Place(_) => At::Place(Place::Carried(to)),
-                At::Inside(bag) => At::Inside(bag - stood + stands),
+                At::Inside(bag) => inside(bag, stood, stands),
             },
             ..*one
         }));
     }
+    for one in &mut later {
+        if let At::Inside(bag) = one.at {
+            one.at = inside(bag, carried, all.len());
+        }
+    }
+    all.extend(later);
     all
+}
+
+/// The list keeps each bag and its contents together, at a new position.
+fn inside(bag: usize, before: usize, now: usize) -> At {
+    At::Inside((bag - before) + now)
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn a_bag_stays_with_its_contents() {
+        let (before, now, bag, item): (usize, usize, usize, usize) = kani::any();
+        kani::assume(before <= bag && bag < item);
+        kani::assume(item - before < usize::MAX - now);
+        let after = now + (item - before);
+        let holds = after - (item - bag);
+        assert!(now <= holds && holds < after);
+        assert!(inside(bag, before, now) == At::Inside(holds));
+        kani::cover!(now < before && bag != before);
+        kani::cover!(now > before && item - bag > 1);
+    }
+
+    /// One thing with each body, either worn or carried. A third thing
+    /// can go inside either one, or behind the first one with the shape.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn a_shape_and_a_waiting_body_share_one_save() {
+        let (own, shape) = CharacterId::two_for_proof();
+        let (first, second, third) = ItemId::three_for_proof();
+        let has = |item, who, worn| Belonging {
+            item,
+            at: At::Place(if worn {
+                Place::Worn(who, Slot::Held)
+            } else {
+                Place::Carried(who)
+            }),
+            is_kept: true,
+        };
+        let held: bool = kani::any();
+        let by = has(first, own, held);
+        let mut waiting = vec![by];
+        let mut with_shape = vec![has(second, shape, kani::any())];
+        let in_bag = Belonging {
+            item: third,
+            at: At::Inside(0),
+            is_kept: true,
+        };
+        let where_is: u8 = kani::any();
+        match where_is {
+            0 => waiting.push(in_bag),
+            1 => with_shape.push(in_bag),
+            _ => with_shape.push(has(third, shape, false)),
+        }
+        let saved = handed_on(&with_shape, own, waiting);
+        let position = |here: bool| match (held, here) {
+            (true, true) => 0,
+            (true, false) => 1 + usize::from(where_is == 0),
+            (false, true) => 1 + usize::from(where_is != 0),
+            (false, false) => 0,
+        };
+        let own_at = position(true);
+        let pack = position(false);
+        let from = pack + usize::from(where_is > 1);
+        assert!(saved.len() == 3);
+        assert!(saved[own_at] == by);
+        assert!(saved[from] == has(second, own, false));
+        if where_is <= 1 {
+            let at = if where_is == 0 { own_at } else { from };
+            assert!(saved[at + 1].item == third);
+            assert!(saved[at + 1].at == At::Inside(at));
+        } else {
+            assert!(saved[pack] == has(third, own, false));
+        }
+        kani::cover!(held && where_is == 1);
+        kani::cover!(!held && where_is == 0);
+        kani::cover!(!held && where_is > 1);
+    }
 }

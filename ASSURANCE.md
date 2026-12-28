@@ -351,8 +351,10 @@ could let a wrong proof pass, and we would not see it.
   rent is less than 0 is not kept, and nobody looks into it, as in the C++ server. `World::to_keep` is this
   list, for the save, for the price of an inn and for what falls to the floor there, and `World::kept_in` is
   the same for the copy of a corpse. `player::pack` writes them down one by one. If it cannot, there is no new
-  file, and the last one stays. In the save of somebody in another shape the last thing comes first, each
-  still with what is in it. That is compared, and not proved: `players::bodies`.
+  file, and the last one stays. In the save of somebody in another shape the pack goes in reverse
+  order, between what the waiting body wears and what it carries. Kani checks this in `handed_on`
+  for three things across the two bodies, and checks the new bag index for any displacement of
+  a group with its contents. `players::bodies` and the paired message story check actual saves.
 - **Shown, the numbers of an item (L5):** Kani proves for every number that an item in a file can have that
   it is the same after it was in the game. Only a light that burns gets the place of a light. This is about an
   item of a kind that no file of the world has any more; of a kind that is known, a container for drinks has

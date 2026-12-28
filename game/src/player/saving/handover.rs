@@ -44,8 +44,8 @@ impl PlayerFile {
 
     fn remembered(self, world: &mut World, now: i64) {
         world.is_asked_for(self.who, self.save.save().character.rent);
-        let still_here = world.was_saved(self.who, now);
-        debug_assert!(still_here);
+        let still_here = world.was_saved(self.who, now, |_| ());
+        debug_assert!(still_here.is_some());
         away::found(world, self.save.save());
     }
 }

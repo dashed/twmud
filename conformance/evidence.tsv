@@ -168,6 +168,8 @@ saves	proof	kani	rules::rename::proofs::two_cuts_and_a_quiet_boot	proved	linux
 saves	proof	kani	game::player::enter::proofs::only_a_login_resets_energy_and_gods_gold	proved	linux
 saves	proof	kani	game::player::equipment::proofs::hands_and_columns	proved	linux
 saves	proof	kani	game::player::equipment::proofs::contents_end_before_the_next_item	proved	linux
+saves	proof	kani	game::world::live::kept::proofs::a_shape_and_a_waiting_body_share_one_save	proved	linux
+saves	proof	kani	game::world::live::kept::proofs::a_bag_stays_with_its_contents	proved	linux
 saves	proof	kani	game::player::item::proofs::no_number_is_cut	proved	linux
 saves	proof	kani	game::player::readings::proofs::only_complete_records_are_reported	proved	linux
 saves	proof	kani	game::player::readings::proofs::only_a_whole_line_when_there_is_room	proved	linux

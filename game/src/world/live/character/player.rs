@@ -3,7 +3,7 @@
 
 use rules::abilities::Limit;
 
-use super::super::{CharacterId, World};
+use super::super::{CharacterId, Place, World};
 use super::{Aliases, Who};
 use crate::calendar::UnixTime;
 use crate::channels::Blocked;
@@ -221,15 +221,18 @@ impl World {
     /// Time played counts from `now` on, in seconds since 1970. A lost
     /// flag given by equipment is back. Saving a shape temporarily gives
     /// the player their things and copies the shape's state to the waiting
-    /// body, resetting its timer. False if they are gone, or no player.
-    pub(crate) fn was_saved(&mut self, who: CharacterId, now: i64) -> bool {
+    /// body, resetting its timer. None if they are gone, or no player.
+    pub(crate) fn was_saved<T>(
+        &mut self,
+        who: CharacterId,
+        now: i64,
+        record: impl FnOnce(&Self) -> T,
+    ) -> Option<T> {
         let own = self.who_is(who);
         let has = self.has_theirs(own);
-        let Some(character) = self.characters.get_mut(own) else {
-            return false;
-        };
+        let character = self.characters.get_mut(own)?;
         let Who::Player(_, player) = &mut character.who else {
-            return false;
+            return None;
         };
         let account = &mut player.account;
         account.played = account.played_through(now);
@@ -245,7 +248,20 @@ impl World {
         if let Some(mut effects) = self.effects_mut(has) {
             effects.saved();
         }
-        true
+        let recorded = record(self);
+        if has != own && !self.belongings(own).is_empty() {
+            // SaveChar hands the pack over and back, even on a failed write.
+            // Gear the shape was wearing ends up in the same slots. Leave it
+            // there throughout. Anything the waiting body had comes back too.
+            let pack: Vec<_> = self.items_in(Place::Carried(has)).collect();
+            for item in pack {
+                let sent = self.put(item, Place::Carried(own));
+                debug_assert!(sent.is_ok());
+            }
+            let back = self.hand_over(&[own], Place::Carried(has));
+            debug_assert!(back.is_ok());
+        }
+        Some(recorded)
     }
 }
 

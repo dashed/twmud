@@ -167,7 +167,7 @@ impl<T> Arena<T> {
 mod proofs {
     use super::*;
 
-    impl super::super::CharacterId {
+    impl<T> Id<T> {
         fn next_for_proof() -> impl FnMut() -> Self {
             let mut ids = Handles::new();
             move || Id::new(ids.insert(()).unwrap_or_else(|()| unreachable!()))
