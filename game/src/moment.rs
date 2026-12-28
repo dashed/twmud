@@ -574,7 +574,8 @@ mod proofs {
     /// A posture command can reach a speaker from another program, even
     /// inside a reply. Only the matching death lets a command use this pose.
     #[kani::proof]
-    #[kani::unwind(5)]
+    // Reading the reported pose can visit all ten entries of Position::ALL.
+    #[kani::unwind(11)]
     fn taking_a_seat_does_not_revive_a_speaker() {
         use crate::posture::{Leads, Posture, change};
 
