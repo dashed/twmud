@@ -261,7 +261,8 @@ impl Server {
         let sent: String = reads.iter().map(|read| format!(" {}", hex(read))).collect();
         writeln!(self.input, "typed{sent}").unwrap();
         let answer = self.answer().unwrap();
-        let answers = answer.split(|line| line == "read").take(reads.len());
+        let mut answers = answer.split(|line| line == "read");
+        assert!(answers.next_back().unwrap().is_empty(), "unfinished read");
         answers
             .map(|lines| {
                 let split = |line: &String| {

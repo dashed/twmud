@@ -37,6 +37,8 @@
  *
  * Every answer ends with an empty line. */
 
+#include <string>
+
 #define main server_main
 #include "main.c"
 #undef main
@@ -355,6 +357,24 @@ static void drain(const char *kind, struct txt_q *queue)
     }
 }
 
+/* Only process_input chooses how much to read this turn. A new batch
+   follows whatever it left, including raw zeros. Feeding a nonblocking
+   socket in one write would instead depend on the host's queue size. */
+static std::string typed_bytes;
+static int typed_descriptor = -1;
+
+static ssize_t typed_read(int fd, void *target, size_t room)
+{
+    if (fd != typed_descriptor) return ::read(fd, target, room);
+    if (typed_bytes.empty()) {
+        errno = EWOULDBLOCK;
+        return -1;
+    }
+    size_t n = typed_bytes.copy((char *)target, room);
+    typed_bytes.erase(0, n);
+    return n;
+}
+
 static void typed(void)
 {
     static struct descriptor_data typist;
@@ -363,17 +383,22 @@ static void typed(void)
     ssize_t n;
 
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) exit(3);
-    fcntl(ends[0], F_SETFL, O_NONBLOCK);
-    fcntl(ends[1], F_SETFL, O_NONBLOCK);
+    if (fcntl(ends[0], F_SETFL, O_NONBLOCK) < 0 ||
+        fcntl(ends[1], F_SETFL, O_NONBLOCK) < 0) exit(3);
+    typed_descriptor = ends[0];
     memset(&typist, 0, sizeof typist);
     typist.descriptor = ends[0];
     while ((read = word())) {
         size_t length = strcmp(read, "-") ? strlen(read) / 2 : 0;
         char *sent = bytes(read);
-        if (write(ends[1], sent, length) != (ssize_t)length) exit(4);
+        typed_bytes.append(sent, length);
         free(sent);
-        process_input(&typist);
-        while ((n = ::read(ends[1], now, sizeof now - 1)) > 0) {
+        if (process_input(&typist) < 0) exit(4);
+        for (;;) {
+            n = ::read(ends[1], now, sizeof now - 1);
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && (errno == EWOULDBLOCK || errno == EAGAIN)) break;
+            if (n <= 0) exit(4);
             now[n] = 0;
             printf("now ");
             put(now);
@@ -383,6 +408,8 @@ static void typed(void)
         drain("line", &typist.input);
         printf("read\n");
     }
+    typed_bytes.clear();
+    typed_descriptor = -1;
     close(ends[0]);
     close(ends[1]);
 }
@@ -443,3 +470,17 @@ int main(int argc, char **argv)
     }
     return 0;
 }
+
+/* Compile the original reader here, just as telling.c takes comm.c.
+   The server's inet.h and unguarded end of db.h repeat declarations. */
+#define inet_addr commands_inet_addr
+#define inet_network commands_inet_network
+#define inet_makeaddr commands_inet_makeaddr
+#define inet_lnaof commands_inet_lnaof
+#define inet_netof commands_inet_netof
+#define ban_list_element commands_ban_list_element
+#define special_affect_type commands_special_affect_type
+#define specialaffects commands_specialaffects
+#define read(...) typed_read(__VA_ARGS__)
+#include "comm.c"
+#undef read
