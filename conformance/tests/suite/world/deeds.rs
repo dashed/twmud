@@ -262,7 +262,10 @@ fn no_damaged_file_ends_a_running_server() {
     let messages = marker + "73\n" + &"text~\n".repeat(12) + &"x".repeat(100);
     fs::write(lib.join("messages"), messages).unwrap();
     assert!(types("load", " file message").contains("re-loaded."));
-    assert_eq!(read_again(&mut rust, TextFile::Messages), Ok(Reloaded::Whole));
+    assert_eq!(
+        read_again(&mut rust, TextFile::Messages),
+        Ok(Reloaded::Whole)
+    );
     assert_eq!(rust.deeds.blows.len(), 1);
     assert_eq!(rust.deeds.blows[0].attack, 73);
     assert_eq!(
@@ -342,7 +345,10 @@ fn no_damaged_file_ends_a_running_server() {
     fs::write(lib.join("actions"), first).unwrap();
     assert!(types("load", " file actions").contains("re-loaded."));
     assert!(types("smile", "").starts_with("You wave."));
-    assert_eq!(read_again(&mut rust, TextFile::Actions), Ok(Reloaded::Whole));
+    assert_eq!(
+        read_again(&mut rust, TextFile::Actions),
+        Ok(Reloaded::Whole)
+    );
 
     // A full buffer ends one text. The next starts even before the newline.
     let pose = "1\n".to_string() + &"x".repeat(4095) + &"pose\n".repeat(7) + "-1\n";
