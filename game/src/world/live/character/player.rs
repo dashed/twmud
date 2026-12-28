@@ -5,6 +5,7 @@ use rules::abilities::Limit;
 
 use super::super::{CharacterId, World};
 use super::{Aliases, Who};
+use crate::calendar::UnixTime;
 use crate::channels::Blocked;
 use crate::channels::entry::Wanted;
 use crate::class::Class;
@@ -235,6 +236,8 @@ impl World {
         account.logon = now;
         if has != own {
             self.home_goes_along(has, own);
+            let points = self.hit_points_in(has, own, UnixTime(now));
+            self.life_goes_along(has, own, Some(points));
             self.traits_go_along(has, own);
             self.records_coins(has);
             self.clear_idle(own);

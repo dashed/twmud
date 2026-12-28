@@ -379,7 +379,7 @@ impl World {
 
     /// The hit points that somebody will have in another body: the same part of the most that they can
     /// have there, and at least one.
-    fn hit_points_in(&self, from: CharacterId, to: CharacterId, now: UnixTime) -> i32 {
+    pub(super) fn hit_points_in(&self, from: CharacterId, to: CharacterId, now: UnixTime) -> i32 {
         let left = self.character(from).map_or(0, |is| is.life().hit_points());
         self.share_of_health(from, to, now, left)
     }
