@@ -67,6 +67,14 @@ impl Client {
         Client::default()
     }
 
+    /// A full game sends just these words and closes the line.
+    /// No option offer or greeting precedes them.
+    pub fn turned_away() -> Client {
+        let mut client = Client::new();
+        client.show(b"Sorry.. The game is full...\n\r");
+        client
+    }
+
     /// An admitted connection gets the offer before anything in the greeting.
     pub fn greeted() -> Client {
         let mut client = Client::new();
@@ -193,6 +201,23 @@ impl Client {
         &self.unread
     }
 
+    /// Write as much as the line takes now. Count the game text in
+    /// each part as it goes, even if a later write fails.
+    pub fn write_now<E>(
+        &mut self,
+        mut write: impl FnMut(&[u8]) -> Result<usize, E>,
+        mut count: impl FnMut(usize),
+    ) -> Result<(), E> {
+        while self.is_behind() {
+            let taken = write(self.unread())?;
+            if taken == 0 {
+                return Ok(());
+            }
+            count(self.took(taken));
+        }
+        Ok(())
+    }
+
     /// The client has taken this much. Return how many of those bytes count for stats.
     pub fn took(&mut self, bytes: usize) -> usize {
         self.unread.drain(..bytes);
@@ -237,6 +262,56 @@ fn written(text: &mut Range<usize>, bytes: usize) -> usize {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// At every possible cut in the refusal, the line can take
+    /// the rest, stall or go away. Count only what it took.
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn a_full_game_finishes_the_word_if_the_line_takes_it() {
+        let message = b"Sorry.. The game is full...\n\r";
+        let first = usize::from(kani::any::<u8>());
+        kani::assume(first <= message.len());
+        let next = kani::any::<u8>();
+        // A single arbitrary position checks every byte without a loop in memcmp.
+        let at = usize::from(kani::any::<u8>());
+        let agrees = |left: &[u8], start: usize| {
+            assert_eq!(left.len(), message.len() - start);
+            if at < left.len() {
+                assert_eq!(left[at], message[start + at]);
+            }
+        };
+        let mut attempts = 0;
+        let mut sent = 0;
+        let mut client = Client::turned_away();
+        let result = client.write_now(
+            |bytes| {
+                attempts += 1;
+                if attempts == 1 {
+                    agrees(bytes, 0);
+                    return Ok(first);
+                }
+                assert_eq!(attempts, 2);
+                agrees(bytes, first);
+                match next {
+                    0 => Ok(0),
+                    1 => Err(()),
+                    _ => Ok(bytes.len()),
+                }
+            },
+            |n| sent += n,
+        );
+        let short = first > 0 && first < message.len();
+        let taken = if short && next > 1 { message.len() } else { first };
+        assert_eq!(attempts, if short { 2 } else { 1 });
+        assert_eq!(result.is_err(), short && next == 1);
+        assert_eq!(sent, taken);
+        agrees(client.unread(), taken);
+        kani::cover!(first == 0, "no room");
+        kani::cover!(first == message.len(), "all at once");
+        kani::cover!(short && next == 0, "stalled");
+        kani::cover!(short && next == 1, "disconnected");
+        kani::cover!(short && next > 1, "finished after a short write");
+    }
 
     /// A handover has no last word. A connection with a word to
     /// read must take it after the rest, even if told again to end.

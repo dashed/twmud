@@ -644,6 +644,10 @@ player who goes on changing, and may promise this and no more:
   The walk yields only text on the wire. Turning the panels back on and both kinds of
   refresh bring the name, the current room and the meters in order.
   The client proof follows a partial message, a death and the next prompt across short writes.
+  Kani also checks the refusal when the game is full. After any short write the next
+  call sends the rest, stalls or fails. Only the bytes the line took count towards Stats.
+  The Slownames comparison reads the refusal through to the close on the C++ server
+  and compares the text and byte count with the Rust writer taking a byte at a time.
   `whole-client-messages` checks who may take text from a terminal and count
   the bytes that a client has read. The telnet comparison reads the actual
   option replies through the client, together and one byte at a time.

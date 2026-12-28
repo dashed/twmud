@@ -1,12 +1,10 @@
-% Only server::server::writes writes an admitted client's line. The final bytes
-% of a panel, a notice of death and ordinary text all go through the client.
-% A full game turns a connection away before it has a client.
+% Only the writer sends bytes and counts text. Even a full game writes
+% through the client, without a greeting or a terminal negotiation.
 has_line(F) :- within(F, "server::server").
 has_line(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "(^|[^A-Za-z0-9_])Line([^A-Za-z0-9_]|$)").
 direct(F, File, Line) :- rust:method_call(F, "write", File, Line), has_line(F).
 direct(F, File, Line) :- ref(F, "server::host::Line::write", Kind, File, Line), Kind != "method".
 may(F) :- within(F, "server::server::writes").
-may(F) :- within(F, "server::server::Server::accepts").
 % Only the client can take text out of a terminal. It keeps replies in wire order.
 terminal(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "(^|[^A-Za-z0-9_])Terminal([^A-Za-z0-9_]|$)").
 terminal(F) :- rust:method_call(F, "terminal", _, _).
@@ -16,10 +14,16 @@ filters(F, File, Line) :- ref(F, "game::session::gmcp::Terminal::text", Kind, Fi
 % The writer consumes what the socket took. Only game text counts towards Stats.
 consumes(F, File, Line) :- rust:method_call(F, "took", File, Line).
 consumes(F, File, Line) :- ref(F, "game::client::Client::took", Kind, File, Line), Kind != "method".
+direct(F, File, Line) :- rust:method_call(F, "write_now", File, Line), has_line(F).
+direct(F, File, Line) :- ref(F, "game::client::Client::write_now", Kind, File, Line), Kind != "method".
 direct(F, File, Line) :- rust:method_call(F, "sent", File, Line), has_line(F).
 direct(F, File, Line) :- ref(F, "game::gods::stats::Stats::sent", Kind, File, Line), Kind != "method".
 
 wrong(F, File, Line) :- direct(F, File, Line), runs(F, "server"), !may(F).
-wrong(F, File, Line) :- consumes(F, File, Line), runs(F, "server"), !within(F, "server::server::writes").
+wrong(F, File, Line) :- consumes(F, File, Line), runs(F, "server").
+% An admitted client gets the option offer. Only a refusal skips it.
+wrong(F, File, Line) :- ref(F, "game::client::Client::new", _, File, Line), runs(F, "server").
+wrong(F, File, Line) :- ref(F, "game::client::Client::turned_away", _, File, Line),
+  runs(F, "server"), !within(F, "server::server::Server::accepts").
 wrong(F, File, Line) :- filters(F, File, Line), runs(F, "game"), !within(F, "game::client::Client::hears_from_terminal").
 wrong(F, File, Line)

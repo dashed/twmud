@@ -47,7 +47,6 @@ const MOST_CONNECTIONS: usize = 120;
 /// The original authors have switched the guilds off: nothing calls `bootguilds` in db.c. Whether they
 /// come back, the owner decides. Without them every guild is closed, and whoever is in one stays in it.
 const HAS_GUILDS: bool = false;
-const FULL: &[u8] = b"Sorry.. The game is full...\n\r";
 
 type Arrival<L> = (L, Hostname<NameReply>);
 
@@ -358,10 +357,7 @@ impl<H: Host> Server<H> {
         self.cannot_let_in = accepted.is_err();
         let (mut line, address) = accepted.ok()??;
         if self.connections.len() >= MOST_CONNECTIONS {
-            // Whether they read it is their business.
-            if let Ok(bytes) = line.write(FULL) {
-                self.game.stats.sent(bytes);
-            }
+            let _ = writes(&mut line, &mut Client::turned_away(), &mut self.game.stats);
             return None;
         }
         let name = self
@@ -743,12 +739,7 @@ fn writes(
     client: &mut Client,
     stats: &mut game::gods::stats::Stats,
 ) -> Result<(), Gone> {
-    while client.is_behind() {
-        match line.write(client.unread()) {
-            Ok(0) => break,
-            Ok(taken) => stats.sent(client.took(taken)),
-            Err(_) => return Err(Gone),
-        }
-    }
-    Ok(())
+    client
+        .write_now(|bytes| line.write(bytes), |n| stats.sent(n))
+        .map_err(|_| Gone)
 }

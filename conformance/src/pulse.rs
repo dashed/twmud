@@ -92,6 +92,8 @@ impl Cpp {
 
     /// How many names the server looks up when somebody connects to the game and when somebody
     /// connects to the who list; and the same after a god has used `slownames`.
+    /// One more caller finds a full game. Their lookup count comes last,
+    /// followed by the number of bytes written and each byte they received.
     pub fn callers(&mut self) -> Vec<i64> {
         numbers(&self.0.ask("callers"))
     }

@@ -85,7 +85,23 @@ fn few_timers_wait_in_the_whole_world() {
 /// connect, unless a god wants the names.
 #[test]
 fn whoever_connects_does_not_stop_the_game() {
-    assert_eq!(Cpp::new(program()).callers(), [0, 0, 1, 1]);
+    let calls = Cpp::new(program()).callers();
+    assert_eq!(&calls[..5], &[0, 0, 1, 1, 0]);
+
+    // The full game still speaks to one who takes just one byte at a time.
+    let mut heard = Vec::new();
+    let mut sent = 0;
+    Client::turned_away()
+        .write_now(
+            |bytes| {
+                heard.push(i64::from(bytes[0]));
+                Ok::<usize, ()>(1)
+            },
+            |n| sent += n,
+        )
+        .unwrap();
+    assert_eq!(calls[5], sent as i64);
+    assert_eq!(&calls[6..], heard.as_slice());
 }
 
 /// A death by one timer takes back the others of whoever died. The one that comes next must not go

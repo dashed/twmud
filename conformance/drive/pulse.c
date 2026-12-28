@@ -27,6 +27,7 @@
  *   callers            somebody connects to the game (new_descriptor), and somebody to the who list
  *                      on the next port (whod_loop), and then the same once more after a god has
  *                      used `slownames`: answers with how many names were looked up each time
+ *                      and when full, then the refusal byte count and each byte received
  *   s_reset 0     a druid starts to wait, in a room that can be removed and rebuilt.
  *                 With 1, keep its registration by mistake. 2 and 3 set up a room spell
  *                 and an aura. 4 waits for an ambush by the clock. The other s_ lines are steps of
@@ -415,6 +416,33 @@ static int caller(int listens)
 void whod_loop(void);
 int new_descriptor(int s);
 
+/* Turn one person away while lookups are on. Read through the close. */
+static void full_game(void)
+{
+    int game = init_socket(0);
+    int client = caller(game);
+    int limit = avail_descs;
+    long before = bytes_written;
+    struct timeval stop = { 2, 0 };
+    unsigned char byte;
+    ssize_t got;
+
+    if (setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &stop, sizeof(stop)) < 0)
+        exit(3);
+    looked_up = 0;
+    avail_descs = maxdesc + 1;
+    new_descriptor(game);
+    avail_descs = limit;
+    printf("%d %ld", looked_up, bytes_written - before);
+    while ((got = read(client, &byte, 1)) == 1)
+        printf(" %u", (unsigned)byte);
+    if (got < 0)
+        exit(3);
+    printf("\n");
+    close(client);
+    close(game);
+}
+
 static void callers(void)
 {
     static char nothing[] = "";
@@ -437,9 +465,11 @@ static void callers(void)
         init_whod(-1);
         client = caller(who);
         whod_loop();
-        printf(i ? "%d\n" : "%d ", looked_up);
+        printf("%d ", looked_up);
         close(client);
         close_whod();
+        if (i)
+            full_game();
         do_slownames(monster, nothing, 0);
     }
 }
