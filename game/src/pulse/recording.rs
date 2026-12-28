@@ -74,9 +74,13 @@ impl Order {
         Some(Self {
             phase,
             next: self.next.checked_add(1)?,
-            pulses: self
-                .pulses
-                .checked_add(u64::from(matches!(event, Event::Settled | Event::Last)))?,
+            pulses: match event {
+                // A continuation needs a distinct turn. The final turn
+                // only reports the number already shown during play.
+                Event::Settled => self.pulses.checked_add(1)?,
+                Event::Last => self.pulse(),
+                _ => self.pulses,
+            },
         })
     }
 
@@ -377,7 +381,9 @@ mod proofs {
         assert_eq!(done.pulse(), order.pulse());
         assert!(done.after(n, Event::Command).is_none());
         assert!(order.after(done.next_event(), Event::Settled).is_none());
-        if let Some(last) = done.after(done.next_event(), Event::Last) {
+        let last = done.after(done.next_event(), Event::Last);
+        assert_eq!(last.is_some(), n < u64::MAX - 1);
+        if let Some(last) = last {
             assert!(last.boundary().is_none());
             assert_eq!(last.pulse(), done.pulse());
             assert!(last.after(last.next_event(), Event::BeforeWait).is_none());
@@ -386,6 +392,7 @@ mod proofs {
                 assert!(saving.boundary().is_none());
                 assert_eq!(saving.pulse(), done.pulse());
                 kani::cover!(true, "a partial final pulse permits shutdown only");
+                kani::cover!(pulses == u64::MAX, "shutdown with a full turn count");
             }
         }
         let sealed = done.after(done.next_event(), Event::Settled);
