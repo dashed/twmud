@@ -141,10 +141,14 @@ fn a_property_says_what_it_did() {
     assert!(matches!(judge(&[broken]).as_slice(), [problem] if problem.contains("no seed")));
     let mut empty = property.clone();
     (empty.asked, empty.ran) = (0, 0);
-    assert!(matches!(judge(&[empty]).as_slice(), [problem] if problem.contains("no cases requested")));
+    assert!(
+        matches!(judge(&[empty]).as_slice(), [problem] if problem.contains("no cases requested"))
+    );
     let mut too_many = property.clone();
     too_many.outcomes.insert("rare".into(), property.ran + 1);
-    assert!(matches!(judge(&[too_many]).as_slice(), [problem] if problem.contains("more cases than ran")));
+    assert!(
+        matches!(judge(&[too_many]).as_slice(), [problem] if problem.contains("more cases than ran"))
+    );
 
     // What came up seldom is named, and is no problem.
     let mut seldom = property.clone();
