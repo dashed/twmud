@@ -8,9 +8,44 @@ use std::path::PathBuf;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Task {
-    Play,
-    Record(PathBuf),
+    Live(Mode),
     PlayBack(Replay),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Mode {
+    Ordinary,
+    Record(PathBuf),
+    Timeline(History),
+}
+
+/// A saved recording owns the complete prefix. Without an explicit
+/// recording request the input history stays in the server's memory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum History {
+    Memory(std::num::NonZeroUsize),
+    Archive(PathBuf),
+}
+
+impl History {
+    pub fn instruction(&self) -> OsString {
+        match self {
+            Self::Memory(bytes) => format!("host1:{bytes}").into(),
+            Self::Archive(_) => "host1".into(),
+        }
+    }
+
+    fn from_instruction(word: &std::ffi::OsStr, file: Option<OsString>) -> Result<Self, String> {
+        match (word.to_str(), file) {
+            (Some("host1"), Some(file)) if !file.is_empty() => Ok(Self::Archive(file.into())),
+            (Some(word), None) => word
+                .strip_prefix("host1:")
+                .and_then(|n| n.parse().ok())
+                .map(Self::Memory)
+                .ok_or_else(|| "invalid memory allowance for time travel".into()),
+            _ => Err("incompatible recording and time travel instructions".into()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,14 +80,19 @@ impl Task {
         let record = get("TW_RECORD");
         let before = get("TW_STOP_AT");
         let watching = get("TW_WATCH");
-        if get("TW_TIMELINE").is_some() || get("TW_REPLAYED").is_some() {
+        let timeline = get("TW_TIMELINE");
+        if get("TW_REPLAYED").is_some() {
             return Err("this server cannot use the original time travel library".into());
         }
-        match (session, lib, record) {
-            (None, None, record) if before.is_none() && watching.is_none() => {
-                Ok(record.map_or(Self::Play, |path| Self::Record(path.into())))
+        match (session, lib, record, timeline) {
+            (None, None, record, timeline) if before.is_none() && watching.is_none() => {
+                let mode = match timeline {
+                    Some(word) => Mode::Timeline(History::from_instruction(&word, record)?),
+                    None => record.map_or(Mode::Ordinary, |path| Mode::Record(path.into())),
+                };
+                Ok(Self::Live(mode))
             }
-            (Some(session), Some(lib), None) => {
+            (Some(session), Some(lib), None, None) => {
                 let before = before
                     .map(|word| {
                         word.to_str()

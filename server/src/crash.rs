@@ -44,7 +44,7 @@ impl<H: Host> Server<H> {
     }
 
     /// Saves what can be saved and ends the program.
-    pub fn crashes(mut self) -> ! {
+    pub fn crashes(&mut self) -> ! {
         self.host.crashes();
         self.saves_what_is_left();
         process::abort()
@@ -87,7 +87,7 @@ impl<H: Host> Server<H> {
 }
 
 /// None if it has panicked. The log has the reason by then.
-fn alone<T>(does: impl FnOnce() -> T) -> Option<T> {
+pub(crate) fn alone<T>(does: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(does)).ok()
 }
 

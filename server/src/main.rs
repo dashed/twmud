@@ -2,9 +2,12 @@
 
 use std::process::ExitCode;
 
-use ::machine::recording::launch::{Replay, Task};
+use ::machine::recording::{
+    launch::{Mode, Replay, Task},
+    operator::Control,
+};
 use game::gods::shutdown::End;
-use server::host::history::{Finish, Playback, record};
+use server::host::history::{Finish, Playback, branch::Turns, record};
 use server::host::machine::{self, Clock, Port};
 use server::missing;
 use server::options::{Options, USAGE};
@@ -18,12 +21,12 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    let recording = match Task::read(|key| std::env::var_os(key)) {
+    let mode = match Task::read(|key| std::env::var_os(key)) {
         Err(why) => {
             eprintln!("{why}");
             return ExitCode::FAILURE;
         }
-        Ok(Task::Play) => None,
+        Ok(Task::Live(Mode::Ordinary)) => Mode::Ordinary,
         Ok(_) if !cfg!(target_os = "macos") => {
             eprintln!("time travel and recording need macOS");
             return ExitCode::FAILURE;
@@ -38,7 +41,7 @@ fn main() -> ExitCode {
                 }
             };
         }
-        Ok(Task::Record(path)) => Some(path),
+        Ok(Task::Live(mode)) => mode,
     };
     let options = match machine::options(words) {
         Ok(options) => options,
@@ -47,7 +50,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match run(&options, recording.as_deref()) {
+    match run(options, mode) {
         Ok(how) => machine::exit_code(how),
         Err(why) => {
             eprintln!("{why}");
@@ -56,20 +59,29 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(options: &Options, recording: Option<&std::path::Path>) -> Result<End, String> {
+fn run(options: Options, mode: Mode) -> Result<End, String> {
     machine::hears_signals()?;
-    let port = Port::listen(options)?;
+    let port = Port::listen(&options)?;
     let clock = Clock::start(machine::PULSE);
     let now = clock.started();
-    if let Some(path) = recording {
-        let file = server::files::new_recording(path)?;
-        let (host, progress) = record(port, file).map_err(|why| why.to_string())?;
-        let server = Server::begin(host, options, now)?;
-        progress.status()?;
-        return machine::plays(server, clock, machine::PATIENCE);
+    match mode {
+        Mode::Ordinary => {
+            let server = Server::begin(port, &options, now)?;
+            machine::plays(server, clock, machine::PATIENCE)
+        }
+        Mode::Record(path) => {
+            let file = server::files::new_recording(&path)?;
+            let (host, progress) = record(port, file).map_err(|why| why.to_string())?;
+            let server = Server::begin(host, &options, now)?;
+            progress.status()?;
+            machine::plays(server, clock, machine::PATIENCE)
+        }
+        Mode::Timeline(history) => {
+            let control = Control::inherited().map_err(|why| format!("Time travel: {why}"))?;
+            let game = Turns::capture(port, options.once_listening(), now, history)?;
+            game.plays(control, clock, machine::PATIENCE)
+        }
     }
-    let server = Server::begin(port, options, now)?;
-    machine::plays(server, clock, machine::PATIENCE)
 }
 
 /// A replay is never passed to the live server's startup function.

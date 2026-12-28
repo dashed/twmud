@@ -105,28 +105,50 @@ pub fn exit_code(how: End) -> ExitCode {
 /// # Errors
 ///
 /// Nothing can watch over it.
-pub fn plays<H: Host>(
-    server: Server<H>,
+pub fn plays<H: Host>(server: Server<H>, clock: Clock, patience: Duration) -> Result<End, String> {
+    drive(server, clock, patience)
+}
+
+/// Both forms of live play have one signal, watchdog and crash path.
+/// A change of time can replace the server only between two whole pulses.
+pub(crate) trait Running {
+    fn live(&mut self) -> &mut Server<impl Host>;
+    fn between(&mut self, _: &mut Clock) {}
+
+    fn advance(&mut self, now: Duration) {
+        self.live().pulse(seconds(now));
+    }
+}
+
+impl<H: Host> Running for Server<H> {
+    fn live(&mut self) -> &mut Server<impl Host> {
+        self
+    }
+}
+
+pub(crate) fn drive(
+    mut game: impl Running,
     mut clock: Clock,
     patience: Duration,
 ) -> Result<End, String> {
     let pulses = Arc::default();
     watches(Arc::clone(&pulses), patience).map_err(|why| format!("Cannot watch: {why}"))?;
-    let (server, ended) = server.or_crashes(|server| {
-        while closing() == Closing::Game && !server.is_over() {
-            server.before_wait(seconds(since_1970()));
-            let now = clock.next_pulse();
+    let ended = crate::crash::alone(|| {
+        while closing() == Closing::Game && !game.live().is_over() {
+            game.between(&mut clock);
+            game.live().before_wait(seconds(clock.at()));
+            let now = clock.wait();
             if signals::aborted() {
                 return None;
             }
-            server.pulse(now);
+            game.advance(now);
             pulses.fetch_add(1, Ordering::Relaxed);
         }
-        Some(server.ends(closing()))
+        Some(game.live().ends(closing()))
     });
-    match ended {
+    match ended.flatten() {
         Some(how) => Ok(how),
-        None => server.crashes(),
+        None => game.live().crashes(),
     }
 }
 
@@ -165,6 +187,7 @@ pub struct Clock {
     /// When the last pulse was to begin. Pulses that are late follow each other without a pause.
     /// Without a deadline each turn waits for its entire interval.
     due: Option<Instant>,
+    resumed: Option<(Instant, Duration)>,
 }
 
 impl Clock {
@@ -178,6 +201,7 @@ impl Clock {
             pulse,
             started: seconds(since),
             due: Some(now.checked_sub(late).unwrap_or(now)),
+            resumed: None,
         }
     }
 
@@ -188,6 +212,7 @@ impl Clock {
             pulse,
             started: seconds(since_1970()),
             due: None,
+            resumed: None,
         }
     }
 
@@ -198,6 +223,28 @@ impl Clock {
 
     /// Waits until the next pulse begins, and says when that is.
     pub fn next_pulse(&mut self) -> UnixTime {
+        seconds(self.wait())
+    }
+
+    /// The original clock continues from the frozen instant (come_back).
+    /// Count no paused time as missed pulses. Keep the fraction of a
+    /// second at that instant, so even the next boundary is unchanged.
+    pub(crate) fn resumes(&mut self, at: Duration) {
+        let now = Instant::now();
+        if self.due.is_some() {
+            self.due = Some(now);
+        }
+        self.resumed = Some((now, at));
+    }
+
+    fn at(&self) -> Duration {
+        match self.resumed {
+            None => since_1970(),
+            Some((since, at)) => at.saturating_add(since.elapsed()),
+        }
+    }
+
+    fn wait(&mut self) -> Duration {
         let pause = match &mut self.due {
             Some(due) => {
                 *due += self.pulse;
@@ -206,7 +253,7 @@ impl Clock {
             None => self.pulse,
         };
         thread::sleep(pause);
-        seconds(since_1970())
+        self.at()
     }
 }
 
@@ -216,7 +263,7 @@ fn since_1970() -> Duration {
     since.unwrap_or_default()
 }
 
-fn seconds(since: Duration) -> UnixTime {
+pub(crate) fn seconds(since: Duration) -> UnixTime {
     UnixTime(since.as_secs().cast_signed())
 }
 

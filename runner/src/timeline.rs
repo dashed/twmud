@@ -824,11 +824,7 @@ impl Timeline {
             let ago = format_ago(now.saturating_sub(m.game_time));
             format!("{ago:>14} ago   {memory:5.1} MB")
         };
-        let mut text = match self.copies.len() {
-            0 => "no moment to go back to yet\n".to_owned(),
-            1 => "1 moment to go back to\n".to_owned(),
-            n => format!("{n} moments to go back to\n"),
-        };
+        let mut text = machine::recording::heading(self.copies.len());
         for copy in self.copies.iter().rev() {
             text += &line(copy);
             text.push('\n');

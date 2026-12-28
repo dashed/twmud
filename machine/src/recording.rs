@@ -3,6 +3,7 @@
 
 pub mod host;
 pub mod launch;
+pub mod operator;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Original {
@@ -180,5 +181,13 @@ impl To {
                 format_ago(elapsed)
             ),
         }
+    }
+}
+
+pub fn heading(n: usize) -> String {
+    match n {
+        0 => "no moment to go back to yet\n".to_owned(),
+        1 => "1 moment to go back to\n".to_owned(),
+        n => format!("{n} moments to go back to\n"),
     }
 }

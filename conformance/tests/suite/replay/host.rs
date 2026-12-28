@@ -14,6 +14,10 @@ use conformance::save::Save;
 use conformance::server::World;
 use game::calendar::UnixTime;
 use game::gods::shutdown::End;
+use machine::recording::{
+    To,
+    operator::{Control, Remote, Request},
+};
 use server::host::history::{Finish, Playback, branch::Turns};
 use server::host::{Host, Line, NameReply, Read, who::Pass};
 use server::options::Options;
@@ -159,7 +163,38 @@ fn changed(change: server::host::history::branch::Changed) {
     change.current.unwrap();
 }
 
+// Every synthetic pulse is partway through its wall-clock second.
+// Restoring only the whole second would change the next timer boundary.
+fn sample(now: UnixTime) -> std::time::Duration {
+    std::time::Duration::new(now.0 as u64, 125_000_000)
+}
+
+fn order(
+    server: &mut Turns<Start>,
+    pair: &mut (Remote, Control),
+    request: Request,
+) -> Result<String, String> {
+    let (remote, desk) = pair;
+    let mut switched = None;
+    remote.ask(request).unwrap();
+    // A copy must not intervene between an order and its answer.
+    assert_eq!(
+        remote.ask(Request::Keep).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    server.take_order(desk, |now| switched = Some(now)).unwrap();
+    let result = remote.reply().unwrap().unwrap();
+    assert_eq!(
+        switched,
+        (matches!(request, Request::Change(_)) && result.is_ok()).then(|| sample(server.clock()))
+    );
+    result
+}
+
 fn play(archived: bool) {
+    use machine::recording::launch::{History, Mode, Replay, Task};
+    let (remote, socket) = Remote::pair().unwrap();
+    let mut pair = (remote, Control::open(socket).unwrap());
     let mut hero = plain_character(NAME);
     hero.home = crate::gmcp::SQUARE as i32;
     hero.in_room = hero.home;
@@ -210,17 +245,34 @@ fn play(archived: bool) {
     let incoming = Rc::new(RefCell::new(Some(player)));
     let newcomer = Rc::new(RefCell::new(Vec::new()));
     let start = Start(Rc::clone(&incoming));
-    let mut server = if archived {
-        let file = server::files::new_recording(&live.root.join("1.rec")).unwrap();
-        Turns::recorded(start, options, now, file)
+    let file = live.root.join("1.rec");
+    let selected = if archived {
+        History::Archive(file.clone())
     } else {
-        Turns::start(start, options, now, limit)
-    }
-    .unwrap();
+        History::Memory(std::num::NonZeroUsize::new(limit).unwrap())
+    };
+    let choice = Task::read(|key| match key {
+        "TW_RECORD" if archived => Some(file.clone().into_os_string()),
+        "TW_TIMELINE" => Some(selected.instruction()),
+        _ => None,
+    });
+    let Task::Live(Mode::Timeline(history)) = choice.unwrap() else {
+        panic!("lost the request to keep moments");
+    };
+    assert_eq!(history, selected);
+    let mut server = Turns::capture(start, options, now, history).unwrap();
+    assert_eq!(file.exists(), archived);
     let available = |n: usize| -> Result<Option<usize>, String> { Ok((!archived).then_some(n)) };
     let mut first = None;
+    assert_eq!(
+        order(&mut server, &mut pair, Request::List).unwrap(),
+        "no moment to go back to yet\n"
+    );
     for beat in 1..=24 {
-        server.pulse(UnixTime(now.0 + (beat - 1) / 4), UnixTime(now.0 + beat / 4));
+        server.pulse(
+            UnixTime(now.0 + (beat - 1) / 4),
+            sample(UnixTime(now.0 + beat / 4)),
+        );
         if first.is_none() && turns.get() == 2 {
             first = Some((server.keep().unwrap(), server.clock(), saved(&live, b"1")));
             *incoming.borrow_mut() = Some(Player {
@@ -245,7 +297,8 @@ fn play(archived: bool) {
     let welcome = newcomer.borrow().clone();
     assert!(!welcome.is_empty());
     let second = saved(&live, b"2");
-    let later_cut = server.keep().unwrap().cut();
+    order(&mut server, &mut pair, Request::Keep).unwrap();
+    let later_cut = server.nearest(std::time::Duration::ZERO).unwrap().cut();
     let remaining = limit - later_cut.bytes() as usize;
     assert_eq!(server.bytes_left(), available(remaining));
     fs::write(&marker, b"second turn").unwrap();
@@ -253,7 +306,9 @@ fn play(archived: bool) {
     let first = history.join("before");
     let missing = history.join("missing");
     fs::rename(&first, &missing).unwrap();
-    assert!(server.rewind(&at).is_err());
+    let elapsed = (later.0 - then.0) as u64;
+    let request = Request::from_client(&format!("ago {elapsed}")).unwrap();
+    assert!(order(&mut server, &mut pair, request).is_err());
     // A new directory that happens to have the original's name and
     // contents cannot acquire that directory's identity.
     machine::install::timeline::clone_tree(&missing, &first).unwrap();
@@ -267,20 +322,23 @@ fn play(archived: bool) {
     assert_eq!(fs::read(&marker).unwrap(), b"second turn");
     assert_eq!(*output.borrow(), delivered);
     assert_eq!(*newcomer.borrow(), welcome);
-    let elapsed = (later.0 - then.0) as u64;
+    let listing = order(&mut server, &mut pair, Request::List).unwrap();
+    assert!(listing.starts_with("2 moments to go back to\n"));
     let chosen = server
         .nearest(std::time::Duration::from_secs(elapsed))
         .unwrap();
     assert_eq!(chosen.cut(), at.cut());
-    let switch = server.rewind(&chosen).unwrap();
     let unit = if elapsed == 1 { "second" } else { "seconds" };
+    assert_eq!(
+        order(&mut server, &mut pair, request).unwrap(),
+        format!("went back {elapsed} {unit}; `tw rewind --undo` returns")
+    );
     let notice = format!("\r\n*** Time goes back {elapsed} {unit}. ***\r\n");
     assert!(output.borrow().ends_with(notice.as_bytes()));
     let lost =
         b"\r\n*** Time has gone back to before you connected. Connect again to play on. ***\r\n";
     assert!(newcomer.borrow().ends_with(lost));
     newcomer.borrow_mut().clear();
-    changed(switch);
     assert_eq!(server.clock(), then);
     assert_eq!(server.bytes_left(), available(remaining));
     assert_eq!(saved(&live, b"1"), before);
@@ -310,7 +368,7 @@ fn play(archived: bool) {
     for beat in 1..=8 {
         server.pulse(
             UnixTime(then.0 + (beat - 1) / 4),
-            UnixTime(then.0 + beat / 4),
+            sample(UnixTime(then.0 + beat / 4)),
         );
     }
     assert_eq!(turns.get(), 10);
@@ -322,11 +380,13 @@ fn play(archived: bool) {
     let abandoned = server.keep().unwrap();
     let extra = (abandoned.cut().bytes() - at.cut().bytes()) as usize;
     assert_eq!(server.bytes_left(), available(remaining - extra));
-    let returned = server
-        .undo()
-        .unwrap()
-        .expect("the second turn is still there");
-    changed(returned);
+    let listing = order(&mut server, &mut pair, Request::List).unwrap();
+    assert!(listing.contains("undo last rewind"));
+    let undo = Request::Change(To::Undo);
+    assert_eq!(
+        order(&mut server, &mut pair, undo).unwrap(),
+        "undone: the game is where it was before the rewind"
+    );
     assert!(
         output
             .borrow()
@@ -344,7 +404,7 @@ fn play(archived: bool) {
     assert!(server.rewind(&at).is_err());
     output.borrow_mut().clear();
     lines.borrow_mut().push_back("alias");
-    server.pulse(later, later);
+    server.pulse(later, sample(later));
     assert!(String::from_utf8_lossy(&output.borrow()).contains("mark: 2"));
 
     // A real disconnect must reach the game parked on the other side,
@@ -352,7 +412,7 @@ fn play(archived: bool) {
     delivered.extend_from_slice(&output.borrow());
     let acted = turns.get();
     dropped.set(true);
-    server.pulse(later, later);
+    server.pulse(later, sample(later));
     assert!(!dropped.get());
     output.borrow_mut().clear();
     lines.borrow_mut().push_back("alias");
@@ -360,7 +420,7 @@ fn play(archived: bool) {
     changed(other);
     assert_eq!(saved(&live, b"3"), third);
     let back_then = server.clock();
-    server.pulse(back_then, back_then);
+    server.pulse(back_then, sample(back_then));
     assert!(output.borrow().is_empty());
     assert_eq!(turns.get(), acted);
     assert_eq!(lines.borrow().front(), Some(&"alias"));
@@ -372,7 +432,7 @@ fn play(archived: bool) {
     // branch releases exactly its extra blocks, while its files stay.
     let latest = server.keep().unwrap();
     let both = server.bytes_left().unwrap();
-    assert!(server.discard_oldest());
+    order(&mut server, &mut pair, Request::Shed).unwrap();
     assert_eq!(server.bytes_left(), Ok(both));
     assert!(server.rewind(&latest).is_err());
     assert!(server.discard_oldest());
@@ -390,7 +450,7 @@ fn play(archived: bool) {
 
     let old = server.keep().unwrap();
     let after_an_hour = UnixTime(later.0 + 3601);
-    server.pulse(later, after_an_hour);
+    server.pulse(later, sample(after_an_hour));
     let last = server.keep().unwrap();
     let pending = saved(&live, b"2");
     assert!(server.rewind(&old).is_err());
@@ -433,7 +493,7 @@ fn play(archived: bool) {
     let short = machine::recording::host::Index::read(&bytes[..bytes.len() - 1]).unwrap();
     assert!(short.complete < bytes.len() - 1);
     let view = Rc::new(RefCell::new(Vec::new()));
-    use machine::recording::launch::{Replay, Task};
+
     let plan = Replay {
         lib: copy.lib(),
         session: path.clone(),
@@ -448,6 +508,13 @@ fn play(archived: bool) {
             .and_then(|(_, v)| v.clone())
     };
     assert_eq!(Task::read(setting), Ok(Task::PlayBack(plan.clone())));
+    assert!(
+        Task::read(|key| match key {
+            "TW_TIMELINE" => Some(selected.instruction()),
+            _ => setting(key),
+        })
+        .is_err()
+    );
     assert!(
         Task::read(|key| if key == "TW_REPLAY_FILES" {
             None

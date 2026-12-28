@@ -39,6 +39,30 @@ pub struct Options<P = u16> {
 }
 
 impl Options {
+    /// From here on the world can be rebuilt but needs no second port.
+    pub fn once_listening(self) -> Options<()> {
+        let Options {
+            address,
+            port: _,
+            lib,
+            asks_gods,
+            passwords,
+            specials,
+            chaos,
+            locked,
+        } = self;
+        Options {
+            address,
+            port: (),
+            lib,
+            asks_gods,
+            passwords,
+            specials,
+            chaos,
+            locked,
+        }
+    }
+
     /// The words behind the name of the program, or why they are none that it knows.
     pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
         Self::read_with(words, |_| {})

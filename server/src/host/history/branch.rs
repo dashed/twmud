@@ -6,14 +6,20 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use game::calendar::UnixTime;
 use game::gods::shutdown::End;
 use game::pulse::recording::{Budget, Claim, Present};
 use machine::install::timeline::{Candidate, Origin, Part};
-use machine::recording::{Exchanged, To};
+use machine::recording::{
+    Exchanged, To,
+    launch::History,
+    operator::{Control, Request},
+};
 
 use super::{Capturing, Cut, Host, Line, NameReply, Playback, Read, Recorded, Seat, record, who};
+use crate::host::machine::{Clock, Running, drive, seconds};
 use crate::options::Options;
 use crate::server::Server;
 
@@ -301,7 +307,7 @@ impl When {
 struct Snapshot<L> {
     when: When,
     at: Cut,
-    clock: UnixTime,
+    clock: Duration,
     contacts: BTreeMap<Seat, Weak<Contact<L>>>,
 }
 
@@ -309,7 +315,7 @@ struct Playing<H: Host> {
     folder: machine::install::timeline::Folder,
     server: Server<Capturing<Listening<H>>>,
     tape: Tape,
-    clock: UnixTime,
+    clock: Duration,
 }
 
 /// A reminder is sent by the host after it has moved the game and
@@ -349,8 +355,8 @@ impl<L: Line> Switched<L> {
     }
 }
 
-fn since(at: UnixTime) -> std::time::Duration {
-    std::time::Duration::from_secs(at.0.max(0) as u64)
+fn since(at: UnixTime) -> Duration {
+    Duration::from_secs(at.0.max(0) as u64)
 }
 
 impl<H: Host> Playing<H> {
@@ -373,7 +379,7 @@ impl<H: Host> Playing<H> {
             .lines_at_rest()?
             .map(|one| Rc::clone(&one.live.held))
             .collect();
-        let elapsed = since(from.clock).saturating_sub(since(to.clock));
+        let elapsed = from.clock.saturating_sub(to.clock);
         let change = if prepared.is_some() {
             To::Ago(elapsed)
         } else {
@@ -388,7 +394,7 @@ impl<H: Host> Playing<H> {
                 &mut to.server.game.files,
                 &from.folder,
                 &to.folder,
-                prepared.map(|copy| (copy, from.clock)),
+                prepared.map(|copy| (copy, seconds(from.clock))),
             )
             .map_err(|why| why.to_string())?;
         from.server.host.live.active.set(false);
@@ -416,32 +422,19 @@ pub struct Turns<H: Host> {
 }
 
 impl<H: Host> Turns<H> {
-    pub fn start(
+    pub fn capture(
         host: H,
         first: Options<()>,
         start: UnixTime,
-        bytes: usize,
+        history: History,
     ) -> Result<Self, String> {
-        Self::begin(host, first, start, Tape::Memory(Memory::empty(bytes)))
-    }
-
-    /// Explicit recording keeps its complete stream in the archive and
-    /// needs no second copy of the input in the rewind allowance.
-    pub fn recorded(
-        host: H,
-        first: Options<()>,
-        start: UnixTime,
-        part: Part,
-    ) -> Result<Self, String> {
-        Self::begin(
-            host,
-            first,
-            start,
-            Tape::Archive(Rc::new(RefCell::new(part))),
-        )
-    }
-
-    fn begin(host: H, first: Options<()>, start: UnixTime, tape: Tape) -> Result<Self, String> {
+        let tape = match history {
+            History::Memory(bytes) => Tape::Memory(Memory::empty(bytes.get())),
+            History::Archive(path) => {
+                let file = crate::files::new_recording(&path)?;
+                Tape::Archive(Rc::new(RefCell::new(file)))
+            }
+        };
         let host = Rc::new(RefCell::new(host));
         let live = Listening {
             host: Rc::clone(&host),
@@ -461,7 +454,7 @@ impl<H: Host> Turns<H> {
                 folder,
                 server: game,
                 tape,
-                clock: start,
+                clock: since(start),
             }),
             retained: Vec::new(),
             since: 0,
@@ -469,16 +462,21 @@ impl<H: Host> Turns<H> {
     }
 
     pub fn clock(&self) -> UnixTime {
-        self.games.now().clock
+        seconds(self.games.now().clock)
     }
 
-    pub fn pulse(&mut self, before: UnixTime, now: UnixTime) {
+    pub fn pulse(&mut self, before: UnixTime, now: Duration) {
         let here = self.games.play();
         if here.server.is_over() {
             return;
         }
         here.server.before_wait(before);
-        here.server.pulse(now);
+        self.advance(now);
+    }
+
+    fn advance(&mut self, now: Duration) {
+        let here = self.games.play();
+        here.server.pulse(seconds(now));
         here.clock = now;
     }
 
@@ -515,18 +513,18 @@ impl<H: Host> Turns<H> {
         Ok(when)
     }
 
-    fn times(&self) -> Vec<std::time::Duration> {
-        self.retained.iter().map(|one| since(one.clock)).collect()
+    fn times(&self) -> Vec<Duration> {
+        self.retained.iter().map(|one| one.clock).collect()
     }
 
-    pub fn nearest(&self, ago: std::time::Duration) -> Result<When, String> {
-        let i = machine::recording::nearest(&self.times(), since(self.clock()), ago)?;
+    pub fn nearest(&self, ago: Duration) -> Result<When, String> {
+        let i = machine::recording::nearest(&self.times(), self.games.now().clock, ago)?;
         Ok(self.retained[i].when.clone())
     }
 
     fn thin(&mut self) {
         let times = self.times();
-        for index in machine::recording::crowded(&times, since(self.clock()))
+        for index in machine::recording::crowded(&times, self.games.now().clock)
             .into_iter()
             .rev()
         {
@@ -639,5 +637,107 @@ impl<H: Host> Turns<H> {
             .finished()
             .and_then(|()| active.tape.read());
         (end, result)
+    }
+}
+
+impl Changed {
+    /// Publication cannot be undone by returning a flush error. Report
+    /// the change, then all the outstanding filesystem problems with it.
+    fn report(self, mut response: String) -> String {
+        use std::fmt::Write as _;
+        for (what, done) in [
+            ("the live files", self.files.published),
+            ("the files put aside", self.files.parked),
+            ("the previous recording", self.previous),
+            ("the new recording", self.current),
+        ] {
+            if let Err(why) = done {
+                let _ = write!(response, "\ncould not finish {what}: {why}");
+            }
+        }
+        response
+    }
+}
+
+impl<H: Host> Turns<H> {
+    /// Between pulses, after all commands in the last pulse took effect.
+    /// Even a lost acknowledgement cannot keep the old clock in charge.
+    pub fn take_order(
+        &mut self,
+        control: &mut Control,
+        moved: impl FnOnce(Duration),
+    ) -> io::Result<()> {
+        control.poll(|request| match request {
+            Request::Keep => self.keep().map(|_| String::new()),
+            Request::Shed => self
+                .discard_oldest()
+                .then(String::new)
+                .ok_or_else(|| "no copies left".into()),
+            Request::List => {
+                let _ = self.bytes_left()?;
+                Ok(self.describe())
+            }
+            Request::Change(to) => {
+                let was = self.games.now().clock;
+                let changed = match to {
+                    To::Undo => self.undo()?.ok_or("there is no rewind to undo")?,
+                    To::Ago(ago) => self.rewind(&self.nearest(ago)?)?,
+                };
+                moved(self.games.now().clock);
+                let elapsed = was.saturating_sub(self.games.now().clock);
+                Ok(changed.report(to.supervisor(elapsed)))
+            }
+        })
+    }
+
+    fn describe(&self) -> String {
+        use std::fmt::Write as _;
+        let mut text = machine::recording::heading(self.retained.len());
+        let now = self.games.now().clock;
+        for stamp in self.times().into_iter().rev() {
+            let age = machine::recording::format_ago(now.saturating_sub(stamp));
+            let _ = writeln!(text, "{age:>14} ago");
+        }
+        if self.games.before().is_some() {
+            text.push_str("  undo last rewind\n");
+        }
+        text
+    }
+}
+
+struct Controlled<H: Host> {
+    game: Turns<H>,
+    control: Option<Control>,
+}
+
+impl<H: Host> Running for Controlled<H> {
+    fn live(&mut self) -> &mut Server<impl Host> {
+        &mut self.game.games.play().server
+    }
+
+    fn between(&mut self, clock: &mut Clock) {
+        if let Some(control) = &mut self.control
+            && let Err(error) = self.game.take_order(control, |at| clock.resumes(at))
+        {
+            let _ = writeln!(io::stderr(), "time travel stopped: {error}");
+            self.control = None;
+        }
+    }
+
+    fn advance(&mut self, now: Duration) {
+        self.game.advance(now);
+    }
+}
+
+impl<H: Host> Turns<H> {
+    pub fn plays(self, control: Control, clock: Clock, patience: Duration) -> Result<End, String> {
+        drive(
+            Controlled {
+                game: self,
+                control: Some(control),
+            },
+            clock,
+            patience,
+        )
     }
 }
