@@ -185,7 +185,7 @@ impl Zones {
         }
     }
 
-    fn sweeps(self, z: Zone) -> Zones {
+    action sweeps(self, z: Zone) -> Zones {
         let swept = self.cleared(z);
         // The void waits for its first mortal, too.
         let opens = VOID in self.swept
@@ -241,10 +241,11 @@ impl Zones {
     action god_sweeps(self, z: Zone) -> Zones {
         require z != VOID && self.timers[z] < BY_HAND;
         if z in SWEEPS && !(z in self.swept) && (self.is_empty(z) || MISTAKE == SweepsTheBusy) {
-            Zones {
-                ..self.sweeps(z),
+            let asked = Zones {
+                ..self,
                 #by_hand: self.#by_hand | {z},
-            }
+            };
+            asked.sweeps(z)
         } else {
             self
         }
