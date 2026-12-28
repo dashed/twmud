@@ -10663,6 +10663,26 @@ fn load_keeps_the_kind_chosen_by_name() {
             SendToChar(\"Then came \" + GetShort(two) + \".\", ch)\n \
             return 1\n}\n";
         give_room_script(&world, GUARDS, "two-bells", bells);
+        // A program read by number belongs to only one of each pair.
+        let files = world.lib();
+        fs::write(files.join("mobprogs/mobprog.ini"), format!("{DUMMY} fox\n")).unwrap();
+        fs::write(
+            files.join("mobprogs/fox.prg"),
+            ">speech_prog p copper\nmpsend here A fox listens.\n~\n@\n",
+        )
+        .unwrap();
+        fs::write(files.join("progs/mobprog.ini"), format!("{DUMMY} fox\n")).unwrap();
+        fs::write(
+            files.join("progs/mobprogs/fox.prg"),
+            ">speech_prog(violet, ch=$n) {\n SendToChar(\"A fox answers.\", ch)\n}\n",
+        )
+        .unwrap();
+        fs::write(files.join("progs/objprog.ini"), format!("{BAG} bell\n")).unwrap();
+        fs::write(
+            files.join("progs/objprogs/bell.prg"),
+            ">drop_prog(100, ch=$n) {\n SendToChar(\"A bell rings.\", ch)\n}\n",
+        )
+        .unwrap();
         world
     }
     let trial = |seed| {
@@ -10681,6 +10701,17 @@ fn load_keeps_the_kind_chosen_by_name() {
                 12,
             )
             .step("asked by a program", &[(GOD, "knock")], 3)
+            .step(
+                "which one",
+                &[
+                    (GOD, "mpstat redfox"),
+                    (GOD, "mpstat bluefox"),
+                    (GOD, "opstat redbell"),
+                    (GOD, "opstat bluebell"),
+                ],
+                10,
+            )
+            .step("a call", &[(GOD, "say copper"), (GOD, "say violet")], 8)
             .step("they go", &[(GOD, "drop all"), (GOD, "purge")], 6)
             .stop()
     };
@@ -10692,6 +10723,11 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("the names", GOD, "You now have a blue bell."),
             ("asked by a program", GOD, "First came a red bell."),
             ("asked by a program", GOD, "Then came a blue bell."),
+            ("which one", GOD, "Has no mobprograms2 attached"),
+            ("which one", GOD, "Has no objprogams2 attached"),
+            ("a call", GOD, "A fox listens."),
+            ("a call", GOD, "A fox answers."),
+            ("they go", GOD, "A bell rings."),
         ],
         &[],
     );

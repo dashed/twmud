@@ -1007,6 +1007,8 @@ fn what_is_not_found_has_no_limit() {
         ("tinyworld.obj", "#1\n", "#5\n", "obj_index\t5"),
         ("tinyworld.mob", "#3\n", "#9\n", "mob_index\t4"),
         ("tinyworld.mob", "#3\n", "#4\n", "mob_index\t4"),
+        // The first #3 owns the program. A second one gets neither that nor the limit.
+        ("tinyworld.mob", "#4\n", "#3\n", "mob_index\t3"),
     ] {
         let mut lib = live::lib();
         for (file, from, to) in [
