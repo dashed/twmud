@@ -2019,7 +2019,7 @@ fn things_that_sound(seed: u64) -> History {
     // the hour as he entered. Counting his things makes the bell briefly.
     let since = story.next_pulse() - story.pulse_of("bob comes in");
     let wait = (hour - since % hour) % hour;
-    story
+    let story = story
         .step("before bob leaves", &[], wait as usize)
         .step("bob leaves", &[(BOB, "quit")], 1)
         .step("a menu hour", &[], (hour - wait - 1) as usize)
@@ -2059,7 +2059,15 @@ fn things_that_sound(seed: u64) -> History {
             "the payment ends",
             &[(GOD, "dispel goblin"), (GOD, "events p charm")],
             4,
-        )
+        );
+    // Extracting a player reads their last save before deleting it. At the
+    // same point of the hour the first sound of Cid's item needs a draw.
+    let since = story.next_pulse() - story.pulse_of("bob comes in");
+    let wait = (hour - since % hour) % hour;
+    story
+        .deletes(CID)
+        .step("before the meteor", &[], wait as usize)
+        .step("the last sound", &[(GOD, "meteor propcid")], 3)
         .stop()
 }
 
@@ -10577,6 +10585,11 @@ fn things_sound_from_the_same_pulse_on() {
                 "{step}"
             );
         }
+        let end = &one.read[&("the last sound".to_owned(), GOD.to_owned())];
+        assert!(end.contains("won't be seeing Propcid again."), "{end}");
+        assert!(one
+            .drawn
+            .contains(&("the last sound".to_owned(), (0, SOUNDING[2].2))));
         let first = &one.read[&("they listen".to_owned(), GOD.to_owned())];
         assert_eq!(first.matches(" affect ").count(), 2, "{first}");
         let fade = "Your bless spell fades .";
