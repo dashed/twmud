@@ -231,6 +231,7 @@ const GLOVES: Item = (3071, "gloves");
 const CAP: Item = (3076, "cap");
 /// It can be thrown.
 const KNIFE: Item = (58, "dagger");
+const DART: Item = (59, "dart");
 const DAGGER: Item = (3020, "dagger");
 const SWORD: Item = (3021, "sword");
 const JACKET: Item = (3043, "jacket");
@@ -257,6 +258,15 @@ fn stage() -> World {
             text.strip_suffix("S\n").unwrap().to_owned() + &exit + "S\n"
         });
     }
+    // range_hit rolls one die per value[1]. The martyr has one hit point and dies
+    // at -11. Even with the two-thirds penalty for low movement, 18 dice suffice.
+    // Keep the ordinary three-die dagger for the hare that must survive to flee.
+    let (number, name) = DART;
+    edit(&world, "tinyworld.obj", number, |_| {
+        format!(
+            "#{number}\n{name}~\nA dart~\nA dart lies here.~\n~\n7 0 32769\n0 18 1 1\n1 1 1\n1 -1 1\n"
+        )
+    });
     let (mut new, mut old) = (Vec::new(), Vec::new());
     for actor in &ACTORS {
         let Actor {
@@ -824,8 +834,8 @@ const SCENES: &[Scene] = &[
         actors: &["martyr"],
         play: |god, anna, _, name, _| {
             for _ in 0..TRIES {
-                give_a_knife(god, name);
-                anna.send("throw dagger martyr north");
+                give_for_throw(god, name, DART);
+                anna.send("throw dart martyr north");
                 if anna.wait_for(&["Pick one: "], SOON / 2).is_some() {
                     break;
                 }
@@ -920,7 +930,7 @@ fn things(god: &mut Client, anna: &mut Client, name: &str) -> (String, bool) {
 /// others come for the archer.
 fn throw_until_one_flees(god: &mut Client, anna: &mut Client, name: &str) {
     for _ in 0..TRIES {
-        give_a_knife(god, name);
+        give_for_throw(god, name, KNIFE);
         shown(god, &format!("load mob {}", number_of("hare")));
         let heard = shown(god, "say weak");
         assert!(heard.contains("It trembles."), "{heard}");
@@ -941,9 +951,9 @@ fn throw_until_one_flees(god: &mut Client, anna: &mut Client, name: &str) {
 }
 
 /// The god comes from the arena for that, and goes back.
-fn give_a_knife(god: &mut Client, name: &str) {
+fn give_for_throw(god: &mut Client, name: &str, item: Item) {
     shown(god, &format!("goto {QUIET_ROOM}"));
-    receive(god, name, KNIFE);
+    receive(god, name, item);
     shown(god, &format!("goto {ARENA}"));
 }
 
