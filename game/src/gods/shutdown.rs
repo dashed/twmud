@@ -18,6 +18,7 @@ use crate::socials::Acting;
 use crate::telling::Audience;
 use crate::world::live::{CharacterId, Timer, World};
 use crate::world::trust::GRUNT;
+use crate::zones::Sweeps;
 use rules::position::Position;
 
 /// Whether the server is to start again, which whoever runs it does.
@@ -39,7 +40,7 @@ pub enum Next {
 }
 
 /// Whoever can end the game.
-pub trait Ending: Acting + Saving {
+pub trait Ending: Acting + Saving + Sweeps {
     fn heart(&mut self) -> &mut Heart<Timer>;
     /// The pulse that it is now is the last one. If two gods have it so, the server starts again if one of
     /// them wants that.

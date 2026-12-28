@@ -165,6 +165,10 @@ owner("has_a_lesson", "game::masters").
 owner("buys_practice", "game::masters").
 % Whose body is whose (A12): a god who is let out of a monster is told so.
 owner("give_back", "game::shapes").
+% If the store is asleep, a new shape needs the visit before anything changes hands.
+owner("store_for", "game::shapes::changes_into").
+owner("leaves_storage", "game::zones::comes_from_storage").
+owner("store_visit_ends", "game::zones::comes_from_storage").
 % The way out of the world (B11, B12, B15): whom they followed, who followed, listened to and fought them read
 % of it and stop, each in its order.
 owner("extract_character", "game::leaving"). owner("vanish", "game::leaving").

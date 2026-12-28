@@ -730,6 +730,12 @@ player who goes on changing, and may promise this and no more:
   drives both servers through changes of shape, deaths, purges, lost links and logins. The walks
   check both links and read which bodies wait from the rooms themselves, including the Void
   when there is no store. No ordinary move into either room is made on these walks.
+  The two servers also show who sees a new follower at the first reset of the store.
+  The change of shape is visible first and the player has already left the room.
+  Giving up office in a sleeping area and taking a shape there still leave it
+  asleep. Returning from the store is an entry. The watcher sees the new follower
+  before the returning player and the player does not hear it. The Rust world
+  alone refuses entry into a sleeping area in either direction and retains both bodies.
   The gift story changes a shape's home and reads both bodies before and after the
   save. It checks the number in the file after the gift and again on return.
   The programs story sets a monster's home and sees it go there. Moving belongings is also

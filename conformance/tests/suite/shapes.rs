@@ -919,6 +919,25 @@ fn no_body_waits_in_a_zone_that_sleeps() {
             assert_eq!(world.check(), Vec::<String>::new());
         }
     }
+
+    // The monster can stand in a swept zone. Putting it on as a
+    // shape is not another entry. Bringing the player back is.
+    definitions.zones[0].can_swap = false;
+    definitions.zones[1].can_swap = true;
+    let mut world = World::new(definitions);
+    let waiting = world.find_room(RoomNumber::STORAGE).unwrap();
+    let there = world.find_room(RoomNumber(1000)).unwrap();
+    let new = somebody(&mut world);
+    let own = world.enter_player(login("Somebody"), new, Player::default());
+    let shape = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
+    let _ = world.enter(shape, there).unwrap();
+    let _ = world.take_shape(own, shape, NOW).unwrap();
+    let refused = world.come_back(shape, NOW);
+    assert_eq!(refused.err(), Some(CannotChange::Asleep(ZoneNumber(1))));
+    assert_eq!(world.body_of(own), shape);
+    assert_eq!(world.room_of(own), Some(waiting));
+    assert_eq!(world.room_of(shape), Some(there));
+    assert_eq!(world.check(), Vec::<String>::new());
 }
 
 /// Both servers do what spec/bodies.spock says of four bodies: players log in, take a shape, borrow a

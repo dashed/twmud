@@ -66,36 +66,56 @@ pub fn polymorph(
 ) -> Result<(), CannotChange> {
     let world = game.world();
     world.can_go_into(own, monster)?;
-    let store = store_for(game, own)?;
-    let world = game.world();
-    let level = i32::from(world.level_of(own));
-    let most_in_a_tree = f64::from(world.most_hit_points(own, now)) * 0.75;
-    let tree = Tree::of(level, most_in_a_tree as i32);
-    let tree = into.is_a_tree().then_some(tree);
+    changes_into(game, own, monster, |game, store| {
+        let world = game.world();
+        let level = i32::from(world.level_of(own));
+        let most_in_a_tree = f64::from(world.most_hit_points(own, now)) * 0.75;
+        let tree = Tree::of(level, most_in_a_tree as i32);
+        let tree = into.is_a_tree().then_some(tree);
 
-    following::stop_all(game, own);
-    stands_by(game, monster, own);
-    let taking = game.world_mut().steps_in(own, monster, store, now)?;
-    let act = |text| Act::new(text, own).towards(monster).hidden();
-    game.act(&act("$n polymorphs into $N"), To::Room);
-    game.act(&act("You polymorph into $N"), To::Actor);
+        following::stop_all(game, own);
+        stands_by(game, monster, own);
+        let taking = game.world_mut().steps_in(own, monster, store, now)?;
+        let act = |text| Act::new(text, own).towards(monster).hidden();
+        game.act(&act("$n polymorphs into $N"), To::Room);
+        game.act(&act("You polymorph into $N"), To::Actor);
 
-    let built = better_of_both(game, own, monster, tree, now);
-    let built = built.map(|mut built| {
-        built.numbers.born = now.0 - into.age();
-        built
-    });
-    begins(game, monster, taking, built);
-    Ok(())
+        let built = better_of_both(game, own, monster, tree, now);
+        let built = built.map(|mut built| {
+            built.numbers.born = now.0 - into.age();
+            built
+        });
+        Ok((taking, built))
+    })
 }
 
-/// Nothing is left of the own body where it was, and they get used to the new one for two rounds.
-fn begins(game: &mut impl Stage, shape: CharacterId, taking: Taking, built: Option<Built>) {
+/// The new shape stands in the old room before the store wakes. The
+/// player and the room have seen the change, and the old body has left
+/// before anyone arrives in that room in the course of the reset.
+fn changes_into<G: Stage + Sweeps>(
+    game: &mut G,
+    own: CharacterId,
+    shape: CharacterId,
+    change: impl FnOnce(&mut G, Store) -> Result<(Taking, Option<Built>), CannotChange>,
+) -> Result<(), CannotChange> {
+    let (taking, built) = match game.world().store_for(own) {
+        Ok(store) => change(game, store)?,
+        Err((zone, store)) => game
+            .as_it_wakes(zone, |game| {
+                let ready = change(game, store);
+                if ready.is_ok() {
+                    game.world_mut().leave(own);
+                }
+                ready
+            })
+            .ok_or(CannotChange::Asleep(zone))??,
+    };
     let shaped = game.world_mut().shape_begins(taking, built);
     if let Some(entered) = shaped.entered {
         game.arrived(entered);
     }
     game.world_mut().holds_back(shape, 2 * ROUND);
+    Ok(())
 }
 
 /// A monster that was made just now for somebody who did not take its shape.
@@ -105,14 +125,6 @@ pub(crate) fn is_not_needed(game: &mut impl Stage, monster: CharacterId) {
         gone.is_ok(),
         "the new monster is still there and has nothing"
     );
-}
-
-/// Where the own body waits. Its zone wakes for them, as for whoever goes there on foot.
-fn store_for(game: &mut impl Sweeps, own: CharacterId) -> Result<Store, CannotChange> {
-    if let Some(store) = game.world().where_a_body_waits() {
-        zones::wake_for(game, own, store);
-    }
-    game.world().store_for(own)
 }
 
 /// The new monster comes into the room of whoever takes its shape.
@@ -200,7 +212,7 @@ pub(crate) fn give_back(game: &mut impl Stage, monster: CharacterId) {
 /// Whoever acts in a body that is not their own goes back into that: `do_return`. A shape is gone
 /// then, and nobody follows it, or it somebody, any more. Nothing happens in a monster that nobody
 /// is in.
-pub fn come_back(game: &mut impl Saving, body: CharacterId) {
+pub fn come_back(game: &mut (impl Saving + Sweeps), body: CharacterId) {
     let now = game.now();
     let words = words(game.world(), body);
     if goes_home(game, body, now, words) == Err(CannotChange::AtHome) {
@@ -211,7 +223,7 @@ pub fn come_back(game: &mut impl Saving, body: CharacterId) {
 /// Without any words nobody reads it, as when they take the next shape at once. Which one their own body is.
 /// The dead come back in another way: `fight::death`.
 fn goes_home(
-    game: &mut impl Saving,
+    game: &mut (impl Saving + Sweeps),
     body: CharacterId,
     now: UnixTime,
     words: Option<Words>,
@@ -225,7 +237,7 @@ fn goes_home(
 
 /// They have been saved with all that is theirs in this body, and now leave in their own.
 pub(crate) fn returns_after_save(
-    game: &mut impl Saving,
+    game: &mut (impl Saving + Sweeps),
     body: CharacterId,
     kept: &Kept,
 ) -> Result<(), CannotChange> {
@@ -238,20 +250,31 @@ pub(crate) fn returns_after_save(
     returns(game, body, now, words).map(drop)
 }
 
-fn returns(
-    game: &mut impl Stage,
+fn returns<G: Stage + Sweeps>(
+    game: &mut G,
     body: CharacterId,
     now: UnixTime,
     words: Option<Words>,
 ) -> Result<Back, CannotChange> {
+    let mut line = words.as_ref().map(|words| words.own);
+    let mut tells = |game: &mut G, own| {
+        if let Some(line) = line.take() {
+            game.tell(own, line);
+        }
+    };
     if game.world().character(body).is_some_and(|is| is.is_shape()) {
         following::part(game, body);
+        if game
+            .world()
+            .character(body)
+            .is_some_and(|is| !is.life().is_dead())
+        {
+            zones::comes_from_storage(game, body, &mut tells);
+        }
     }
     let mut returned = game.world_mut().steps_out(body, now)?;
     let own = returned.body;
-    if let Some(words) = &words {
-        game.tell(own, words.own);
-    }
+    tells(game, own);
     if let Some(entered) = returned.entered.take() {
         game.arrived(entered);
     }

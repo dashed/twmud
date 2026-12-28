@@ -1,6 +1,9 @@
 //! A mortal visitor wakes a sleeping zone before entering. The Void is never
 //! cleared. Whoever is already there or was swept there can wait while its
-//! zone sleeps. `spec/waking.spock` models the rooms a sweep actually clears.
+//! zone sleeps. Someone there may become mortal or take a shape without
+//! entering. A return from storage is a new entry and wakes the zone.
+//! `spec/waking.spock` models rooms a sweep clears. It covers changes of
+//! rank outside a zone or while it is open.
 //!
 //! What wakes a zone is a reset, and what lets it sleep is a sweep. Both are in
 //! [`Zones`](crate::zones::Zones), and clippy.toml lets nobody else call the three functions for it.

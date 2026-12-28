@@ -73,7 +73,13 @@ use super::{
 pub(super) struct Bodies {
     /// The own body of whoever is in another one, by that one.
     within: Within<CharacterId, CharacterId>,
+    /// During an arrival reset the player hears through their own
+    /// body, even though their things are still in the shape.
+    returning: Option<CharacterId>,
 }
+
+#[must_use]
+pub(crate) struct Hearing(Option<CharacterId>);
 
 /// Why somebody stays in the body that they are in. Nothing has changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,13 +100,13 @@ pub enum CannotChange {
     InCompany,
     /// Nobody is in this body who has another one to go back into.
     AtHome,
-    /// Their own body cannot wait in the [store](RoomNumber::STORAGE) before this zone has woken: see
+    /// Their own body cannot enter the store or return to the shape's room before this zone wakes. See
     /// [`World::sleeps_for`].
     Asleep(ZoneNumber),
 }
 
-/// Where the own body of somebody can wait now: its zone is awake for them, if there is such a room.
-/// Nobody takes a shape without it, and only [`World::store_for`] gives it.
+/// Where somebody's own body waits. If the zone was swept, the store
+/// comes with the number of the zone to wake as that body enters it.
 #[derive(Debug)]
 pub(crate) struct Store(Option<RoomId>);
 
@@ -281,7 +287,12 @@ impl World {
         let plays = self
             .character(who)
             .is_some_and(|who| who.player().is_some());
-        (plays && self.body_of(who) == body).then_some(who)
+        let acting = if self.bodies.returning == Some(who) {
+            who
+        } else {
+            self.body_of(who)
+        };
+        (plays && acting == body).then_some(who)
     }
 
     /// Whether a save of this body is one of a player: `has_a_save` in act.other.c. It is for the body in
@@ -429,23 +440,20 @@ impl World {
         monster: CharacterId,
         now: UnixTime,
     ) -> Result<Shaped, CannotChange> {
-        let store = self.store_for(own)?;
+        let store = self
+            .store_for(own)
+            .map_err(|(zone, _)| CannotChange::Asleep(zone))?;
         let taking = self.steps_in(own, monster, store, now)?;
         Ok(self.shape_begins(taking, None))
     }
 
-    /// The number passed to char_to_room in spell_poly_self and the shifter skills.
-    pub(crate) fn where_a_body_waits(&self) -> Option<RoomId> {
-        self.find_room_or_void(RoomNumber::STORAGE)
-    }
-
-    /// Where somebody waits while they have another shape. Whoever changes them wakes its zone first:
-    /// [`CannotChange::Asleep`].
-    pub(crate) fn store_for(&self, own: CharacterId) -> Result<Store, CannotChange> {
-        let store = self.where_a_body_waits();
-        match store.and_then(|store| self.sleeps_for(own, store)) {
-            Some(zone) => Err(CannotChange::Asleep(zone)),
-            None => Ok(Store(store)),
+    /// Room 3 or the Void. Only the game can arrange a reset when
+    /// the body leaves. Without that arrangement the change is refused.
+    pub(crate) fn store_for(&self, own: CharacterId) -> Result<Store, (ZoneNumber, Store)> {
+        let room = self.find_room_or_void(RoomNumber::STORAGE);
+        match room.and_then(|room| self.sleeps_for(own, room)) {
+            Some(zone) => Err((zone, Store(room))),
+            None => Ok(Store(room)),
         }
     }
 
@@ -480,7 +488,7 @@ impl World {
         } = taking;
         let name = self.name_of(own).unwrap_or_default().to_vec();
         let classes = self.classes_of(own).unwrap_or_default().set;
-        // Nothing has come between the halves, so it is still free.
+        // A reset can have brought other monsters to this room in the meantime.
         let is_in = self.bodies.within.put(own, monster).is_ok();
         if let Some(shape) = self.characters.get_mut(monster).filter(|_| is_in) {
             self.monsters.loses(shape);
@@ -530,8 +538,33 @@ impl World {
         if is.is_shape() && self.is_in_company(body) {
             return Err(CannotChange::InCompany);
         }
+        if let Some(zone) = self.wakes_on_return(body) {
+            return Err(CannotChange::Asleep(zone));
+        }
         let returned = self.step_back(body, Coming::Alive(now));
         returned.ok_or(CannotChange::AtHome)
+    }
+
+    /// The original body enters on return from a shape. A borrowed
+    /// monster stays where it stood, and the player does not move.
+    pub(crate) fn wakes_on_return(&self, body: CharacterId) -> Option<ZoneNumber> {
+        if !self.is_shape(body) {
+            return None;
+        }
+        let own = self.bodies.within.first(body)?;
+        self.sleeps_for(own, self.room_of(body)?)
+    }
+
+    /// The player has left the shape and the waiting room. The
+    /// ordinary handover follows when the reset has run.
+    pub(crate) fn leaves_storage(&mut self, body: CharacterId) -> (CharacterId, Hearing) {
+        let own = self.who_is(body);
+        self.leave(own);
+        (own, Hearing(self.bodies.returning.replace(own)))
+    }
+
+    pub(crate) fn store_visit_ends(&mut self, was: Hearing) {
+        self.bodies.returning = was.0;
     }
 
     /// The second half.
@@ -680,6 +713,11 @@ impl World {
     pub(super) fn check_bodies(&self) -> Vec<String> {
         let is_there = |id| self.character(id).is_some();
         let mut wrong = Vec::new();
+        if let Some(own) = self.bodies.returning
+            && (self.room_of(own).is_some() || !self.is_shape(self.body_of(own)))
+        {
+            wrong.push("a player is still returning from a shape".to_owned());
+        }
         if !self.bodies.within.check(is_there, is_there) {
             wrong.push("somebody is in a body that is gone, or the other way round".to_owned());
         }

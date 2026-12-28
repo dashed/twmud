@@ -17,6 +17,7 @@ use crate::calendar::UnixTime;
 use crate::newcomers::Parts;
 use crate::random::Random;
 use crate::sight::{View, is_immortal, is_player};
+use crate::telling::Stage;
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{RoomNumber, ZoneNumber};
 use crate::world::template::Zone;
@@ -81,6 +82,37 @@ pub trait Sweeps: View {
     /// If this zone was swept, whatever belongs there comes back: [`Zones::visit`], and then
     /// [`Zones::advance`] until nothing more comes. The zone wakes when that is over.
     fn wake(&mut self, zone: ZoneNumber);
+
+    /// Somebody changes shape and leaves just before the reset. A game
+    /// which can decline a visit must secure the store before they leave.
+    fn as_it_wakes<T>(&mut self, zone: ZoneNumber, leaves: impl FnOnce(&mut Self) -> T) -> Option<T>
+    where
+        Self: Sized,
+    {
+        self.wake(zone);
+        self.world().is_open(zone).then(|| leaves(self))
+    }
+}
+
+/// The player leaves storage and the former shape can no longer
+/// hear announcements when a visit fills its room. This is the
+/// same visit for do_return and back_to_go.
+pub(crate) fn comes_from_storage<G: Stage + Sweeps>(
+    game: &mut G,
+    body: CharacterId,
+    before: impl FnOnce(&mut G, CharacterId),
+) {
+    let Some(zone) = game.world().wakes_on_return(body) else {
+        return;
+    };
+    let Some(was) = game.as_it_wakes(zone, |game| {
+        let (own, was) = game.world_mut().leaves_storage(body);
+        before(game, own);
+        was
+    }) else {
+        return;
+    };
+    game.world_mut().store_visit_ends(was);
 }
 
 /// Somebody is about to come into a room, or to look into it from another one. If they are a mortal

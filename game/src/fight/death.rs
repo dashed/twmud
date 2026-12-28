@@ -38,7 +38,7 @@ use crate::world::live::{
 };
 use crate::world::making;
 use crate::world::number::{Direction, ItemNumber, RoomNumber};
-use crate::zones::Sweeps;
+use crate::zones::{self, Sweeps};
 
 /// What a death asks of the rest of the game. Each belongs to the part that is named.
 pub trait Dying: Making + Saving + Sweeps + crate::actions::FileLog {
@@ -147,6 +147,10 @@ fn shape_parts(scene: &mut impl Dying, who: CharacterId, during: Option<&WhileDy
         match during {
             Some(words) => scene.parts_during(body, words),
             None => following::part(scene, body),
+        }
+        // Naming the waiting body leaves it where it is.
+        if body == who {
+            zones::comes_from_storage(scene, body, |_, _| ());
         }
     }
 }

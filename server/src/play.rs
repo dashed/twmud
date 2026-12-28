@@ -503,10 +503,21 @@ impl<P> Zoning for Play<'_, P> {
 
 impl<P> Sweeps for Play<'_, P> {
     fn wake(&mut self, zone: ZoneNumber) {
+        let _ = self.as_it_wakes(zone, |_| ());
+    }
+
+    fn as_it_wakes<T>(
+        &mut self,
+        zone: ZoneNumber,
+        leaves: impl FnOnce(&mut Self) -> T,
+    ) -> Option<T> {
         let (zones, mut parts) = self.game.zones_and_parts();
-        if let Some(going) = zones.visit(zone, &mut parts) {
+        let reset = zones.visit(zone, &mut parts);
+        let ready = leaves(self);
+        if let Some(going) = reset {
             self.go_on(going);
         }
+        Some(ready)
     }
 }
 

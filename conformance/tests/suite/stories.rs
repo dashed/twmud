@@ -4386,7 +4386,9 @@ fn in_other_bodies(seed: u64) -> History {
     fn asleep(label: &str) -> World {
         let world = city(label);
         let zones = world.lib().join("tinyworld.zon");
-        let mut files = b"#0\nStore~\n3 99 0\nS\n".to_vec();
+        // A leader and follower appear where the shifter just left.
+        let reset = format!("M 0 {DUMMY} 2 {GUARDS}\nC 1 {DUMMY} 3 0");
+        let mut files = format!("#0\nStore~\n3 99 0\n{reset}\nS\n").into_bytes();
         files.extend(fs::read(&zones).unwrap());
         fs::write(zones, files).unwrap();
         world
@@ -10659,16 +10661,26 @@ fn swept(seed: u64) -> History {
         let world = empty_world(label);
         edit(&world, "tinyworld.zon", 480, |zone| {
             assert!(zone.contains("3147 10 6"));
-            zone.replace("3147 10 6", "3147 0 1")
+            let arrives = format!("M 0 {DUMMY} 1 {CAFE}\nC 1 {DUMMY} 2 0");
+            zone.replace(
+                "3147 10 6",
+                &format!("3147 0 1\nO 0 {BREAD} -1 {CAFE}\n{arrives}"),
+            )
         });
+        edit(&world, "tinyworld.mob", DUMMY, toughen);
         world
     }
     let god = Save {
-        trust: 9,
+        trust: 10,
         god_info: [1, -1],
         log_flags: ALL_OF_THE_LOG,
         ..in_room(GROCER, GOD)
     };
+    let mut eve = knows(in_room(GROCER, EVE), Class::Shifter, &[Skill::Melt]);
+    (eve.level, eve.max_level) = ([60; 16], [60; 16]);
+    (eve.points.hit, eve.points.mana) = (50, 900);
+    eve.trust = 5;
+    eve.god_info = [1, -1];
     let hour = usize::from(PULSES_IN_AN_HOUR);
     History::new("swept", seed, world)
         .player(GOD, god, false)
@@ -10691,6 +10703,24 @@ fn swept(seed: u64) -> History {
             &[(ANN, "look room"), (BOB, "look room")],
             4,
         )
+        // A shape made here does not enter as a player. The return
+        // does bring the player into the room from the store.
+        .player(EVE, eve, false)
+        .log_in(EVE)
+        .step(
+            "visiting a sleeping room",
+            &[
+                (GOD, "goto 3106"),
+                (GOD, "transfer propeve"),
+                (GOD, "@set trust propeve 0"),
+            ],
+            7,
+        )
+        .step("still here", &[(EVE, "look room"), (GOD, "get bread")], 4)
+        .step("a shape stays", &[(EVE, "melt"), (EVE, "melt")], 60)
+        .step("not an entry", &[(GOD, "get bread")], 4)
+        .step("the body enters", &[(EVE, "return")], 5)
+        .step("up again", &[(EVE, "look room"), (GOD, "get bread")], 4)
         .stop()
 }
 
@@ -10796,9 +10826,27 @@ fn whoever_waits_goes_to_the_same_void() {
         ],
         &[("one still plays", GOD, leaves)],
     );
+    told.are_read_in(
+        &[
+            ("visiting a sleeping room", GOD, "trust set to 0."),
+            ("still here", EVE, "Park Cafe"),
+            ("a shape stays", EVE, "melts into a formless pool!"),
+            ("the body enters", EVE, "You solidify and return"),
+            ("up again", EVE, "Park Cafe"),
+            ("up again", GOD, bread),
+        ],
+        &[
+            ("still here", GOD, bread),
+            ("not an entry", GOD, bread),
+            ("the body enters", EVE, "now follows"),
+        ],
+    );
     for one in &told.tellings {
         let told = &one.read[&("neither plays".to_owned(), GOD.to_owned())];
         assert_eq!(told.matches(leaves).count(), 2);
+        let seen = &one.read[&("the body enters".to_owned(), GOD.to_owned())];
+        let (before, _) = seen.split_once("begins to stir").expect("the return");
+        assert!(before.contains("now follows"), "{seen}");
     }
 }
 
@@ -14700,7 +14748,16 @@ fn monsters_and_other_bodies_do_the_same() {
                 > 1
         );
     }
+    let change = "melts into a formless pool!";
+    let follower = "now follows";
+    bodies.are_read_in(
+        &[("melt", CID, change), ("melt", BOB, follower)],
+        &[("melt", CID, follower)],
+    );
     for telling in &bodies.tellings {
+        let witness = &telling.read[&("melt".to_owned(), BOB.to_owned())];
+        let (before, _) = witness.split_once(follower).expect("the newcomer");
+        assert!(before.contains(change), "{witness}");
         assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));
         assert!(
             telling

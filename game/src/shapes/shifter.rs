@@ -2,7 +2,7 @@
 //! skills.c. Whoever is in a shape already goes home first, and nobody reads that. In all of them they have
 //! their own hit points, mana and age, and stay as strong as their mana lets them be.
 
-use super::{Built, begins, goes_home, stands_by, store_for};
+use super::{Built, changes_into, goes_home, stands_by};
 use crate::calendar::UnixTime;
 use crate::effects::numbers::Numbers;
 use crate::newcomers::{Making, Parts};
@@ -48,38 +48,38 @@ pub(crate) fn becomes(
     } else {
         None
     };
-    let store = store_for(game, own)?;
-    stands_by(game, shape, own);
-    let taking = game.world_mut().steps_in(own, shape, store, now)?;
-    let [reads, others] = guise.reads;
-    game.tell(own, reads);
-    game.act(&Act::new(others, own).hidden(), To::Room);
-    if guise.drops_all {
-        let Parts { world, random, .. } = game.parts();
-        world.drops_all(shape);
-        world.drops_coins(shape, pile, random);
-    }
-    let built = built(game, own, shape, now, |is, it, body| {
-        let has = is.causes().own();
-        let numbers = Numbers {
-            strength: has.strength,
-            dexterity: has.dexterity,
-            intelligence: has.intelligence,
-            wisdom: has.wisdom,
-            constitution: has.constitution,
-            ..body.numbers
-        };
-        let flags = it.traits().flags.with(MonsterFlags::SHIFTER);
-        Built {
-            numbers,
-            race: is.traits().race,
-            flags,
-            plays: is.plays(),
-            ..body
+    changes_into(game, own, shape, |game, store| {
+        stands_by(game, shape, own);
+        let taking = game.world_mut().steps_in(own, shape, store, now)?;
+        let [reads, others] = guise.reads;
+        game.tell(own, reads);
+        game.act(&Act::new(others, own).hidden(), To::Room);
+        if guise.drops_all {
+            let Parts { world, random, .. } = game.parts();
+            world.drops_all(shape);
+            world.drops_coins(shape, pile, random);
         }
-    });
-    begins(game, shape, taking.without_state(), built);
-    Ok(())
+        let built = built(game, own, shape, now, |is, it, body| {
+            let has = is.causes().own();
+            let numbers = Numbers {
+                strength: has.strength,
+                dexterity: has.dexterity,
+                intelligence: has.intelligence,
+                wisdom: has.wisdom,
+                constitution: has.constitution,
+                ..body.numbers
+            };
+            let flags = it.traits().flags.with(MonsterFlags::SHIFTER);
+            Built {
+                numbers,
+                race: is.traits().race,
+                flags,
+                plays: is.plays(),
+                ..body
+            }
+        });
+        Ok((taking.without_state(), built))
+    })
 }
 
 /// A player becomes what this corpse was, or what this sample is of. Nothing is left of that. The shape was
@@ -93,44 +93,44 @@ pub(crate) fn shifts_into(
 ) -> Result<(), CannotChange> {
     let now = game.now();
     let own = leaves_all(game, who, shape, now)?;
-    let store = store_for(game, own)?;
-    let act = |text| Act::new(text, own).with(remains).hidden();
-    game.act(&act("You liquify and flow over $p, shifting!"), To::Actor);
-    game.act(&act("$n shifts into $p!"), To::Room);
-    game.world_mut().remove_item(remains);
+    changes_into(game, own, shape, |game, store| {
+        let act = |text| Act::new(text, own).with(remains).hidden();
+        game.act(&act("You liquify and flow over $p, shifting!"), To::Actor);
+        game.act(&act("$n shifts into $p!"), To::Room);
+        game.world_mut().remove_item(remains);
 
-    let taking = game.world_mut().steps_in(own, shape, store, now)?;
-    let built = built(game, own, shape, now, |_, it, body| {
-        let numbers = Numbers {
-            saving_throws: [0; 5],
-            ..body.numbers
-        };
-        let numbers = match it.is_humanoid() {
-            true => Numbers {
-                armor: 100,
-                hit_bonus: 0,
-                damage_bonus: 0,
-                dice: 1,
-                sides: 2,
-                ..numbers
-            },
-            false => numbers,
-        };
-        let flags = MonsterFlags::ISNPC.with(MonsterFlags::SHIFTER);
-        Built {
-            numbers,
-            flags,
-            ..body
-        }
-    });
-    game.world_mut().get_up(shape);
-    begins(game, shape, taking, built);
-    Ok(())
+        let taking = game.world_mut().steps_in(own, shape, store, now)?;
+        let built = built(game, own, shape, now, |_, it, body| {
+            let numbers = Numbers {
+                saving_throws: [0; 5],
+                ..body.numbers
+            };
+            let numbers = match it.is_humanoid() {
+                true => Numbers {
+                    armor: 100,
+                    hit_bonus: 0,
+                    damage_bonus: 0,
+                    dice: 1,
+                    sides: 2,
+                    ..numbers
+                },
+                false => numbers,
+            };
+            let flags = MonsterFlags::ISNPC.with(MonsterFlags::SHIFTER);
+            Built {
+                numbers,
+                flags,
+                ..body
+            }
+        });
+        game.world_mut().get_up(shape);
+        Ok((taking, built))
+    })
 }
 
 /// They are in their own body, and nobody follows them, nor they anybody. Which one that is.
 fn leaves_all(
-    game: &mut impl Saving,
+    game: &mut (impl Saving + Sweeps),
     who: CharacterId,
     shape: CharacterId,
     now: UnixTime,
