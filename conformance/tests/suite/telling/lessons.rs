@@ -3,7 +3,7 @@
 use conformance::hero::training::{BLACK, BLUE, Classroom, MENTAT, RED, hears, ring};
 use conformance::scratch_for_process;
 use conformance::telling::Event;
-use game::world::flags::{ItemFlags, RoomFlags};
+use game::world::flags::{ItemFlags, MonsterFlags, RoomFlags};
 use std::path::Path;
 
 pub(super) fn other_lessons() {
@@ -146,6 +146,8 @@ fn requests(dir: &Path) {
 
 fn last_entry(dir: &Path) {
     let mut room = Classroom::new(5_000_000, 900_000);
+    // As in the shipped world, the first teacher has no assignment.
+    room.scene.land.characters[19].body &= !MonsterFlags::SPEC.0.cast_signed();
     // Three entries are already there, two for the same red ring.
     for number in 1000..=1027 {
         room.add(number, &format!("ring{number}"), 12, 0, "A\n12 20\n", 11);
@@ -158,6 +160,9 @@ fn last_entry(dir: &Path) {
         1
     );
     here.bring(0, &ring(1027, 1));
+    // The listener must leave a gift to an ordinary monster to the give command.
+    assert!(!here.visit(MENTAT, 0, 72, "ring1027 teacher20").1);
+    assert_eq!(here.inventory(0), [ring(1027, 1)]);
     assert!(hears(
         &here.visit(MENTAT, 0, 72, "ring1027 teacher21").0,
         "useless"

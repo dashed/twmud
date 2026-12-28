@@ -4,7 +4,12 @@ bypass(F, File, Line) :- ref(F, "server::specials::of_item", _, File, Line).
 bypass(F, File, Line) :- ref(F, "server::specials::in_item", _, File, Line),
   F != "server::specials::assigned_item", F != "server::specials::of_item".
 lookup(F) :- symbol(F, function, "of_kind"), defined_at(F, "game/src/monsters/procedures.rs", _).
-checks(F) :- rust:method_call(F, "numbered_monster", _, _).
+checks(F) :- rust:method_call(F, "numbered_monster", _, _),
+  rust:method_call(F, "monster_kinds", _, _).
+% The listener and the intended teacher may be different monsters.
+recipient(F) :- symbol(F, function, "give"), defined_at(F, "game/src/monsters/dungeon.rs", _).
+assigned(F) :- ref(F, "game::monsters::procedures::assigned", _, _, _).
+bypass(F, File, Line) :- recipient(F), !assigned(F), defined_at(F, File, Line).
 bypass(F, File, Line) :- lookup(F), !checks(F), defined_at(F, File, Line).
 % The comparison with a prescribed body and procedure is confined to the driver.
 bypass(F, File, Line) :- ref(F, "game::monsters::procedures::as_listed", _, File, Line).

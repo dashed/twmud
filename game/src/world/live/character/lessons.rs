@@ -57,8 +57,8 @@ pub(crate) enum Note {
 }
 
 impl Lesson {
-    /// Arnold has the assignment, but does not have the flag in the
-    /// shipped world. Another master can still be asked about a gift to him.
+    /// Arnold can teach hit points in a world that gives him the special
+    /// flag. In the shipped world he has no assignment when he appears.
     pub(crate) fn of(MonsterNumber(number): MonsterNumber) -> Option<Self> {
         Some(match number {
             20 => Self::HitPoints,

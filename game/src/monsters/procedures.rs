@@ -1,5 +1,5 @@
-//! The effective assignments from `mob_specials` in spec_assign.c and what they give a new monster.
-//! Repeated assignments count once. Missing kinds and those without the special flag have no entry.
+//! The assignments from `mob_specials` in spec_assign.c and what they give a new monster.
+//! Repeated assignments count once. Only a kind with the special flag can have one.
 //! Shops supply the keeper procedure separately.
 
 use crate::class::Class;
@@ -68,14 +68,26 @@ pub fn asked(world: &World, who: CharacterId) -> bool {
 /// What this monster has, or a player in the shape of one. The server asks for it only while its flags say
 /// that it has one.
 pub fn of(world: &World, who: CharacterId) -> Option<Compiled> {
+    Some(assigned(world, who)?.1)
+}
+
+/// The kind and what it does belong to the same entry.
+pub(super) fn assigned(world: &World, who: CharacterId) -> Option<(MonsterNumber, Compiled)> {
     let Kind::Monster(kind) = world.character(who)?.kind() else {
         return None;
     };
-    of_kind(world, who, kind)
+    Some((kind, of_kind(world, who, kind)?))
 }
 
 fn of_kind(world: &World, who: CharacterId, kind: MonsterNumber) -> Option<Compiled> {
     if !world.has_specials() || world.numbered_monster(who) != Some(kind) {
+        return None;
+    }
+    // parse_mobile clears the assignment if the kind lacks ACT_SPEC. The
+    // flags on an individual monster can change after it enters the world.
+    let entry = world.character(who)?.monster_entry()?;
+    let flags = world.monster_kinds().find(entry)?.flags;
+    if !flags.has(MonsterFlags::SPEC) {
         return None;
     }
     match shops::kept_by(world, who) {
@@ -93,9 +105,7 @@ pub fn action_number(world: &World, who: CharacterId) -> Option<i32> {
 /// A new monster gets what its procedure gives it: `SPEC_INIT`. What a keeper sells is not here but in
 /// [`opens`](crate::newcomers::opens).
 pub fn start(world: &mut World, who: CharacterId) {
-    let kind = world.character(who).map(|is| is.kind());
-    if let Some(Kind::Monster(kind)) = kind
-        && let Some(procedure) = of_kind(world, who, kind)
+    if let Some((kind, procedure)) = assigned(world, who)
         && let Some(start) = start_of(procedure, kind)
     {
         begins(world, who, start);
@@ -421,7 +431,7 @@ procedures! {
     DeliveryBeast { 1493 }
     DeliveryElf { 1495 }
     DruidGuildmasters { 38, 42, 48 }
-    DungeonMaster { 21..=28 }
+    DungeonMaster { 20..=28 }
     EarthElemental { 12, 325, 10701, 10713, 10752, 16692, 31543 }
     Eleccaster { 5109, 13784, 21132, 25006, 30212, 32214 }
     Energycaster { 32114, 32215 }

@@ -3,6 +3,15 @@ mod installed {
 
     fn of_kind(world: &World, who: CharacterId) { //~ assigned-procedures
         let _ = world.character(who);
+        let _ = world.monster_kinds();
+    }
+
+    mod without_template {
+        use super::*;
+
+        fn of_kind(world: &World, who: CharacterId) { //~ assigned-procedures
+            let _ = world.numbered_monster(who);
+        }
     }
 
     fn with_number(world: &World, who: CharacterId) {

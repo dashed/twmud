@@ -6,6 +6,7 @@ use game::commands::CommandNumber;
 use game::monsters::{Procedure, dungeon};
 use game::random::Random;
 use game::sight::View;
+use game::world::flags::MonsterFlags;
 use game::world::live::{Condition, Kind};
 use game::world::number::ItemNumber;
 use std::fmt::Write;
@@ -227,6 +228,8 @@ impl Classroom {
             let mut teacher = person(&format!("teacher{n}"), ACT_ISNPC);
             if n < 20 {
                 teacher.room = None;
+            } else {
+                teacher.body |= MonsterFlags::SPEC.0.cast_signed();
             }
             characters.push(teacher);
         }
@@ -270,7 +273,10 @@ impl Classroom {
     }
 
     pub fn school<'a>(&'a self, path: &Path, dir: &Path) -> School<'a> {
-        let teachers: Vec<_> = (19..=27).collect();
+        let special = MonsterFlags::SPEC.0.cast_signed();
+        let teachers: Vec<_> = (19..=27)
+            .filter(|&i| self.scene.land.characters[i].body & special != 0)
+            .collect();
         School::new(path, dir, &self.scene, &teachers, &self.goods, &self.limits)
     }
 }

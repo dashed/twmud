@@ -6,7 +6,7 @@ use crate::commands::{CommandNumber, GIVE};
 use crate::find::{self, People, Things, Wanted};
 use crate::newcomers::Making;
 use crate::random::Random;
-use crate::shops::{self, LIST};
+use crate::shops::LIST;
 use crate::sight::is_immortal;
 use crate::sounds::is_deaf;
 use crate::speech::{self, Speaking, Tone};
@@ -20,6 +20,7 @@ use crate::world::trust;
 use rules::position::Position;
 
 use super::Procedure;
+use super::procedures::{self, Compiled};
 
 fn listens(world: &World, teacher: CharacterId) -> bool {
     world.character(teacher).is_some_and(|is| {
@@ -186,12 +187,9 @@ fn give(scene: &mut (impl Making + Speaking), who: CharacterId, argument: &[u8])
         scene.tell(who, "To whom?\n\r");
         return false;
     };
-    let Some(kind) = scene.world().numbered_monster(teacher) else {
+    let Some((kind, Compiled::DungeonMaster)) = procedures::assigned(scene.world(), teacher) else {
         return false;
     };
-    if Lesson::of(kind).is_none() || shops::kept_by(scene.world(), teacher).is_some() {
-        return false;
-    }
     let item = find::item(scene, who, Wanted::read(what), Things::Carried);
     let Some(item) = item.filter(|_| !what.is_empty()) else {
         scene.tell(who, "Give what?\n\r");
