@@ -616,9 +616,11 @@ fn no_line_is_longer_than_a_typed_one() {
     let reports = new_reports(&world);
     drop(server);
     assert!(reports.is_empty(), "{of_the_player:#?} {reports:#?}");
-    for said in [of_the_monster, own] {
-        let letters = said.matches('z').count();
-        assert_eq!(letters, LONGEST - "say ".len(), "{said}");
+    // Sunrise can add a 'z' in "horizon" between the prompt and the echo.
+    let words = "z".repeat(LONGEST - "say ".len());
+    for (said, verb) in [(of_the_monster, "says"), (own, "You say")] {
+        let speech = format!("{verb} '{words}'");
+        assert_eq!(said.matches(&speech).count(), 1, "{said}");
     }
     world.delete();
 }
