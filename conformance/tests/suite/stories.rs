@@ -11582,11 +11582,7 @@ fn gods_read_of_the_log_what_they_want() {
         ("no such topic", ANN, "No help on that topic."),
         ("no such topic", GOD, no_help),
         ("no such topic", DEE, no_help),
-        (
-            "shared description answers",
-            GOD,
-            "No help on that topic.",
-        ),
+        ("shared description answers", GOD, "No help on that topic."),
         ("shared description answers", GOD, no_help),
         ("shared description answers", DEE, no_help),
         ("extra description answers", GOD, "No help on that topic."),
