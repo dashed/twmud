@@ -21,13 +21,20 @@ struct Tab {
 impl Tab {
     fn open(seen: Sender<Value>) -> Tab {
         let mut child = Command::new("node")
-            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../runner/tests/story.mjs"))
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../runner/tests/story.mjs"
+            ))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
             .expect("start the page");
         let replies = BufReader::new(child.stdout.take().unwrap());
-        Tab { child, replies, seen }
+        Tab {
+            child,
+            replies,
+            seen,
+        }
     }
 
     fn send(&mut self, request: Value) -> Vec<String> {
@@ -83,7 +90,10 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
     };
     // The page sees the same sequence even if one read includes both
     // the last room of a character and the menu after the death.
-    assert!(there == events, "the page received different events in {name}");
+    assert!(
+        there == events,
+        "the page received different events in {name}"
+    );
     let of = |kind: &'static str| events.iter().filter(move |v| v["kind"] == kind);
     let answers = json!([
         r#"GCore.Hello {"client":"tw web","version":"1"}"#,

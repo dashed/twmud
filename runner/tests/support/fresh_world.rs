@@ -4,7 +4,10 @@ use std::fs;
 use std::path::Path;
 
 pub(crate) fn create(lib: &Path) {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("lib");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("lib");
     fs::create_dir_all(lib.parent().unwrap()).unwrap();
     fs::create_dir(lib).unwrap();
     for name in ::server::files::Files::of(&source).names().unwrap() {

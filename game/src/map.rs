@@ -61,9 +61,9 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -
             None if closed => Some(Vec::new()),
             name => name.filter(|_| closed || has(DoorFlags::ISDOOR)),
         };
-        let to = world.find_room(exit.to).filter(|to| {
-            immortal || (view.light(*to).shows_people() && !mazes.contains(&exit.to))
-        });
+        let to = world
+            .find_room(exit.to)
+            .filter(|to| immortal || (view.light(*to).shows_people() && !mazes.contains(&exit.to)));
         Some(ShownExit {
             to: to.map(|_| exit.to),
             door,
@@ -83,11 +83,7 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -
 
 /// The number that may go in a map or a notice of death. A death can be
 /// reported even to somebody who could no longer see the room.
-pub fn number(
-    world: &World,
-    who: CharacterId,
-    mazes: &BTreeSet<RoomNumber>,
-) -> Option<RoomNumber> {
+pub fn number(world: &World, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> Option<RoomNumber> {
     let at = world.room(world.room_of(who)?)?.number();
     let immortal = is_immortal(world.character(who)?, &world.rank(who));
     (immortal || !mazes.contains(&at)).then_some(at)

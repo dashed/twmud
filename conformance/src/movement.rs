@@ -608,7 +608,11 @@ impl Server {
             assert_eq!(client.took(count), 0);
         };
         read(&mut client);
-        assert!(client.hears_from_terminal(&mut terminal, vec![255, 253, 201]).is_empty());
+        assert!(
+            client
+                .hears_from_terminal(&mut terminal, vec![255, 253, 201])
+                .is_empty()
+        );
         for _ in 0..2 {
             for kind in Panel::ALL {
                 let message = panels::message(kind, &game, who, &game.in_mazes, UnixTime(0));

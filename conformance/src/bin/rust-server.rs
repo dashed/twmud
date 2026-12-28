@@ -88,7 +88,13 @@ impl Host for Hangs {
             }
         }
         Ok(accepted.map(|(stream, host)| {
-            (Tested { stream, blocked: Blocked::No }, host)
+            (
+                Tested {
+                    stream,
+                    blocked: Blocked::No,
+                },
+                host,
+            )
         }))
     }
 

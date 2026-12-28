@@ -140,7 +140,11 @@ fn in_parts(build: Build) {
     drop(server);
     assert_eq!(world.sanitizer_reports(), Vec::<String>::new());
     if build == Build::Port {
-        assert!(world.log().contains("Stopped in the middle of a GMCP message."));
+        assert!(
+            world
+                .log()
+                .contains("Stopped in the middle of a GMCP message.")
+        );
     } else {
         world.shows_commands("gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last");
     }
@@ -180,7 +184,11 @@ fn dropped(build: Build) {
     assert!(slowest < least / 2, "the other player waited {slowest:?}");
     messages(&stuck);
     if build == Build::Port {
-        assert!(world.log().contains("Stopped in the middle of a GMCP message."));
+        assert!(
+            world
+                .log()
+                .contains("Stopped in the middle of a GMCP message.")
+        );
     }
 
     // As after any lost line: the character is still there, one step on, and can be taken up.
@@ -223,7 +231,10 @@ fn colours(build: Build) {
     let world = World::for_client(&format!("gmcp-colour-{build:?}"));
     let server = launch(&world, build, 1);
     let mut page = server.connect_gmcp();
-    assert_eq!(page.sent, 3, "the only reply before the name is IAC DO GMCP");
+    assert_eq!(
+        page.sent, 3,
+        "the only reply before the name is IAC DO GMCP"
+    );
     page.create("Painter", "secret1");
     page.enter_game();
     assert!(coloured(&mut page), "no colour in a client that takes GMCP");

@@ -4658,7 +4658,10 @@ fn tell(history: &History) -> (Seen, Telling) {
         if let Ok(Value::Gmcp(messages)) = seen
             && !messages.is_empty()
         {
-            panels.entry(at.who.clone()).or_default().extend(messages.iter().cloned());
+            panels
+                .entry(at.who.clone())
+                .or_default()
+                .extend(messages.iter().cloned());
         }
     }
     let draws = here.observed.iter().filter_map(|(at, seen)| match seen {
@@ -12456,7 +12459,13 @@ fn monsters_and_other_bodies_do_the_same() {
             .map(String::as_str)
             .collect();
         assert_eq!(names, [r#"Char.Name {"name":"Propcid"}"#]);
-        assert!(messages.iter().filter(|m| m.starts_with("Char.Vitals ")).count() > 1);
+        assert!(
+            messages
+                .iter()
+                .filter(|m| m.starts_with("Char.Vitals "))
+                .count()
+                > 1
+        );
     }
     for telling in &bodies.tellings {
         assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));

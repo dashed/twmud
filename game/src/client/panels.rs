@@ -182,7 +182,8 @@ impl Client {
 
     /// A busy connection remembers only what has already been queued.
     pub fn update(&mut self, terminal: &mut Terminal, message: Message) {
-        if !self.is_behind() && !self.has_ended() && terminal.changed(message.kind, &message.bytes) {
+        if !self.is_behind() && !self.has_ended() && terminal.changed(message.kind, &message.bytes)
+        {
             self.queue(&message.bytes);
         }
     }
