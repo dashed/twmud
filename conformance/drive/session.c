@@ -73,7 +73,7 @@
  *                          controls it or 0; the names of `orig` and of `curr`, or -; and the numbers
  *                          of the things that it has, with a comma after each
  *   mark NAME N            the unique team and home of a new body
- *   marked                 as bodies, with TEAM and HOME just before THINGS
+ *   marked                 as bodies, with TEAM, HOME and ROOM just before THINGS
  *   give NAME ITEM         they carry one more of this kind of item
  *   inside NAME ITEM       one more of this kind is in what they were given last, as a zone puts it
  *                          there, whatever that is
@@ -506,7 +506,8 @@ static void bodies(bool marked)
         if (marked) {
             char name[] = "ctf_team";
             Variable *team = get_mob_var(ch, name);
-            fprintf(answers, "%ld %d ", team ? team->Value() : 0L, GET_HOME(ch));
+            fprintf(answers, "%ld %d %ld ", team ? team->Value() : 0L, GET_HOME(ch),
+                    (long)ch->in_room);
         }
         for (obj = ch->carrying; obj; obj = obj->next_content)
             fprintf(answers, "%d,", obj_index[obj->item_number].virt);

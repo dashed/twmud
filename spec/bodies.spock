@@ -19,8 +19,10 @@
 //   named           ends
 //
 // Homes are distinct here and fixed for the walk. The programs story sets a new home and goes there.
-// Left out are the rooms people are in, an arena where nobody dies for good, and the details of
-// the belongings and abilities that go along with a player. Tests compare those.
+// The walks observe shaped by where the own body waits. With no other moves into storage or the
+// Void, the waiting room holds just these bodies. The walks vary whether the store is there.
+// Other rooms, an arena where nobody dies for good, and details of belongings and abilities are
+// outside the model. Tests compare those.
 
 // A proof leaves open how many there are.
 type Body;

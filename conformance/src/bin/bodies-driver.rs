@@ -32,6 +32,7 @@ struct Seen {
     is_player: bool,
     is_shape: bool,
     is_linked: bool,
+    room: RoomNumber,
     /// Whose own body this one is of, and who is in it, as the server has both.
     own: Option<String>,
     into: Option<String>,
@@ -46,6 +47,7 @@ type Way = usize;
 
 trait Server {
     fn reset(&mut self);
+    fn storage(&mut self, present: bool);
     fn comes(&mut self, name: &str);
     fn login(&mut self, name: &str);
     fn takes_shape(&mut self, own: &str, monster: &str);
@@ -125,6 +127,14 @@ impl Server for Cpp {
         self.game.start_again(1);
         self.clients.clear();
         self.made.clear();
+    }
+
+    fn storage(&mut self, present: bool) {
+        // The game keeps its rooms between walks.
+        self.game.ask("rebuild 3");
+        if !present {
+            self.game.ask("raze 3");
+        }
     }
 
     fn comes(&mut self, name: &str) {
@@ -232,6 +242,7 @@ impl Server for Cpp {
                 into,
                 team,
                 town,
+                room,
                 things,
             ] = words[..]
             else {
@@ -242,6 +253,7 @@ impl Server for Cpp {
                 is_player: player == "1",
                 is_shape: shape == "1",
                 is_linked: link != "0",
+                room: RoomNumber(room.parse().unwrap()),
                 own: named(own),
                 into: named(into),
                 has: things.split_terminator(',').map(of).collect(),
@@ -306,6 +318,14 @@ impl Rust {
 impl Server for Rust {
     fn reset(&mut self) {
         *self = Rust::new(self.mistake);
+    }
+
+    fn storage(&mut self, present: bool) {
+        let _ = self.world.makes_a_room(RoomNumber::VOID);
+        if !present {
+            let store = self.world.find_room(RoomNumber::STORAGE).expect("a store");
+            self.world.remove_room(store).expect("nobody is there");
+        }
     }
 
     fn comes(&mut self, name: &str) {
@@ -399,6 +419,10 @@ impl Server for Rust {
                 is_player: is.player().is_some(),
                 is_shape: is.is_shape(),
                 is_linked: acts.contains(&id),
+                room: world
+                    .room_of(id)
+                    .and_then(|here| world.room(here))
+                    .map_or(RoomNumber::NOWHERE, |room| room.number()),
                 own: other(id, world.who_is(id)),
                 into: other(id, world.body_of(id)),
                 has: has.collect(),
@@ -439,6 +463,7 @@ struct Driver {
     seen: Vec<Seen>,
     named: Option<String>,
     steps: usize,
+    waiting_room: Option<RoomNumber>,
 }
 
 impl Driver {
@@ -447,6 +472,7 @@ impl Driver {
         self.seen = self.server.bodies();
         self.named = None;
         self.steps = 0;
+        self.waiting_room = None;
     }
 
     fn body(&self, name: &str) -> Option<&Seen> {
@@ -486,6 +512,16 @@ impl Driver {
         if !may {
             return false;
         }
+        // Vary the starting world by the first name, reproducibly even for a shorter walk.
+        if self.waiting_room.is_none() {
+            let present = matches!(one, "ann" | "cat");
+            self.server.storage(present);
+            self.waiting_room = Some(if present {
+                RoomNumber::STORAGE
+            } else {
+                RoomNumber::VOID
+            });
+        }
         let was_in = self.is_in(one, other);
         match action {
             "comes" => self.server.comes(one),
@@ -514,16 +550,19 @@ impl Driver {
             those.map(|one| one.name.as_str()).collect::<Vec<_>>()
         };
         let mut into = BTreeSet::new();
+        // Read both links. Who has a shape is observed independently, by where they wait.
         let mut shaped = BTreeSet::new();
         for one in &self.seen {
             if let Some(own) = &one.own {
+                assert!(self.is_in(own, &one.name));
                 into.insert((own, &one.name));
-                if one.is_shape {
-                    shaped.insert(own);
-                }
             }
             if let Some(other) = &one.into {
+                assert!(self.is_in(&one.name, other));
                 into.insert((&one.name, other));
+            }
+            if Some(one.room) == self.waiting_room {
+                shaped.insert(&one.name);
             }
         }
         let has = self.seen.iter().flat_map(|one| {
@@ -576,6 +615,7 @@ fn main() {
         seen: Vec::new(),
         named: None,
         steps: 0,
+        waiting_room: None,
     };
     steps::serve(|step| {
         let took = match step {
