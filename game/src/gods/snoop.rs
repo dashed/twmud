@@ -18,7 +18,8 @@ pub fn snoop(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if typed.is_empty() {
         let heard = game.world().listeners().heard_by(who);
         let world = game.world();
-        let text = match heard.and_then(|heard| world.name_of(world.body_of(heard))) {
+        let body = heard.and_then(|heard| world.character(world.body_of(heard)));
+        let text = match body.map(|is| is.about().short_description.as_bytes()) {
             Some(name) => [b"You are snooping: ", name, b"\n\r"].concat(),
             None => b"You aren't nosy right now\n\r".to_vec(),
         };
