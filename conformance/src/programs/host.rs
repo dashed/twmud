@@ -275,7 +275,11 @@ impl<'a> Host<'a> {
     /// that C++ allows while somebody is dying. The deliberate mistake
     /// counts departed characters as present. Other failures must reach the test.
     pub fn walk(mut self, remembers: bool) -> Vec<String> {
-        self.mode = if remembers { Mode::Remembers } else { Mode::Walk };
+        self.mode = if remembers {
+            Mode::Remembers
+        } else {
+            Mode::Walk
+        };
         self.lives = Some(Box::new(Lives::new(LastWords::Killed)));
         let notes = self.notes.clone();
         let result = panic::catch_unwind(AssertUnwindSafe(|| self.play()));
