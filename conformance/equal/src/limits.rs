@@ -41,10 +41,19 @@ fn a_reset(wrong_level: bool) {
     };
     let here = is_item_wanted(most, count, start, item, at, &mut draws);
     kani::cover!(first && most == 0 && count > 0 && there, "once at startup");
-    kani::cover!(kind == ItemKind::Key.number() && count == most && !there, "the last key");
+    kani::cover!(
+        kind == ItemKind::Key.number() && count == most && !there,
+        "the last key"
+    );
     kani::cover!(most == -2 && there && other.so_many() == 0, "any number");
-    kani::cover!(count == most && there && other.so_many() == 1, "the last of its kind");
-    kani::cover!(count < most && !there && other.so_many() == 1, "a lost draw");
+    kani::cover!(
+        count == most && there && other.so_many() == 1,
+        "the last of its kind"
+    );
+    kani::cover!(
+        count < most && !there && other.so_many() == 1,
+        "a lost draw"
+    );
     let on_the_line = kind == ItemKind::Light.number()
         && count == most
         && other.so_many() == 1

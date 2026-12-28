@@ -242,8 +242,8 @@ fn every_limit_is_as_in_the_original() {
     let mut random = Seeded::new(5);
     let mut seen = [0; 2];
     let last = ItemKind::ALL.iter().map(|kind| kind.number()).max();
-    let ordinary = (0..=last.unwrap() + 1)
-        .flat_map(|kind| [0, 99, 100, 119, 120].map(|level| (kind, level)));
+    let ordinary =
+        (0..=last.unwrap() + 1).flat_map(|kind| [0, 99, 100, 119, 120].map(|level| (kind, level)));
     // A long in the file, an int at the limit check. Keep all ordinary draws in order.
     let outside = [
         (ItemKind::Light.number(), i64::from(i32::MAX) + 1),
@@ -258,8 +258,7 @@ fn every_limit_is_as_in_the_original() {
                 for count in 0..=6 {
                     for _ in 0..100 {
                         let kind = Coded::from_number(kind);
-                        let stays =
-                            is_item_wanted(limit, count, start, kind, level, &mut random);
+                        let stays = is_item_wanted(limit, count, start, kind, level, &mut random);
                         let said = lines.next().unwrap() == b'1';
                         let what = (kind, level, limit, start, count);
                         assert_eq!(stays, said, "{what:?}");
