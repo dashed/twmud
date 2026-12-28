@@ -750,9 +750,14 @@ player who goes on changing, and may promise this and no more:
   For changes between turns, Kani checks the running counter and when the callback may
   read a replacement. The room and purge histories compare the functions and constants
   in use with the listings after a reload and check what a monster remembers of its own.
-- **Missing:** the world of the game behind that trait: a list of its own that says who is there would
-  be a way around it. And whatever else does one thing after the other, such as fights and skills,
-  asks by hand today.
+- The server gets `Holds` and `Deaths` from its view of the world. The compiler refuses a
+  separate answer to either question in such a view. The Rust walks of `spec/programs.spock`
+  now use the same operations on a small world. A trace number keeps its original handle even
+  after the character or item leaves. The trace still supplies their other properties. The
+  programs comparison also checks what a monster sees when the item and its owner have gone.
+- **Missing** Other sequences in the game, including fights and skills, still have to ask about
+  each continuation. The program walks use one real world for presence and the trace for other
+  properties. They do not prove every effect of a command in the server.
 - **Must fail:** memory that goes back at once; a program that still holds somebody; a character who
   is used behind a command.
 

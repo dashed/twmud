@@ -11,7 +11,7 @@ use game::channels::log::{self, Gods, Subject, logs};
 use game::commands::Words;
 use game::find::{self, Things, Wanted, unseen};
 use game::gods::building;
-use game::moment::{self, Deaths, Holds, Moment};
+use game::moment::{self, Moment};
 use game::newcomers::{self, Making};
 use game::program::deeds;
 use game::program::{
@@ -110,30 +110,6 @@ impl<P> Play<'_, P> {
             effects.clear(now.without(flags));
             effects.set(flags);
         }
-    }
-}
-
-impl<P> Holds<CharacterId> for Play<'_, P> {
-    fn holds(&self, who: CharacterId) -> bool {
-        self.game.world.holds(who)
-    }
-}
-
-impl<P> Holds<ItemId> for Play<'_, P> {
-    fn holds(&self, item: ItemId) -> bool {
-        self.game.world.holds(item)
-    }
-}
-
-impl<P> Deaths<CharacterId> for Play<'_, P> {
-    type Death = Settled;
-
-    fn who_died(&self, death: &Settled) -> CharacterId {
-        self.game.world.who_died(death)
-    }
-
-    fn is_dead(&self, who: CharacterId) -> bool {
-        self.game.world.is_dead(who)
     }
 }
 

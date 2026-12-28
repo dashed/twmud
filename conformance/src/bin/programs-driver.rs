@@ -15,11 +15,8 @@
 //! game, and in Rust also that nobody else takes somebody dying out of it
 //! (`World::extract_character`). So this program refuses those steps by itself.
 
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
-use std::panic::{self, AssertUnwindSafe};
-use std::rc::Rc;
 
 use conformance::programs::both::Both;
 use conformance::programs::play::{Event, Fire, Known, Owner, Request, from_hex};
@@ -567,18 +564,7 @@ impl Server {
     fn play(&self, both: &mut Both, history: &[Request]) -> Seen {
         let trace = match self {
             Server::Cpp => both.play(1, history),
-            Server::Rust { remembers } => {
-                let did = Rc::new(RefCell::new(Vec::new()));
-                let notes = did.clone();
-                // Where Rust does something else it ends, and what it did shows the difference.
-                let _ = panic::catch_unwind(AssertUnwindSafe(|| {
-                    both.in_rust(1, history, |host| {
-                        let host = host.where_the_dying_are_dead().noting(notes);
-                        host.remembering_the_gone(*remembers).play()
-                    })
-                }));
-                did.take()
-            }
+            Server::Rust { remembers } => both.in_rust(1, history, |host| host.walk(*remembers)),
         };
         Seen::read(&trace)
     }

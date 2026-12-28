@@ -173,7 +173,7 @@ const NOTHING_RUNS: [&str; 2] = ["words that are not there", "an end in a commen
 
 /// With the server that has no sanitizers, which does what the other one did.
 fn rust_does_the_same(name: &str, history: &[Request]) {
-    let reached = both::both().same_or_nothing(1, history);
+    let reached = both::both().in_rust(1, history, |host| host.with_live_handles().play());
     let runs = !NOTHING_RUNS.contains(&name);
     assert_eq!(reached.did_something(), runs, "{name}");
 }

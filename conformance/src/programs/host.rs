@@ -8,6 +8,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
 
 use game::commands::{self, Audience, Hearers, Holder, Speaker, Words};
@@ -30,6 +31,9 @@ use super::complaint::Log;
 use super::play::{About, Event, Fire, Hex, Request, from_hex};
 use super::tables::Tables;
 use super::thing::{Id, Memory, Thing, What, Where, Who};
+
+mod lives;
+use lives::{LastWords, Lives};
 
 /// `ACT_ISNPC`, `ACT_IMMORTAL` and `ACT_POLYSELF`; `AFF_PARALYSIS` and `AFF_CHARM`.
 const IS_MONSTER: i64 = 1 << 3;
@@ -56,6 +60,17 @@ struct Trace<'a> {
     changes: usize,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Compare,
+    Walk,
+    Remembers,
+}
+
+/// A walk compares the command Rust gave with what the model expects.
+/// It may need to stop when the C++ trace has a different command.
+struct DifferentCommand;
+
 pub struct Host<'a> {
     tables: &'a Tables,
     programs: &'a Programs,
@@ -72,9 +87,9 @@ pub struct Host<'a> {
     reached: Reached,
     /// What was asked and done here, and who left.
     notes: Notes,
-    remembers: bool,
-    /// Those whose death is told now, if this is a game where they are dead: see [`Fallen`].
-    dying: Option<Vec<Who>>,
+    mode: Mode,
+    /// Who is there, also after a departure and a fresh arrival.
+    lives: Option<Box<Lives>>,
 }
 
 /// Lines as the server's trace has them.
@@ -239,8 +254,8 @@ impl<'a> Host<'a> {
             zone: None,
             reached: Reached::default(),
             notes: Notes::default(),
-            remembers: false,
-            dying: None,
+            mode: Mode::Compare,
+            lives: None,
         }
     }
 
@@ -250,30 +265,39 @@ impl<'a> Host<'a> {
         self
     }
 
-    /// A deliberate mistake: whoever has left still counts as there.
-    pub fn remembering_the_gone(mut self, remembers: bool) -> Host<'a> {
-        self.remembers = remembers;
+    /// Use real handles behind the programs. The trace still supplies their names and actions.
+    pub fn with_live_handles(mut self) -> Host<'a> {
+        self.lives = Some(Box::new(Lives::new(LastWords::Standing)));
         self
     }
 
-    /// Whoever is dying is dead, as in the game, and does nothing but in their own last words.
-    pub fn where_the_dying_are_dead(mut self) -> Host<'a> {
-        self.dying = Some(Vec::new());
-        self
+    /// Play through the first different command. Rust refuses some orders
+    /// that C++ allows while somebody is dying. The deliberate mistake
+    /// counts departed characters as present. Other failures must reach the test.
+    pub fn walk(mut self, remembers: bool) -> Vec<String> {
+        self.mode = if remembers { Mode::Remembers } else { Mode::Walk };
+        self.lives = Some(Box::new(Lives::new(LastWords::Killed)));
+        let notes = self.notes.clone();
+        let result = panic::catch_unwind(AssertUnwindSafe(|| self.play()));
+        if let Err(why) = result
+            && !why.is::<DifferentCommand>()
+        {
+            panic::resume_unwind(why);
+        }
+        notes.take()
     }
 
     fn dies(&mut self, who: Who) -> Fallen {
-        if let Some(dying) = &mut self.dying {
-            dying.push(who);
+        if let Some(lives) = &mut self.lives {
+            lives.dies(who);
         }
         Fallen(who)
     }
 
-    /// Nothing comes between this and the corpse in the game. In a scene a program that waited may
-    /// go on, and there everybody stands again.
+    /// Either they vanish in the middle of the program or their command goes on to the burial.
     fn has_died(&mut self, fallen: &Fallen) {
-        if let Some(dying) = &mut self.dying {
-            dying.retain(|who| *who != fallen.0);
+        if let Some(lives) = &mut self.lives {
+            lives.told(fallen.0);
         }
     }
 
@@ -330,10 +354,19 @@ impl<'a> Host<'a> {
 
     // ---- The two worlds ----
 
+    fn absent(mode: Mode, id: Id) -> ! {
+        // With --remembers the program may try to name a departed character
+        // before it gives the next command. The trace no longer describes them.
+        if mode == Mode::Remembers && matches!(id, Id::Character(_)) {
+            panic::resume_unwind(Box::new(DifferentCommand));
+        }
+        panic!("{id:?} is gone")
+    }
+
     fn thing(&self, id: Id) -> &Thing {
         self.now
             .get(&id)
-            .unwrap_or_else(|| panic!("{id:?} is gone"))
+            .unwrap_or_else(|| Self::absent(self.mode, id))
     }
 
     fn set_number_of(&mut self, who: Who, what: CharacterNumber, value: i64) {
@@ -345,7 +378,7 @@ impl<'a> Host<'a> {
         self.trace.get_mut().has_changed = true;
         self.now
             .get_mut(&id)
-            .unwrap_or_else(|| panic!("{id:?} is gone"))
+            .unwrap_or_else(|| Self::absent(self.mode, id))
     }
 
     /// The room that somebody is in.
@@ -421,6 +454,8 @@ impl<'a> Host<'a> {
             now,
             reached,
             notes,
+            lives,
+            mode,
             ..
         } = self;
         let trace = trace.get_mut();
@@ -431,7 +466,12 @@ impl<'a> Host<'a> {
             trace.has_changed = true;
             if words[0] == "gone" {
                 let id = Id::read(words[1], words[2]);
-                now.remove(&id);
+                if now.remove(&id).is_some()
+                    && let Some(lives) = lives
+                    && !(*mode == Mode::Remembers && matches!(id, Id::Character(_)))
+                {
+                    lives.gone(id);
+                }
                 trace.said.remove(&id);
                 reached.gone += 1;
                 notes.borrow_mut().push(format!("! {line}"));
@@ -443,10 +483,16 @@ impl<'a> Host<'a> {
             match (now.get_mut(&id), before) {
                 (Some(mine), Some((before, _))) => mine.follow(&before, &new.0),
                 _ => {
+                    if let Some(lives) = lives {
+                        lives.meet(id);
+                    }
                     now.insert(id, new.0.clone());
                 }
             }
             remembered.push((id, new.0.memory));
+        }
+        if let Some(lives) = lives {
+            lives.between_calls();
         }
         for (id, memory) in remembered {
             if self.now.contains_key(&id) && self.settled(&self.now[&id].memory) != memory {
@@ -468,6 +514,9 @@ impl<'a> Host<'a> {
         self.notes.borrow_mut().push(line.to_owned());
         let mut trace = self.trace.borrow_mut();
         if trace.peek() != line {
+            if self.mode != Mode::Compare {
+                panic::resume_unwind(Box::new(DifferentCommand));
+            }
             trace.fail(line);
         }
         trace.at += 1;
@@ -569,8 +618,8 @@ impl<'a> Host<'a> {
             return self.expect("full");
         }
         let is_there = |about: &About| match about {
-            About::Character(who) => self.now.contains_key(&Id::Character(*who)),
-            About::Item(item) => self.now.contains_key(&Id::Item(*item)),
+            About::Character(who) => self.holds(Who(*who)),
+            About::Item(item) => self.holds(What(*item)),
         };
         if !fire.about().iter().all(is_there) {
             return self.expect("<");
@@ -632,11 +681,11 @@ impl<'a> Host<'a> {
                     "death" => {
                         let fallen = self.dies(Who(*first));
                         old.death(self, moment, &fallen, other);
-                        self.has_died(&fallen);
                         // Theirs in the server, and up to the fight here: `game::fight`.
                         if self.holds(fallen.0) {
                             self.call(&format!("death_cry {first}"));
                         }
+                        self.has_died(&fallen);
                     }
                     "fight" => old.fight(self, moment, Who(*first), other),
                     "health" => old.health(self, moment, Who(*first), other),
@@ -921,19 +970,25 @@ impl Hearers for Hearing<'_, '_> {
 
 impl Holds<Who> for Host<'_> {
     fn holds(&self, who: Who) -> bool {
-        self.remembers || self.now.contains_key(&Id::Character(who.0))
+        match &self.lives {
+            Some(lives) => lives.there(who),
+            None => self.now.contains_key(&Id::Character(who.0)),
+        }
     }
 }
 
 impl Holds<What> for Host<'_> {
     fn holds(&self, item: What) -> bool {
-        self.now.contains_key(&Id::Item(item.0))
+        match &self.lives {
+            Some(lives) => lives.kept(item),
+            None => self.now.contains_key(&Id::Item(item.0)),
+        }
     }
 }
 
 /// Somebody whose death the server tells the programs of. Nobody strikes them for it in these
 /// scenes, so they have hit points like everybody else, and what others make them do they do, as in
-/// the C++ server. In the game they are dead: [`Host::where_the_dying_are_dead`].
+/// the C++ server. In the game they are dead: [`Host::walk`].
 pub struct Fallen(Who);
 
 impl Deaths<Who> for Host<'_> {
@@ -944,8 +999,7 @@ impl Deaths<Who> for Host<'_> {
     }
 
     fn is_dead(&self, who: Who) -> bool {
-        let dying = self.dying.as_ref();
-        dying.is_some_and(|dying| dying.contains(&who))
+        self.lives.as_ref().is_some_and(|lives| lives.dead(who))
     }
 }
 

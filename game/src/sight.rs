@@ -4,8 +4,9 @@ use rules::position::Position;
 
 use crate::class::Class;
 use crate::commands::{Group, Groups};
+use crate::moment::{Deaths, Holds};
 use crate::world::flags::{AffectFlags, ItemFlags, PlayerFlags};
-use crate::world::live::{Character, CharacterId, ItemId, Light, RoomId, World};
+use crate::world::live::{Character, CharacterId, ItemId, Light, RoomId, Settled, World};
 use crate::world::trust::Trust;
 
 #[cfg(kani)]
@@ -33,6 +34,23 @@ pub struct Rank {
 }
 
 /// The world, and what one needs besides to say who sees what in it.
+///
+/// A view always asks its world who is still there and who has died.
+/// The server that runs programs cannot supply another answer of its own.
+///
+/// ```compile_fail,E0119
+/// use game::moment::Holds;
+/// use game::sight::View;
+/// use game::world::live::{CharacterId, RoomId, World};
+/// struct Also(World);
+/// impl View for Also {
+///     fn world(&self) -> &World { &self.0 }
+///     fn night(&self, _: RoomId) -> bool { false }
+/// }
+/// impl Holds<CharacterId> for Also {
+///     fn holds(&self, _: CharacterId) -> bool { true }
+/// }
+/// ```
 pub trait View {
     fn world(&self) -> &World;
     /// Neither sun nor moon reaches the room now.
@@ -46,6 +64,30 @@ pub trait View {
     /// looks into another one, or does something there from here.
     fn stands(&self, who: CharacterId) -> Option<RoomId> {
         self.world().room_of(who)
+    }
+}
+
+impl<V: View + ?Sized> Holds<CharacterId> for V {
+    fn holds(&self, who: CharacterId) -> bool {
+        self.world().holds(who)
+    }
+}
+
+impl<V: View + ?Sized> Holds<ItemId> for V {
+    fn holds(&self, item: ItemId) -> bool {
+        self.world().holds(item)
+    }
+}
+
+impl<V: View + ?Sized> Deaths<CharacterId> for V {
+    type Death = Settled;
+
+    fn who_died(&self, death: &Settled) -> CharacterId {
+        self.world().who_died(death)
+    }
+
+    fn is_dead(&self, who: CharacterId) -> bool {
+        self.world().is_dead(who)
     }
 }
 
