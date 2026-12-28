@@ -165,13 +165,17 @@ fn next(socket: &mut WebSocket<TcpStream>) -> String {
     }
 }
 
-/// Read messages until one starts with `kind`, joining game text.
 fn next_of(socket: &mut WebSocket<TcpStream>, kind: char) -> String {
+    through(socket, kind).1
+}
+
+/// Read messages until one starts with `kind`, keeping the game text before it.
+fn through(socket: &mut WebSocket<TcpStream>, kind: char) -> (String, String) {
     let mut text = String::new();
     loop {
         let message = next(socket);
         if message.starts_with(kind) {
-            return message[1..].to_owned();
+            return (text, message[1..].to_owned());
         }
         if let Some(t) = message.strip_prefix('T') {
             text += t;
@@ -208,6 +212,7 @@ fn the_page_is_served_with_a_strict_policy() {
         "/map.js",
         "/text.js",
         "/walk.js",
+        "/panels.js",
         "/style.css",
         "/icon.svg",
     ] {
@@ -313,7 +318,9 @@ fn a_game_is_played_through_the_websocket() {
     let room = r#"Room.Info {"num":3001,"name":"The \"Temple\"","exits":{"n":{"to":3002}}}"#;
     server.write_all(b"\x1b[32mThe Temple\x1b[0m\n\r").unwrap();
     server.write_all(&gmcp(room)).unwrap();
-    assert_eq!(next_of(&mut page, 'G'), room[..]);
+    let (text, panel) = through(&mut page, 'G');
+    assert_eq!(text, "\x1b[32mThe Temple\x1b[0m\n\r");
+    assert_eq!(panel, room);
     // A line is one line: a CR LF typed in it does not become a second command.
     page.send(Message::text("Lsay hi\r\nquit")).unwrap();
     read_until(&mut server, b"say hiquit\r\n");

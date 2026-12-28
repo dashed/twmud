@@ -56,6 +56,7 @@ use machine::signals;
 
 use crate::error::{Context, Error, Result};
 use crate::telnet;
+use crate::telnet::page::from_page;
 
 /// The game on 6000, its `who` service on 6001, the page on 6002.
 pub const DEFAULT_PORT: u16 = 6002;
@@ -81,8 +82,6 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// The longest message the page may send. A typed line is far shorter: the game keeps 254
 /// characters of one.
 const FROM_PAGE_MAX: usize = 4 * 1024;
-/// The longest line passed on to the game.
-const LINE_MAX: usize = 1024;
 /// What may wait for a page that does not keep up, before its game is closed: far more
 /// than the game sends in minutes.
 const TO_PAGE_MAX: usize = 4 << 20;
@@ -447,6 +446,11 @@ const ASSETS: &[Asset] = &[
         body: include_bytes!("../web/walk.js"),
     },
     Asset {
+        path: "/panels.js",
+        kind: SCRIPT,
+        body: include_bytes!("../web/panels.js"),
+    },
+    Asset {
         path: "/app.js",
         kind: SCRIPT,
         body: include_bytes!("../web/app.js"),
@@ -647,10 +651,7 @@ type Ending = io::Result<Option<String>>;
 impl Page {
     /// Queue a message. False when the page is gone or does not keep up.
     fn say(&mut self, kind: char, body: &str) -> bool {
-        let mut text = String::with_capacity(body.len() + 1);
-        text.push(kind);
-        text.push_str(body);
-        self.queue(Message::text(text))
+        self.queue(Message::text(telnet::page::message(kind, body)))
     }
 
     fn queue(&mut self, message: Message) -> bool {
@@ -737,24 +738,7 @@ fn relay(page: &mut Page, server: &mut TcpStream, beat: Heartbeat) -> Ending {
             };
             let out = parser.feed(&buffer[..n]);
             server.write_all(&out.reply)?;
-            let mut said = true;
-            if !out.data.is_empty() {
-                // Latin-1: each byte is the character of that number.
-                said &= page.say(
-                    'T',
-                    &out.data.iter().map(|&b| char::from(b)).collect::<String>(),
-                );
-            }
-            for message in &out.gmcp {
-                said &= page.say('G', &String::from_utf8_lossy(message));
-            }
-            if out.gmcp_started {
-                said &= page.say('S', "");
-            }
-            if let Some(echo) = out.local_echo {
-                said &= page.say('E', if echo { "1" } else { "0" });
-            }
-            if !said {
+            if !telnet::page::to_page(&out, |kind, body| page.say(kind, body)) {
                 return Ok(None);
             }
         }
@@ -789,26 +773,6 @@ fn relay(page: &mut Page, server: &mut TcpStream, beat: Heartbeat) -> Ending {
         if !page.flush() {
             return Ok(None);
         }
-    }
-}
-
-/// Act on one message from the page. GMCP goes only to a game that has it on.
-fn from_page(text: &str, gmcp_on: bool, server: &mut TcpStream) -> io::Result<()> {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some('L') => {
-            // One line: no control characters, so it cannot become several commands.
-            // The game takes ASCII only; Latin-1 is passed on as the bytes it came from.
-            let mut line: Vec<u8> = chars
-                .filter(|c| !c.is_control())
-                .take(LINE_MAX)
-                .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
-                .collect();
-            line.push(b'\n');
-            server.write_all(&telnet::encode_input(&line))
-        }
-        Some('G') if gmcp_on => server.write_all(&telnet::encode_gmcp(chars.as_str().as_bytes())),
-        _ => Ok(()),
     }
 }
 

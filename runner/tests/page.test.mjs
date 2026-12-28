@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, ROOMS_MAX, WAYS_MAX, signs } from '../web/map.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
+import { Panels, enter } from '../web/panels.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
 
@@ -390,6 +391,28 @@ test('a death marks the room that the game names', () => {
   atlas.rooms.get(4).note = 'Shop';
   atlas.died(4);
   assert.equal(atlas.rooms.get(4).note, 'Shop');
+
+  const sent = [];
+  const page = new Panels({
+    send: (text) => sent.push(text),
+    playing() {},
+    room: (info) => enter(atlas, null, info, null),
+    died: (num) => atlas.died(num),
+  });
+  page.ask();
+  assert.deepEqual(sent, [], 'no negotiation yet');
+  page.receive('S');
+  page.line('east');
+  page.ask();
+  const supports = 'GCore.Supports.Set ["Char 1","Room 1"]';
+  assert.deepEqual(sent, ['GCore.Hello {"client":"tw web","version":"1"}', supports, 'Least', supports]);
+  page.receive('GRoom.Info {"num":99,"name":"Shop","exits":{}}');
+  page.receive('GChar.Died {"num":99}');
+  assert.equal(atlas.rooms.get(99).danger, true);
+  page.receive('GRoom.Info {"num":null}');
+  page.receive('GChar.Died {"num":100}');
+  assert.equal(atlas.rooms.has(100), false, 'not seen');
+  page.receive('GChar.Died {');
 });
 
 // A room that only leads out, as the Portal of Creation does, down to a street of three.

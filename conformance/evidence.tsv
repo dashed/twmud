@@ -2058,6 +2058,9 @@ client	live	suite	telnet::replies_are_refusals_or_echo	ok	any
 client	live	suite	telnet::splitting_reads_changes_nothing	ok	any
 client	live	suite	telnet::subnegotiation_of_option_255_ends	ok	any
 client	live	suite	telnet::typed_input_round_trips	ok	any
+client	live	tw	telnet::tests::tw_connect_refuses_gmcp_and_shows_none_of_it	ok	any
+client	live	tw	telnet::tests::gmcp_is_accepted_once_and_its_messages_kept_whole	ok	any
+client	live	tw	telnet::tests::well_formed_streams_give_their_text_and_messages_however_they_are_split	ok	any
 client	live	gmcp	endless_telnet_commands_do_not_hold_up_the_others	ok	any
 client	live	gmcp	telnet_commands_in_odd_places_are_taken_out_of_what_is_typed	ok	any
 client	live	gmcp	the_page_is_told_the_room_a_god_sees_the_player_in	ok	any

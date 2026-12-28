@@ -563,6 +563,12 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A client that takes GMCP is told when its character dies, and in which room. The page marked the room by guessing: after `quit` and another line typed at once it marked a safe one, and after a death trap the room before it. | [0077](compat/0077-gmcp-death.patch) |
 | `tw serve --rules rust` has the rules of the game that are ported to Rust decide instead of the C++ ones: so far, what hit points make of a character's position, from dead to standing. You cannot notice a difference, and without the option nothing changes. | [0078](compat/0078-rust-position-rule.patch) |
 
+## In the web client
+
+| What was wrong | What happens now | Test |
+|---|---|---|
+| When a death notice and the menu arrived together, the browser could show the menu first. | The page receives game text and map updates in the order the server sent them, even when they arrive together. | [Text between messages](runner/src/telnet.rs) |
+
 ## Only in the Rust server
 
 `tw serve` does not run it yet. Here the C++ server does something that has no meaning, and so there is

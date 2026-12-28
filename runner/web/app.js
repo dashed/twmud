@@ -8,9 +8,9 @@ import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, WORDS, DIRECTIONS, NOTE_MAX } from './map.js';
 import { Trail, Walker } from './walk.js';
+import { Panels, enter } from './panels.js';
 
 const HISTORY_MAX = 200;
-const SUPPORTS = 'Core.Supports.Set ["Char 1","Room 1"]';
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
 
 const $ = (id) => document.getElementById(id);
@@ -215,8 +215,7 @@ function roomInfo(info) {
   ui.name.textContent = info.name;
   ui.exits.textContent = describeExits(info.exits);
   // Before the room is placed: this can tell an exit where it leads.
-  const way = from === null || from === info.num || walker.active ? null : trail.moved(atlas, from, info.num);
-  const room = atlas.enter(info, from);
+  const { room, way } = enter(atlas, from, info, walker.active ? null : trail);
   if (room) {
     if (room !== here) setNote('');
     here = room;
@@ -394,7 +393,7 @@ function walkTo(num) {
 // The connection.
 let socket = null;
 let open = false;
-let gmcpOn = false; // the game agreed to GMCP on this connection
+let panels = null;
 let echo = true;
 
 function setStatus(text, state) {
@@ -415,12 +414,8 @@ function send(line, fromMap = false) {
     walker.stop('');
     if (echo) trail.typed(line);
   }
-  socket.send(`L${line}`);
+  panels.line(line);
   screen.echo(echo ? line : '', echo ? 'echo' : 'echo hidden');
-}
-
-function sendGmcp(message) {
-  if (open && gmcpOn) socket.send(`G${message}`);
 }
 
 // Ask the game for everything again, now or once ASK_AGAIN has passed since the last time:
@@ -438,29 +433,7 @@ function askAgain() {
     return;
   }
   asked = performance.now();
-  sendGmcp(SUPPORTS);
-}
-
-function gmcp(body) {
-  screen.login = false; // the game sends these about a character in play only
-  const space = body.indexOf(' ');
-  const name = (space < 0 ? body : body.slice(0, space)).toLowerCase();
-  let data = null;
-  if (space >= 0) {
-    try {
-      data = JSON.parse(body.slice(space + 1));
-    } catch {
-      return;
-    }
-  }
-  if (name === 'char.name') {
-    // The first message about a character who enters the game, perhaps in another room.
-    here = null;
-    setCharacter(data?.name);
-  }
-  else if (name === 'room.info') roomInfo(data);
-  else if (name === 'char.died') died(data?.num);
-  else if (name === 'char.vitals') vitals(data);
+  if (open) panels.ask();
 }
 
 function setEcho(on) {
@@ -483,7 +456,6 @@ function connect() {
   ui.reconnect.hidden = true;
   leaveGame();
   screen.login = true;
-  gmcpOn = false;
   setStatus('Connecting…', 'connecting');
   // A public page is https, and who may play was settled before it was served.
   socket = new WebSocket(keyed ? `ws://${location.host}/ws?k=${key}` : `wss://${location.host}/ws`);
@@ -493,22 +465,23 @@ function connect() {
     setStatus('Connected', 'open');
     setConnected(true);
   });
-  socket.addEventListener('message', (event) => {
-    if (typeof event.data !== 'string' || event.data === '') return;
-    const body = event.data.slice(1);
-    switch (event.data[0]) {
-      case 'T': screen.write(body); break;
-      case 'G': gmcp(body); break;
-      case 'S':
-        gmcpOn = true;
-        sendGmcp('Core.Hello {"client":"tw web","version":"1"}');
-        sendGmcp(SUPPORTS);
-        break;
-      case 'E': setEcho(body === '1'); break;
-      case 'X': ended = body; break;
-      default: break;
-    }
+  const connected = new Panels({
+    send: (text) => { if (open) socket.send(text); },
+    text: (text) => screen.write(text),
+    echo: setEcho,
+    end: (why) => { ended = why; },
+    playing: () => { screen.login = false; },
+    character: (name) => {
+      // The first message about a character who enters the game, perhaps in another room.
+      here = null;
+      setCharacter(name);
+    },
+    room: roomInfo,
+    died,
+    vitals,
   });
+  panels = connected;
+  socket.addEventListener('message', (event) => connected.receive(event.data));
   socket.addEventListener('close', () => {
     open = false;
     walker.stop('');

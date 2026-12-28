@@ -22,6 +22,8 @@ pub const GMCP: u8 = 201;
 /// The longest GMCP message kept; a longer one is skipped. The server's are at most 4 KiB.
 pub const GMCP_MAX: usize = 64 * 1024;
 
+pub mod page;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
     Data,
@@ -47,6 +49,8 @@ pub struct Output {
     pub local_echo: Option<bool>,
     /// GMCP messages, each `Package.Message` and its JSON, as the server sent them.
     pub gmcp: Vec<Vec<u8>>,
+    /// For each complete panel, how much of this read's text came before it.
+    before: Vec<usize>,
     /// The server has just turned GMCP on: the time to say which packages to send.
     pub gmcp_started: bool,
 }
@@ -126,7 +130,10 @@ impl Parser {
                     State::Sub
                 }
                 (State::SubIac, SE) => {
-                    out.gmcp.extend(self.message.take());
+                    if let Some(message) = self.message.take() {
+                        out.before.push(out.data.len());
+                        out.gmcp.push(message);
+                    }
                     State::Data
                 }
                 // A doubled IAC is a 255 in the data; any other command is ignored.
@@ -245,6 +252,8 @@ mod tests {
     /// What two reads in a row give, as one.
     fn join(first: Output, second: Output) -> Output {
         let mut out = first;
+        let offset = out.data.len();
+        out.before.extend(second.before.into_iter().map(|at| offset + at));
         out.data.extend(second.data);
         out.reply.extend(second.reply);
         out.local_echo = second.local_echo.or(out.local_echo);
@@ -339,6 +348,18 @@ mod tests {
         assert_eq!(out.data, b"Hello world");
         assert_eq!(out.reply, [IAC, DO, GMCP]);
         assert!(out.gmcp_started);
+        // As at a death, panels between two pieces of text belong there
+        // even when a single read takes all of them.
+        let mut order = String::new();
+        page::to_page(&out, |kind, body| {
+            if kind == 'T' {
+                order.push_str(body);
+            } else if kind == 'G' {
+                order.push('|');
+            }
+            true
+        });
+        assert_eq!(order, "Hello ||world");
         assert_eq!(
             out.gmcp,
             [ROOM.to_vec(), b"Char.Vitals {\"hp\":5}".to_vec()]
@@ -418,6 +439,7 @@ mod tests {
         for _ in 0..2000 {
             let mut wire = vec![IAC, WILL, GMCP];
             let (mut text, mut messages) = (Vec::new(), Vec::new());
+            let mut before = Vec::new();
             for _ in 0..rng.below(6) {
                 match rng.below(4) {
                     0 => {
@@ -432,6 +454,7 @@ mod tests {
                     1 => {
                         let m = rng.bytes(12);
                         wire.extend(encode_gmcp(&m));
+                        before.push(text.len());
                         messages.push(m);
                     }
                     2 => {
@@ -453,6 +476,7 @@ mod tests {
             }
             assert_eq!(out.data, text, "{wire:?}");
             assert_eq!(out.gmcp, messages, "{wire:?}");
+            assert_eq!(out.before, before, "{wire:?}");
         }
     }
 
