@@ -6581,6 +6581,16 @@ endif
   ]
 }
 
+>weather_prog(2, me=$t) {
+  SetVar(me, \"watch\", GetTime(\"hour\"))
+}
+
+>weather_prog(3, me=$t) {
+  %earlier = Str(GetVar(me, \"watch\"))
+  %now = Str(GetTime(\"hour\"))
+  SendToChar(\"The watch saw \" + earlier + \" then \" + now + \".\", GetChar(\"propann\"))
+}
+
 >weather_prog(100, me=$t) {
   [
   say The hour strikes.
@@ -11415,6 +11425,13 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = [];
     let told = tell_all(programs, &not_yet);
+    // A number in a weather program is an hour. The same monster remembers two
+    // o'clock when three strikes. The one waiting for 100 never speaks.
+    for telling in &told.tellings {
+        let read = &telling.read[&("time passes".to_owned(), ANN.to_owned())];
+        assert_eq!(read.matches("The watch saw 2 then 3.").count(), 1);
+        assert!(!telling.is_read("The hour strikes."));
+    }
     let teams = "you can not hit that player.";
     let god = "I really dont think thats a good idea!";
     told.are_read_in(
