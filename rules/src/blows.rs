@@ -515,6 +515,39 @@ mod proofs {
         kani::cover!(chance > 100);
     }
 
+    /// The roll determines the words even when rounding or the upper
+    /// bound makes two amounts equal. Check both decisions separately.
+    fn landed(amount: impl FnOnce(Landing, i32) -> i32) {
+        let roll: i32 = kani::any();
+        let hit: i32 = kani::any();
+        let landing = Landing::drawn(roll, hit);
+        let half = hit > 0 && roll == 50;
+        let twice = hit > 0 && roll == 55;
+        kani::cover!(half && hit == 1, "a critical hit for one");
+        kani::cover!(twice && hit == i32::MAX, "no room for more");
+        kani::cover!(roll == 55 && hit == 0, "no wound");
+        kani::cover!(roll == 1 && hit > 0, "plain");
+
+        assert!((landing == Landing::Critical) == half);
+        assert!((landing == Landing::Severe) == twice);
+        let extra = if half { hit / 2 } else if twice { hit } else { 0 };
+        assert!(amount(landing, hit) == hit.saturating_add(extra));
+    }
+
+    #[kani::proof]
+    fn only_two_rolls_add_to_a_blow() {
+        landed(Landing::damage);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn rounding_a_critical_hit_up_is_noticed() {
+        landed(|how, hit| {
+            let up = how == Landing::Critical && hit % 2 != 0;
+            how.damage(hit).saturating_add(i32::from(up))
+        });
+    }
+
     fn any_immunity() -> Immunity {
         Immunity {
             resistant: Immunities(kani::any()),

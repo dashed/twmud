@@ -633,6 +633,8 @@ fights	live	suite	fights::some_cannot_begin	ok	any
 fights	live	suite	goes_round::a_breath_scares_those_who_are_there	ok	any
 fights	live	suite	goes_round::an_aura_burns_nobody_next_door	ok	any
 blows	proof	kani	rules::blows::proofs::everybody_hits_at_times	proved	linux
+blows	proof	kani	rules::blows::proofs::only_two_rolls_add_to_a_blow	proved	linux
+blows	proof	kani	rules::blows::proofs::rounding_a_critical_hit_up_is_noticed	refuted	linux
 blows	proof	kani	rules::blows::proofs::harm_stays_harm	proved	linux
 blows	proof	kani	rules::blows::proofs::wards_only_help	proved	linux
 blows	proof	kani	rules::blows::proofs::a_better_weapon_is_better	proved	linux
