@@ -10565,6 +10565,13 @@ fn visitors(seed: u64) -> History {
             // A food reset with -1 is certain, even after the initial load.
             zone.replace("3147 10 6", &format!("3147 10 1\nO 0 {BREAD} -1 {CAFE}"))
         });
+        // Shift stops counting the new wolf before storage wakes.
+        // Another loaf arrives only if the leader and follower both fit.
+        let zones = world.lib().join("tinyworld.zon");
+        let pack = format!("M 0 60 1 {GUARDS}\nC 1 60 2 0\nO 1 {BREAD} -1 {CAFE}");
+        let mut files = format!("#0\nStore~\n3 99 0\n{pack}\nS\n").into_bytes();
+        files.extend(fs::read(&zones).unwrap());
+        fs::write(zones, files).unwrap();
         world
     }
     let god = |name, trust| Save {
@@ -10577,6 +10584,10 @@ fn visitors(seed: u64) -> History {
     } else {
         "wizset init propeve noposition"
     };
+    let mut cid = knows(in_room(GROCER, CID), Class::Shifter, &[Skill::Shift]);
+    (cid.level, cid.max_level) = ([60; 16], [60; 16]);
+    (cid.points.hit, cid.points.mana) = (50, 900);
+    cid.objects = vec![sample(0, "a wolf", 60)];
     History::new("visitors", seed, world)
         .player(GOD, god(GOD, 10), false)
         .player(EVE, god(EVE, 5), false)
@@ -10601,6 +10612,11 @@ fn visitors(seed: u64) -> History {
             5,
         )
         .step("breakfast", &[(GOD, "get bread")], 5)
+        .player(CID, cid, false)
+        .log_in(CID)
+        .step("no more bread", &[(GOD, "get bread"), (CID, "drop sample")], 5)
+        .step("a wolf", &[(CID, "shift sample"), (CID, "shift sample")], 60)
+        .step("the pack", &[(GOD, "get bread"), (CID, "return")], 5)
         // A visit starts the timer. Clearing its fields changes where it takes
         // everybody on the last stroke, even when that destination is the Void.
         .step(
@@ -10783,6 +10799,8 @@ fn whoever_waits_goes_to_the_same_void() {
             ("same cafe", EVE, "Park Cafe"),
             ("back to the cafe", EVE, "Park Cafe"),
             ("breakfast", GOD, bread),
+            ("a wolf", CID, SHIFT[0]),
+            ("the pack", GOD, bread),
             ("before the last stroke", EVE, "Park Cafe"),
             ("after the last stroke", EVE, floating),
             ("after the last stroke", GOD, floating),
@@ -10795,6 +10813,7 @@ fn whoever_waits_goes_to_the_same_void() {
         &[
             ("still a god", GOD, bread),
             ("same cafe", GOD, bread),
+            ("no more bread", GOD, bread),
             ("before the last stroke", EVE, floating),
             ("after the last stroke", EVE, "Park Cafe"),
         ],
