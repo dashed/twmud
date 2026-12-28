@@ -31,4 +31,20 @@ if ((parts == 4)); then start_at_stories; fi
 from=$((all * (part - 1) / parts)) to=$((all * part / parts))
 cargo run -q -p conformance --locked --bin servers
 echo "suite-part: tests $((from + 1)) to $to of $all"
-"${suite[@]}" --exact "${tests[@]:from:to-from}"
+# The C++ board walks restart a whole game many times. Run them on
+# their own so competing builds do not push them past the minute limit.
+# Keep the walks together, as one walk affects the choices in the next.
+others=()
+code=0
+for name in "${tests[@]:from:to-from}"; do
+  if [[ $name == boards::a_board_conforms_to_its_model_in_cpp ]]; then
+    "${suite[@]}" --exact "$name" || code=$?
+  else
+    others+=("$name")
+  fi
+done
+# Without a name, --exact would run the whole suite.
+if ((${#others[@]})); then
+  "${suite[@]}" --exact "${others[@]}" || code=$?
+fi
+exit "$code"
