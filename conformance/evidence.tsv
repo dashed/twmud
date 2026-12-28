@@ -1926,6 +1926,7 @@ shops	live	suite	stories::procedures_do_the_same	ok	any
 shops	live	suite	stories::gateways_pets_and_wishes_do_the_same	ok	any
 shops	live	suite	stories::monsters_and_other_bodies_do_the_same	ok	any
 shops	proof	kani	game::storeroom::proofs::only_the_first_command_tries_to_open	proved	linux
+experience	proof	kani	game::masters::proofs::each_master_teaches_their_class_to_the_right_level	proved	linux
 experience	live	suite	stories::pupils_learn_the_same	ok	any
 shops	live	suite	pets::nobody_buys_somebody_who_plays	ok	any
 shops	live	suite	repairs::nobody_is_paid_for_a_repair	ok	any

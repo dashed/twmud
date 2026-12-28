@@ -8,7 +8,7 @@
 use rules::experience::HIGHEST_MORTAL;
 use rules::progress::CannotRise;
 
-use crate::class::Class;
+use crate::class::{Class, Classes};
 use crate::commands::{CommandNumber, whole};
 use crate::monsters::procedures::{self, Compiled};
 use crate::newcomers::Parts;
@@ -38,34 +38,38 @@ pub struct Master {
 impl Master {
     /// None if this one is no guild master.
     pub fn of(world: &World, who: CharacterId) -> Option<Master> {
-        let class = match procedures::of(world, who)? {
-            Compiled::MageGuildmasters => Class::Mage,
-            Compiled::ClericGuildmasters => Class::Cleric,
-            Compiled::ThiefGuildmasters => Class::Thief,
-            Compiled::WarriorGuildmasters => Class::Warrior,
-            Compiled::PaladinGuildmasters => Class::Paladin,
-            Compiled::DruidGuildmasters => Class::Druid,
-            Compiled::PsiGuildmasters => Class::Psionicist,
-            Compiled::RangerGuildmasters => Class::Ranger,
-            Compiled::ShifterGuildmasters => Class::Shifter,
-            Compiled::MonkGuildmasters => Class::Monk,
-            Compiled::BardGuildmasters => Class::Bard,
-            _ => return None,
-        };
+        let class = teaches_class(procedures::of(world, who)?)?;
         Some(Master { who, class })
     }
+}
 
-    /// Up to which level they teach: their own, and everybody if that is 50.
-    fn teaches_up_to(self, world: &World) -> u8 {
-        let is = world.classes_of(self.who).unwrap_or_default();
-        let level = match is.set.has(self.class) {
-            true => is.levels.of(self.class),
-            false => is.levels.learner().highest(),
-        };
-        match level {
-            50 => 200,
-            level => level,
-        }
+fn teaches_class(by: Compiled) -> Option<Class> {
+    Some(match by {
+        Compiled::MageGuildmasters => Class::Mage,
+        Compiled::ClericGuildmasters => Class::Cleric,
+        Compiled::ThiefGuildmasters => Class::Thief,
+        Compiled::WarriorGuildmasters => Class::Warrior,
+        Compiled::PaladinGuildmasters => Class::Paladin,
+        Compiled::DruidGuildmasters => Class::Druid,
+        Compiled::PsiGuildmasters => Class::Psionicist,
+        Compiled::RangerGuildmasters => Class::Ranger,
+        Compiled::ShifterGuildmasters => Class::Shifter,
+        Compiled::MonkGuildmasters => Class::Monk,
+        Compiled::BardGuildmasters => Class::Bard,
+        _ => return None,
+    })
+}
+
+/// The level in the class they teach, or the highest of their other classes.
+/// Exactly level 50 lets them teach everybody.
+fn teaches_up_to(class: Class, is: Classes) -> u8 {
+    let level = match is.set.has(class) {
+        true => is.levels.of(class),
+        false => is.levels.learner().highest(),
+    };
+    match level {
+        50 => 200,
+        level => level,
     }
 }
 
@@ -81,7 +85,8 @@ pub fn command(
     if command != GAIN && !PRACTICE.contains(&command) || !minds(game, master, who) {
         return false;
     }
-    let up_to = master.teaches_up_to(game.world());
+    let teacher = game.world().classes_of(master.who).unwrap_or_default();
+    let up_to = teaches_up_to(master.class, teacher);
     match whole(argument) {
         _ if command == GAIN => raises(game, master.class, who, up_to),
         b"" => shows(game, who, master.class, up_to),
@@ -279,4 +284,58 @@ fn shows(game: &mut impl Connections, who: CharacterId, class: Class, up_to: u8)
     };
     let text = [begins, skills, list(songs, &spells)].concat();
     game.tell(who, Line::Colored(text.as_bytes()));
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+    use crate::class::{ClassSet, Levels};
+
+    /// smart_mobs.c supplies the indices from structs.h to GuildMaster in
+    /// spec_mobs.c. Even a master whose own class differs can teach.
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn each_master_teaches_their_class_to_the_right_level() {
+        use Compiled::*;
+        const AT_LEVEL_INDEX: [Compiled; 11] = [
+            MageGuildmasters,
+            ClericGuildmasters,
+            WarriorGuildmasters,
+            ThiefGuildmasters,
+            PaladinGuildmasters,
+            DruidGuildmasters,
+            PsiGuildmasters,
+            RangerGuildmasters,
+            ShifterGuildmasters,
+            MonkGuildmasters,
+            BardGuildmasters,
+        ];
+        let which: usize = kani::any();
+        kani::assume(which < Compiled::ALL.len());
+        let by = Compiled::ALL[which];
+        let index = AT_LEVEL_INDEX.iter().position(|master| *master == by);
+        let class = teaches_class(by);
+        assert_eq!(class.map(|c| c as usize), index);
+        kani::cover!(class.is_none());
+        let Some(class) = class else { return };
+        let index = index.unwrap();
+        let levels: [u8; 11] = kani::any();
+        let set: u16 = kani::any();
+        let own = set & (1 << index) != 0;
+        let level = if own {
+            levels[index]
+        } else {
+            *levels.iter().max().unwrap()
+        };
+        let teacher = Classes {
+            set: ClassSet(set),
+            levels: Levels(levels),
+        };
+        let top = teaches_up_to(class, teacher);
+        assert_eq!(top, if level == 50 { 200 } else { level });
+        kani::cover!(own && top == 49);
+        kani::cover!(!own && level == 50 && top == 200);
+        kani::cover!(own && level == 50 && levels[10] > 50);
+        kani::cover!(by == BardGuildmasters && top == 51);
+    }
 }
