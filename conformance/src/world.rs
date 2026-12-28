@@ -706,16 +706,15 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
             }
         }
         lines.put("drawn", random.drawn);
-        let count = world.monster_count(monster.number).filter(|_| !hidden);
-        lines.put("more", count.map_or(2, |count| count.in_game));
+        let (_, count) = world.monster_index().nth(place).unwrap();
+        lines.put("more", count.in_game);
     }
     let (floor, _) = world.rooms().next().expect("a room");
     let floor = live::Place::Room(floor);
     for (place, item) in definitions.items.iter().enumerate() {
         lines.which = item.number.0.into();
         let mut random = Seeded::new(seed.wrapping_add_signed(lines.which));
-        let hidden = definitions.items.place(item.number) != Some(place);
-        let in_game = |world: &World| world.item_count(item.number).map(|count| count.in_game);
+        let in_game = |world: &World| world.item_index().nth(place).unwrap().1.in_game;
         let before = in_game(&world);
         lines.kind = "exact_obj";
         let exact = making::exact_item(item, &mut random);
@@ -728,8 +727,7 @@ fn describe_copies(lines: &mut Lines, definitions: &Definitions, seed: u64) {
         describe_item(lines, &varied, varied.values, place as i64);
         lines.put("drawn", random.drawn);
         world.add_item(varied, floor).unwrap();
-        let more = (in_game(&world).zip(before)).map(|(now, before)| now - before);
-        lines.put("more", more.filter(|_| !hidden).unwrap_or(2));
+        lines.put("more", in_game(&world) - before);
     }
     for coins in PILES {
         (lines.kind, lines.which) = ("pile", coins.into());

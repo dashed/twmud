@@ -10632,6 +10632,57 @@ fn commands_of_gods_do_the_same() {
         .are_read_in(&[("default", GOD, failed)], &[("chosen", GOD, failed)]);
 }
 
+/// Each pair has one number. Only its name distinguishes one entry
+/// from the other, whichever of them a search by number would find.
+#[test]
+fn load_keeps_the_kind_chosen_by_name() {
+    fn twins(label: &str) -> World {
+        let world = empty_world(label);
+        let fox = |name| {
+            format!(
+                "#{DUMMY}\n{name}fox~\na {name} fox~\nA {name} fox.\n~\nGrey.\n~\n\
+                 0 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+            )
+        };
+        let bell = |name| {
+            format!(
+                "#{BAG}\n{name}bell~\na {name} bell~\nA {name} bell.~\n~\n\
+                 12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n"
+            )
+        };
+        edit(&world, "tinyworld.mob", DUMMY, |_| fox("red") + &fox("blue"));
+        edit(&world, "tinyworld.obj", BAG, |_| bell("red") + &bell("blue"));
+        world
+    }
+    let trial = |seed| {
+        let [_, _, _, god] = people([GUARDS; 4]);
+        History::new("two of a number", seed, twins)
+            .player(GOD, god, false)
+            .log_in(GOD)
+            .step(
+                "the names",
+                &[
+                    (GOD, "load m redfox"),
+                    (GOD, "load m bluefox"),
+                    (GOD, "load o full redbell"),
+                    (GOD, "load o bluebell"),
+                ],
+                12,
+            )
+            .step("they go", &[(GOD, "drop all"), (GOD, "purge")], 6)
+            .stop()
+    };
+    tell_with(trial, &NOT_YET_IN_GODS, &[SEEDS[0]]).are_read_in(
+        &[
+            ("the names", GOD, "You load a red fox."),
+            ("the names", GOD, "You load a blue fox."),
+            ("the names", GOD, "You now have a red bell."),
+            ("the names", GOD, "You now have a blue bell."),
+        ],
+        &[],
+    );
+}
+
 #[test]
 fn commands_of_gods_do_the_same_again() {
     check_gods(SEEDS[1]);
