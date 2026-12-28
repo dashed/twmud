@@ -1159,6 +1159,9 @@ fn both_timers_follow_the_model() {
         for kind in ["river", "teleport"] {
             let args = format!("--rooms-{kind}-{side}");
             walks.assert_often(&args, 10, &["reads_again", "rearms"]);
+            if kind == "teleport" {
+                walks.assert_often(&args, 5, &["clears"]);
+            }
         }
     }
     for side in ["cpp", "rust"] {

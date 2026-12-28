@@ -210,7 +210,7 @@ that no pair is missing here.
 | `position` | what hit points make of a position | any hit points, any position from 0 on | - |
 | `recovery` | how much comes back in an hour, and how much one can have | hit points up to 18 below the end of an `int`; mana at an age of up to 4,096 years of the game, either way | which room, age and skill it is: `recovery::an_hour_does_the_same_to_everybody` |
 | `rested` | what comes back in the time away | any time; up to 3 points an hour, and the product alone for any number | that both together hold for more than 3 is read |
-| `rooms` | teleport and current requested on arrival, order and due pulses | free timers, any body kind, sector, speed, time, count, mask and pulse of the hour | prior timers, renewals, rides, failed destinations and room removal in `spec/room_timers.spock` and `pulse::both_timers_follow_the_model`. The cargo and death trap in `stories::deaths_are_the_same` |
+| `rooms` | teleport and current requested on arrival, order and due pulses | free timers, any body kind, sector, speed, time, count, mask and pulse of the hour | prior timers, renewals, rides, failed destinations and room removal in `spec/room_timers.spock` and `pulse::both_timers_follow_the_model`. A cleared teleport in `stories::whoever_waits_goes_to_the_same_void`. The cargo and death trap in `stories::deaths_are_the_same` |
 | `saving` | who escapes a spell | all | - |
 | `scraps` | what breaks when somebody is hurt | one try, for any thing | up to 76 tries: see below |
 | `sight` | who sees whom, a thing, a room | all, if no monster and no shape has the trust of a god | that the `World` says the same of its people: `movement::everybody_sees_whom_they_see_in_the_server` |
@@ -763,7 +763,8 @@ player who goes on changing, and may promise this and no more:
   from there first. Only the owner of an effect, a zone, a sound, a corpse or a current or teleport can
   make its timer, and nobody can copy it.
   For a room, `spec/room_timers.spock` checks when one timer starts, repeats and ends.
-  Its walks drive both servers, including a rider with a mount, and in Rust include a return or
+  Its walks drive both servers, including a rider with a mount and a builder who clears a
+  teleport after it starts. In Rust the walks also include a return or
   replacement during a look. The game keeps the timer's place until it has moved the people.
   Kani checks the delays chosen for all times, counts and flags, including a delay of zero and
   the order for two timers due at once. The two games also play a trip with cargo, a flying

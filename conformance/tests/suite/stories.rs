@@ -9823,6 +9823,20 @@ fn visitors(seed: u64) -> History {
             5,
         )
         .step("breakfast", &[(GOD, "get bread")], 5)
+        // A visit starts the timer. Clearing its fields changes where it takes
+        // everybody on the last stroke, even when that destination is the Void.
+        .step(
+            "a clock in the cafe",
+            &[(GOD, "edit tele 12 3110 1"), (GOD, "goto 3010"), (GOD, "goto 3106")],
+            6,
+        )
+        .step(
+            "before the last stroke",
+            &[(GOD, "edit tele 0 0 0"), (EVE, "look room")],
+            4,
+        )
+        .step("the last stroke", &[], 14)
+        .step("after the last stroke", &[(GOD, "look room"), (EVE, "look room")], 4)
         .stop()
 }
 
@@ -9888,6 +9902,7 @@ fn whoever_waits_goes_to_the_same_void() {
     );
 
     let visit = tell_all(visitors, &not_yet);
+    let floating = "You are floating in nothing!!!";
     let bread = "You get a loaf of bread";
     visit.are_read_in(
         &[
@@ -9895,8 +9910,16 @@ fn whoever_waits_goes_to_the_same_void() {
             ("same cafe", EVE, "Park Cafe"),
             ("back to the cafe", EVE, "Park Cafe"),
             ("breakfast", GOD, bread),
+            ("before the last stroke", EVE, "Park Cafe"),
+            ("after the last stroke", EVE, floating),
+            ("after the last stroke", GOD, floating),
         ],
-        &[("still a god", GOD, bread), ("same cafe", GOD, bread)],
+        &[
+            ("still a god", GOD, bread),
+            ("same cafe", GOD, bread),
+            ("before the last stroke", EVE, floating),
+            ("after the last stroke", EVE, "Park Cafe"),
+        ],
     );
     for one in &visit.tellings {
         let read = &one.read[&("a mortal".to_owned(), GOD.to_owned())];
@@ -9910,7 +9933,6 @@ fn whoever_waits_goes_to_the_same_void() {
 
     let told = tell_all(swept, &not_yet);
     let leaves = "[clean_one_room: Sending character to the void]";
-    let floating = "You are floating in nothing!!!";
     told.are_read_in(
         &[
             ("before the sweep", ANN, "Park Cafe"),

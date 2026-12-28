@@ -8,6 +8,7 @@ use conformance::places::Lowest;
 use conformance::steps;
 use conformance::world::NOW;
 use game::channels::log::LogLine;
+use game::commands::Group;
 use game::effects::change::Flags;
 use game::gods::building::{self, Reading, Source};
 use game::movement::{Arrives, carries_on, come_into};
@@ -88,6 +89,7 @@ fn drive(mut step: impl FnMut(&str) -> Value) {
         let enabled = match action {
             "reset" | "tick" | "arrives" | "beast" | "empty" | "change" => true,
             "reads_again" | "rearms" => seen["on"] == true && seen["waiting"] == 1,
+            "clears" => seen["player"] == true && seen["waiting"] == 1,
             "rides" => seen["on"] == true,
             "rebuild" => seen["player"] == false && seen["monster"] == false,
             "repeats" | "blocked" => seen["waiting"] == 1,
@@ -115,6 +117,7 @@ struct Bank {
     back: bool,
     rebuild: bool,
     late: bool,
+    editing: bool,
 }
 
 impl Bank {
@@ -142,7 +145,13 @@ impl Bank {
                 },
                 Room::default(),
             ],
-            characters: vec![arrives("Sedge", 0), arrives("Heron", ACT_ISNPC)],
+            characters: vec![
+                Character {
+                    groups: 1 << Group::Redit as u32,
+                    ..arrives("Sedge", 0)
+                },
+                arrives("Heron", ACT_ISNPC),
+            ],
             ..Land::default()
         };
         let ours = Ours::new(&land);
@@ -158,6 +167,7 @@ impl Bank {
             back: false,
             rebuild: false,
             late: false,
+            editing: false,
         };
         game.settings(true, false, false);
         game
@@ -271,6 +281,17 @@ impl Bank {
                     self.occupied_by(Some(who));
                 }
             }
+            "clears" => {
+                let player = self.player;
+                let void = self.world.makes_a_room(RoomNumber::VOID).unwrap_or_else(|there| there.0);
+                self.editing = true;
+                building::edit(self, player, b"tele 0 0 0");
+                self.editing = false;
+                self.rings(heart);
+                assert_eq!(self.world.room_of(player), Some(void));
+                // As in the other walks, restore the bank as the next destination.
+                self.settings(false, false, false);
+            }
             "rebuild" => self.replace(),
             "rides" => {
                 let (mount, rider) = (self.monster, self.player);
@@ -314,7 +335,7 @@ impl Bank {
 
 impl building::Editing for Bank {
     fn writes_in_room(&mut self, _: CharacterId, _: building::RoomText) {
-        unreachable!("this history never edits a field")
+        unreachable!("this history never edits text")
     }
 
     fn stops_writing_in(&mut self, _: &building::Replaced) {}
@@ -369,12 +390,12 @@ impl View for Bank {
 }
 
 impl Connections for Bank {
-    fn attention(&self, _: CharacterId) -> Attention {
-        Attention::Away
+    fn attention(&self, who: CharacterId) -> Attention {
+        if self.editing && who == self.player { Attention::Reads } else { Attention::Away }
     }
 
     fn playing(&self) -> Vec<CharacterId> {
-        Vec::new()
+        if self.editing { vec![self.player] } else { Vec::new() }
     }
 
     fn send(&mut self, _: CharacterId, _: &[u8]) {}

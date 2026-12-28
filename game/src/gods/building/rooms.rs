@@ -19,7 +19,7 @@ fn request(argument: &[u8]) -> Option<(i64, i64, &[u8])> {
     Some((first, last, word))
 }
 
-pub(super) fn active(tele: &Teleport) -> bool {
+fn active(tele: &Teleport) -> bool {
     tele.to != RoomNumber::VOID || tele.flags.0 != 0 || tele.time != 0 || tele.count != 0
 }
 

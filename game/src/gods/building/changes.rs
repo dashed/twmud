@@ -1,7 +1,7 @@
 //! What the builders can change, including the text to which each new line belongs.
 
 use super::edit::{Change, Passage, read};
-use super::{Site, rooms};
+use super::Site;
 use crate::commands::{Group, has};
 use crate::session::rooms::{Gone, Replaced, RoomText};
 use crate::telling::{Attention, Stage, Telling};
@@ -95,7 +95,9 @@ pub fn edit(game: &mut impl Editing, who: CharacterId, argument: &[u8]) {
         }
         Change::Terrain(..) => {}
         Change::River(river) => room.river = Some(river),
-        Change::Teleport(tele) => room.teleport = rooms::active(&tele).then_some(tele),
+        // An existing timer still fires once with these settings, even if
+        // all four are zero. Only the file omits a cleared teleport.
+        Change::Teleport(tele) => room.teleport = Some(tele),
         Change::Tunnel(limit) => {
             room.most_monsters = Some(limit);
             room.flags = room.flags.with(RoomFlags::TUNNEL);

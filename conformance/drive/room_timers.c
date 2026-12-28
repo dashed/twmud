@@ -147,6 +147,17 @@ static void step()
         if (real_roomp(1) != was || strcmp(was->name, "Changed")) abort();
         if (doing("rearms")) occupied_by(&walker);
     }
+    else if (doing("clears")) {
+        static struct descriptor_data builder;
+        builder.character = &walker;
+        walker.desc = &builder;
+        char field[] = "tele 0 0 0";
+        do_edit(&walker, field, 0);
+        walker.desc = NULL;
+        builder.character = NULL;
+        rings();
+        if (walker.in_room != 0) abort();
+    }
     else if (doing("change")) {
         struct room_data *room = real_roomp(1);
         if (river) room->river_speed = !room->river_speed;
@@ -179,10 +190,12 @@ int main()
     top_of_zone_table = 0;
     zone_table[0].name = strdup("Pools");
     event_init();
+    blank_room(0);
     blank_room(2);
     clear_char(&walker);
     clear_char(&animal);
     walker.player.name = ss_make("Sedge");
+    walker.player.godinfo.cmdset = GCMD_REDIT;
     animal.player.name = ss_make("Heron");
     animal.specials.mob_act = ACT_ISNPC;
     array_insert(&character_list, &walker);

@@ -224,6 +224,23 @@ impl Current {
         any { self.ordinary(), self.reads_again(), self.rearms() }
     }
 
+    // A builder in the room clears all four teleport fields before the
+    // pending pulse. It takes them to the Void without a look or a repeat.
+    action clears(self) -> Current {
+        require self.player && self.waiting > 0;
+        let before = self.rest();
+        Self {
+            ..before,
+            player: false,
+            on: false,
+            waiting: 0,
+        }
+    }
+
+    action with_editing(self) -> Current {
+        any { self.with_reading(), self.clears() }
+    }
+
     fn no_old_timer(self) -> Bool {
         self.#reloaded ==> self.waiting == 0
     }
@@ -336,6 +353,7 @@ model river_reload {
 
 model teleport_reload {
     ..river_reload;
+    next = Current::with_editing;
     const WATER = false;
 }
 
@@ -456,6 +474,7 @@ test river_file_rust {
 test teleport_file_cpp {
     ..river_file_cpp;
     model = teleport_reload;
+    steps = 80;
     args = ["--rooms-teleport-file"];
 }
 

@@ -317,6 +317,10 @@ mod proofs {
             }
         }
         kani::cover!(
+            fits && time == 0 && target == 0 && mask == 0 && count.is_none(),
+            "a cleared teleport"
+        );
+        kani::cover!(
             fits && counts && target == 0 && count == Some(127),
             "to the void"
         );
