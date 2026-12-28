@@ -4753,7 +4753,11 @@ fn tell(history: &History) -> (Seen, Telling) {
             .definitions
             .rooms
             .len();
-        let step = history.steps.iter().position(|s| s.name == "world").unwrap();
+        let step = history
+            .steps
+            .iter()
+            .position(|s| s.name == "world")
+            .unwrap();
         for record in [&there, &here] {
             let text = record.text_of(GOD, step);
             assert!(text.contains(&format!("Total number of rooms in world: {rooms}\n")));
