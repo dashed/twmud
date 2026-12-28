@@ -22,8 +22,7 @@ pub(super) fn letter(to: &FileName, number: u16) -> Vec<u8> {
         short_description: game::save::LongText::cut(b"the golden ring").0,
         ..game::save::Item::default()
     };
-    game::mail::file::add(&[], b"Propsender", to.as_str().as_bytes(), 0, &item)
-        .unwrap()
+    game::mail::file::add(&[], b"Propsender", to.as_str().as_bytes(), 0, &item).unwrap()
 }
 
 pub(super) fn contents(file: &Path) -> Option<Vec<u8>> {
@@ -45,12 +44,14 @@ pub(super) fn change(
     let root = lib.parent().unwrap();
     let from = ours.save(old).name;
     let to = ours.save(new).name;
-    let before = || [
-        contents(&from),
-        contents(&to),
-        contents(&lib.join(old.mail())),
-        contents(&lib.join(new.mail())),
-    ];
+    let before = || {
+        [
+            contents(&from),
+            contents(&to),
+            contents(&lib.join(old.mail())),
+            contents(&lib.join(new.mail())),
+        ]
+    };
     let [save, other, mail, stale] = before();
     assert!(save.is_some());
     if other.is_none() && mail.is_some() && stale.is_none() {
@@ -86,7 +87,10 @@ pub(super) fn change(
         // Killed just before the first link. The old name remains theirs.
         fs::write(&record, bytes).unwrap();
         assert!(rename::ready(lib).is_err());
-        assert_eq!(recover_saves(root).unwrap().change_of_name, Some(Owner::Former));
+        assert_eq!(
+            recover_saves(root).unwrap().change_of_name,
+            Some(Owner::Former)
+        );
         assert_eq!(before(), unchanged);
         rename::ready(lib).unwrap();
         // Equal contents are not evidence of shared ownership.
@@ -99,7 +103,10 @@ pub(super) fn change(
         fs::remove_file(&to).unwrap();
         // Killed just after linking, before touching either mailbox.
         fs::hard_link(&from, &to).unwrap();
-        assert_eq!(recover_saves(root).unwrap().change_of_name, Some(Owner::Latter));
+        assert_eq!(
+            recover_saves(root).unwrap().change_of_name,
+            Some(Owner::Latter)
+        );
     } else {
         match rename::change(lib, old, new).unwrap() {
             Answer::Taken => {

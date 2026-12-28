@@ -20,7 +20,10 @@ impl FileName {
 
     pub fn of(name: &[u8]) -> Option<Self> {
         let key = rules::name::FileName::of(name)?;
-        Some(Self { key, text: letters(key.as_bytes()) })
+        Some(Self {
+            key,
+            text: letters(key.as_bytes()),
+        })
     }
 
     pub fn as_str(&self) -> &str {

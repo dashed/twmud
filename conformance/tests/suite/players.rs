@@ -767,22 +767,33 @@ fn a_new_name_is_the_same_in_both_servers() {
     let mut both = Both::start();
     let file = |name: &str| FileName::of(name.as_bytes()).unwrap();
     let [taken, free, old] = [TAKEN, FREE, NAME].map(file);
-    use ephyra::gens;
     use conformance::disk::Folder;
+    use ephyra::gens;
     use rename::{contents, letter};
 
     for name in [&old, &free] {
         fs::create_dir_all(both.files.lib().join("mail").join(name.letter())).unwrap();
     }
     let setup = (characters(), gens::bool(), gens::bool(), gens::bool());
-    let cases = ["has another name", "takes letters", "leaves none", "a restart", "the folder is missing"];
+    let cases = [
+        "has another name",
+        "takes letters",
+        "leaves none",
+        "a restart",
+        "the folder is missing",
+    ];
     reaches(&cases, 60, setup, |(save, incoming, stale, interrupt)| {
         let dir = conformance::scratch("name-change");
         let ours = Folder(dir.join("lib"));
-        let paths = |name: &FileName| [
-            (both.files.save_path(name.as_str()), ours.save(name).name),
-            (both.files.lib().join(game::mail::file_name(name)), ours.0.join(name.mail())),
-        ];
+        let paths = |name: &FileName| {
+            [
+                (both.files.save_path(name.as_str()), ours.save(name).name),
+                (
+                    both.files.lib().join(game::mail::file_name(name)),
+                    ours.0.join(name.mail()),
+                ),
+            ]
+        };
         for name in [&old, &free, &taken] {
             for (_, file) in paths(name) {
                 fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -872,8 +883,14 @@ fn a_new_name_is_the_same_in_both_servers() {
 
         assert_eq!(both.server.leave(LEFT.0, LEFT.1).unwrap(), ["left"]);
         let saved = player::save(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap();
-        assert_eq!(saved, player::save(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap());
-        let installed = saved.save.install(&mut both.world, &mut Folder(ours.0.clone())).unwrap();
+        assert_eq!(
+            saved,
+            player::save(&mut both.world, who, LEFT.0, LEFT.1.into()).unwrap()
+        );
+        let installed = saved
+            .save
+            .install(&mut both.world, &mut Folder(ours.0.clone()))
+            .unwrap();
         assert_eq!(installed.of(), &free);
         let _ = both.world.extract_saved(who, installed).unwrap();
         are_there("after a save");

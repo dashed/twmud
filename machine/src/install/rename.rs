@@ -321,6 +321,8 @@ pub fn change(lib: &Path, old: &FileName, new: &FileName) -> Result<Answer, Unse
 pub fn ready(lib: &Path) -> io::Result<()> {
     match status(lib)? {
         None => Ok(()),
-        Some(_) => Err(io::Error::other("a name change needs recovery before startup")),
+        Some(_) => Err(io::Error::other(
+            "a name change needs recovery before startup",
+        )),
     }
 }

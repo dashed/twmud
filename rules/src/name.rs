@@ -28,7 +28,10 @@ impl FileName {
             };
             at += 1;
         }
-        Some(Self { letters, used: spelling.len() })
+        Some(Self {
+            letters,
+            used: spelling.len(),
+        })
     }
 
     pub fn as_bytes(&self) -> &[u8] {
@@ -112,7 +115,10 @@ mod proofs {
         let size = usize::from(kani::any::<u8>() & 15) + 1;
         let mut buffer = [0; FileName::MAIL_LENGTH];
         // The layout is independent of case and padding, even for arbitrary bytes.
-        let file = FileName { letters: input, used: size };
+        let file = FileName {
+            letters: input,
+            used: size,
+        };
         let path = file.mailbox(&mut buffer);
         let used = path.len();
         assert_eq!(used, size + 12);
