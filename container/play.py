@@ -163,6 +163,14 @@ def together(page, port):
     page.expect("tells you 'the tide turns'")
 
 
+def check_manual_save(page, marker):
+    # The game says "Saving." before it writes, then reports any failure.
+    # Ask for the new alias without saving a second time or disconnecting.
+    page.say("alias")
+    answer = page.expect(marker)
+    assert "!!!SAVE FAILED!!!" not in answer, f"manual save refused for {marker}"
+
+
 def main():
     port, phase, seen = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     assert request(port, "/")[1] == 200, "the page"
@@ -198,6 +206,8 @@ def main():
         if phase == "change":
             assert now == before, f"it was {before}, and is {now}"
             page.shown("alias bye smile")
+            if sys.argv[5:] == ["together"]:
+                check_manual_save(page, "bye: smile")
             now["alias"] = page.steady("alias")
         before["alias"] = aliases
     assert now == before, f"it was {before}, and is {now}"
@@ -214,6 +224,7 @@ def main():
         # The next Rust game must find this new line on the very same copy.
         assert phase == "kept"
         page.shown("alias bye nod")
+        check_manual_save(page, "bye: nod")
         print("the reference saved the return")
     elif sys.argv[5:]:
         action, = sys.argv[5:]
@@ -222,6 +233,7 @@ def main():
         other.shown("look")
         if action == "crash":
             other.shown("alias fog wave")
+            check_manual_save(other, "fog: wave")
         aliases = other.steady("alias")
         assert "fog: wave" in aliases, aliases
         if action == "reboot":
