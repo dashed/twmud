@@ -1,0 +1,9 @@
+% A procedure assigned at boot belongs to one entry, even if a number
+% repeats. Only assigned_item may use the static list on a live item.
+bypass(F, File, Line) :- ref(F, "server::specials::of_item", _, File, Line).
+bypass(F, File, Line) :- ref(F, "server::specials::in_item", _, File, Line),
+  F != "server::specials::assigned_item", F != "server::specials::of_item".
+lookup(F) :- symbol(F, function, "of_kind"), defined_at(F, "game/src/monsters/procedures.rs", _).
+checks(F) :- rust:method_call(F, "numbered_monster", _, _).
+bypass(F, File, Line) :- lookup(F), !checks(F), defined_at(F, File, Line).
+bypass(F, File, Line), runs(F, _)
