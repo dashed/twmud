@@ -50,14 +50,19 @@ impl Prey {
             let Some(other) = world.character(whom) else {
                 continue;
             };
-            let priority = self.priority(other.kind(), other.traits().flags, world.chosen(whom), || {
-                self.minds(scene, who, whom)
-            });
+            let priority = self.priority(
+                other.kind(),
+                other.traits().flags,
+                world.chosen(whom),
+                || self.minds(scene, who, whom),
+            );
             let Some(priority) = priority else {
                 continue;
             };
             if priority == Priority::First
-                || self == Prey::OtherRaces && ways.has(MonsterFlags::WIMPY) && !world.is_awake(whom)
+                || self == Prey::OtherRaces
+                    && ways.has(MonsterFlags::WIMPY)
+                    && !world.is_awake(whom)
             {
                 return Some(whom);
             }
@@ -87,7 +92,11 @@ impl Prey {
         if self == Prey::Players && kind != Kind::Player && !first {
             return None;
         }
-        minds().then_some(if first { Priority::First } else { Priority::ByClass })
+        minds().then_some(if first {
+            Priority::First
+        } else {
+            Priority::ByClass
+        })
     }
 
     /// Whether it would attack them at all.
@@ -218,7 +227,11 @@ mod proofs {
     fn checks_every_possible_target_and_only_those() {
         use crate::world::number::MonsterNumber;
         let players: bool = kani::any();
-        let prey = if players { Prey::Players } else { Prey::OtherRaces };
+        let prey = if players {
+            Prey::Players
+        } else {
+            Prey::OtherRaces
+        };
         let player_body: bool = kani::any();
         let kind = if player_body {
             Kind::Player
@@ -246,9 +259,18 @@ mod proofs {
         };
         assert!(priority == expected);
         assert!(checked == (!protected && (!players || player_body || first)));
-        kani::cover!(players && !player_body && !protected && !checked, "ordinary monster");
-        kani::cover!(players && !player_body && checked && allowed, "an exception");
-        kani::cover!(!players && !player_body && checked && allowed, "another race");
+        kani::cover!(
+            players && !player_body && !protected && !checked,
+            "ordinary monster"
+        );
+        kani::cover!(
+            players && !player_body && checked && allowed,
+            "an exception"
+        );
+        kani::cover!(
+            !players && !player_body && checked && allowed,
+            "another race"
+        );
     }
 
     #[kani::proof]
