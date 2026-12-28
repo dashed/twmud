@@ -4996,6 +4996,31 @@ fn tell(history: &History) -> (Seen, Telling) {
             );
         }
     }
+    if name == "ends" {
+        use conformance::compare::RUNNING;
+
+        // Both games must stop on the promised pulse. Only the timer and
+        // the explicit reboot should ask the launcher to start again.
+        for (step, who, line, code) in [
+            ("the time has come", BOB, "look", 52),
+            ("a god starts it again", GOD, "shutdown reboot", 52),
+            ("a god stops it", GOD, "shutdown", 0),
+        ] {
+            assert!(history.commands().any(|typed| typed == line), "{line}");
+            for record in [&there, &here] {
+                let (at, status) = record
+                    .observed
+                    .iter()
+                    .find(|(at, _)| at.step_name == step && at.field == RUNNING)
+                    .expect("the last pulse");
+                assert_eq!(status, &Ok(Value::Said(format!("exit status: {code}"))));
+                assert_eq!(
+                    history.typed_before(at),
+                    Some((at.pulse, format!("{who} types {line:?}")))
+                );
+            }
+        }
+    }
     // All that they read in the steps of one name.
     let mut read: BTreeMap<_, String> = BTreeMap::new();
     for (place, step) in history.steps.iter().enumerate() {
