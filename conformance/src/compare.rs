@@ -813,10 +813,10 @@ fn bound(history: &History, side: &Side, world: &World) -> Vec<(&'static str, St
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
     };
     let program = |build| {
-        let binary = compile::server(build).display().to_string();
-        let sha = run("sha256sum", &[&binary]);
-        let sha = sha.split(' ').next().unwrap_or_default();
-        format!("{binary}, sha256 {sha}")
+        let binary = compile::server(build);
+        let digest = crate::evidence::rehearsal::digest(&binary).expect("a server digest");
+        let sha = digest.strip_prefix("sha256:").unwrap();
+        format!("{}, sha256 {sha}", binary.display())
     };
     let players: Vec<_> = history
         .players

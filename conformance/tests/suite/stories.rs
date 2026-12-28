@@ -29,7 +29,7 @@
 //! differs in the first pulse in which anything does, and what was typed last. Everything that was
 //! observed is in the files that it names.
 
-#![cfg(target_os = "linux")]
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 
 pub(super) mod browser;
 
@@ -82,6 +82,14 @@ const JAN: &str = "propjan";
 const IVY: &str = "propivy";
 
 const SEEDS: [u64; 2] = [1, 2];
+
+/// Linux watches the usual C++ server. The Mac uses the same sources
+/// with the game calling the observer itself.
+const REFERENCE: Build = if cfg!(target_os = "macos") {
+    Build::Observed
+} else {
+    Build::Normal
+};
 
 /// Which line of a story names a player and does not find them, because that is what it is for: nobody looks
 /// for them, or they are not there. Each other line that names one has to find them, or it compares two
@@ -4673,7 +4681,7 @@ impl Told {
 fn tell(history: &History) -> (Seen, Telling) {
     names_nobody_by_half(history);
     let [(there, old_page), (here, new_page)] = std::thread::scope(|scope| {
-        let there = scope.spawn(|| browser::record(history, &Side::of(Build::Normal)));
+        let there = scope.spawn(|| browser::record(history, &Side::of(REFERENCE)));
         let here = browser::record(history, &Side::of(Build::Port));
         [there.join().expect("the server in C++ failed"), here]
     });
@@ -4826,8 +4834,17 @@ fn tell(history: &History) -> (Seen, Telling) {
             );
         }
     }
-    // Only there: see `interpose/asked.cc`.
-    if SAYS_WHOM {
+    if history.name == "gods" {
+        assert!(there.world.handled().contains("stat"));
+    }
+    if history.name == "programs" {
+        assert!(there.world.handled().contains("say"));
+        if REFERENCE == Build::Observed {
+            assert!(there.world.handled_by_monsters().contains("mpsend"));
+            assert!(there.calls.iter().any(|one| one.cpp.is_some()));
+        }
+    }
+    if REFERENCE == Build::Observed || SAYS_WHOM {
         names_its_bounds(&there);
         finds_whom_it_names(history, &there);
     }
@@ -11044,7 +11061,7 @@ fn commands_do_the_same() {
     .step("a new player", &[(GUS, "1"), (GUS, "save")], 8)
     .step("world", &[(GOD, "world")], 4)
     .stop();
-    let there = record(&history, &Side::of(Build::Normal));
+    let there = record(&history, &Side::of(REFERENCE));
     let text: String = (0..history.steps.len())
         .map(|step| there.text_of(GOD, step))
         .collect();
@@ -11819,8 +11836,8 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         .stop();
 
     names_nobody_by_half(&history);
-    let original = record(&history, &Side::of(Build::Normal));
-    let mixed = record(&history, &Side::changing_back(Build::Normal, Build::Port));
+    let original = record(&history, &Side::of(REFERENCE));
+    let mixed = record(&history, &Side::changing_back(REFERENCE, Build::Port));
     // The middle server writes. Check the acknowledgement, then open
     // the file independently. The final C++ server must read it too.
     let saved = history
@@ -12927,7 +12944,7 @@ fn keys_at_start(counting: bool) {
         .step("broken aliases", &[(GOD, "load player amber")], 3)
         .step("cut after a key", &[(GOD, "load player belle")], 3)
         .stop();
-    let there = record(&history, &Side::of(Build::Normal));
+    let there = record(&history, &Side::of(REFERENCE));
     let here = record(&history, &Side::of(Build::Port));
     let differences = findings(&there, &here);
     if let Some(first) = differences.first() {
@@ -13085,7 +13102,7 @@ fn only_a_player_can_be_a_god() {
         .step("last visit", &[(GOD, "laston belle")], 1)
         .step("leave a page", &[(GOD, "page belle hello")], 4)
         .stop();
-    let there = record(&history, &Side::of(Build::Normal));
+    let there = record(&history, &Side::of(REFERENCE));
     let refusal = "Only a player in their own body can be a god.";
     // The scan takes b before p. The name, password and menu read Propgod again.
     // Laston and Page read only the other character, under the old internal name.
