@@ -530,7 +530,13 @@ mod proofs {
 
         assert!((landing == Landing::Critical) == half);
         assert!((landing == Landing::Severe) == twice);
-        let extra = if half { hit / 2 } else if twice { hit } else { 0 };
+        let extra = if half {
+            hit / 2
+        } else if twice {
+            hit
+        } else {
+            0
+        };
         assert!(amount(landing, hit) == hit.saturating_add(extra));
     }
 
