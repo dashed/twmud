@@ -67,13 +67,21 @@ fn a_captive_need_not_fight_back() {
         let round = &mut fights.fights;
         assert!(round.begin(holder.birth(), captive.birth()) == Beginning::Begun);
         if fights_back && !taken {
-            assert!(round.next_turn().is_some_and(|aim| aim.who() == captive.birth()));
+            assert!(
+                round
+                    .next_turn()
+                    .is_some_and(|aim| aim.who() == captive.birth())
+            );
         }
         let next = round.next_turn().map(|aim| (aim.who(), aim.at()));
         assert!(next == Some((third.birth(), captive.birth())));
         assert!(round.next_turn().is_none());
         round.start_round();
-        assert!(round.next_turn().is_some_and(|aim| aim.who() == holder.birth()));
+        assert!(
+            round
+                .next_turn()
+                .is_some_and(|aim| aim.who() == holder.birth())
+        );
         assert!(fights.captor(captive).is_none());
         kani::cover!(taken, "a fight interrupted during a round");
     }
