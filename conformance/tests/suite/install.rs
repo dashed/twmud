@@ -65,12 +65,15 @@ struct Fault {
     fail: Option<usize>,
     /// The disk is full.
     full: bool,
+    /// It reports the second save before attempting installation.
+    early: bool,
 }
 
 const NONE: Fault = Fault {
     kill: None,
     fail: None,
     full: false,
+    early: false,
 };
 
 #[derive(Debug, PartialEq)]
@@ -158,6 +161,7 @@ impl Run {
         self.note("served");
         let mut command = Command::new(env!("CARGO_BIN_EXE_install-save"));
         command.arg(self.dir.join("lib"));
+        command.env("TELL_EARLY", if fault.early { "1" } else { "0" });
         command.args(saves.iter().map(|n| &self.saves[*n]));
         self.watched(command, fault).killed()
     }
@@ -419,9 +423,9 @@ fn a_save_is_whole_wherever_the_server_dies() {
     for at in 0..=12 {
         let run = Run::new(&root, &format!("fails-{at}"));
         let fault = Fault {
-            kill: None,
             fail: Some(at).filter(|at| *at > 0),
             full: at == 0,
+            ..NONE
         };
         run.install(&[0, 1], fault);
         assert_eq!(run.save(), Some(1));
@@ -605,6 +609,21 @@ fn a_wrong_order_is_noticed_where_it_happens() {
     let told = early.remove(last("told", NAME));
     early.insert(last("rename", ".tmp"), told);
     assert_eq!(refused(&early), "tell");
+
+    // This writer really reports the second save too soon. Both installations finish,
+    // so the readback alone cannot expose the error.
+    let root = scratch("install-early");
+    let run = Run::new(&root, "early");
+    let fault = Fault {
+        early: true,
+        ..NONE
+    };
+    assert!(!run.install(&[0, 1], fault));
+    assert_eq!(run.save(), Some(1));
+    assert_eq!(run.told(), 2);
+    let events = run.events();
+    fs::remove_dir_all(root).unwrap();
+    assert_eq!(refused(&events), "tell");
 }
 
 /// The C++ server goes on from what Rust has put in place, wherever Rust was killed, and Rust from

@@ -5,7 +5,7 @@
 //!
 //! What it hears of each save goes into the recording of its file operations: `told`, or `failed`
 //! with the step. With LIMIT in the environment, no file can have more bytes the first time, as on a
-//! disk that is full.
+//! disk that is full. The TELL_EARLY control announces the second save before trying it.
 
 use std::io::Write;
 use std::path::Path;
@@ -14,7 +14,7 @@ use conformance::disk::Folder;
 use conformance::places::definitions;
 use conformance::saved::to_write;
 use game::player::NotInstalled;
-use game::save::{Why, read};
+use game::save::{FileName, Why, read};
 use game::world::live::World;
 use serde_json::json;
 
@@ -31,14 +31,22 @@ fn main() {
             .ok()
             .map(|most| most.parse().unwrap()),
     );
-    for file in files {
+    let tell_early = std::env::var("TELL_EARLY").is_ok_and(|value| value == "1");
+    for (number, file) in files.iter().enumerate() {
         let save = read(&std::fs::read(file).unwrap()).unwrap();
         let save = save.exact().expect("a save without a fault");
         let mut save = to_write(save);
+        let early = tell_early && number == 1;
+        if early {
+            let name = FileName::of(save.save().character.names.name.as_bytes()).unwrap();
+            note(json!({"op": "told", "a": name.as_str()}));
+        }
         for _ in 0..2 {
             match save.install(&mut world, &mut saves) {
                 Ok(installed) => {
-                    note(json!({"op": "told", "a": installed.of().as_str()}));
+                    if !early {
+                        note(json!({"op": "told", "a": installed.of().as_str()}));
+                    }
                     break;
                 }
                 Err(NotInstalled {
