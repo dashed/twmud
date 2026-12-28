@@ -1807,6 +1807,7 @@ fn comings_and_goings(seed: u64) -> History {
             ("propother", "propnone", 1),
         ] {
             let mut save = in_room(TEMPLE, owner);
+            long_ago(&mut save);
             save.objects.clear();
             save.aliases.clear();
             let mut bytes = save.encode();
@@ -2453,7 +2454,7 @@ fn commands(seed: u64) -> History {
     let mut story = with(story, [ann, bob, cid, god]).player(DEE, dee, false);
     // History::player normally puts their last visit an hour before this story.
     let saved = story.players.last_mut().unwrap().save.as_mut().unwrap();
-    (saved.birth, saved.logon) = (1_580_000_000, 1_600_000_000);
+    long_ago(saved);
     saved.hostname = b"inn.example".to_vec();
     let story = story
         .log_in(ANN)
@@ -9767,6 +9768,12 @@ fn the_log(seed: u64) -> History {
         .stop()
 }
 
+/// The two worlds can start in different seconds. Old saves that bypass
+/// the usual dates in History::player must still have identical bytes.
+fn long_ago(save: &mut Save) {
+    (save.birth, save.logon) = (1_580_000_000, 1_600_000_000);
+}
+
 /// Somebody who slept in this room, and is not hungry.
 fn in_room(room: i32, name: &str) -> Save {
     Save {
@@ -11521,8 +11528,7 @@ fn only_a_player_can_be_a_god() {
     fn cut() -> Vec<u8> {
         // The character was renamed. The file stops in the last item.
         let mut saved = in_room(GUARDS, "amber");
-        saved.birth = 1_580_000_000;
-        saved.logon = 1_600_000_000;
+        long_ago(&mut saved);
         saved.hostname = b"away.example.invalid".to_vec();
         saved.points.exp = 1234;
         saved.objects = vec![key()];
