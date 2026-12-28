@@ -66,16 +66,6 @@ committed; with the patches applied some of them move by a few lines.
   be looked at first. By reading, three timers keep the number of a room and ask
   for it later as if it were there: the end of a druid's forest
   (`magic.c:6338`), a pulse (`skills.c:6509`) and an aura (`skills.c:6865`).
-- **78 titles of high levels lack a comma** in `title.c`: those of a ranger
-  from level 150 to 243, with a gap, and of a cleric of 161 and 162. The
-  title of a man is there joined with that of a woman, and a woman has a null
-  pointer for hers. Three functions read the table. `levels` stops at 125.
-  `gain_exp_heal` and `gain_exp` (`utility.c:2302` and `utility.c:2482`) name
-  the title of the next level to somebody who is no god. No player gets there
-  by playing, but a god can `advance` one to such a level. She then reads
-  "(null)" once, which is what the C library writes for it, and nothing ends.
-  `who`, `score` and `advance` itself do not use this table. The Rust server
-  has the titles up to 126.
 - **Some spells in programs of monsters never come.** `do_cast` refuses every
   monster without a humanoid shape, and says so only to the monster. So nothing
   comes of the spells of Thracdanilth (355), the Ravenman Sorcerer (3282) and

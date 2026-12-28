@@ -22,7 +22,12 @@ fn every_title_is_the_servers() {
         .flat_map(|(class, level)| [false, true].map(|woman| class.title(level, woman).into()))
         .collect();
     assert_eq!(ours.len(), 11 * 126 * 2);
-    assert!(ours == theirs);
+    assert_eq!(theirs.len(), 11 * 255 * 2);
+    // Keep checking what a mortal reads while asking for every title.
+    let all = theirs.chunks_exact(255 * 2);
+    for (known, titles) in ours.chunks_exact(126 * 2).zip(all) {
+        assert!(known == &titles[..126 * 2]);
+    }
 }
 
 /// Whoever reads all at once, a man and a woman of each level, somebody of a sex without a name, and

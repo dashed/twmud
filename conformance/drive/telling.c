@@ -47,8 +47,7 @@
  *   do COMMAND C TEXT            C types a command, by its whole name, and TEXT after it. Nobody
  *                                hears the line first, and who may use the command is not looked at
  *   sky HOUR DAY MONTH SKY CHANGE  what the clock and the weather are
- *   titles                       prints those of each class and level that a mortal can read, for a
- *                                man and a woman: one more line of JSON
+ *   titles                       prints both titles for every class and level from 1 to 255
  *   texts DIR                    reads the news, the help and the other files of texts in DIR
  *   next C                       C presses return, for the next page of what is shown to them
  *   deeds DIR                    reads the files of texts in DIR, and prints them: one more line of
@@ -765,7 +764,13 @@ static void magic(void)
 static void put_titles(void)
 {
     for (int c = 0; c <= MAX_LEVEL_IND; c++)
-        for (int level = 1; level <= MAX_MORT + 1; level++) {
+        for (int level = 1; level <= ABS_MAX_LVL; level++)
+            if (!titles[c][level].title_m || !titles[c][level].title_f) {
+                fprintf(stderr, "missing title of class %d at level %d\n", c, level);
+                exit(2);
+            }
+    for (int c = 0; c <= MAX_LEVEL_IND; c++)
+        for (int level = 1; level <= ABS_MAX_LVL; level++) {
             printf(c || level > 1 ? "," : "[");
             put_text(titles[c][level].title_m);
             putchar(',');
