@@ -142,7 +142,9 @@ impl Client {
 
     /// A final text can still be waiting behind part of a message.
     pub fn is_finished(&self) -> bool {
-        self.has_ended() && !self.is_behind() && self.waits.at_once().is_empty()
+        self.has_ended()
+            && !self.is_behind()
+            && self.waits.at_once().is_empty()
             && self.waits.text().is_none()
     }
 

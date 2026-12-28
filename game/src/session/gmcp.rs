@@ -47,7 +47,11 @@ impl Name {
     const LIMIT: u16 = 512;
 
     fn start() -> Name {
-        Name { length: 0, set: true, add: true }
+        Name {
+            length: 0,
+            set: true,
+            add: true,
+        }
     }
 
     fn keep(&mut self, byte: u8) {
