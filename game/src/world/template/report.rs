@@ -170,7 +170,7 @@ pub enum Oddity {
     SexMended(i64),
     /// The shop ends in front of the number for its gold: it has none.
     NoGold,
-    /// A social without a position: the server keeps that of the one before.
+    /// A social without a position keeps the previous one, initially zero.
     PositionOfTheLast(i32),
     /// The list of the old programs ends with a new line, and the server then takes its last entry
     /// once more.
@@ -238,10 +238,7 @@ impl fmt::Display for Oddity {
             Oddity::SexMended(number) => write!(f, "sex {number} was made neutral"),
             Oddity::NoGold => write!(f, "nothing says how much gold it has"),
             Oddity::PositionOfTheLast(position) => {
-                write!(
-                    f,
-                    "it has no position, and gets {position} from the one before"
-                )
+                write!(f, "it has no position, and keeps {position}")
             }
             Oddity::LastEntryTwice => write!(f, "the last entry counts twice"),
             Oddity::NoProgram(file) => write!(f, "there is no program {file}"),

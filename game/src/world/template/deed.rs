@@ -160,12 +160,12 @@ pub(super) fn socials(file: &mut Reader) -> Result<Table<Social>, LoadError> {
         file.record = Some(Record::Social(command));
         let hidden: i32 = file.scan(HIDDEN)?;
         // Social 178 of the shipped file, "beg", has none.
-        let position = match socials.last() {
-            Some(before) if !file.scan_has_number() => {
-                file.note(Oddity::PositionOfTheLast(before.position));
-                before.position
-            }
-            _ => file.scan("the position for a social")?,
+        let position = if file.scan_has_number() {
+            file.scan("the position for a social")?
+        } else {
+            let previous = socials.last().map_or(0, |social| social.position);
+            file.note(Oddity::PositionOfTheLast(previous));
+            previous
         };
         let alone = shown(file)?;
         let towards = match file.text_line()? {

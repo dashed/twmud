@@ -322,12 +322,12 @@ fn no_damaged_file_ends_a_running_server() {
     }
 
     // A good file counts at once, and as often as it is loaded.
+    const SMILE: CommandNumber = CommandNumber::of("smile");
     for text in ["You beam", "You grin a little", "You show your teeth"] {
         let old = String::from_utf8_lossy(&read("actions")).replace(smile.trim_end(), text);
         fs::write(lib.join("actions"), old).unwrap();
         types("load", " file actions");
         assert!(types("smile", "").starts_with(text));
-        const SMILE: CommandNumber = CommandNumber::of("smile");
         assert_eq!(
             read_again(&mut rust, TextFile::Actions),
             Ok(Reloaded::Whole)
@@ -335,5 +335,16 @@ fn no_damaged_file_ends_a_running_server() {
         let ours = rust.deeds.socials.find(i32::from(SMILE.0)).unwrap();
         assert_eq!(ours.alone.actor.as_bytes(), text.as_bytes());
     }
+
+    // With no previous position to keep, the first social starts at zero.
+    let first = format!("{} 0\nYou wave.\n$n waves.\n#\n-1\n", SMILE.0);
+    fs::write(lib.join("actions"), first).unwrap();
+    assert!(types("load", " file actions").contains("re-loaded."));
+    assert!(types("smile", "").starts_with("You wave."));
+    assert_eq!(read_again(&mut rust, TextFile::Actions), Ok(Reloaded::Whole));
+    assert_eq!(
+        Some(describe(&rust.deeds)),
+        read_by_the_server(&driver("telling", Build::Normal), &lib)
+    );
     fs::remove_dir_all(lib).unwrap();
 }
