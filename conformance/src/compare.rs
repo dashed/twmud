@@ -257,8 +257,12 @@ impl History {
 
     /// The server is asked to stop, saves everyone, and starts again.
     pub fn restart(self) -> History {
-        self.stop()
-            .then("the server starts again", Act::Start(DOWN), 0)
+        self.restart_as("the server starts again")
+    }
+
+    /// Keep observations of successive starts separate in a single history.
+    pub fn restart_as(self, name: &str) -> History {
+        self.stop().then(name, Act::Start(DOWN), 0)
     }
 
     /// Something breaks in the server, and it saves everybody beside their last save.

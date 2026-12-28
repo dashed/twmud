@@ -6284,7 +6284,7 @@ fn slayings(seed: u64, setup: fn(&str) -> World) -> History {
             ],
             6,
         )
-        .restart()
+        .restart_as("the copy is gone")
         .log_in(GOD)
         .step("it is not", &[(GOD, "look"), (GOD, "look in corpse")], 4)
         .stop()
@@ -11486,6 +11486,19 @@ fn slayings_with_a_sounding_corpse_template() {
     // A sounding item 21. The first interval comes from its file despite its becoming a container.
     fn with_sounds(label: &str) -> World {
         let world = city(label);
+        // An older row with no last visit prompts a fresh read on each boot.
+        // This bell waits for 90 pulses in the world and 95 in the save.
+        let mut iris = in_room(GUARDS, "iris");
+        iris.logon = 0;
+        let (_, sound, pulses) = SOUNDING[1];
+        iris.objects = vec![Object {
+            vnum: sound,
+            type_flag: 23,
+            value: [pulses + 5, 0, 0, 0],
+            ..item(1, -1)
+        }];
+        fs::write(world.save_path("iris"), iris.encode()).unwrap();
+        fs::write(world.lib().join("trackchar.list"), b"---\nIris\n$\n").unwrap();
         edit(&world, "tinyworld.obj", 21, |item| {
             let old = "\n~\n25 1209979008 16385\n0 0 0 0\n";
             assert!(item.contains(old), "{item}");
@@ -11498,6 +11511,15 @@ fn slayings_with_a_sounding_corpse_template() {
     // The timer draws even if nothing is heard.
     for telling in &sounding.tellings {
         assert!(telling.drawn.contains(&("time passes".to_owned(), (0, 5))));
+        for (step, copy) in [
+            ("the server starts", false),
+            ("the server starts again", true),
+            ("the copy is gone", false),
+        ] {
+            let heard = |delay| telling.drawn.contains(&(step.to_owned(), (0, delay)));
+            assert!(heard(SOUNDING[1].2), "{step}");
+            assert_eq!(heard(45), copy, "{step}");
+        }
     }
 }
 

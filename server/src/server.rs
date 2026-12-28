@@ -193,7 +193,6 @@ impl<H: Host> Server<H> {
         game.play(&mut sessions)
             .first_lists(options)
             .map_err(|why| failed(&why))?;
-        sessions.read_addresses(&addresses.unwrap_or_default(), &mut game);
         let mut server = Server {
             host,
             who: Check::opened(),
@@ -211,6 +210,11 @@ impl<H: Host> Server<H> {
         let going = server.game.zones.start();
         server.play().go_on(going);
         server.game.brings_back_the_corpse();
+        // TrackingSystem.Load may read the belongings of old names.
+        // Their first sounds are drawn after the last corpse is back.
+        server
+            .sessions
+            .read_addresses(&addresses.unwrap_or_default(), &mut server.game);
         server
             .host
             .observes(Moment::Started(now, &server.game.random));
