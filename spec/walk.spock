@@ -11,7 +11,7 @@
 // or mana, so the map types it only if the player allowed that, and only if no exits lead there.
 //
 // Writers of each field:
-//   exits   nobody: the world
+//   exits   the game: a gate can open onto a different room
 //   here    the game, for a step of the walk, a line of the player's, or another's spell
 //   seen    the page: the rooms the character has been in
 //   danger  the player, and a death
@@ -19,7 +19,7 @@
 //   plan    the page: the rest of the walk. Its first step is typed, and not yet answered
 //   open    the page: the rooms that it shows as within reach
 //
-// Left out: doors, a room that carries the character on, and commands that work in one room only.
+// Left out: door costs and delays, rides and commands that work in one room only.
 
 type Room = 0..ROOMS;
 
@@ -190,6 +190,20 @@ impl Walks {
         self.arrives(target(self.plan.head()), self.plan.tail())
     }
 
+    // A gate shut before the move and opens again somewhere else. Keep
+    // the changing gates in one room to bound the number of worlds.
+    action reroutes(self, room: Room) -> Walks {
+        require self.here == HOME && self.plan.len() > 0;
+        require self.plan.head() != Recall;
+        require room != self.here && !((self.here, room) in self.exits);
+        let expected = target(self.plan.head());
+        Self {
+            ..self,
+            exits: (self.exits - {(self.here, expected)}) | {(self.here, room)},
+            plan: [],
+        }.drawn()
+    }
+
     action refused(self) -> Walks {
         require self.plan.len() > 0;
         Self {
@@ -205,6 +219,7 @@ impl Walks {
                 self.marks(room),
                 self.unmarks(room),
                 self.picks(room),
+                self.reroutes(room),
             },
             self.recalls(),
             self.allows(),
@@ -214,11 +229,16 @@ impl Walks {
         }
     }
 
-    // A walk never leads through a dangerous room.
+    // Avoid marked rooms and take only exits still leading where expected.
     fn walks_are_safe(self) -> Bool {
-        all i in 0..self.plan.len() {
+        let safe = all i in 0..self.plan.len() {
             !(target(self.plan[i]) in self.danger)
-        }
+        };
+        safe
+        && (
+            self.plan.len() == 0 || self.plan.head() == Recall
+            || (self.here, target(self.plan.head())) in self.exits
+        )
     }
 
     // The map types the recall only if it may, and exits do not lead there.

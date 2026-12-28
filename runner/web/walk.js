@@ -50,13 +50,17 @@ export class Walker {
 
   step() {
     const { atlas, name, steps, at } = this.walk;
-    const { from, dir, line } = steps[at];
+    const { from, to, dir, line } = steps[at];
     const going = `Walking to ${name}: ${steps.length - at} to go. Escape stops.`;
     if (dir !== undefined) {
       const exit = atlas.rooms.get(from)?.exits[dir];
       const door = exit?.closed ? doorWord(exit) : null;
       if (!exit || (exit.closed && door === null)) {
         this.stop(`Stopped walking: the way ${WORDS[dir]} is gone.`);
+        return;
+      }
+      if (exit.to !== to) {
+        this.stop(`Stopped walking: the way ${WORDS[dir]} now leads somewhere else.`);
         return;
       }
       this.say(going);

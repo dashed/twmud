@@ -39,10 +39,10 @@ function infoOf(num) {
   return { num, name: `Room ${num}`, zone: { num: 1, name: 'World' }, exits };
 }
 
-function arrive(num) {
+function arrive(num, info = infoOf(num)) {
   const from = here;
   here = num;
-  atlas.enter(infoOf(num), from);
+  atlas.enter(info, from);
   walker.arrived(num);
 }
 
@@ -74,6 +74,19 @@ const ACTIONS = {
   steps() {
     const { steps, at } = walker.walk;
     arrive(steps[at].to);
+  },
+  reroutes(room) {
+    const { steps, at } = walker.walk;
+    const { dir, to: old } = steps[at];
+    // The closed gate hides its destination. On opening, the game tells us
+    // where it leads. Keep the same direction in the room's list of exits.
+    const closed = infoOf(here);
+    closed.exits[dir] = { door: 'gate', closed: true };
+    arrive(here, closed);
+    world = world.map(([a, b]) => [a, a === here && b === old ? room : b]);
+    const opened = infoOf(here);
+    opened.exits[dir].door = 'gate';
+    arrive(here, opened);
   },
   refused() { walker.late(); },
 };

@@ -296,6 +296,14 @@ test('a walk stops where it does not know the way any more', (t) => {
   atlas.enter(info(51, { e: { to: 50 } }), null);
   walker.start(atlas, 1, 50);
   stopped(/No way to R50 that you know of/);
+
+  // The next room now reports that east goes to R7, marked above.
+  atlas.rooms.get(3).danger = false;
+  const before = sent.length;
+  walker.start(atlas, 1, 4);
+  enter(2, { w: { to: 1 }, e: { to: 7 } });
+  assert.deepEqual(sent.slice(before), ['east'], 'no second move into R7');
+  stopped(/east now leads somewhere else/);
 });
 
 test('a walk opens a door, and goes round one that does not open', (t) => {
