@@ -112,7 +112,7 @@ static struct {
     long offset;
 } fault;
 
-static void give_up(const char *what)
+static _Noreturn void give_up(const char *what)
 {
     fprintf(stderr, "lockstep: pulse %lu: %s\n", pulse, what);
     _exit(1);
