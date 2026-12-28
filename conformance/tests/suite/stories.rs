@@ -8062,9 +8062,6 @@ fn gods(seed: u64) -> History {
         );
         world
     });
-    // Stats counts every byte of input. Until both servers offer GMCP,
-    // use terminals that answer only the other options, including echo.
-    let story = story.ignoring_gmcp();
     let story = with(story, people([GUARDS, PARK, GONE, GUARDS]))
         .player(DEE, god(DEE, 10, GUARDS), false)
         .player(EVE, lesser, false)
@@ -8077,6 +8074,9 @@ fn gods(seed: u64) -> History {
         .log_in(FAY)
         .log_in(GOD)
         .log_in(DEE);
+    // Stats counts 22 typed bytes and three 3-byte replies for each login.
+    // These six terminals refuse GMCP and answer both echo controls.
+    // Adding the long line and its CRLF gives 6 * 31 + 262 = 448 bytes.
     // The warning has already been written when the command asks for the totals.
     let long = format!("stats {}", " ".repeat(game::commands::LONGEST_LINE));
     let story = story.step("a long line", &[(GOD, &long)], 2);
@@ -11316,6 +11316,7 @@ fn check_gods(seed: u64) {
         ("zexit", GOD, "399            3054 Sanctuary Proper"),
         ("a long line", GOD, "Line too long. Truncated to:"),
         ("a long line", GOD, "Time up:    "),
+        ("a long line", GOD, "Input:      448 "),
         (
             "bob is turned out",
             BOB,

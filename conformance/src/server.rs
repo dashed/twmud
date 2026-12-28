@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use crate::compile::{self, Build};
 use crate::repo;
-use tw::telnet::{GMCP, IAC, Parser, encode_input, page};
+use tw::telnet::{Parser, encode_input, page};
 
 /// In the log: somebody who has left the game would do something still, or something would be done
 /// to them. Whoever has left stays in memory until the pulse is over, for whoever has a pointer to
@@ -484,8 +484,6 @@ pub struct Client {
     parser: Parser,
     /// Listens only. Every reply still comes from the actual client.
     observer: Option<Parser>,
-    /// A plain terminal that leaves a GMCP offer unanswered.
-    pub(crate) ignores_gmcp: bool,
     unread: Vec<u8>,
     pub(crate) page: Option<Box<dyn Page>>,
     transcript: Vec<u8>,
@@ -559,7 +557,6 @@ impl Client {
             stream,
             parser,
             observer: None,
-            ignores_gmcp: false,
             unread: Vec::new(),
             page: None,
             transcript: Vec::new(),
@@ -613,20 +610,7 @@ impl Client {
                 if let Some(echo) = out.local_echo {
                     self.hidden = !echo;
                 }
-                if self.ignores_gmcp {
-                    // The parser replies to each option with IAC, verb, option.
-                    // Even this terminal answers the echo controls.
-                    let (replies, rest) = out.reply.as_chunks::<3>();
-                    assert!(rest.is_empty());
-                    for reply in replies {
-                        assert_eq!(reply[0], IAC);
-                        if reply[2] != GMCP {
-                            self.send_raw(reply);
-                        }
-                    }
-                } else {
-                    self.send_raw(&out.reply);
-                }
+                self.send_raw(&out.reply);
                 if let Some(page) = &mut self.page {
                     let mut messages = Vec::new();
                     page::to_page(&out, |kind, body| {

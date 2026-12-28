@@ -100,7 +100,6 @@ fn first_pulse_after<'a>(steps: impl IntoIterator<Item = &'a Step>) -> u64 {
 pub struct History {
     pub name: &'static str,
     pub seed: u64,
-    ignore_gmcp: bool,
     /// Makes a fresh world with this name.
     pub world: fn(&str) -> World,
     pub players: Vec<Player>,
@@ -113,19 +112,12 @@ impl History {
         History {
             name,
             seed,
-            ignore_gmcp: false,
             world,
             players: Vec::new(),
             steps: Vec::new(),
             first_name_trial: None,
         }
         .then("the server starts", Act::Start, 0)
-    }
-
-    /// Leave GMCP offers unanswered on both sides in this history alone.
-    pub fn ignoring_gmcp(mut self) -> History {
-        self.ignore_gmcp = true;
-        self
     }
 
     /// Someone who last played an hour before.
@@ -621,13 +613,8 @@ pub fn with_pages(
             Act::Connect(who) => {
                 let player = history.players.iter().find(|p| p.name == *who).unwrap();
                 let server = held.as_mut().unwrap();
-                if history.ignore_gmcp {
-                    assert!(!player.gmcp);
-                    server.connect_ignoring_gmcp();
-                } else {
-                    let page = if player.gmcp { page_for(who) } else { None };
-                    server.with_page(player.gmcp, page);
-                }
+                let page = if player.gmcp { page_for(who) } else { None };
+                server.with_page(player.gmcp, page);
                 r.connected.push(who.clone());
             }
             Act::HangUp(who) | Act::HangUpOlder(who) => {

@@ -307,6 +307,7 @@ fn colours(build: Build) {
     assert!(page.transcript().contains("\x1b[35;1mFLoWeR"));
     assert!(!page.transcript().contains("$C"));
     let mut plain = server.watching_refusal().unwrap();
+    assert_eq!(plain.sent, 3, "one IAC DONT GMCP before the name");
     plain.create("Plain", "secret1");
     plain.enter_game();
     assert!(!coloured(&mut plain), "colour nobody asked for");

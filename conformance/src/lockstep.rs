@@ -275,13 +275,6 @@ impl<'w> Held<'w> {
         });
     }
 
-    /// Like `connect(false)`, but the client stays silent about GMCP.
-    pub(crate) fn connect_ignoring_gmcp(&mut self) {
-        self.connect(false);
-        let new = self.connections.last_mut().expect("the new connection");
-        new.client.ignores_gmcp = true;
-    }
-
     /// Somebody who is not a player connects, and hangs up.
     pub fn stranger(&self) {
         drop(self.server.dial(false));
