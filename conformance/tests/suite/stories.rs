@@ -4499,6 +4499,8 @@ fn tell(history: &History) -> (Seen, Telling) {
             let rooms = side.world.lib().join("world");
             let open = fs::read_to_string(rooms.join("opened.bak")).unwrap();
             let done = fs::read_to_string(rooms.join("opened")).unwrap();
+            let name = fs::read_to_string(rooms.join("unwritten")).unwrap();
+            assert_eq!(name, "#40008\n~\nEmpty\n~\n148 0 0\nS\n");
             assert_eq!(open, "#40008\n40008~\nEmpty~\n148 256 0 9 \nS\n");
             assert_eq!(done, "#40008\n40008~\n~\n148 256 0 9 \nS\n");
         }
@@ -7684,6 +7686,21 @@ fn editing_a_room(mut story: History) -> History {
         (edit, GOD, "look with sound.@"),
         (edit, EVE, "at 40006 look bell"),
         (edit, GOD, "at 40006 edit exit up 40007"),
+        // The editor can leave a real, blank string. Reading it back
+        // from the room file makes an empty exit field absent again.
+        ("blank door", GOD, "at 40006 edit exit up 40007 3 -1"),
+        ("blank door", GOD, "@"),
+        ("blank door", EVE, "at 40006 edit exdsc up"),
+        ("blank door", EVE, "@"),
+        ("blank door", GOD, "at 40006 look up"),
+        ("blank door", GOD, "at 40006 stat room"),
+        ("blank door", GOD, ""),
+        ("blank door", GOD, "at 40006 open latch up"),
+        ("blank door", GOD, "rsave 40006 40006 hatch"),
+        ("read door", GOD, "rload 40006 40006 hatch"),
+        ("read door", GOD, "at 40006 look up"),
+        ("read door", GOD, "at 40006 stat room"),
+        ("read door", GOD, ""),
         (edit, EVE, "at 40006 edit exdsc up"),
         (edit, GOD, "at 40006 edit exit up -1"),
         (edit, GOD, "at 40006 edit fs 7 indoors"),
@@ -7697,6 +7714,7 @@ fn editing_a_room(mut story: History) -> History {
         (ends, EVE, "at 40008 edit description"),
         (ends, EVE, ".m"),
         (ends, GOD, "rsave 40008 40008 opened"),
+        ("unwritten description", GOD, "at 40008 stat room"),
         (ends, EVE, "@"),
         (ends, GOD, "rsave 40008 40008 opened"),
         (ends, EVE, "at 40008 edit description"),
@@ -7706,6 +7724,9 @@ fn editing_a_room(mut story: History) -> History {
         (ends, GOD, "rsave 40008 40008 underwater"),
         (ends, GOD, "rload 40008 40008 blank"),
         (ends, EVE, "at 40008 edit name"),
+        ("unwritten name", EVE, ".m"),
+        ("unwritten name", GOD, "rsave 40008 40008 unwritten"),
+        ("unwritten name", GOD, "at 40008 stat room"),
         (ends, GOD, "purge room 40008"),
         (ends, EVE, "at 40008 look"),
         ("three bells", DEE, "at 399 edit name"),
@@ -10514,6 +10535,27 @@ fn check_gods(seed: u64) {
         );
     }
     told.are_read_in(&[("reading the bank", DEE, "Done.")], &[]);
+    told.are_read_in(
+        &[
+            ("blank door", GOD, "The  is closed."),
+            ("blank door", GOD, "I see no latch there."),
+            ("read door", GOD, "You see nothing special."),
+            ("read door", GOD, "Direction up . Keyword : None"),
+            ("read door", GOD, "UNDEFINED"),
+        ],
+        &[
+            ("blank door", GOD, "You see nothing special."),
+            ("blank door", GOD, "Direction up . Keyword : None"),
+            ("blank door", GOD, "UNDEFINED"),
+        ],
+    );
+    told.are_read_in(
+        &[
+            ("unwritten name", GOD, "Room name: , Of zone : 148."),
+            ("unwritten description", GOD, "Description:"),
+        ],
+        &[("unwritten description", GOD, "(null)")],
+    );
     let notice = "scrambles reality.";
     told.are_read_in(
         &[

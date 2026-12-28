@@ -290,6 +290,7 @@ gods	model	spec/room_edit.spock	bug_keeps_the_old_field	step_property(Field::nob
 gods	model	spec/room_edit.spock	bug_the_writer_is_not_told	step_property(Field::nobody_is_left)	any
 gods	model	spec/room_edit.spock	bug_only_checks_at_first	step_property(Field::what_is_visible)	any
 gods	model	spec/room_edit.spock	bug_asks_without_permission	step_property(Field::still_needs_permission)	any
+gods	model	spec/room_edit.spock	bug_an_empty_line_is_lost	step_property(Field::has_text)	any
 gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
 gods	live	suite	stories::commands_of_gods_do_the_same_again	ok	any
 gods	live	suite	stories::only_a_player_can_be_a_god	ok	any

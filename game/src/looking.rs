@@ -159,14 +159,14 @@ fn look_ahead(game: &mut impl Eyes, who: CharacterId, direction: Direction) {
         is_immortal(is, &game.world().rank(who)) || flags.affected.has(AffectFlags::SCRYING);
     let room = world.room_of(who).and_then(|room| world.room(room));
     let exit = room.and_then(|room| room.exits[direction].clone());
-    match exit.as_ref().map(|exit| exit.description.as_bytes()) {
-        None | Some([]) => game.tell(who, "You see nothing special.\n\r"),
+    match exit.as_ref().and_then(|exit| exit.description.present()) {
+        None => game.tell(who, "You see nothing special.\n\r"),
         Some(text) => game.tell(who, text),
     }
     if let Some(exit) = &exit {
         let door = first_letters(exit.keyword.as_bytes());
         let has = |flag| exit.flags.has(flag);
-        let state: &[u8] = if exit.keyword.as_bytes().is_empty() {
+        let state: &[u8] = if exit.keyword.present().is_none() {
             b""
         } else if has(DoorFlags::CLOSED) {
             match door == b"secret" || has(DoorFlags::SECRET) {

@@ -83,12 +83,40 @@ pub struct River {
     pub direction: i8,
 }
 
+/// The room reader treats an empty keyword or exit description as absent.
+/// In the game the editor can finish with @ alone. Until the room is read
+/// back, Look, Stat and a direction given to Open can tell the difference.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExitText(Option<Text>);
+
+impl ExitText {
+    pub fn present(&self) -> Option<&[u8]> {
+        self.0.as_ref().map(Text::as_bytes)
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        self.present().unwrap_or_default()
+    }
+
+    pub(in crate::world) fn write(&mut self, text: Option<&[u8]>) {
+        self.0 = text.map(Text::from);
+    }
+}
+
+/// `fread_string_or_null` in db.utility.c.
+impl<T: Into<Text>> From<T> for ExitText {
+    fn from(text: T) -> Self {
+        let text = text.into();
+        Self((!text.is_empty()).then_some(text))
+    }
+}
+
 /// A way out of a room, to one side: the way back is another exit, or there is none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exit {
-    pub description: Text,
+    pub description: ExitText,
     /// What the door is called.
-    pub keyword: Text,
+    pub keyword: ExitText,
     pub flags: DoorFlags,
     /// Below 0 it is no item.
     pub key: ItemNumber,
@@ -320,8 +348,8 @@ fn exit(file: &mut Reader, direction: Direction) -> Result<Exit, LoadError> {
     let keyword = file.text()?;
     file.line("the numbers of an exit")?;
     let exit = Exit {
-        description,
-        keyword,
+        description: description.into(),
+        keyword: keyword.into(),
         flags: DoorFlags(file.number("the state of a door")?),
         key: ItemNumber(file.number("the key of a door")?),
         to: RoomNumber(file.number("where an exit leads")?),

@@ -1226,8 +1226,10 @@ static void answer(char *request)
 
         fprintf(answers, "%d %d\n", !!HAS_GCMD(who, GCMD_REDIT),
                 door && d && d->str == &door->general_description);
-        if (door)
+        if (door && door->general_description)
             put_text("door", door->general_description);
+        else if (door)
+            fputs("unwritten\n", answers);
         return;
     } else if (IS("floor", 1)) {
         struct char_data *who = curr_character(player(word[1]));

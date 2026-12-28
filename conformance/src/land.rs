@@ -889,8 +889,8 @@ impl<'a> Ours<'a> {
             room.extras = is.extras.clone();
             for (direction, exit) in &is.exits {
                 room.exits[*direction] = Some(template::Exit {
-                    description: exit.description.clone(),
-                    keyword: exit.keyword.clone(),
+                    description: exit.description.clone().into(),
+                    keyword: exit.keyword.clone().into(),
                     flags: DoorFlags(exit.flags as i16),
                     key: ItemNumber::NONE,
                     to: RoomNumber(exit.to),

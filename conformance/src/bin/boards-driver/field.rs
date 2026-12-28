@@ -15,8 +15,15 @@ pub(super) const LOST: &str = "You have nothing left to write on.";
 pub(super) type Told = BTreeSet<&'static str>;
 
 #[derive(Debug, PartialEq, Eq)]
+pub(super) enum Description {
+    Gone,
+    Unwritten,
+    Written(Vec<u8>),
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct Seen {
-    pub description: Option<Vec<u8>>,
+    pub description: Description,
     pub allowed: Told,
     pub writes: Told,
 }
@@ -33,7 +40,8 @@ pub(super) trait Workshop: Server {
 fn read(server: &mut dyn Workshop, told: Told, changed: Told) -> Value {
     let now = server.seen();
     json!({
-        "here": now.description.is_some(),
+        "here": now.description != Description::Gone,
+        "written": matches!(now.description, Description::Written(_)),
         "writes": now.writes,
         "allowed": now.allowed,
         "told": told,
@@ -57,6 +65,12 @@ pub(super) fn drive(mut server: Box<dyn Workshop>, wrong: bool) {
             return (true, last.clone());
         };
         let was = server.seen();
+        // Keep the planted difference to the owner and the notice.
+        let skipped = wrong
+            && action == "replace"
+            && args[0] == "true"
+            && !was.writes.is_empty()
+            && was.description == Description::Unwritten;
         let mut told = Told::new();
         let mut changed = Told::new();
         let p = || BOTH.into_iter().find(|p| *p == args[0]).unwrap();
@@ -64,7 +78,7 @@ pub(super) fn drive(mut server: Box<dyn Workshop>, wrong: bool) {
             "allow" => server.allow(p(), args[1] == "true"),
             "begin" => {
                 told = server.edit(p(), "exdsc north");
-                if was.description.is_none() || !was.allowed.contains(p()) {
+                if was.description == Description::Gone || !was.allowed.contains(p()) {
                     assert!(told.is_empty());
                     assert_eq!(was, server.seen());
                     return (false, last.clone());
@@ -74,7 +88,7 @@ pub(super) fn drive(mut server: Box<dyn Workshop>, wrong: bool) {
                 let remains = args[0] == "true";
                 // The planted fault retargets the same exit instead of
                 // replacing it. The old writer must have been told.
-                if !(wrong && remains && !was.writes.is_empty()) {
+                if !skipped {
                     told = server.edit(GOD, "exit north -1");
                 }
                 if remains {
@@ -97,26 +111,39 @@ pub(super) fn drive(mut server: Box<dyn Workshop>, wrong: bool) {
             }
             "line" => {
                 let ends = args[1] == "true";
-                let line = if ends { "lamp@" } else { "lamp" };
+                let blank = ends && was.description == Description::Unwritten;
+                let line = match (blank, ends) {
+                    (true, _) => "@",
+                    (_, true) => "lamp@",
+                    _ => "lamp",
+                };
                 if server.says(p(), line).contains(LOST) {
                     told.insert(p());
                 }
-                let mut text = was.description.expect("a writer has an exit");
-                let now = server.seen().description.expect("still a door");
-                if now != text {
-                    text.extend_from_slice(b"lamp");
+                let now = server.seen().description;
+                if now != was.description {
+                    let mut text = match was.description {
+                        Description::Gone => panic!("a writer has an exit"),
+                        Description::Unwritten => Vec::new(),
+                        Description::Written(text) => text,
+                    };
+                    if !blank {
+                        text.extend_from_slice(b"lamp");
+                    }
                     if !ends {
                         text.extend_from_slice(b"\n\r");
                     }
-                    assert_eq!(now, text);
+                    assert_eq!(now, Description::Written(text));
                     changed.insert(p());
                 }
             }
             _ => panic!("no such action {action}"),
         }
-        let skipped = wrong && action == "replace" && args[0] == "true" && !was.writes.is_empty();
         if matches!(action, "replace" | "begin") && !skipped {
-            assert!(server.seen().description.is_none_or(|text| text.is_empty()));
+            assert!(!matches!(
+                server.seen().description,
+                Description::Written(_)
+            ));
         }
         last = read(&mut *server, told, changed);
         (true, last.clone())

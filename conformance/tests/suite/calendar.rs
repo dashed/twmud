@@ -507,7 +507,7 @@ fn pirates_leave_a_pier_that_is_gone() {
                 assert_eq!(way.to, RoomNumber(525));
                 assert_eq!(way.key, ItemNumber::NONE);
                 assert_eq!(way.flags.0, 0);
-                assert!(way.description.is_empty() && way.keyword.is_empty());
+                assert!(way.description.present().is_none() && way.keyword.present().is_none());
             }
             let more = if gone { 3 } else { 2 };
             let crew = if hour < 15 { 7 } else { 7 + more };

@@ -708,8 +708,8 @@ fn hunts(world: &mut World, who: CharacterId) {
     let here = world.room_of(who).unwrap();
     let to = RoomNumber(1);
     let next_door = Exit {
-        description: Text::default(),
-        keyword: Text::default(),
+        description: Default::default(),
+        keyword: Default::default(),
         flags: DoorFlags(0),
         key: ItemNumber::NONE,
         to,

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use conformance::session::{Game, hex, state, unhex};
 
-use super::field::{BOTH, LOST, Seen, Told, Workshop};
+use super::field::{BOTH, Description, LOST, Seen, Told, Workshop};
 use super::{ELSEWHERE, FILE, GOD, OTHER_FILE, ROOM, Server, Way};
 
 /// A shape in which somebody can write.
@@ -253,7 +253,7 @@ impl Workshop for Cpp {
     fn seen(&mut self) -> Seen {
         let mut allowed = Told::new();
         let mut writes = Told::new();
-        let mut description = None;
+        let mut description = Description::Gone;
         for p in BOTH {
             let name = &self.people[p].0;
             let answer = self.game.ask(&format!("doorway {name}"));
@@ -264,9 +264,11 @@ impl Workshop for Cpp {
             if writing == "1" {
                 writes.insert(p);
             }
-            let text = answer
-                .get(1)
-                .map(|row| unhex(row.strip_prefix("door ").unwrap()));
+            let text = match answer.get(1).map(String::as_str) {
+                None => Description::Gone,
+                Some("unwritten") => Description::Unwritten,
+                Some(row) => Description::Written(unhex(row.strip_prefix("door ").unwrap())),
+            };
             if p == BOTH[0] {
                 description = text;
             } else {

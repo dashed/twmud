@@ -148,7 +148,7 @@ pub struct Door {
 impl Door {
     pub fn new(exit: &Exit) -> Door {
         Door {
-            named: !exit.keyword.is_empty(),
+            named: exit.keyword.present().is_some(),
             closed: exit.flags.has(DoorFlags::CLOSED),
             secret: exit.flags.has(DoorFlags::SECRET),
         }

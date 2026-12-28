@@ -229,20 +229,18 @@ pub fn find(
     direction: &[u8],
 ) -> Result<Direction, NoDoor> {
     let room = world.room_of(who).and_then(|room| world.room(room));
-    let keyword = |way: Direction| {
-        let exit = room?.exits[way].as_ref()?;
-        Some(exit.keyword.as_bytes())
-    };
+    let exit = |way: Direction| room?.exits[way].as_ref();
     if direction.is_empty() {
         let named = |way: &Direction| {
-            keyword(*way).is_some_and(|names| !names.is_empty() && is_named(what, names))
+            let names = exit(*way).and_then(|exit| exit.keyword.present());
+            names.is_some_and(|names| is_named(what, names))
         };
         let way = Direction::ALL.into_iter().find(named);
         return way.ok_or(NoDoor::NotHere);
     }
     let way = Direction::typed(direction).ok_or(NoDoor::NotAWay)?;
-    match keyword(way) {
-        Some(b"") => Ok(way),
+    match exit(way).ok_or(NoDoor::NotThere)?.keyword.present() {
+        None => Ok(way),
         Some(names) if is_named(what, names) && what != b"secret" => Ok(way),
         _ => Err(NoDoor::NotThere),
     }
@@ -466,7 +464,7 @@ fn unlock_door(stage: &mut impl Stage, who: CharacterId, way: Direction, by: Met
         ),
         Method::Pick => ("$n picks the lock.", "$n skillfully picks the lock of the "),
     };
-    let act = if exit.keyword.is_empty() {
+    let act = if exit.keyword.present().is_none() {
         Act::new(plain, who).hidden()
     } else {
         Act::new(Phrase::from(named).words(name(exit)).then("."), who)
@@ -538,7 +536,7 @@ pub fn open(stage: &mut impl Stage, who: CharacterId, way: Direction) {
     };
     let names = exit.keyword.as_bytes();
     let hidden = names == b"secret" || exit.flags.has(DoorFlags::SECRET);
-    let text = match hidden && !names.is_empty() {
+    let text = match hidden && exit.keyword.present().is_some() {
         true => Phrase::from("$n reveals a hidden passage!"),
         false => Phrase::from("$n opens the ").words(name(exit)).then("."),
     };

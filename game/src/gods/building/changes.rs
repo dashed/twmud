@@ -183,8 +183,8 @@ fn changes_exit(
         exit.key = key;
     } else {
         let exit = Exit {
-            description: Text::default(),
-            keyword: Text::default(),
+            description: Default::default(),
+            keyword: Default::default(),
             to,
             flags,
             key,

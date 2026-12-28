@@ -38,7 +38,6 @@ use game::world::live::{
 use game::world::live::{CharacterId, Gone, Here, Item, ItemId, Place, RoomId, Things, World};
 use game::world::number::{Direction, ItemNumber, MonsterNumber, RoomNumber, ZoneNumber};
 use game::world::template::{self, Exit, Immunity};
-use game::world::text::Text;
 use game::zones::Sweeps;
 use rules::position::Position;
 
@@ -610,8 +609,8 @@ impl<'a> Ours<'a> {
         here.flags = setting.flags;
         for (way, to, flags) in &setting.exits {
             here.exits[*way] = Some(Exit {
-                description: Text::default(),
-                keyword: Text::default(),
+                description: Default::default(),
+                keyword: Default::default(),
                 flags: *flags,
                 key: ItemNumber::NONE,
                 to: to.room(),
@@ -621,8 +620,8 @@ impl<'a> Ours<'a> {
         for (way, from, flags) in back {
             let from = world.find_room(from.room()).unwrap();
             world.room_mut(from).unwrap().exits[way.opposite()] = Some(Exit {
-                description: Text::default(),
-                keyword: Text::default(),
+                description: Default::default(),
+                keyword: Default::default(),
                 flags: *flags,
                 key: ItemNumber::NONE,
                 to: Where::Here.room(),

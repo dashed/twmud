@@ -14,11 +14,13 @@ type Fault =
     | NoWord
     | OnceAllowed
     | AsksWithoutPermission
+    | LosesBlank
 
 const FAULT: Fault;
 
 struct Field {
     here: Bool,
+    written: Bool,
     allowed: Set<Builder>,
     writes: Set<Builder>,
     // What happened in the last step.
@@ -34,6 +36,7 @@ impl Field {
     action init() -> Field {
         Field {
             here: true,
+            written: false,
             allowed: {},
             writes: {},
             #replaced: false,
@@ -70,6 +73,7 @@ impl Field {
         let ready = self.rest();
         Self {
             ..ready,
+            written: false,
             writes: if FAULT == TwoAtOnce { self.writes | {p} } else { {p} },
             #replaced: true,
             #new_writer: {p},
@@ -77,13 +81,14 @@ impl Field {
         }
     }
 
-    // An immediate text, a reload, the removal of an exit or the room,
-    // or a new room of the same number. Only this action can change here.
+    // Remove the exit, with or without a new exit in its place.
+    // Only this action can change here.
     action replace(self, remains: Bool) -> Field {
         let ready = self.rest();
         Self {
             ..ready,
             here: remains,
+            written: false,
             #replaced: true,
             writes: if FAULT == OldField { self.writes } else { {} },
             told: if FAULT == NoWord { {} } else { self.writes },
@@ -94,8 +99,11 @@ impl Field {
         require p in self.writes;
         let ready = self.rest();
         let may = p in self.allowed || FAULT == OnceAllowed;
+        // A final line on a fresh field is @ alone, with no letters to show.
+        let blank = last && !self.written;
         Self {
             ..ready,
+            written: self.written || (may && !(blank && FAULT == LosesBlank)),
             #typed: {p},
             changed: if may { {p} } else { {} },
             writes: if may && !last { self.writes } else { self.writes - {p} },
@@ -163,6 +171,13 @@ impl Field {
         next.#replaced ==> next.writes == next.#new_writer && next.told == self.writes
     }
 
+    // A replacement in this model is a freshly opened field, a door
+    // removed, or a fresh door. The first accepted line supplies text,
+    // even if it is @ alone. Leaving and asking for space supply none.
+    fn has_text(self, next: Field) -> Bool {
+        next.written == (!next.#replaced && (self.written || next.changed != {}))
+    }
+
     fn still_needs_permission(self, next: Field) -> Bool {
         all p: Builder {
             p in next.#asked
@@ -192,6 +207,7 @@ model room_text {
         Field::nobody_is_left,
         Field::what_is_visible,
         Field::still_needs_permission,
+        Field::has_text,
     ];
     deadlock = false;
 }
@@ -266,4 +282,12 @@ model bug_asks_without_permission {
     invariants = [];
     step_properties = [Field::still_needs_permission];
     expect = step_property(Field::still_needs_permission);
+}
+
+model bug_an_empty_line_is_lost {
+    ..two_builders;
+    const FAULT = LosesBlank;
+    invariants = [];
+    step_properties = [Field::has_text];
+    expect = step_property(Field::has_text);
 }

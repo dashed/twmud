@@ -535,8 +535,8 @@ fn describe_exits(lines: &mut Lines, exits: &PerDirection<Option<game::world::te
     for (direction, exit) in exits.iter() {
         let Some(exit) = exit else { continue };
         lines.put("exit", direction.number());
-        lines.text("exit.description", &exit.description);
-        lines.text("exit.keyword", &exit.keyword);
+        lines.put("exit.description", readable(exit.description.as_bytes()));
+        lines.put("exit.keyword", readable(exit.keyword.as_bytes()));
         lines.put("exit.info", exit.flags.0);
         lines.put("exit.key", exit.key);
         lines.put("exit.to_room", exit.to);

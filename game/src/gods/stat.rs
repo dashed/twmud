@@ -176,18 +176,9 @@ fn of_a_room(game: &impl Scene, who: CharacterId, here: RoomId) -> Option<Sheet>
 
 fn leads(sheet: &mut Sheet, direction: &str, exit: &template::Exit) {
     sheet.form(format_args!("Direction {direction} . Keyword : "));
-    sheet.named(
-        "",
-        match exit.keyword.as_bytes() {
-            b"" => &b"None"[..],
-            keyword => keyword,
-        },
-    );
+    sheet.named("", exit.keyword.present().unwrap_or(b"None"));
     sheet.put("Description:\n\r  ");
-    sheet.put(match exit.description.as_bytes() {
-        b"" => b"UNDEFINED\n\r",
-        description => description,
-    });
+    sheet.put(exit.description.present().unwrap_or(b"UNDEFINED\n\r"));
     let (flags, key, to) = (exit.flags.names(), exit.key, exit.to);
     sheet.line(format_args!(
         "Exit flag: {flags} \n\rKey no: {key}\n\rTo room (R-Number): {to}"

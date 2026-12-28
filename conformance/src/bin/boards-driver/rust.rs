@@ -33,7 +33,7 @@ use game::world::live::{CharacterId, Place, Player, RoomId, Things, World};
 use game::world::number::{Direction, ItemNumber, MonsterNumber};
 use game::world::template::Notice;
 
-use super::field::{BOTH, LOST, Seen, Told, Workshop};
+use super::field::{BOTH, Description, LOST, Seen, Told, Workshop};
 use super::{FILE, GOD, OTHER_FILE, Server, Way};
 
 const BOARDS: [ItemNumber; 2] = [ItemNumber(3096), ItemNumber(3092)];
@@ -625,9 +625,13 @@ impl Workshop for Rust {
             }
         }
         let north = &world.room(self.rest.room).unwrap().exits[Direction::North];
-        let description = north
-            .as_ref()
-            .map(|way| way.description.as_bytes().to_vec());
+        let description = match north {
+            None => Description::Gone,
+            Some(way) => match way.description.present() {
+                None => Description::Unwritten,
+                Some(text) => Description::Written(text.to_vec()),
+            },
+        };
         Seen {
             description,
             allowed,

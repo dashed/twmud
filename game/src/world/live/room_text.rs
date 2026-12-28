@@ -20,40 +20,35 @@ pub(crate) fn same_extra(a: &Text, b: &Text) -> bool {
 
 impl Field {
     pub(crate) fn text<'a>(&self, room: &'a RoomTraits) -> Option<&'a [u8]> {
-        let text = match self {
-            Self::Name => &room.name,
-            Self::Description => return Some(room.description.as_bytes()),
-            Self::Keyword(way) => &room.exits[*way].as_ref()?.keyword,
-            Self::Way(way) => &room.exits[*way].as_ref()?.description,
+        Some(match self {
+            Self::Name => room.name.as_bytes(),
+            Self::Description => room.description.as_bytes(),
+            Self::Keyword(way) => room.exits[*way].as_ref()?.keyword.as_bytes(),
+            Self::Way(way) => room.exits[*way].as_ref()?.description.as_bytes(),
             Self::Extra(words) => {
                 let found = room
                     .extras
                     .iter()
                     .find(|extra| same_extra(words, &extra.keywords));
-                &found?.description
+                found?.description.as_bytes()
             }
-        };
-        Some(text.as_bytes())
+        })
     }
 
     fn put(&self, room: &mut RoomTraits, bytes: Option<&[u8]>) -> Option<()> {
-        let text = match self {
-            Self::Name => &mut room.name,
-            Self::Description => {
-                room.description.write(bytes);
-                return Some(());
-            }
-            Self::Keyword(way) => &mut room.exits[*way].as_mut()?.keyword,
-            Self::Way(way) => &mut room.exits[*way].as_mut()?.description,
+        match self {
+            Self::Name => room.name = Text::from(bytes.unwrap_or_default()),
+            Self::Description => room.description.write(bytes),
+            Self::Keyword(way) => room.exits[*way].as_mut()?.keyword.write(bytes),
+            Self::Way(way) => room.exits[*way].as_mut()?.description.write(bytes),
             Self::Extra(words) => {
                 let found = room
                     .extras
                     .iter_mut()
                     .find(|extra| same_extra(words, &extra.keywords));
-                &mut found?.description
+                found?.description = Text::from(bytes.unwrap_or_default());
             }
-        };
-        *text = Text::from(bytes.unwrap_or_default());
+        }
         Some(())
     }
 }
