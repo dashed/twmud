@@ -275,8 +275,8 @@ impl<H: Host> Turns<H> {
         };
         let tape = Tape::empty(bytes);
         let (recorder, progress) = record(live, tape.clone()).map_err(|why| why.to_string())?;
-        let folder = machine::install::timeline::Folder::hold(&first.lib)
-            .map_err(|why| why.to_string())?;
+        let folder =
+            machine::install::timeline::Folder::hold(&first.lib).map_err(|why| why.to_string())?;
         let origin = Origin::capture(&first.lib).map_err(|why| why.to_string())?;
         let game = Server::begin(recorder, &first, start)?;
         progress.status()?;
