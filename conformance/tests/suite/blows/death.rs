@@ -4,6 +4,7 @@
 use conformance::blow::{
     Body, Came, Estate, Lying, Ours, Person, Setting, Step, Verdict, Where, theirs,
 };
+use conformance::combat::Event;
 use ephyra::Source;
 use game::effects::change::Change;
 use game::effects::race;
@@ -160,7 +161,7 @@ fn deaths(g: &mut Source) -> (Setting, Vec<Step>, Vec<u32>) {
 }
 
 /// What comes of a death and is not so in every other one.
-const OUTCOMES: [(&str, Mark); 12] = [
+const OUTCOMES: [(&str, Mark); 11] = [
     ("a program of the zone is asked", Mark::Part("zone_death")),
     ("somebody dies in an arena", Mark::Part("arena")),
     (
@@ -185,7 +186,6 @@ const OUTCOMES: [(&str, Mark); 12] = [
         "somebody is followed no more",
         Mark::Text("stops following you"),
     ),
-    ("a program sees to somebody", Mark::Part("arena")),
 ];
 
 const DUST: &str = "somebody is dust";
@@ -196,6 +196,9 @@ const FULL: &str = "there are things in a corpse";
 const LEFT_OUT: &str = "a thing that nobody can keep is not in the corpse";
 const PACKED: &str = "what nobody can keep stays in a bag, and is in the corpse";
 const DEAR: &str = "a corpse costs something in the morgue";
+const LEFT_BY_SCRIPT: &str = "the one who died is gone without the usual departure";
+const HELPED: &str = "a program sees to somebody";
+const DECLINED: &str = "somebody an arena declines looks around at the portal";
 const TAKEN: &str = "a program takes somebody out of the game who has died in an arena";
 const RESTORED: &str = "somebody stays in a night of chaos, with all their strength";
 const AGAIN: &str = "somebody dies twice";
@@ -236,7 +239,26 @@ fn note(setting: &Setting, who: usize, came: &Came) {
     let has_paid = died.played.is_some() && is_mortal && !is_there;
     cover(has_paid, PAID);
     let is_out = !is_there && !Mark::Part("left").is_in(&came.events);
-    cover(is_out, TAKEN);
+    cover(is_out, LEFT_BY_SCRIPT);
+    // The program may concern a player who has just left the shape that died.
+    // Read whom it was actually asked about and what became of that body.
+    let asked = came.events.iter().find_map(|event| match event {
+        Event::Part(name, about) if name == "arena" => Some(usize::try_from(about[0]).unwrap()),
+        _ => None,
+    });
+    let answer = asked.map(|body| {
+        let answer = setting.people[body].estate.sees_to;
+        let survives = came.then.people[body].is_some();
+        let looks = came.events.iter().any(|event| {
+            matches!(event, Event::Part(name, about) if name == "look" && about[0] == body as i64)
+        });
+        assert_eq!(survives, answer != Verdict::Taken);
+        assert_eq!(looks, answer == Verdict::Nothing);
+        answer
+    });
+    cover(answer == Some(Verdict::Nothing), DECLINED);
+    cover(answer == Some(Verdict::Done), HELPED);
+    cover(answer == Some(Verdict::Taken), TAKEN);
     let is_restored = setting.is_chaos_night && Mark::Text("SAVE FAILED").is_in(&came.events);
     cover(is_restored, RESTORED);
     let has_a_shape = setting.people[who].shape_of.is_some();
@@ -257,6 +279,9 @@ fn whoever_dies_leaves_all_as_in_the_server() {
         LEFT_OUT,
         PACKED,
         DEAR,
+        LEFT_BY_SCRIPT,
+        DECLINED,
+        HELPED,
         TAKEN,
         RESTORED,
         AGAIN,

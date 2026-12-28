@@ -6629,7 +6629,7 @@ mpkill weakling
     look
     ]
   }
-  return 1
+  return ARENA_ANSWER
 }
 ",
     ),
@@ -10930,7 +10930,7 @@ fn is_for_programs(what: &Called) -> bool {
 ///
 /// The victims are as weak as the one of [`fights`], so they die whatever is drawn.
 fn programs_of_fights(seed: u64) -> History {
-    fn world(label: &str) -> World {
+    fn world(label: &str, answer: &str) -> World {
         let resets = [545, 546, 549, 550, 551, 552].map(|kind| format!("M 0 {kind} 1 {CAFE}"));
         // The one who leaves has a ring, too.
         let ring = format!("E 1 {RING} 5 1");
@@ -10971,6 +10971,7 @@ fn programs_of_fights(seed: u64) -> History {
             with_ways(room, "012345", &[])
         });
         for (file, text) in PROGRAMS_OF_FIGHTS {
+            let text = text.replace("ARENA_ANSWER", answer);
             fs::write(world.lib().join(file), text).unwrap();
         }
         world
@@ -11004,7 +11005,13 @@ fn programs_of_fights(seed: u64) -> History {
         log_flags: 1 << 3,
         ..in_room(GUARDS, GOD)
     };
-    History::new("programs-of-fights", seed, world)
+    // Only 1 spares somebody in death_prog. In arena_prog any nonzero answer suffices.
+    let makes: fn(&str) -> World = if seed == SEEDS[0] {
+        |label| world(label, "1")
+    } else {
+        |label| world(label, "2")
+    };
+    History::new("programs-of-fights", seed, makes)
         .player(GOD, reader, false)
         .player(ANN, ann, false)
         .player(BOB, healthy(BOB), false)
@@ -11071,6 +11078,8 @@ fn programs_of_fights_do_the_same() {
     told.are_read_in(
         &[
             ("fay dies", FAY, menu),
+            ("dee dies", DEE, "The city sees to you."),
+            ("eve dies", EVE, "A man in black appears before you"),
             ("fay dies", GOD, "[Propfay killed by "),
             (
                 "fay dies",
@@ -11078,7 +11087,12 @@ fn programs_of_fights_do_the_same() {
                 "[Saving player corpse: the corpse of Propfay]",
             ),
         ],
-        &[("dee dies", DEE, menu), ("eve dies", EVE, menu)],
+        &[
+            ("dee dies", DEE, menu),
+            ("eve dies", EVE, menu),
+            ("dee dies", DEE, "A man in black appears before you"),
+            ("eve dies", EVE, "The city sees to you."),
+        ],
     );
     told.are_read_in(
         &[
