@@ -7646,6 +7646,10 @@ fn auction(seed: u64) -> History {
         let lists = w.lib().join("eqlist.d/p");
         fs::create_dir_all(&lists).unwrap();
         fs::write(lists.join(ANN), b"the old list\n").unwrap();
+        // A later save under the original name would hide a stale list.
+        let other = w.lib().join("eqlist.d/a");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("azalea"), b"a stale list\n").unwrap();
         w
     };
     let fellow = Save {
