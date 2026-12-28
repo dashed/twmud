@@ -8683,7 +8683,13 @@ fn whoever_is_purged(seed: u64) -> History {
         );
         write(
             "progs/mobprogs/silver.prg",
-            "#define METAL \"Silver \"\n#include strike\n",
+            "#define BROKEN 1+\n\
+             #define SAFE 1 || 1+\n#define MISSING no_constant_17\n\
+             #define TAG 7\n#define LONG TAG == \"silver\"\n\
+             #define DEBT TAG / 0\n#define VOID (1\n\
+             #define LESS \"thin\" - 1\n#define BACK -\"thin\"\n\
+             #define WHAT 1 ? 3\n#define SUM () + 0\n\
+             #define METAL \"Silver \"\n#include strike\n",
         );
         write(
             "progs/mobprogs/strike.prg",
@@ -12259,6 +12265,16 @@ fn whoever_is_purged_leaves_the_same() {
         ("the bell returns", DEE, "Brass 2"),
         ("silver", DEE, "Couldn't break apart arguments!"),
         ("silver", DEE, "[Reading mobprog2 file 'silver']"),
+        ("silver", DEE, "[Expecting rhs, but got none! (BROKEN)]"),
+        ("silver", DEE, "[Invalid syntax in evaluate (MISSING): \"no_constant_17 ()\"]"),
+        ("silver", DEE, "[error caused by \"no_constant_17\"]"),
+        ("silver", DEE, "[Incompatible types in Variable Compare: TAG - 0,  - 1]"),
+        ("silver", DEE, "[Division by 0]"),
+        ("silver", DEE, "[Mis-matched ()'s - function VOID]"),
+        ("silver", DEE, "[Operators are only allowed with integer-type variables (, {1,0}, '-')]"),
+        ("silver", DEE, "[Wrong type in negation operator: 1 (BACK)]"),
+        ("silver", DEE, "[Unknown operator in math (): ?]"),
+        ("silver", DEE, "[Improper types in Variable Add]"),
         ("silver", DEE, "[ -->Including file 'strike.prg']"),
         ("silver", DEE, "Silver 3"),
         (
@@ -12311,6 +12327,7 @@ fn whoever_is_purged_leaves_the_same() {
         &[
             ("it is gone", DEE, "The bell rings."),
             ("silver", DEE, "[Starting mobprog read]"),
+            ("silver", DEE, "[Expecting rhs, but got none! (SAFE)]"),
             ("brass", DEE, "The first stroke."),
             ("steel", DEE, "The sword whispers."),
         ],

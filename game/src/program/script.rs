@@ -259,13 +259,7 @@ impl Script {
             let value = reader.constant_of();
             if let Some(value) = value {
                 problems.extend(reader.finish());
-                // GetVarList in mobprog2.c replaces a value only after evaluating
-                // the new one. The first successful definition keeps its place.
-                let mut known = script.constants.iter_mut();
-                match known.find(|(name, _)| name == source.name) {
-                    Some((_, previous)) => *previous = value,
-                    None => script.constants.push((source.name.to_vec(), value)),
-                }
+                script.define(source.name, value);
             } else {
                 let wrong = Wrong::NoConstant(source.code.to_vec());
                 problems.push(reader.problem(source.line, wrong));
@@ -292,6 +286,35 @@ impl Script {
         (script, problems)
     }
 
+    fn define(&mut self, name: &[u8], value: Literal) {
+        // GetVarList in mobprog2.c replaces a value only after evaluating
+        // the new one. The first successful definition keeps its place.
+        let mut known = self.constants.iter_mut();
+        match known.find(|(key, _)| key == name) {
+            Some((_, previous)) => *previous = value,
+            None => self.constants.push((name.to_vec(), value)),
+        }
+    }
+
+    /// The file reader can encounter the same owner more than once. Start
+    /// afresh for each root, keeping the constants through its includes.
+    pub(super) fn read_definitions() -> impl FnMut(&template::Constant, bool) -> Vec<Vec<u8>> {
+        let mut seen = Script::default();
+        move |constant, first| {
+            if first {
+                seen.constants.clear();
+            }
+            let source = Source::from(constant);
+            let mut reader = Reader::new(&source, &[], &seen.constants);
+            let mut lines = Vec::new();
+            reader.reload = Some(&mut lines);
+            if let Some(value) = reader.constant_of() {
+                seen.define(source.name, value);
+            }
+            lines
+        }
+    }
+
     pub fn functions(&self) -> &[Function] {
         &self.functions
     }
@@ -305,6 +328,77 @@ impl Script {
 type Fixed = Value<(), (), ()>;
 
 impl Reader<'_> {
+    fn say(&mut self, parts: &[&[u8]]) {
+        if let Some(lines) = &mut self.reload {
+            lines.push(parts.concat());
+        }
+    }
+
+    /// EvalValue reports only the part that it evaluates. In particular
+    /// a stopped logical expression never reports its right hand side.
+    fn not_read(&mut self, wrong: &Wrong) {
+        if self.reload.is_none() {
+            return;
+        }
+        let name = self.source.name;
+        match wrong {
+            Wrong::Unreadable { text, word } => {
+                self.say(&[b"Invalid syntax in evaluate (", name, b"): \"", text, b" ()\""]);
+                self.say(&[b"error caused by \"", word, b"\""]);
+            }
+            Wrong::Unbalanced(left, right) => self.say(&[
+                format!("Mis-matched {left}{right}'s - function ").as_bytes(),
+                name,
+            ]),
+            Wrong::TooManyLevels => self.say(&[
+                format!("Parts of programs are {MOST_LEVELS} deep inside each other: no more")
+                    .as_bytes(),
+            ]),
+            _ => {}
+        }
+    }
+
+    /// The left variable may have a name. The temporary right operand
+    /// and the destination of the expression both start unnamed.
+    fn math(&mut self, left: &Operand, operator: &Operator, why: &super::Mismatch) {
+        use super::{Mismatch, OPERATORS};
+        if self.reload.is_none() {
+            return;
+        }
+        match why {
+            Mismatch::NoSum(..) => self.say(&[b"Improper types in Variable Add"]),
+            Mismatch::NotComparable(a, b) => {
+                let name = match left {
+                    Operand::Name { name, .. } if self.constant(name).is_some() => name.as_slice(),
+                    _ => &[],
+                };
+                self.say(&[
+                    b"Incompatible types in Variable Compare: ",
+                    name,
+                    format!(" - {},  - {}", *a as i32, *b as i32).as_bytes(),
+                ]);
+            }
+            Mismatch::NoNumbers(a, b) => {
+                let word = match operator {
+                    Operator::Unknown(bytes) => bytes.as_slice(),
+                    _ => OPERATORS
+                        .into_iter()
+                        .find(|(_, op)| op == operator)
+                        .map_or(&b""[..], |(word, _)| word.as_bytes()),
+                };
+                self.say(&[
+                    b"Operators are only allowed with integer-type variables ",
+                    format!("(, {{{},{}}}, '", *a as i32, *b as i32).as_bytes(),
+                    word,
+                    b"')",
+                ]);
+            }
+            Mismatch::DividedByZero => self.say(&[b"Division by 0"]),
+            Mismatch::UnknownOperator(word) => self.say(&[b"Unknown operator in math (): ", word]),
+            Mismatch::NoValueYet => {}
+        }
+    }
+
     /// A definition can use any earlier constant. No shipped definition calls a function.
     fn constant_of(&mut self) -> Option<Literal> {
         let expression = self.expression(Part::all(self.source.code));
@@ -328,6 +422,15 @@ impl Reader<'_> {
             Expression::Minus(value) => {
                 let value = self.fixed_inside(value);
                 let Value::Number(number) = value else {
+                    if self.reload.is_some() {
+                        self.say(&[
+                            b"Wrong type in negation operator: ",
+                            (value.kind() as i32).to_string().as_bytes(),
+                            b" (",
+                            self.source.name,
+                            b")",
+                        ]);
+                    }
                     self.report(
                         Part::all(self.source.code),
                         Wrong::NotNegative(value.kind()),
@@ -338,15 +441,25 @@ impl Reader<'_> {
             }
             Expression::Joined(first, operator, rest) => (first, operator, Some(rest)),
             Expression::Half(first, operator) => (first, operator, None),
-            Expression::Empty | Expression::Unreadable(_) => return None,
+            Expression::Empty => return None,
+            Expression::Unreadable(why) => {
+                self.not_read(why);
+                return None;
+            }
         };
-        let first = self.fixed_part(first)?;
+        let left = first;
+        let first = self.fixed_part(left)?;
         if operator.is_decided_by(first.is_true()) {
             return Some(first);
         }
-        let second = self.fixed_inside(rest?);
+        let Some(rest) = rest else {
+            self.say(&[b"Expecting rhs, but got none! (", self.source.name, b")"]);
+            return None;
+        };
+        let second = self.fixed_inside(rest);
         let mut result = Value::None;
         if let Err(why) = first.join(operator, &second, &mut result) {
+            self.math(left, operator, &why);
             // Variable::Math can complain and still give a result. The reader
             // already reports an unknown operator where it appears.
             let failed = why.is_failure();
@@ -362,7 +475,13 @@ impl Reader<'_> {
 
     fn fixed_part(&mut self, operand: &Operand) -> Option<Fixed> {
         match operand {
-            Operand::Name { otherwise, .. } => Some(otherwise.as_ref().ok()?.value()),
+            Operand::Name { otherwise, .. } => match otherwise {
+                Ok(value) => Some(value.value()),
+                Err(why) => {
+                    self.not_read(why);
+                    None
+                }
+            },
             Operand::Text(text) => Some(Value::Text(text.clone())),
             Operand::Group(group) => Some(self.fixed_inside(group)),
             Operand::Not(value) => Some(Value::truth(!self.fixed_inside(value).is_true())),
@@ -506,6 +625,7 @@ struct Reader<'a> {
     /// All functions of the script.
     functions: &'a [Source<'a>],
     constants: &'a [(Vec<u8>, Literal)],
+    reload: Option<&'a mut Vec<Vec<u8>>>,
     problems: Vec<Problem>,
     /// How many parts of the function are open, one inside the other.
     level: u32,
@@ -525,6 +645,7 @@ impl<'a> Reader<'a> {
             source,
             functions,
             constants,
+            reload: None,
             problems: Vec::new(),
             level: 0,
             variables: Vec::new(),

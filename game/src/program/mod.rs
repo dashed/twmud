@@ -147,7 +147,7 @@ impl Current {
                 rooms: &|number| world.find_room(number).is_some(),
                 zones: world.zones(),
             };
-            let (texts, log) = owners.reread(file, files)?;
+            let (texts, log) = owners.reread(file, files, &mut Script::read_definitions())?;
             if texts == template::Programs::default() {
                 return Some((None, log));
             }

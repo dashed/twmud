@@ -197,6 +197,7 @@ pub(super) fn load<'a>(
             zones: &world.zones,
         },
         report: None,
+        define: None,
     };
     for kind in [
         ProgramFile::Monsters,
@@ -363,12 +364,17 @@ pub(crate) struct Owners<'a> {
     pub zones: &'a [Zone],
 }
 
+// Evaluation belongs to the compiler. During a reload, put its answers
+// beside those of the reader, even in an included file or a discarded root.
+type Define = dyn FnMut(&Constant, bool) -> Vec<Vec<u8>>;
+
 struct Reading<'a, 'r> {
     files: &'a Files,
     programs: &'r mut Programs,
     owners: Owners<'r>,
     /// During a reload, what the gods are told in the order of the files.
     report: Option<&'r mut Vec<Vec<u8>>>,
+    define: Option<&'r mut Define>,
 }
 
 /// The number and the first word after it (`%ld %s`). Both requests for one
@@ -418,6 +424,7 @@ impl<'a> Reading<'a, '_> {
         let directory = format!("progs/{}progs", kind.name());
         let mut report = Report {
             lines: self.report.as_deref_mut(),
+            define: self.define.as_deref_mut(),
             kind: kind.name(),
             zone: None,
         };
@@ -518,6 +525,7 @@ impl Owners<'_> {
         self,
         file: ProgramFile<'_>,
         files: impl FnOnce() -> Files,
+        define: &mut Define,
     ) -> Option<(Programs, Vec<Vec<u8>>)> {
         let one = match file {
             ProgramFile::Monster(line) => Some(row(line)?),
@@ -551,6 +559,7 @@ impl Owners<'_> {
             owners: self,
             programs: &mut programs,
             report: Some(&mut lines),
+            define: Some(define),
         };
         let mut findings = Findings::default();
         let result = match one {
@@ -571,6 +580,7 @@ impl Owners<'_> {
 /// The indexes use `log_msg` and each script uses `mlog` without a caller.
 struct Report<'a> {
     lines: Option<&'a mut Vec<Vec<u8>>>,
+    define: Option<&'a mut Define>,
     kind: &'static str,
     zone: Option<Vec<u8>>,
 }
@@ -773,11 +783,17 @@ impl<'a> Splitter<'a, '_> {
             // A later definition can itself depend on the earlier one.
             let expression = without_space(expression).trim_ascii_end();
             if !expression.is_empty() {
-                self.script.constants.push(Constant {
+                let constant = Constant {
                     name: name.into(),
                     expression: expression.into(),
                     at: file.place(),
-                });
+                };
+                if let Some(define) = &mut self.report.define {
+                    for message in define(&constant, self.script.constants.is_empty()) {
+                        self.report.line(&[&message]);
+                    }
+                }
+                self.script.constants.push(constant);
             }
         } else {
             self.report
