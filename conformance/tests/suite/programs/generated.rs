@@ -679,11 +679,99 @@ fn functions(script: &template::Script) -> String {
     functions.collect()
 }
 
+/// A named command in its own shipped file. Only the guard who reports the resulting state
+/// is written here. He cannot hear the room command as a speech.
+fn school_and_flag_room() {
+    let player = |room, level| Request::Player {
+        name: "anna",
+        room,
+        sex: 1,
+        level,
+    };
+    let typed = |word: &str, rest: &str| {
+        Request::Fire(Fire::Typed("rcommand", 1, word.into(), rest.into()))
+    };
+    let report = ">speech_prog(any, who=$n) {\n\
+                  Log(Str(GetFlags(who, \"Home\")))\n\
+                  Log(\"team=\" + GetVar(who, \"ctf_team\"))\n}\n";
+    for (room, level, home, word, rest, after, team) in [
+        (1820, 10, 1800, "down", "", "1800", "red"),
+        (1820, 11, 1800, "down", "", "3001", "red"),
+        (1820, 11, 3005, "down", "", "3005", "red"),
+        (33396, 20, 3001, "reset", "  state  ", "3001", ""),
+        (33396, 20, 3001, "reset", "states", "3001", "red"),
+    ] {
+        let history = [
+            Request::Program(Owner::Mob, GUARD, report.into()),
+            player(room, level),
+            Request::Mob(GUARD, room),
+            Request::Set(1, "home", home.to_string()),
+            Request::Variable("c1".into(), "ctf_team".into(), format!("1:{}", Hex(b"red"))),
+            typed(word, rest),
+            super::says(1, "report"),
+        ];
+        let reached = both().same(1, &history);
+        let expected = [
+            after.as_bytes().to_vec(),
+            format!("team={team}").into_bytes(),
+        ];
+        assert_eq!(reached.said, expected, "{history:?}");
+    }
+    for (word, rest, answers) in [
+        ("help", "  instructions  ", true),
+        ("help", "hun", true),
+        ("help", "bread", false),
+        ("startq", "1", false), // Anna is no god.
+    ] {
+        let history = [player(33396, 20), typed(word, rest)];
+        let reached = both().same_or_nothing(1, &history);
+        assert_eq!(reached.did_something(), answers, "{history:?}");
+    }
+    for level in [10, 11] {
+        let history = [
+            player(ROOM, level),
+            Request::Mob(1807, ROOM),
+            Request::Set(2, "mana", "0".into()),
+            Request::Fire(Fire::Typed("command", 1, "grovel".into(), String::new())),
+        ];
+        let reached = both().same_or_nothing(1, &history);
+        if level == 11 {
+            assert!(!reached.did_something(), "{reached:?}");
+            continue;
+        }
+        let spells: Vec<_> = reached
+            .lines
+            .iter()
+            .filter_map(|line| {
+                let mut words = std::str::from_utf8(line).unwrap().split_ascii_whitespace();
+                if words.next() == Some("cas") {
+                    words.next()
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            spells,
+            [
+                "'heal'",
+                "'sanc'",
+                "'bless'",
+                "'armor'",
+                "'refresh'",
+                "'str'"
+            ]
+        );
+        assert!(reached.changes > 0, "the healer takes his mana back");
+    }
+}
+
 /// Every program that monsters, items, rooms and zones are shipped with, by itself, with people and
 /// events that suit it, until it does something: the same comes of it. By itself, so that none is
 /// taken for compared because another one of the same monster did something.
 #[test]
 fn each_shipped_program_does_the_same() {
+    school_and_flag_room();
     let mut never = Vec::new();
     for alone in each_alone() {
         let (owner, number) = alone.owner;
