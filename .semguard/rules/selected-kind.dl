@@ -1,0 +1,5 @@
+% Load can find an entry by name that the search by number will never find.
+% Keep the selected entry for making the monster or item and counting it.
+by_name(F, File, Line) :- ref(F, "game::gods::listings::listed", call, File, Line), within(F, "game::gods::loading").
+keeps(F) :- rust:method_call(F, "entry", _, _).
+by_name(F, File, Line), !keeps(F), runs(F, _)
