@@ -6,7 +6,7 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use super::{OnDisk, Place, flush_folder_of, remove};
+use super::{OnDisk, Place, flush_folder_of, metadata, regular, remove};
 use rules::name::FileName;
 use rules::rename::{File, Found, Halt, Intent, Locked, Name, Pair, Pending, Side};
 
@@ -61,26 +61,11 @@ fn read(record: [u8; BYTES]) -> io::Result<Request> {
     Ok(plan)
 }
 
-fn metadata(path: &Path) -> io::Result<Option<Metadata>> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) => Ok(Some(meta)),
-        Err(why) if why.kind() == ErrorKind::NotFound => Ok(None),
-        Err(why) => Err(why),
-    }
-}
-
 /// Parent folders inside the locked library must be ordinary directories.
 /// An absent mail folder is fine when nobody has any letters to move to it.
 fn folder(path: &Path) -> io::Result<Option<Metadata>> {
     match metadata(path)? {
         Some(meta) if !meta.is_dir() => Err(unexpected()),
-        other => Ok(other),
-    }
-}
-
-fn regular(path: &Path) -> io::Result<Option<Metadata>> {
-    match metadata(path)? {
-        Some(meta) if !meta.is_file() => Err(unexpected()),
         other => Ok(other),
     }
 }
@@ -140,7 +125,7 @@ impl Paths<'_> {
             }
         }
         if let (Some(a), Some(b)) = (&a, &b)
-            && (a.dev(), a.ino()) == (b.dev(), b.ino())
+            && super::inode(a) == super::inode(b)
         {
             return if a.nlink() == 2 {
                 Ok(Pair::Same)
@@ -339,7 +324,7 @@ pub fn move_copy(from: &Path, to: &Path) -> io::Result<()> {
 
 /// A server started without the runner must never treat an unfinished
 /// transaction as two unrelated saves.
-pub fn ready(lib: &Path) -> io::Result<()> {
+pub(super) fn no_pending_move(lib: &Path) -> io::Result<()> {
     match status(lib)? {
         None => Ok(()),
         Some(_) => Err(io::Error::other(

@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 
 use rules::install::{self, Disk, Failed, Installed, Removal};
 
+pub mod collection;
+mod link;
 pub mod rename;
 
 /// These are the bytes the OS takes, including on recovery before the game starts.
@@ -26,6 +28,17 @@ impl OnDisk for rules::name::FileName {
         let mut path = [0; Self::MAIL_LENGTH];
         std::ffi::OsStr::from_bytes(self.mailbox(&mut path)).into()
     }
+}
+
+/// A direct server startup may not read either kind of provisional
+/// file as an ordinary player. Recovery belongs to the launcher.
+pub fn ready(lib: &Path) -> io::Result<()> {
+    if collection::pending(lib)?.is_some() {
+        return Err(io::Error::other(
+            "a collection needs recovery before startup",
+        ));
+    }
+    rename::no_pending_move(lib)
 }
 
 /// A report is an ordinary file. Fail on a symbolic link. Never wait for a pipe reader.
@@ -104,11 +117,16 @@ fn give(new: &File, from: &Metadata) -> io::Result<()> {
     }
 }
 
+/// Refuse the replacement if the old temporary cannot be removed.
+fn discard_temporary(file: &Path) -> io::Result<()> {
+    unless_missing(fs::remove_file(file))
+}
+
 impl Disk for Place {
     type Error = io::Error;
 
     fn create(&mut self) -> io::Result<()> {
-        unless_missing(fs::remove_file(&self.new))?;
+        discard_temporary(&self.new)?;
         // A save has the hash of a password in it.
         OpenOptions::new()
             .write(true)
@@ -137,6 +155,25 @@ impl Disk for Place {
     }
 }
 
+fn inode(file: &Metadata) -> (u64, u64) {
+    (file.dev(), file.ino())
+}
+
+fn metadata(path: &Path) -> io::Result<Option<Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => Ok(Some(meta)),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(why) => Err(why),
+    }
+}
+
+fn regular(path: &Path) -> io::Result<Option<Metadata>> {
+    match metadata(path)? {
+        Some(meta) if !meta.is_file() => Err(io::Error::new(io::ErrorKind::InvalidData, "expected a regular file")),
+        other => Ok(other),
+    }
+}
+
 fn flush_folder_of(file: &Path) -> io::Result<()> {
     // Without one it is the topmost folder itself.
     File::open(file.parent().unwrap_or(file))?.sync_all()
@@ -145,6 +182,10 @@ fn flush_folder_of(file: &Path) -> io::Result<()> {
 /// There is no such file any more, also after a loss of power. True if the unlink found a file.
 /// A missing name still needs the flush. A previous attempt may have unlinked it and failed there.
 pub fn remove(file: &Path) -> io::Result<bool> {
+    remove_step(file).map_err(install::RemovalError::cause)
+}
+
+fn remove_step(file: &Path) -> Result<bool, install::RemovalError<io::Error>> {
     let mut removal = ToRemove {
         file,
         existed: false,

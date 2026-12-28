@@ -10070,6 +10070,441 @@ def handles.Handles.Insts.CoreDefaultDefault (T : Type _) :
   default := handles.Handles.Insts.CoreDefaultDefault.default T
 }
 
+/-- [rules::install::collection::{impl core::clone::Clone for rules::install::collection::Owner}::clone]:
+
+    Visibility: public -/
+def install.collection.Owner.Insts.CoreCloneClone.clone
+  (self : install.collection.Owner) : Result install.collection.Owner := do
+  ok self
+
+/-- Trait implementation: [rules::install::collection::{impl core::clone::Clone for rules::install::collection::Owner}]
+ -/
+@[reducible]
+def install.collection.Owner.Insts.CoreCloneClone : core.clone.Clone
+  install.collection.Owner := {
+  clone := install.collection.Owner.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::collection::{impl core::marker::Copy for rules::install::collection::Owner}]
+ -/
+@[reducible]
+def install.collection.Owner.Insts.CoreMarkerCopy : core.marker.Copy
+  install.collection.Owner := {
+  cloneInst := install.collection.Owner.Insts.CoreCloneClone
+}
+
+/-- [rules::install::collection::{impl core::cmp::PartialEq<rules::install::collection::Owner> for rules::install::collection::Owner}::eq]:
+
+    Visibility: public -/
+def install.collection.Owner.Insts.CoreCmpPartialEqOwner.eq
+  (self : install.collection.Owner) (other : install.collection.Owner) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::install::collection::{impl core::cmp::PartialEq<rules::install::collection::Owner> for rules::install::collection::Owner}]
+ -/
+@[reducible]
+impl_def install.collection.Owner.Insts.CoreCmpPartialEqOwner :
+  core.cmp.PartialEq install.collection.Owner install.collection.Owner := {
+  eq := install.collection.Owner.Insts.CoreCmpPartialEqOwner.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.collection.Owner.Insts.CoreCmpPartialEqOwner
+}
+
+/-- Trait implementation: [rules::install::collection::{impl core::marker::StructuralPartialEq for rules::install::collection::Owner}]
+ -/
+@[reducible]
+def install.collection.Owner.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.collection.Owner := {
+}
+
+/-- Trait implementation: [rules::install::collection::{impl core::cmp::Eq for rules::install::collection::Owner}]
+ -/
+@[reducible]
+impl_def install.collection.Owner.Insts.CoreCmpEq : core.cmp.Eq
+  install.collection.Owner := {
+  partialEqInst := install.collection.Owner.Insts.CoreCmpPartialEqOwner
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    install.collection.Owner.Insts.CoreCmpEq
+}
+
+/-- [rules::install::collection::{impl core::fmt::Debug for rules::install::collection::Owner}::fmt]:
+
+    Visibility: public -/
+def install.collection.Owner.Insts.CoreFmtDebug.fmt
+  (self : install.collection.Owner) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.collection.Owner.Previous =>
+    core.fmt.Formatter.write_str f (toStr "Previous")
+  | install.collection.Owner.Transferred =>
+    core.fmt.Formatter.write_str f (toStr "Transferred")
+
+/-- Trait implementation: [rules::install::collection::{impl core::fmt::Debug for rules::install::collection::Owner}]
+ -/
+@[reducible]
+def install.collection.Owner.Insts.CoreFmtDebug : core.fmt.Debug
+  install.collection.Owner := {
+  fmt := install.collection.Owner.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::collection::{impl core::fmt::Debug for rules::install::collection::Unfinished<E, A>}::fmt]:
+
+    Visibility: public -/
+def install.collection.Unfinished.Insts.CoreFmtDebug.fmt
+  {E : Type _} {A : Type _} (corefmtDebugInst : core.fmt.Debug E)
+  (corefmtDebugInst1 : core.fmt.Debug A)
+  (self : install.collection.Unfinished E A) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.collection.Unfinished.Checking __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Checking")
+      __self_01
+  | install.collection.Unfinished.MissingReceipt =>
+    core.fmt.Formatter.write_str f (toStr "MissingReceipt")
+  | install.collection.Unfinished.Action __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst1) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Action") __self_01
+  | install.collection.Unfinished.Receipt __self_0 __self_1 =>
+    let __self_01 :=
+      Dyn.mk _ install.collection.Owner.Insts.CoreFmtDebug __self_0
+    let __self_11 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Receipt") __self_01
+      __self_11
+
+/-- Trait implementation: [rules::install::collection::{impl core::fmt::Debug for rules::install::collection::Unfinished<E, A>}]
+ -/
+@[reducible]
+def install.collection.Unfinished.Insts.CoreFmtDebug {E : Type _} {A : Type _}
+  (corefmtDebugInst : core.fmt.Debug E) (corefmtDebugInst1 : core.fmt.Debug A)
+  : core.fmt.Debug (install.collection.Unfinished E A) := {
+  fmt := install.collection.Unfinished.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    corefmtDebugInst1
+}
+
+/-- [rules::install::collection::Unfinished::Checking]:
+ -/
+def install.collection.Unfinished.Checking.constructor
+  {E : Type _} (A : Type _) (t : E) :
+  Result (install.collection.Unfinished E A)
+  := do
+  ok (install.collection.Unfinished.Checking t)
+
+/-- [rules::install::collection::Unfinished::{impl core::ops::function::FnOnce<(E,), rules::install::collection::Unfinished<E, A>> for rules::install::collection::Unfinished::Checking<E, A>}::call_once]:
+ -/
+def P.Insts.CoreOpsFunctionFnOnceTupleEUnfinished.call_once
+  {E : Type _} {A : Type _}
+  (f : E → Result (install.collection.Unfinished E A)) (t : E) :
+  Result (install.collection.Unfinished E A)
+  := do
+  install.collection.Unfinished.Checking.constructor A t
+
+/-- Trait implementation: [rules::install::collection::Unfinished::{impl core::ops::function::FnOnce<(E,), rules::install::collection::Unfinished<E, A>> for rules::install::collection::Unfinished::Checking<E, A>}]
+ -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleEUnfinished (E : Type _) (A : Type _) :
+  core.ops.function.FnOnce (E → Result (install.collection.Unfinished E A)) E
+  (install.collection.Unfinished E A) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleEUnfinished.call_once
+}
+
+/-- [rules::install::collection::Unfinished::Action]:
+ -/
+def install.collection.Unfinished.Action.constructor
+  (E : Type _) {A : Type _} (t : A) :
+  Result (install.collection.Unfinished E A)
+  := do
+  ok (install.collection.Unfinished.Action t)
+
+/-- [rules::install::collection::Unfinished::{impl core::ops::function::FnOnce<(A,), rules::install::collection::Unfinished<E, A>> for rules::install::collection::Unfinished::Action<E, A>}::call_once]:
+ -/
+def P.Insts.CoreOpsFunctionFnOnceTupleAUnfinished.call_once
+  {E : Type _} {A : Type _}
+  (f : A → Result (install.collection.Unfinished E A)) (t : A) :
+  Result (install.collection.Unfinished E A)
+  := do
+  install.collection.Unfinished.Action.constructor E t
+
+/-- Trait implementation: [rules::install::collection::Unfinished::{impl core::ops::function::FnOnce<(A,), rules::install::collection::Unfinished<E, A>> for rules::install::collection::Unfinished::Action<E, A>}]
+ -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleAUnfinished (E : Type _) (A : Type _) :
+  core.ops.function.FnOnce (A → Result (install.collection.Unfinished E A)) A
+  (install.collection.Unfinished E A) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleAUnfinished.call_once
+}
+
+/-- [rules::install::collection::publish]:
+
+    Visibility: public -/
+def install.collection.publish
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError) (disk : T) :
+  Result ((core.result.Result Unit Clause0_Error) × T)
+  := do
+  let (r, disk1) ← TransferInst.keep_receipt disk
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ => TransferInst.publish disk1
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame Clause0_Error) residual
+    ok (r1, disk1)
+
+/-- [rules::install::collection::finish::{impl core::ops::function::FnOnce<(Clause0_Error,), rules::install::collection::Unfinished<Clause0_Error, Clause0_ActionError>> for rules::install::collection::finish::{closure}<'_0, '_1, T, Clause0_Error, Clause0_ActionError>}::call_once]:
+ -/
+def
+  install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished.call_once
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError)
+  (c : install.collection.finish.closure T Clause0_Error Clause0_ActionError)
+  (tupled_args : Clause0_Error) :
+  Result (install.collection.Unfinished Clause0_Error Clause0_ActionError)
+  := do
+  ok (install.collection.Unfinished.Receipt c tupled_args)
+
+/-- Trait implementation: [rules::install::collection::finish::{impl core::ops::function::FnOnce<(Clause0_Error,), rules::install::collection::Unfinished<Clause0_Error, Clause0_ActionError>> for rules::install::collection::finish::{closure}<'_0, '_1, T, Clause0_Error, Clause0_ActionError>}]
+ -/
+@[reducible]
+def
+  install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError) : core.ops.function.FnOnce
+  (install.collection.finish.closure T Clause0_Error Clause0_ActionError)
+  Clause0_Error (install.collection.Unfinished Clause0_Error
+  Clause0_ActionError) := {
+  call_once :=
+    install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished.call_once
+    TransferInst
+}
+
+/-- [rules::install::collection::finish]:
+
+    Visibility: public -/
+def install.collection.finish
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError) (disk : T) (installed : Bool) :
+  Result ((core.result.Result install.collection.Owner
+    (install.collection.Unfinished Clause0_Error Clause0_ActionError)) × T)
+  := do
+  let (r, disk1) ← TransferInst.saved disk
+  let r1 ←
+    core.result.Result.map_err (P.Insts.CoreOpsFunctionFnOnceTupleEUnfinished
+      Clause0_Error Clause0_ActionError) r
+      (install.collection.Unfinished.Checking.constructor Clause0_ActionError)
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    if installed
+    then
+      if val
+      then
+        if val
+        then
+          let (r2, disk2) ← TransferInst.complete disk1
+          let r3 ←
+            core.result.Result.map_err
+              (P.Insts.CoreOpsFunctionFnOnceTupleAUnfinished Clause0_Error
+              Clause0_ActionError) r2
+              (install.collection.Unfinished.Action.constructor Clause0_Error)
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let owner ←
+              if val
+              then ok install.collection.Owner.Transferred
+              else ok install.collection.Owner.Previous
+            let (r4, disk3) ← TransferInst.retire disk2
+            let r5 ←
+              core.result.Result.map_err
+                (install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+                TransferInst) r4 owner
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf2 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              ok (core.result.Result.Ok owner, disk3)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r6 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  install.collection.Owner (core.convert.FromSame
+                  (install.collection.Unfinished Clause0_Error
+                  Clause0_ActionError)) residual
+              ok (r6, disk3)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                install.collection.Owner (core.convert.FromSame
+                (install.collection.Unfinished Clause0_Error
+                Clause0_ActionError)) residual
+            ok (r4, disk2)
+        else
+          let owner ←
+            if val
+            then ok install.collection.Owner.Transferred
+            else ok install.collection.Owner.Previous
+          let (r2, disk2) ← TransferInst.retire disk1
+          let r3 ←
+            core.result.Result.map_err
+              (install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+              TransferInst) r2 owner
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok owner, disk2)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                install.collection.Owner (core.convert.FromSame
+                (install.collection.Unfinished Clause0_Error
+                Clause0_ActionError)) residual
+            ok (r4, disk2)
+      else
+        ok (core.result.Result.Err
+          install.collection.Unfinished.MissingReceipt, disk1)
+    else
+      if val
+      then
+        let (r2, disk2) ← TransferInst.complete disk1
+        let r3 ←
+          core.result.Result.map_err
+            (P.Insts.CoreOpsFunctionFnOnceTupleAUnfinished Clause0_Error
+            Clause0_ActionError) r2
+            (install.collection.Unfinished.Action.constructor Clause0_Error)
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let owner ←
+            if val
+            then ok install.collection.Owner.Transferred
+            else ok install.collection.Owner.Previous
+          let (r4, disk3) ← TransferInst.retire disk2
+          let r5 ←
+            core.result.Result.map_err
+              (install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+              TransferInst) r4 owner
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r5
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok owner, disk3)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r6 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                install.collection.Owner (core.convert.FromSame
+                (install.collection.Unfinished Clause0_Error
+                Clause0_ActionError)) residual
+            ok (r6, disk3)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              install.collection.Owner (core.convert.FromSame
+              (install.collection.Unfinished Clause0_Error
+              Clause0_ActionError)) residual
+          ok (r4, disk2)
+      else
+        let owner ←
+          if val
+          then ok install.collection.Owner.Transferred
+          else ok install.collection.Owner.Previous
+        let (r2, disk2) ← TransferInst.retire disk1
+        let r3 ←
+          core.result.Result.map_err
+            (install.collection.finish.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+            TransferInst) r2 owner
+        let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok owner, disk2)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              install.collection.Owner (core.convert.FromSame
+              (install.collection.Unfinished Clause0_Error
+              Clause0_ActionError)) residual
+          ok (r4, disk2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r2 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        install.collection.Owner (core.convert.FromSame
+        (install.collection.Unfinished Clause0_Error Clause0_ActionError))
+        residual
+    ok (r2, disk1)
+
+/-- [rules::install::collection::retry::{impl core::ops::function::FnOnce<(Clause0_Error,), rules::install::collection::Unfinished<Clause0_Error, Clause0_ActionError>> for rules::install::collection::retry::{closure}<'_0, '_1, '_2, T, Clause0_Error, Clause0_ActionError>}::call_once]:
+ -/
+def
+  install.collection.retry.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished.call_once
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError)
+  (c : install.collection.retry.closure T Clause0_Error Clause0_ActionError)
+  (tupled_args : Clause0_Error) :
+  Result (install.collection.Unfinished Clause0_Error Clause0_ActionError)
+  := do
+  ok (install.collection.Unfinished.Receipt c tupled_args)
+
+/-- Trait implementation: [rules::install::collection::retry::{impl core::ops::function::FnOnce<(Clause0_Error,), rules::install::collection::Unfinished<Clause0_Error, Clause0_ActionError>> for rules::install::collection::retry::{closure}<'_0, '_1, '_2, T, Clause0_Error, Clause0_ActionError>}]
+ -/
+@[reducible]
+def
+  install.collection.retry.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError) : core.ops.function.FnOnce
+  (install.collection.retry.closure T Clause0_Error Clause0_ActionError)
+  Clause0_Error (install.collection.Unfinished Clause0_Error
+  Clause0_ActionError) := {
+  call_once :=
+    install.collection.retry.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished.call_once
+    TransferInst
+}
+
+/-- [rules::install::collection::retry]:
+
+    Visibility: public -/
+def install.collection.retry
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError) (disk : T) (installed : Bool)
+  (failed : install.collection.Unfinished Clause0_Error Clause0_ActionError) :
+  Result ((core.result.Result install.collection.Owner
+    (install.collection.Unfinished Clause0_Error Clause0_ActionError)) × T)
+  := do
+  match failed with
+  | install.collection.Unfinished.Checking _ =>
+    install.collection.finish TransferInst disk installed
+  | install.collection.Unfinished.MissingReceipt =>
+    install.collection.finish TransferInst disk installed
+  | install.collection.Unfinished.Action _ =>
+    install.collection.finish TransferInst disk installed
+  | install.collection.Unfinished.Receipt owner _ =>
+    let (r, disk1) ← TransferInst.retire disk
+    let r1 ←
+      core.result.Result.map_err
+        (install.collection.retry.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_ErrorUnfinished
+        TransferInst) r owner
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok owner, disk1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          install.collection.Owner (core.convert.FromSame
+          (install.collection.Unfinished Clause0_Error Clause0_ActionError))
+          residual
+      ok (r2, disk1)
+
 /-- [rules::install::{impl core::fmt::Debug for rules::install::Installed}::fmt]:
 
     Visibility: public -/
@@ -10534,18 +10969,152 @@ def install.keeping_previous
     ok (core.result.Result.Err (install.KeptError.Current why), current1,
       previous)
 
+/-- [rules::install::{impl core::fmt::Debug for rules::install::RemovalError<E>}::fmt]:
+
+    Visibility: public -/
+def install.RemovalError.Insts.CoreFmtDebug.fmt
+  {E : Type _} (corefmtDebugInst : core.fmt.Debug E)
+  (self : install.RemovalError E) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.RemovalError.Unconfirmed __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Unconfirmed")
+      __self_01
+  | install.RemovalError.AfterUnlink __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "AfterUnlink")
+      __self_01
+
+/-- Trait implementation: [rules::install::{impl core::fmt::Debug for rules::install::RemovalError<E>}]
+ -/
+@[reducible]
+def install.RemovalError.Insts.CoreFmtDebug {E : Type _} (corefmtDebugInst :
+  core.fmt.Debug E) : core.fmt.Debug (install.RemovalError E) := {
+  fmt := install.RemovalError.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::install::{impl core::cmp::PartialEq<rules::install::RemovalError<E>> for rules::install::RemovalError<E>}::eq]:
+
+    Visibility: public -/
+def install.RemovalError.Insts.CoreCmpPartialEqRemovalError.eq
+  {E : Type _} (corecmpPartialEqInst : core.cmp.PartialEq E E)
+  (self : install.RemovalError E) (other : install.RemovalError E) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | install.RemovalError.Unconfirmed __self_0 =>
+      match other with
+      | install.RemovalError.Unconfirmed __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+      | install.RemovalError.AfterUnlink _ => fail panic
+    | install.RemovalError.AfterUnlink __self_0 =>
+      match other with
+      | install.RemovalError.Unconfirmed _ => fail panic
+      | install.RemovalError.AfterUnlink __arg1_0 =>
+        core.cmp.impls.PartialEqShared.eq corecmpPartialEqInst __self_0
+          __arg1_0
+  else ok false
+
+/-- Trait implementation: [rules::install::{impl core::cmp::PartialEq<rules::install::RemovalError<E>> for rules::install::RemovalError<E>}]
+ -/
+@[reducible]
+impl_def install.RemovalError.Insts.CoreCmpPartialEqRemovalError {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) : core.cmp.PartialEq
+  (install.RemovalError E) (install.RemovalError E) := {
+  eq := install.RemovalError.Insts.CoreCmpPartialEqRemovalError.eq
+    corecmpPartialEqInst
+  ne := core.cmp.PartialEq.ne.trait_default
+    (install.RemovalError.Insts.CoreCmpPartialEqRemovalError
+    corecmpPartialEqInst)
+}
+
+/-- Trait implementation: [rules::install::{impl core::marker::StructuralPartialEq for rules::install::RemovalError<E>}]
+ -/
+@[reducible]
+def install.RemovalError.Insts.CoreMarkerStructuralPartialEq {E : Type _}
+  (corecmpPartialEqInst : core.cmp.PartialEq E E) :
+  core.marker.StructuralPartialEq (install.RemovalError E) := {
+}
+
+/-- [rules::install::{impl core::cmp::Eq for rules::install::RemovalError<E>}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def install.RemovalError.Insts.CoreCmpEq.assert_fields_are_eq
+  {E : Type _} (corecmpEqInst : core.cmp.Eq E) (self : install.RemovalError E)
+  :
+  Result Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [rules::install::{impl core::cmp::Eq for rules::install::RemovalError<E>}]
+ -/
+@[reducible]
+def install.RemovalError.Insts.CoreCmpEq {E : Type _} (corecmpEqInst :
+  core.cmp.Eq E) : core.cmp.Eq (install.RemovalError E) := {
+  partialEqInst := install.RemovalError.Insts.CoreCmpPartialEqRemovalError
+    corecmpEqInst.partialEqInst
+  assert_fields_are_eq :=
+    install.RemovalError.Insts.CoreCmpEq.assert_fields_are_eq corecmpEqInst
+}
+
+/-- [rules::install::RemovalError::AfterUnlink]:
+ -/
+def install.RemovalError.AfterUnlink.constructor
+  {E : Type _} (t : E) : Result (install.RemovalError E) := do
+  ok (install.RemovalError.AfterUnlink t)
+
+/-- [rules::install::RemovalError::{impl core::ops::function::FnOnce<(E,), rules::install::RemovalError<E>> for rules::install::RemovalError::AfterUnlink<E>}::call_once]:
+ -/
+def P.Insts.CoreOpsFunctionFnOnceTupleERemovalError.call_once
+  {E : Type _} (f : E → Result (install.RemovalError E)) (t : E) :
+  Result (install.RemovalError E)
+  := do
+  install.RemovalError.AfterUnlink.constructor t
+
+/-- Trait implementation: [rules::install::RemovalError::{impl core::ops::function::FnOnce<(E,), rules::install::RemovalError<E>> for rules::install::RemovalError::AfterUnlink<E>}]
+ -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleERemovalError (E : Type _) :
+  core.ops.function.FnOnce (E → Result (install.RemovalError E)) E
+  (install.RemovalError E) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleERemovalError.call_once
+}
+
+/-- [rules::install::{rules::install::RemovalError<E>}::cause]:
+
+    Visibility: public -/
+def install.RemovalError.cause
+  {E : Type _} (self : install.RemovalError E) : Result E := do
+  match self with
+  | install.RemovalError.Unconfirmed why => ok why
+  | install.RemovalError.AfterUnlink why => ok why
+
 /-- [rules::install::remove]:
 
     Visibility: public -/
 def install.remove
   {R : Type _} {Clause0_Error : Type _} (RemovalInst : install.Removal R
   Clause0_Error) (file : R) :
-  Result ((core.result.Result Unit Clause0_Error) × R)
+  Result ((core.result.Result Unit (install.RemovalError Clause0_Error)) × R)
   := do
   let (r, file1) ← RemovalInst.unlink file
   match r with
-  | core.result.Result.Ok _ => RemovalInst.flush_unlinked file1
-  | core.result.Result.Err _ => ok (r, file1)
+  | core.result.Result.Ok _ =>
+    let (r1, file2) ← RemovalInst.flush_unlinked file1
+    let r2 ←
+      core.result.Result.map_err
+        (P.Insts.CoreOpsFunctionFnOnceTupleERemovalError Clause0_Error) r1
+        (install.RemovalError.AfterUnlink.constructor)
+    ok (r2, file2)
+  | core.result.Result.Err why =>
+    ok (core.result.Result.Err (install.RemovalError.Unconfirmed why), file1)
 
 /-- [rules::life::{impl core::clone::Clone for rules::life::Life}::clone]:
 

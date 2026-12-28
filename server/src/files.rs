@@ -104,7 +104,7 @@ impl Files {
 
     /// Only the launcher does recovery under the library lock.
     pub fn names_are_settled(&self) -> io::Result<()> {
-        machine::install::rename::ready(&self.lib)
+        machine::install::ready(&self.lib)
     }
 
     /// Those of the world and of the texts. No player's file is opened.

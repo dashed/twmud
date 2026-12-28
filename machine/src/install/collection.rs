@@ -1,0 +1,111 @@
+//! A save made while collecting letters. Its private name outside the
+//! player folders is the receipt. Before the swap it cannot be promoted
+//! by ordinary recovery. After the swap the two links identify the exact
+//! save that has the items, even if removing the letters was interrupted.
+//! The caller holds the library lock from the start until settlement.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use rules::install::collection::{self, Owner, Transfer, Unfinished};
+use rules::install::{Disk, RemovalError};
+use rules::name::FileName;
+
+use super::link::{self, Candidate, unexpected};
+use super::{OnDisk, Place, remove_step};
+
+const PREFIX: &str = ".receiving-";
+
+/// This private file has no authority by itself, even if writing it
+/// finished. Only a link to the installed save authorizes collection.
+pub struct Receipt {
+    player: Candidate,
+    mail: PathBuf,
+}
+
+impl Receipt {
+    pub fn for_player(lib: &Path, name: &FileName) -> Self {
+        let place = Place::player(lib, name.leaf());
+        let mut leaf = std::ffi::OsString::from(PREFIX);
+        leaf.push(name.leaf());
+        let private = lib.join("players.d").join(leaf);
+        let player = Candidate::new(place, private, "receiving");
+        Self { player, mail: lib.join(name.mail()) }
+    }
+}
+
+impl Disk for Receipt {
+    type Error = io::Error;
+
+    fn create(&mut self) -> io::Result<()> {
+        self.player.create()
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.player.place.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.player.place.flush()
+    }
+
+    fn swap(&mut self) -> io::Result<()> {
+        collection::publish(self)
+    }
+
+    fn flush_folder(&mut self) -> io::Result<()> {
+        self.player.place.flush_folder()
+    }
+}
+
+impl Transfer for Receipt {
+    type Error = io::Error;
+    type ActionError = RemovalError<io::Error>;
+
+    fn keep_receipt(&mut self) -> io::Result<()> {
+        self.player.keep()
+    }
+
+    fn publish(&mut self) -> io::Result<()> {
+        self.player.publish()
+    }
+
+    fn saved(&mut self) -> io::Result<bool> {
+        self.player.saved()
+    }
+
+    fn complete(&mut self) -> Result<(), RemovalError<io::Error>> {
+        remove_step(&self.mail).map(drop)
+    }
+
+    fn retire(&mut self) -> io::Result<()> {
+        self.player.retire()
+    }
+}
+
+pub type Cause = Unfinished<io::Error>;
+
+/// Preserve a first error even when the immediate retry settles it.
+/// If any uncertainty remains only startup may finish the operation.
+pub fn settle(
+    lib: &Path, name: &FileName, installed: bool,
+) -> Result<(Owner, Option<Cause>), (Cause, Cause)> {
+    let mut disk = Receipt::for_player(lib, name);
+    link::settle(&mut disk, installed)
+}
+
+pub(super) fn pending(lib: &Path) -> io::Result<Option<FileName>> {
+    link::marker(lib, PREFIX, link::name)
+}
+
+/// Under the lock, before normal save recovery and any admission.
+pub fn resume(lib: &Path) -> io::Result<Option<Owner>> {
+    let Some(name) = pending(lib)? else { return Ok(None) };
+    super::rename::no_pending_move(lib)?;
+    let mut disk = Receipt::for_player(lib, &name);
+    collection::finish(&mut disk, false).map(Some).map_err(|why| match why {
+        Unfinished::Checking(e) | Unfinished::Receipt(_, e) => e,
+        Unfinished::MissingReceipt => unexpected(),
+        Unfinished::Action(error) => error.cause(),
+    })
+}

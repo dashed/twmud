@@ -69,7 +69,7 @@ pub(super) fn change(
         fs::remove_dir(folder).unwrap();
         let moved = rename::change(lib, old, new).unwrap();
         assert!(matches!(moved, Answer::Kept(why) if why.kind() == ErrorKind::NotFound));
-        rename::ready(lib).unwrap();
+        machine::install::ready(lib).unwrap();
         assert_eq!(before(), original);
         fs::create_dir(folder).unwrap();
         crate::cover(true, "the folder is missing");
@@ -86,27 +86,27 @@ pub(super) fn change(
         }
         let unchanged = before();
         fs::write(lib.join(".name-change.tmp"), &bytes[..4]).unwrap();
-        rename::ready(lib).unwrap();
+        machine::install::ready(lib).unwrap();
         assert_eq!(recover_saves(root).unwrap(), Recovery::default());
         fs::write(&record, &bytes[..33]).unwrap();
         assert!(recover_saves(root).is_err());
         assert_eq!(before(), unchanged);
         // Killed just before the first link. The old name remains theirs.
         fs::write(&record, bytes).unwrap();
-        assert!(rename::ready(lib).is_err());
+        assert!(machine::install::ready(lib).is_err());
         assert_eq!(
             recover_saves(root).unwrap().change_of_name,
             Some(Owner::Former)
         );
         assert_eq!(before(), unchanged);
-        rename::ready(lib).unwrap();
+        machine::install::ready(lib).unwrap();
         // Equal contents are not evidence of shared ownership.
         fs::write(&record, bytes).unwrap();
         fs::copy(&from, &to).unwrap();
         let separate = before();
         assert!(recover_saves(root).is_err());
         assert_eq!(before(), separate);
-        assert!(rename::ready(lib).is_err());
+        assert!(machine::install::ready(lib).is_err());
         fs::remove_file(&to).unwrap();
         // Killed just after linking, before touching either mailbox.
         fs::hard_link(&from, &to).unwrap();
@@ -125,7 +125,7 @@ pub(super) fn change(
             Answer::Changed(Some(why)) | Answer::Kept(why) => panic!("{why}"),
         }
     }
-    rename::ready(lib).unwrap();
+    machine::install::ready(lib).unwrap();
     assert_eq!(recover_saves(root).unwrap(), Recovery::default());
     assert_eq!(before(), [None, save, None, mail]);
 

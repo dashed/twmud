@@ -520,6 +520,53 @@ structure handles.Handles (T : Type _) where
   things : table.Table T
   next : Std.U64
 
+/-- [rules::install::collection::Owner]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.collection.Owner where
+| Previous : install.collection.Owner
+| Transferred : install.collection.Owner
+
+/-- [rules::install::collection::Unfinished]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.collection.Unfinished (E : Type _) (A : Type _) where
+| Checking : E → install.collection.Unfinished E A
+| MissingReceipt : install.collection.Unfinished E A
+| Action : A → install.collection.Unfinished E A
+| Receipt :
+  install.collection.Owner →
+  E →
+  install.collection.Unfinished E A
+
+/-- Trait declaration: [rules::install::collection::Transfer]
+
+    Visibility: public -/
+structure install.collection.Transfer (Self : Type _) (Self_Error : Type _)
+  (Self_ActionError : Type _) where
+  keep_receipt : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  publish : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  saved : Self → Result ((core.result.Result Bool Self_Error) × Self)
+  complete : Self → Result ((core.result.Result Unit Self_ActionError) ×
+    Self)
+  retire : Self → Result ((core.result.Result Unit Self_Error) × Self)
+
+/-- [rules::install::collection::finish::{closure}]
+ -/
+@[reducible]
+def install.collection.finish.closure (T : Type _) (Clause0_Error : Type _)
+  (Clause0_ActionError : Type _) :=
+  install.collection.Owner
+
+/-- [rules::install::collection::retry::{closure}]
+ -/
+@[reducible]
+def install.collection.retry.closure (T : Type _) (Clause0_Error : Type _)
+  (Clause0_ActionError : Type _) :=
+  install.collection.Owner
+
 /-- Trait declaration: [rules::install::Disk]
 
     Visibility: public -/
@@ -570,6 +617,14 @@ structure install.Removal (Self : Type _) (Self_Error : Type _) where
   unlink : Self → Result ((core.result.Result Unit Self_Error) × Self)
   flush_unlinked : Self → Result ((core.result.Result Unit Self_Error) ×
     Self)
+
+/-- [rules::install::RemovalError]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.RemovalError (E : Type _) where
+| Unconfirmed : E → install.RemovalError E
+| AfterUnlink : E → install.RemovalError E
 
 /-- [rules::position::Position]
 

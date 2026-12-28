@@ -462,8 +462,11 @@ pub struct Mending {
 /// the 1,391 in the repository's `lib/`, most of it to open the files.
 pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     let lib = dir.join("lib");
-    // The two names might still refer to the same player. Neither can
+    // Finish any delivery first. The names of a player in a move can
+    // still refer to the same file. Neither can
     // be recovered as a separate save until the transfer is settled.
+    let _ = machine::install::collection::resume(&lib)
+        .context("finishing an interrupted collection of letters")?;
     let change_of_name = machine::install::rename::resume(&lib)
         .context("finishing an interrupted change of name")?;
     let mut characters = std::collections::BTreeSet::new();

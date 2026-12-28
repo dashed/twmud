@@ -658,5 +658,73 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
         // Whoever has sent a letter is saved without the ring, and whoever gave it to somebody is not.
         let saved = |who| events.contains(&Event::Saved(who, false));
         assert_eq!([saved(0), saved(1)], [!ben, ben]);
+        if !ben {
+            let here = with_a_ring(true);
+            let mut back = Ours::with_goods(&here, &goods);
+            back.mail.files = ours.mail.files.clone();
+            back.mail.files.fault = None;
+            let got = back.mails(1, Mails::Receive, b"");
+            assert!(!back.mail.files.all.contains_key(file), "{got:?}");
+            let saved = Save::decode(&back.mail.files.all["save/ben"]).unwrap();
+            assert_eq!(saved.objects.len(), 1, "{got:?}");
+            assert_eq!(back.wares()[1].1.len(), 1);
+            restart_with_a_letter(
+                &ours.mail.files.all["save/ben"],
+                &ours.mail.files.all[file],
+                &back.mail.files.all["save/ben"],
+            );
+            let again = back.mails(1, Mails::Receive, b"");
+            assert_eq!(back.wares()[1].1.len(), 1, "{again:?}");
+        }
     }
+}
+
+/// Interrupt the same collection twice. The second restart sees exactly
+/// what it could see if the mailbox unlink failed to reach the disk.
+fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
+    use game::save::FileName;
+    use machine::install::{collection::Receipt, ready};
+    use rules::install::Disk;
+    use tw::runtime::recover_saves;
+
+    let root = scratch("receiving");
+    let lib = root.join("lib");
+    let ben = FileName::of(b"BeN").unwrap();
+    assert_eq!(ben.as_str(), "ben");
+    assert_eq!(ben.letter(), "b");
+    assert_eq!(ben.mail(), "mail/b/ben.mail");
+    let player = machine::install::Place::of_player(&lib, ben.as_str());
+    let letters = lib.join(ben.mail());
+    fs::create_dir_all(player.name.parent().unwrap()).unwrap();
+    fs::create_dir_all(letters.parent().unwrap()).unwrap();
+    fs::write(&player.name, old).unwrap();
+    fs::write(&letters, letter).unwrap();
+    let stage = || {
+        let mut disk = Receipt::for_player(&lib, &ben);
+        disk.create().unwrap();
+        disk.write(delivered).unwrap();
+        disk.flush().unwrap();
+        assert!(!player.new.exists());
+        assert!(ready(&lib).is_err());
+        disk
+    };
+    drop(stage());
+    let _ = recover_saves(&root).unwrap();
+    ready(&lib).unwrap();
+    assert_eq!(fs::read(&player.name).unwrap(), old);
+    assert_eq!(fs::read(&letters).unwrap(), letter);
+
+    let mut disk = stage();
+    disk.swap().unwrap();
+    disk.flush_folder().unwrap();
+    assert!(ready(&lib).is_err());
+    // With the installed save and an old mailbox both visible, restart
+    // must finish that transfer, never hand out the letter a second time.
+    for _ in 0..2 {
+        let _ = recover_saves(&root).unwrap();
+        ready(&lib).unwrap();
+        assert_eq!(fs::read(&player.name).unwrap(), delivered);
+        assert_eq!(fs::read(&letters).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    }
+    fs::remove_dir_all(root).unwrap();
 }

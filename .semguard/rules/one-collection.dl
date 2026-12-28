@@ -1,0 +1,8 @@
+% Only the launcher resolves an unfinished delivery. No ordinary command asks
+% for a receipt or settles it yet.
+bad(From, File, Line) :- ref(From, "machine::install::collection::settle", _, File, Line).
+bad(From, File, Line) :- ref(From, "machine::install::collection::resume", _, File, Line),
+  From != "tw::runtime::recover_saves".
+bad(From, File, Line) :- ref(From, "machine::install::collection::Receipt::for_player", _, File, Line),
+  !within(From, "machine::install::collection").
+bad(From, File, Line), ships(From, _)

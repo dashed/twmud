@@ -152,13 +152,32 @@ pub trait Removal {
     fn flush_unlinked(&mut self) -> Result<(), Self::Error>;
 }
 
-/// The file is gone, and no loss of power brings it back. After an error nobody knows whether it is there,
-/// and the way out is this again.
-pub fn remove<R: Removal>(file: &mut R) -> Result<(), R::Error> {
-    match file.unlink() {
-        Ok(()) => file.flush_unlinked(),
-        Err(why) => Err(why),
+pub mod collection;
+
+/// Only the owner of the unlink can report how far it got.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RemovalError<E> {
+    /// The unlink was not confirmed. It may have happened.
+    Unconfirmed(E),
+    /// The file is gone from view. A loss of power can still bring it back.
+    AfterUnlink(E),
+}
+
+impl<E> RemovalError<E> {
+    pub fn cause(self) -> E {
+        match self {
+            Self::Unconfirmed(why) | Self::AfterUnlink(why) => why,
+        }
     }
+}
+
+/// No loss of power brings it back on success. A failure at either
+/// step is retried in order, even after the name has disappeared.
+pub fn remove<R: Removal>(file: &mut R) -> Result<(), RemovalError<R::Error>> {
+    if let Err(why) = file.unlink() {
+        return Err(RemovalError::Unconfirmed(why));
+    }
+    file.flush_unlinked().map_err(RemovalError::AfterUnlink)
 }
 
 #[cfg(kani)]

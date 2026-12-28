@@ -83,8 +83,9 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `one-who-visit` | Only `Server::start` opens the startup check. Only that check holds the permit to accept a WHO visitor or close the listener |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
+| `one-collection` | Only the launcher may settle an interrupted collection on startup. The server cannot begin a collection with a receipt yet |
 | `one-name-change` | A change of player name goes through the auction payment sweep and the file reservation. Only the launcher settles an interrupted transfer on startup |
-| `gone-for-good` | Only `machine::install::remove` takes a file away in the server, and it flushes the folder, so a save, a letter or a corpse that is gone does not come back (B20) |
+| `gone-for-good` | Only `machine::install` removes or renames a file in the server. Removal reports a failure at the unlink or the folder flush. A board can also keep its last file with a link (B20) |
 | `one-equipment-list` | Only a save known to be in place can request the readable equipment list. The file adapter checks the report before replacing its contents. Kani checks the hand labels, column width and closing order for two enclosing bags |
 | `files-that-grow` | Only `Files::append` writes behind what a file has. `game::notes::Line`, `game::player::readings::Entry` and `game::actions::Line` show their line only if it fits after what is there. Only reports on reads start anew on a scan of all players. The Rust server also limits each action file to 256 MiB. A line that would put the file over the limit stays out. The server reports this once until a write succeeds |
 | `builder-files` | Instazone and Rsave alone send records to their writers. Only the two installation protocols may finish a staged file. The rule checks who calls each step. The proof checks their order |
