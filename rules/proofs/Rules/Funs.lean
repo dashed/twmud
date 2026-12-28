@@ -4552,6 +4552,18 @@ def effects.lasting.Lasts.Insts.CoreCmpEq : core.cmp.Eq effects.lasting.Lasts
     effects.lasting.Lasts.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [rules::effects::lasting::{rules::effects::lasting::Lasts}::upkeep]:
+ -/
+def effects.lasting.Lasts.upkeep
+  (self : effects.lasting.Lasts) : Result (Option Std.I32) := do
+  match self with
+  | effects.lasting.Lasts.Hours => ok none
+  | effects.lasting.Lasts.Mana cost _ =>
+    match cost with
+    | 0#iscalar => ok none
+    | _ => ok (some cost)
+  | effects.lasting.Lasts.Rounds => ok none
+
 /-- [rules::effects::lasting::{rules::effects::lasting::Lasts}::is_a_form]:
 
     Visibility: public -/
@@ -4978,11 +4990,12 @@ def effects.lasting.Effect.after_an_hour
   (self : effects.lasting.Effect W) (caster : Option effects.lasting.Caster) :
   Result (Std.I16 × Std.I32)
   := do
-  match self.lasts with
-  | effects.lasting.Lasts.Hours =>
+  let o ← effects.lasting.Lasts.upkeep self.lasts
+  match o with
+  | none =>
     let i ← lift (core.num.I16.wrapping_sub self.left 1#i16)
     ok (i, 0#i32)
-  | effects.lasting.Lasts.Mana cost _ =>
+  | some cost =>
     match caster with
     | none => ok ((-1)#i16, 0#i32)
     | some caster1 =>
@@ -4990,9 +5003,6 @@ def effects.lasting.Effect.after_an_hour
       if b
       then ok (self.left, cost)
       else ok ((-1)#i16, 0#i32)
-  | effects.lasting.Lasts.Rounds =>
-    let i ← lift (core.num.I16.wrapping_sub self.left 1#i16)
-    ok (i, 0#i32)
 
 /-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::asks]:
 
@@ -5120,8 +5130,9 @@ def effects.lasting.Effect.kept
   (self : effects.lasting.Effect W) :
   Result (Option effects.lasting.Kept)
   := do
-  match self.lasts with
-  | effects.lasting.Lasts.Hours =>
+  let o ← effects.lasting.Lasts.upkeep self.lasts
+  match o with
+  | none =>
     let i ← lift (IScalar.cast .I32 self.change.by)
     let i1 ← lift (core.convert.num.FromI64I32.from i)
     let i2 ← lift (IScalar.cast .I32 self.change.flags)
@@ -5132,18 +5143,7 @@ def effects.lasting.Effect.kept
         left := self.left,
         change := { self.change with «by» := i1, flags := i3 }
       })
-  | effects.lasting.Lasts.Mana _ _ => ok none
-  | effects.lasting.Lasts.Rounds =>
-    let i ← lift (IScalar.cast .I32 self.change.by)
-    let i1 ← lift (core.convert.num.FromI64I32.from i)
-    let i2 ← lift (IScalar.cast .I32 self.change.flags)
-    let i3 ← lift (core.convert.num.FromI64I32.from i2)
-    ok (some
-      {
-        of := self.of,
-        left := self.left,
-        change := { self.change with «by» := i1, flags := i3 }
-      })
+  | some _ => ok none
 
 /-- [rules::effects::lasting::{rules::effects::lasting::Effect<W>}::is_like]:
 

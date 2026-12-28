@@ -163,6 +163,57 @@ fn a_charm_that_ends_leaves_nothing() {
         assert_eq!((left.effects.len(), left.flags[0]), (0, 0), "{charm}");
         assert_eq!(server.ask("pulses 1000").mana, left.mana, "{charm}");
     }
+    // A follower without a level costs no mana. The hour and the save then
+    // treat the charm as an ordinary effect, even while the leader is near.
+    for (level, trick) in [(0, 7), (1, 7), (0, 130), (1, 130)] {
+        use conformance::effects::rust::{somebody, world};
+        use conformance::session::login;
+        use game::class::{Class, Levels};
+        use game::effects::lasting::Caster;
+        use game::effects::saved;
+        use game::skills::Skill;
+        use game::world::live::Life;
+        use game::world::live::player::Player;
+        use rules::position::Position;
+
+        server.ask("player 0");
+        server.ask(&format!("set holder_level {level}"));
+        server.ask("set level 1");
+        let before = server.ask(&format!("charm {trick}"));
+        let hour = server.ask("pulses 300");
+        let login_again = server.ask("login");
+        assert_eq!(before.effects[0].hours, 2);
+        assert_eq!(before.effects[0].mana, i32::from(level));
+        assert_eq!(hour.effects[0].hours, if level == 0 { 1 } else { 2 });
+        assert_eq!(login_again.effects.len(), usize::from(level == 0));
+
+        let mut world = world();
+        let mut enter = |name, rank| {
+            let mut one = somebody(&mut world);
+            let classes = Levels::one(Class::Warrior, rank);
+            one.life = Life::new(100, Position::Standing.into(), 0, classes);
+            world.enter_player(login(name), one, Player::default())
+        };
+        let who = enter("Hero", level);
+        let leader = enter("Other", 1);
+        let skill = if trick == 7 { Skill::Charm } else { Skill::Hypnosis };
+        let bond = game::following::by_magic(&world, who, leader, skill, 0).unwrap();
+        world.charm(who, leader, bond).unwrap();
+        let mut effects = world.character(who).unwrap().causes().effects().clone();
+        let (id, one) = effects.list()[0];
+        assert_eq!(one.left, before.effects[0].hours);
+        let caster = Caster { mana: 200, is_near: true };
+        let after = effects.passes(id, Some(caster), false).unwrap();
+        let (back, lost) = saved::of_save(&saved::in_save(&effects));
+        assert!(lost.is_empty());
+        let got = back.list().first().map(|(_, e)| (e.of, e.left, e.change.flags));
+        let read = login_again.effects.first().map(|e| (e.of, e.hours, e.flags));
+        assert_eq!(
+            (after.effect.left, i64::from(after.paid), got),
+            (hour.effects[0].hours, before.mana - hour.mana, read),
+            "{skill:?} at level {level}"
+        );
+    }
     // Neither when nobody is followed any more, or the flag was taken away.
     server.ask("monster 0 0 0 0 0");
     server.ask("charm 7");

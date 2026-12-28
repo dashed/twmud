@@ -181,6 +181,58 @@ fn a_day_ends_them_all() {
     kani::cover!(count == 1, "less");
 }
 
+/// One entry of a save, including the last hour. The proof about the list handles its order.
+fn saved_effect(write: impl FnOnce(&Effect<u8>) -> Option<super::lasting::Kept>) {
+    let effect = Effect {
+        caster: kani::any(),
+        ..any_effect(any_lasting())
+    };
+    let saved = write(&effect);
+    let free = matches!(effect.lasts, Lasts::Mana { cost: 0, .. });
+    kani::cover!(saved.is_none() && effect.caster.is_some(), "a spell with upkeep");
+    kani::cover!(free && effect.left >= 2 && effect.charms(), "a charm without upkeep");
+    kani::cover!(
+        saved.is_some() && matches!(effect.lasts, Lasts::Hours) && effect.left == 0,
+        "the last hour"
+    );
+    kani::cover!(
+        matches!(effect.lasts, Lasts::Rounds)
+            && effect.change.by > i64::from(i32::MAX)
+            && effect.change.flags < i64::from(i32::MIN),
+        "both numbers lose high bits"
+    );
+    let pays = matches!(effect.lasts, Lasts::Mana { cost, .. } if cost != 0);
+    assert!(saved.is_none() == pays);
+    if free && effect.left >= 2 {
+        let mut next = effect;
+        let passed = next.passes(Some(Caster { mana: 200, is_near: true }), false);
+        assert!(!passed.ends && passed.paid == 0 && next.left == effect.left - 1);
+    }
+    if let Some(record) = saved {
+        // Keep the low 32 bits and extend the sign of the last one.
+        let signed = |value: i64| (value << 32) >> 32;
+        assert!(record.of == effect.of && record.left == effect.left);
+        assert!(record.change.on == effect.change.on);
+        assert!(record.change.by == signed(effect.change.by));
+        assert!(record.change.flags == signed(effect.change.flags));
+    }
+}
+
+#[kani::proof]
+fn a_save_keeps_signed_words_and_omits_upkeep() {
+    saved_effect(Effect::kept);
+}
+
+#[kani::proof]
+#[kani::should_panic]
+fn an_unsigned_word_in_a_save_is_noticed() {
+    saved_effect(|effect| {
+        let mut record = effect.kept()?;
+        record.change.flags = i64::from(effect.change.flags as u32);
+        Some(record)
+    });
+}
+
 /// Any adjacent pair, including two parts of one spell with different casters.
 #[kani::proof]
 #[kani::unwind(6)]

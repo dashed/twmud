@@ -110,9 +110,8 @@ theorem lasting.Effect.after_an_hour_is (effect : lasting.Effect W) (caster : Op
     ∃ r, effect.after_an_hour copy caster = ok r := by
   have : effect.after_an_hour copy caster ⦃ _ => True ⦄ := by
     unfold lasting.Effect.after_an_hour lasting.Caster.can_pay
-    cases effect.lasts <;> cases caster <;> simp [lift]
-    split <;> simp
-    split <;> simp
+    cases effect.lasts <;> cases caster <;>
+      simp [lasting.Lasts.upkeep, lift] <;> (repeat' split) <;> simp [lift]
   obtain ⟨r, h, -⟩ := answer this
   exact ⟨r, h⟩
 

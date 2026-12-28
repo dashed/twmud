@@ -879,6 +879,8 @@ effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
 effects	proof	kani	rules::abilities::proofs::each_has_its_row	proved	linux
 effects	proof	kani	rules::effects::proofs::each_number_is_about_one_thing	proved	linux
 effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	linux
+effects	proof	kani	rules::effects::proofs::a_save_keeps_signed_words_and_omits_upkeep	proved	linux
+effects	proof	kani	rules::effects::proofs::an_unsigned_word_in_a_save_is_noticed	refuted	linux
 effects	proof	kani	game::session::menu::proofs::only_a_remaining_hour_waits_at_the_menu	proved	linux
 effects	proof	kani	rules::effects::proofs::mana_keeps_it_up	proved	linux
 effects	proof	kani	rules::effects::proofs::only_the_caster_can_stop_paying	proved	linux
@@ -923,6 +925,8 @@ effects	proof	lean	rules::effects::end_takes_one	proved	linux
 effects	proof	lean	rules::effects::what_has_ended_does_nothing	proved	linux
 effects	proof	lean	rules::effects::begin_adds_one	proved	linux
 effects	proof	lean	rules::effects::each_effect_counts_once	proved	linux
+effects	proof	lean	rules::effects::only_effects_without_upkeep_are_written_in_order	proved	linux
+effects	proof	lean	rules::effects::reversing_the_effects_in_a_save_is_noticed	refuted(rules::effects::only_effects_without_upkeep_are_written_in_order)	linux
 effects	proof	lean	rules::effects::an_hour_changes_one	proved	linux
 effects	proof	lean	rules::effects::every_step_keeps_the_order	proved	linux
 effects	proof	lean	rules::effects::no_order_matters	proved	linux

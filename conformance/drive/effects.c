@@ -294,6 +294,10 @@ static void set(const char *what, long value)
     }
     /* what random() gives from now on */
     else if (!strcmp(what, "luck")) drawn = value;
+    else if (!strcmp(what, "holder_level")) {
+        hero->player.level[WARRIOR_LEVEL_IND] = value;
+        UpdateMaxLevel(hero);
+    }
     else if (!strcmp(what, "level")) {
         other->player.level[WARRIOR_LEVEL_IND] = value;
         UpdateMaxLevel(other);

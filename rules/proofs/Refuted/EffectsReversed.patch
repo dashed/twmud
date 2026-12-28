@@ -1,0 +1,11 @@
+--- a/src/effects/mod.rs
++++ b/src/effects/mod.rs
+@@ -306,7 +306,7 @@
+         let mut at = 0;
+         while at < self.list.len() {
+             if let Some(kept) = self.list[at].1.kept() {
+-                all.push(kept);
++                all.insert(0, kept);
+             }
+             at += 1;
+         }

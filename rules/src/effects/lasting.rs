@@ -43,6 +43,15 @@ pub enum Lasts {
 }
 
 impl Lasts {
+    /// A charm on somebody with no level costs zero. It still has its
+    /// charm timer, but each hour counts down and a save keeps it.
+    fn upkeep(self) -> Option<i32> {
+        match self {
+            Self::Hours | Self::Rounds | Self::Mana { cost: 0, .. } => None,
+            Self::Mana { cost, .. } => Some(cost),
+        }
+    }
+
     pub fn is_a_form(self) -> bool {
         match self {
             Lasts::Mana { form, .. } => match form {
@@ -182,18 +191,18 @@ impl<W: Copy> Effect<W> {
     /// How much longer after this hour, before anybody shakes anything off, and what the hour costs
     /// who cast it.
     fn after_an_hour(&self, caster: Option<Caster>) -> (i16, i32) {
-        match (self.lasts, caster) {
-            (Lasts::Mana { cost, .. }, Some(caster)) if caster.can_pay(cost) => (self.left, cost),
-            (Lasts::Mana { .. }, _) => (-1, 0),
-            (Lasts::Hours | Lasts::Rounds, _) => (self.left.wrapping_sub(1), 0),
+        match (self.lasts.upkeep(), caster) {
+            (Some(cost), Some(caster)) if caster.can_pay(cost) => (self.left, cost),
+            (Some(_), _) => (-1, 0),
+            (None, _) => (self.left.wrapping_sub(1), 0),
         }
     }
 
     /// What a save keeps of it. Nothing of what costs mana: that ends when somebody leaves.
     pub fn kept(&self) -> Option<Kept> {
-        match self.lasts {
-            Lasts::Mana { .. } => None,
-            Lasts::Hours | Lasts::Rounds => Some(Kept {
+        match self.lasts.upkeep() {
+            Some(_) => None,
+            None => Some(Kept {
                 of: self.of,
                 left: self.left,
                 // A save has 32 bits with a sign for both. No flag is above these.
