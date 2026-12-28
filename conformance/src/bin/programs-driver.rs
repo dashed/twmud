@@ -561,10 +561,12 @@ enum Server {
 }
 
 impl Server {
-    fn play(&self, both: &mut Both, history: &[Request]) -> Seen {
+    fn play(&self, both: &mut Both, history: &[Request], unasked: Option<(Known, String)>) -> Seen {
         let trace = match self {
             Server::Cpp => both.play(1, history),
-            Server::Rust { remembers } => both.in_rust(1, history, |host| host.walk(*remembers)),
+            Server::Rust { remembers } => {
+                both.in_rust(1, history, |host| host.walk(*remembers, unasked))
+            }
         };
         Seen::read(&trace)
     }
@@ -612,7 +614,18 @@ fn main() {
                 let next = game
                     .after(&server, &seen, action, &args, &kinds)
                     .map(|next| {
-                        let now = server.play(&mut both, &next.whole(&kinds));
+                        // A nested speech program of somebody dying has no authority
+                        // to speak for them. The real command must refuse its first line.
+                        let unasked = match (action, args.as_slice()) {
+                            ("start", [_, _, "New", name, _]) => {
+                                game.number(name).and_then(|who| {
+                                    let dying = game.running.iter().any(|r| r.dies == Some(who));
+                                    dying.then(|| (who, format!("say p{}", next.top().unwrap())))
+                                })
+                            }
+                            _ => None,
+                        };
+                        let now = server.play(&mut both, &next.whole(&kinds), unasked);
                         (next, now)
                     });
                 match next {

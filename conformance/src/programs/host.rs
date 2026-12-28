@@ -18,7 +18,7 @@ use game::moment::{Acting, Deaths, Here, Holds, Moment};
 use game::program::{
     Act, ActIn, ActingIn, Being, CharacterFlags, CharacterNumber, CharacterText, Description,
     Entry, From, Handled, ItemFlags, ItemNumber, ItemText, OfZone, Origin, Owner, OwnerHere,
-    PLACES_TO_WEAR, Pile, Programs, Time, Value, ValueIn, VariablesIn, World, old,
+    PLACES_TO_WEAR, Pile, Programs, Time, Value, ValueIn, VariablesIn, World, Wrong, old,
 };
 use game::random::{Chances, Random};
 use game::world::flags::{AffectFlags, MonsterFlags};
@@ -28,7 +28,7 @@ use rules::experience;
 use rules::life::Living;
 
 use super::complaint::Log;
-use super::play::{About, Event, Fire, Hex, Request, from_hex};
+use super::play::{About, Event, Fire, Hex, Known, Request, from_hex};
 use super::tables::Tables;
 use super::thing::{Id, Memory, Thing, What, Where, Who};
 
@@ -71,6 +71,10 @@ enum Mode {
 /// It may need to stop when the C++ trace has a different command.
 struct DifferentCommand;
 
+fn command_call(who: Who, line: &[u8]) -> String {
+    format!("? command {} 1 {}", who.0, Hex(line))
+}
+
 pub struct Host<'a> {
     tables: &'a Tables,
     programs: &'a Programs,
@@ -88,6 +92,8 @@ pub struct Host<'a> {
     /// What was asked and done here, and who left.
     notes: Notes,
     mode: Mode,
+    /// The exact command marker of a new speech program started during its owner's death.
+    unasked: Option<(Who, String)>,
     /// Who is there, also after a departure and a fresh arrival.
     lives: Option<Box<Lives>>,
 }
@@ -255,6 +261,7 @@ impl<'a> Host<'a> {
             reached: Reached::default(),
             notes: Notes::default(),
             mode: Mode::Compare,
+            unasked: None,
             lives: None,
         }
     }
@@ -274,7 +281,8 @@ impl<'a> Host<'a> {
     /// Play through the first different command. Rust refuses some orders
     /// that C++ allows while somebody is dying. The deliberate mistake
     /// counts departed characters as present. Other failures must reach the test.
-    pub fn walk(mut self, remembers: bool) -> Vec<String> {
+    pub fn walk(mut self, remembers: bool, unasked: Option<(Known, String)>) -> Vec<String> {
+        self.unasked = unasked.map(|(n, line)| (Who(n), command_call(Who(n), line.as_bytes())));
         self.mode = if remembers {
             Mode::Remembers
         } else {
@@ -1375,7 +1383,7 @@ impl World for Host<'_> {
         let Some(_level) = programs.room_for_a_command(self, &command) else {
             return;
         };
-        self.expect(&format!("? command {} 1 {}", who.0, Hex(line)));
+        self.expect(&command_call(who, line));
         self.reached.calls += 1;
         self.reached.lines.push(line.to_vec());
         self.commands += 1;
@@ -1472,6 +1480,17 @@ impl World for Host<'_> {
 
     fn log(&mut self, from: &From<Self>, entry: Entry) {
         self.skip_pure();
+        // The C++ trace has the new program's first command. Rust actually
+        // tried it and refused the actor. Leave that marker out of the walk.
+        if self.mode == Mode::Walk
+            && let Some((owner, marker)) = &self.unasked
+            && from.actor == Some(*owner)
+            && self.is_dead(*owner)
+            && matches!(entry, Entry::Wrong(Wrong::Nobody))
+            && self.trace.borrow().peek() == marker.as_str()
+        {
+            panic::resume_unwind(Box::new(DifferentCommand));
+        }
         let mut from_whom = String::new();
         if from.function.is_some() {
             if let Some(who) = from.actor {
