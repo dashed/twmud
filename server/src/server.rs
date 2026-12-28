@@ -135,6 +135,7 @@ impl<H: Host> Server<H> {
         let is_absent = |note: &&Note| matches!(note.oddity, Oddity::NoProgram(_));
         let absent = loaded.notes.iter().filter(is_absent).count();
         let mut game = Game {
+            saves: Default::default(),
             zones: Zones::new(&world),
             mazes: game::map::mazes(&world),
             deaths: BTreeSet::new(),
@@ -311,7 +312,8 @@ impl<H: Host> Server<H> {
     pub fn ends(&mut self, why: Closing) -> End {
         self.host.observes(Moment::Stop(why));
         let how = self.finish(why);
-        self.host.observes(Moment::Ended(how, &self.game.random));
+        let saves = self.game.saves.settled_saves();
+        self.host.observes(Moment::Ended(how, &self.game.random, saves));
         how
     }
 
@@ -378,10 +380,11 @@ impl<H: Host> Server<H> {
     pub(crate) fn pulse_at(&mut self, at: std::time::Duration) {
         self.host.observes(Moment::Begin(at));
         self.play_pulse(crate::host::machine::seconds(at));
+        let saves = self.game.saves.settled_saves();
         self.host.observes(if self.is_over() {
-            Moment::Last(&self.game.random)
+            Moment::Last(&self.game.random, saves)
         } else {
-            Moment::Settled(&self.game.random)
+            Moment::Settled(&self.game.random, saves)
         });
     }
 

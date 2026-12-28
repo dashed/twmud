@@ -42,3 +42,8 @@ fn outside_delivery(
     let _ = handover::deliver(&files.lib, Target::Player, to, to, b"", b""); //~ one-collection
     let _ = handover::resume_delivery(&files.lib); //~ one-collection
 }
+
+fn forge_a_save(saves: &mut game::pulse::recording::SaveOutcomes) {
+    saves.record_save_outcome(None); //~ one-collection
+    let _ = game::pulse::recording::SaveOutcomes::settled_saves(saves); //~ one-collection
+}

@@ -102,6 +102,38 @@ impl Order {
     }
 }
 
+/// Ordinary player saves in order within this turn. A turn in which
+/// every replacement was confirmed keeps its old recording. Otherwise
+/// each attempt contributes one byte, without a name or any save data.
+#[derive(Default)]
+pub struct SaveOutcomes(Vec<u8>);
+
+impl SaveOutcomes {
+    pub fn record_save_outcome(&mut self, failed: Option<crate::save::InFile>) {
+        use crate::save::InFile;
+        // An oversized host event stops recording. Preserve the first
+        // excess byte so it cannot pass for a shorter successful turn.
+        if self.0.len() <= crate::client::Client::MOST_TYPED {
+            self.0.push(match failed {
+                None => 0,
+                Some(InFile::Last) => 1,
+                Some(InFile::This) => 2,
+                Some(InFile::Unknown) => 3,
+            });
+        }
+    }
+
+    #[must_use]
+    pub fn settled_saves(&mut self) -> Vec<u8> {
+        if self.0.len() <= crate::client::Client::MOST_TYPED && self.0.iter().all(|n| *n == 0) {
+            self.0.clear();
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.0)
+        }
+    }
+}
+
 /// Every game on a timeline shares one bound on retained input and events.
 /// Keep the claim inside the shared block, so its last reader releases it.
 #[derive(Clone)]
@@ -203,6 +235,37 @@ impl<T> Present<T> {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// Two attempts can fail independently, including an uncertain installation.
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn a_failed_save_identifies_the_turn_and_the_attempt() {
+        use crate::save::InFile;
+        let outcome = |n| match n {
+            0 => None,
+            1 => Some(InFile::Last),
+            2 => Some(InFile::This),
+            _ => Some(InFile::Unknown),
+        };
+        let a = kani::any::<u8>() & 3;
+        let b = kani::any::<u8>() & 3;
+        let mut saves = SaveOutcomes::default();
+        saves.record_save_outcome(outcome(a));
+        saves.record_save_outcome(outcome(b));
+        let turn = saves.settled_saves();
+        if a == 0 && b == 0 {
+            assert!(turn.is_empty());
+        } else {
+            assert_eq!(turn.len(), 2);
+            assert_eq!(turn[0], a);
+            assert_eq!(turn[1], b);
+        }
+        saves.record_save_outcome(None);
+        assert!(saves.settled_saves().is_empty());
+        kani::cover!(a == 0 && b == 0, "ordinary recording");
+        kani::cover!(a == 1 && b == 0, "only the first save failed");
+        kani::cover!(a == 2 && b == 3, "new file then uncertain file");
+    }
 
     /// Arbitrary byte counts. Two branches share a prefix and only the
     /// last reader gives it back. A refused write cannot spend anything.

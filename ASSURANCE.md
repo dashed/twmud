@@ -84,7 +84,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-who-visit` | Only `Server::start` opens the startup check. Only that check holds the permit to accept a WHO visitor or close the listener |
 | `ready-names` | The name worker owns the resolver call. The ordinary queue and reply paths may poll but do not use a blocking send, receive or join (A10) |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
-| `one-collection` | Receiving letters reserves one name and opens one receipt save. Prepared gifts and posts go through the two-file owner. Only the launcher resolves an interrupted delivery on startup |
+| `one-collection` | Receiving letters reserves one name and opens one receipt save. Prepared gifts and posts go through the two-file owner. Only the launcher resolves an interrupted delivery on startup. A replay checks unconfirmed player saves at the end of their turn, before a rewind can replace the live files |
 | `one-name-change` | A change of player name goes through the auction payment sweep and the file reservation. Only the launcher settles an interrupted transfer on startup |
 | `gone-for-good` | Only `machine::install` removes or renames a file in the server. Removal reports a failure at the unlink or the folder flush. A board can also keep its last file with a link (B20) |
 | `one-equipment-list` | Only a save known to be in place can request the readable equipment list. The file adapter checks the report before replacing its contents. Kani checks the hand labels, column width and closing order for two enclosing bags |

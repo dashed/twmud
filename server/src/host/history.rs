@@ -38,6 +38,24 @@ fn offered(bytes: &[u8]) -> [u8; 16] {
     stamp
 }
 
+/// Compare the normal generator state and, only on an exceptional
+/// turn, the result of each attempt to install a player's save.
+fn check_turn(
+    note: &mut impl FnMut(Tag, u64, &[u8]),
+    tag: Tag,
+    value: u64,
+    random: &Generators,
+    mut saves: Vec<u8>,
+) {
+    let state = draws(random);
+    if saves.is_empty() {
+        note(tag, value, &state);
+    } else {
+        saves.extend_from_slice(&state);
+        note(tag, value, &saves);
+    }
+}
+
 fn observe(moment: Moment<'_>, mut note: impl FnMut(Tag, u64, &[u8])) {
     match moment {
         Moment::Started(at, random) => note(Tag::Started, at.0 as u64, &draws(random)),
@@ -48,12 +66,12 @@ fn observe(moment: Moment<'_>, mut note: impl FnMut(Tag, u64, &[u8])) {
             let bytes = n.to_le_bytes();
             note(Tag::Begin, at.as_secs(), if n == 0 { &[] } else { &bytes });
         }
-        Moment::Settled(random) => note(Tag::Settled, 0, &draws(random)),
-        Moment::Last(random) => note(Tag::Last, 0, &draws(random)),
+        Moment::Settled(random, saves) => check_turn(&mut note, Tag::Settled, 0, random, saves),
+        Moment::Last(random, saves) => check_turn(&mut note, Tag::Last, 0, random, saves),
         Moment::Stop(why) => note(Tag::Stop, why as u64, &[]),
-        Moment::Ended(how, random) => {
+        Moment::Ended(how, random, saves) => {
             let again = how == game::gods::shutdown::End::StartsAgain;
-            note(Tag::Ended, u64::from(again), &draws(random));
+            check_turn(&mut note, Tag::Ended, u64::from(again), random, saves);
         }
     }
 }

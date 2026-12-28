@@ -69,6 +69,7 @@ impl Arrival {
 
 pub struct Game {
     pub world: World,
+    pub(crate) saves: game::pulse::recording::SaveOutcomes,
     /// By number as at boot, even if a room is later remade.
     pub mazes: BTreeSet<RoomNumber>,
     /// Deaths to tell at the end of this event, even after the prompts.
@@ -326,6 +327,9 @@ impl<P> Play<'_, P> {
         let is_god = save.of_a_god();
         let now = self.game.heart.now();
         let installed = save.install(&mut self.game.world, &mut self.game.files.of_players(now));
+        self.game
+            .saves
+            .record_save_outcome(installed.as_ref().err().map(|miss| miss.file));
         let installed = match installed {
             Ok(installed) => installed,
             Err(report) => {

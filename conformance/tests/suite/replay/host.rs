@@ -806,6 +806,41 @@ fn after_pressure(world: &World, options: Options<()>, history: History, now: Un
     let offer = b"\xff\xfb\xc9\r\n*** Time goes back 0 seconds. ***\r\n";
     assert!(output.borrow().starts_with(offer));
     assert!(!output.borrow()[offer.len()..].starts_with(&[251, 201]));
+    // A failed automatic save is silent to a mortal. A replay with
+    // working storage must not publish a save that failed.
+    let old = saved(world, b"2");
+    let blocked = world.save_path(NAME).with_extension("tmp");
+    fs::create_dir(&blocked).unwrap();
+    output.borrow_mut().clear();
+    lines
+        .borrow_mut()
+        .extend(["alias mark 8", "drop nonexistent", "alias"]);
+    for _ in 0..5 {
+        server.pulse(now, sample(now));
+    }
+    fs::remove_dir(&blocked).unwrap();
+    {
+        let seen = output.borrow();
+        let text = String::from_utf8_lossy(&seen);
+        assert!(text.contains("You do not have that item."));
+        assert!(text.contains("mark: 8"));
+        assert!(!text.contains("SAVE FAILED"));
+    }
+    assert!(saved(world, b"2") == old);
+    let at = server.keep().unwrap();
+    let change = server.rewind(&at);
+    let bytes_now = fs::read(world.save_path(NAME)).unwrap();
+    let changed_mark = Save::decode(&bytes_now)
+        .unwrap()
+        .aliases
+        .iter()
+        .any(|(name, value)| name == b"mark" && value == b"8");
+    assert!(
+        old == bytes_now,
+        "an unconfirmed save became current on rewind (mark 8 saved: {changed_mark})"
+    );
+    assert!(change.is_err_and(|why| why.contains("a player save had a different outcome")));
+    assert!(server.discard_oldest());
     let bytes = server.keep().unwrap().cut().bytes();
     assert!(bytes > 0);
     for expected in [Released::Moment, Released::History(bytes as usize)] {

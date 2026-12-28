@@ -37,10 +37,10 @@ pub enum Moment<'a> {
     BeforeWait(UnixTime),
     Shown(&'a [u8]),
     Begin(std::time::Duration),
-    Settled(&'a Generators),
-    Last(&'a Generators),
+    Settled(&'a Generators, Vec<u8>),
+    Last(&'a Generators, Vec<u8>),
     Stop(Closing),
-    Ended(End, &'a Generators),
+    Ended(End, &'a Generators, Vec<u8>),
 }
 
 type Answer = Poll<Option<Vec<u8>>>;

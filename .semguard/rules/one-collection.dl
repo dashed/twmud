@@ -5,6 +5,14 @@ reports(From, File, Line) :- ref(From, "server::files::Files::unconfirmed_save",
 reports(From, File, Line) :- ref(From, "game::player::renaming::HeldNames::unconfirmed_save", _, File, Line).
 bad(From, File, Line) :- reports(From, File, Line),
   From != "server::play::Play::install_save", From != "server::files::Files::unconfirmed_save".
+% Every ordinary save reports its result. Only the server closes a turn.
+save_result(F, Name, File, Line) :- rust:method_call(F, Name, File, Line).
+save_result(F, Name, File, Line) :- ref(F, To, _, File, Line), symbol(To, function, Name),
+  startsWith(To, "game::pulse::recording::SaveOutcomes::").
+bad(F, File, Line) :- save_result(F, "record_save_outcome", File, Line),
+  runs(F, "server"), F != "server::play::Play::install_save".
+bad(F, File, Line) :- save_result(F, "settled_saves", File, Line),
+  runs(F, "server"), F != "server::server::Server::pulse_at", F != "server::server::Server::ends".
 % The player and mailbox are reserved together, through the only receipt save.
 % The launcher resolves an unfinished delivery before starting the game.
 collection_step("starts_collection"). collection_step("ends_collection").

@@ -365,7 +365,13 @@ impl ReadBack {
         if let Some((_, number, bytes)) = self.take(tag, line)
             && (value != number || data != bytes)
         {
-            self.fail("the game did something else");
+            if matches!(tag, Tag::Settled | Tag::Last | Tag::Ended)
+                && data.get(..data.len().saturating_sub(8)) != bytes.get(..bytes.len().saturating_sub(8))
+            {
+                self.fail("a player save had a different outcome");
+            } else {
+                self.fail("the game did something else");
+            }
         }
     }
 
