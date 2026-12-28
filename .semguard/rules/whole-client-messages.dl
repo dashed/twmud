@@ -1,8 +1,11 @@
 % Only the writer sends bytes and counts text. Even a full game writes
 % through the client, without a greeting or a terminal negotiation.
 has_line(F) :- within(F, "server::server").
-has_line(F) :- within(F, "server::host::history::branch::Switched").
-has_line(F) :- within(F, "server::host::history::branch::Wire").
+% These types own the physical connection. Their inherent methods
+% belong to the branch module, with the type in the method name.
+has_line(F) :- rust:method_call(F, _, _, _), startsWith(F, "server::host::history::branch::Switched::").
+has_line(F) :- rust:method_call(F, _, _, _), startsWith(F, "server::host::history::branch::Wire::").
+has_line(F) :- rust:method_call(F, _, _, _), startsWith(F, "server::host::history::branch::Link::").
 has_line(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "(^|[^A-Za-z0-9_])Line([^A-Za-z0-9_]|$)").
 direct(F, File, Line) :- rust:method_call(F, "write", File, Line), has_line(F).
 direct(F, File, Line) :- ref(F, "server::host::Line::write", Kind, File, Line), Kind != "method".
