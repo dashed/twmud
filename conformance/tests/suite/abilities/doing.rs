@@ -15,8 +15,7 @@ use game::spells::working::{Doing, doing};
 use game::world::flags::{AffectFlags, MoreAffectFlags};
 
 use crate::spells::{gives_each_flag_once, rarely, rig};
-use crate::stories::two_at_once;
-use crate::{cover, reaches};
+use crate::{cover, reaches, two_at_once};
 
 /// A choice in both lists, even for different monsters, is compared just once.
 fn choices() -> (Vec<Skill>, Vec<Skill>) {

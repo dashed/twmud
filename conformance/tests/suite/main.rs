@@ -7,6 +7,7 @@ use std::fmt::Debug;
 use std::panic::{AssertUnwindSafe, Location, catch_unwind, resume_unwind};
 use std::path::Path;
 use std::process::Command;
+use std::sync::Mutex;
 use std::time::Instant;
 
 use conformance::asked::Asked;
@@ -124,6 +125,30 @@ mod way_out;
 mod wearing;
 mod world;
 mod zones;
+
+/// Keep the input order when two workers wait for different C++ comparisons.
+fn two_at_once<T: Sync, R: Send>(all: &[T], does: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let left = Mutex::new(all.iter().enumerate());
+    let works = || {
+        let mut done = Vec::new();
+        loop {
+            // The lock is open again before it is done.
+            let next = left.lock().unwrap().next();
+            let Some((place, one)) = next else {
+                return done;
+            };
+            done.push((place, does(one)));
+        }
+    };
+    let mut done = std::thread::scope(|scope| {
+        let [one, other] = [(); 2].map(|()| scope.spawn(works));
+        let done =
+            [one, other].map(|worker| worker.join().unwrap_or_else(|why| resume_unwind(why)));
+        done.into_iter().flatten().collect::<Vec<_>>()
+    });
+    done.sort_by_key(|(place, _)| *place);
+    done.into_iter().map(|(_, came)| came).collect()
+}
 
 /// `spock test` of this spec. Say of each of its blocks what has to come of it: see [`conformance::spock`].
 pub fn spock_test(spec: &str) -> spock::Test {

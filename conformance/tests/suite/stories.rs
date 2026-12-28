@@ -35,8 +35,6 @@ mod browser;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::panic::resume_unwind;
-use std::sync::Mutex;
 
 use conformance::compare::{History, Record, START, Side, Value, findings, record};
 use conformance::compile::Build;
@@ -60,6 +58,7 @@ use server::game::Called;
 use server::specials::Procedure;
 
 use crate::sweep::{DUMMY, edit, toughen, with_ways};
+use crate::two_at_once;
 
 /// Both servers find somebody by whole words alone: who types "look ann" does not find her.
 const ANN: &str = "propann";
@@ -4821,31 +4820,6 @@ fn tell(history: &History) -> (Seen, Telling) {
         drawn,
     };
     (here.seen, telling)
-}
-
-/// What comes of each, in the same order. Most of the time a telling waits for its server in C++, and more
-/// than two of them would take the processors from the other tests.
-pub fn two_at_once<T: Sync, R: Send>(all: &[T], does: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let left = Mutex::new(all.iter().enumerate());
-    let works = || {
-        let mut done = Vec::new();
-        loop {
-            // The lock is open again before it is done.
-            let next = left.lock().unwrap().next();
-            let Some((place, one)) = next else {
-                return done;
-            };
-            done.push((place, does(one)));
-        }
-    };
-    let mut done = std::thread::scope(|scope| {
-        let [one, other] = [(); 2].map(|()| scope.spawn(works));
-        let done =
-            [one, other].map(|worker| worker.join().unwrap_or_else(|why| resume_unwind(why)));
-        done.into_iter().flatten().collect::<Vec<_>>()
-    });
-    done.sort_by_key(|(place, _)| *place);
-    done.into_iter().map(|(_, came)| came).collect()
 }
 
 /// A history for each seed.
