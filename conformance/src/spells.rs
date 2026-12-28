@@ -2976,8 +2976,13 @@ impl<'a> Ours<'a> {
                 At::OnTheFloor(place) => ItemPlace::Room(room(&world, place)),
                 At::Inside(what) => ItemPlace::Inside(things[what]),
             };
-            // Also where the game knows no kinds, it has things.
-            let kind = Kinds::All.known().items.find(thing.number);
+            // Use this world's entry, since the smaller tables have
+            // different positions. The C++ driver creates things before
+            // hiding any kinds, so even a missing kind can supply one.
+            let kind = world
+                .item_kinds()
+                .find(thing.number)
+                .or_else(|| Kinds::All.known().items.find(thing.number));
             let mut item = match kind {
                 Some(kind) => making::exact_item(kind, &mut Lowest),
                 None => blank(ItemNumber::NONE),
