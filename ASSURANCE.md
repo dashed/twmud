@@ -650,6 +650,9 @@ player who goes on changing, and may promise this and no more:
   Kani checks that a connection with a last word sends it after a pending byte, even
   if told to close again. With no last word the connection ends immediately. The same
   player changes from a page with a stalled panel to a text client on each server.
+  The same walk through the actual web relay also runs against the ordinary Rust binary.
+  The player's reported room is checked against what a god sees after each step and after
+  a transfer. Each game starts with its own newly made players.
   For `load file` Kani checks how much room a line takes for any lengths and capacity,
   and that up to two bytes after two others go in together or stay out. `world::deeds`
   compares reading a damaged table again while the game goes on.

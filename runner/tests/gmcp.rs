@@ -12,6 +12,8 @@
 
 #[path = "support/fresh_world.rs"]
 mod fresh_world;
+#[path = "support/program.rs"]
+mod program;
 
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -50,6 +52,7 @@ fn read(path: &Path) -> String {
 
 /// Only the world, a greeting and the characters created in this test.
 struct Runtime {
+    binary: Option<PathBuf>,
     tmp: PathBuf,
     port: u16,
 }
@@ -59,7 +62,11 @@ impl Runtime {
         let tmp = std::env::temp_dir().join(format!("tw-gmcp-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
-        let runtime = Runtime { tmp, port };
+        let runtime = Runtime {
+            binary: None,
+            tmp,
+            port,
+        };
         fresh_world::create(&runtime.dir().join("lib"));
         runtime
     }
@@ -70,7 +77,14 @@ impl Runtime {
 
     fn serve(&self, args: &[&str]) -> Serve {
         let messages = self.tmp.join("tw.stderr");
-        let tw = tw()
+        let mut command = tw();
+        if let Some(binary) = &self.binary {
+            command.env("TW_SERVER", binary);
+        } else {
+            // The reference walk always uses the patched C++ game.
+            command.env_remove("TW_SERVER");
+        }
+        let tw = command
             .args(["serve", "--port", &self.port.to_string(), "--dir"])
             .arg(self.dir())
             .args(args)
@@ -89,6 +103,10 @@ impl Runtime {
                 read(&serve.messages)
             );
             thread::sleep(Duration::from_millis(100));
+        }
+        if let Some(binary) = &self.binary {
+            let from = format!("using {} from TW_SERVER", binary.display());
+            assert!(read(&serve.messages).contains(&from), "expected {from}");
         }
         serve
     }
@@ -476,7 +494,23 @@ impl Connection for Page {
 #[test]
 #[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
 fn the_page_is_told_the_room_a_god_sees_the_player_in() {
-    let runtime = Runtime::new("room", port(0));
+    watch_the_walk("room", None);
+}
+
+#[test]
+#[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
+fn the_page_follows_the_player_on_the_rust_server() {
+    watch_the_walk("rust-room", Some(program::build("server")));
+}
+
+fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
+    // Use the same three listeners in turn, in independent worlds.
+    static WALK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = WALK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut runtime = Runtime::new(name, port(0));
+    runtime.binary = binary;
     let _server = runtime.with_god();
     let web = Web::start(port(2), runtime.port);
     let mut god = Telnet::connect(runtime.port, false);
@@ -492,11 +526,14 @@ fn the_page_is_told_the_room_a_god_sees_the_player_in() {
     page.expect("> ");
     let start = page.room(|r| r["num"].is_i64());
     assert_eq!(start["num"], json!(god.where_is(MORTAL)), "{start}");
-    page.latest("Char.Name", |n| n == &json!({"name": MORTAL}));
-    let vitals = page.latest("Char.Vitals", |_| true);
-    for key in ["hp", "maxhp", "mana", "maxmana", "move", "maxmove"] {
-        assert!(vitals[key].is_i64(), "{vitals}");
-    }
+    let player = |page: &mut Page| {
+        page.latest("Char.Name", |n| n == &json!({"name": MORTAL}));
+        let vitals = page.latest("Char.Vitals", |_| true);
+        for key in ["hp", "maxhp", "mana", "maxmana", "move", "maxmove"] {
+            assert!(vitals[key].is_i64(), "{vitals}");
+        }
+    };
+    player(&mut page);
 
     // Walking: each room is told once the player is in it, and it is where the god sees them.
     for step in [
@@ -519,8 +556,23 @@ fn the_page_is_told_the_room_a_god_sees_the_player_in() {
     // Moved by someone else: transferred by the god.
     god.command("goto 3001");
     god.command(&format!("transfer {}", MORTAL.to_lowercase()));
-    page.room(|r| r["num"] == json!(3001));
+    let destination = page.room(|r| r["num"] == json!(3001));
     assert_eq!(god.where_is(MORTAL), 3001);
+
+    // Wait for the room to see the loss before opening a fresh page.
+    // The new connection has not seen any of the earlier panels.
+    page.socket.close(None).unwrap();
+    drop(page);
+    god.expect("has lost his link.");
+    let mut back = web.page();
+    back.expect("wish to be known? ");
+    back.send(MORTAL);
+    back.expect("Reconnecting.");
+    god.expect("has reconnected.");
+    let here = back.room(|r| r["num"].is_i64());
+    assert_eq!(here["num"], destination["num"]);
+    assert_eq!(here["num"], json!(god.where_is(MORTAL)));
+    player(&mut back);
 }
 
 #[test]
