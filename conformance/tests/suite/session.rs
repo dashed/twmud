@@ -1942,24 +1942,82 @@ fn logins_go_the_same_way() {
     both.pulse();
     assert_eq!(both.at(reader), Some(At::Playing));
 
-    // A companion in the same room leaves between two pages of a single pulse.
-    both.start_again(1);
-    let reader = comes_new(both, "zorbane", &["1"]);
-    let other = comes_new(both, "melkorin", &["1"]);
+    // A room notice can come between the pages. A quotation on the first
+    // page stays there when its subject is somewhere else.
+    enum Other {
+        Leaves,
+        LosesLink,
+        Comes,
+        Speaks,
+        Elsewhere,
+        Loads,
+    }
+    use Other::*;
     let book = (1..=62)
         .map(|i| format!("line {i}\n\r"))
         .collect::<String>();
-    both.page(&old, book.as_bytes());
-    both.send(other, b"quit");
-    both.send(reader, b"");
-    both.pulse();
-    assert_eq!(both.at(reader), Some(At::Playing));
-    assert_eq!(both.at(other), Some(At::Menu));
-    let heard = both.seen.clients[&reader].text();
-    assert!(
-        heard.contains("line 22\nMelkorin has left the game.\n\r\rline 23"),
-        "{heard:?}"
-    );
+    for (action, notice) in [
+        (Leaves, "Melkorin has left the game.\n\r"),
+        (LosesLink, "Melkorin has lost his link.\n\r"),
+        (
+            Comes,
+            "Melkorin has entered the game.\n\r\n\r                Thieves World welcomes Melkorin to level 1!\n\r",
+        ),
+        (Speaks, "Melkorin says 'hi'\n\r"),
+        (Elsewhere, ""),
+        (
+            Loads,
+            "Melkorin waves his hands and out of the smoke steps Korbath!\n\r",
+        ),
+    ] {
+        both.start_again(1);
+        let reader = comes_new(both, "zorbane", &["1"]);
+        let play: &[&str] = if matches!(action, Comes) { &[] } else { &["1"] };
+        let other = comes_new(both, "melkorin", play);
+        let name = Name::saved(b"Melkorin".to_vec());
+        let mut pages = book.clone();
+        match action {
+            Comes => both.place(&old, 3_001),
+            Elsewhere => {
+                both.place(&name, INN);
+                pages = book.replacen("line 7", "Melkorin has left the game.", 1);
+            }
+            Loads => {
+                both.make_god(&name);
+                let absent = comes_new(both, "korbath", &[]);
+                both.hang_up(absent);
+                both.pulse();
+                // Only the saver hears of the save.
+                both.page(&old, book.as_bytes());
+                both.send(other, b"save");
+                both.send(reader, b"");
+                both.pulse();
+                let heard = both.seen.clients[&reader].text();
+                assert!(heard.contains("line 22\n\rline 23"), "{heard:?}");
+            }
+            _ => (),
+        }
+        both.page(&old, pages.as_bytes());
+        match action {
+            Leaves | Elsewhere => both.send(other, b"quit"),
+            LosesLink => both.hang_up(other),
+            Comes => both.send(other, b"1"),
+            Speaks => both.send(other, b"say hi"),
+            Loads => both.send(other, b"load player korbath"),
+        }
+        both.send(reader, b"");
+        both.pulse();
+        let other_at = match action {
+            Leaves | Elsewhere => Some(At::Menu),
+            LosesLink => None,
+            _ => Some(At::Playing),
+        };
+        assert_eq!(both.at(reader), Some(At::Playing));
+        assert_eq!(both.at(other), other_at);
+        let heard = both.seen.clients[&reader].text();
+        let between = format!("line 22\n{notice}\rline 23");
+        assert!(heard.contains(&between), "{heard:?}");
+    }
 
     let byte = || gens::int(0u8..=255);
     let acts = gens::vec((byte(), byte(), byte(), byte())).len(40..=160);

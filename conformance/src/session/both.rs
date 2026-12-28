@@ -960,7 +960,9 @@ impl Both {
 
     /// What the command of a god does to the connections of others, as the world will do it. The
     /// god has read this, unless their client is gone.
-    fn obey(&mut self, by: &Name, line: &str, god: Option<&Client>) {
+    fn obey(&mut self, by: &Name, line: &str, number: u32, seen: &Seen) {
+        let there = !self.clients[&number].hung_up;
+        let god = there.then(|| &seen.clients[&number]);
         let words: Vec<&str> = line.splitn(3, ' ').collect();
         let named = |name: &str| Name::saved(name.as_bytes().to_vec());
         let reads = |text: &str| {
@@ -1066,6 +1068,14 @@ impl Both {
                         self.facts.bodies.insert(name.clone(), body);
                         // From here on the world makes their save, as if they had played.
                         self.facts.saves.get_mut(&name).unwrap().first = None;
+                        for whose in ["his", "her"] {
+                            let smoke = format!(
+                                "{} waves {whose} hands and out of the smoke steps {}!",
+                                plain(by),
+                                plain(&name)
+                            );
+                            self.notice(number, seen, &smoke);
+                        }
                     }
                     Err(CannotLoad::IsInTheWorld) => {
                         reads("They're already playing.");
@@ -1206,7 +1216,7 @@ impl Both {
                 assert!(terminal.enabled());
             }
             if client.new.is_empty() && client.hung_up {
-                self.lose(*number);
+                self.lose(*number, &seen);
             } else {
                 let room = client.typing.room().min(client.new.len());
                 for typed in client.typing.receive(&client.new[..room]) {
@@ -1226,7 +1236,7 @@ impl Both {
         let before = std::mem::take(&mut self.noise);
         for number in &known {
             if self.clients[number].hung_up && seen.clients[number].state.is_none() {
-                self.lose(*number);
+                self.lose(*number, &seen);
             }
         }
         let still = self.noise;
@@ -1250,10 +1260,44 @@ impl Both {
         self.seen = seen;
     }
 
-    fn lose(&mut self, number: u32) {
+    /// Only the world knows who could see or hear this. Between pages the room's
+    /// words must follow the first page exactly. A quotation anywhere else in the
+    /// book is no reason to put the same words into it a second time.
+    fn notice(&mut self, from: u32, seen: &Seen, line: &str) {
+        let line = format!("{line}\n\r");
+        for (to, wire) in &mut self.wires {
+            if *to == from || wire.typed {
+                continue;
+            }
+            let Some(first) = wire.waits.text() else {
+                continue;
+            };
+            let Some(client) = seen.clients.get(to) else {
+                continue;
+            };
+            let after = client
+                .got
+                .strip_prefix(wire.waits.at_once())
+                .and_then(|text| text.strip_prefix(first));
+            let Some(after) = after else { continue };
+            let Some(name) = self.sessions.body_of(self.clients[to].id) else {
+                continue;
+            };
+            let sees = reader(self.facts.bodies[name].flags).colors;
+            let message = game::color::colored(line.as_bytes(), sees);
+            if after.starts_with(&message) {
+                wire.waits.tell(&message);
+            }
+        }
+    }
+
+    fn lose(&mut self, number: u32, seen: &Seen) {
         let id = self.clients[&number].id;
-        if self.sessions.at(id) == Some(At::Playing) {
+        if let Some(name) = self.sessions.body_of(id).map(plain) {
             self.noise = true;
+            for lost in LINK_LOST {
+                self.notice(number, seen, &format!("{name}{lost}"));
+            }
         }
         let mut world = World::new(&mut self.game, &mut self.facts);
         self.sessions.lost(id, &mut world);
@@ -1297,6 +1341,26 @@ impl Both {
                 } else {
                     // Others read that somebody comes or goes.
                     self.noise |= sent.len() > 1 || self.sessions.at(id) == Some(At::Playing);
+                    if at != Some(At::Playing)
+                        && let Some(name) = self.sessions.body_of(id).map(plain)
+                    {
+                        if matches!(at, Some(At::Menu | At::City)) {
+                            self.notice(number, seen, &format!("{name} has entered the game."));
+                            let welcome = format!(
+                                "\n\r                $CBThieves World welcomes $Cg{name}$CB to level $Cg1$Cg!"
+                            );
+                            self.notice(number, seen, &welcome);
+                        } else {
+                            if at == Some(At::TakeOver) {
+                                let change = format!(
+                                    "{name} suddenly keels over in pain, surrounded by a white \
+                                     aura...\r\n{name}{TAKEN_OVER}"
+                                );
+                                self.notice(number, seen, &change);
+                            }
+                            self.notice(number, seen, &format!("{name} has reconnected."));
+                        }
+                    }
                 }
                 self.sent(sent);
             }
@@ -1304,27 +1368,21 @@ impl Both {
                 self.noise = true;
                 let wire = self.wires.entry(number).or_default();
                 wire.waits.tell(WORLD);
+                if let Some(words) = line.strip_prefix(b"say ") {
+                    let words = String::from_utf8_lossy(words);
+                    // A colored act resets once before the line ending, too.
+                    let said = format!("$Cg{}$CN says $CY'{words}'$CN$CN", plain(&name));
+                    self.notice(number, seen, &said);
+                }
                 if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
                     if line.eq_ignore_ascii_case(b"quit") {
-                        // Only the world knows who could see them leave. Deliver that
-                        // notice now, before the next connection can turn a page.
-                        let notice = format!("{} has left the game.\n\r", plain(&name));
-                        for (other, client) in &seen.clients {
-                            if *other != number && client.text().contains(&notice) {
-                                self.wires
-                                    .entry(*other)
-                                    .or_default()
-                                    .waits
-                                    .tell(notice.as_bytes());
-                            }
-                        }
+                        let notice = format!("{} has left the game.", plain(&name));
+                        self.notice(number, seen, &notice);
                     }
                     self.leaves(&name);
                     self.saved_on_leaving(&name);
                 } else if self.facts.bodies[&name].account.trust > 0 {
-                    let there = !self.clients[&number].hung_up;
-                    let god = there.then(|| &seen.clients[&number]);
-                    self.obey(&name, &String::from_utf8_lossy(&line), god);
+                    self.obey(&name, &String::from_utf8_lossy(&line), number, seen);
                 }
             }
         }
