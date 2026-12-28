@@ -31,11 +31,13 @@ use crate::world::template::{Exit, Room};
 use crate::world::trust;
 use crate::zones::{Sweeps, wake_for};
 
+mod flow;
 mod indoors;
 #[cfg(kani)]
 mod proofs;
 mod running;
 
+pub use flow::carries_on;
 pub use indoors::{enter, leave};
 pub use running::run;
 
@@ -857,7 +859,7 @@ pub fn may_travel(scene: &impl Connections, who: CharacterId, whom: CharacterId)
 /// Puts somebody into a room, as whoever moves them has to: `char_to_room`. If its zone sleeps, it
 /// wakes for them first.
 ///
-/// Rivers, and rooms that send everybody on, are not here yet: both begin when somebody comes.
+/// A player entering a room can start its current and its teleport. See [`carries_on`].
 ///
 /// # Errors
 ///

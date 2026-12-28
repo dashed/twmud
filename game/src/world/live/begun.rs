@@ -26,6 +26,7 @@ pub enum Timer {
     Decay(Decaying),
     Effect(Lasting),
     Menu(MenuTimer),
+    Room(super::RoomTimer),
     Rite(Performing),
     /// A god has set a time for the end of the game.
     Shutdown(Next),
@@ -81,6 +82,7 @@ impl Timer {
             Timer::Decay(item) => world.item(item.item()).is_some(),
             Timer::Effect(lasting) => lasting.on(world).is_some(),
             Timer::Menu(timer) => timer.label().is_some(),
+            Timer::Room(timer) => timer.is_there(world),
             Timer::Rite(rite) => rite.is_there(world),
         }
     }
@@ -192,8 +194,8 @@ impl Heart<Timer> {
         }
     }
 
-    /// Between callbacks, each active effect and rite has one timer. Report any difference for tests and a
-    /// god who wants to know. The rest is in [`World::check`].
+    /// Between callbacks, each active effect, rite and room current has its own timer. Report any
+    /// difference for tests and a god who wants to know. The rest is in [`World::check`].
     pub fn check(&mut self, world: &mut World) -> Vec<String> {
         self.hears(world);
         let mut wrong = Vec::new();
@@ -220,6 +222,7 @@ impl Heart<Timer> {
                 wrong.push(format!("{id:?} has {count} timers"));
             }
         }
+        wrong.extend(world.check_room_timers(self));
         wrong
     }
 }

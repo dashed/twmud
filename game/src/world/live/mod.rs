@@ -39,6 +39,7 @@ mod places;
 mod rhythm;
 mod rites;
 pub(crate) mod room_text;
+mod room_timers;
 mod sale;
 pub mod tables;
 pub mod trail;
@@ -58,6 +59,7 @@ use index::RoomIndex;
 use money::{Gold, Outside, Purse};
 use places::Places;
 use rites::Forests;
+use room_timers::RoomTimers;
 
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
@@ -95,6 +97,10 @@ pub use places::{
 };
 pub use rites::{Absorbing, Acting, Beat, Collected, Over, Performing, Rite, RiteId, Trap};
 pub(crate) use rites::{ActiveAura, Pulsing, Wave};
+pub use room_timers::RoomTimer;
+#[cfg(kani)]
+pub use room_timers::room_clocks;
+pub(crate) use room_timers::WhatMoves;
 pub use sale::{CannotBid, CannotOffer, ForSale, Lot, LotId};
 pub(crate) use sale::{Ended, Others};
 
@@ -137,6 +143,7 @@ pub struct World {
     properties: u64,
     pawnshop: i32,
     guilds: Guilds,
+    room_timers: RoomTimers,
     lessons: BTreeMap<lessons::Lesson, Vec<lessons::Offering>>,
     begun: Begun,
     listeners: Listeners,
@@ -320,6 +327,7 @@ impl World {
             properties: 0,
             pawnshop: 0,
             guilds: Guilds::default(),
+            room_timers: RoomTimers::default(),
             lessons: BTreeMap::new(),
             begun: Begun::default(),
             listeners: Listeners::default(),
@@ -488,6 +496,7 @@ impl World {
             return;
         };
         if let Some(here) = self.rooms.get_mut(id) {
+            self.room_timers.stop(id);
             // Fields left out of the record keep the values set by a builder.
             room.river = room.river.or(here.river);
             room.most_monsters = room.most_monsters.or(here.most_monsters);
@@ -501,6 +510,7 @@ impl World {
         }
         self.ends_in(id);
         let room = self.rooms.remove(id).ok_or(CannotRemove::Gone)?;
+        self.room_timers.stop(id);
         self.variables.forget(Owner::Room(id));
         self.by_number.remove(&room.number());
         self.programs.rooms.remove(&room.number());

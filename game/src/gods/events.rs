@@ -72,6 +72,7 @@ pub fn events(heart: &mut Heart<Timer>, world: &mut World, argument: &[u8]) -> V
 
 fn tag(timer: &Timer, world: &World) -> Option<Vec<u8>> {
     Some(match timer {
+        Timer::Room(room) => room.tag(world)?.into_bytes(),
         Timer::Zone(waiting) => waiting.zone().to_string().into_bytes(),
         Timer::Shutdown(_) => b"auto shutdown".to_vec(),
         Timer::Sound(sound) => sound.tag(),

@@ -210,6 +210,7 @@ that no pair is missing here.
 | `position` | what hit points make of a position | any hit points, any position from 0 on | - |
 | `recovery` | how much comes back in an hour, and how much one can have | hit points up to 18 below the end of an `int`; mana at an age of up to 4,096 years of the game, either way | which room, age and skill it is: `recovery::an_hour_does_the_same_to_everybody` |
 | `rested` | what comes back in the time away | any time; up to 3 points an hour, and the product alone for any number | that both together hold for more than 3 is read |
+| `rooms` | teleport and current requested on arrival, order and due pulses | free timers, any body kind, sector, speed, time, count, mask and pulse of the hour | prior timers, renewals, rides, failed destinations and room removal in `spec/room_timers.spock` and `pulse::both_timers_follow_the_model`. The cargo and death trap in `stories::deaths_are_the_same` |
 | `saving` | who escapes a spell | all | - |
 | `scraps` | what breaks when somebody is hurt | one try, for any thing | up to 76 tries: see below |
 | `sight` | who sees whom, a thing, a room | all, if no monster and no shape has the trust of a god | that the `World` says the same of its people: `movement::everybody_sees_whom_they_see_in_the_server` |
@@ -759,8 +760,15 @@ player who goes on changing, and may promise this and no more:
   generated histories are the same.
   What begins has its timer without anybody asking for it: `game::world::live` notes each in one list, in
   the order in which all began, and `Heart::next`, which is how the loop of the game goes on, takes them
-  from there first. The timer of an effect, a zone, a sound or a corpse is a value that nobody else can
-  make or copy, so nothing has two.
+  from there first. Only the owner of an effect, a zone, a sound, a corpse or a current or teleport can
+  make its timer, and nobody can copy it.
+  For a room, `spec/room_timers.spock` checks when one timer starts, repeats and ends.
+  Its walks drive both servers, including a rider with a mount, and in Rust include a return or
+  replacement during a look. The game keeps the timer's place until it has moved the people.
+  Kani checks the delays chosen for all times, counts and flags, including a delay of zero and
+  the order for two timers due at once. The two games also play a trip with cargo, a flying
+  passenger, a pair of timers due together and a room that kills. The walks do not prove the
+  movements of a crowd or what spells and deaths can do on the way.
   L6 is for three theorems. The steps of `spec/timers.spock` are written once more in Lean, by the same
   names (`Claims/TimersModel.lean`), and whatever is asked of `rules::timers`, the code answers and does
   what a step of that model does. So all that holds there holds for the code. A pulse ends, as no more
@@ -774,7 +782,8 @@ player who goes on changing, and may promise this and no more:
   Not proved: that the model is what the C++ server does, as somebody has read that and written it down,
   and its driver only shows it; that the model in Lean is the one in Spock, which one has to read; that
   the `World` has all timers taken back that it should, and asks for none too many; that whoever is gone is
-  said to be gone (`Timer::is_there`), which is only read; and that each effect has its timer, whether it
+  said to be gone (`Timer::is_there`), which is only read; that an armed room has its timer, and that each
+  effect has its timer, whether it
   has just begun, goes on, comes out of a save or goes along into another body. `Heart::check` looks at
   that after each step of the histories that both servers play. Inside `game::world::live` somebody could
   still drop the timer of one that goes on.

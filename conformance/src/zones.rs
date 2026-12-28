@@ -357,7 +357,8 @@ impl Game {
                         let heard = sounds::due(sounding, &mut self.world, &mut self.random);
                         self.hear(heard);
                     }
-                    Timer::Decay(_)
+                    Timer::Room(_)
+                    | Timer::Decay(_)
                     | Timer::Effect(_)
                     | Timer::Menu(_)
                     | Timer::Rite(_)
@@ -557,6 +558,10 @@ impl Game {
                         format!("item {}", self.world.item(item).unwrap().number())
                     }
                 },
+                Timer::Room(room) => {
+                    let tag = room.tag(&self.world).expect("a live room timer");
+                    format!("of another part: {tag}")
+                }
                 Timer::Decay(_)
                 | Timer::Effect(_)
                 | Timer::Menu(_)

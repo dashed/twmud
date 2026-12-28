@@ -57,6 +57,9 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
     world.aura_goes_on(planted(), 1, 0); //~ world-through-its-owner
     world.aura_is_over(planted()); //~ world-through-its-owner
 }
+fn planted_teleport(world: &mut crate::world::live::World, timer: crate::world::live::RoomTimer) {
+    world.finish_room_timer(timer, None); //~ world-through-its-owner
+}
 fn planted_tinkering(world: &mut crate::world::live::World, who: CharacterId, item: ItemId, room: RoomId) {
     world.resembles(who, planted()); //~ world-through-its-owner
     world.remodels(item, |_| {}); //~ world-through-its-owner

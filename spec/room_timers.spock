@@ -1,0 +1,472 @@
+// One current or one teleport, its room and the people in it. The movement
+// and pulse drivers handle clock arithmetic, cargo, saddles and the order
+// between two timers. The rider and mount make one journey. In Rust
+// a look can also move somebody or change a room before the timer ends.
+//
+// char_to_room, river_event_proc and tele_event_proc in db.relate.c.
+// World::enter, RoomTimer and movement::carries_on in the Rust game.
+
+type Fault =
+    | Sound
+    | AnyBody
+    | Twice
+    | Forget
+    | Again
+    | KeepTimer
+    | ByRoom
+    | CancelNew
+
+const FAULT: Fault;
+const WATER: Bool;
+
+struct Current {
+    on: Bool,
+    player: Bool,
+    monster: Bool,
+    waiting: Nat,
+    // Observations of the last step. A look happens just after a move.
+    looks: Nat,
+    #reloaded: Bool,
+    fresh: Bool,
+    repeat: Bool,
+    rode: Bool,
+}
+
+impl Current {
+    action init() -> Current {
+        Current {
+            on: true,
+            player: false,
+            monster: false,
+            waiting: 0,
+            looks: 0,
+            #reloaded: false,
+            fresh: false,
+            repeat: false,
+            rode: false,
+        }
+    }
+
+    fn rest(self) -> Current {
+        Self {
+            ..self,
+            looks: 0,
+            fresh: false,
+            repeat: false,
+            rode: false,
+            #reloaded: false,
+        }
+    }
+
+    fn occupied(self) -> Bool {
+        self.player || self.monster
+    }
+
+    // The previous occupant leaves. A second arrival never resets a running clock.
+    fn enters(self, player: Bool) -> Current {
+        let start = self.on && (player || FAULT == AnyBody);
+        let add = start && (self.waiting == 0 || FAULT == Twice);
+        let before = self.rest();
+        Self {
+            ..before,
+            player: player,
+            monster: !player,
+            waiting: if add { self.waiting + 1 } else { self.waiting },
+        }
+    }
+
+    action arrives(self) -> Current {
+        self.enters(true)
+    }
+
+    action beast(self) -> Current {
+        self.enters(false)
+    }
+
+    action empty(self) -> Current {
+        let before = self.rest();
+        Self {
+            ..before,
+            player: false,
+            monster: false,
+        }
+    }
+
+    // Changing the speed does not add a timer or take one back.
+    action change(self) -> Current {
+        let before = self.rest();
+        Self {
+            ..before,
+            on: !self.on,
+        }
+    }
+
+    action rebuild(self) -> Current {
+        require !self.occupied();
+        let empty = self.rest();
+        Self {
+            ..empty,
+            on: true,
+            waiting: 0,
+            fresh: true,
+        }
+    }
+
+    // A river repeats when a flyer stays. A random teleport repeats even
+    // without an occupant. A teleport already armed still uses its exit.
+    fn ring(self, repeat: Bool) -> Current {
+        let active = self.waiting > 0 && (!WATER || self.on);
+        let moves = active && self.occupied() && !(WATER && repeat);
+        let renew = active && repeat && (!WATER || self.occupied());
+        Self {
+            ..self,
+            player: self.player && !moves,
+            monster: self.monster && !moves,
+            waiting: if renew && FAULT != Forget { 1 } else { 0 },
+            looks: if moves { 1 } else { 0 },
+            repeat: repeat,
+            rode: false,
+            #reloaded: false,
+            fresh: false,
+        }
+    }
+
+    // Also let a pulse pass when the old room's timer has been cancelled.
+    action tick(self) -> Current {
+        self.ring(false)
+    }
+
+    action repeats(self) -> Current {
+        require self.waiting > 0;
+        self.ring(true)
+    }
+
+    // The pair arrive together. A flying rider stays in the saddle of a
+    // mount that cannot fly. Both look, then dismount on the bank.
+    action rides(self) -> Current {
+        require self.on;
+        let before = self.rest();
+        Self {
+            ..before,
+            player: false,
+            monster: false,
+            looks: 2,
+            waiting: 0,
+            rode: true,
+        }
+    }
+
+    // A bad destination stops a current until the river is edited.
+    action blocked(self) -> Current {
+        require self.waiting > 0;
+        let before = self.rest();
+        Self {
+            ..before,
+            waiting: 0,
+            on: self.on && !WATER,
+        }
+    }
+
+    // Somebody is sent back to the source during a look. The timer that
+    // brought them has to finish. It cannot take them a second time.
+    action returns(self) -> Current {
+        require self.player && self.waiting > 0 && self.on;
+        let before = self.rest();
+        Self {
+            ..before,
+            looks: if FAULT == Again { 2 } else { 1 },
+            waiting: if WATER { 1 } else { 0 },
+        }
+    }
+
+    // Instead, the empty source is removed and rebuilt during the look.
+    // The same person comes to a new room of the same number.
+    action replaces(self) -> Current {
+        require self.player && self.waiting > 0 && self.on;
+        let before = self.rest();
+        Self {
+            ..before,
+            fresh: true,
+            looks: 1,
+            waiting: if FAULT == CancelNew { 0 } else { 1 },
+        }
+    }
+
+    // An area read intact keeps the same room and its occupants, but
+    // the old room timer ends with the settings that started it.
+    fn after_reading(self) -> Current {
+        let before = self.rest();
+        Self {
+            ..before,
+            #reloaded: true,
+            waiting: if FAULT == KeepTimer { self.waiting } else { 0 },
+        }
+    }
+
+    action reads_again(self) -> Current {
+        require self.waiting > 0 && self.on;
+        self.after_reading()
+    }
+
+    // Reload keeps the same room. Enter again before the old clock
+    // would ring. Only the new clock can answer for this new visit.
+    action rearms(self) -> Current {
+        require self.waiting > 0 && self.on;
+        let read = self.after_reading();
+        let visit = read.enters(true);
+        Self {
+            ..visit,
+            waiting: if FAULT == ByRoom { 2 } else { visit.waiting },
+        }
+    }
+
+    action with_reading(self) -> Current {
+        any { self.ordinary(), self.reads_again(), self.rearms() }
+    }
+
+    fn no_old_timer(self) -> Bool {
+        self.#reloaded ==> self.waiting == 0
+    }
+
+    action ordinary(self) -> Current {
+        any {
+            self.arrives(),
+            self.beast(),
+            self.empty(),
+            self.change(),
+            self.rebuild(),
+            self.tick(),
+            self.repeats(),
+            self.rides(),
+            self.blocked(),
+        }
+    }
+
+    action next(self) -> Current {
+        any {
+            self.arrives(),
+            self.beast(),
+            self.empty(),
+            self.change(),
+            self.rebuild(),
+            self.tick(),
+            self.repeats(),
+            self.rides(),
+            self.blocked(),
+            self.returns(),
+            self.replaces(),
+        }
+    }
+
+    fn once(self) -> Bool {
+        self.waiting <= 1
+        && !(self.player && self.monster)
+        && (if self.rode { self.looks == 2 } else { self.looks <= 1 })
+    }
+
+    fn belongs_to_the_new_room(self) -> Bool {
+        self.fresh ==> self.waiting == (if self.player { 1 } else { 0 })
+    }
+
+    fn only_a_player_starts_one(self, next: Current) -> Bool {
+        (!self.player && next.player && next.on ==> next.waiting == 1)
+        && (!self.monster && next.monster && self.waiting == 0 ==> next.waiting == 0)
+    }
+
+    fn repeats_when_due(self, next: Current) -> Bool {
+        let stays = !WATER || (self.on && self.occupied());
+        next.repeat ==> next.waiting == (if stays { 1 } else { 0 })
+    }
+
+    fn no_stranded_traveller() -> Temporal {
+        leads_to(
+            fn(s: Current) {
+                s.occupied() && s.waiting > 0
+            },
+            fn(s: Current) {
+                s.looks > 0 || !s.occupied() || s.waiting == 0
+            },
+        )
+    }
+}
+
+model river {
+    const FAULT = Sound;
+    const WATER = true;
+    init = Current::init;
+    next = Current::next;
+    invariants = [
+        Current::once,
+        Current::belongs_to_the_new_room,
+    ];
+    step_properties = [
+        Current::only_a_player_starts_one,
+        Current::repeats_when_due,
+    ];
+    properties = [Current::no_stranded_traveller];
+    fairness = [weakly_fair(fn(s: Current) { s.tick() })];
+    deadlock = false;
+}
+
+model teleport {
+    ..river;
+    const WATER = false;
+}
+
+// In the server a look around does not send anybody away.
+model ordinary_river {
+    ..river;
+    next = Current::ordinary;
+}
+
+model ordinary_teleport {
+    ..teleport;
+    next = Current::ordinary;
+}
+
+model river_reload {
+    ..river;
+    next = Current::with_reading;
+    invariants = [
+        Current::once,
+        Current::belongs_to_the_new_room,
+        Current::no_old_timer,
+    ];
+}
+
+model teleport_reload {
+    ..river_reload;
+    const WATER = false;
+}
+
+model bug_retains_old_timer {
+    ..river_reload;
+    const FAULT = KeepTimer;
+    properties = [];
+    fairness = [];
+    expect = invariant(Current::no_old_timer);
+}
+
+model bug_uses_only_the_room_number {
+    ..river_reload;
+    const FAULT = ByRoom;
+    step_properties = [];
+    properties = [];
+    fairness = [];
+    expect = invariant(Current::once);
+}
+
+model bug_monster_starts_one {
+    ..river;
+    const FAULT = AnyBody;
+    properties = [];
+    fairness = [];
+    expect = step_property(Current::only_a_player_starts_one);
+}
+
+model bug_duplicate {
+    ..river;
+    const FAULT = Twice;
+    step_properties = [];
+    properties = [];
+    fairness = [];
+    expect = invariant(Current::once);
+}
+
+model bug_no_repeat {
+    ..teleport;
+    const FAULT = Forget;
+    properties = [];
+    fairness = [];
+    expect = step_property(Current::repeats_when_due);
+}
+
+model bug_twice_in_one_turn {
+    ..teleport;
+    const FAULT = Again;
+    properties = [];
+    fairness = [];
+    expect = invariant(Current::once);
+}
+
+model bug_cancels_the_replacement {
+    ..river;
+    const FAULT = CancelNew;
+    properties = [];
+    fairness = [];
+    expect = invariant(Current::belongs_to_the_new_room);
+}
+
+test river_cpp {
+    model = ordinary_river;
+    mode = drive;
+    runtime = exec;
+    entry = "timers-driver";
+    args = ["--rooms-river-cpp"];
+    seeds = 48;
+    steps = 18;
+    disabled_every = 4;
+}
+
+test river_rust {
+    ..river_cpp;
+    model = river;
+    args = ["--rooms-river-rust"];
+}
+
+test teleport_cpp {
+    ..river_cpp;
+    model = ordinary_teleport;
+    args = ["--rooms-teleport-cpp"];
+}
+
+test teleport_rust {
+    ..teleport_cpp;
+    model = teleport;
+    args = ["--rooms-teleport-rust"];
+}
+
+// The teleport suppresses both looks of the travelling pair.
+test no_look {
+    ..teleport_cpp;
+    args = ["--rooms-teleport-quiet"];
+    expect = diverges;
+}
+
+// The new river starts to flow only after the player has entered it.
+test too_late {
+    ..river_rust;
+    args = ["--rooms-river-late"];
+    expect = diverges;
+}
+
+test river_file_cpp {
+    ..river_cpp;
+    model = river_reload;
+    seeds = 24;
+    steps = 48;
+    args = ["--rooms-river-file"];
+}
+
+test river_file_rust {
+    ..river_file_cpp;
+    args = ["--rooms-river-reading"];
+}
+
+test teleport_file_cpp {
+    ..river_file_cpp;
+    model = teleport_reload;
+    args = ["--rooms-teleport-file"];
+}
+
+test teleport_file_rust {
+    ..teleport_file_cpp;
+    args = ["--rooms-teleport-reading"];
+}
+
+// The room still has its former timer.
+test old_after_read {
+    ..river_file_rust;
+    args = ["--rooms-river-old"];
+    expect = diverges;
+}

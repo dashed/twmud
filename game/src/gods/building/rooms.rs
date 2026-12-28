@@ -3,11 +3,10 @@
 use super::{Drawings, Editing, Span, changes, is_a_monster, trust};
 use crate::commands::{halves, is_space, scan_number};
 use crate::telling::{Act, Telling, To};
-use crate::world::code::Sector;
 use crate::world::flags::{DoorFlags, RoomFlags, TeleportFlags};
 use crate::world::live::CharacterId;
 use crate::world::number::{Direction, RoomNumber};
-use crate::world::template::{ROOM_TEXT, ReadRoom, River, Room, Teleport, read_rooms};
+use crate::world::template::{ROOM_TEXT, ReadRoom, Room, Teleport, read_rooms};
 use crate::world::trust::LORD;
 
 const CANNOT: &str = "Can't write to disk now..try later \n\r";
@@ -71,14 +70,7 @@ impl Area {
             }
         }
         line += &room.sector.number().to_string();
-        if matches!(
-            room.sector.known(),
-            Some(Sector::WaterNoSwim | Sector::Underwater)
-        ) {
-            let river = room.river.unwrap_or(River {
-                speed: 0,
-                direction: 0,
-            });
+        if let Some(river) = room.current() {
             line += &format!(" {} {}", river.speed, river.direction);
         }
         if room.flags.has(RoomFlags::TUNNEL) {

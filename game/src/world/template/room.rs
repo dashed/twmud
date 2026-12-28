@@ -76,11 +76,28 @@ pub struct Teleport {
 }
 
 /// The current of the water.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct River {
     pub speed: i8,
     /// By the number of a [`Direction`].
     pub direction: i8,
+}
+
+impl River {
+    fn can_flow(sector: Coded<Sector>) -> bool {
+        matches!(sector.known(), Some(Sector::WaterNoSwim | Sector::Underwater))
+    }
+
+    pub(crate) fn in_sector(self, sector: Coded<Sector>) -> Option<River> {
+        Self::can_flow(sector).then_some(self)
+    }
+}
+
+impl RoomTraits {
+    /// A builder can have set a current before picking a sector, or the reverse.
+    pub(crate) fn current(&self) -> Option<River> {
+        self.river.unwrap_or_default().in_sector(self.sector)
+    }
 }
 
 /// The room reader treats an empty keyword or exit description as absent.
@@ -290,12 +307,13 @@ fn room(
         sector = file.number("the sector")?;
     }
     let sector = Coded::from_number(sector);
-    let river = match sector.known() {
-        Some(Sector::WaterNoSwim | Sector::Underwater) => Some(River {
+    let river = if River::can_flow(sector) {
+        Some(River {
             speed: file.number("the speed of a river")?,
             direction: file.number("the direction of a river")?,
-        }),
-        _ => None,
+        })
+    } else {
+        None
     };
     let most_monsters = if flags.has(RoomFlags::TUNNEL) {
         Some(file.number("how many monsters may be here")?)

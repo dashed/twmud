@@ -261,6 +261,7 @@ impl<P> Play<'_, P> {
                 Some(Err(missing)) => all_gods_read(self, &missing.to_string()),
                 None => {}
             },
+            Timer::Room(timer) => movement::carries_on(self, timer),
             Timer::Rite(rite) => {
                 if let Some(beat) = together::goes_on(self, rite) {
                     beat.goes_on(self);

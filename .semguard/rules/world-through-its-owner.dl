@@ -18,6 +18,8 @@ owned("enter_room").
 % Coming into a room (B7): a zone that sleeps wakes first, or a mortal stays where they were, and what waits
 % for them there hears of it. A zone that is reset is awake, and `Play::is_reset` tells of it.
 owner("enter", "game::movement"). owner("enter", "game::zones::reset").
+% The room waits while people and things move, even during a look.
+owner("finish_room_timer", "game::movement::flow::carries_on").
 % Some travel together: whoever rides is on their mount again, or off it, when all have come.
 owner("sets_out", "game::movement::together"). owner("has_come", "game::movement::together").
 % Who rides whom: all sides read how somebody gets on, off or falls, and only a mount that lets them is ridden.

@@ -1138,6 +1138,38 @@ fn both_timers_follow_the_model() {
             differs("aura_left_behind", "Spell::lose_room", &["ended"]),
             differs("aura_not_renewed", "Spell::finish", &["waiting"]),
         ]);
+
+    let walks = spock_test("spec/room_timers.spock")
+        .driver("timers-driver", env!("CARGO_BIN_EXE_timers-driver"))
+        .env("ROOM_TIMERS", driver("room_timers", Build::Normal))
+        .gives(&[
+            agrees("river_file_cpp"),
+            agrees("river_file_rust"),
+            agrees("teleport_file_cpp"),
+            agrees("teleport_file_rust"),
+            differs("old_after_read", "Current::reads_again", &["waiting"]),
+            agrees("river_cpp"),
+            agrees("river_rust"),
+            agrees("teleport_cpp"),
+            agrees("teleport_rust"),
+            differs("no_look", "Current::rides", &["looks"]),
+            differs("too_late", "Current::replaces", &["waiting"]),
+        ]);
+    for side in ["file", "reading"] {
+        for kind in ["river", "teleport"] {
+            let args = format!("--rooms-{kind}-{side}");
+            walks.assert_often(&args, 10, &["reads_again", "rearms"]);
+        }
+    }
+    for side in ["cpp", "rust"] {
+        for kind in ["river", "teleport"] {
+            let args = format!("--rooms-{kind}-{side}");
+            walks.assert_often(&args, 20, &["rides", "rebuild", "repeats", "blocked"]);
+            if side == "rust" {
+                walks.assert_often(&args, 10, &["returns", "replaces"]);
+            }
+        }
+    }
 }
 
 /// What the loop does in each of these pulses, in the steps of spec/pulse/Pulse.tla. Both players

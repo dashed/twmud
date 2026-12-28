@@ -774,6 +774,21 @@ spells	live	suite	brewing::a_druid_brews_the_same_as_in_the_server	ok	any
 spells	live	suite	probing::two_psis_probe_as_in_the_server	ok	any
 spells	live	suite	carving::a_hide_is_tanned_as_in_the_server	ok	any
 places	live	suite	riding::a_mount_lets_them_on_as_in_the_server	ok	any
+movement	model	spec/room_timers.spock	river_reload	ok	any
+movement	model	spec/room_timers.spock	teleport_reload	ok	any
+movement	model	spec/room_timers.spock	bug_retains_old_timer	invariant(Current::no_old_timer)	any
+movement	model	spec/room_timers.spock	bug_uses_only_the_room_number	invariant(Current::once)	any
+movement	model	spec/room_timers.spock	ordinary_river	ok	any
+movement	model	spec/room_timers.spock	ordinary_teleport	ok	any
+movement	refused	doc-tests of game	world::live::room_timers::RoomTimer - compile fail #1	ok	any
+movement	refused	doc-tests of game	world::live::room_timers::RoomTimer - compile fail #2	ok	any
+movement	model	spec/room_timers.spock	river	ok	any
+movement	model	spec/room_timers.spock	teleport	ok	any
+movement	model	spec/room_timers.spock	bug_monster_starts_one	step_property(Current::only_a_player_starts_one)	any
+movement	model	spec/room_timers.spock	bug_duplicate	invariant(Current::once)	any
+movement	model	spec/room_timers.spock	bug_no_repeat	step_property(Current::repeats_when_due)	any
+movement	model	spec/room_timers.spock	bug_twice_in_one_turn	invariant(Current::once)	any
+movement	model	spec/room_timers.spock	bug_cancels_the_replacement	invariant(Current::belongs_to_the_new_room)	any
 movement	live	suite	movement::running::somebody_runs_as_in_the_server	ok	any
 spells	live	suite	afar::what_can_be_fired_or_thrown_in_a_crowd	ok	any
 spells	live	suite	afar::whatever_flies_comes_down_where_it_does_in_the_server	ok	any
@@ -1895,6 +1910,12 @@ movement	live	suite	movement::a_group_is_greeted_where_it_arrives	ok	any
 movement	live	suite	movement::a_god_leads_a_horse_to_its_end_and_not_its_rider	ok	any
 movement	live	suite	movement::a_leader_who_dies_of_a_greeting_ends_no_server	ok	any
 movement	live	suite	movement::a_pool_seeps_only_into_rooms_that_are_for_it	ok	any
+movement	proof	kani	equal::rooms::both_clocks_begin_in_order_and_are_due_at_the_same_pulses	proved	linux
+movement	proof	kani	equal::rooms::starting_the_river_first_is_noticed	refuted	linux
+movement	proof	kani	equal::rooms::using_time_for_the_count_there_is_noticed	refuted	linux
+movement	proof	kani	equal::rooms::a_slower_river_there_is_noticed	refuted	linux
+movement	proof	kani	game::world::live::room_timers::proofs::both_clocks_and_all_their_times	proved	linux
+movement	proof	kani	game::world::live::room_timers::proofs::missing_the_zero_delay_is_noticed	refuted	linux
 movement	proof	kani	game::sight::proofs::whoever_sees_people_sees_things	proved	linux
 movement	proof	kani	game::sight::proofs::some_are_never_seen_and_some_always	proved	linux
 movement	proof	kani	game::sight::proofs::better_eyes_see_no_less	proved	linux

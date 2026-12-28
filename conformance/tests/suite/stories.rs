@@ -5304,6 +5304,59 @@ fn trade(seed: u64) -> History {
 /// The room west of one that kills whoever comes in. A monster and somebody else hear it.
 const BESIDE_THE_TRAP: i32 = 373;
 
+/// A slide, two currents, a closed door and a trap. The bag has to
+/// reach each room before its owner looks there. Only Bob can fly.
+fn carried_to_the_trap(seed: u64) -> History {
+    fn stream(label: &str) -> World {
+        let world = empty_world(label);
+        let rooms = [
+            (GUARDS, "Hill", format!("0\nD0\n~\n~\n0 -1 {ROAD}")),
+            (ROAD, "Slide", format!("-1 4 {PARK} 3 12 0")),
+            (PARK, "Ford", format!("7 9 1\nD1\n~\n~\n3 -1 {CAFE}")),
+            (CAFE, "Weir", format!("-1 17 374 5 7 17 1\nD1\n~\n~\n0 -1 {THRONE}")),
+            (THRONE, "Ledge", "-1 7 374 1 0".to_owned()),
+        ];
+        for (number, name, water) in rooms {
+            edit(&world, "tinyworld.wld", number, |_| {
+                format!("#{number}\n{name}~\nA short way down.~\n134 8 {water}\nS\n")
+            });
+        }
+        world
+    }
+
+    let [mut ann, mut bob, _, _] = people([GUARDS; 4]);
+    let bag = Object {
+        short: b"a woven bag".to_vec(),
+        description: b"A woven bag lies here.".to_vec(),
+        ..bag()
+    };
+    ann.objects = vec![item(1, -1), bag];
+    bob.affects = vec![Affect {
+        kind: Skill::Fly.number() as i16,
+        duration: 100,
+        modifier: 0,
+        location: 0,
+        bitvector: AffectFlags::FLYING.0 as i32,
+    }];
+    History::new("carried", seed, stream)
+        .player(ANN, ann, false)
+        .player(BOB, bob, false)
+        .log_in(ANN)
+        .log_in(BOB)
+        .step("pack", &[(ANN, "put thing bag")], 3)
+        .step("the top", &[(ANN, "north"), (BOB, "north"), (ANN, "drop bag")], 7)
+        .step("the count", &[], 9)
+        .step("the current", &[], 9)
+        .step(
+            "two banks",
+            &[(ANN, "look in bag"), (ANN, "get bag"), (ANN, "get thing bag"), (BOB, "look")],
+            7,
+        )
+        .step("both clocks", &[], 10)
+        .step("the end", &[], 10)
+        .stop()
+}
+
 /// Whoever dies is at the menu, and comes back as they were, but for what they carried.
 fn deaths(seed: u64) -> History {
     // A run only begins where there is a way back.
@@ -10227,6 +10280,35 @@ fn a_vote_ends_the_same() {
 #[test]
 fn deaths_are_the_same() {
     let not_yet = [];
+    let carried = tell_all(carried_to_the_trap, &not_yet);
+    carried.are_read_in(
+        &[
+            ("the count", ANN, "Ford"),
+            ("the count", BOB, "Ford"),
+            ("the count", BOB, "woven bag"),
+            ("the current", ANN, "You drift east"),
+            ("the current", ANN, "Weir"),
+            ("the current", ANN, "woven bag"),
+            ("two banks", ANN, "thing 1"),
+            ("two banks", BOB, "Ford"),
+            ("both clocks", ANN, "You drift east"),
+            ("both clocks", ANN, "Ledge"),
+            ("the end", ANN, "Pick one: "),
+        ],
+        &[
+            ("the top", ANN, "Ford"),
+            ("the current", BOB, "You drift"),
+            ("two banks", BOB, "woven bag"),
+            ("both clocks", ANN, "Pick one: "),
+            ("the end", BOB, "Pick one: "),
+        ],
+    );
+    // The current began last and took Ann first. The random teleport
+    // went off too, in an empty room, and asked for its next time.
+    for telling in &carried.tellings {
+        assert!(telling.drawn.contains(&("both clocks".to_owned(), (1, 10))));
+    }
+    carried.are_logged(&["hit a death trap: 374"]);
     let run = "bob runs there";
     let told = tell_all(deaths, &not_yet);
     for one in &told.tellings {

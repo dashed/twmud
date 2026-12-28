@@ -364,6 +364,7 @@ impl World {
                 faded.extend(std::iter::repeat_n(Faded { who, item, lit }, times));
             }
         }
+        self.on_arrival(character, room);
         Ok(Entered { from, faded })
     }
 

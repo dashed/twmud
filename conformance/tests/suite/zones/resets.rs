@@ -336,6 +336,16 @@ fn every_shipped_zone_comes_back() {
         .map(|(zone, came)| format!("{}: {came:?}", zone.name))
         .collect();
     assert_eq!(other, [""; 0]);
+
+    // Two arrivals ask for just one timer. Stop before it goes off:
+    // movement itself is part of the stories of the two whole games.
+    for (who, room) in [586, 13648, 586, 13648].into_iter().enumerate() {
+        both.does(Step::Player { who, room: RoomNumber(room), god: false });
+    }
+    let state = both.does(Step::State);
+    for ending in ["of another part: teleport 586", "of another part: river 13648"] {
+        assert_eq!(state.iter().filter(|line| line.ends_with(ending)).count(), 1);
+    }
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
