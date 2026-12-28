@@ -139,6 +139,14 @@ pub fn edit(world: &World, file: &str, number: i32, change: impl Fn(&str) -> Str
 
 /// Several changes in order, reading and writing the world file once.
 fn edit_records(world: &World, file: &str, numbers: &[i32], change: impl Fn(&str) -> String) {
+    edit_each(world, file, numbers.iter().map(|&number| (number, &change)));
+}
+
+/// Give each numbered record its own change. Apply them in order in memory.
+pub fn edit_each<F>(world: &World, file: &str, changes: impl IntoIterator<Item = (i32, F)>)
+where
+    F: FnOnce(&str) -> String,
+{
     let path = world.lib().join(file);
     // Latin-1, one byte to one character.
     let mut text: String = fs::read(&path)
@@ -146,7 +154,7 @@ fn edit_records(world: &World, file: &str, numbers: &[i32], change: impl Fn(&str
         .iter()
         .map(|&b| b as char)
         .collect();
-    for number in numbers {
+    for (number, change) in changes {
         let start = text.find(&format!("\n#{number}\n")).unwrap() + 1;
         let end = text[start..]
             .find("\n#")

@@ -13,7 +13,7 @@ use conformance::spock::{agrees, differs};
 
 use crate::game::{GOD, enter, new_reports, person, shown, stat};
 use crate::spock_test;
-use crate::sweep::{ARENA, QUIET_ROOM, edit, quiet_world};
+use crate::sweep::{ARENA, QUIET_ROOM, edit, edit_each, quiet_world};
 
 /// Spock takes people and items out of the game while programs run in each other, some of them
 /// twice, and tries to put them back into rooms and fights. Each is freed once, none before the
@@ -250,14 +250,16 @@ fn number_of(name: &str) -> i32 {
 /// The two quiet rooms, with a door between them, and no programs but these.
 fn stage() -> World {
     let world = quiet_world("gone");
-    for (room, exit) in [
+    let exits = [
         (QUIET_ROOM, format!("D0\n~\n~\n0 -1 {ARENA}\n")),
         (ARENA, format!("D2\n~\n~\n0 -1 {QUIET_ROOM}\n")),
-    ] {
-        edit(&world, "tinyworld.wld", room, |text| {
+    ]
+    .map(|(room, exit)| {
+        (room, move |text: &str| {
             text.strip_suffix("S\n").unwrap().to_owned() + &exit + "S\n"
-        });
-    }
+        })
+    });
+    edit_each(&world, "tinyworld.wld", exits);
     // range_hit rolls one die per value[1]. The martyr has one hit point and dies
     // at -11. Even with the two-thirds penalty for low movement, 18 dice suffice.
     // Keep the ordinary three-die dagger for the hare that must survive to flee.
@@ -268,6 +270,7 @@ fn stage() -> World {
         )
     });
     let (mut new, mut old) = (Vec::new(), Vec::new());
+    let mut actors = Vec::new();
     for actor in &ACTORS {
         let Actor {
             number,
@@ -280,12 +283,11 @@ fn stage() -> World {
         } = actor;
         let flags = flags | 2; // stays where it is
         let alignment = if *race == UNDEAD { -1000 } else { 0 };
-        edit(&world, "tinyworld.mob", *number, |_| {
-            format!(
-                "#{number}\n{name}~\na {name}~\nA {name} is here.\n~\nNobody looks at it.\n~\n\
-                 {flags} {affected} {alignment} A 1\n{fights}\n-1 0 1 {race}\n8 8 1 0 0 0\n"
-            )
-        });
+        let body = format!(
+            "#{number}\n{name}~\na {name}~\nA {name} is here.\n~\nNobody looks at it.\n~\n\
+             {flags} {affected} {alignment} A 1\n{fights}\n-1 0 1 {race}\n8 8 1 0 0 0\n"
+        );
+        actors.push((*number, move |_: &str| body));
         if !actor.new.is_empty() {
             let file = world.lib().join(format!("progs/mobprogs/{name}.prg"));
             let forced = FORCED.0.repeat(FORCED.1);
@@ -298,6 +300,7 @@ fn stage() -> World {
             old.push(format!("{number} {name}"));
         }
     }
+    edit_each(&world, "tinyworld.mob", actors);
     let items = ITEMS.map(|((number, _), trigger, says)| {
         let program = format!(
             ">{trigger}(100, who=$n) {{\n SendToRoom(\"{says}\", GetInRoom(who))\n \
@@ -364,13 +367,17 @@ fn ends_with(received: &[u8], text: &str) -> bool {
 /// A skill can fail: nobody is better at any than 90 in 100.
 const TRIES: usize = 10;
 
+/// An unsuccessful throw that cannot make the target charge.
+const DROPPED: &str = "but clumsily drop it.";
+
 /// So many run at the same time, each with its share of the scenes.
 const SERVERS: usize = 4;
 
 fn until_she_leaves(client: &mut Client, command: &str) {
     for _ in 0..TRIES {
         client.send(command);
-        if client.wait_for(&["Pick one: "], SOON / 2).is_some() {
+        let answers = ["Pick one: ", "You lost your concentration!"];
+        if let Some((0, _)) = client.wait_for(&answers, SOON / 2) {
             return;
         }
     }
@@ -501,10 +508,10 @@ const SCENES: &[Scene] = &[
                     break;
                 }
             }
-            // What was told to it, if anything, has been.
-            god.wait_for(&["and they answer!"], SOON);
+            // A blow can finish the ghoul. The gods need not answer.
+            // The common save below waits for the rest of the pulse.
         },
-        heard: &[("is dead!", 1)],
+        heard: &[("is dead!", 1), ("A ghoul is dead!", 1)],
         leaves: false,
     },
     Scene {
@@ -836,7 +843,7 @@ const SCENES: &[Scene] = &[
             for _ in 0..TRIES {
                 give_for_throw(god, name, DART);
                 anna.send("throw dart martyr north");
-                if anna.wait_for(&["Pick one: "], SOON / 2).is_some() {
+                if let Some((0, _)) = anna.wait_for(&["Pick one: ", DROPPED], SOON / 2) {
                     break;
                 }
             }
@@ -936,7 +943,7 @@ fn throw_until_one_flees(god: &mut Client, anna: &mut Client, name: &str) {
         assert!(heard.contains("It trembles."), "{heard}");
         let before = god.received().len();
         anna.send("throw dagger hare north");
-        if anna.wait_for(&["Away."], SOON).is_none() {
+        if !matches!(anna.wait_for(&["Away.", DROPPED], SOON), Some((0, _))) {
             shown(god, "purge"); // the throw has failed
             continue;
         }
