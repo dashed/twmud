@@ -19,7 +19,6 @@ use rules::position::Position;
 
 use crate::game::Called;
 use crate::handlers::{self, Given};
-use crate::missing::Missing;
 use crate::play::{Doer, Play};
 use crate::specials;
 
@@ -261,7 +260,7 @@ impl Scene for Acting<'_> {
                 self.play.tell(self.play.player(), handlers::NO_IDENT);
             }
             None => {
-                self.play.game.missing.asks(Missing::Commands(handler));
+                self.play.game.missing.asks(handler);
                 self.play.tell(self.play.player(), handlers::MISSING);
             }
         }

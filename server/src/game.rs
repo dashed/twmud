@@ -46,7 +46,7 @@ use game::{auction, find, guilds, last_corpse, presence};
 use crate::crash::LastLines;
 use crate::files::{self, Files};
 use crate::handlers;
-use crate::missing::{Asked, Missing, Part};
+use crate::missing::Asked;
 use crate::play::Play;
 use crate::specials::Procedure;
 use crate::texts::Texts;
@@ -167,10 +167,6 @@ impl Game {
         let log = guilds::log::read(&log.unwrap_or_default());
         let opened = self.world.open_guilds(records, log);
         opened.map_err(|why| format!("guilds.dat: {why:?}"))
-    }
-
-    pub fn is_missing(&mut self, part: Part) {
-        self.missing.asks(Missing::Part(part));
     }
 
     /// The body that a player acts with: their own, or the one that they are in.

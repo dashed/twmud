@@ -56,7 +56,7 @@ fn originals() -> impl Iterator<Item = Command> {
 fn the_table_is_the_servers() {
     use game::commands::Handler;
     use server::game::Called;
-    use server::missing::{self, Missing};
+    use server::missing;
 
     let rows = inventory::list();
     let rows = rows.iter().filter(|row| row.kind == inventory::COMMAND);
@@ -103,7 +103,7 @@ fn the_table_is_the_servers() {
         .filter(|handler| !served.contains(&Called::Command(*handler)))
         .collect();
     assert_eq!(omitted, BTreeSet::from([Handler::Ident]));
-    assert!(missing::all().all(|entry| matches!(entry, Missing::Part(_))));
+    assert!(missing::all().next().is_none());
 }
 
 /// Every word that begins a command, and every one that is the first not to: such a beginning

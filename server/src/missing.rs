@@ -1,5 +1,4 @@
-//! What the C++ server does and this one does not yet. Whoever comes to such a place in the game says
-//! so here, so the list of what is missing comes from the program.
+//! Commands with no handler in the Rust server.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -8,44 +7,15 @@ use game::commands::{Command, Handler};
 
 use crate::handlers;
 
-macro_rules! parts {
-    ($($part:ident $what:literal,)*) => {
-        /// A part of the game that is not a command.
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-        pub enum Part { $($part),* }
-
-        impl Part {
-            pub const ALL: &[Part] = &[$(Part::$part),*];
-
-            fn what(self) -> &'static str {
-                match self { $(Part::$part => $what),* }
-            }
-        }
-    };
-}
-
-parts! {
-    Whod "the brief opening at startup of the second port (WHOD is off)",
-}
-
-/// Something that is not ported yet.
+/// All commands that share this missing handler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Missing {
-    /// All commands that this one serves.
-    Commands(Handler),
-    Part(Part),
-}
+pub struct Missing(Handler);
 
 impl fmt::Display for Missing {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Missing::Commands(handler) => {
-                let served = Command::all().filter(|command| command.handler() == *handler);
-                let names: Vec<&str> = served.map(Command::name).collect();
-                write!(f, "command {}", names.join(", "))
-            }
-            Missing::Part(part) => write!(f, "{}", part.what()),
-        }
+        let served = Command::all().filter(|command| command.handler() == self.0);
+        let names: Vec<&str> = served.map(Command::name).collect();
+        write!(f, "command {}", names.join(", "))
     }
 }
 
@@ -54,8 +24,8 @@ impl fmt::Display for Missing {
 pub struct Asked(BTreeMap<Missing, u64>);
 
 impl Asked {
-    pub fn asks(&mut self, what: Missing) {
-        *self.0.entry(what).or_default() += 1;
+    pub fn asks(&mut self, handler: Handler) {
+        *self.0.entry(Missing(handler)).or_default() += 1;
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (Missing, u64)> {
@@ -72,7 +42,5 @@ pub fn all() -> impl Iterator<Item = Missing> {
     let commands = handlers.filter(|handler| {
         handlers::doing(*handler).is_none() && !handlers::LEFT_OUT.contains(handler)
     });
-    let commands = commands.map(Missing::Commands);
-    let parts = Part::ALL.iter().copied().map(Missing::Part);
-    commands.chain(parts)
+    commands.map(Missing)
 }

@@ -64,7 +64,6 @@ use rules::install::Disk;
 
 use crate::acting::Acting;
 use crate::game::{Arrival, Game};
-use crate::missing::Part;
 use crate::texts::Texts;
 
 /// Both halves of what there is. Whoever has them makes one of these for as long as something is
@@ -102,10 +101,6 @@ impl<P> Play<'_, P> {
             game: self.game,
             by: Doer { who, whose },
         }
-    }
-
-    pub fn is_missing(&mut self, part: Part) {
-        self.game.is_missing(part);
     }
 
     /// They stay as the server has read them, whatever happens meanwhile.
