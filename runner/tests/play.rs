@@ -10,6 +10,9 @@
 //! They listen on 6398 to 6401, or from `TW_PLAY_PORT` on. What an old character's session
 //! shows is never printed whole: it names the host its player last came from.
 
+#[path = "support/fresh_world.rs"]
+mod fresh_world;
+
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
@@ -31,7 +34,7 @@ fn port(offset: u16) -> u16 {
     base + offset
 }
 
-/// A runtime directory of its own, which `tw serve` fills with a copy of `lib/`.
+/// A separate runtime directory, kept for the restarts of the same test.
 struct Runtime {
     tmp: PathBuf,
     port: u16,
@@ -46,7 +49,7 @@ impl Runtime {
     }
 
     fn dir(&self) -> PathBuf {
-        self.tmp.join("run")
+        self.tmp.join("game")
     }
 
     /// Start `tw serve` and wait until it says the server is ready.
@@ -352,6 +355,7 @@ impl Player {
 #[ignore = "builds and runs the real server: cargo test -p tw --test play -- --ignored"]
 fn a_new_character_is_found_as_it_was_after_a_restart() {
     let runtime = Runtime::new("new", port(0));
+    fresh_world::create(&runtime.dir().join("lib"));
     let server = runtime.serve(&[]);
     let mut player = Player::connect(runtime.port);
     player.send("Ciplayer");

@@ -123,7 +123,7 @@ jobs:
           path: |
             build/*/build.log
             ${{ runner.temp }}/tw-play-*/tw.stderr
-            ${{ runner.temp }}/tw-play-new-*/run/logs/server.log
+            ${{ runner.temp }}/tw-play-new-*/game/logs/server.log
           if-no-files-found: ignore
           retention-days: 7
 
