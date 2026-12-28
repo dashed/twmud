@@ -11936,15 +11936,27 @@ fn the_one_ring(seed: u64) -> History {
         )
         .step(
             "the other gem",
-            &[(GOD, "hold bluegem"), (GOD, "use bluegem"), (GOD, "remove bluegem")],
+            &[
+                (GOD, "hold bluegem"),
+                (GOD, "use bluegem"),
+                (GOD, "remove bluegem"),
+            ],
             5,
         )
         .step(
             "the hero's ring",
-            &[(GOD, "hold redgem"), (GOD, "use redgem"), (GOD, "remove redgem")],
+            &[
+                (GOD, "hold redgem"),
+                (GOD, "use redgem"),
+                (GOD, "remove redgem"),
+            ],
             5,
         )
-        .step("two on the ground", &[(GOD, "drop bluegem"), (GOD, "drop redgem")], 4)
+        .step(
+            "two on the ground",
+            &[(GOD, "drop bluegem"), (GOD, "drop redgem")],
+            4,
+        )
         .step("no power", &[(ANN, "get bluegem")], 2)
         .step("gone", &[(ANN, "get redgem")], 2)
         .step("in her hand", &[(ANN, "inventory")], 2)
@@ -12250,7 +12262,11 @@ fn monsters_and_other_bodies_do_the_same() {
     wraith.are_read(&["gets the Ring.", "grimaces happily."]);
     wraith.are_read_in(
         &[
-            ("the other gem", GOD, "Use is normally only for wand's and staff's."),
+            (
+                "the other gem",
+                GOD,
+                "Use is normally only for wand's and staff's.",
+            ),
             ("the hero's ring", GOD, "a rush of power"),
             ("no power", ANN, "You get a blue gem."),
             ("gone", ANN, "red gem disintegrates when you try"),
