@@ -532,7 +532,7 @@ const ENDS: [(&str, &str); 7] = [
 
 #[test]
 fn an_hour_does_the_same_to_everybody() {
-    three_hours_are_the_same(SEEN, some_scene);
+    three_hours_are_the_same(Server::new(program()), SEEN, some_scene);
 }
 
 /// Items can take more mana than a druid has. Then an hour in the wild gives back a quarter of less than
@@ -590,15 +590,62 @@ fn a_druid_with_less_than_nothing_loses_no_more() {
 
 #[test]
 fn what_decays_is_gone_as_soon_as_in_the_original() {
-    three_hours_are_the_same(ENDS, some_remains);
+    let mut server = Server::new(program());
+    // Both corpses dissolve. Only a player's corpse in the morgue takes its contents with it.
+    for (how, room, stays) in [
+        (How::Rots, MORGUE, true),
+        (How::RotsAsPlayer, MORGUE, false),
+        (How::RotsAsPlayer, 0, true),
+    ] {
+        let mut scene = Scene::default();
+        scene.lies.resize(MORGUE + 1, (0, 0));
+        let land = &mut scene.listeners.land;
+        land.rooms_before = BEFORE;
+        land.rooms.resize(MORGUE + 1, Room::default());
+        let item = |place| land::Thing {
+            place,
+            words: "thing".into(),
+            name: "a thing".into(),
+            ..land::Thing::default()
+        };
+        land.items = vec![item(Place::Room(room)), item(Place::Inside(0))];
+        let corpse = Thing {
+            kind: 15,
+            timer: 1,
+            light: 0,
+            decays: Some(how),
+        };
+        scene.things = vec![
+            corpse,
+            Thing {
+                decays: None,
+                ..corpse
+            },
+        ];
+        server.lay_out(&scene);
+        let mut ours = Ours::new(&scene);
+        let seen = server.hour();
+        assert_eq!(ours.hour(), seen, "{how:?} in {room}");
+        assert!(seen.iter().any(|line| line == "item 0 gone"));
+        let inside = seen
+            .iter()
+            .find(|line| line.starts_with("item 1 "))
+            .unwrap();
+        if stays {
+            assert!(inside.ends_with(&format!(" room {room}")), "{inside}");
+        } else {
+            assert_eq!(inside, "item 1 gone");
+        }
+    }
+    three_hours_are_the_same(server, ENDS, some_remains);
 }
 
 /// `seen` is what kinds of lines have to say in some of the cases.
 fn three_hours_are_the_same<const N: usize>(
+    mut server: Server,
     seen: [(&'static str, &'static str); N],
     scenes: impl Gen<Value = Scene> + 'static,
 ) {
-    let mut server = Server::new(program());
     reaches(&seen.map(|(_, words)| words), 1_000, scenes, |scene| {
         server.lay_out(&scene);
         let mut ours = Ours::new(&scene);
