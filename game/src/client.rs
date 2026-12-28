@@ -92,6 +92,12 @@ impl PartialWrite {
                 .len()
                 .checked_sub(count)
                 .ok_or(std::io::ErrorKind::InvalidData)?;
+            // Appended replies belong to this game until a write
+            // crosses the end of the interrupted frame.
+            let left = match self.0 {
+                Tail::Started(old) => old.get().checked_sub(count).unwrap_or(left),
+                _ => left,
+            };
             self.0 = NonZeroUsize::new(left).map_or(Tail::None, Tail::Started);
         }
         Ok(count)
@@ -413,9 +419,9 @@ mod proofs {
     }
 
     /// Every possible prefix of IAC WILL GMCP, followed by a stall.
-    /// The next frame is independent of the old acknowledgement.
+    /// Queue another offer and try every length of a second write.
     #[kani::proof]
-    #[kani::unwind(5)]
+    #[kani::unwind(7)]
     fn a_rewind_preserves_the_offer_at_every_byte() {
         let first = usize::from(kani::any::<u8>());
         kani::assume(first <= OFFER.len());
@@ -425,24 +431,35 @@ mod proofs {
         let rest = &OFFER[first..];
         assert_eq!(game.offer(&host, rest, |_| Ok(0)).unwrap(), 0);
 
+        // A refusal followed by acceptance queues a second offer.
+        // A write ending on their boundary has not begun that reply.
+        let [iac, will, option] = OFFER;
+        let both = [iac, will, option, iac, will, option];
+        let more = first > 0 && first < OFFER.len() && kani::any::<bool>();
+        let pending = if more { &both[first..] } else { rest };
+        let took = if more {
+            usize::from(kani::any::<u8>())
+        } else {
+            0
+        };
+        kani::assume(took <= pending.len());
+        assert_eq!(game.offer(&host, pending, |_| Ok(took)).unwrap(), took);
+        let pending = &pending[took..];
+        let progress = (first + took) % OFFER.len();
+        let begun = progress != 0;
+        let owed = if begun { &OFFER[progress..] } else { &[][..] };
         let snapshot = game.returning();
-        let begun = first > 0 && first < OFFER.len();
-        // An option reply can be queued after the stalled write.
-        // Its first byte must stay with this game.
-        let together = [OFFER[0], OFFER[1], OFFER[2], b'?'];
-        let more = begun && kani::any::<bool>();
-        let pending = if more { &together[first..] } else { rest };
         assert!(game.hand_over(pending, &mut host));
         let replayed: bool = kani::any();
         let mut active = if replayed { snapshot } else { game };
         if begun {
-            assert!(host.unread() == rest);
-            assert_eq!(active.offer(&host, rest, |_| unreachable!()).unwrap(), 0);
-            assert_eq!(host.took(rest.len()), rest.len());
+            assert!(host.unread() == owed);
+            assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
+            assert_eq!(host.took(owed.len()), owed.len());
         }
         assert!(!host.is_behind());
         host.show(b"!");
-        assert_eq!(active.offer(&host, rest, |_| unreachable!()).unwrap(), 0);
+        assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
         assert!(host.unread() == b"!");
         assert_eq!(host.took(1), 1);
 
@@ -453,11 +470,24 @@ mod proofs {
                 Ok(bytes.len())
             })
             .unwrap();
-        assert_eq!(paid, rest.len());
-        assert_eq!(sent, if begun { 0 } else { rest.len() });
-        let next = active.offer(&host, b"?", |_| Ok(0)).unwrap();
-        assert_eq!(next, 0);
-        kani::cover!(more, "a later byte is still owed by the game");
+        assert_eq!(paid, if begun { owed.len() } else { pending.len() });
+        assert_eq!(sent, if begun { 0 } else { pending.len() });
+        let later = &pending[paid..];
+        assert_eq!(
+            active.offer(&host, later, |bytes| Ok(bytes.len())).unwrap(),
+            later.len()
+        );
+        assert_eq!(active.offer(&host, b"?", |_| Ok(0)).unwrap(), 0);
+        kani::cover!(
+            more && took > 0 && first + took < OFFER.len(),
+            "part of the first frame"
+        );
+        kani::cover!(more && first + took == OFFER.len(), "only the first frame");
+        kani::cover!(
+            more && first + took > OFFER.len() && begun,
+            "part of the second frame"
+        );
+        kani::cover!(more && pending.is_empty(), "both offers complete");
         kani::cover!(begun && replayed, "a reconstructed moment");
         kani::cover!(begun && !replayed, "an undo");
         kani::cover!(first == 0, "an untouched message");
