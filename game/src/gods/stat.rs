@@ -226,9 +226,8 @@ fn of_somebody(game: &mut impl Scene, who: CharacterId, other: CharacterId) -> O
         1 => "1 - NEW_SYSTEM".to_owned(),
         rule => format!("{rule} - OLD_SYSTEM"),
     };
-    // TODO(#21): the state that a program sets for them, once one can: `mpstate`. And their variables,
-    // which are listed below whoever follows them.
-    sheet.line(format_args!("Hp System: {system}\tMpstate: 0"));
+    let state = is.program_state();
+    sheet.line(format_args!("Hp System: {system}\tMpstate: {state}"));
     let least = levels.into_iter().filter(|level| *level > 0).min();
     let (highest, lowest) = (life.level(), least.unwrap_or(0));
     sheet.line(format_args!("MaxLevel : {highest}, Min Level :{lowest}"));

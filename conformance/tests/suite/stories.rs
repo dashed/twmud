@@ -9147,6 +9147,9 @@ fn the_log(seed: u64) -> History {
                 (GOD, "force dummy mpset"),
                 (GOD, "force dummy mpset state Vanished 1"),
                 (GOD, "force dummy mpset var dummy word 1"),
+                (GOD, "force dummy mpset state propann -37"),
+                (GOD, "stat propann"),
+                (GOD, ""), // Finish the report before the god changes which logs to read.
             ],
         ),
         // The newest connection goes first. The first knock comes before either switch, the next after both.
@@ -11420,6 +11423,8 @@ fn gods_read_of_the_log_what_they_want() {
         ("a monster", EVE, missing),
         ("a monster", EVE, vanished),
         ("a monster", GOD, word),
+        ("a monster", GOD, "Mpstate: -37"),
+        ("a monster", GOD, "Affected by:"),
         ("the bell", GOD, bell),
         ("the bell", EVE, bell),
         ("it rings again", DEE, bell),
