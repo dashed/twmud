@@ -171,8 +171,10 @@ impl Kinds {
             let same = |(other, _): &&mut (ItemId, usize)| {
                 let other = world.item(*other);
                 text.zip(other).is_some_and(|(text, other)| {
-                    // list_obj_in_room groups only two actual descriptions.
-                    other.number() == item.number()
+                    // Both lists compare the real entry. A repeated number
+                    // and even the same words need not mean the same kind.
+                    let kinds = world.item_kinds();
+                    kinds.place(other.entry()) == kinds.place(item.entry())
                         && text(other).zip(text(item)).is_some_and(|(a, b)| a == b)
                 })
             };

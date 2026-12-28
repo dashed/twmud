@@ -73,7 +73,7 @@ fn looks_like(game: &impl Eyes, one: CharacterId, other: CharacterId) -> bool {
         let is = world.character(who)?;
         let flags = world.flags_of(who)?;
         Some((
-            is.kind(),
+            world.monster_kinds().place(is.monster_entry()?),
             is.life().position(),
             (flags.affected, flags.more),
             world.opponent(who),

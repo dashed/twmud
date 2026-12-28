@@ -10650,7 +10650,7 @@ fn load_keeps_the_kind_chosen_by_name() {
         };
         let bell = |name| {
             format!(
-                "#{BAG}\n{name}bell~\na {name} bell~\nA {name} bell.~\n~\n\
+                "#{BAG}\n{name}bell~\na {name} bell~\nA small bell lies here.~\n~\n\
                  12 0 1\n0 0 0 0\n1 1 0\n0 0 0\n"
             )
         };
@@ -10728,12 +10728,22 @@ fn load_keeps_the_kind_chosen_by_name() {
                 ],
                 12,
             )
+            // The bells look alike on the ground. Give the foxes the
+            // same short name too. Both pairs must still show separately.
+            .step(
+                "alike",
+                &[
+                    (GOD, "string c bluefox short a red fox"),
+                    (GOD, "drop all"),
+                    (GOD, "look"),
+                ],
+                8,
+            )
             // Only the bell found by number goes. Resetting again must
             // leave the other one on the floor, whichever it is.
             .step(
                 "they go",
                 &[
-                    (GOD, "drop all"),
                     (GOD, "zreset"),
                     (GOD, "zreset"),
                     (GOD, "show objects redbell"),
@@ -10761,11 +10771,17 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("letters waiting", GOD, "500 coins, and a a blue bell."),
             ("letters waiting", GOD, "   2    -1  redbell"),
             ("letters waiting", GOD, "   2    -1  bluebell"),
-            ("they go", GOD, "A bell rings."),
+            ("alike", GOD, "A bell rings."),
+            ("alike", GOD, "A small bell lies here."),
+            ("alike", GOD, "A red fox."),
+            ("alike", GOD, "A blue fox."),
             ("they go", GOD, "The zone is now loaded and reset."),
             ("they go", GOD, "   2    -1  "),
         ],
-        &[],
+        &[
+            ("alike", GOD, "A small bell lies here.[2]"),
+            ("alike", GOD, "fox. [2]"),
+        ],
     );
 }
 
