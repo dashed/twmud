@@ -922,6 +922,59 @@ fn a_whole_blow_is_as_in_the_server() {
         assert_eq!(hit.mount, (skill > 0).then_some(2));
         assert_eq!(hit.hit_points, 288);
     }
+    // A stabbing weapon with no sides snaps on impact. Its penalty ends
+    // before applying the backstab multiplier. The blow becomes +1, 0,
+    // or -2. Only the first gets a chance to release the spell.
+    for (level, casts) in [(9, true), (10, false), (20, false)] {
+        let mut people = vec![monster(); 2];
+        people[0].played = Some(Played {
+            is_god: false,
+            flags: PlayerFlags(0),
+            wimpy: 0,
+            home: 0,
+            learned: Vec::new(),
+        });
+        people[0].warrior = 1;
+        people[0].thief = level;
+        people[0].damage_bonus = 2;
+        people[1].position = Position::Sleeping;
+        let weapon = Thing {
+            by: 0,
+            on: Slot::Wielded,
+            kind: ItemKind::Weapon,
+            values: [0, 1, 0, 5],
+            weight: 1,
+            flags: ItemFlags(0),
+            is_kept: false,
+            falls: false,
+            rent: 0,
+            effects: vec![
+                Effect {
+                    on: HIT_AND_DAMAGE,
+                    by: -2,
+                },
+                Effect { on: SPELL, by: 5 },
+            ],
+            comes_last: false,
+        };
+        let setting = Setting {
+            flags: RoomFlags(0),
+            sector: Sector::Inside,
+            exits: Vec::new(),
+            lead_back: false,
+            is_free_for_all: false,
+            is_chaos_night: false,
+            people,
+            things: vec![weapon],
+        };
+        let mut ours = Ours::new(&setting);
+        ours.enter(&mut server, &[0; 80]);
+        let step = Step::Strikes(Blow::Backstab, 0, 1);
+        let there = theirs(&mut server, step, |_| None);
+        assert!(Mark::Part("scrap").is_in(&there.events));
+        assert_eq!(Mark::Part("spell").is_in(&there.events), casts);
+        assert_eq!(ours.does(step), there, "thief level {level}");
+    }
     // Here a negative team counts too. The rule is about the field where they
     // capture the flag and about ordinary damage. A shot has its own rules.
     for (at, one, other, shot, hurts) in [

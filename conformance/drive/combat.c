@@ -45,7 +45,7 @@
  *     badly hurt: number(1,2) for a text, and then they may flee
  *     RideCheck of who is struck
  *     who dies: see below
- *     a hit that did not kill: number(1,10), and below 3 the spells of the weapon
+ *     if the blow was positive and they lived, number(1,10), and below 3 the weapon spells
  *
  * A death, in DamageEpilog and die:
  *     a player: number(0,13) for what a monster brags, then the announcement: number(0,11), or

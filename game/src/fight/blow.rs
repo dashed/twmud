@@ -430,6 +430,12 @@ fn swings(scene: &mut impl Breaks, by: CharacterId, weapon: &Weapon) -> Option<i
     Some(points)
 }
 
+/// HitVictim takes one draw for a surviving target and a positive blow.
+/// WeaponSpell checks the kind of strike after that draw.
+fn tries_a_spell(fate: Fate, points: i32, strike: Strike, roll: impl FnOnce() -> i32) -> bool {
+    fate == Fate::Lives && points > 0 && roll() < 3 && strike != Strike::Hit
+}
+
 /// A blow that hits: `HitVictim`.
 fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, weapon: &Weapon) {
     // Also what breaks in this blow lets its spells out.
@@ -451,7 +457,7 @@ fn lands(scene: &mut impl Scene, by: CharacterId, who: CharacterId, blow: Blow, 
         _ => (points, Means::Strike(weapon.strike)),
     };
     let fate = hurts(scene, by, who, points, with, blow);
-    if fate == Fate::Lives && scene.random().number(1, 10) < 3 && weapon.strike != Strike::Hit {
+    if tries_a_spell(fate, points, weapon.strike, || scene.random().number(1, 10)) {
         let wields = || scene.world().worn(by, Slot::Wielded);
         let spells = spells.or_else(|| Some(spells_of(scene.world(), wields()?)));
         let world = scene.world();
@@ -489,5 +495,36 @@ fn lets_out(scene: &mut impl Scene, by: CharacterId, who: CharacterId, words: &[
     };
     if !within::fades(scene, by) {
         scene.lets_out(unleashed);
+    }
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::{Fate, Strike, tries_a_spell};
+
+    #[kani::proof]
+    fn only_a_positive_blow_on_a_survivor_draws_for_a_spell() {
+        let lives: bool = kani::any();
+        let fate = if lives { Fate::Lives } else { Fate::Died };
+        let points: i32 = kani::any();
+        let kind = usize::from(kani::any::<u8>());
+        kani::assume(kind < Strike::ALL.len());
+        let strike = Strike::ALL[kind];
+        let number: i32 = kani::any();
+        kani::assume((1..=10).contains(&number));
+
+        let mut asked = false;
+        let tries = tries_a_spell(fate, points, strike, || {
+            asked = true;
+            number
+        });
+
+        assert_eq!(asked, lives && points >= 1);
+        assert_eq!(tries, asked && matches!(number, 1 | 2) && kind != 0);
+        kani::cover!(lives && points == 0 && strike == Strike::Stab && !asked);
+        kani::cover!(lives && points < 0 && strike == Strike::Stab && !asked);
+        kani::cover!(points == 1 && strike == Strike::Stab && tries);
+        kani::cover!(asked && strike == Strike::Hit && number == 1 && !tries);
+        kani::cover!(!lives && points > 0 && !asked);
     }
 }
