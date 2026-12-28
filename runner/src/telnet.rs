@@ -253,7 +253,8 @@ mod tests {
     fn join(first: Output, second: Output) -> Output {
         let mut out = first;
         let offset = out.data.len();
-        out.before.extend(second.before.into_iter().map(|at| offset + at));
+        out.before
+            .extend(second.before.into_iter().map(|at| offset + at));
         out.data.extend(second.data);
         out.reply.extend(second.reply);
         out.local_echo = second.local_echo.or(out.local_echo);
