@@ -268,7 +268,7 @@ impl<H: Host> Server<H> {
             connections.insert(
                 id,
                 Connection {
-                    line: connect(line.line, client.returning())?,
+                    line: connect(line.line, client.count_on_return())?,
                     host: line.host,
                     typing: line.typing,
                     lines: line.lines,

@@ -17,3 +17,8 @@ fn skips_the_offer() {
     let _ = Client::turned_away(); //~ whole-client-messages
     let _ = Client::greeted();
 }
+
+fn counts_an_unfinished_message(client: &Client) {
+    let _ = client.count_on_return(); //~ whole-client-messages
+    let _ = Client::count_on_return(client); //~ whole-client-messages
+}

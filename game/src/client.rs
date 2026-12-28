@@ -47,7 +47,7 @@ impl PartialWrite {
             return false;
         }
         host.show(rest);
-        *self = source.returning();
+        *self = source.count_on_return();
         true
     }
 
@@ -148,7 +148,7 @@ impl Client {
 
     /// A replay has already counted each recorded write. Its next
     /// write must count the rest sent while this game was put aside.
-    pub fn returning(&self) -> PartialWrite {
+    pub fn count_on_return(&self) -> PartialWrite {
         PartialWrite(NonZeroUsize::new(self.partial))
     }
 
@@ -295,11 +295,9 @@ impl Client {
         // Keep the original write size and the archive of bytes offered
         // to the line. A single write can finish several queued messages.
         let mut extra = bytes.saturating_sub(self.text.end);
-        while extra > 0 {
-            let frame = self
-                .protocol
-                .front_mut()
-                .expect("a queued protocol message");
+        while extra > 0
+            && let Some(frame) = self.protocol.front_mut()
+        {
             if extra < *frame {
                 *frame -= extra;
                 self.partial = *frame;
@@ -482,7 +480,7 @@ mod proofs {
         let progress = (first + took) % OFFER.len();
         let begun = progress != 0;
         let owed = if begun { &OFFER[progress..] } else { &[][..] };
-        let snapshot = source.returning();
+        let snapshot = source.count_on_return();
         assert!(game.hand_over(&source, &mut host));
         let replayed: bool = kani::any();
         let mut active = if replayed { snapshot } else { game };

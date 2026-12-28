@@ -31,4 +31,10 @@ wrong(F, File, Line) :- ref(F, "game::client::Client::new", _, File, Line), runs
 wrong(F, File, Line) :- ref(F, "game::client::Client::turned_away", _, File, Line),
   runs(F, "server"), !within(F, "server::server::Server::accepts").
 wrong(F, File, Line) :- filters(F, File, Line), runs(F, "game"), !within(F, "game::client::Client::hears_from_terminal").
+% Only the exchange and the return to a recorded turn may count a
+% message finished on the physical connection while the game was parked.
+credit(F, File, Line) :- rust:method_call(F, "count_on_return", File, Line).
+credit(F, File, Line) :- ref(F, "game::client::Client::count_on_return", Kind, File, Line), Kind != "method".
+wrong(F, File, Line) :- credit(F, File, Line), runs(F, "server"), F != "server::server::Server::resume".
+wrong(F, File, Line) :- credit(F, File, Line), runs(F, "game"), F != "game::client::PartialWrite::hand_over".
 wrong(F, File, Line)
