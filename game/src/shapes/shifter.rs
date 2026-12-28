@@ -78,7 +78,7 @@ pub(crate) fn becomes(
             ..body
         }
     });
-    begins(game, shape, taking, built);
+    begins(game, shape, taking.without_state(), built);
     Ok(())
 }
 

@@ -5876,6 +5876,17 @@ say So little.
 >bribe_prog 100
 say So much, $n?
 ~
+>speech_prog p take a note
+mpset qnum $n 17
+mpset state $n 21
+~
+>speech_prog p still there
+if mpstate($n) == 21
+  if qnum($n) == 0
+    mpsend here The note went with the orc.
+  endif
+endif
+~
 @
 ",
     ),
@@ -6028,6 +6039,19 @@ mpquestup dummy 60
 ~
 >speech_prog p keep it in mind
 mpset state dummy 3
+mpset qnum $n 43
+mpset qnum $n +4294967313points
+mpset state $n 13
+mpset state $n +4steps
+mpset state $n *-2
+mpset state $n -3
+mpset state $n /-5
+mpset state $n /0
+if mpstate($n) == 7
+  if qnum($n) == 17
+    mpsend char $n I remember both numbers.
+  endif
+endif
 ~
 @
 ",
@@ -6449,7 +6473,6 @@ fn programs(seed: u64) -> History {
             &[(ANN, "say make it grow"), (ANN, "look dummy")],
             8,
         )
-        // Nobody reads anything of it, and the log says that it is not ported.
         .step(
             "a monster keeps a number",
             &[(ANN, "say keep it in mind")],
@@ -6564,11 +6587,13 @@ fn gifts(seed: u64) -> History {
             ],
             9,
         )
+        .step("a note on bob", &[(BOB, "say take a note")], 3)
         .step(
             "bob is an orc",
             &[(BOB, "cast 'polymorph self' orc"); 4],
             60,
         )
+        .step("a note on the orc", &[(BOB, "say still there")], 3)
         // Each gift is saved, and what an orc wears is no longer worn in that.
         .step(
             "two orcs get bread",
@@ -10156,6 +10181,10 @@ fn programs_of_fights_do_the_same() {
 fn gifts_do_the_same() {
     let [told] = Witnesses::Gifts.tell([gifts]);
     told.are_read_in(
+        &[("a note on the orc", ANN, "The note went with the orc.")],
+        &[],
+    );
+    told.are_read_in(
         &[
             ("a refusal", GOD, "Heard useless"),
             ("a refusal", GOD, "Heard nice"),
@@ -10194,8 +10223,12 @@ fn gifts_do_the_same() {
 /// server ask for a program where it did not before, a program and a step that sets it off.
 #[test]
 fn programs_do_the_same() {
-    let not_yet = ["Part(Gmcp)", "Part(ProgramNumbers)"];
+    let not_yet = ["Part(Gmcp)"];
     let told = tell_all(programs, &not_yet);
+    told.are_read_in(
+        &[("a monster keeps a number", ANN, "I remember both numbers.")],
+        &[],
+    );
     // Taking the bread moves them. A bag they carry is still at hand.
     told.are_read_in(
         &[

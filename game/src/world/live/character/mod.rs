@@ -20,6 +20,7 @@
 //! | What a player or a monster can do, and the classes of a monster | `knowing` | a special procedure, and what a fight teaches |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | Who told them something | here | whoever tells them something |
+//! | What programs keep about them | `numbers` | `mpset` and taking a shape |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
 //!
 //! What somebody owns is not here: [`money`](super::money) has all the gold there is.
@@ -61,6 +62,7 @@ pub(crate) mod lattimore;
 pub(crate) mod lessons;
 pub mod life;
 mod login;
+mod numbers;
 pub mod player;
 mod poofs;
 mod raised;
@@ -84,6 +86,7 @@ pub use knowing::CurrentSkills;
 pub(crate) use life::MORGUE;
 pub use life::{Buried, Death, Down, Life, Settled};
 pub use login::Login;
+pub(crate) use numbers::Note;
 pub use player::Player;
 pub use poofs::Poof;
 pub use reward::Reward;
@@ -141,6 +144,7 @@ pub struct Character {
     energy: Energy,
     life: Life,
     heard_from: Option<Text>,
+    notes: numbers::Notes,
     hunt: hunt::Pursuit,
     duty: search::Duty,
     /// The way that a monster took when it wandered last.
@@ -307,6 +311,7 @@ impl Character {
             energy,
             life,
             heard_from: None,
+            notes: numbers::Notes::default(),
             hunt: hunt::Pursuit::Idle(0),
             duty: search::Duty::Free,
             wandered: Some(Direction::North),
@@ -329,6 +334,7 @@ impl Character {
             energy,
             life,
             heard_from: _,
+            notes: _,
             // Whoever leaves the world is on nobody's trail.
             hunt: _,
             duty: _,
@@ -430,7 +436,12 @@ impl Character {
     }
 
     /// A monster is the shape of the player with this name from now on, and both names mean it.
-    pub(super) fn becomes_a_shape_of(&mut self, player: &[u8], classes: ClassSet) {
+    pub(super) fn becomes_a_shape_of(
+        &mut self,
+        player: &[u8],
+        classes: ClassSet,
+        state: Option<i32>,
+    ) {
         if let Who::Monster(Monster {
             number,
             name,
@@ -443,6 +454,9 @@ impl Character {
             shape.classes = classes;
             self.who = Who::Shape(shape);
             self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);
+            if let Some(state) = state {
+                self.notes.write(Note::State(state));
+            }
         }
     }
 

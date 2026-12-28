@@ -90,7 +90,6 @@ pub fn polymorph(
 }
 
 /// Nothing is left of the own body where it was, and they get used to the new one for two rounds.
-// TODO(#21): once programs of monsters keep a state for each player, it goes along: `mpstate`.
 fn begins(game: &mut impl Stage, shape: CharacterId, taking: Taking, built: Option<Built>) {
     let shaped = game.world_mut().shape_begins(taking, built);
     if let Some(entered) = shaped.entered {

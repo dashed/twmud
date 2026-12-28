@@ -201,8 +201,8 @@ impl<P> program::World for Play<'_, P> {
                 .numbers_of(who)
                 .map_or(0, |numbers| numbers.sex.into()),
             CharacterNumber::Trust => is.player().map_or(0, |player| player.rank.trust.into()),
-            // Only `mpset` changes them, and that is missing: `Part::ProgramNumbers`.
-            CharacterNumber::State | CharacterNumber::Quest => 0,
+            CharacterNumber::State => is.program_state().into(),
+            CharacterNumber::Quest => is.quest_number().into(),
         }
     }
 

@@ -70,7 +70,7 @@ pub use character::{
     Poof, Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
 pub use character::{CurrentSkills, life, player};
-pub(crate) use character::{GuildEntry, MORGUE, Mark, Nudge, lattimore, lessons};
+pub(crate) use character::{GuildEntry, MORGUE, Mark, Note, Nudge, lattimore, lessons};
 pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild};
 pub(crate) use election::{CannotBegin, CannotNominate, CannotVote, Election};

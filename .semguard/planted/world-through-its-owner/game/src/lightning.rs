@@ -113,6 +113,10 @@ fn planted_newcomer(number: ItemNumber, place: Place, parts: &mut Parts<'_, impl
     let _ = crate::newcomers::item(number, place, parts);
 }
 fn planted_another(door: &mut Door) { door.enter(); door.follow(); }
+fn planted_note(world: &mut crate::world::live::World, who: CharacterId) {
+    world.writes_number(who, crate::world::live::Note::State(0)); //~ world-through-its-owner
+    let _ = world.character(who).map(|who| who.program_state());
+}
 
 fn planted_teacher(world: &mut crate::world::live::World, who: CharacterId, item: ItemId, random: &mut impl Random) {
     world.first_request(who, planted(), random); //~ world-through-its-owner

@@ -111,6 +111,14 @@ pub(crate) struct Taking {
     own: CharacterId,
     monster: CharacterId,
     store: Store,
+    state: Option<i32>,
+}
+
+impl Taking {
+    /// Meld and cocoon do not copy the player's program state. Polymorph and shift do.
+    pub(crate) fn without_state(self) -> Self {
+        Self { state: None, ..self }
+    }
 }
 
 /// What a new shape has that is neither what its kind has nor what everybody takes along.
@@ -442,6 +450,7 @@ impl World {
             own,
             monster,
             store,
+            state: self.character(own).map(Character::program_state),
         })
     }
 
@@ -451,6 +460,7 @@ impl World {
             own,
             monster,
             store: Store(store),
+            state,
         } = taking;
         let name = self.name_of(own).unwrap_or_default().to_vec();
         let classes = self.classes_of(own).unwrap_or_default().set;
@@ -458,7 +468,7 @@ impl World {
         let is_in = self.bodies.within.put(own, monster).is_ok();
         if let Some(shape) = self.characters.get_mut(monster).filter(|_| is_in) {
             self.monsters.loses(shape);
-            shape.becomes_a_shape_of(&name, classes);
+            shape.becomes_a_shape_of(&name, classes, state);
         }
         if let Some(built) = built {
             self.is_built(monster, &built);

@@ -6,7 +6,7 @@
 //! What a monster reads of its mistakes nobody sees. What a program gets wrong is in the log.
 
 use crate::channels::log::all_gods_read;
-use crate::commands::{Whose, first_that_counts, halves, whole_number};
+use crate::commands::{Whose, first_that_counts, halves, whole, whole_number};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
 use crate::following::Obeying;
@@ -40,7 +40,7 @@ pub enum Deed {
     Purge,
     /// `mpsend`: somebody, the room or the rooms around read a text.
     Send,
-    /// `mpset`, as far as programs use it: a fight ends, and is forgotten.
+    /// `mpset` ends a fight or writes something for another program to read.
     Set,
     /// `mptrack` and `mpotrack`: follow a trail to somebody or something.
     Track(Tracked),
@@ -53,7 +53,7 @@ pub trait Scene: movement::Scene + Obeying + Strikes + Making + crate::decay::Fa
     /// They do what this line says. If they die, it is one of their last words.
     fn goes_on(&mut self, who: CharacterId, death: Option<&Settled>, line: &[u8]);
 
-    /// A program wants a number or a text to be kept with somebody, and that is not ported.
+    /// A program wants a variable kept with somebody.
     fn keeps_no_number(&mut self);
 }
 
@@ -497,22 +497,38 @@ fn send_around(game: &mut impl Scene, who: CharacterId, text: &[u8]) {
     }
 }
 
-/// Of what the server has here, the programs that come with the game only use `fighting`. Whoever writes one
-/// with something else finds in the log that it is not ported: the number that `state` sets is never asked for,
-/// `qnum` is of the quests, and `var` keeps nothing in the C++ server either. It takes any other word, and
-/// does nothing.
+/// Only the first sign in `state` means to add or subtract. The operand and the quest
+/// number both keep a sign of their own and stop at the first non-digit.
+fn state(value: &[u8]) -> live::Note {
+    use super::text::small_number;
+    use live::Note::*;
+    match value {
+        [b'+', by @ ..] => Add(small_number(by)),
+        [b'-', by @ ..] => Subtract(small_number(by)),
+        [b'*', by @ ..] => Multiply(small_number(by)),
+        [b'/', by @ ..] => Divide(small_number(by)),
+        _ => State(small_number(value)),
+    }
+}
+
 fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     if argument.trim_ascii_start().is_empty() {
         return complain(game, who, "had no argument in mpset");
     }
     let (what, rest) = first_that_counts(argument);
-    let (name, _) = first_that_counts(rest);
+    let (name, value) = first_that_counts(rest);
     let Some(whom) = find::person(game, who, Wanted::read(&name), People::HereOrInTheWorld) else {
         return complain(game, who, "couldn't find anybody in mpset");
     };
+    let value = whole(value);
     match &what[..] {
         b"fighting" => {}
-        b"state" | b"qnum" | b"var" => {
+        b"state" => return game.world_mut().writes_number(whom, state(value)),
+        b"qnum" => {
+            let note = live::Note::Quest(super::text::small_number(value));
+            return game.world_mut().writes_number(whom, note);
+        }
+        b"var" => {
             game.keeps_no_number();
             return complain(game, who, "mpset: not ported yet");
         }

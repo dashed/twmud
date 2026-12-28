@@ -2148,6 +2148,9 @@ programs	live	suite	programs::a_value_is_taken_for_what_it_is	ok	linux
 programs	live	suite	programs::a_program_goes_on_when_somebody_has_left	ok	linux
 programs	live	suite	programs::a_program_ends	ok	linux
 programs	proof	kani	game::program::running::proofs::what_somebody_types_does_not_count	proved	linux
+programs	proof	kani	game::world::live::character::numbers::proofs::only_a_number_that_fits	proved	linux
+programs	proof	kani	game::world::live::character::numbers::proofs::a_sum_that_wraps_is_noticed	refuted	linux
+programs	proof	kani	game::world::live::character::numbers::proofs::confusing_the_two_numbers_is_noticed	refuted	linux
 programs	live	suite	programs::a_program_leaves_what_belongs_to_others	ok	linux
 programs	live	suite	programs::the_last_room_of_a_zone_has_its_programs	ok	linux
 programs	live	suite	programs::a_spell_is_answered_and_other_names_differ	ok	linux
