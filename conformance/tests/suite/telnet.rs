@@ -190,8 +190,14 @@ fn at_server<'a>(reads: impl IntoIterator<Item = &'a [u8]>) -> (Vec<u8>, Vec<[u8
     let mut terminal = game::session::gmcp::Terminal::default();
     let mut data = Vec::new();
     let mut replies = Vec::new();
+    let mut client = game::client::Client::new();
     for read in reads {
-        data.extend(terminal.text(read.to_vec(), |answer| replies.push(answer)));
+        data.extend(client.hears_from_terminal(&mut terminal, read.to_vec()));
+        let count = client.unread().len();
+        for reply in client.unread().chunks(3) {
+            replies.push(reply.try_into().expect("a whole option reply"));
+        }
+        assert_eq!(client.took(count), 0);
     }
     (data, replies, terminal.enabled())
 }
@@ -199,6 +205,11 @@ fn at_server<'a>(reads: impl IntoIterator<Item = &'a [u8]>) -> (Vec<u8>, Vec<[u8
 /// TCP does not keep message boundaries, so the result cannot depend on them.
 #[test]
 fn splitting_reads_changes_nothing() {
+    // The first DO accepts the offer. Only the changes of mind get replies.
+    let changes = [IAC, 253, 201, IAC, 254, 201, b'a', IAC, 253, 201];
+    let expected = (vec![b'a'], vec![[IAC, 252, 201], [IAC, 251, 201]], true);
+    assert_eq!(at_server([changes.as_slice()]), expected);
+    assert_eq!(at_server(changes.chunks(1)), expected);
     let outcomes = ["a command arrives in parts"];
     reaches(&outcomes, 30_000, split_streams(), |(items, lens)| {
         receive_in_parts(&items, &lens);

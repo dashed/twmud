@@ -7,4 +7,19 @@ direct(F, File, Line) :- rust:method_call(F, "write", File, Line), has_line(F).
 direct(F, File, Line) :- ref(F, "server::host::Line::write", Kind, File, Line), Kind != "method".
 may(F) :- within(F, "server::server::writes").
 may(F) :- within(F, "server::server::Server::accepts").
-direct(F, File, Line), runs(F, "server"), !may(F)
+% Only the client can take text out of a terminal. It keeps replies in wire order.
+terminal(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "(^|[^A-Za-z0-9_])Terminal([^A-Za-z0-9_]|$)").
+terminal(F) :- rust:method_call(F, "terminal", _, _).
+filters(F, File, Line) :- rust:method_call(F, "text", File, Line), terminal(F).
+filters(F, File, Line) :- ref(F, "game::session::gmcp::Terminal::text", Kind, File, Line), Kind != "method".
+
+% The writer consumes what the socket took. Only game text counts towards Stats.
+consumes(F, File, Line) :- rust:method_call(F, "took", File, Line).
+consumes(F, File, Line) :- ref(F, "game::client::Client::took", Kind, File, Line), Kind != "method".
+direct(F, File, Line) :- rust:method_call(F, "sent", File, Line), has_line(F).
+direct(F, File, Line) :- ref(F, "game::gods::stats::Stats::sent", Kind, File, Line), Kind != "method".
+
+wrong(F, File, Line) :- direct(F, File, Line), runs(F, "server"), !may(F).
+wrong(F, File, Line) :- consumes(F, File, Line), runs(F, "server"), !within(F, "server::server::writes").
+wrong(F, File, Line) :- filters(F, File, Line), runs(F, "game"), !within(F, "game::client::Client::hears_from_terminal").
+wrong(F, File, Line)

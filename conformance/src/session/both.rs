@@ -1199,7 +1199,9 @@ impl Both {
             let client = self.clients.get_mut(number).unwrap();
             if std::mem::take(&mut client.speaks) {
                 let terminal = self.sessions.terminal(client.id).unwrap();
-                let input = terminal.text(vec![255, 253, 201], |_| panic!("unexpected GMCP reply"));
+                let mut link = game::client::Client::new();
+                let input = link.hears_from_terminal(terminal, vec![255, 253, 201]);
+                assert!(link.unread().is_empty(), "unexpected GMCP reply");
                 assert!(input.is_empty());
                 assert!(terminal.enabled());
             }

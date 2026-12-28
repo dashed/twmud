@@ -213,7 +213,7 @@ impl Terminal {
     }
 
     /// The bytes for Typing. A reply is always a whole option command.
-    pub fn text(&mut self, mut bytes: Vec<u8>, mut reply: impl FnMut([u8; 3])) -> Vec<u8> {
+    pub(crate) fn text(&mut self, mut bytes: Vec<u8>, mut reply: impl FnMut([u8; 3])) -> Vec<u8> {
         bytes.retain(|&byte| {
             let what = self.filter.next(byte);
             if let Some(response) = self.answer(what) {

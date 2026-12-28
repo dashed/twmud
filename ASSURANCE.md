@@ -644,6 +644,9 @@ player who goes on changing, and may promise this and no more:
   The walk yields only text on the wire. Turning the panels back on and both kinds of
   refresh bring the name, the current room and the meters in order.
   The client proof follows a partial message, a death and the next prompt across short writes.
+  `whole-client-messages` checks who may take text from a terminal and count
+  the bytes that a client has read. The telnet comparison reads the actual
+  option replies through the client, together and one byte at a time.
   Two steps sent together on a real connection take the player only one room on when
   that panel stalls. The other player gets replies in plain text and reconnecting gives
   the first player a fresh display where the first step ended.
