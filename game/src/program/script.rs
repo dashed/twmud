@@ -343,17 +343,23 @@ impl Reader<'_> {
         let name = self.source.name;
         match wrong {
             Wrong::Unreadable { text, word } => {
-                self.say(&[b"Invalid syntax in evaluate (", name, b"): \"", text, b" ()\""]);
+                self.say(&[
+                    b"Invalid syntax in evaluate (",
+                    name,
+                    b"): \"",
+                    text,
+                    b" ()\"",
+                ]);
                 self.say(&[b"error caused by \"", word, b"\""]);
             }
             Wrong::Unbalanced(left, right) => self.say(&[
                 format!("Mis-matched {left}{right}'s - function ").as_bytes(),
                 name,
             ]),
-            Wrong::TooManyLevels => self.say(&[
-                format!("Parts of programs are {MOST_LEVELS} deep inside each other: no more")
-                    .as_bytes(),
-            ]),
+            Wrong::TooManyLevels => self.say(&[format!(
+                "Parts of programs are {MOST_LEVELS} deep inside each other: no more"
+            )
+            .as_bytes()]),
             _ => {}
         }
     }
