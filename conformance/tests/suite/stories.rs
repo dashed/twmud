@@ -9786,7 +9786,11 @@ fn comings_and_goings_are_the_same() {
         // have a different name inside the file and do not count.
         // Each newcomer adds one name, even after connecting twice.
         &[
-            ("ida sees her spells", IDA, "Spell : 'bless'\n\rSpell : 'armor'"),
+            (
+                "ida sees her spells",
+                IDA,
+                "Spell : 'bless'\n\rSpell : 'armor'",
+            ),
             ("ida drops one", IDA, "You drop thing 1."),
             ("ida looks again", IDA, "thing 2"),
             ("before bob", ANN, "Total number of registered players: 5\n"),
