@@ -201,8 +201,7 @@ impl Playback {
     fn through(&mut self, pulses: u64) -> Result<(), String> {
         while self.cut()?.pulses() < pulses {
             // Leave shutdown and a parked ending for a later finish.
-            if matches!(self.book.peek()?.0, Tag::Stop)
-                || !matches!(self.step()?, Step::Settled(_))
+            if matches!(self.book.peek()?.0, Tag::Stop) || !matches!(self.step()?, Step::Settled(_))
             {
                 return Err("the game ended before the chosen turn".into());
             }

@@ -127,7 +127,10 @@ mod proofs {
         assert_eq!(permits(Event::BeforeWait), fresh && phase == Phase::Between);
         assert_eq!(permits(Event::Begin), fresh && phase == Phase::Waiting);
         assert_eq!(permits(Event::Command), fresh && playing);
-        assert_eq!(permits(Event::Settled), fresh && playing && pulses < u64::MAX);
+        assert_eq!(
+            permits(Event::Settled),
+            fresh && playing && pulses < u64::MAX
+        );
         assert_eq!(permits(Event::Last), fresh && playing);
         assert_eq!(
             permits(Event::Stop),
@@ -137,7 +140,13 @@ mod proofs {
         let accepted = host.after(observed, Event::Host);
         assert_eq!(accepted.is_some(), open && observed == n && n < u64::MAX);
         if let Some(after) = accepted {
-            assert_eq!(after, Order { next: n + 1, ..host });
+            assert_eq!(
+                after,
+                Order {
+                    next: n + 1,
+                    ..host
+                }
+            );
             assert!(after.boundary().is_none());
         }
         assert_eq!(
