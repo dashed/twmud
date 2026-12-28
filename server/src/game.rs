@@ -67,6 +67,10 @@ impl Arrival {
 
 pub struct Game {
     pub world: World,
+    /// By number as at boot, even if a room is later remade.
+    pub mazes: BTreeSet<RoomNumber>,
+    /// Deaths to tell at the end of this event, even after the prompts.
+    pub deaths: BTreeSet<game::session::Id>,
     pub(crate) rooms: crate::specials::Rooms,
     pub heart: Heart<Timer>,
     pub calendar: Calendar,
@@ -671,10 +675,5 @@ impl Game {
         player
             .map(|player| player.settings.flags)
             .unwrap_or_default()
-    }
-
-    /// The rooms of all mazes, which a map does not show.
-    pub fn mazes(&self) -> BTreeSet<game::world::live::RoomId> {
-        game::map::mazes(&self.world)
     }
 }

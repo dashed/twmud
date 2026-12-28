@@ -6,7 +6,6 @@ use game::session::Account;
 use game::world::live::{CharacterId, ItemId, RoomId};
 use game::{decay, looking, presence, recovery};
 
-use crate::missing::Part;
 use crate::play::Play;
 
 impl<P> Dying for Play<'_, P> {
@@ -31,8 +30,8 @@ impl<P> Dying for Play<'_, P> {
         })
     }
 
-    fn hears_of_it(&mut self, _: CharacterId) {
-        self.is_missing(Part::Gmcp);
+    fn hears_of_it(&mut self, who: CharacterId) {
+        self.announces_death(who);
     }
 
     fn has_left(&mut self, _: CharacterId, account: Option<Account>) {

@@ -5,9 +5,8 @@
 //! which bounds each number is drawn and what comes of it; after each step the saves, and at the end
 //! every file.
 //!
-//! What is left out: that the C++ server offers GMCP to each client, for these clients take no notice of
-//! it (`Part::Gmcp`) and the bounds where the C++ server names none, as in
-//! `random() % 3`. What else a story came to and is not ported is in the list beside it.
+//! The draw bounds are left out where the C++ server supplies none, as in
+//! `random() % 3`. Each story lists which other parts have yet to be ported.
 //!
 //! In stories with gods their choice of subjects decides which lines of the log they read. We compare
 //! those lines as they arrive. The server in Rust says more in the file, which we leave out.
@@ -31,6 +30,8 @@
 //! observed is in the files that it names.
 
 #![cfg(target_os = "linux")]
+
+mod browser;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -4272,7 +4273,7 @@ fn in_other_bodies(seed: u64) -> History {
         ..item(0, -1)
     }];
     History::new("bodies", seed, asleep)
-        .player(CID, shifter, false)
+        .player(CID, shifter, true)
         .player(BOB, bob, false)
         .player(ANN, ann, false)
         .player(GOD, god, false)
@@ -4463,6 +4464,8 @@ struct Telling {
     log: String,
     /// What somebody read in the steps of a name.
     read: BTreeMap<(String, String), String>,
+    /// All messages for each client that asked for them, in order.
+    panels: BTreeMap<String, Vec<String>>,
     /// In which step a number between these bounds was drawn.
     drawn: BTreeSet<(String, (i32, i32))>,
 }
@@ -4520,9 +4523,9 @@ impl Told {
 /// Tells it to both servers, and says what differs and nobody knows of.
 fn tell(history: &History) -> (Seen, Telling) {
     names_nobody_by_half(history);
-    let [there, here] = std::thread::scope(|scope| {
-        let there = scope.spawn(|| record(history, &Side::of(Build::Normal)));
-        let here = record(history, &Side::of(Build::Port));
+    let [(there, old_page), (here, new_page)] = std::thread::scope(|scope| {
+        let there = scope.spawn(|| browser::record(history, &Side::of(Build::Normal)));
+        let here = browser::record(history, &Side::of(Build::Port));
         [there.join().expect("the server in C++ failed"), here]
     });
     // A copy read for the lists has never stood in the room of its last save.
@@ -4548,6 +4551,7 @@ fn tell(history: &History) -> (Seen, Telling) {
     }
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
+    browser::check(name, &old_page, &new_page);
     if history.name == "gods" {
         let folder = here.world.lib().join("world");
         // Checking the space left writes nothing. Ending with @ writes an empty description.
@@ -4649,6 +4653,14 @@ fn tell(history: &History) -> (Seen, Telling) {
             *read.entry(at).or_default() += &here.text_of(&player.name, place);
         }
     }
+    let mut panels: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (at, seen) in &here.observed {
+        if let Ok(Value::Gmcp(messages)) = seen
+            && !messages.is_empty()
+        {
+            panels.entry(at.who.clone()).or_default().extend(messages.iter().cloned());
+        }
+    }
     let draws = here.observed.iter().filter_map(|(at, seen)| match seen {
         Ok(Value::Draws(all)) => Some(all.iter().map(|one| (at.step_name.clone(), one.between))),
         _ => None,
@@ -4663,6 +4675,7 @@ fn tell(history: &History) -> (Seen, Telling) {
         seed: history.seed,
         log: here.log,
         read,
+        panels,
         drawn,
     };
     (here.seen, telling)
@@ -5034,7 +5047,7 @@ fn trade(seed: u64) -> History {
             &[(HAL, "1"), (HAL, "get all"), (HAL, "score")],
             8,
         )
-        .player(ANN, ann, false)
+        .player(ANN, ann, true)
         .player(BOB, bob, false)
         .player(CID, cid, false)
         .player(DEE, in_room(VAULT, DEE), false)
@@ -5252,7 +5265,7 @@ fn deaths(seed: u64) -> History {
     ann.objects = vec![item(1, -1), key()];
     ann.points.gold = 1000;
     let story = History::new("deaths", seed, with_a_way_back)
-        .player(ANN, ann, false)
+        .player(ANN, ann, true)
         .player(BOB, bob, false)
         .log_in(ANN)
         .log_in(BOB)
@@ -9304,7 +9317,7 @@ fn in_room(room: i32, name: &str) -> Save {
 
 #[test]
 fn comings_and_goings_are_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(comings_and_goings, &not_yet);
     told.are_read_in(
         // Cid and Ida are known from boot. Jan's save names Ida again.
@@ -9330,7 +9343,7 @@ fn comings_and_goings_are_the_same() {
 /// A bag begins to sound as soon as somebody buys it or makes it with a spell.
 #[test]
 fn new_things_sound_the_same() {
-    let told = tell_all(new_things_that_sound, &["Part(Gmcp)"]);
+    let told = tell_all(new_things_that_sound, &[]);
     let sounds = "The bag sounds.";
     let reads = [("they listen", ANN, sounds), ("they listen", EVE, sounds)];
     told.are_read_in(&reads, &[("nothing is heard there", ANN, sounds)]);
@@ -9338,7 +9351,7 @@ fn new_things_sound_the_same() {
 
 #[test]
 fn things_sound_from_the_same_pulse_on() {
-    let told = tell_all(things_that_sound, &["Part(Gmcp)"]);
+    let told = tell_all(things_that_sound, &[]);
     told.are_read_in(
         &[
             ("two clocks", CID, "You carefully lay a sleep trap"),
@@ -9391,13 +9404,13 @@ fn things_sound_from_the_same_pulse_on() {
 
 #[test]
 fn a_crash_leaves_the_same_saves() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     tell_all(crash, &not_yet);
 }
 
 #[test]
 fn the_same_hands_and_gold_at_blackjack() {
-    let told = tell_all(blackjack, &["Part(Gmcp)"]);
+    let told = tell_all(blackjack, &[]);
     for one in &told.tellings {
         let read = |step: &str| &one.read[&(step.to_owned(), ANN.to_owned())];
         assert_eq!(
@@ -9537,7 +9550,7 @@ fn swept(seed: u64) -> History {
 
 #[test]
 fn whoever_waits_goes_to_the_same_void() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     tell_all(waiting, &not_yet).are_read_in(
         &[
             (
@@ -9585,8 +9598,8 @@ fn never_done(seen: &Seen, all: impl Iterator<Item = Called>) -> Vec<String> {
 }
 
 /// What the stories [`commands`] and [`gods`] come to that is not ported yet.
-const NOT_YET_IN_COMMANDS: [&str; 1] = ["Part(Gmcp)"];
-const NOT_YET_IN_GODS: [&str; 1] = ["Part(Gmcp)"];
+const NOT_YET_IN_COMMANDS: [&str; 0] = [];
+const NOT_YET_IN_GODS: [&str; 0] = [];
 
 /// Who has read none of the texts that a use of a skill can have.
 fn unread(told: &Told, all: &[Uses]) -> Vec<String> {
@@ -9618,7 +9631,7 @@ fn typed(all: &[&[Uses]]) -> Vec<Called> {
 /// Tells the stories of these uses. Everybody reads one of the texts, and the server in Rust does every
 /// command in them: so [`commands_do_the_same`] need not.
 fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
-    let not_yet: &[&str] = &["Part(Gmcp)"];
+    let not_yet: &[&str] = &[];
     let all = tell_each(stories.map(|(story, _)| (story, not_yet)));
     let mut called = Seen::default();
     let mut wrong = Vec::new();
@@ -9683,7 +9696,7 @@ fn commands_do_the_same() {
             "COMMANDS and OF_GODS in conformance/tests/suite/stories.rs are in the order of the alphabet"
         );
     }
-    let not_yet: &[&str] = &["Part(Gmcp)"];
+    let not_yet: &[&str] = &[];
     let [mut told, by_positions, shoots] = tell_each([
         (commands, &NOT_YET_IN_COMMANDS),
         (positions, not_yet),
@@ -9875,7 +9888,7 @@ fn commands_do_the_same() {
 /// Each coin and each thing is somebody's, and each reads what they read there.
 #[test]
 fn an_auction_ends_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(auction, &not_yet);
     let arena = "Arena PKILL is turned On! Go House!";
     let offered = "A new item has been received";
@@ -9959,7 +9972,7 @@ fn an_auction_ends_the_same() {
 
 #[test]
 fn sales_in_any_order_end_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(any_sales, &not_yet);
     told.are_read(&[
         "sold to Prop",
@@ -9973,7 +9986,7 @@ fn sales_in_any_order_end_the_same() {
 
 #[test]
 fn a_vote_ends_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(vote, &not_yet);
     for one in &told.tellings {
         // The earlier tie may have awarded either player a point already.
@@ -10008,7 +10021,7 @@ fn a_vote_ends_the_same() {
 
 #[test]
 fn deaths_are_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let run = "bob runs there";
     let told = tell_all(deaths, &not_yet);
     for one in &told.tellings {
@@ -10050,11 +10063,42 @@ fn deaths_are_the_same() {
             (run, BOB, "too tired to run any further"),
         ],
     );
+
+    // The trap is dark, so it has no place yet on an empty map. Let Ann see it once too.
+    let mut lit = deaths(1);
+    lit.name = "daylight";
+    lit.world = |label| {
+        let world = (deaths(1).world)(label);
+        edit(&world, "tinyworld.wld", 374, |room| {
+            assert!(room.contains("134 2663 0\n"));
+            room.replacen("134 2663 0\n", "134 2662 0\n", 1)
+        });
+        world
+    };
+    let (seen, extra) = tell(&lit);
+    assert!(seen.missing.iter().map(String::as_str).eq(not_yet));
+    for one in told.tellings.into_iter().chain([extra]) {
+        assert_eq!(one.panels.len(), 1, "Bob refused the offer");
+        let messages = &one.panels[ANN];
+        let kinds: Vec<_> = messages
+            .iter()
+            .map(|message| message.split_once(' ').unwrap().0)
+            .collect();
+        let entering = ["Char.Name", "Room.Info", "Char.Vitals"];
+        assert!(kinds.starts_with(&entering));
+        let died = kinds.iter().position(|kind| *kind == "Char.Died").unwrap();
+        assert_eq!(kinds[died - 1], "Room.Info");
+        assert_eq!(messages[died], r#"Char.Died {"num":374}"#);
+        assert!(kinds[died + 1..].starts_with(&entering));
+        assert_eq!(messages[0], messages[died + 1]);
+        assert_eq!(kinds.iter().filter(|kind| **kind == "Char.Name").count(), 2);
+        assert_eq!(kinds.iter().filter(|kind| **kind == "Char.Died").count(), 1);
+    }
 }
 
 #[test]
 fn fights_are_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(fights, &not_yet);
     told.are_read(&[
         "Poison courses through your veins!",
@@ -10102,7 +10146,7 @@ fn fights_are_the_same() {
 
 #[test]
 fn whoever_is_hit_by_a_meteor_is_gone() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(meteors, &not_yet);
     let crater = "There is a large crater in the ground, it's still smoking...";
     let reads = [
@@ -10127,7 +10171,7 @@ fn whoever_is_hit_by_a_meteor_is_gone() {
 
 #[test]
 fn arms_do_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let texts = [
         "You chill ",
         "shield of poison engulfs you",
@@ -10140,7 +10184,7 @@ fn arms_do_the_same() {
 
 #[test]
 fn slayings_are_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(|seed| slayings(seed, city), &not_yet);
     told.are_read(&[
         "The corpse of Propann is lying here.",
@@ -10157,7 +10201,7 @@ fn slayings_without_a_corpse_template() {
         edit(&world, "tinyworld.obj", 21, |_| String::new());
         world
     }
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let without = tell_all(|seed| slayings(seed, missing), &not_yet);
     without.are_logged(&["Object (V) 21 does not exist in database."]);
     without.are_read_in(
@@ -10178,7 +10222,7 @@ fn slayings_with_a_sounding_corpse_template() {
         });
         world
     }
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let sounding = tell_all(|seed| slayings(seed, with_sounds), &not_yet);
     // The timer draws even if nothing is heard.
     for telling in &sounding.tellings {
@@ -10188,7 +10232,7 @@ fn slayings_with_a_sounding_corpse_template() {
 
 #[test]
 fn the_dead_return_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let returns = "You collapse from the effort";
     tell_all(returns_from_the_dead, &not_yet).are_read_in(
         &[
@@ -10359,7 +10403,7 @@ fn programs_of_fights(seed: u64) -> History {
 
 #[test]
 fn gods_in_what_goes_come_back_first() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let back = "You return to your original form.";
     // The follower has followed the monster, and not them.
     let (free, of_them) = ("no longer follows", "no longer follows you");
@@ -10376,7 +10420,7 @@ fn gods_in_what_goes_come_back_first() {
 
 #[test]
 fn programs_of_fights_do_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(programs_of_fights, &not_yet);
     let menu = "Pick one: ";
     told.are_read_in(
@@ -10479,7 +10523,7 @@ fn gifts_do_the_same() {
 /// server ask for a program where it did not before, a program and a step that sets it off.
 #[test]
 fn programs_do_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(programs, &not_yet);
     let teams = "you can not hit that player.";
     let god = "I really dont think thats a good idea!";
@@ -10556,7 +10600,7 @@ fn programs_do_the_same() {
 
 #[test]
 fn the_game_ends_when_a_god_says_so() {
-    let told = tell_all(ends, &["Part(Gmcp)"]);
+    let told = tell_all(ends, &[]);
     // That is a pulse after they were told so.
     let everybody = "but nobody is gone";
     let reads = [
@@ -10602,7 +10646,7 @@ fn the_game_ends_when_a_god_says_so() {
 
 #[test]
 fn gods_do_players_a_favor() {
-    let told = tell_all(favors, &["Part(Gmcp)"]);
+    let told = tell_all(favors, &[]);
     let (well, again) = ("how they are now", "bob begins again");
     let reads = [
         ("experience", GOD, "Max exp reimb is 100000."),
@@ -11390,7 +11434,7 @@ fn check_gods(seed: u64) {
 /// Who reads what is left for the gods, and who can take it away.
 #[test]
 fn a_message_is_for_whom_it_names() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let (left, comes) = ("Your message has been left", "propfay answers");
     let reads = [
         ("for any god", ANN, left),
@@ -11451,7 +11495,7 @@ fn a_message_is_for_whom_it_names() {
 /// Which god reads what of the log.
 #[test]
 fn gods_read_of_the_log_what_they_want() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let saved = "[The save propjan has the name Propida in it.]";
     let any = "[Page: Propann any who reads $n]";
     let bell = "[Bell [Room #3110]]";
@@ -11605,7 +11649,7 @@ fn gods_read_of_the_log_what_they_want() {
 /// as their connection is closed first.
 #[test]
 fn whoever_is_purged_leaves_the_same() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     let told = tell_all(whoever_is_purged, &not_yet);
     for one in &told.tellings {
         assert!(
@@ -11696,7 +11740,7 @@ fn every_number_of_a_thing_is_changed_the_same() {
 
 #[test]
 fn a_ban_that_cannot_be_written_is_none() {
-    let not_yet = ["Part(Gmcp)"];
+    let not_yet = [];
     tell_all(banning, &not_yet);
 }
 
@@ -12105,7 +12149,7 @@ impl Witnesses {
     }
 
     fn tell<const N: usize>(self, stories: [Story; N]) -> [Told; N] {
-        let not_yet: &[&str] = &["Part(Gmcp)"];
+        let not_yet: &[&str] = &[];
         let told = tell_each(stories.map(|story| (story, not_yet)));
         let mut seen = Seen::default();
         for story in &told {
@@ -12404,6 +12448,16 @@ fn monsters_and_other_bodies_do_the_same() {
         ],
         &[(fight, BOB, glow), ("who glows", BOB, spell)],
     );
+    for one in &bodies.tellings {
+        let messages = &one.panels[CID];
+        let names: Vec<_> = messages
+            .iter()
+            .filter(|message| message.starts_with("Char.Name "))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(names, [r#"Char.Name {"name":"Propcid"}"#]);
+        assert!(messages.iter().filter(|m| m.starts_with("Char.Vitals ")).count() > 1);
+    }
     for telling in &bodies.tellings {
         assert!(telling.drawn.contains(&("melt".to_owned(), (0, 4))));
         assert!(

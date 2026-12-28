@@ -10,6 +10,9 @@
 //! They listen on 6570 to 6583, or from `TW_GMCP_PORT` on (each game on two ports: its own
 //! and the next one, for `whod`). Their characters are new ones.
 
+#[path = "support/fresh_world.rs"]
+mod fresh_world;
+
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
@@ -45,7 +48,7 @@ fn read(path: &Path) -> String {
     String::from_utf8_lossy(&fs::read(path).unwrap_or_default()).into_owned()
 }
 
-/// A runtime directory of its own, which `tw serve` fills with a copy of `lib/`.
+/// Only the world, a greeting and the characters created in this test.
 struct Runtime {
     tmp: PathBuf,
     port: u16,
@@ -56,11 +59,13 @@ impl Runtime {
         let tmp = std::env::temp_dir().join(format!("tw-gmcp-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
-        Runtime { tmp, port }
+        let runtime = Runtime { tmp, port };
+        fresh_world::create(&runtime.dir().join("lib"));
+        runtime
     }
 
     fn dir(&self) -> PathBuf {
-        self.tmp.join("run")
+        self.tmp.join("game")
     }
 
     fn serve(&self, args: &[&str]) -> Serve {

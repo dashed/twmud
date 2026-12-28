@@ -44,7 +44,7 @@
 | `session.spock` | Which connection controls which body: a body has one controller, a connection has one body, and what an old connection still sends, or its end, changes nothing for whoever came after it. Proved for any number of connections and characters |
 | `life.spock` | Who lives, who has died, and what a death leaves: one corpse or another life, or nothing of a monster that vanishes, paid for once, with all that they had in it, whatever happens to them on the way. Proved for any number of people and things |
 | `fights.spock` | Who fights whom, who charges whom, and who has a turn in a round: nobody strikes who is dead, gone or elsewhere, nobody has two turns in a round, and each round ends, whoever begins, stops, dies or leaves on the way. Proved for any number of people |
-| `death.spock` | The browser's map marks the room where a character died, and no other: what the page may conclude, and why it cannot guess |
+| `death.spock` | The browser marks a death in a room the map knows. A room it cannot place stays off the map. The two versions of the trap in the paired stories check both cases |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |

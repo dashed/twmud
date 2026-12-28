@@ -183,9 +183,22 @@ pub fn body(game: &impl View, who: CharacterId, now: UnixTime) -> Option<Body> {
 
 /// As if they were in this room.
 fn body_in(world: &World, who: CharacterId, room: RoomId, now: UnixTime) -> Option<Body> {
+    let room = world.room(room)?;
+    let mut body = unplaced(world, who, now)?;
+    body.sector = room.sector;
+    body.is_outside = !room.flags.has(RoomFlags::INDOORS);
+    Some(body)
+}
+
+/// A client can ask about the limits before a body has reached a room.
+pub(crate) fn limits(world: &World, who: CharacterId, now: UnixTime) -> Option<Most> {
+    Some(unplaced(world, who, now)?.most())
+}
+
+/// Only gains depend on the surroundings. `body_in` fills them in before any gain.
+fn unplaced(world: &World, who: CharacterId, now: UnixTime) -> Option<Body> {
     let is = world.character(who)?;
     let (affected, numbers) = (world.flags_of(who)?.affected, world.numbers_of(who)?);
-    let room = world.room(room)?;
     let has = |which| is.conditions().of(which);
     Some(Body {
         is_player: is.kind() == Kind::Player,
@@ -200,8 +213,8 @@ fn body_in(world: &World, who: CharacterId, room: RoomId, now: UnixTime) -> Opti
         meditation: world.skill_of(who, Skill::Meditate).unwrap_or_default(),
         is_hungry: has(Condition::Full) == 0,
         is_thirsty: has(Condition::Quenched) == 0,
-        sector: room.sector,
-        is_outside: !room.flags.has(RoomFlags::INDOORS),
+        sector: Sector::Inside.into(),
+        is_outside: false,
         most_hit_points: numbers.most_hit_points,
         more_mana: numbers.more_mana,
         more_movement: numbers.more_movement,

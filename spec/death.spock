@@ -1,7 +1,13 @@
 // What the browser's map concludes about a death.
 //
-// Driven in neither server: this is about the page in the browser. The server's part of it is in
-// `gmcp::a_death_is_told_with_its_room`.
+// Driven in neither server: the browser draws the map.
+// `stories::deaths_are_the_same` compares what the page sees from each
+// server and checks its two-room trace against `the_map_may_wait`.
+// Both games name the trap. The page knows it only when the room is visible.
+// This is the map's news. The text of the menu can share a read with the death.
+// The atlas marks only a room it knows. An unplaced room has no number.
+// In darkness or with a busy connection a death can have a number but
+// no new map entry. This is about one character with an empty map to start.
 //
 // Source: gmcp_died in compat/0077-gmcp-death.patch, and what runner/web/app.js does with
 // Char.Died and Room.Info.
@@ -18,6 +24,7 @@
 //   news    the game sends, and the page reads
 //   here    the page, from the news
 //   last    the page: the last line typed
+//   mapped  the page: rooms with a number that it has heard of
 //   marked  the page: the rooms marked as deadly
 //
 // Left out: a player who takes the mark off, and a connection that breaks, after which the page
@@ -33,13 +40,14 @@ type Line =
 
 type News =
     | In(Room)
-    | Died(Room)
+    | Died(Option<Room>)
     | Menu
 
 // What the page goes by. The comment gives the right value.
 const GAME_TELLS: Bool; // true: the game tells of a death. false: the page guesses
 const WAITS: Bool; // true: the player types nothing before the last line was answered
 const LINES_MAX: Nat;
+const FRESH: Bool; // true in the original comparison, which always sends a visible room first
 
 struct Deaths {
     at: Option<Room>,
@@ -48,8 +56,13 @@ struct Deaths {
     news: Seq<News>,
     here: Option<Room>,
     last: Line,
+    mapped: Set<Room>,
     marked: Set<Room>,
     #died: Set<Room>,
+    // All rooms already sent, including those still on the way.
+    #sent: Set<Room>,
+    // Deaths with a number that the map will know by then.
+    #due: Set<Room>,
 }
 
 impl Deaths {
@@ -61,8 +74,11 @@ impl Deaths {
             news: [],
             here: None,
             last: Other,
+            mapped: {},
             marked: {},
             #died: {},
+            #sent: {},
+            #due: {},
         }
     }
 
@@ -129,19 +145,33 @@ impl Deaths {
             ..self,
             told: self.at,
             news: self.news.push(In(room)),
+            #sent: self.#sent | {room},
         }
     }
 
     action dies(self) -> Deaths {
         require let Some(room) = self.at;
         require self.news.len() < 3;
-        let news = if GAME_TELLS { self.news ++ [In(room), Died(room)] } else { self.news };
-        Self {
-            ..self,
-            at: None,
-            told: None,
-            news: news.push(Menu),
-            #died: self.#died | {room},
+        any shown: Bool,
+        numbered: Bool,
+        stays: Bool {
+            require FRESH ==> shown && numbered && !stays;
+            require shown ==> numbered;
+            let number = if numbered { Some(room) } else { None };
+            let sent = if shown && GAME_TELLS { self.#sent | {room} } else { self.#sent };
+            let due = if numbered && room in sent { self.#due | {room} } else { self.#due };
+            let first = if shown { self.news.push(In(room)) } else { self.news };
+            let news = if GAME_TELLS { first.push(Died(number)) } else { self.news };
+            // A failed save can leave the character in the game at home.
+            Self {
+                ..self,
+                at: if stays { Some(0) } else { None },
+                told: if stays && shown { Some(room) } else { None },
+                news: if stays { news } else { news.push(Menu) },
+                #died: self.#died | {room},
+                #sent: sent,
+                #due: due,
+            }
         }
     }
 
@@ -155,10 +185,14 @@ impl Deaths {
             In(room) => Self {
                 ..rest,
                 here: Some(room),
+                mapped: self.mapped | {room},
             },
-            Died(room) => Self {
-                ..rest,
-                marked: self.marked | {room},
+            Died(number) => match number {
+                Some(room) => Self {
+                    ..rest,
+                    marked: if room in self.mapped { self.marked | {room} } else { self.marked },
+                },
+                None => rest,
             },
             Menu => Self {
                 ..rest,
@@ -196,7 +230,12 @@ impl Deaths {
         self.marked <= self.#died
     }
 
-    // Once the page has heard everything, it knows of every death.
+    // With no further news on the way, exactly those the page could place.
+    fn marks_all_it_can_place(self) -> Bool {
+        self.marked <= self.#due && (self.news == [] ==> self.#due == self.marked)
+    }
+
+    // With a fresh numbered room before each death, it knows of every death.
     fn marks_every_death(self) -> Bool {
         self.news == [] ==> self.#died <= self.marked
     }
@@ -205,6 +244,7 @@ impl Deaths {
 model told {
     const ROOMS = 2;
     const GAME_TELLS = true;
+    const FRESH = true;
     const WAITS = false;
     const LINES_MAX = 2;
     init = Deaths::init;
@@ -214,6 +254,24 @@ model told {
         Deaths::marks_every_death,
     ];
     deadlock = false;
+}
+
+model the_map_may_wait {
+    ..told;
+    const FRESH = false;
+    invariants = [
+        Deaths::marks_only_deaths,
+        Deaths::marks_all_it_can_place,
+    ];
+}
+
+// A death with no room number cannot put a mark on the map.
+model an_unplaced_death_is_not_marked {
+    ..told;
+    const ROOMS = 1;
+    const FRESH = false;
+    invariants = [Deaths::marks_every_death];
+    expect = invariant(Deaths::marks_every_death);
 }
 
 // `quit`, and the menu's 1 before the menu is there: the page saw no `quit` last.

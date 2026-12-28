@@ -3,6 +3,9 @@
 //! The data is the repository's `lib/` without `players.d` and `gods.d`, so no real
 //! character is ever loaded, copied or logged in. At most [`PARALLEL`] servers run at once.
 
+#[path = "../../runner/tests/support/fresh_world.rs"]
+mod fresh_world;
+
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -17,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use crate::compile::{self, Build};
 use crate::repo;
-use tw::telnet::{GMCP, IAC, Parser, encode_input};
+use tw::telnet::{GMCP, IAC, Parser, encode_input, page};
 
 /// In the log: somebody who has left the game would do something still, or something would be done
 /// to them. Whoever has left stays in memory until the pulse is over, for whoever has a pointer to
@@ -53,13 +56,7 @@ pub(crate) fn template() -> &'static Path {
                 clone(&entry.path(), &lib.join(name));
             }
         }
-        // Find lists everyone in this file. Only characters created in the test belong here.
-        fs::write(lib.join("trackchar.list"), b"$\n").unwrap();
-        for dir in ["players.d", "gods.d"] {
-            for letter in 'a'..='z' {
-                fs::create_dir_all(lib.join(dir).join(letter.to_string())).unwrap();
-            }
-        }
+        fresh_world::players(&lib);
         lib
     })
 }
@@ -109,8 +106,17 @@ pub struct World {
 
 impl World {
     pub fn new(label: &str) -> World {
+        Self::with_files(label, |lib| clone(template(), lib))
+    }
+
+    /// The same initial files as the standalone client comparisons.
+    pub fn for_client(label: &str) -> World {
+        Self::with_files(label, fresh_world::create)
+    }
+
+    fn with_files(label: &str, fill: impl FnOnce(&Path)) -> World {
         let root = crate::scratch(label);
-        clone(template(), &root.join("lib"));
+        fill(&root.join("lib"));
         fs::create_dir(root.join("logs")).unwrap();
         World { root }
     }
@@ -457,6 +463,12 @@ impl Drop for Server<'_> {
     }
 }
 
+/// A page attached to one client. Each call returns what it sent back to the relay.
+pub trait Page: Send + Sync {
+    fn receives(&mut self, messages: Vec<String>) -> Vec<String>;
+    fn types(&mut self, line: &str) -> String;
+}
+
 /// A telnet client, using the parser of `tw connect`.
 pub struct Client {
     stream: TcpStream,
@@ -464,6 +476,7 @@ pub struct Client {
     /// A plain terminal that leaves a GMCP offer unanswered.
     pub(crate) ignores_gmcp: bool,
     unread: Vec<u8>,
+    pub(crate) page: Option<Box<dyn Page>>,
     transcript: Vec<u8>,
     /// The GMCP messages so far, if this client takes them.
     pub gmcp: Vec<Vec<u8>>,
@@ -476,6 +489,22 @@ pub struct Client {
 }
 
 impl Client {
+    /// The bytes of a message from a page take the same path as in tw web.
+    fn relay(&mut self, text: &str) {
+        let mut bytes = Vec::new();
+        page::from_page(text, self.parser.gmcp_on(), &mut bytes).unwrap();
+        self.send_raw(&bytes);
+    }
+
+    pub(crate) fn typed(&mut self, line: &str) {
+        if let Some(page) = &mut self.page {
+            let text = page.types(line);
+            self.relay(&text);
+        } else {
+            self.send(line);
+        }
+    }
+
     /// Connect and wait for the greeting. None when nothing answers.
     pub fn connect(port: u16) -> Option<Client> {
         Client::open(port, Parser::new()).ok()
@@ -502,6 +531,7 @@ impl Client {
             parser,
             ignores_gmcp: false,
             unread: Vec::new(),
+            page: None,
             transcript: Vec::new(),
             gmcp: Vec::new(),
             hidden: false,
@@ -547,7 +577,6 @@ impl Client {
                 let out = self.parser.feed(&buf[..n]);
                 self.unread.extend(&out.data);
                 self.transcript.extend(&out.data);
-                self.gmcp.extend(out.gmcp);
                 if let Some(echo) = out.local_echo {
                     self.hidden = !echo;
                 }
@@ -565,6 +594,19 @@ impl Client {
                 } else {
                     self.send_raw(&out.reply);
                 }
+                if let Some(page) = &mut self.page {
+                    let mut messages = Vec::new();
+                    page::to_page(&out, |kind, body| {
+                        messages.push(page::message(kind, body));
+                        true
+                    });
+                    if !messages.is_empty() {
+                        for text in page.receives(messages) {
+                            self.relay(&text);
+                        }
+                    }
+                }
+                self.gmcp.extend(out.gmcp);
                 return true;
             }
             // Interrupted: a read with a time limit ends so when this process is stopped and

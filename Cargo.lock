@@ -1390,6 +1390,7 @@ dependencies = [
  "rules",
  "savefile",
  "serde_json",
+ "server",
  "tungstenite",
 ]
 

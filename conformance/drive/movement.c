@@ -26,6 +26,7 @@
  *   run C [ARGUMENT]        do_run, with the same answer
  *   do C WHAT [ARGUMENT...]  do_open, do_close, do_lock or do_unlock. Answers with what was read, and with
  *                           the state of every exit and of every thing
+ *   unplaced                complete GMCP output for a player who has yet to reach a room
  *   mazes                   gmcp_boot, and the rooms that it finds in mazes
  *   sees                    who sees whom, the room that they are in, and there a thing and an
  *                           invisible one; as JSON */
@@ -429,6 +430,39 @@ static void everything(void)
     printf("]}\n");
 }
 
+/* One connection, from the offer to two pulses in the game. The second update
+ * has no new information. A death outside any room has no notice either. */
+static void unplaced(void)
+{
+    struct descriptor_data d = {};
+    struct char_data ch;
+    char take[] = { (char)T_IAC, (char)T_DO, (char)TELOPT_GMCP };
+    int ends[2];
+    if (pipe(ends)) exit(3);
+    clear_char(&ch);
+    ch.player.name = ss_make("Walker");
+    ch.player.time.birth = time(0);
+    GET_HIT(&ch) = 100;
+    ch.desc = &d;
+    d.character = &ch;
+    d.connected = CON_PLYNG;
+    d.descriptor = ends[1];
+    gmcp_offer(&d);
+    if (gmcp_filter(&d, take, sizeof take) || gmcp_update(&d) || gmcp_update(&d)) exit(4);
+    gmcp_died(&ch);
+    close(ends[1]);
+    putchar('"');
+    unsigned char bytes[256];
+    ssize_t n;
+    while ((n = read(ends[0], bytes, sizeof bytes)) > 0) {
+        for (int i = 0; i < n; ++i) printf("%02x", bytes[i]);
+    }
+    if (n < 0) exit(5);
+    close(ends[0]);
+    puts("\"");
+    ss_free(ch.player.name);
+}
+
 static void sights(void)
 {
     static struct obj_data things[2]; /* the second is invisible */
@@ -727,7 +761,8 @@ static bool obey(char *kind)
         for (int i = 0; i < maze_count; i++)
             printf(i ? ",%ld" : "%ld", maze_rooms[i] - FIRST_ROOM);
         printf("]\n");
-    } else if (!strcmp(kind, "sees")) sights();
+    } else if (!strcmp(kind, "unplaced")) unplaced();
+    else if (!strcmp(kind, "sees")) sights();
     else return false;
     return true;
 }

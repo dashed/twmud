@@ -2,7 +2,8 @@
 //! short would leave the client inside it, taking the game's text for the rest. So the server
 //! keeps what the connection does not take, and writes nothing else to it before that.
 //!
-//! `interpose/slow.c` makes the server's writes to one client stop short.
+//! `interpose/slow.c` makes the C++ server's writes to one client stop
+//! short. `rust-server.rs` does so where the server hands bytes to its line.
 
 use std::fs;
 use std::path::PathBuf;
@@ -16,10 +17,17 @@ use conformance::{insert, interposer};
 use serde_json::{Value, json};
 use tw::telnet::encode_gmcp;
 
+use crate::side_by_side;
+
 /// Microseconds. The 120 pulses that a client may be stuck are then 3.6 seconds.
 const PULSE: u32 = 30_000;
 const STUCK_PULSES: u32 = 120;
 const PATIENCE: Duration = Duration::from_secs(30);
+
+fn both(reference: Build, task: fn(Build)) {
+    let run = |build| Box::new(move || task(build)) as Box<dyn FnOnce() + Send>;
+    side_by_side([reference, Build::Port].map(run).into());
+}
 
 fn slow_file(world: &World) -> PathBuf {
     world.root.join("slow")
@@ -28,8 +36,10 @@ fn slow_file(world: &World) -> PathBuf {
 fn launch(world: &World, build: Build, seed: u64) -> Server<'_> {
     let mut server = world.launch(build, |command: &mut Command| {
         World::hurry(command, PULSE);
-        world.watch(command, build);
-        insert(command, &interposer("slow"));
+        if build != Build::Port {
+            world.watch(command, build);
+            insert(command, &interposer("slow"));
+        }
         command.env("SLOW_FILE", slow_file(world));
         command.env("SLOW_SEED", seed.to_string());
     });
@@ -47,8 +57,8 @@ fn slow_down(world: &World, client: &Client, mode: &str) {
 /// The messages so far, each of which must be whole: a name that the server uses, and JSON.
 fn messages(client: &Client) -> Vec<(String, Value)> {
     let read = |message: &Vec<u8>| {
-        let text = String::from_utf8_lossy(message);
-        let (name, body) = text.split_once(' ').unwrap_or((&text, ""));
+        let text = std::str::from_utf8(message).expect("GMCP is UTF-8");
+        let (name, body) = text.split_once(' ').unwrap_or((text, ""));
         let known = ["Char.Name", "Room.Info", "Char.Vitals"].contains(&name);
         let body = serde_json::from_str(body).ok().filter(|_| known);
         (
@@ -97,9 +107,13 @@ fn at_the_square(server: &Server, name: &str) -> Client {
 
 #[test]
 fn a_slow_client_gets_every_message_whole_and_the_newest_last() {
+    both(Build::Sanitize, in_parts);
+}
+
+fn in_parts(build: Build) {
     let seed = Asked::ConformanceSeed.number().unwrap_or(1);
-    let world = World::new("gmcp-slow");
-    let server = launch(&world, Build::Sanitize, seed);
+    let world = World::for_client(&format!("gmcp-slow-{build:?}"));
+    let server = launch(&world, build, seed);
     // While the client's input waits, only what others do makes the game write to it.
     let mut talker = at_the_square(&server, "Talker");
     let mut client = at_the_square(&server, "Slowly");
@@ -125,7 +139,11 @@ fn a_slow_client_gets_every_message_whole_and_the_newest_last() {
     );
     drop(server);
     assert_eq!(world.sanitizer_reports(), Vec::<String>::new());
-    world.shows_commands("gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last");
+    if build == Build::Port {
+        assert!(world.log().contains("Stopped in the middle of a GMCP message."));
+    } else {
+        world.shows_commands("gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last");
+    }
     world.delete();
 }
 
@@ -134,8 +152,12 @@ const SOUTH: i64 = 3025;
 
 #[test]
 fn a_client_that_reads_nothing_is_dropped_and_holds_up_nobody() {
-    let world = World::new("gmcp-stuck");
-    let server = launch(&world, Build::Normal, 1);
+    both(Build::Normal, dropped);
+}
+
+fn dropped(build: Build) {
+    let world = World::for_client(&format!("gmcp-stuck-{build:?}"));
+    let server = launch(&world, build, 1);
     let mut other = server.connect();
     other.create("Quickly", "secret1");
     other.enter_game();
@@ -157,6 +179,9 @@ fn a_client_that_reads_nothing_is_dropped_and_holds_up_nobody() {
     assert!(waited >= least, "dropped after {waited:?} already");
     assert!(slowest < least / 2, "the other player waited {slowest:?}");
     messages(&stuck);
+    if build == Build::Port {
+        assert!(world.log().contains("Stopped in the middle of a GMCP message."));
+    }
 
     // As after any lost line: the character is still there, one step on, and can be taken up.
     fs::remove_file(slow_file(&world)).unwrap();
@@ -191,18 +216,14 @@ fn coloured(client: &mut Client) -> bool {
 
 #[test]
 fn a_new_character_has_colour_where_the_client_can_show_it() {
-    for build in [Build::Normal, Build::Port] {
-        let world = World::new(&format!("gmcp-offer-{build:?}"));
-        let mut server = world.launch(build, |command| World::hurry(command, PULSE));
-        assert!(server.wait_until_ready(), "{}", world.log());
-        // Before the name, the only reply is IAC DO GMCP.
-        assert_eq!(server.connect_gmcp().sent, 3, "{build:?}");
-        drop(server);
-        world.delete();
-    }
-    let world = World::new("gmcp-colour");
-    let server = launch(&world, Build::Normal, 1);
+    both(Build::Normal, colours);
+}
+
+fn colours(build: Build) {
+    let world = World::for_client(&format!("gmcp-colour-{build:?}"));
+    let server = launch(&world, build, 1);
     let mut page = server.connect_gmcp();
+    assert_eq!(page.sent, 3, "the only reply before the name is IAC DO GMCP");
     page.create("Painter", "secret1");
     page.enter_game();
     assert!(coloured(&mut page), "no colour in a client that takes GMCP");
@@ -213,6 +234,7 @@ fn a_new_character_has_colour_where_the_client_can_show_it() {
     plain.create("Plain", "secret1");
     plain.enter_game();
     assert!(!coloured(&mut plain), "colour nobody asked for");
+    assert!(plain.gmcp.is_empty());
     assert!(plain.transcript().contains("FLoWeR has given us"));
     assert!(!plain.transcript().contains("$C"));
 

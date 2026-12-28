@@ -459,6 +459,16 @@ mod proofs {
     #[kani::proof]
     fn every_limit_is_a_number() {
         let who = anybody();
+        let elsewhere = Body {
+            sector: Coded::from_number(kani::any()),
+            is_outside: kani::any(),
+            ..who
+        };
+        assert!(who.most() == elsewhere.most());
+        kani::cover!(
+            who.is_outside != elsewhere.is_outside && who.sector != elsewhere.sector,
+            "a change of surroundings"
+        );
         let most = who.most_hit_points();
         kani::cover!(who.most_hit_points == i32::MAX && most == i32::MAX, "all");
         assert!(most >= 1 && most >= who.most_hit_points);

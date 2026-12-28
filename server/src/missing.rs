@@ -25,7 +25,6 @@ macro_rules! parts {
 }
 
 parts! {
-    Gmcp "the map and the health of the client (GMCP)",
     ListOfKillings "the file of who has killed whom",
     Loading "a god loads programs from their files (`load`)",
     Renaming "a god gives a player a new name (string char NAME name)",

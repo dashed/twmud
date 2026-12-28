@@ -130,3 +130,69 @@ fn sending_will_on_every_do_would_answer_twice() {
     kani::cover!(!fresh && reply.is_none(), "already on");
     assert!(reply.is_some());
 }
+
+/// A refresh reopens all three, even when only one was last changed.
+#[kani::proof]
+#[kani::unwind(5)]
+fn only_changes_travel_until_a_refresh() {
+    use super::{Panel, Terminal};
+
+    // Every payload here is one byte. Keep all three unique allocations
+    // and choose the data symbolically, never a pointer into one of them.
+    let mut terminal = Terminal {
+        last: [
+            Vec::with_capacity(1),
+            Vec::with_capacity(1),
+            Vec::with_capacity(1),
+        ],
+        ..Terminal::default()
+    };
+    let bytes = [kani::any::<u8>()];
+    let other = [kani::any::<u8>()];
+    let n: u8 = kani::any();
+    kani::assume(usize::from(n) < Panel::ALL.len());
+    let kind = Panel::ALL[usize::from(n)];
+    for panel in Panel::ALL {
+        assert!(!terminal.changed(panel, &bytes));
+    }
+    assert!(terminal.answer(What::Take).is_none());
+    for first in Panel::ALL {
+        assert!(terminal.changed(first, &bytes));
+    }
+    let changed = bytes != other;
+    for panel in Panel::ALL {
+        let value = if panel == kind { other } else { bytes };
+        assert!(terminal.changed(panel, &value) == (panel == kind && changed));
+        assert!(!terminal.changed(panel, &value));
+    }
+    assert!(terminal.answer(What::Take).is_none());
+    for panel in Panel::ALL {
+        let value = if panel == kind { other } else { bytes };
+        assert!(!terminal.changed(panel, &value));
+    }
+    let switches = kani::any::<bool>();
+    if switches {
+        assert!(terminal.answer(What::Refuse) == Some(super::STOP));
+        assert!(!terminal.enabled());
+        assert!(terminal.answer(What::Refresh).is_none());
+        for hidden in Panel::ALL {
+            assert!(!terminal.changed(hidden, &other));
+        }
+        assert!(terminal.answer(What::Take) == Some(super::OFFER));
+    } else {
+        assert!(terminal.answer(What::Refresh).is_none());
+    }
+    for again in Panel::ALL {
+        let value = if again == kind { other } else { bytes };
+        assert!(terminal.changed(again, &value));
+        assert!(!terminal.changed(again, &value));
+    }
+    kani::cover!(kind == Panel::Name && changed, "a new name");
+    kani::cover!(kind == Panel::Room && !changed, "the same room");
+    kani::cover!(kind == Panel::Vitals && changed, "new hit points");
+    kani::cover!(
+        switches && !changed,
+        "same data after turning panels back on"
+    );
+    kani::cover!(!switches && changed, "a refresh after a change");
+}

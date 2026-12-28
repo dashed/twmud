@@ -1194,11 +1194,13 @@ fn the_mazes_of_the_world_are_those_of_the_server() {
     }
     let found = mazes(&world);
     let ours = rooms.iter().enumerate();
-    let ours = ours.filter(|(_, (id, _))| found.contains(id));
+    let ours = ours.filter(|(_, (_, room))| found.contains(&room.number()));
     let ours: Vec<_> = ours.map(|(n, _)| n).collect();
     println!("{} of {} rooms are in mazes", ours.len(), rooms.len());
     assert!(!ours.is_empty());
-    assert_eq!(ours, Server::new(program()).mazes(&land));
+    let mut server = Server::new(program());
+    server.compares_unplaced();
+    assert_eq!(ours, server.mazes(&land));
 }
 
 /// The programs that run for whoever has come into a room.

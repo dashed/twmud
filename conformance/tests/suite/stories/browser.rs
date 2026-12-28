@@ -1,0 +1,160 @@
+//! The same histories with a browser client. The page and the relay talk over pipes here.
+//! The servers still take exactly one pulse at a time.
+
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{Sender, channel};
+
+use conformance::compare::{History, Record, Side, with_pages};
+use conformance::server::Page;
+use serde_json::{Value, json};
+use spock_trace::{Spec, Trace};
+
+use super::{BANK, BESIDE_THE_TRAP, GROCER, PAWNSHOP};
+
+struct Tab {
+    child: Child,
+    replies: BufReader<ChildStdout>,
+    seen: Sender<Value>,
+}
+
+impl Tab {
+    fn open(seen: Sender<Value>) -> Tab {
+        let mut child = Command::new("node")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../runner/tests/story.mjs"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start the page");
+        let replies = BufReader::new(child.stdout.take().unwrap());
+        Tab { child, replies, seen }
+    }
+
+    fn send(&mut self, request: Value) -> Vec<String> {
+        writeln!(self.child.stdin.as_mut().unwrap(), "{request}").unwrap();
+        let mut reply = String::new();
+        assert_ne!(self.replies.read_line(&mut reply).unwrap(), 0, "page ended");
+        let mut result: Value = serde_json::from_str(&reply).unwrap();
+        for seen in result["seen"].as_array().unwrap() {
+            self.seen.send(seen.clone()).unwrap();
+        }
+        serde_json::from_value(result["sent"].take()).unwrap()
+    }
+}
+
+impl Drop for Tab {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let end = self.child.wait();
+        if !std::thread::panicking() {
+            assert!(end.expect("the page ended").success());
+        }
+    }
+}
+
+impl Page for Tab {
+    fn receives(&mut self, messages: Vec<String>) -> Vec<String> {
+        self.send(json!({"messages": messages}))
+    }
+
+    fn types(&mut self, line: &str) -> String {
+        let mut sent = self.send(json!({"line": line}));
+        assert_eq!(sent.len(), 1);
+        sent.pop().unwrap()
+    }
+}
+
+/// Each of these histories has one player at the page. Other clients still use plain text.
+pub(super) fn record(history: &History, side: &Side) -> (Record, Vec<Value>) {
+    if !history.players.iter().any(|player| player.gmcp) {
+        return (conformance::compare::record(history, side), Vec::new());
+    }
+    let (seen, heard) = channel();
+    let result = with_pages(history, side, |_| Some(Box::new(Tab::open(seen.clone()))));
+    drop(seen);
+    (result, heard.into_iter().collect())
+}
+
+pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
+    let want = match name {
+        "deaths" | "daylight" | "trade" => "Propann",
+        "bodies" => "Propcid",
+        _ => return,
+    };
+    // The page sees the same sequence even if one read includes both
+    // the last room of a character and the menu after the death.
+    assert!(there == events, "the page received different events in {name}");
+    let of = |kind: &'static str| events.iter().filter(move |v| v["kind"] == kind);
+    let answers = json!([
+        r#"GCore.Hello {"client":"tw web","version":"1"}"#,
+        r#"GCore.Supports.Set ["Char 1","Room 1"]"#,
+    ]);
+    assert_eq!(of("offers").count(), 1);
+    assert_eq!(of("offers").next().unwrap()["replies"], answers);
+    let echo = of("typed").map(|v| v["echo"].as_bool().unwrap());
+    assert!(echo.take(3).eq([true, false, true]));
+    let names = of("character").map(|v| v["name"].as_str().unwrap());
+    let dies = matches!(name, "deaths" | "daylight");
+    assert!(names.eq(std::iter::repeat_n(want, 1 + usize::from(dies))));
+    assert!(of("vitals").count() > 1);
+    assert_eq!(of("died").count(), usize::from(dies));
+    if dies {
+        let maps: Vec<_> = events
+            .iter()
+            .filter(|v| v["kind"] == "room" || v["kind"] == "died")
+            .take(3)
+            .collect();
+        let [first, next, died] = maps[..] else {
+            panic!("where did the character die?");
+        };
+        assert_eq!(first["num"], BESIDE_THE_TRAP);
+        let lit = name == "daylight";
+        assert_eq!(next["num"], json!(lit.then_some(374)));
+        assert_eq!(died["kind"], "died");
+        assert_eq!(died["num"], 374);
+        assert!(of("menu").count() >= 2, "the menu after the death");
+        let death_at = events.iter().position(|v| v["kind"] == "died").unwrap();
+        assert_eq!(events[death_at + 1]["kind"], "menu");
+        let spec = Spec::new(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/death.spock"),
+            Some("the_map_may_wait"),
+        );
+        spec.assert_conforms(&death(first, next, died, false));
+        spec.assert_diverges(&death(first, next, died, true));
+    } else if name == "trade" {
+        for room in [BANK, GROCER, PAWNSHOP] {
+            assert!(of("room").any(|v| v["num"] == room), "room {room}");
+        }
+    }
+}
+
+/// Rooms 0 and 1 are the room west of the trap and the trap itself. Only a
+/// numbered Room.Info can place one. Char.Died still names an unseen room.
+fn death(first: &Value, next: &Value, died: &Value, wrong: bool) -> Trace {
+    let seen = |map: &Value, invert: bool| {
+        let project = |field: &str, change: bool| {
+            let places = map[field].as_array().unwrap();
+            [BESIDE_THE_TRAP, 374]
+                .iter()
+                .enumerate()
+                .filter(|(room, number)| places.contains(&json!(number)) ^ (change && *room == 1))
+                .map(|(room, _)| room)
+                .collect::<Vec<_>>()
+        };
+        json!({"mapped": project("rooms", false), "marked": project("marked", invert)})
+    };
+    let trace = Trace::new();
+    trace.init(json!({}));
+    trace.step("pulse", (), json!({}));
+    trace.step("hears", (), seen(first, false));
+    trace.step("moves", [1], json!({}));
+    trace.step("dies", (), json!({"at": "None"}));
+    if next["num"].is_null() {
+        assert_eq!(seen(first, false), seen(next, false));
+    } else {
+        trace.step("hears", (), seen(next, false));
+    }
+    trace.step("hears", (), seen(died, wrong));
+    trace.step("hears", (), json!({"news": []}));
+    trace
+}

@@ -33,7 +33,7 @@ pub struct ShownExit {
 
 /// What somebody's map shows now, or nothing if they do not see where they are. `mazes` are those of
 /// [`mazes`].
-pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Option<Shown> {
+pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> Option<Shown> {
     if !can_see_room(view, who) {
         return None;
     }
@@ -41,7 +41,6 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Op
     let at = world.room_of(who)?;
     let room = world.room(at)?;
     let immortal = is_immortal(world.character(who)?, &view.world().rank(who));
-    let tells = |to: RoomId| immortal || (view.light(to).shows_people() && !mazes.contains(&to));
     let exit = |exit: &Exit| {
         let has = |flag| exit.flags.has(flag);
         let closed = has(DoorFlags::CLOSED);
@@ -62,7 +61,9 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Op
             None if closed => Some(Vec::new()),
             name => name.filter(|_| closed || has(DoorFlags::ISDOOR)),
         };
-        let to = world.find_room(exit.to).filter(|to| tells(*to));
+        let to = world.find_room(exit.to).filter(|to| {
+            immortal || (view.light(*to).shows_people() && !mazes.contains(&exit.to))
+        });
         Some(ShownExit {
             to: to.map(|_| exit.to),
             door,
@@ -75,14 +76,26 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomId>) -> Op
         Some((direction, exit(way)?))
     });
     Some(Shown {
-        number: (immortal || !mazes.contains(&at)).then(|| room.number()),
+        number: number(world, who, mazes),
         exits: exits.collect(),
     })
 }
 
+/// The number that may go in a map or a notice of death. A death can be
+/// reported even to somebody who could no longer see the room.
+pub fn number(
+    world: &World,
+    who: CharacterId,
+    mazes: &BTreeSet<RoomNumber>,
+) -> Option<RoomNumber> {
+    let at = world.room(world.room_of(who)?)?.number();
+    let immortal = is_immortal(world.character(who)?, &world.rank(who));
+    (immortal || !mazes.contains(&at)).then_some(at)
+}
+
 /// The rooms of all mazes: `gmcp_boot`. A maze is a group of rooms with the same name and
 /// description that lead into each other, in which some exit does not lead back the opposite way.
-pub fn mazes(world: &World) -> BTreeSet<RoomId> {
+pub fn mazes(world: &World) -> BTreeSet<RoomNumber> {
     let rooms: Vec<(RoomId, &Room)> = world.rooms().collect();
     let place = |to| {
         rooms
@@ -128,7 +141,7 @@ pub fn mazes(world: &World) -> BTreeSet<RoomId> {
             })
         };
         if group.len() > 1 && !group.iter().all(|i| leads_back(*i)) {
-            mazes.extend(group.iter().map(|i| rooms[*i].0));
+            mazes.extend(group.iter().map(|i| rooms[*i].1.number()));
         }
     }
     mazes

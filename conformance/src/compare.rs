@@ -565,6 +565,15 @@ impl Recorder<'_> {
 
 /// Run `history` on one server, in a world of its own.
 pub fn record(history: &History, side: &Side) -> Record {
+    with_pages(history, side, |_| None)
+}
+
+/// The same history. A client that accepts GMCP can play through the page as well.
+pub fn with_pages(
+    history: &History,
+    side: &Side,
+    mut page_for: impl FnMut(&str) -> Option<Box<dyn server::Page>>,
+) -> Record {
     let world = (history.world)(history.name);
     for player in &history.players {
         if let Some(save) = &player.save {
@@ -616,7 +625,8 @@ pub fn record(history: &History, side: &Side) -> Record {
                     assert!(!player.gmcp);
                     server.connect_ignoring_gmcp();
                 } else {
-                    server.connect(player.gmcp);
+                    let page = if player.gmcp { page_for(who) } else { None };
+                    server.with_page(player.gmcp, page);
                 }
                 r.connected.push(who.clone());
             }

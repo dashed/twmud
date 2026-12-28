@@ -16,6 +16,14 @@ const GMCP: u8 = 201;
 const MAX_MESSAGE: usize = 4096;
 pub(crate) const MAX_QUEUED: usize = MAX_MESSAGE + 64;
 
+pub(crate) fn frame(package: &str, body: &str) -> Option<Vec<u8>> {
+    let start = [IAC, SB, GMCP];
+    let end = [IAC, SE];
+    let parts: [&[u8]; 5] = [&start, package.as_bytes(), b" ", body.as_bytes(), &end];
+    let size: usize = parts.iter().map(|part| part.len()).sum();
+    (size <= MAX_MESSAGE).then(|| parts.concat())
+}
+
 pub(crate) const OFFER: [u8; 3] = [IAC, WILL, GMCP];
 const STOP: [u8; 3] = [IAC, WONT, GMCP];
 
@@ -149,12 +157,25 @@ impl Choice {
     }
 }
 
+/// In the order in which the client learns about the character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Panel {
+    Name,
+    Room,
+    Vitals,
+}
+
+impl Panel {
+    pub const ALL: [Panel; 3] = [Panel::Name, Panel::Room, Panel::Vitals];
+}
+
 /// One connection from greeting to close. A second login on it keeps the
 /// negotiated option. A new connection has an offer of its own.
 #[derive(Debug, Default)]
 pub struct Terminal {
     choice: Choice,
     filter: Filter,
+    last: [Vec<u8>; Panel::ALL.len()],
 }
 
 impl Terminal {
@@ -163,8 +184,32 @@ impl Terminal {
     }
 
     fn answer(&mut self, what: What) -> Option<[u8; 3]> {
-        let (_, reply) = self.choice.answer(what);
+        let (again, reply) = self.choice.answer(what);
+        if again {
+            self.forget();
+        }
         reply
+    }
+
+    /// On going out to the menu, or when the client asks for everything.
+    pub fn forget(&mut self) {
+        for last in &mut self.last {
+            last.clear();
+        }
+    }
+
+    /// Called only when the whole message can be queued.
+    pub(crate) fn changed(&mut self, kind: Panel, bytes: &[u8]) -> bool {
+        if !self.enabled() {
+            return false;
+        }
+        let last = &mut self.last[kind as usize];
+        if last.as_slice() == bytes {
+            return false;
+        }
+        last.clear();
+        last.extend_from_slice(bytes);
+        true
     }
 
     /// The bytes for Typing. A reply is always a whole option command.

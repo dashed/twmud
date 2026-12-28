@@ -13,16 +13,73 @@ use std::time::Duration;
 use conformance::held;
 use game::random::generators::Generators;
 use server::host::machine::{self, Clock, Port};
-use server::host::{Host, NameReply};
+use server::host::{Host, Line, NameReply, Read};
 use server::options::Options;
 use server::server::Server;
+
+/// In the slow-client comparison only, make a chosen connection take a
+/// prefix of a panel, then nothing for one write or for all that follow.
+struct Tested {
+    stream: TcpStream,
+    blocked: Blocked,
+}
+
+enum Blocked {
+    No,
+    Once,
+    Always,
+}
+
+impl Tested {
+    fn slow(&self) -> Option<Blocked> {
+        let file = std::env::var_os("SLOW_FILE")?;
+        let instruction = std::fs::read_to_string(file).ok()?;
+        let (port, mode) = instruction.trim().split_once(' ')?;
+        if port.parse::<u16>().ok()? != self.stream.peer_addr().ok()?.port() {
+            return None;
+        }
+        match mode {
+            "some" => Some(Blocked::Once),
+            "cut" => Some(Blocked::Always),
+            _ => None,
+        }
+    }
+}
+
+impl Line for Tested {
+    fn read(&mut self, most: usize) -> Read {
+        self.stream.read(most)
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self.blocked {
+            Blocked::Always => return Ok(0),
+            Blocked::Once => {
+                self.blocked = Blocked::No;
+                return Ok(0);
+            }
+            Blocked::No => {}
+        }
+        if bytes.starts_with(&[255, 250, 201])
+            && let Some(how) = self.slow()
+        {
+            let taken = self.stream.write(&bytes[..bytes.len() / 2])?;
+            if taken > 0 {
+                self.blocked = how;
+                eprintln!("Stopped in the middle of a GMCP message.");
+            }
+            return Ok(taken);
+        }
+        self.stream.write(bytes)
+    }
+}
 
 struct Hangs(Port);
 
 impl Host for Hangs {
-    type Line = TcpStream;
+    type Line = Tested;
 
-    fn accept(&mut self) -> io::Result<Option<(TcpStream, Vec<u8>)>> {
+    fn accept(&mut self) -> io::Result<Option<(Tested, Vec<u8>)>> {
         let accepted = self.0.accept()?;
         if accepted.is_some() && env::var_os("HANGS").is_some() {
             eprintln!("It hangs.");
@@ -30,7 +87,9 @@ impl Host for Hangs {
                 hint::spin_loop();
             }
         }
-        Ok(accepted)
+        Ok(accepted.map(|(stream, host)| {
+            (Tested { stream, blocked: Blocked::No }, host)
+        }))
     }
 
     fn lookup(&mut self, _: &[u8]) -> Option<NameReply> {

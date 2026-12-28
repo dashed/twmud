@@ -14,7 +14,7 @@ use game::effects::change::{Change, Flags};
 use game::effects::lasting::{Effect, Lasts};
 use game::effects::numbers::Numbers;
 use game::fight;
-use game::map::{mazes, shown};
+use game::map::mazes;
 use game::movement::{Arrives, Scene, run, walk};
 use game::random::{Chances, Random};
 use game::sight::{View, can_see, can_see_item, can_see_room};
@@ -34,7 +34,7 @@ use game::world::template::Exit;
 use game::world::text::Text;
 use game::zones::Sweeps;
 use rules::position::Position;
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 use crate::land::{choose, levels};
 use crate::places::{Lowest, bind, blank, give, seat};
@@ -586,6 +586,46 @@ impl Server {
         }
     }
 
+    /// The map is blank before a player reaches a room. Send their other panels as usual.
+    pub fn compares_unplaced(&mut self) {
+        use game::calendar::UnixTime;
+        use game::client::{Client, panels};
+        use game::session::gmcp::{Panel, Terminal};
+
+        let land = Land::default();
+        let mut game = Ours::new(&land, 0);
+        let one = Character::new(0);
+        let who = game
+            .world
+            .enter_player(login("Walker"), one.newcomer(), one.player());
+        assert!(game.world.room_of(who).is_none());
+        let mut terminal = Terminal::default();
+        let mut client = Client::greeted();
+        let mut seen = Vec::new();
+        let mut read = |client: &mut Client| {
+            let count = client.unread().len();
+            seen.extend_from_slice(client.unread());
+            assert_eq!(client.took(count), 0);
+        };
+        read(&mut client);
+        assert!(client.hears_from_terminal(&mut terminal, vec![255, 253, 201]).is_empty());
+        for _ in 0..2 {
+            for kind in Panel::ALL {
+                let message = panels::message(kind, &game, who, &game.in_mazes, UnixTime(0));
+                if let Some(message) = message {
+                    client.update(&mut terminal, message);
+                }
+                read(&mut client);
+            }
+        }
+        if let Some(death) = panels::death(&game, who, &game.in_mazes) {
+            client.died(&mut terminal, death);
+        }
+        read(&mut client);
+        self.ask(&["unplaced".into()]).unwrap();
+        assert_eq!(seen, text(&self.answer().unwrap()));
+    }
+
     pub fn mazes(&mut self, land: &Land) -> Vec<usize> {
         let mut requests = land.requests();
         requests.push("mazes".to_string());
@@ -696,7 +736,7 @@ pub(crate) struct Ours<'a> {
     /// Otherwise a zone sleeps on, whoever comes: a fault that must be noticed.
     wakes: bool,
     log: Vec<String>,
-    in_mazes: BTreeSet<RoomId>,
+    in_mazes: BTreeSet<RoomNumber>,
     mover: usize,
     pub(crate) events: Vec<Event>,
 }
@@ -733,12 +773,11 @@ fn lay_out(land: &Land) -> (World, Vec<RoomId>) {
     let asleep: Vec<_> = land.asleep().collect();
     let number = |room| room_number(room).0 as usize;
     let rooms = number(0)..=number(land.rooms.len());
-    let mut world = World::new(with_zones_asleep(
-        rooms,
-        &monsters,
-        &asleep,
-        &Goods::default(),
-    ));
+    let mut definitions = with_zones_asleep(rooms, &monsters, &asleep, &Goods::default());
+    for zone in &mut definitions.zones {
+        zone.name = "A zone".into();
+    }
+    let mut world = World::new(definitions);
     let rooms = (0..land.rooms.len()).map(|room| world.find_room(room_number(room)).unwrap());
     let rooms: Vec<_> = rooms.collect();
     for (room, id) in land.rooms.iter().zip(&rooms) {
@@ -1021,29 +1060,8 @@ impl<'a> Ours<'a> {
 
     /// Room.Info
     fn map(&self, who: CharacterId) -> Value {
-        let Some(shown) = shown(self, who, &self.in_mazes) else {
-            return json!({ "num": null });
-        };
-        let room = self.world.room(self.world.room_of(who).unwrap()).unwrap();
-        let exits = shown.exits.into_iter().map(|(direction, shown)| {
-            let mut exit = Map::new();
-            if let Some(to) = shown.to {
-                exit.insert("to".into(), to.0.into());
-            }
-            if let Some(door) = shown.door {
-                exit.insert("door".into(), String::from_utf8(door).unwrap().into());
-            }
-            if shown.closed {
-                exit.insert("closed".into(), true.into());
-            }
-            (direction.name()[..1].to_string(), Value::from(exit))
-        });
-        json!({
-            "num": shown.number.map(|number| number.0),
-            "name": room.name.to_string(),
-            "zone": { "num": room.zone.0, "name": "A zone" },
-            "exits": exits.collect::<Map<_, _>>(),
-        })
+        let text = game::client::panels::room(self, who, &self.in_mazes);
+        serde_json::from_str(&text).unwrap()
     }
 
     fn after(&mut self) -> After {
@@ -1372,6 +1390,11 @@ pub fn in_mazes(land: &Land) -> Vec<usize> {
     let (world, rooms) = lay_out(land);
     let mazes = mazes(&world).into_iter();
     mazes
-        .map(|maze| rooms.iter().position(|room| *room == maze).unwrap())
+        .map(|maze| {
+            rooms
+                .iter()
+                .position(|room| world.room(*room).unwrap().number() == maze)
+                .unwrap()
+        })
         .collect()
 }

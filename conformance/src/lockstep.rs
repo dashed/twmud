@@ -256,10 +256,15 @@ impl<'w> Held<'w> {
 
     /// The server takes one connection in a pulse, so let it do one before the next.
     pub fn connect(&mut self, gmcp: bool) {
+        self.with_page(gmcp, None);
+    }
+
+    pub(crate) fn with_page(&mut self, gmcp: bool, page: Option<Box<dyn crate::server::Page>>) {
         if self.strangers {
             self.stranger();
         }
-        let client = self.server.dial(gmcp);
+        let mut client = self.server.dial(gmcp);
+        client.page = page;
         self.connections.push(Connection {
             port: client.port(),
             client,
@@ -289,7 +294,7 @@ impl<'w> Held<'w> {
 
     /// Connections count from 0 here, in the order in which they were made.
     pub fn send(&mut self, connection: usize, line: &str) {
-        self.connections[connection].client.send(line);
+        self.connections[connection].client.typed(line);
     }
 
     /// The player hangs up, which the server notices in its next pulse.

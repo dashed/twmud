@@ -15,6 +15,8 @@
 //!   behind for [`Client::PATIENCE`] pulses in a row, or when too much waits for it.
 //! - **What is kept is bounded**, for each player and in both directions.
 
+pub mod panels;
+
 use std::collections::VecDeque;
 use std::ops::Range;
 

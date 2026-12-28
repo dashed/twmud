@@ -23,6 +23,7 @@ use game::program::{Memory, Programs};
 use game::prompt::prompt;
 use game::pulse::{Event, Heart, Phase};
 use game::random::generators::Generators;
+use game::session::gmcp::Panel;
 use game::session::{
     Addresses, Door, Heard, Hostname, Id, Name, Newcomers, Prompt, Sessions, Site,
 };
@@ -36,7 +37,7 @@ use crate::crash::LastLines;
 use crate::files::Files;
 use crate::game::{Called, Game};
 use crate::host::{Host, Line, NameReply, Read};
-use crate::missing::{Asked, Part};
+use crate::missing::Asked;
 use crate::options::Options;
 use crate::play::Play;
 use crate::texts::Texts;
@@ -128,6 +129,8 @@ impl<H: Host> Server<H> {
         let absent = loaded.notes.iter().filter(is_absent).count();
         let mut game = Game {
             zones: Zones::new(&world),
+            mazes: game::map::mazes(&world),
+            deaths: BTreeSet::new(),
             rooms: crate::specials::Rooms::assign(&world),
             world,
             heart: Heart::start(now),
@@ -279,6 +282,9 @@ impl<H: Host> Server<H> {
             }
             self.game.settles_the_corpse();
             self.last_words();
+            for id in std::mem::take(&mut self.game.deaths) {
+                self.writes_or_loses(id);
+            }
         }
     }
 
@@ -389,7 +395,6 @@ impl<H: Host> Server<H> {
         let from = String::from_utf8_lossy(&host);
         self.game
             .log(format!("New connection from [{from}]").as_bytes());
-        self.game.is_missing(Part::Gmcp);
         let (greeting, warning) = self.game.files.greet(&mut self.greetings);
         if let Some(warning) = warning {
             all_gods_read(&mut self.play(), &warning);
@@ -571,11 +576,47 @@ impl<H: Host> Server<H> {
     fn gives_up_the_stuck(&mut self) {
         for id in self.newest_first() {
             self.writes_or_loses(id);
-            let client = self.game.clients.get_mut(&id);
-            if client.is_some_and(|client| client.standing() == client::Standing::GivenUp) {
-                self.game.log(b"Closing a connection that reads nothing");
-                self.loses(id);
+            match self.game.clients.get_mut(&id).map(Client::standing) {
+                Some(client::Standing::UpToDate) => self.updates(id),
+                Some(client::Standing::GivenUp) => {
+                    self.game.log(b"Closing a connection that reads nothing");
+                    self.loses(id);
+                }
+                _ => {}
             }
+        }
+    }
+
+    /// After the game's text, before the prompt. Never get ahead of
+    /// what the connection has taken, even by one panel.
+    fn updates(&mut self, id: Id) {
+        let who = self
+            .sessions
+            .body_of(id)
+            .and_then(|name| self.game.body(name));
+        let Some(terminal) = self.sessions.terminal(id) else {
+            return;
+        };
+        if !terminal.enabled() {
+            return;
+        }
+        let Some(who) = who else {
+            terminal.forget();
+            return;
+        };
+        let now = self.game.heart.now();
+        for kind in Panel::ALL {
+            if self.game.clients.get(&id).is_none_or(Client::is_behind) {
+                return;
+            }
+            let play = self.play();
+            let message = client::panels::message(kind, &play, who, &play.game.mazes, now);
+            let Some(message) = message else { continue };
+            let client = self.game.clients.get_mut(&id);
+            if let Some((client, terminal)) = client.zip(self.sessions.terminal(id)) {
+                client.update(terminal, message);
+            }
+            self.writes_or_loses(id);
         }
     }
 
@@ -584,6 +625,9 @@ impl<H: Host> Server<H> {
             connection.is_new = false;
         }
         for id in self.newest_first() {
+            if self.connections.get(&id).is_some_and(|one| one.is_prompted) {
+                self.writes_or_loses(id);
+            }
             let is_behind = self.game.clients.get(&id).is_none_or(Client::is_behind);
             let connection = self.connections.get_mut(&id);
             let Some(connection) = connection.filter(|one| one.is_prompted && !is_behind) else {

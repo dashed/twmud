@@ -310,7 +310,7 @@ bodies	live	suite	stories::whoever_waits_goes_to_the_same_void	ok	any
 programs	live	suite	stories::programs_do_the_same	ok	any
 programs	live	suite	stories::programs_of_fights_do_the_same	ok	any
 fights	live	suite	stories::arms_do_the_same	ok	any
-fights	live	suite	stories::deaths_are_the_same	ok	any
+deaths	trace	suite	stories::deaths_are_the_same	ok	any
 fights	live	suite	stories::fights_are_the_same	ok	any
 fights	live	suite	stories::slayings_are_the_same	ok	any
 fights	live	suite	stories::slayings_without_a_corpse_template	ok	any
@@ -903,6 +903,8 @@ effects	model	spec/effects.spock	bug_a_costly_one_is_saved	invariant(State::a_sa
 effects	model	spec/effects.spock	bug_an_effect_outlives_a_death	step_property(State::no_effect_outlives_a_death)	any
 effects	model	spec/effects.spock	bug_a_timer_of_before_the_login	step_property(State::what_has_ended_does_nothing)	any
 deaths	model	spec/death.spock	told	ok	any
+deaths	model	spec/death.spock	the_map_may_wait	ok	any
+deaths	model	spec/death.spock	an_unplaced_death_is_not_marked	invariant(Deaths::marks_every_death)	any
 deaths	model	spec/death.spock	original_typed_ahead	invariant(Deaths::marks_only_deaths)	any
 deaths	model	spec/death.spock	original_trap	invariant(Deaths::marks_only_deaths)	any
 deaths	live	gmcp	a_death_is_told_with_its_room	ok	any
@@ -2049,6 +2051,9 @@ client	proof	kani	game::session::gmcp::proofs::only_player_text_comes_out	proved
 client	proof	kani	game::session::gmcp::proofs::the_offer_is_answered_once	proved	linux
 client	proof	kani	game::session::gmcp::proofs::the_next_letter_keeps_only_the_names_that_match	proved	linux
 client	proof	kani	game::session::gmcp::proofs::sending_will_on_every_do_would_answer_twice	refuted	linux
+client	proof	kani	game::session::gmcp::proofs::only_changes_travel_until_a_refresh	proved	linux
+client	proof	kani	game::client::panels::proofs::every_letter_has_one_bounded_spelling	proved	linux
+client	proof	kani	game::client::panels::proofs::a_death_cannot_cut_a_panel_in_two	proved	linux
 client	live	suite	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody	ok	any
 client	live	suite	gmcp::a_new_character_has_colour_where_the_client_can_show_it	ok	any
 client	live	suite	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	ok	any

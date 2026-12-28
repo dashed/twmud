@@ -1,0 +1,10 @@
+% Only server::server::writes writes an admitted client's line. The final bytes
+% of a panel, a notice of death and ordinary text all go through the client.
+% A full game turns a connection away before it has a client.
+has_line(F) :- within(F, "server::server").
+has_line(F) :- rust:param(F, _, _, Type), matchesRegex(Type, "(^|[^A-Za-z0-9_])Line([^A-Za-z0-9_]|$)").
+direct(F, File, Line) :- rust:method_call(F, "write", File, Line), has_line(F).
+direct(F, File, Line) :- ref(F, "server::host::Line::write", Kind, File, Line), Kind != "method".
+may(F) :- within(F, "server::server::writes").
+may(F) :- within(F, "server::server::Server::accepts").
+direct(F, File, Line), runs(F, "server"), !may(F)

@@ -23,5 +23,7 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 httparse = "1"
 
 [dev-dependencies]
+# The same list of world files for generated players as for the game.
+server = { path = "../server" }
 # tests/gmcp.rs: the JSON of GMCP messages.
 serde_json = "1"

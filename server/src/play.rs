@@ -136,6 +136,25 @@ impl<P> Play<'_, P> {
         self.sessions.controller(self.player_in(body)?)
     }
 
+    /// The character can still be here at the end of the pulse or
+    /// already at the menu. Tell of the place where they died now.
+    pub(crate) fn announces_death(&mut self, who: CharacterId) {
+        let Some(id) = self.connection(who) else {
+            return;
+        };
+        if !self.sessions.terminal(id).is_some_and(|one| one.enabled()) {
+            return;
+        }
+        let Some(death) = game::client::panels::death(self, who, &self.game.mazes) else {
+            return;
+        };
+        let client = self.game.clients.get_mut(&id);
+        if let Some((client, terminal)) = client.zip(self.sessions.terminal(id)) {
+            client.died(terminal, death);
+            self.game.deaths.insert(id);
+        }
+    }
+
     fn arrives(&self, who: CharacterId) -> bool {
         let arrives = self.game.arrives.as_ref();
         arrives.is_some_and(|(one, _)| one.who() == who)

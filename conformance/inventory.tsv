@@ -744,7 +744,7 @@ zone reset	X	-	reset_zone	-	-	-	-	72 times	unobserved	-	-
 input	line	-	process_input	-	-	-	-	comm.c	unobserved	-	cut at 254 characters (compat/0019-input-line-limit.patch)
 input	! repeats the last line	-	process_input	-	-	-	-	comm.c: strcmp(tmp, "!")	unobserved	-	-
 input	^old^new changes the last line	-	caret_fix	-	-	-	-	comm.c	unobserved	-	-
-input	GMCP and telnet commands	-	gmcp_filter	-	-	-	-	comm.c	characterized	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	taken out of the line (compat/0063-gmcp.patch)
+input	GMCP and telnet commands	-	gmcp_filter	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	taken out of the line (compat/0063-gmcp.patch)
 input	text editor	-	string_add	-	-	-	-	main.c	unobserved	-	-
 input	pager	-	show_string	-	-	-	-	main.c	unobserved	-	-
 input	answer that something waits for	-	input_to	-	-	-	-	comm.c	unobserved	-	never: nothing calls it
@@ -849,11 +849,12 @@ save	file by a god	-	do_fsave	-	-	-	-	act.wizard.c	unobserved	-	-
 save	player reports	-	do_bug	-	-	-	-	act.other.c	unobserved	-	bugs; ideas and typos likewise
 client	new connection	-	new_descriptor	-	-	-	-	comm.c	characterized	login::logins_conform	-
 client	prompt	-	player_prompt	-	-	-	-	main.c	unobserved	-	-
-client	no echo for passwords	-	nanny	-	-	-	-	interpreter.c: echo_off	unobserved	-	-
-client	GMCP offer	-	gmcp_offer	-	-	-	-	comm.c	characterized	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	-
-client	GMCP Room.Info	-	gmcp_update	-	-	-	-	gmcp.c: "Room.Info"	characterized	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	-
-client	GMCP Char.Vitals	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Vitals"	unobserved	-	-
-client	GMCP Char.Name	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Name"	characterized	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody	-
+client	no echo for passwords	-	nanny	-	-	-	-	interpreter.c: echo_off	rust	stories::deaths_are_the_same	-
+client	GMCP offer	-	gmcp_offer	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	-
+client	GMCP Room.Info	-	gmcp_update	-	-	-	-	gmcp.c: "Room.Info"	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::procedures_do_the_same	-
+client	GMCP Char.Vitals	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Vitals"	rust	stories::procedures_do_the_same	-
+client	GMCP Char.Name	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Name"	rust	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody stories::procedures_do_the_same	-
+client	GMCP Char.Died	-	gmcp_died	-	-	-	-	gmcp.c: "Char.Died"	rust	stories::deaths_are_the_same	-
 client	lost connection	-	close_socket	-	-	-	-	comm.c	characterized	login::logins_conform	-
 client	who list on the next port	-	whod_loop	-	-	-	-	main.c	unobserved	-	-
 client	ident lookup	-	ident_start	-	-	-	-	comm.c	unobserved	-	-
