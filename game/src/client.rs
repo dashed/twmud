@@ -427,7 +427,12 @@ mod proofs {
 
         let snapshot = game.returning();
         let begun = first > 0 && first < OFFER.len();
-        assert!(game.hand_over(rest, &mut host));
+        // An option reply can be queued after the stalled write.
+        // Its first byte must stay with this game.
+        let together = [OFFER[0], OFFER[1], OFFER[2], b'?'];
+        let more = begun && kani::any::<bool>();
+        let pending = if more { &together[first..] } else { rest };
+        assert!(game.hand_over(pending, &mut host));
         let replayed: bool = kani::any();
         let mut active = if replayed { snapshot } else { game };
         if begun {
@@ -443,7 +448,7 @@ mod proofs {
 
         let mut sent = 0;
         let paid = active
-            .offer(&host, rest, |bytes| {
+            .offer(&host, pending, |bytes| {
                 sent += bytes.len();
                 Ok(bytes.len())
             })
@@ -452,6 +457,7 @@ mod proofs {
         assert_eq!(sent, if begun { 0 } else { rest.len() });
         let next = active.offer(&host, b"?", |_| Ok(0)).unwrap();
         assert_eq!(next, 0);
+        kani::cover!(more, "a later byte is still owed by the game");
         kani::cover!(begun && replayed, "a reconstructed moment");
         kani::cover!(begun && !replayed, "an undo");
         kani::cover!(first == 0, "an untouched message");
