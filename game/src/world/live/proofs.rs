@@ -77,6 +77,9 @@ fn a_copy_comes_and_goes(look_again: bool) {
     kani::cover!(valid && at == 2 && c < b, "out of order");
     kani::cover!(at == 3 && number == a, "no such place");
     kani::cover!(at == 1 && number != b, "another number at this place");
+    // A number alone never acquires an entry, even when it matches one.
+    assert!(!KindRef::from(number).has_place());
+    assert!(KindRef::at(number, at).has_place());
     let entry = if look_again {
         KindRef::from(number)
     } else {

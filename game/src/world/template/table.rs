@@ -32,6 +32,12 @@ impl<N> KindRef<N> {
         }
     }
 
+    /// Whether a particular entry supplied this reference. A saved
+    /// number alone gives no such place. This does not search a table.
+    pub(crate) fn has_place(&self) -> bool {
+        self.place.is_some()
+    }
+
     pub fn number(self) -> N {
         self.number
     }

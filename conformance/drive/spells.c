@@ -1315,6 +1315,9 @@ static void arms(void)
     if (GET_ITEM_TYPE(obj) == ITEM_WEAPON) GiveMinStrToWield(obj, ch);
 }
 
+/* The same builder that reads an item from a save in db.player.c. */
+struct obj_data *object_from_data(struct char_data *ch, struct obj_data *tmpl);
+
 static void new_thing(void)
 {
     int place = word(), where = word(), number = word();
@@ -1326,6 +1329,14 @@ static void new_thing(void)
         obj->short_description = ss_make("something");
         obj->item_number = -1;
         enter_object(obj);
+    } else if (real_object(number) < 0) {
+        struct obj_data saved;
+        clear_object(&saved);
+        saved.item_number = number;
+        saved.name = ss_make("something");
+        saved.short_description = ss_make("something");
+        obj = object_from_data(NULL, &saved);
+        if (obj->item_number != -1 || obj->saved_number != number) abort();
     } else obj = make_object(number, VIRTUAL | NORAND | NO_TURN);
     thing[things++] = obj;
     obj->obj_flags.extra_flags = word();
@@ -1511,7 +1522,7 @@ static void state(void)
             for (struct obj_data *one = owner->carrying; one != obj; one = one->next_content)
                 behind++;
         printf("thing %d %d %d %d %d %lu", place, where, behind,
-               obj->item_number < 0 ? -1 : obj_index[obj->item_number].virt,
+               obj->item_number < 0 ? obj->saved_number : obj_index[obj->item_number].virt,
                obj->obj_flags.type_flag, (unsigned long)obj->obj_flags.extra_flags);
         for (int i = 0; i < 4; i++) printf(" %d", obj->obj_flags.value[i]);
         printf(" %d %d %d %ld", obj->obj_flags.tick, (int)obj->obj_flags.timer, how_it_rots(obj),

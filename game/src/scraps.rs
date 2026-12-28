@@ -19,7 +19,6 @@ use crate::world::code::{Coded, ItemKind};
 use crate::world::flags::{ItemFlags, RoomFlags};
 use crate::world::live::{CharacterId, ItemId, Place};
 use crate::world::making;
-use crate::world::number::ItemNumber;
 use crate::world::template::Effect;
 
 // ---- The rules ----
@@ -223,8 +222,9 @@ pub fn falls_on(scene: &mut impl Making, who: CharacterId, with: Means, damage: 
         Some(Suffers::All(by)) => {
             for item in scene.world().belongings(who) {
                 let is = scene.world().item(item);
-                // What is of no kind of the files, such as a corpse, is left alone.
-                if is.is_some_and(|is| is.number() != ItemNumber::NONE) {
+                // Something restored without its missing kind keeps the
+                // old number for the next save but has no real entry.
+                if is.is_some_and(|is| is.entry().has_place()) {
                     tries(scene, who, item, by);
                 }
             }

@@ -360,7 +360,8 @@ pub enum At {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Thing {
     pub at: At,
-    /// One of [`Kinds::Some`], or [`ItemNumber::NONE`] for what no file describes.
+    /// One of the kinds in the file, the surviving number from a save,
+    /// or [`ItemNumber::NONE`] for something that never had one.
     pub number: ItemNumber,
     pub flags: ItemFlags,
     pub values: [i32; 4],
@@ -2985,7 +2986,7 @@ impl<'a> Ours<'a> {
                 .or_else(|| Kinds::All.known().items.find(thing.number));
             let mut item = match kind {
                 Some(kind) => making::exact_item(kind, &mut Lowest),
-                None => blank(ItemNumber::NONE),
+                None => blank(thing.number),
             };
             if kind.is_none() {
                 item.name = "something".into();
