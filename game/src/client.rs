@@ -30,41 +30,24 @@ use crate::session::{Sent, Waiting};
 /// even while the game is parked. The next write in that game
 /// acknowledges those bytes without sending a second copy.
 #[derive(Clone, Copy, Default)]
-pub struct PartialWrite(Tail);
-
-#[derive(Clone, Copy, Default)]
-enum Tail {
-    #[default]
-    None,
-    Started(NonZeroUsize),
-    HandedOn(NonZeroUsize),
-}
+pub struct PartialWrite(Option<NonZeroUsize>);
 
 impl PartialWrite {
-    /// A snapshot or a parked game returns to the same physical
-    /// connection. It cannot start a second copy of this frame.
-    pub fn returning(self) -> Self {
-        match self.0 {
-            Tail::Started(n) => Self(Tail::HandedOn(n)),
-            _ => self,
-        }
-    }
-
-    /// After publication, hand an unfinished frame to the connection,
-    /// ahead of the host's messages. A broken contract ends this line.
+    /// After publication, hand over only the unfinished message.
+    /// Until the game counts those bytes, another switch owes nothing.
     #[must_use]
-    pub fn hand_over(&mut self, unread: &[u8], host: &mut Client) -> bool {
-        let Tail::Started(n) = self.0 else {
+    pub fn hand_over(&mut self, source: &Client, host: &mut Client) -> bool {
+        if self.0.is_some() || source.partial == 0 {
             return true;
-        };
-        let Some(rest) = unread.get(..n.get()) else {
+        }
+        let Some(rest) = source.unread().get(..source.partial) else {
             return false;
         };
         if host.is_behind() {
             return false;
         }
         host.show(rest);
-        *self = self.returning();
+        *self = source.returning();
         true
     }
 
@@ -79,26 +62,16 @@ impl PartialWrite {
         if host.is_behind() {
             return Ok(0);
         }
-        if let Tail::HandedOn(n) = self.0 {
+        if let Some(n) = self.0 {
             if n.get() > bytes.len() {
                 return Err(std::io::ErrorKind::InvalidData.into());
             }
-            self.0 = Tail::None;
+            self.0 = None;
             return Ok(n.get());
         }
         let count = send(bytes)?;
-        if count != 0 {
-            let left = bytes
-                .len()
-                .checked_sub(count)
-                .ok_or(std::io::ErrorKind::InvalidData)?;
-            // Appended replies belong to this game until a write
-            // crosses the end of the interrupted frame.
-            let left = match self.0 {
-                Tail::Started(old) => old.get().checked_sub(count).unwrap_or(left),
-                _ => left,
-            };
-            self.0 = NonZeroUsize::new(left).map_or(Tail::None, Tail::Started);
+        if count > bytes.len() {
+            return Err(std::io::ErrorKind::InvalidData.into());
         }
         Ok(count)
     }
@@ -127,6 +100,11 @@ pub struct Client {
     waits: Waiting,
     /// What was sent, and the client has not taken it yet.
     unread: Vec<u8>,
+    /// Remaining sizes of the complete protocol messages appended
+    /// behind echo and text. Together they occupy at most MAX_QUEUED bytes.
+    protocol: VecDeque<usize>,
+    /// Bytes still owed on the one message the line has already begun.
+    partial: usize,
     /// Within unread, what went through write_to_descriptor in comm.c.
     text: Range<usize>,
     /// For how many pulses in a row it has been behind.
@@ -168,12 +146,19 @@ impl Client {
         terminal.text(bytes, |reply| self.queue(&reply))
     }
 
+    /// A replay has already counted each recorded write. Its next
+    /// write must count the rest sent while this game was put aside.
+    pub fn returning(&self) -> PartialWrite {
+        PartialWrite(NonZeroUsize::new(self.partial))
+    }
+
     /// Option replies and notices of death can go behind a partly sent
     /// message. Each message fits in full or stays out.
     fn queue(&mut self, bytes: &[u8]) {
         // The text and echo still in front of it have a separate allowance.
         let queued = self.unread.len().saturating_sub(self.text.end);
-        if bytes.len() <= MAX_QUEUED.saturating_sub(queued) {
+        if !bytes.is_empty() && bytes.len() <= MAX_QUEUED.saturating_sub(queued) {
+            self.protocol.push_back(bytes.len());
             self.unread.extend_from_slice(bytes);
         }
     }
@@ -229,6 +214,8 @@ impl Client {
         // closing message which is already on its way.
         if open && self.nothing_more_to_send() {
             self.unread.clear();
+            self.protocol.clear();
+            self.partial = 0;
             self.text = 0..0;
         }
         write_now
@@ -300,7 +287,27 @@ impl Client {
 
     /// The client has taken this much. Return how many of those bytes count for stats.
     pub fn took(&mut self, bytes: usize) -> usize {
+        if bytes == 0 {
+            return 0;
+        }
         self.unread.drain(..bytes);
+        self.partial = interrupted(&self.text, bytes);
+        // Keep the original write size and the archive of bytes offered
+        // to the line. A single write can finish several queued messages.
+        let mut extra = bytes.saturating_sub(self.text.end);
+        while extra > 0 {
+            let frame = self
+                .protocol
+                .front_mut()
+                .expect("a queued protocol message");
+            if extra < *frame {
+                *frame -= extra;
+                self.partial = *frame;
+                break;
+            }
+            extra -= *frame;
+            self.protocol.pop_front();
+        }
         written(&mut self.text, bytes)
     }
 
@@ -328,6 +335,16 @@ impl Client {
     /// How many bytes are kept for this player.
     pub fn backlog(&self) -> usize {
         self.typed_bytes + self.waits.len() + self.unread.len()
+    }
+}
+
+/// Echo control and the text after it are separate. A write ending
+/// on their boundary has not begun the text.
+fn interrupted(text: &Range<usize>, taken: usize) -> usize {
+    if taken <= text.start {
+        text.start - taken
+    } else {
+        text.end.saturating_sub(taken)
     }
 }
 
@@ -425,33 +442,51 @@ mod proofs {
     fn a_rewind_preserves_the_offer_at_every_byte() {
         let first = usize::from(kani::any::<u8>());
         kani::assume(first <= OFFER.len());
+        let mut source = Client::greeted();
         let mut game = PartialWrite::default();
         let mut host = Client::default();
-        assert_eq!(game.offer(&host, &OFFER, |_| Ok(first)).unwrap(), first);
-        let rest = &OFFER[first..];
-        assert_eq!(game.offer(&host, rest, |_| Ok(0)).unwrap(), 0);
+        host.show(b".");
+        assert_eq!(
+            game.offer(&host, source.unread(), |_| unreachable!())
+                .unwrap(),
+            0
+        );
+        assert!(game.hand_over(&source, &mut host));
+        assert!(host.unread() == b".");
+        assert_eq!(host.took(1), 1);
+
+        assert_eq!(
+            game.offer(&host, source.unread(), |_| Ok(first)).unwrap(),
+            first
+        );
+        assert_eq!(source.took(first), 0);
+        assert_eq!(game.offer(&host, source.unread(), |_| Ok(0)).unwrap(), 0);
 
         // A refusal followed by acceptance queues a second offer.
         // A write ending on their boundary has not begun that reply.
-        let [iac, will, option] = OFFER;
-        let both = [iac, will, option, iac, will, option];
-        let more = first > 0 && first < OFFER.len() && kani::any::<bool>();
-        let pending = if more { &both[first..] } else { rest };
-        let took = if more {
-            usize::from(kani::any::<u8>())
-        } else {
-            0
-        };
-        kani::assume(took <= pending.len());
-        assert_eq!(game.offer(&host, pending, |_| Ok(took)).unwrap(), took);
-        let pending = &pending[took..];
+        let more = kani::any::<bool>();
+        if more {
+            source.queue(&OFFER);
+        }
+        let took = usize::from(kani::any::<u8>());
+        let total = if more { 2 * OFFER.len() } else { OFFER.len() };
+        kani::assume(took <= total - first);
+        assert_eq!(
+            game.offer(&host, source.unread(), |_| Ok(took)).unwrap(),
+            took
+        );
+        assert_eq!(source.took(took), 0);
+        assert_eq!(source.took(0), 0);
+        let pending = source.unread();
+        assert_eq!(pending.len(), total - first - took);
         let progress = (first + took) % OFFER.len();
         let begun = progress != 0;
         let owed = if begun { &OFFER[progress..] } else { &[][..] };
-        let snapshot = game.returning();
-        assert!(game.hand_over(pending, &mut host));
+        let snapshot = source.returning();
+        assert!(game.hand_over(&source, &mut host));
         let replayed: bool = kani::any();
         let mut active = if replayed { snapshot } else { game };
+        assert!(active.hand_over(&source, &mut host));
         if begun {
             assert!(host.unread() == owed);
             assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
@@ -460,8 +495,11 @@ mod proofs {
         assert!(!host.is_behind());
         host.show(b"!");
         assert_eq!(active.offer(&host, pending, |_| unreachable!()).unwrap(), 0);
+        assert!(active.hand_over(&source, &mut host));
         assert!(host.unread() == b"!");
         assert_eq!(host.took(1), 1);
+        assert!(active.hand_over(&source, &mut host));
+        assert!(!host.is_behind());
 
         let mut sent = 0;
         let paid = active
@@ -483,6 +521,10 @@ mod proofs {
             "part of the first frame"
         );
         kani::cover!(more && first + took == OFFER.len(), "only the first frame");
+        kani::cover!(
+            more && first == 0 && took == OFFER.len(),
+            "one whole offer after a stall"
+        );
         kani::cover!(
             more && first + took > OFFER.len() && begun,
             "part of the second frame"
@@ -545,6 +587,16 @@ mod proofs {
         let total = kani::any::<usize>();
         kani::assume(start <= end && one <= total);
         let mut text = start..end;
+        if one > 0 {
+            let owed = interrupted(&text, one);
+            if one < start {
+                assert_eq!(owed, start - one);
+            } else if one > start && one < end {
+                assert_eq!(owed, end - one);
+            } else {
+                assert_eq!(owed, 0);
+            }
+        }
         let first = written(&mut text, one);
         let second = written(&mut text, total - one);
         let count = |n: usize| {

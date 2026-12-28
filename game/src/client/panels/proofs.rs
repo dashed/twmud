@@ -71,7 +71,18 @@ fn after(taken: usize) {
         assert!(queue[..split] == [255, 250, 201, 66, 255, 240]);
     }
     assert!(queue[split..] == [255, 250, 201, 67, 255, 240]);
-    let rest = queue.len();
+    if taken == bytes.len() {
+        // The socket took exactly the updated room. The death notice
+        // belongs to this game, even if a rewind happens just then.
+        let mut line = crate::client::PartialWrite::default();
+        let mut host = Client::default();
+        assert_eq!(line.offer(&host, queue, |_| Ok(split)).unwrap(), split);
+        assert_eq!(client.took(split), 0);
+        assert!(line.hand_over(&client, &mut host));
+        assert!(!host.is_behind());
+        assert!(client.unread() == [255, 250, 201, 67, 255, 240]);
+    }
+    let rest = client.unread().len();
     assert_eq!(client.took(rest), 0);
     client.show(b">");
     assert_eq!(client.took(1), 1);

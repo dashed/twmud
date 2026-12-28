@@ -233,14 +233,14 @@ impl<H: Host> Server<H> {
         Ok(self.connections.values().map(|one| &one.line))
     }
 
-    /// The line knows whether any part of the current frame was
+    /// The client knows whether any part of the current frame was
     /// sent. Keep the game client intact for recording and undo.
-    pub(crate) fn pass_on_messages(&mut self, mut pass: impl FnMut(&mut H::Line, &[u8])) {
+    pub(crate) fn pass_on_messages(&mut self, mut pass: impl FnMut(&mut H::Line, &Client)) {
         for (id, connection) in &mut self.connections {
             if let Some(client) = self.game.clients.get(id)
                 && client.is_behind()
             {
-                pass(&mut connection.line, client.unread());
+                pass(&mut connection.line, client);
             }
         }
     }
@@ -252,7 +252,7 @@ impl<H: Host> Server<H> {
         self,
         _: crate::host::history::Returning,
         host: K,
-        mut connect: impl FnMut(H::Line) -> Result<K::Line, String>,
+        mut connect: impl FnMut(H::Line, client::PartialWrite) -> Result<K::Line, String>,
     ) -> Result<Server<K>, String> {
         if self.arriving.is_some() || self.is_over() {
             return Err("the game cannot resume at this turn".into());
@@ -260,10 +260,15 @@ impl<H: Host> Server<H> {
         let who = self.who.when_closed().ok_or("a visit is still open")?;
         let mut connections = BTreeMap::new();
         for (id, line) in self.connections {
+            let client = self
+                .game
+                .clients
+                .get(&id)
+                .ok_or("a recorded client is missing")?;
             connections.insert(
                 id,
                 Connection {
-                    line: connect(line.line)?,
+                    line: connect(line.line, client.returning())?,
                     host: line.host,
                     typing: line.typing,
                     lines: line.lines,

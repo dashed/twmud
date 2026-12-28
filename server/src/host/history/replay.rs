@@ -306,13 +306,13 @@ impl Playback {
         self,
         at: Cut,
         host: H,
-        mut link: impl FnMut(Seat) -> Result<H::Line, String>,
+        mut link: impl FnMut(Seat, game::client::PartialWrite) -> Result<H::Line, String>,
     ) -> Result<Server<H>, String> {
         if self.cut()? != at {
             return Err("the chosen turn was not reached".into());
         }
         self.server
-            .resume(Returning(()), host, |past| link(past.seat))
+            .resume(Returning(()), host, |past, tail| link(past.seat, tail))
     }
 
     pub fn finish(mut self) -> Result<Finish, Difference> {

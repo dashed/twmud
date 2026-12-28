@@ -80,10 +80,10 @@ struct Link<L> {
 }
 
 impl<L> Link<L> {
-    fn park(&mut self, unread: &[u8]) {
+    fn park(&mut self, source: &Client) {
         let mut held = self.held.borrow_mut();
         if let Some(client) = held.as_mut()
-            && !self.tail.hand_over(unread, &mut client.notice)
+            && !self.tail.hand_over(source, &mut client.notice)
         {
             *held = None;
         }
@@ -369,7 +369,7 @@ struct Snapshot<L> {
     when: When,
     at: Cut,
     clock: Duration,
-    contacts: BTreeMap<Seat, (Weak<Contact<L>>, PartialWrite)>,
+    contacts: BTreeMap<Seat, Weak<Contact<L>>>,
 }
 
 struct Playing<H: Host> {
@@ -458,7 +458,7 @@ impl<H: Host> Playing<H> {
             .map_err(|why| why.to_string())?;
         // Nothing moves to the wire on a failed publication.
         from.server
-            .pass_on_messages(|line, unread| line.live.park(unread));
+            .pass_on_messages(|line, client| line.live.park(client));
         from.server.host.live.active.set(false);
         to.server.host.live.active.set(true);
         Ok(Switched {
@@ -595,13 +595,7 @@ impl<H: Host> Turns<H> {
         let contacts = current
             .server
             .lines_at_rest()?
-            .map(|connection| {
-                let line = &connection.live;
-                (
-                    connection.seat,
-                    (Rc::downgrade(&line.held), line.tail.returning()),
-                )
-            })
+            .map(|connection| (connection.seat, Rc::downgrade(&connection.live.held)))
             .collect();
         let when = When(Rc::new(()), at);
         self.retained.push(Snapshot {
@@ -687,8 +681,8 @@ impl<H: Host> Turns<H> {
             seat: Seat::HOST,
         };
         let mut contacts = snapshot.contacts.clone();
-        let game = playback.resume(snapshot.at, recorder, |seat| {
-            let (old, tail) = contacts.remove(&seat).ok_or("a connection was not there")?;
+        let game = playback.resume(snapshot.at, recorder, |seat, tail| {
+            let old = contacts.remove(&seat).ok_or("a connection was not there")?;
             let held = old.upgrade().unwrap_or_default();
             let live = Link {
                 held,
