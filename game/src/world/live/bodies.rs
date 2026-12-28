@@ -117,7 +117,10 @@ pub(crate) struct Taking {
 impl Taking {
     /// Meld and cocoon do not copy the player's program state. Polymorph and shift do.
     pub(crate) fn without_state(self) -> Self {
-        Self { state: None, ..self }
+        Self {
+            state: None,
+            ..self
+        }
     }
 }
 
