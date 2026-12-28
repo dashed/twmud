@@ -9,6 +9,7 @@
 // Writers of each field:
 //   there           comes, login, comes_back and ends
 //   marked          the same. Each body starts with its own program variable.
+//   town            comes, login, takes_shape, comes_back and ends
 //   players         login and ends
 //   into, away, taken
 //                   takes_shape, borrows, comes_back and ends
@@ -17,8 +18,9 @@
 //   linked          all but comes
 //   named           ends
 //
-// Left out: what a player and a monster are like, and what goes along (SwitchStuff), which is
-// compared by tests; in which room they are; and an arena, where nobody is dead for good.
+// Homes are distinct here and fixed for the walk. The programs story sets a new home and goes there.
+// Left out are the rooms people are in, an arena where nobody dies for good, and the details of
+// the belongings and abilities that go along with a player. Tests compare those.
 
 // A proof leaves open how many there are.
 type Body;
@@ -40,6 +42,8 @@ type Mistake =
     | ACopyStays
     // The flag team on a shape becomes that of the player who takes it.
     | CopiesTheTeam
+    // A monster takes the home of the god who borrows it.
+    | CopiesTheHome
 
 const MISTAKE: Mistake;
 
@@ -48,6 +52,8 @@ struct Bodies {
     // Body and the mark it carries. The marker is a program variable unique to the body.
     // SwitchStuff gives a shape the belongings of the player but leaves variables where they are.
     marked: Set<(Body, Body)>,
+    // A body, and whose home room it has. A shape follows its player, a borrowed monster does not.
+    town: Set<(Body, Body)>,
     // The own bodies of players. All others are monsters.
     players: Set<Body>,
     // Their own body, and the one that they are in: curr, and orig the other way round.
@@ -73,6 +79,7 @@ impl Bodies {
         Bodies {
             there: {},
             marked: {},
+            town: {},
             players: {},
             into: {},
             away: {},
@@ -103,6 +110,7 @@ impl Bodies {
             ..self,
             there: self.there | {m},
             marked: self.marked | {(m, m)},
+            town: self.town | {(m, m)},
             named: {},
         }
     }
@@ -113,6 +121,7 @@ impl Bodies {
             ..self,
             there: self.there | {p},
             marked: self.marked | {(p, p)},
+            town: self.town | {(p, p)},
             players: self.players | {p},
             has: self.has | {(p, p)},
             linked: self.linked | {p},
@@ -138,6 +147,7 @@ impl Bodies {
                 } else {
                     self.marked
                 },
+            town: self.town - {(m, m)} | {(m, p)},
             shaped: self.shaped | {p},
             has:
                 {
@@ -161,6 +171,8 @@ impl Bodies {
             into: self.into | {(p, m)},
             away: self.away | {p},
             taken: self.taken | {m},
+            town:
+                if MISTAKE == CopiesTheHome { self.town - {(m, m)} | {(m, p)} } else { self.town },
             linked: self.linked - {p} | {m},
             named: {},
         }
@@ -173,6 +185,7 @@ impl Bodies {
             ..self,
             there: if b in self.shapes { self.there - {b} } else { self.there },
             marked: if b in self.shapes { self.marked - {(b, b)} } else { self.marked },
+            town: if b in self.shapes { self.town - {(b, p)} } else { self.town },
             into: self.into - {(p, b)},
             away: self.away - {p},
             taken: self.taken - {b},
@@ -205,6 +218,7 @@ impl Bodies {
         Bodies {
             there: self.there - goes,
             marked: {x for x in self.marked if !(x.0 in goes)},
+            town: {x for x in self.town if !(x.0 in goes)},
             players: self.players - goes,
             into:
                 {
@@ -337,6 +351,16 @@ impl Bodies {
         }
     }
 
+    fn only_a_shape_takes_a_home(self) -> Bool {
+        all b: Body,
+        p: Body {
+            ((b, p) in self.town) == (
+                b in self.there
+                && (if b in self.shapes { (p, b) in self.into } else { b == p })
+            )
+        }
+    }
+
     // Whoever types is heard by the body that acts, and nobody types in a body that waits.
     fn only_who_acts_is_linked(self) -> Bool {
         (
@@ -436,6 +460,7 @@ model any_bodies {
         Bodies::no_shape_is_empty,
         Bodies::theirs_is_in_one_place,
         Bodies::each_keeps_its_team,
+        Bodies::only_a_shape_takes_a_home,
         Bodies::only_who_acts_is_linked,
         Bodies::who_is_named_goes,
         Bodies::whoever_is_something_is_there,
@@ -458,6 +483,7 @@ model bodies {
         Bodies::no_shape_is_empty,
         Bodies::theirs_is_in_one_place,
         Bodies::each_keeps_its_team,
+        Bodies::only_a_shape_takes_a_home,
         Bodies::only_who_acts_is_linked,
         Bodies::who_is_named_goes,
         Bodies::whoever_is_something_is_there,
@@ -493,6 +519,12 @@ test bodies_forgets_the_way_back {
 test bodies_copies_the_team {
     ..bodies_cpp;
     args = ["--copies-the-team"];
+    expect = diverges;
+}
+
+test bodies_copies_the_home {
+    ..bodies_cpp;
+    args = ["--copies-the-home"];
     expect = diverges;
 }
 
@@ -555,4 +587,12 @@ model bug_the_team_is_copied {
     invariants = [Bodies::each_keeps_its_team];
     step_properties = [];
     expect = invariant(Bodies::each_keeps_its_team);
+}
+
+model bug_a_monster_borrows_a_home {
+    ..bodies;
+    const MISTAKE = CopiesTheHome;
+    invariants = [Bodies::only_a_shape_takes_a_home];
+    step_properties = [];
+    expect = invariant(Bodies::only_a_shape_takes_a_home);
 }

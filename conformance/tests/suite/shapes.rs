@@ -923,8 +923,9 @@ fn both_are_in_the_bodies_that_the_spec_says() {
             differs(
                 "bodies_forgets_the_way_back",
                 "Bodies::ends",
-                &["there", "marked"],
+                &["there", "marked", "town"],
             ),
             differs("bodies_copies_the_team", "Bodies::takes_shape", &["marked"]),
+            differs("bodies_copies_the_home", "Bodies::borrows", &["town"]),
         ]);
 }

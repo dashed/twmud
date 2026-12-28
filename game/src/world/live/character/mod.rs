@@ -56,6 +56,7 @@ mod goes_along;
 mod granted;
 mod guild;
 mod habits;
+mod home;
 mod hunt;
 mod knowing;
 pub(crate) mod lattimore;
@@ -243,6 +244,7 @@ pub struct Monster {
     pub name: Text,
     plays: PlayTime,
     guild: player::GuildRank,
+    town: i32,
     /// Its file says nothing of these two: see [`World::takes_up`] and [`World::is_given`].
     classes: ClassSet,
     /// Once the monster has had a lesson it keeps the space for
@@ -270,6 +272,7 @@ impl Monster {
             name,
             plays,
             guild: player::GuildRank::default(),
+            town: 0,
             classes: ClassSet::default(),
             skills: None,
             chosen: Chosen::default(),

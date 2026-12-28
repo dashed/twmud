@@ -41,6 +41,17 @@ pub use flow::carries_on;
 pub use indoors::{enter, leave};
 pub use running::run;
 
+/// Both `goto home` and `mpgoto home` set the first home even if that room is missing.
+/// Each command checks who may enter the room it finds.
+pub(crate) fn home_for_goto(world: &mut World, who: CharacterId) -> Option<RoomId> {
+    let home = world.home_of(who).unwrap_or_else(|| {
+        let first = RoomNumber(20);
+        world.is_at_home(who, first);
+        first
+    });
+    world.find_room(home)
+}
+
 /// Where somebody or something comes from that went this way: `dir_from`.
 pub(crate) fn origin(direction: Direction) -> &'static str {
     match direction {

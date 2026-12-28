@@ -4,6 +4,7 @@
 //! With `--cpp` it asks the C++ server, through the program that `SESSION` names
 //! (`drive/session.c`), and with `--rust` `game::world::live::World`. `--forgets-the-way-back` is the
 //! Rust one with a mistake that spock must notice: whoever ends a shape only sends its player back.
+//! Two more mistakes copy a player's team to a shape or a player's home to a borrowed monster.
 //!
 //! Who is in whose body, which of them is a shape, who has which things and which client controls which
 //! body is asked of the server after each step. This program knows itself only what it has done: the
@@ -37,6 +38,7 @@ struct Seen {
     /// Whose things it has.
     has: Vec<String>,
     mark: Option<&'static str>,
+    town: Option<&'static str>,
 }
 
 /// How somebody has to go. Of each server in turn.
@@ -220,18 +222,19 @@ impl Server for Cpp {
         };
         let seen = self.game.ask("marked").into_iter().map(|line| {
             let words: Vec<_> = line.split(' ').collect();
-            let ["is", name, player, shape, client, own, into, team, things] = words[..] else {
+            let ["is", name, player, shape, link, own, into, team, town, things] = words[..] else {
                 panic!("not a body: {line}");
             };
             Seen {
                 name: named(name).expect("a name"),
                 is_player: player == "1",
                 is_shape: shape == "1",
-                is_linked: client != "0",
+                is_linked: link != "0",
                 own: named(own),
                 into: named(into),
                 has: things.split_terminator(',').map(of).collect(),
                 mark: marked(team.parse().unwrap()),
+                town: marked(town.parse().unwrap()),
             }
         });
         seen.collect()
@@ -249,6 +252,7 @@ enum Mistake {
     None,
     Forgets,
     Copies,
+    CopiesHome,
 }
 
 struct Rust {
@@ -276,6 +280,7 @@ impl Rust {
         assert!(self.world.variables_of(owner).get(TEAM).is_none());
         self.world
             .leaves_variable(owner, TEAM, Variable::Number(sign(name)));
+        self.world.has_a_home(who, town(name));
         self.known.insert(name.to_owned(), who);
     }
 
@@ -324,7 +329,11 @@ impl Server for Rust {
     fn borrows(&mut self, own: &str, monster: &str) {
         let (own, monster) = (self.known[own], self.known[monster]);
         if self.linked.contains(&own) {
-            let _ = self.world.borrow(own, monster);
+            let took = self.world.borrow(own, monster);
+            if took.is_ok() && self.mistake == Mistake::CopiesHome {
+                let home = town(&self.name(own));
+                self.world.has_a_home(monster, home);
+            }
         }
     }
 
@@ -381,6 +390,7 @@ impl Server for Rust {
                 own: other(id, world.who_is(id)),
                 into: other(id, world.body_of(id)),
                 has: has.collect(),
+                town: world.home_of(id).and_then(|room| marked(room.0)),
                 mark: match world.variables_of(Owner::Character(id)).get(TEAM) {
                     Some(Variable::Number(team)) => marked(*team),
                     _ => None,
@@ -404,8 +414,12 @@ fn sign(name: &str) -> i64 {
     i64::try_from(number(name) + 1).unwrap()
 }
 
-fn marked(team: i64) -> Option<&'static str> {
-    NAMES.into_iter().find(|name| sign(name) == team)
+fn town(name: &str) -> i32 {
+    i32::try_from(sign(name)).unwrap()
+}
+
+fn marked(signum: i64) -> Option<&'static str> {
+    NAMES.into_iter().find(|name| sign(name) == signum)
 }
 
 struct Driver {
@@ -508,6 +522,10 @@ impl Driver {
             let whose = one.mark?;
             Some((&one.name, whose))
         });
+        let town = self.seen.iter().filter_map(|one| {
+            let whose = one.town?;
+            Some((&one.name, whose))
+        });
         json!({
             "there": those(|_| true),
             "players": those(|one| one.is_player),
@@ -518,6 +536,7 @@ impl Driver {
             "shaped": shaped,
             "has": has.collect::<Vec<_>>(),
             "marked": marked.collect::<Vec<_>>(),
+            "town": town.collect::<Vec<_>>(),
             "linked": those(|one| one.is_linked),
             "named": self.named.iter().collect::<Vec<_>>(),
         })
@@ -537,6 +556,7 @@ fn main() {
         Some("--rust") => Box::new(Rust::new(Mistake::None)),
         Some("--forgets-the-way-back") => Box::new(Rust::new(Mistake::Forgets)),
         Some("--copies-the-team") => Box::new(Rust::new(Mistake::Copies)),
+        Some("--copies-the-home") => Box::new(Rust::new(Mistake::CopiesHome)),
         mode => panic!("no such mode: {mode:?}"),
     };
     let mut driver = Driver {

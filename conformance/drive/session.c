@@ -72,8 +72,8 @@
  *                          1 or 0, whether it is a player's own body, and a shape; the client that
  *                          controls it or 0; the names of `orig` and of `curr`, or -; and the numbers
  *                          of the things that it has, with a comma after each
- *   mark NAME N            the team of a new body
- *   marked                 as bodies, with this number just before THINGS
+ *   mark NAME N            the unique team and home of a new body
+ *   marked                 as bodies, with TEAM and HOME just before THINGS
  *   give NAME ITEM         they carry one more of this kind of item
  *   inside NAME ITEM       one more of this kind is in what they were given last, as a zone puts it
  *                          there, whatever that is
@@ -506,7 +506,7 @@ static void bodies(bool marked)
         if (marked) {
             char name[] = "ctf_team";
             Variable *team = get_mob_var(ch, name);
-            fprintf(answers, "%ld ", team ? team->Value() : 0L);
+            fprintf(answers, "%ld %d ", team ? team->Value() : 0L, GET_HOME(ch));
         }
         for (obj = ch->carrying; obj; obj = obj->next_content)
             fprintf(answers, "%d,", obj_index[obj->item_number].virt);
@@ -1141,6 +1141,7 @@ static void answer(char *request)
             exit(1);
         }
         team_variable(ch)->SetData(atol(word[2]));
+        GET_HOME(ch) = atoi(word[2]);
         return;
     } else if (IS("bodies", 0) || IS("marked", 0)) {
         bodies(IS("marked", 0));

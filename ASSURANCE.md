@@ -111,7 +111,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `magic-through-its-caster` | A spell goes off only through `game::spells`, which asks first who may cast it, what it costs, and whether something with magic in it has a charge left (B9): `use_magic` for what somebody types, `spells::caster` for a monster |
 | `skills-through-their-table` | `skills::feats` admits a player or monster before a skill asks for a target (B9). Only Doorbash, Shift, Retreat and Suggestion can ask separately |
 | `fights-by-the-table` | Who fights whom after a spell or a skill is said in `fight::aims`, which only the steps of `spells::gives` reach. `set_fighting` has no other caller there but `turns_on`, which asks first whether somebody fights already. Only `skills::auras` asks `feels_aura` |
-| `home-in-one-place` | `World::home_of` alone says where a player is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
+| `home-in-one-place` | `World::home_of` alone says where a player or monster is at home and who has no home. The bare number, which is 0 for those, is for their save (A1) |
 | `whole-client-messages` | Only `server::server::writes` writes to a line that has a client. A full house replies as part of refusing entry. |
 | `connection-of-a-body` | In the server only `Play::connection` finds the connection of whoever acts in a body. A player may have two bodies, and by the wrong one nobody is found, without a word: so nobody in a shape waited after what they did |
 | `corpses-in-one-place` | `ItemTraits` alone says whether a thing is a corpse or a carcass, and whose. It was written twice, and one of the two forgot to ask for a container. A chest whose key has a number looks the same |
@@ -712,13 +712,15 @@ player who goes on changing, and may promise this and no more:
   shape while they follow somebody or lead.
 - **Shown:** `spec/bodies.spock`, proved for any number of bodies: each player is in one, each body has
   one in it, no shape is empty, and what is theirs is in one place. Each body keeps its own
-  program marker for as long as it is there. The model drives both servers through changes of
-  shape, deaths, purges, lost links and logins. Moving belongings is also covered by the
-  proofs of `rules::within` (A3). In the whole C++ server, a save in another body is the same byte for
-  byte, also when the link is lost or the server crashes, and whoever dies in one leaves the same
-  corpse and the same save as in their own body. In Rust, generated players have the same save in both
-  bodies, whatever comes to them. How much of their life goes along, their strength, gold and fights, are
-  those of the C++ functions in 4,000 generated cases.
+  program marker for as long as it is there. With a distinct home assigned to each body on
+  entry, a shape shares its player's home and a borrowed monster keeps its own. The model
+  drives both servers through changes of shape, deaths, purges, lost links and logins.
+  The programs story sets a monster's home and sees it go there. Moving belongings is also
+  covered by the proofs of `rules::within` (A3). In the whole C++ server, a save in another body is
+  the same byte for byte, also when the link is lost or the server crashes. Whoever dies in one
+  leaves the same corpse and the same save as in their own body. In Rust, generated players have the
+  same save in both bodies, whatever comes to them. How much of their life goes along, their strength,
+  gold and fights, are those of the C++ functions in 4,000 generated cases.
 - **Missing:** a proof of `game::world::live` itself. Its parts are proved, and that a change of body
   uses them all is shown by the tests.
 

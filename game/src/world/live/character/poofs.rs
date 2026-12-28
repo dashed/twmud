@@ -1,10 +1,9 @@
-//! By which texts others see a god come and go: `poofin` and `poofout`. And where a god is at home.
+//! By which texts others see a god come and go: `poofin` and `poofout`.
 
 use super::super::{CharacterId, World};
 use super::Who;
 use crate::save::ShortText;
 use crate::save::record::Poofs;
-use crate::world::number::RoomNumber;
 use crate::world::template::WithCodes;
 
 /// One of the two texts.
@@ -71,12 +70,5 @@ impl World {
             Poof::Departure => &mut poofs.departure,
         };
         *kept = text.unwrap_or_default();
-    }
-
-    /// They are at home here from now on: `GET_HOME`.
-    pub fn is_at_home(&mut self, body: CharacterId, room: RoomNumber) {
-        if let (Some(player), Ok(room)) = (self.player_mut(body), i32::try_from(room.0)) {
-            player.home.town = room;
-        }
     }
 }

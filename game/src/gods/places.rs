@@ -18,9 +18,6 @@ use crate::world::live::{CharacterId, ItemId, Place, Poof, RoomId, World};
 use crate::world::number::RoomNumber;
 use crate::world::trust::{CREATOR, GREAT_GOD, LORD};
 
-/// Where a god is at home who has not said so.
-const FIRST_HOME: RoomNumber = RoomNumber(20);
-
 /// What is done here takes both.
 pub trait Scene: movement::Scene + Obeying {}
 
@@ -115,11 +112,7 @@ fn where_to(game: &mut impl Scene, who: CharacterId, typed: &[u8]) -> Option<Roo
         return Some(site.create(game.world_mut()));
     }
     if begins(typed, b"home") {
-        let home = game.world().home_of(who).unwrap_or_else(|| {
-            game.world_mut().is_at_home(who, FIRST_HOME);
-            FIRST_HOME
-        });
-        let room = game.world().find_room(home);
+        let room = movement::home_for_goto(game.world_mut(), who);
         if room.is_none() {
             let text = "$CRBetter create your home first bozo...\n\r";
             game.tell(who, colored(text));
@@ -422,13 +415,7 @@ pub fn home(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let (typed, _) = first_that_counts(argument);
     let is_number = !typed.is_empty() && is_a_decimal(&typed);
     if typed == b"here" {
-        let here = game
-            .world()
-            .room_of(who)
-            .and_then(|id| game.world().room(id));
-        if let Some(number) = here.map(|room| room.number()) {
-            game.world_mut().is_at_home(who, number);
-        }
+        game.world_mut().is_at_home_here(who);
     } else if is_number || typed.is_empty() && !argument.is_empty() {
         let number = number(&typed).unwrap_or(0);
         if find_room(game.world(), number).is_none() {

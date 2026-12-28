@@ -64,9 +64,6 @@ pub trait Scene: movement::Scene + Obeying + Strikes + Making + crate::decay::Fa
     );
 }
 
-/// The home of a monster that has none.
-const HOME: RoomNumber = RoomNumber(20);
-
 const NOBODY: &str = "$CRNo such creature or object around.\n\r";
 
 /// Whoever types one of these does it, if they are a monster and nobody else's. `death` is theirs, if
@@ -200,20 +197,19 @@ fn at(game: &mut impl Scene, who: CharacterId, death: Option<&Settled>, argument
 
 fn go_to(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     let place = argument.trim_ascii_start();
-    let world = game.world();
     let wanted = Wanted::read(place);
     let there: Result<RoomId, &[&str]> = if place.is_empty() {
         Err(&["$CRYou must supply a room number or a name or type goto home.\n\r"])
     } else if let Some(number) = number_of_room(place) {
-        let room = world.find_room(number);
+        let room = game.world().find_room(number);
         room.ok_or(&["$CRNo room exists with that number.\n\r"])
     } else if is_short_for(place, "home") {
-        let room = world.find_room(HOME);
+        let room = movement::home_for_goto(game.world_mut(), who);
         room.ok_or(&["$CRBetter create your home first bozo...\n\r"])
     } else if let Some(one) = find::person(game, who, wanted, People::World) {
-        world.room_of(one).ok_or(&[])
+        game.world().room_of(one).ok_or(&[])
     } else if let Some(item) = find::item(game, who, wanted, Things::World) {
-        match world.place(item) {
+        match game.world().place(item) {
             Some(Place::Room(room)) => Ok(room),
             _ => Err(&[
                 "The object is not available.\n\r",
@@ -223,6 +219,7 @@ fn go_to(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
     } else {
         Err(&["No such creature or object around.\n\r"])
     };
+    let world = game.world();
     let is_for_gods = |room| {
         let room = world.room(room);
         room.is_some_and(|room| room.flags.has(RoomFlags::IMMORT_RM))

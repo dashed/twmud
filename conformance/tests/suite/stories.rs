@@ -6467,6 +6467,28 @@ endif
 }
 
 >speech_prog(change, me=$t, ch=$n) {
+  SendToChar(\"Born with home \" + Str(GetFlags(me, \"Home\")) + \".\", ch)
+  [
+  mpgoto home
+  ]
+  SendToChar(\"First home \" + Str(GetFlags(me, \"Home\")) + \".\", ch)
+  SendToChar(\"First arrival in \" + Str(GetNum(GetInRoom(me))) + \".\", ch)
+  SetFlags(me, \"Home\", 3131)
+  [
+  mpgoto h
+  ]
+  SendToChar(\"Now at home \" + Str(GetFlags(me, \"Home\")) + \".\", ch)
+  SendToChar(\"Standing in \" + Str(GetNum(GetInRoom(me))) + \".\", ch)
+  SetFlags(me, \"Home\", 48001)
+  [
+  mpgoto home
+  ]
+  SendToChar(\"Missing home \" + Str(GetFlags(me, \"Home\")) + \".\", ch)
+  SendToChar(\"Still in \" + Str(GetNum(GetInRoom(me))) + \".\", ch)
+  SetFlags(me, \"Home\", 3131)
+  [
+  mpgoto 3111
+  ]
   SetFlags(ch, \"Hit\", 20)
   SetFlags(me, \"Mana\", 5)
   SetShort(me, \"Another slave\")
@@ -11260,7 +11282,16 @@ fn programs_do_the_same() {
         &[("two colours", ANN, god), ("one colour", ANN, teams)],
     );
     told.are_read_in(
-        &[("a monster keeps a number", ANN, "I remember both numbers.")],
+        &[
+            ("they talk", BOB, "Born with home 0."),
+            ("they talk", BOB, "First home 20."),
+            ("they talk", BOB, "First arrival in 20."),
+            ("they talk", BOB, "Now at home 3131."),
+            ("they talk", BOB, "Standing in 3131."),
+            ("they talk", BOB, "Missing home 48001."),
+            ("they talk", BOB, "Still in 3131."),
+            ("a monster keeps a number", ANN, "I remember both numbers."),
+        ],
         &[],
     );
     told.are_read_in(
