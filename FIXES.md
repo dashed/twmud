@@ -480,6 +480,7 @@ so whether there were any is not known.
 | Reloading rooms could change a room outside the range, leave a half-loaded area or close the bank. An impossible exit direction could also leave the game with a damaged room at startup. | Rload and Load Room read a complete set first. The people, items, bank and room programs stay in place. At startup the game stops and reports the room and the impossible direction. | [0457](compat/0457-read-rooms.patch) |
 | A rejected Edit could still change a room or create an exit. | Edit checks the whole request before creating rooms. It uses each field’s own length limit and keeps all flag names available. | [0461](compat/0461-edit.patch) |
 | Builders could keep writing on text someone else had replaced. | Only one builder writes on a field at a time. The editor tells them when the field or their permission is gone. | [0461](compat/0461-edit.patch) |
+| Stat could print “(null)” while a builder was starting a room name or description. | Stat shows the blank field until the first line arrives. Rsave keeps the old default for an unwritten description. | [0461](compat/0461-edit.patch) |
 
 ## Memory that was used wrongly
 

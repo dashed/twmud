@@ -15,6 +15,15 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  {
    char *end;
    long got = strtol(input, &end, 10);
+@@ -2194,7 +2194,7 @@
+       append_to_string_block(&sb, "\n\r");
+     }
+ 
+-    add_to_string_block(&sb, "Description:\n\r%s", rm->description);
++    add_to_string_block(&sb, "Description:\n\r%s", rm->description ? rm->description : "");
+ 
+     add_to_string_block(&sb, "Extra description keywords(s): ");
+     if(rm->ex_description) {
 @@ -5579,9 +5579,7 @@
     Last Area (rooms 36401-49899), has 13,499. */
  #define CREATE_MAX_ROOMS 13500
@@ -173,7 +182,7 @@ diff --git a/src/modify.c b/src/modify.c
  
  /*
  unsigned int parse_affection(unsigned int curflags, char *args)
-@@ -707,333 +707,295 @@
+@@ -707,333 +707,298 @@
  }
  */
  
@@ -782,6 +791,9 @@ diff --git a/src/modify.c b/src/modify.c
 -  }
 -}
 -
++        /* A room always has a name, even before its first letter.
++           An unwritten description still has its own default on disk. */
++        if (field == 1) CREATE(*text, char, 1);
 +        begin_text(ch->desc, text, most, ch);
 +    }
 +}

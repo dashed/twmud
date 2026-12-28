@@ -380,6 +380,32 @@ fn a_room_is_read_back_with_the_longest_text_that_can_be_written() {
         made.lines().nth(1),
         Some(format!("{}~", &name[..80]).as_str())
     );
+    // A second builder reads the room while the first has yet to type.
+    game.types(god, "create 40003 40003");
+    game.see("place zorbane 40003");
+    let writer = mortal(&mut game);
+    game.see("set mira trust 9");
+    game.see("place mira 40003");
+    let open = game.lib().join("world/opened");
+    game.types(writer, "edit name");
+    game.types(writer, ".m");
+    game.types(god, "rsave 40003 40003 opened");
+    let name = fs::read_to_string(&open).unwrap();
+    let first = game.types(god, "stat room").text();
+    game.types(writer, "@");
+    game.types(writer, "edit description");
+    game.types(god, "rsave 40003 40003 opened");
+    let description = fs::read_to_string(&open).unwrap();
+    let second = game.types(god, "stat room").text();
+    game.types(writer, "@");
+    assert_eq!(name, "#40003\n~\nEmpty\n~\n148 0 0\nS\n");
+    assert_eq!(description, "#40003\n~\nEmpty~\n148 0 0\nS\n");
+    assert!(
+        first.contains("Room name: , Of zone : 148.")
+            && second.contains("Description:")
+            && !second.contains("(null)"),
+        "{first:?} {second:?}"
+    );
     game.types(god, &format!("goto {ROOM}"));
     game.types(god, "edit extra wall");
     let mut lines = 0;
