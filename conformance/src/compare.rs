@@ -72,10 +72,21 @@ pub struct Step {
 }
 
 impl Step {
+    fn elapsed(&self) -> usize {
+        match self.act {
+            Act::Stop | Act::End(_) | Act::Crash => 1,
+            _ => self.pulses,
+        }
+    }
+
     /// The lines typed before this pulse of the step, counted from 0: line N of each player.
     fn typed_at(&self, pulse: usize) -> Vec<(&String, &String)> {
-        let Act::Type(lines) = &self.act else {
-            return Vec::new();
+        let lines = match &self.act {
+            Act::Type(lines) => lines,
+            Act::End(lines) if pulse == 0 => {
+                return lines.iter().map(|(who, line)| (who, line)).collect();
+            }
+            _ => return Vec::new(),
         };
         let mut before = HashMap::new();
         lines
@@ -90,10 +101,7 @@ impl Step {
 }
 
 fn first_pulse_after<'a>(steps: impl IntoIterator<Item = &'a Step>) -> u64 {
-    let pulses = steps.into_iter().map(|step| match step.act {
-        Act::Stop | Act::End(_) | Act::Crash => 1,
-        _ => step.pulses as u64,
-    });
+    let pulses = steps.into_iter().map(|step| step.elapsed() as u64);
     pulses.sum::<u64>() + 1
 }
 
@@ -213,12 +221,12 @@ impl History {
         self.connects(who, &[who, PASSWORD, "", "1"])
     }
 
-    /// All that is typed but the answers at a login.
+    /// Commands include the last pulse, even when the game stops itself.
+    /// Leave out answers at login and in the editor.
     pub fn commands(&self) -> impl Iterator<Item = &str> {
-        let steps = self.steps.iter();
-        let played = steps.filter(|step| !step.name.ends_with(ANSWERS));
-        let typed = played.filter_map(|step| match &step.act {
-            Act::Type(lines) => Some(lines),
+        let typed = self.steps.iter().filter_map(|step| match &step.act {
+            Act::Type(lines) if !step.name.ends_with(ANSWERS) => Some(lines),
+            Act::End(lines) => Some(lines),
             _ => None,
         });
         typed.flatten().map(|(_, line)| line.as_str())
@@ -306,7 +314,7 @@ impl History {
         let steps = self.steps.iter().enumerate().take(at.step + 1).rev();
         let pulses = steps.flat_map(|(n, step)| {
             let first = first_pulse_after(&self.steps[..n]);
-            let pulses = (0..step.pulses).rev();
+            let pulses = (0..step.elapsed()).rev();
             pulses.map(move |n| (first + n as u64, step.typed_at(n)))
         });
         let mut typed = pulses.filter(|(pulse, lines)| *pulse <= at.pulse && !lines.is_empty());
@@ -673,8 +681,8 @@ pub fn with_pages(
                 let mut held = held.take().unwrap();
                 let report = match &step.act {
                     Act::Crash => held.crash(),
-                    Act::End(typed) => {
-                        for (who, line) in typed {
+                    Act::End(_) => {
+                        for (who, line) in step.typed_at(0) {
                             held.send(r.last_of(who), line);
                         }
                         held.pulse()
