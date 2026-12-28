@@ -2047,6 +2047,7 @@ play	live	play	a_new_character_is_found_as_it_was_after_a_restart	ok	any
 play	live	play	an_old_character_plays_without_its_password	ok	any
 play	live	play	prompts_are_taken_off_the_front_of_a_line	ok	any
 client	proof	kani	game::client::proofs::only_text_written_counts	proved	linux
+client	proof	kani	game::client::proofs::a_final_word_waits_but_an_empty_end_closes_the_line	proved	linux
 client	proof	kani	game::session::gmcp::proofs::only_player_text_comes_out	proved	linux
 client	proof	kani	game::session::gmcp::proofs::the_offer_is_answered_once	proved	linux
 client	proof	kani	game::session::gmcp::proofs::the_next_letter_keeps_only_the_names_that_match	proved	linux

@@ -243,6 +243,39 @@ fn dropped(build: Build) {
     world.delete();
 }
 
+/// The player moves from the page to a text client while a panel
+/// is on its way. The old connection ends with that change.
+fn changes_windows(world: &World, server: &Server, page: &mut Client) {
+    let mut next = server.watching_refusal().unwrap();
+    next.send("Painter");
+    next.expect("Enter Password:");
+    page.send("save");
+    page.expect("Saving.");
+
+    slow_down(world, page, "cut");
+    let protocol = |client: &Client| client.taken - client.received().len() as u64;
+    let before = protocol(page);
+    let panels = page.gmcp.len();
+    page.send_raw(&encode_gmcp(b"Core.Supports.Set"));
+    let start = Instant::now();
+    while protocol(page) == before {
+        assert!(!page.closed && start.elapsed() < PATIENCE);
+        page.poll();
+    }
+    assert_eq!(page.gmcp.len(), panels, "only part of the panel arrived");
+
+    next.send("secret1");
+    next.expect("Csocketed.");
+    next.expect("Reconnecting.");
+    next.send("save");
+    next.expect("Saving.");
+    assert!(next.heard_no_panels());
+    // The new client has already played. Do not wait for the full
+    // timeout of a blocked client on the old connection.
+    assert!(!page.is_open(Duration::from_secs(1)));
+    assert_eq!(page.gmcp.len(), panels);
+}
+
 /// Whether the game colours what it tells this player.
 fn coloured(client: &mut Client) -> bool {
     client.send("score");
@@ -294,6 +327,7 @@ fn colours(build: Build) {
         !coloured(&mut page),
         "colour is back after it was turned off"
     );
+    changes_windows(&world, &server, &mut page);
     drop(server);
     world.delete();
 }

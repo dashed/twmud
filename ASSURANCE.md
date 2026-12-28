@@ -647,6 +647,9 @@ player who goes on changing, and may promise this and no more:
   Two steps sent together on a real connection take the player only one room on when
   that panel stalls. The other player gets replies in plain text and reconnecting gives
   the first player a fresh display where the first step ended.
+  Kani checks that a connection with a last word sends it after a pending byte, even
+  if told to close again. With no last word the connection ends immediately. The same
+  player changes from a page with a stalled panel to a text client on each server.
   For `load file` Kani checks how much room a line takes for any lengths and capacity,
   and that up to two bytes after two others go in together or stay out. `world::deeds`
   compares reading a damaged table again while the game goes on.

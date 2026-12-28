@@ -73,6 +73,7 @@ use texts::{MENU, MORE};
 
 /// A connection. The number of one that is gone is not used again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Id(u64);
 
 /// The first number that a god can name a connection by. In C++ it is the descriptor, and the servers

@@ -134,7 +134,16 @@ impl Client {
     /// True if the connection must have its last write before the next command.
     #[must_use]
     pub fn add(&mut self, sent: Sent) -> bool {
-        self.waits.add(sent)
+        let open = !self.has_ended();
+        let write_now = self.waits.add(sent);
+        // An empty close ends the connection at once, as close_socket
+        // does when a player changes windows. Never cancel an earlier
+        // closing message which is already on its way.
+        if open && self.nothing_more_to_send() {
+            self.unread.clear();
+            self.text = 0..0;
+        }
+        write_now
     }
 
     /// Nothing more comes after what waits now.
@@ -142,12 +151,13 @@ impl Client {
         self.waits.has_ended()
     }
 
+    fn nothing_more_to_send(&self) -> bool {
+        self.has_ended() && self.waits.at_once().is_empty() && self.waits.text().is_none()
+    }
+
     /// A final text can still be waiting behind part of a message.
     pub fn is_finished(&self) -> bool {
-        self.has_ended()
-            && !self.is_behind()
-            && self.waits.at_once().is_empty()
-            && self.waits.text().is_none()
+        self.nothing_more_to_send() && !self.is_behind()
     }
 
     /// Send what the player is to read, in the parts of a pulse that are for this, in this `frame`.
@@ -227,6 +237,42 @@ fn written(text: &mut Range<usize>, bytes: usize) -> usize {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    /// A handover has no last word. A connection with a word to
+    /// read must take it after the rest, even if told again to end.
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn a_final_word_waits_but_an_empty_end_closes_the_line() {
+        use crate::session::Then;
+        let to = kani::any();
+        let ends = |word| Sent {
+            to,
+            echo: Vec::new(),
+            then: Then::Ends(word),
+        };
+        let mut client = Client::new();
+        let pending: u8 = kani::any();
+        let word: u8 = kani::any();
+        client.show(&[pending]);
+        let last = kani::any::<bool>();
+        assert_eq!(client.add(ends(if last { vec![word] } else { Vec::new() })), last);
+        assert!(client.has_ended() && client.is_finished() == !last);
+        if last {
+            assert!(client.unread() == [pending]);
+            assert!(client.took(1) == 1);
+            assert!(!client.is_finished());
+            client.send(|text| text);
+            assert!(!client.add(ends(Vec::new())));
+            assert!(client.unread() == [word] && !client.is_finished());
+            assert!(client.took(1) == 1);
+        }
+        assert!(client.unread().is_empty() && client.is_finished());
+        kani::cover!(
+            last && pending != word,
+            "a different last word after the first"
+        );
+        kani::cover!(!last, "an immediate close");
+    }
 
     /// No matter where either write ends, the same text has been counted
     /// exactly once, and the same part waits for the next write.
