@@ -52,6 +52,8 @@ class Page:
         self.socket, status = open_game(port, "X-Signed-In: smoke")
         assert status == 101, status
         self.text = ""
+        self.offers = 0
+        self.frames = []
 
     def take(self, n):
         data = b""
@@ -68,8 +70,32 @@ class Page:
         elif length == 127:
             length = int.from_bytes(self.take(8), "big")
         body = self.take(length).decode()
-        if first & 15 == 1 and body[0] in "TX":
+        if first & 15 != 1:
+            return
+        if body[0] in "TX":
             self.text += body[1:]
+        elif body == "S":
+            self.offers += 1
+        elif body[0] == "G":
+            self.frames.append(body[1:])
+
+    def displayed(self, look):
+        # The relay has already accepted the game's offer. Look and save
+        # have followed the first panels, even with separate socket reads.
+        assert self.offers == 1
+        frames = [frame.split(" ", 1) for frame in self.frames[:3]]
+        assert [kind for kind, _ in frames] == ["Char.Name", "Room.Info", "Char.Vitals"]
+        name, room, points = [json.loads(body) for _, body in frames]
+        assert name["name"] == NAME
+        assert type(room["num"]) is int and room["name"] in "\n".join(look), (room, look)
+        # A pulse can change the meters while this command is on its way.
+        score = "\n".join(self.shown("score"))
+        def reads(v):
+            hp, mana, move = [f"{v[key]}({v['max' + key]})" for key in ("hp", "mana", "move")]
+            return f"You have: {hp} hit, {mana} mana and {move} move points." in score
+        fresh = (json.loads(frame.split(" ", 1)[1]) for frame in self.frames[3:]
+                 if frame.startswith("Char.Vitals "))
+        assert reads(points) or any(map(reads, fresh)), (points, score)
 
     def expect(self, text):
         """Wait for a text. What came before it."""
@@ -112,19 +138,39 @@ class Page:
             self.say(line)
 
 
+OTHER = "Dockbell"
+
+
+def enter(port, name, new):
+    page = Page(port)
+    if new:
+        page.answer(("known? ", name), ("(Y/N)? ", "y"), ("Give me a password for ", PASSWORD),
+                    ("retype password: ", PASSWORD), ("1) ", "1"), ("ale", "m"),
+                    ("Class:  ", "1"), ("Behavior:", "1"), ("Hit Enter", ""))
+    else:
+        page.answer(("known? ", name), ("Password: ", PASSWORD))
+    page.answer(("PRESS RETURN: ", ""), ("Pick one: ", "1"))
+    return page
+
+
+def together(page, port):
+    # The second visitor is created through the ordinary menu in this disposable copy.
+    other = enter(port, OTHER, True)
+    other.shown("look")
+    page.say(f"tell {OTHER} the ferry waits")
+    other.expect("tells you 'the ferry waits'")
+    other.say("reply the tide turns")
+    page.expect("tells you 'the tide turns'")
+
+
 def main():
     port, phase, seen = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     assert request(port, "/")[1] == 200, "the page"
     assert open_game(port)[1] == 403, "a game without the proxy's header"
-    page = Page(port)
-    if phase == "new":
-        page.answer(("known? ", NAME), ("(Y/N)? ", "y"), ("Give me a password for ", PASSWORD),
-                    ("retype password: ", PASSWORD), ("1) ", "1"), ("ale", "m"),
-                    ("Class:  ", "1"), ("Behavior:", "1"), ("Hit Enter", ""))
-    else:
-        page.answer(("known? ", NAME), ("Password: ", PASSWORD))
-    page.answer(("PRESS RETURN: ", ""), ("Pick one: ", "1"))
-    page.shown("look")
+    page = enter(port, NAME, phase == "new")
+    look = page.shown("look")
+    if sys.argv[4:5] == ["--panels"]:
+        page.displayed(look)
     if phase == "new":
         for command in ["put bread bag", "wear helmet", "wear shield", "alias hail say Well met", "alias bye wave"]:
             page.shown(command)
@@ -140,8 +186,44 @@ def main():
             json.dump(now, file)
     with open(seen) as file:
         before = json.load(file)
+    if phase in ("change", "kept", "returned"):
+        aliases = before["alias"].copy()
+        aliases[aliases.index("bye: wave")] = "bye: nod" if phase == "returned" else "bye: smile"
+        if phase == "change":
+            assert now == before, f"it was {before}, and is {now}"
+            page.shown("alias bye smile")
+            now["alias"] = page.steady("alias")
+        before["alias"] = aliases
     assert now == before, f"it was {before}, and is {now}"
+    if sys.argv[4:5] == ["--panels"] and phase in ("new", "change"):
+        idea = "a ferry at the ford" if phase == "new" else "a landing for the ferry"
+        answer = page.shown(f"idea {idea}")
+        assert any("Ok. Thanks." in line for line in answer), answer
+    if sys.argv[5:] == ["together"]:
+        assert phase == "change"
+        together(page, port)
+        print("both players exchanged messages")
+    elif sys.argv[5:] == ["return"]:
+        # This is the C++ launch on the trial after Rust has saved the first edit.
+        # The next Rust game must find this new line on the very same copy.
+        assert phase == "kept"
+        page.shown("alias bye nod")
+        print("the reference saved the return")
+    elif sys.argv[5:]:
+        action, = sys.argv[5:]
+        assert phase == "kept" and action in ("crash", "reboot", "resumed")
+        other = enter(port, OTHER, False)
+        other.shown("look")
+        if action == "crash":
+            other.shown("alias fog wave")
+        aliases = other.steady("alias")
+        assert "fog: wave" in aliases, aliases
+        if action == "reboot":
+            other.say("shutdown reboot")
+            page.expect(f"Reboot by {OTHER}.")
+        print(f"second player checked {action}")
     print(f"{phase}: played as {NAME}")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -6,15 +6,36 @@
 # port 6602.
 #
 #   container/smoke.sh [IMAGE]             the image as it is published
+#   container/smoke.sh --restore IMAGE SERVER  local image and Rust binary on a fresh volume
 #   RULES=rust container/smoke.sh IMAGE    one with other rules: cpp, rust or both
+#   container/smoke.sh --rehearse REFERENCE TRIAL NEW_FOLDER   two local image IDs, no mounts over the code
 set -euo pipefail
 cd "$(dirname "$0")/.."
-image=${1:-thieves-world:smoke}
+trial=
+rehearsal=
+if [[ ${1:-} == --rehearse ]]; then
+  [[ $# == 4 && -n $4 && -z ${RULES:-} ]] || { echo "expected --rehearse REFERENCE TRIAL NEW_FOLDER" >&2; exit 2; }
+  [[ $2 =~ ^sha256:[0-9a-f]{64}$ && $3 =~ ^sha256:[0-9a-f]{64}$ && $2 != "$3" ]]
+  docker image inspect "$2" "$3" >/dev/null
+  image=$2
+  trial=$3
+  rehearsal=$4
+  source container/rehearsal.sh
+elif [[ ${1:-} == --restore ]]; then
+  [[ $# == 3 && -x $3 ]] || { echo "expected --restore IMAGE SERVER" >&2; exit 2; }
+  trial=$(realpath "$3")
+  image=$(docker image inspect --format '{{.Id}}' "$2")
+else
+  image=${1:-thieves-world:smoke}
+fi
 # The game of 5ba10a0, whose rules and saves are the reference of the port, and the first one whose
 # page takes all that the proxy sends.
 before=ghcr.io/dashed/thieves-world:0e456de3199b118d1144b96af70f31b2dc788488
 port=6602
 name=tw-smoke-$$
+if [[ -n $trial ]]; then
+  name=$(docker volume create)
+fi
 
 clean_up() {
   status=$?
@@ -28,8 +49,10 @@ clean_up() {
 }
 trap clean_up EXIT
 
-docker build --build-arg "REVISION=$(git rev-parse HEAD)" --build-arg "RULES=${RULES:-}" \
-  --tag "$image" .
+if [[ -z $trial ]]; then
+  docker build --build-arg "REVISION=$(git rev-parse HEAD)" --build-arg "RULES=${RULES:-}" \
+    --tag "$image" .
+fi
 
 # The server has what counts the calls of the rules that were asked for, and of no others.
 has() { docker run --rm --entrypoint grep "$image" -qF "$1" /usr/local/bin/thievesworld; }
@@ -43,15 +66,19 @@ old=$(docker run --rm --entrypoint find "$image" /game/lib/players.d /game/lib/g
 
 locked=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --memory 512m)
 
+serve=() page=() selected=()
 # start [IMAGE]
 start() {
   local image=${1:-$image}
-  docker run -d --name "$name-game" "${locked[@]}" -v "$name:/data" \
-    -p "127.0.0.1:$port:6002" "$image" >/dev/null
+  docker run -d --name "$name-game" "${locked[@]}" "${selected[@]}" -v "$name:/data" \
+    -p "127.0.0.1:$port:6002" "$image" "${serve[@]}" >/dev/null
   docker run -d --name "$name-web" "${locked[@]}" --network "container:$name-game" "$image" \
-    web --bind 0.0.0.0 --public-url https://mud.example.org --user-header X-Signed-In >/dev/null
+    web "${page[@]}" --bind 0.0.0.0 --public-url https://mud.example.org --user-header X-Signed-In >/dev/null
   for _ in $(seq 120); do
-    docker logs "$name-game" 2>&1 | grep -q "server is ready" && return
+    if docker logs "$name-game" 2>&1 | grep -F "server is ready" >/dev/null &&
+       { [[ -z $trial ]] || docker logs "$name-web" 2>&1 | grep -F "to a proxy," >/dev/null; }; then
+      return
+    fi
     sleep 0.5
   done
   echo "the game did not start"
@@ -65,12 +92,20 @@ stop() {
   code=$(docker inspect --format '{{.State.ExitCode}}' "$name-game")
   [ "$code" = 0 ] || { echo "the game ended with $code"; return 1; }
   docker logs "$name-game" 2>&1 | grep "characters are saved$"
+  if [[ -n $trial ]]; then
+    local report
+    report=$(docker logs "$name-game" 2>&1)
+    [[ $report != *"WARNING:"* && $(grep -cF "starting the server (" <<< "$report") == "${1:-1}" ]]
+  fi
   docker rm "$name-game" "$name-web" >/dev/null
 }
 
 # As a machine that stops at once, whatever the game is doing.
 cut_off() {
   docker kill "$name-game" "$name-web" >/dev/null
+  if [[ -n $rehearsal ]]; then
+    [[ $(docker wait "$name-game") == 137 ]]
+  fi
   docker rm "$name-game" "$name-web" >/dev/null
 }
 
@@ -91,6 +126,12 @@ said() {
 }
 
 seen=$(mktemp)
+if [[ -n $trial ]]; then
+  if [[ -n $rehearsal ]]; then prepare_rehearsal; fi
+  source container/restore.sh
+  if [[ -n $rehearsal ]]; then complete_rehearsal; fi
+  exit 0
+fi
 start
 python3 container/play.py "$port" new "$seen"
 stop
