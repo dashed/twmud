@@ -52,7 +52,18 @@ fn both_do_what_the_spec_says() {
             differs("forgotten_bell", "Bell::reads_again", &["heard", "note"]),
         ]);
     for side in ["--rooms-bell-cpp", "--rooms-bell-rust"] {
-        bells.assert_often(side, 10, &["brass", "silver", "missing", "knock", "reads_again", "rebuild"]);
+        bells.assert_often(
+            side,
+            10,
+            &[
+                "brass",
+                "silver",
+                "missing",
+                "knock",
+                "reads_again",
+                "rebuild",
+            ],
+        );
     }
 }
 

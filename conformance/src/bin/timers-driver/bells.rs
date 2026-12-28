@@ -40,7 +40,11 @@ fn cpp(wrong: bool) {
     let mut server = Program::start(std::process::Command::new(path).current_dir(&lib));
     drive(|action| {
         let step = if matches!(action, "brass" | "silver" | "missing") {
-            let name = if wrong && action == "brass" { "silver" } else { action };
+            let name = if wrong && action == "brass" {
+                "silver"
+            } else {
+                action
+            };
             fs::write(lib.join("progs/roomprog.ini"), format!("1 {name}\n")).unwrap();
             "read"
         } else {
@@ -72,7 +76,11 @@ fn note(bank: &Bank, programs: &Current) -> i64 {
 }
 
 fn heard(bank: &Bank) -> i64 {
-    match bank.world.variables_of(Owner::Room(bank.source)).get(b"heard") {
+    match bank
+        .world
+        .variables_of(Owner::Room(bank.source))
+        .get(b"heard")
+    {
         Some(Value::Number(value)) => *value,
         None => 0,
         _ => panic!("a number"),
@@ -106,7 +114,8 @@ fn rust(forgets: bool) {
                 // projection use the same Rust write as SetVar in server/programs.
                 bank.occupied_by(Some(bank.player));
                 let pitch = note(bank, programs);
-                bank.world.leaves_variable(owner, b"heard", Value::Number(pitch));
+                bank.world
+                    .leaves_variable(owner, b"heard", Value::Number(pitch));
                 bank.occupied_by(None);
             }
             "reads_again" if forgets && heard(bank) != 0 => bank.replace(),
@@ -116,7 +125,8 @@ fn rust(forgets: bool) {
                 bank.replace();
                 assert!(bank.world.room_with_script(old).is_none());
                 assert!(bank.world.variables_of(owner).iter().next().is_none());
-                bank.world.leaves_variable(owner, b"heard", Value::Number(3));
+                bank.world
+                    .leaves_variable(owner, b"heard", Value::Number(3));
                 assert!(bank.world.variables_of(owner).iter().next().is_none());
             }
             _ => panic!("unknown bell step {action}"),
