@@ -81,7 +81,8 @@ fn of_items(world: &World, word: &[u8]) -> Listing {
     let Some((_, kind)) = listed(kinds, word, ItemNumber) else {
         return Nothing(&["$CRThere is no such object.\n\r"]);
     };
-    match functions(world.programs().items.get(&kind.number)) {
+    let owner = kinds.indexed_number(kind.entry());
+    match functions(owner.and_then(|number| world.programs().items.get(&number))) {
         Some(functions) => Programs([b"Objprogs2:\n\r\n\r".to_vec(), functions].concat()),
         None => Nothing(&[
             "Has no objprogams2 attached to it.\n\r",
@@ -120,14 +121,15 @@ fn of_monsters(world: &World, word: &[u8]) -> Listing {
     let number = format!("]  vnum: [{}] realnum:[{place}]\n\r", kind.number.0);
     text.extend([b"Mob: [", kind.index_name(), number.as_bytes()].concat());
     text.extend(line(65));
-    let old = programs.old.get(&kind.number).into_iter().flatten();
-    let old: Vec<u8> = old.flat_map(old_program).collect();
+    let owner = kinds.indexed_number(kind.entry());
+    let old = owner.and_then(|number| programs.old.get(&number));
+    let old: Vec<u8> = old.into_iter().flatten().flat_map(old_program).collect();
     if old.is_empty() {
         text.extend(b"Has no mobprograms attached to it\n\r\n\r");
         text.extend(line(65));
     }
     text.extend(old);
-    match functions(programs.monsters.get(&kind.number)) {
+    match functions(owner.and_then(|number| programs.monsters.get(&number))) {
         Some(functions) => text.extend([b"Mobprogs2:\n\r\n\r".to_vec(), functions].concat()),
         None => {
             text.extend(b"Has no mobprograms2 attached to it\n\r\n\r");

@@ -393,7 +393,8 @@ pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
     lines.kind = "mob_index";
     for (place, (monster, count)) in start.monster_index().enumerate() {
         lines.which = monster.number.0.into();
-        let programs = world.programs.old.get(&monster.number);
+        let owner = world.monsters.indexed_number(monster.entry());
+        let programs = owner.and_then(|number| world.programs.old.get(&number));
         let programs = programs.map_or(&[][..], Vec::as_slice);
         describe_kind(
             &mut lines,
@@ -402,13 +403,14 @@ pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
             count.limit,
             programs,
         );
-        lines.script(world.programs.monsters.get(&monster.number));
+        lines.script(owner.and_then(|number| world.programs.monsters.get(&number)));
     }
     lines.kind = "obj_index";
     for (place, (item, count)) in start.item_index().enumerate() {
         lines.which = item.number.0.into();
         describe_kind(&mut lines, place, &item.index_name, count.limit, &[]);
-        lines.script(world.programs.items.get(&item.number));
+        let owner = world.items.indexed_number(item.entry());
+        lines.script(owner.and_then(|number| world.programs.items.get(&number)));
     }
     drop(start);
     lines.kind = "shop";

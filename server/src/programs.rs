@@ -206,6 +206,18 @@ impl<P> program::World for Play<'_, P> {
         }
     }
 
+    fn monster_with_script(&self, who: Here<CharacterId>) -> Option<number::MonsterNumber> {
+        let world = &self.game.world;
+        match world.character(who.id())?.kind() {
+            Kind::Monster(_) => world.numbered_monster(who.id()),
+            // Where a program reads the number of a player it sees the first entry.
+            Kind::Player => {
+                let kinds = world.monster_kinds();
+                kinds.indexed_number(kinds.iter().next()?.entry())
+            }
+        }
+    }
+
     fn text_of(&self, who: Here<CharacterId>, what: CharacterText) -> &[u8] {
         let who = who.id();
         let world = &self.game.world;
@@ -340,6 +352,10 @@ impl<P> program::World for Play<'_, P> {
 
     fn rank_of_item(&self, item: Here<ItemId>) -> i64 {
         unseen::number_of_item(&self.game.world, item.id()).map_or(0, i64::from)
+    }
+
+    fn item_with_script(&self, item: Here<ItemId>) -> Option<number::ItemNumber> {
+        self.game.world.item_kinds().indexed_number(self.kind_of(item)?)
     }
 
     fn kind_of(&self, item: Here<ItemId>) -> Option<Self::ItemKind> {

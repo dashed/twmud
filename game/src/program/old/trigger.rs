@@ -149,8 +149,10 @@ impl<'a> OldPrograms<'a> {
         if !world.is(who, Being::Monster) {
             return Vec::new();
         }
-        let number = world.number_of(who, CharacterNumber::Number);
-        let programs = self.all.get(&MonsterNumber(number as i32));
+        let Some(number) = world.monster_with_script(who) else {
+            return Vec::new();
+        };
+        let programs = self.all.get(&number);
         let programs = programs.map_or(&[][..], |all| &**all).iter();
         programs
             .filter(|program| program.trigger == trigger)

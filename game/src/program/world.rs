@@ -5,7 +5,7 @@ use crate::random::Chances;
 use crate::world::flags::{MonsterFlags, RoomFlags};
 use crate::world::flags::{MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Habits, Unbound};
-use crate::world::number::{RoomNumber, ZoneNumber};
+use crate::world::number::{self, RoomNumber, ZoneNumber};
 pub use crate::world::variables::{Owner, Variables};
 
 use super::old::{self, Act};
@@ -83,6 +83,8 @@ pub trait World:
     // ---- Characters ----
 
     fn number_of(&self, who: Here<Self::Character>, what: CharacterNumber) -> i64;
+    /// A script loaded by number belongs to only one entry of the index.
+    fn monster_with_script(&self, who: Here<Self::Character>) -> Option<number::MonsterNumber>;
     fn text_of(&self, who: Here<Self::Character>, what: CharacterText) -> &[u8];
     fn is(&self, who: Here<Self::Character>, what: Being) -> bool;
     /// The number of the room that they are in, or -1.
@@ -103,6 +105,7 @@ pub trait World:
     // ---- Items ----
 
     fn number_of_item(&self, item: Here<Self::Item>, what: ItemNumber) -> i64;
+    fn item_with_script(&self, item: Here<Self::Item>) -> Option<number::ItemNumber>;
     fn text_of_item(&self, item: Here<Self::Item>, what: ItemText) -> &[u8];
     /// Who has it in their hands.
     fn carrier_of(&self, item: Here<Self::Item>) -> Option<Self::Character>;

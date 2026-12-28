@@ -308,7 +308,7 @@ impl<P> Connections for Play<'_, P> {
     }
 
     fn watches(&self, who: CharacterId) -> bool {
-        let Some(Kind::Monster(number)) = self.game.world.character(who).map(|is| is.kind()) else {
+        let Some(number) = self.game.world.numbered_monster(who) else {
             return false;
         };
         self.game.programs.old().has(number, Trigger::Act)

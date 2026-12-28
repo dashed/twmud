@@ -11,6 +11,19 @@ impl Numbered for Entry {
     }
 }
 
+fn by_number([a, b, c]: [i32; 3], wanted: i32) -> Option<usize> {
+    // Search visits the middle entry first, then at most one neighbour.
+    if wanted == b {
+        Some(1)
+    } else if wanted < b && wanted == a {
+        Some(0)
+    } else if wanted > b && wanted == c {
+        Some(2)
+    } else {
+        None
+    }
+}
+
 #[kani::proof]
 #[kani::unwind(6)]
 fn only_the_entry_found_gets_the_larger_limit() {
@@ -20,16 +33,7 @@ fn only_the_entry_found_gets_the_larger_limit() {
     let table = Table::for_proof(vec![Entry(a), Entry(b), Entry(c)]);
     let mut kinds = Kinds::new(table);
 
-    // Search visits the middle entry first, then at most one neighbour.
-    let which = if wanted == b {
-        Some(1)
-    } else if wanted < b && wanted == a {
-        Some(0)
-    } else if wanted > b && wanted == c {
-        Some(2)
-    } else {
-        None
-    };
+    let which = by_number([a, b, c], wanted);
     let initial = Count {
         limit: -1,
         ..Count::default()
@@ -77,6 +81,8 @@ fn a_copy_comes_and_goes(look_again: bool) {
     } else {
         KindRef::at(number, at)
     };
+    let owns = valid && by_number(numbers, number) == Some(slot);
+    assert!(kinds.table.indexed_number(entry) == owns.then_some(number));
     let gained = kinds.gains(entry).is_some();
     assert!(gained == valid);
     for (i, old) in before.iter().enumerate() {

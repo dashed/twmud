@@ -101,6 +101,13 @@ impl<T: Numbered> Table<T> {
         None
     }
 
+    /// Only the entry found by a search for this number can own a program
+    /// loaded by number. An older copy of the number may belong to another row.
+    pub fn indexed_number(&self, entry: KindRef<T::Number>) -> Option<T::Number> {
+        let number = entry.number();
+        (self.place(number)? == self.place(entry)?).then_some(number)
+    }
+
     /// Those that cannot be found are among them.
     pub fn iter(&self) -> std::slice::Iter<'_, T> {
         self.entries.iter()

@@ -346,6 +346,12 @@ impl World {
         &self.programs
     }
 
+    /// The number only when it would find this very monster kind.
+    pub fn numbered_monster(&self, who: CharacterId) -> Option<MonsterNumber> {
+        let entry = self.character(who)?.monster_entry()?;
+        self.monster_kinds().indexed_number(entry)
+    }
+
     /// Only a live room can own a program. A new room with the same number
     /// starts with none, even while the old program is still compiled.
     pub fn room_with_script(&self, room: RoomId) -> Option<RoomNumber> {

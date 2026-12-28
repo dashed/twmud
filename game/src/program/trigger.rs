@@ -18,11 +18,10 @@ use super::script::{Function, Literal, Parameter, Script};
 use super::text::find;
 use super::value::{Kind, Value};
 use super::world::{
-    Being, CharacterNumber, DeathIn, From, ItemNumber, ItemText, Origin, Owner, OwnerIn,
+    Being, DeathIn, From, ItemNumber, ItemText, Origin, Owner, OwnerIn,
     PLACES_TO_WEAR, ValueHere, ValueIn, World,
 };
 use super::wrong::Wrong;
-use crate::world::number::{self as world, MonsterNumber};
 
 /// How many rounds there are from one turn of a room or an item to the next, unless its program
 /// says it.
@@ -299,14 +298,12 @@ impl Programs {
     ) -> Option<&Script> {
         let script = match owner {
             Owner::Character(who) => {
-                let number = world.number_of(moment.here(world, who)?, CharacterNumber::Number);
-                self.monsters.get(&MonsterNumber(number as i32))
+                let number = world.monster_with_script(moment.here(world, who)?)?;
+                self.monsters.get(&number)
             }
             Owner::Item(item) => {
-                let item = moment.here(world, item)?;
-                world.kind_of(item)?;
-                let number = world.number_of_item(item, ItemNumber::Number);
-                self.items.get(&world::ItemNumber(number as i32))
+                let number = world.item_with_script(moment.here(world, item)?)?;
+                self.items.get(&number)
             }
             Owner::Room(room) => self.rooms.get(&world.room_with_script(room)?),
         };
@@ -426,7 +423,9 @@ impl Programs {
         said: &[u8],
     ) {
         for_those_around(world, moment, who, |world, moment, monster| {
-            let kind = |who| world.number_of(who, CharacterNumber::Number);
+            // Only a listener owning a script can answer. A different entry
+            // with the same number does not share its kind.
+            let kind = |who| world.monster_with_script(who);
             let is_other = monster != who
                 && kind(moment.here(world, monster)?) != kind(moment.here(world, who)?);
             let mut start = is_other.then(|| self.monster(world, moment, monster))??;

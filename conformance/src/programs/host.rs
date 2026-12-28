@@ -22,7 +22,7 @@ use game::program::{
 use game::random::{Chances, Random};
 use game::world::flags::{AffectFlags, MonsterFlags};
 use game::world::live::{Habits, Unbound};
-use game::world::number::{RoomNumber, ZoneNumber};
+use game::world::number::{self, RoomNumber, ZoneNumber};
 use rules::experience;
 use rules::life::Living;
 
@@ -912,6 +912,11 @@ impl World for Host<'_> {
         }
     }
 
+    fn monster_with_script(&self, who: Here<Who>) -> Option<number::MonsterNumber> {
+        let number = self.number_of(who, CharacterNumber::Number);
+        Some(number::MonsterNumber(number as i32))
+    }
+
     fn text_of(&self, who: Here<Who>, what: CharacterText) -> &[u8] {
         let who = who.id();
         self.who(who).text(Self::names_of_character(what))
@@ -1023,6 +1028,12 @@ impl World for Host<'_> {
             }
         }
         count
+    }
+
+    fn item_with_script(&self, item: Here<What>) -> Option<number::ItemNumber> {
+        self.kind_of(item)?;
+        let number = self.number_of_item(item, ItemNumber::Number);
+        Some(number::ItemNumber(number as i32))
     }
 
     fn kind_of(&self, item: Here<What>) -> Option<usize> {
