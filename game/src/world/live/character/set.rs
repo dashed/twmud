@@ -97,6 +97,18 @@ impl World {
     /// So much is in there. What there was more is gone, and what is missing is made. False if there is no
     /// such purse.
     pub(crate) fn has_gold(&mut self, purse: Purse, amount: u32) -> bool {
+        // A waiting body has a record for Stat and Probe. The money
+        // belongs to the shape until it comes back.
+        if let Purse::Hand(who) = purse {
+            let acting = self.has_theirs(who);
+            if acting != who {
+                let Some(Who::Shape(shape)) = self.characters.get_mut(acting).map(|c| &mut c.who) else {
+                    return false;
+                };
+                shape.coins_in_store.sets_stored_coins(amount);
+                return true;
+            }
+        }
         let Some(had) = self.gold_in(purse) else {
             return false;
         };

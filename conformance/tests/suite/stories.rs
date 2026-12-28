@@ -10006,6 +10006,11 @@ fn messages(seed: u64) -> History {
         ],
         4,
     )
+    .step(
+        "the god changes the amount in the store",
+        &[(GOD, "@set gold 2.propeve 29"), (GOD, "stat 2.propeve")],
+        4,
+    )
     .step("the wolf saves", &[(EVE, "save")], 3)
     .step(
         "after the wolf saves",
@@ -13260,6 +13265,7 @@ fn a_message_is_for_whom_it_names() {
         ("her waiting body", GOD, "Mana p.:[768/"),
         ("before the wolf saves", GOD, "Coins: [100000]"),
         ("before the wolf saves", GOD, "Mana p.:[768/"),
+        ("the god changes the amount in the store", GOD, "Coins: [29]"),
         ("after the wolf saves", GOD, "Coins: [1776]"),
         ("after the wolf saves", GOD, "Exp: [123456]"),
         ("after the wolf saves", GOD, "Hit p.:[1/"),

@@ -70,6 +70,13 @@ pub struct Money {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Reading(u32);
 
+impl Reading {
+    /// A god can change this record until the shape is saved again.
+    pub(super) fn sets_stored_coins(&mut self, amount: u32) {
+        self.0 = amount;
+    }
+}
+
 impl std::fmt::Display for Reading {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.0, f)
@@ -597,11 +604,15 @@ mod proofs {
     fn a_save_has_the_live_hand_and_the_owners_bank() {
         let own = Money::new(kani::any(), kani::any());
         let acting = Money::new(kani::any(), kani::any());
-        let seen = own.reading();
+        let mut seen = own.reading();
         let saved = acting.with_bank_of(own);
         assert_eq!(saved.in_hand(), acting.in_hand());
         assert_eq!(saved.in_bank(), own.in_bank());
         assert_eq!(seen.0, own.in_hand());
+        let amount: u32 = kani::any();
+        seen.sets_stored_coins(amount);
+        assert_eq!(seen.0, amount);
+        assert_eq!(acting.with_bank_of(own), saved);
         assert_eq!(saved.reading().0, acting.in_hand());
         kani::cover!(seen.0 != saved.in_hand() && own.in_bank() != acting.in_bank());
     }

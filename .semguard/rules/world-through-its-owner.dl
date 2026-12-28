@@ -200,6 +200,7 @@ clock_owner("learns_by_waiting", "game::idle::hour").
 body_owner(Op, M) :- clock_owner(Op, M).
 body_owner("records_coins", "game::world::live::World::shape_begins").
 body_owner("records_coins", "game::world::live::World::was_saved").
+body_owner("sets_stored_coins", "game::world::live::World::has_gold").
 body_owner("coins_shown", "game::gods::stat::of_somebody").
 body_owner("coins_shown", "game::skills::probing::shows").
 owner(Op, M) :- body_owner(Op, M).
