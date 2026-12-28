@@ -16,7 +16,8 @@
 #include "room-time.part"
 
 int pulse;
-list_head pulse_events[PULSE_PER_MUD_HOUR];
+enum { slots_in_hour = PULSE_PER_MUD_HOUR };
+list_head pulse_events[slots_in_hour];
 
 struct clock_times {
     int calls, teleport, river;
@@ -52,6 +53,7 @@ static event_t *queue_event(list_head *list, event_t *timer,
 /* Two places for these two requests. Only the first letter of each tag matters here. */
 #undef CREATE
 #define CREATE(p, type, count) (p) = &timers[issued++]
+#undef sprintf
 #define sprintf(out, pattern, number) (out)[0] = (pattern)[0]
 
 extern "C" void cpp_room_clocks(int now, bool monster, bool shape,
