@@ -316,15 +316,9 @@ impl Reset {
                 (true, None)
             }
             Action::TakeAway { item, room } => {
-                let room = world.find_room(room).filter(|_| {
-                    // Whatever is of no kind has the number of none, and is not meant.
-                    world.item_kinds().find(item).is_some()
-                });
-                let lies_there = |room| {
-                    let mut all = world.items_in(Place::Room(room));
-                    all.find(|one| world.item(*one).is_some_and(|one| one.number() == item))
-                };
-                if let Some(item) = room.and_then(lies_there) {
+                if let Some(room) = world.find_room(room)
+                    && let Some(item) = world.item_of_kind_at(item, Place::Room(room))
+                {
                     world.remove_item(item);
                 }
                 (true, None)

@@ -12,7 +12,7 @@ use crate::pulse::ROUND;
 use crate::random::Random;
 use crate::spells::working::is_god;
 use crate::telling::{Act, Telling, To};
-use crate::world::live::{ItemId, Place};
+use crate::world::live::Place;
 use crate::world::number::ItemNumber;
 
 /// Every brew is one of these, with another name and other spells: `BREW_INDEX`.
@@ -373,13 +373,7 @@ pub(super) fn brew(stage: &mut impl Played, able: Able<'_>) {
     if level < brew.level {
         return stage.tell(me, "You can't make that potion yet.\n\r");
     }
-    let is_it =
-        |thing: &ItemId| { world.item(*thing) }.is_some_and(|is| is.number() == brew.reagent);
-    let found = world
-        .item_kinds()
-        .find(brew.reagent)
-        .and_then(|_| world.items_in(Place::Carried(me)).find(is_it));
-    let Some(reagent) = found else {
+    let Some(reagent) = world.item_of_kind_at(brew.reagent, Place::Carried(me)) else {
         return stage.tell(me, "You lack the proper reagent to brew.\n\r");
     };
     stage.world_mut().remove_item(reagent);

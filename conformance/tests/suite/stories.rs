@@ -10640,7 +10640,7 @@ fn commands_of_gods_do_the_same() {
 #[test]
 fn load_keeps_the_kind_chosen_by_name() {
     fn twins(label: &str) -> World {
-        let world = empty_world(label);
+        let world = world_with(label, &[&format!("X 0 {BAG} {GUARDS}")]);
         fs::create_dir_all(world.lib().join("mail/p")).unwrap();
         let fox = |name| {
             format!(
@@ -10728,7 +10728,21 @@ fn load_keeps_the_kind_chosen_by_name() {
                 ],
                 12,
             )
-            .step("they go", &[(GOD, "drop all"), (GOD, "purge")], 6)
+            // Only the bell found by number goes. Resetting again must
+            // leave the other one on the floor, whichever it is.
+            .step(
+                "they go",
+                &[
+                    (GOD, "drop all"),
+                    (GOD, "zreset"),
+                    (GOD, "zreset"),
+                    (GOD, "show objects redbell"),
+                    (GOD, "show objects bluebell"),
+                    (GOD, "look"),
+                    (GOD, "purge"),
+                ],
+                14,
+            )
             .stop()
     };
     tell_with(trial, &NOT_YET_IN_GODS, &[SEEDS[0]]).are_read_in(
@@ -10748,6 +10762,8 @@ fn load_keeps_the_kind_chosen_by_name() {
             ("letters waiting", GOD, "   2    -1  redbell"),
             ("letters waiting", GOD, "   2    -1  bluebell"),
             ("they go", GOD, "A bell rings."),
+            ("they go", GOD, "The zone is now loaded and reset."),
+            ("they go", GOD, "   2    -1  "),
         ],
         &[],
     );

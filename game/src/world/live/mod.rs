@@ -857,11 +857,24 @@ impl World {
 
     /// The newest item of a kind: `get_obj_num` in db.utility.c.
     pub fn newest_item(&self, number: ItemNumber) -> Result<ItemId, Missing> {
+        self.first_of_kind(number, self.items())
+    }
+
+    /// The first item of this kind in the place, as in get_obj_in_list_num.
+    /// The ingredients of a brew and the X command of a zone use this search.
+    pub(crate) fn item_of_kind_at(&self, number: ItemNumber, place: Place) -> Option<ItemId> {
+        let here = self.items_in(place).filter_map(|id| Some((id, self.item(id)?)));
+        self.first_of_kind(number, here).ok()
+    }
+
+    fn first_of_kind<'a>(
+        &'a self,
+        number: ItemNumber,
+        mut items: impl Iterator<Item = (ItemId, &'a Item)>,
+    ) -> Result<ItemId, Missing> {
         let table = &self.items.table;
         let wanted = table.place(number).ok_or(Missing::Unknown)?;
-        let found = self
-            .items()
-            .find(|(_, item)| table.place(item.entry()) == Some(wanted));
+        let found = items.find(|(_, item)| table.place(item.entry()) == Some(wanted));
         found.map(|(id, _)| id).ok_or(Missing::NoneInGame)
     }
 
