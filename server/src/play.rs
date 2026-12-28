@@ -367,7 +367,9 @@ impl<P> Making for Play<'_, P> {
 
 impl<P> Editing for Play<'_, P> {
     fn writes_in_room(&mut self, who: CharacterId, on: RoomText) {
-        let Some(name) = self.player_in(who).cloned() else { return };
+        let Some(name) = self.player_in(who).cloned() else {
+            return;
+        };
         let sent = self.sessions.write_in_room(&name, on, self.game);
         self.game.sends(sent);
     }

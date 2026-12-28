@@ -39,9 +39,7 @@ impl Gone {
             (Self::Room, _) => true,
             (Self::Exit(way), Field::Keyword(dir) | Field::Way(dir)) => way == dir,
             (Self::Exit(_), _) => false,
-            (Self::Field(Field::Extra(a)), Field::Extra(b)) => {
-                same_extra(a, b)
-            }
+            (Self::Field(Field::Extra(a)), Field::Extra(b)) => same_extra(a, b),
             (Self::Field(old), _) => old == field,
         }
     }

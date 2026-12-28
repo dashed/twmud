@@ -475,9 +475,17 @@ fn the_room_keeps_only_the_current_writer() {
         .gives(&[
             agrees("field_cpp"),
             agrees("field_rust"),
-            differs("replaces_just_the_number", "Field::replace", &["writes", "told"]),
+            differs(
+                "replaces_just_the_number",
+                "Field::replace",
+                &["writes", "told"],
+            ),
         ]);
     for server in ["--field-cpp", "--field-rust"] {
-        walks.assert_often(server, 10, &["allow", "begin", "leave", "replace", "line", "memory"]);
+        walks.assert_often(
+            server,
+            10,
+            &["allow", "begin", "leave", "replace", "line", "memory"],
+        );
     }
 }

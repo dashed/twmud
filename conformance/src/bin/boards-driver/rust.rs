@@ -582,7 +582,9 @@ impl Workshop for Rust {
         building::edit(self, who, argument.as_bytes());
         let heard = |p: &&str| {
             let who = self.rest.people[*p].who;
-            let Some(text) = self.rest.read.get(&who) else { return false };
+            let Some(text) = self.rest.read.get(&who) else {
+                return false;
+            };
             let text = String::from_utf8_lossy(text);
             assert!(text.matches(LOST).count() <= 1);
             text.contains(LOST)
@@ -594,7 +596,11 @@ impl Workshop for Rust {
         let one = &self.rest.people[person];
         let (id, name) = (one.id, one.name.clone());
         let note = blank(ItemNumber::NONE);
-        let id_of_note = self.rest.world.add_item(note, Place::Carried(one.who)).unwrap();
+        let id_of_note = self
+            .rest
+            .world
+            .add_item(note, Place::Carried(one.who))
+            .unwrap();
         let paper = game::session::Surface::paper(id_of_note);
         let sent = self.sessions.write(&name, paper, 12, &mut self.rest);
         assert!(sent.is_none());
@@ -619,7 +625,13 @@ impl Workshop for Rust {
             }
         }
         let north = &world.room(self.rest.room).unwrap().exits[Direction::North];
-        let description = north.as_ref().map(|way| way.description.as_bytes().to_vec());
-        Seen { description, allowed, writes }
+        let description = north
+            .as_ref()
+            .map(|way| way.description.as_bytes().to_vec());
+        Seen {
+            description,
+            allowed,
+            writes,
+        }
     }
 }

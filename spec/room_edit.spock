@@ -6,6 +6,7 @@
 // the interruptions and RoomText::put sees the authority on each line.
 
 type Builder;
+
 type Fault =
     | NoFault
     | TwoAtOnce
@@ -120,19 +121,27 @@ impl Field {
     action leave(self, p: Builder) -> Field {
         require p in self.writes;
         let ready = self.rest();
-        Self { ..ready, writes: self.writes - {p} }
+        Self {
+            ..ready,
+            writes: self.writes - {p},
+        }
     }
 
     action next(self) -> Field {
         any {
             any p: Builder { self.begin(p), self.leave(p), self.memory(p), },
-            any p: Builder, b: Bool { self.allow(p, b), self.line(p, b), },
-            any b: Bool { self.replace(b) },
+            any p: Builder,
+            b: Bool { self.allow(p, b), self.line(p, b), },
+            any b: Bool {
+                self.replace(b)
+            },
         }
     }
 
     action a_writer_leaves(self) -> Field {
-        any p: Builder { self.leave(p) }
+        any p: Builder {
+            self.leave(p)
+        }
     }
 
     // A replacement is immediate. Even if nobody replaces it, a field
@@ -142,7 +151,8 @@ impl Field {
     }
 
     fn only_one(self) -> Bool {
-        all a: Builder, b: Builder {
+        all a: Builder,
+        b: Builder {
             a in self.writes && b in self.writes ==> a == b && self.here
         }
     }
@@ -155,9 +165,9 @@ impl Field {
 
     fn still_needs_permission(self, next: Field) -> Bool {
         all p: Builder {
-            p in next.#asked ==> (
-                next.changed == {}
-                && (p in next.writes) == (p in self.allowed)
+            p in next.#asked
+            ==> (
+                next.changed == {} && (p in next.writes) == (p in self.allowed)
                 && (p in next.told) == !(p in self.allowed)
             )
         }
@@ -167,8 +177,7 @@ impl Field {
     fn what_is_visible(self, next: Field) -> Bool {
         all p: Builder {
             (p in next.changed) == (p in next.#typed && p in self.allowed && p in self.writes)
-            && (p in next.#typed && !(p in self.allowed)
-                ==> p in next.told && !(p in next.writes))
+            && (p in next.#typed && !(p in self.allowed) ==> p in next.told && !(p in next.writes))
         }
     }
 }

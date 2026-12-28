@@ -10610,7 +10610,11 @@ fn check_gods(seed: u64) {
         ("edit", EVE, "look with sound."),
         ("edit", EVE, "You have nothing left to write on."),
         ("edit", GOD, "Deleting exit."),
-        ("a room text ends", EVE, "You have nothing left to write on."),
+        (
+            "a room text ends",
+            EVE,
+            "You have nothing left to write on.",
+        ),
         ("a room text ends", EVE, "No room exists with that number."),
         ("three bells", DEE, "You have nothing left to write on."),
         ("three bells", DEE, "The Room of Bells"),

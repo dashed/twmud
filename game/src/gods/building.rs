@@ -249,7 +249,7 @@ pub fn zexit(game: &mut impl Telling, who: CharacterId, argument: &[u8]) {
     }
 }
 
-/// The three selections after the commands have read their numbers.
+/// The decisions compared with the C++ builders after reading the numbers.
 #[cfg(kani)]
 pub mod asked {
     use super::{Refused, RoomNumber, Sites, ZoneNumber, includes, resets};
@@ -257,9 +257,7 @@ pub mod asked {
 
     use crate::world::flags::DoorFlags;
 
-    pub fn clock(time: i64, target: i64, mask: i64, count: Option<i64>) -> i32 {
-        super::edit::clock(time, target, mask, count)
-    }
+    pub use super::edit::clock;
 
     pub fn area(first: i64, last: i64) -> bool {
         super::Span::between(first, last).is_ok()

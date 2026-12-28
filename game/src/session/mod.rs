@@ -859,9 +859,9 @@ impl Sessions {
         let mut told = Vec::new();
         for (id, session) in self.all.iter_mut().rev() {
             if let Stage::Playing(_, busy) = &mut session.stage {
-                let ended = busy.writing.take_if(|writing| {
-                    matches!(writing, Writing::InWorld(on, _) if on.ends_with(gone))
-                });
+                let ended = busy.writing.take_if(
+                    |writing| matches!(writing, Writing::InWorld(on, _) if on.ends_with(gone)),
+                );
                 if ended.is_some() {
                     told.push(Sent::text(*id, texts::NOTHING_TO_WRITE_ON));
                 }

@@ -66,7 +66,13 @@ fn a_builder_types_the_same_clock() {
     kani::cover!(here == 0 && count == Some(128), "extra number");
     kani::cover!(here == 127 && mask == 2, "last count");
     let there = unsafe {
-        cpp_builder_clock(time, target, mask, count.is_some(), count.unwrap_or_default())
+        cpp_builder_clock(
+            time,
+            target,
+            mask,
+            count.is_some(),
+            count.unwrap_or_default(),
+        )
     };
     assert!(here == there);
 }

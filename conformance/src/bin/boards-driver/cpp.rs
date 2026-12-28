@@ -264,13 +264,19 @@ impl Workshop for Cpp {
             if writing == "1" {
                 writes.insert(p);
             }
-            let text = answer.get(1).map(|row| unhex(row.strip_prefix("door ").unwrap()));
+            let text = answer
+                .get(1)
+                .map(|row| unhex(row.strip_prefix("door ").unwrap()));
             if p == BOTH[0] {
                 description = text;
             } else {
                 assert_eq!(description, text);
             }
         }
-        Seen { description, allowed, writes }
+        Seen {
+            description,
+            allowed,
+            writes,
+        }
     }
 }

@@ -26,7 +26,10 @@ impl Field {
             Self::Keyword(way) => &room.exits[*way].as_ref()?.keyword,
             Self::Way(way) => &room.exits[*way].as_ref()?.description,
             Self::Extra(words) => {
-                let found = room.extras.iter().find(|extra| same_extra(words, &extra.keywords));
+                let found = room
+                    .extras
+                    .iter()
+                    .find(|extra| same_extra(words, &extra.keywords));
                 &found?.description
             }
         })
@@ -39,9 +42,10 @@ impl Field {
             Self::Keyword(way) => &mut room.exits[*way].as_mut()?.keyword,
             Self::Way(way) => &mut room.exits[*way].as_mut()?.description,
             Self::Extra(words) => {
-                let found = room.extras.iter_mut().find(|extra| {
-                    same_extra(words, &extra.keywords)
-                });
+                let found = room
+                    .extras
+                    .iter_mut()
+                    .find(|extra| same_extra(words, &extra.keywords));
                 &mut found?.description
             }
         })
@@ -52,8 +56,12 @@ impl World {
     /// Set just the selected text if the room and this field are still there.
     #[must_use]
     pub(crate) fn writes_room_field(&mut self, id: RoomId, field: &Field, bytes: &[u8]) -> bool {
-        let Some(room) = self.room_mut(id) else { return false };
-        let Some(text) = field.in_room(room) else { return false };
+        let Some(room) = self.room_mut(id) else {
+            return false;
+        };
+        let Some(text) = field.in_room(room) else {
+            return false;
+        };
         *text = Text::from(bytes);
         true
     }

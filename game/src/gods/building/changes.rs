@@ -19,7 +19,9 @@ impl Site {
         if let Some(id) = world.find_room(self.number) {
             return id;
         }
-        world.makes_a_room(self.number).unwrap_or_else(|there| there.0)
+        world
+            .makes_a_room(self.number)
+            .unwrap_or_else(|there| there.0)
     }
 }
 
@@ -32,7 +34,10 @@ pub trait Editing: Stage {
 /// old texts end, including descriptions of exits and things in it.
 pub(super) fn replace(game: &mut impl Editing, room: Room) {
     if let Some(id) = game.world().find_room(room.number()) {
-        game.stops_writing_in(&Replaced { room: id, what: Gone::Room });
+        game.stops_writing_in(&Replaced {
+            room: id,
+            what: Gone::Room,
+        });
     }
     game.world_mut().loads_room(room);
 }
@@ -42,7 +47,10 @@ pub(in crate::gods) fn remove(game: &mut impl Editing, room: RoomId) {
     let removed = game.world_mut().remove_room(room);
     debug_assert!(removed.is_ok(), "nobody and nothing is there any more");
     if removed.is_ok() {
-        game.stops_writing_in(&Replaced { room, what: Gone::Room });
+        game.stops_writing_in(&Replaced {
+            room,
+            what: Gone::Room,
+        });
     }
 }
 
@@ -53,7 +61,9 @@ pub fn edit(game: &mut impl Editing, who: CharacterId, argument: &[u8]) {
     if game.attention(who) == Attention::Away || !has(world, who, Group::Redit) {
         return;
     }
-    let Some(here) = world.room_of(who) else { return };
+    let Some(here) = world.room_of(who) else {
+        return;
+    };
     let Some(room) = world.room(here) else { return };
     let request = match read(world, room, argument) {
         Ok(request) => request,
@@ -62,15 +72,22 @@ pub fn edit(game: &mut impl Editing, who: CharacterId, argument: &[u8]) {
     for site in request.sites.each() {
         let id = site.create(game.world_mut());
         if let Change::Terrain(sector, flags) = &request.change {
-            let Some(room) = game.world_mut().room_mut(id) else { continue };
+            let Some(room) = game.world_mut().room_mut(id) else {
+                continue;
+            };
             set_flags(room, *flags);
             room.sector = (*sector).into();
             if *sector == Sector::WaterNoSwim {
-                room.river = Some(River { speed: 0, direction: 0 });
+                room.river = Some(River {
+                    speed: 0,
+                    direction: 0,
+                });
             }
         }
     }
-    let Some(room) = game.world_mut().room_mut(here) else { return };
+    let Some(room) = game.world_mut().room_mut(here) else {
+        return;
+    };
     match request.change {
         Change::Terrain(Sector::WaterNoSwim, _) => {
             game.tell(who, "You need to do speed and flow for this river.\n\r");
@@ -105,29 +122,37 @@ fn set_flags(room: &mut RoomTraits, flags: RoomFlags) {
 
 /// A program sets just the destination. Both texts stay.
 pub fn leads_to(world: &mut World, room: RoomId, way: Direction, to: RoomNumber) {
-    if let Some(exit) = world.room_mut(room).and_then(|here| here.exits[way].as_mut()) {
+    if let Some(exit) = world
+        .room_mut(room)
+        .and_then(|here| here.exits[way].as_mut())
+    {
         exit.to = to;
     }
 }
 
 /// SetName changes just the name. End any editor of that name.
 pub fn name_room(game: &mut impl Editing, room: RoomId, name: &[u8]) {
-    let Some(here) = game.world_mut().room_mut(room) else { return };
+    let Some(here) = game.world_mut().room_mut(room) else {
+        return;
+    };
     here.name = Text::from(name);
-    game.stops_writing_in(&Replaced { room, what: Gone::Field(Field::Name) });
+    game.stops_writing_in(&Replaced {
+        room,
+        what: Gone::Field(Field::Name),
+    });
 }
 
 /// Replace the whole exit. A description or keyword being written for the old
 /// one has no place on its successor, even if it goes the same way.
-pub fn replace_exit(
-    game: &mut impl Editing,
-    room: RoomId,
-    way: Direction,
-    exit: Option<Exit>,
-) {
-    let Some(here) = game.world_mut().room_mut(room) else { return };
+pub fn replace_exit(game: &mut impl Editing, room: RoomId, way: Direction, exit: Option<Exit>) {
+    let Some(here) = game.world_mut().room_mut(room) else {
+        return;
+    };
     here.exits[way] = exit;
-    game.stops_writing_in(&Replaced { room, what: Gone::Exit(way) });
+    game.stops_writing_in(&Replaced {
+        room,
+        what: Gone::Exit(way),
+    });
 }
 
 fn changes_exit(
@@ -137,9 +162,15 @@ fn changes_exit(
     way: Direction,
     passage: Option<Passage>,
 ) {
-    let Some(room) = game.world_mut().room_mut(here) else { return };
+    let Some(room) = game.world_mut().room_mut(here) else {
+        return;
+    };
     let slot = &mut room.exits[way];
-    let told = if slot.is_some() { "Modifying exit.\n\r" } else { "New exit.\n\r" };
+    let told = if slot.is_some() {
+        "Modifying exit.\n\r"
+    } else {
+        "New exit.\n\r"
+    };
     let Some(Passage { to, flags, key }) = passage else {
         game.tell(who, told);
         game.tell(who, "Deleting exit.\n\r");
@@ -168,24 +199,27 @@ fn changes_exit(
     }
 }
 
-fn writes(
-    game: &mut impl Editing,
-    who: CharacterId,
-    room: RoomId,
-    field: Field,
-    text: &[u8],
-) {
-    let on = RoomText { by: who, room, field };
+fn writes(game: &mut impl Editing, who: CharacterId, room: RoomId, field: Field, text: &[u8]) {
+    let on = RoomText {
+        by: who,
+        room,
+        field,
+    };
     let answer = match &on.field {
         Field::Extra(keywords) => {
-            let Some(here) = game.world_mut().room_mut(room) else { return };
+            let Some(here) = game.world_mut().room_mut(room) else {
+                return;
+            };
             if on.field.in_room(here).is_some() {
                 Some("Modifying description.\n\r")
             } else {
-                here.extras.insert(0, Extra {
-                    keywords: keywords.clone(),
-                    description: Text::default(),
-                });
+                here.extras.insert(
+                    0,
+                    Extra {
+                        keywords: keywords.clone(),
+                        description: Text::default(),
+                    },
+                );
                 Some("New field.\n\r")
             }
         }
@@ -202,7 +236,10 @@ fn writes(
     if text.is_empty() && answer.is_none() {
         game.tell(who, "Enter string. terminate with '@'.\n\r");
     }
-    game.stops_writing_in(&Replaced { room, what: Gone::Field(on.field.clone()) });
+    game.stops_writing_in(&Replaced {
+        room,
+        what: Gone::Field(on.field.clone()),
+    });
     if !on.put(game.world_mut(), who, &text[..text.len().min(most)]) {
         return;
     }
@@ -235,7 +272,9 @@ mod proofs {
     fn a_door_has_two_texts_and_no_others() {
         let first = Direction::from_number(kani::any());
         let next = Direction::from_number(kani::any());
-        let (Some(a), Some(b)) = (first, next) else { return };
+        let (Some(a), Some(b)) = (first, next) else {
+            return;
+        };
         let gone = Gone::Exit(a);
         assert_eq!(gone.includes(&Field::Way(b)), a == b);
         assert_eq!(gone.includes(&Field::Keyword(b)), a == b);
