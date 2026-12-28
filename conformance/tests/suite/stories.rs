@@ -12005,7 +12005,11 @@ fn procedures_do_the_same() {
             ("the keep", GOD, missing),
             ("the bank", ANN, "The board is empty!"),
             ("blue in front", GOD, "This is a bulletin board."),
-            ("red in front", GOD, "you can't understand anything on the board."),
+            (
+                "red in front",
+                GOD,
+                "you can't understand anything on the board.",
+            ),
             (
                 "the bank of the guilds",
                 ANN,
