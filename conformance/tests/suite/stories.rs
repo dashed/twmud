@@ -6878,6 +6878,16 @@ fn pets_for_sale(label: &str) -> World {
     let mercenary = waits(MERCENARY, MERCENARIES);
     let resets = [&*animals[0], &animals[1], &animals[2], &mercenary];
     let world = world_with(label, &resets);
+    // A god can bring either entry to the back room by name.
+    edit(&world, "tinyworld.mob", DUMMY, |_| {
+        let cub = |color| {
+            format!(
+                "#{DUMMY}\n{color}cub~\na {color} cub~\nA {color} cub.\n~\nGrey.\n~\n\
+                 2 0 0 S\n1 20 10 1d1+4 1d2+0\n10 50\n8 8 0\n"
+            )
+        };
+        cub("red") + &cub("blue")
+    });
     edit(&world, "tinyworld.mob", BEAGLE, |beagle| {
         assert!(beagle.contains("\n2 0 100 A 1"), "{beagle}");
         beagle.replace("\n2 0 100 A 1", "\n0 0 100 A 1")
@@ -6911,6 +6921,8 @@ fn pets(seed: u64) -> History {
     // With the name of the wolf these are 49 letters, and 50.
     let fits = format!("buy wolf {}", "a".repeat(44));
     let too_long = format!("buy wolf {}", "b".repeat(45));
+    let [_, _, _, mut god] = people([PET_SHOP; 4]);
+    god.points.gold = 100_000;
     History::new("pets", seed, pets_for_sale)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
@@ -6972,6 +6984,19 @@ fn pets(seed: u64) -> History {
         )
         .step("time passes", &[], 320)
         .step("who is left", &[(ANN, "look"), (CID, "look")], 3)
+        .player(GOD, god, false)
+        .log_in(GOD)
+        .step(
+            "two cubs",
+            &[
+                (GOD, "at 2632 load m redcub"),
+                (GOD, "at 2632 load m bluecub"),
+                (GOD, "buy redcub"),
+                (GOD, "buy bluecub"),
+                (GOD, "look"),
+            ],
+            9,
+        )
         .stop()
 }
 
@@ -6990,6 +7015,16 @@ fn altar(label: &str) -> World {
     edit(&world, "tinyworld.obj", BREAD, |bread| {
         let is_for = |name| format!("E\nitem_for_{name}~\nOdin keeps it.\n~\n");
         [bread, &is_for(ANN), &is_for("PropAnn")].concat()
+    });
+    // Odin keeps two different gifts with the same number for a god.
+    edit(&world, "tinyworld.obj", BAG, |_| {
+        let bead = |color| {
+            format!(
+                "#{BAG}\n{color}bead~\na {color} bead~\nA {color} bead.~\n~\n\
+                 12 0 1\n0 0 0 0\n1 1 0\n0 0 0\nE\nitem_for_{GOD}~\nA gift.\n~\n"
+            )
+        };
+        bead("red") + &bead("blue")
     });
     edit(&world, "tinyworld.mob", DUMMY, toughen);
     // Two kinds that answer a lamp are berserk. Give this wolf that same flag.
@@ -7120,6 +7155,17 @@ fn wishes(seed: u64) -> History {
             "a monster speaks",
             &[(GOD, "force dummy say once before")],
             3,
+        )
+        .step(
+            "two beads",
+            &[
+                (GOD, "load o full redbead"),
+                (GOD, "load o full bluebead"),
+                (GOD, "at 3055 drop redbead"),
+                (GOD, "at 3055 drop bluebead"),
+                (GOD, "pray"),
+            ],
+            9,
         )
         .step("the tormentor", &[(GOD, "load m 3")], 2)
         .step(
@@ -12008,6 +12054,8 @@ fn gateways_pets_and_wishes_do_the_same() {
     wished.are_read_in(
         &[
             ("a monster speaks", ANN, "once before"),
+            ("two beads", GOD, "red bead slowly fades into existence."),
+            ("two beads", GOD, "blue bead slowly fades into existence."),
             ("who speaks now", ANN, "still here"),
         ],
         &[("who speaks now", ANN, "once after")],
@@ -12015,6 +12063,8 @@ fn gateways_pets_and_wishes_do_the_same() {
     bought.are_read_in(
         &[
             ("an orc", HAL, "You polymorph into"),
+            ("two cubs", GOD, "A red cub."),
+            ("two cubs", GOD, "A blue cub."),
             ("no orc for sale", BOB, "There is no such pet!"),
         ],
         &[("no orc for sale", BOB, " - an orc")],

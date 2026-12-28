@@ -11,8 +11,9 @@ use crate::movement::come_into;
 use crate::newcomers::{self, Making};
 use crate::telling::{Act, Stage, Telling, To};
 use crate::world::live::money::{Outside, Purse};
-use crate::world::live::{Character, CharacterId, Kind, World};
+use crate::world::live::{Character, CharacterId, World};
 use crate::world::number::{MonsterNumber, RoomNumber};
+use crate::world::template::KindRef;
 use crate::zones::Sweeps;
 
 /// Where they are: one has animals, and in the other one mercenaries wait for work.
@@ -27,19 +28,19 @@ const NAME_AND_END: usize = 50;
 
 /// One that can be bought.
 struct Pet {
-    kind: MonsterNumber,
+    kind: KindRef<MonsterNumber>,
     price: i64,
 }
 
 /// None for whoever plays: they are no pet in another shape either.
 fn for_sale(is: &Character) -> Option<Pet> {
-    match is.kind() {
-        Kind::Monster(kind) if !is.is_player() => Some(Pet {
-            kind,
-            price: is.life().experience().saturating_mul(6),
-        }),
-        _ => None,
+    if is.is_player() {
+        return None;
     }
+    Some(Pet {
+        kind: is.monster_entry()?,
+        price: is.life().experience().saturating_mul(6),
+    })
 }
 
 pub(crate) fn lists(scene: &mut impl Stage, who: CharacterId) {
@@ -85,7 +86,7 @@ pub(crate) fn sells(scene: &mut (impl Making + Sweeps), who: CharacterId, argume
     if !matches!(paid, Some(Ok(()))) {
         return scene.tell(who, "You don't have enough gold!\n\r");
     }
-    // One of its kind is in the next room, so there is such a kind.
+    // Copy the kind waiting behind the shop, even when its number is repeated.
     if let Ok(new) = newcomers::monster(pet.kind, &mut scene.parts()) {
         belongs(scene, new, who, its_name);
     }
