@@ -50,7 +50,7 @@ pub fn snoop(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         }
         Ok(()) => {
             game.tell(who, "Ok. \n\r");
-            let player = game.world().player_of(other);
+            let player = game.world().player_of(theirs);
             if player.is_some_and(|player| player.rank.trust == MOST_TRUST) {
                 let act = Act::new("$n started snooping you.", who).towards(other);
                 game.act(&act, To::Other);
