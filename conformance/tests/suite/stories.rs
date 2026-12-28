@@ -4889,7 +4889,10 @@ fn tell(history: &History) -> (Seen, Telling) {
         assert!(there.world.handled().contains("grin"));
         assert!(!there.world.handled_by_monsters().contains("grin"));
         let entry = Called::ByProgram(Command::find(b"grin").unwrap());
-        assert!(!here.seen.called.contains(&format!("{entry:?}")), "borrowed grin {seed}");
+        assert!(
+            !here.seen.called.contains(&format!("{entry:?}")),
+            "borrowed grin {seed}"
+        );
     }
     if history.name == "programs" {
         // The player refusals in the gods story cannot answer this. Both tracking
