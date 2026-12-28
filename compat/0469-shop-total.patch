@@ -1,0 +1,13 @@
+Keep the shop bill in range
+
+Only the message adds up the prices. Leave each payment as it was.
+
+diff --git a/src/shop.c b/src/shop.c
+--- a/src/shop.c
++++ b/src/shop.c
+@@ -278,3 +278,4 @@
+ 	GET_GOLD(ch) -= price;
+-	paid += price;
++	/* A keeper can buy from the same purse more than once. */
++	paid = price > INT_MAX - paid ? INT_MAX : paid + price;
+ 	bought++;

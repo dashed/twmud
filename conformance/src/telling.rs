@@ -255,6 +255,14 @@ impl Server {
         Server(Program::new(program))
     }
 
+    /// Stop at the first undefined operation, even if it leaves the words unchanged.
+    pub fn checked(program: &Path) -> Server {
+        let mut command = std::process::Command::new(program);
+        Server(Program::start(
+            command.env("UBSAN_OPTIONS", "halt_on_error=1"),
+        ))
+    }
+
     pub fn lay_out(&mut self, scene: &Scene) {
         let mut requests = scene.land.requests();
         let watching = scene.watching.iter();

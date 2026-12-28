@@ -56,7 +56,7 @@ struct Case {
     trades: Vec<Trade>,
 }
 
-fn items() -> String {
+fn items(lamp_price: i32) -> String {
     let kind = |(number, names, kind, cost, [a, b, c, d]): &(i32, &str, i8, i32, [i32; 4])| {
         let short = match *names {
             "lamp brass" => "~NA lamp",
@@ -68,7 +68,9 @@ fn items() -> String {
             number % 7
         )
     };
-    KINDS.iter().map(kind).collect()
+    let mut kinds = KINDS;
+    kinds[0].3 = lamp_price;
+    kinds.iter().map(kind).collect()
 }
 
 /// The shop of a keeper in the first room or in the second.
@@ -306,7 +308,7 @@ fn some_case(g: &mut Source) -> Case {
     Case {
         trades,
         goods: Goods {
-            items: items(),
+            items: items(KINDS[0].3),
             shops: shops.concat(),
         },
         hour: g.int(0..24),
@@ -356,7 +358,7 @@ fn a_shop_trades_as_the_servers_does() {
     let mut server = server();
     let dir = scratch_for_process("shops");
     let clocks: Vec<Calendar> = (0..24).map(|hours| clock(NOW.0, hours)).collect();
-    reaches(&SEEN, 1500, some_case, |case| {
+    let play = |server: &mut Server, case: Case| {
         server.lay_out(&case.scene);
         server.has_a_disk(true);
         server.stocks(&case.goods, &dir);
@@ -372,39 +374,106 @@ fn a_shop_trades_as_the_servers_does() {
         };
         if case.open {
             for keeper in KEEPERS {
-                next(&mut server, &mut ours);
+                next(server, &mut ours);
                 server.opens(keeper);
                 ours.opens(keeper);
                 assert_eq!(ours.wares(), server.wares(), "{keeper} opens");
             }
         }
         for (who, ware) in &case.wares {
-            next(&mut server, &mut ours);
+            next(server, &mut ours);
             server.carries(*who, ware);
             ours.carries(*who, ware);
         }
         // The gold of a shop that has just opened is that of its file.
-        let given = if case.open {
-            &CUSTOMERS[..]
-        } else {
-            &[0, 1, 2, 3]
-        };
-        for who in given {
-            server.has_coins(*who, case.coins[*who]);
-            ours.has_coins(*who, case.coins[*who]);
+        for (who, &coins) in case.coins.iter().enumerate() {
+            if !case.open || CUSTOMERS.contains(&who) {
+                server.has_coins(who, coins);
+                ours.has_coins(who, coins);
+            }
         }
         let mut had = server.wares();
         for trade in &case.trades {
-            next(&mut server, &mut ours);
+            next(server, &mut ours);
             let (theirs, took) = server.trades(trade);
             assert_eq!(ours.trades(trade), (theirs.clone(), took), "{trade:?}");
             let has = server.wares();
             assert_eq!(ours.wares(), has, "{trade:?}, after {theirs:?}");
             assert_eq!(ours.land.world.check(), Vec::<String>::new());
-            note(trade, took, &theirs, &had, &has);
+            if trade.keeper != trade.who {
+                note(trade, took, &theirs, &had, &has);
+            }
             had = has;
         }
+        had
+    };
+    reaches(&SEEN, 1500, some_case, |case| {
+        play(&mut server, case);
     });
+
+    // A god can play the keeper. The same purse pays and gets the price.
+    // The keeper who talks to themselves never hears the total.
+    let mut checked = Server::checked(&driver("telling", Build::Sanitize));
+    checked.read_deeds(&conformance::repo().join("lib"));
+    let mut own = |command, words: &str, coins: u32, costs: &[i32]| {
+        let keeper = Character {
+            body: ACT_ISNPC,
+            words: "Laron keeper".into(),
+            ..somebody("Laron")
+        };
+        let mut scene = scene(vec![keeper]);
+        scene.land.items.clear();
+        scene.land.ask_monsters();
+        let room = scene.land.number_of(0);
+        let shops = format!(
+            "#0~\n1\n-1\n-1\n-1\n-1\n1.0\n1.0\n1\n0\n0\n0\n0\n\
+             No~\nNo~\nNo~\nNo~\nNo~\nSold~\nBought~\n0\n0\n1\n0\n{room}\n0\n28\n0\n0\n100\n"
+        );
+        let (number, _, kind, _, values) = KINDS[0];
+        let lamp = |&cost| Ware {
+            number,
+            cost,
+            weight: 1,
+            kind,
+            level: 0,
+            flags: 0,
+            values,
+        };
+        let has = play(
+            &mut checked,
+            Case {
+                scene,
+                goods: Goods {
+                    // A fresh lamp is made each time the keeper buys their own stock.
+                    items: items(if command == BUY { costs[0] } else { KINDS[0].3 }),
+                    shops,
+                },
+                hour: 12,
+                open: false,
+                wares: costs.iter().map(|cost| (0, lamp(cost))).collect(),
+                coins: vec![coins],
+                trades: vec![Trade {
+                    keeper: 0,
+                    who: 0,
+                    command,
+                    argument: words.into(),
+                }],
+            },
+        );
+        assert_eq!(has[0].0, i64::from(coins));
+        has[0].1.iter().map(|ware| ware.cost).collect::<Vec<_>>()
+    };
+    // A keeper pays into the same purse three times. The three
+    // prices together are more than the most a purse can hold.
+    let price = 800_000_000;
+    assert_eq!(own(BUY, " 3*lamp", 1_000_000_000, &[price]), [price; 4]);
+    // Items arrive at the front. Count the requested one again after taking it out.
+    assert_eq!(own(SELL, " lamp", 100, &[10]), [10]);
+    assert_eq!(own(SELL, " 2.lamp", 100, &[7, 10]), [7, 10]);
+    assert_eq!(own(SELL, " lamp", 100, &[7, 10]), [7]);
+    let full = i32::MAX.unsigned_abs();
+    assert_eq!(own(BUY, " lamp", full - 10, &[10]), [10, 10]);
+    assert_eq!(own(BUY, " lamp", full - 9, &[10]), [10]);
 }
 
 type Everybody = Vec<conformance::shops::Has>;
