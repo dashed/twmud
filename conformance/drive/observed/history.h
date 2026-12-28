@@ -48,7 +48,10 @@ void observed_entry(struct char_data *, const struct command_info *);
 #ifdef HISTORY_READ
 #define read(...) my_read(__VA_ARGS__)
 #endif
+/* install_save also calls a two-argument function pointer named write. */
+#ifdef HISTORY_WRITE
 #define write(...) my_write(__VA_ARGS__)
+#endif
 #define rename(...) my_rename(__VA_ARGS__)
 #endif
 #endif

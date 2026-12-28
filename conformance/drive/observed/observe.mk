@@ -4,6 +4,7 @@ include Makefile
 
 main.o $(OBJS): CFLAGS += -include history.h
 comm.o: CFLAGS += -DHISTORY_READ
+comm.o gmcp.o ident.o interpreter.o whod.o: CFLAGS += -DHISTORY_WRITE
 
 observed.o: observed.cc
 	$(CC) $(CFLAGS) -c -o $@ $<
