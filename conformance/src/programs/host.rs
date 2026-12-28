@@ -1507,7 +1507,9 @@ impl World for Host<'_> {
             }
         }
         match entry {
-            Entry::Said(text) => self.reached.said.push(text.to_vec()),
+            Entry::Said(text) if from.function.is_some() => self.reached.said.push(text.to_vec()),
+            // The interpreter's announcements are compared below even if the script never runs.
+            Entry::Said(_) => {}
             _ => self.reached.complaints.push(from.line),
         }
         let mut trace = self.trace.borrow_mut();

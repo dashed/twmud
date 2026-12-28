@@ -753,6 +753,10 @@ fn every_trigger_starts_what_the_server_starts() {
                     }
                     history.extend(fires.iter().cloned().map(Request::Fire));
                     let said = both().same_or_nothing(1, &history).said;
+                    // Only the script's own Log calls count as having run.
+                    if trigger == "entry_prog" {
+                        assert!(said.iter().all(|text| text.starts_with(b"return ")));
+                    }
                     for (ran, end) in ran.iter_mut().zip(["return 1", "return 0"]) {
                         let is_this = |said: &&Vec<u8>| **said == end.as_bytes();
                         *ran += said.iter().filter(is_this).count();

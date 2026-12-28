@@ -12,7 +12,7 @@ use game::world::template::{self, OldProgram, Trigger};
 use game::world::text::Text;
 
 use super::host::{Host, Reached};
-use super::play::{Hex, Original, Owner, Request};
+use super::play::{Original, Owner, Request};
 use super::tables::{Tables, scripts, somewhere};
 
 pub struct Both {
@@ -145,13 +145,9 @@ impl Both {
 
     /// Has the server play a history, and gives `run` the same one for Rust.
     pub fn in_rust<R>(&mut self, seed: u64, history: &[Request], run: impl FnOnce(Host) -> R) -> R {
-        let mut lines = self.play(seed, history);
+        let lines = self.play(seed, history);
         let end = lines.last().unwrap();
         assert_eq!(end, "over", "the server said:\n{}", self.last_said());
-        // The server logs each time that it looks at an entry_prog, for whoever wrote that.
-        let notes = ["entry_prog found", "entry_prog going"];
-        let notes = notes.map(|note| format!("log {}", Hex(note.as_bytes())));
-        lines.retain(|line| !notes.contains(line));
         let is_shipped = |request: &Request| {
             !matches!(
                 request,

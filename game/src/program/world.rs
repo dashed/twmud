@@ -396,7 +396,7 @@ pub struct From<'a, W: World + ?Sized> {
 
 /// A line for the log.
 pub enum Entry<'a> {
-    /// The program wants this there.
+    /// What the program or the interpreter sends to the log.
     Said(&'a [u8]),
     Wrong(&'a Wrong),
     /// In the older language.

@@ -219,13 +219,7 @@ impl Programs {
             .running
             .commands(matches!(line, CommandLine::Expanded(_)));
         if level.is_none() {
-            let nobody = From {
-                origin: None,
-                actor: None,
-                function: None,
-                line: 0,
-            };
-            world.log(&nobody, Entry::Wrong(&Wrong::TooManyLevels));
+            report(world, Entry::Wrong(&Wrong::TooManyLevels));
         }
         level
     }
@@ -258,6 +252,17 @@ impl Programs {
             .map(|(n, script)| ("zone", n.0.into(), &**script));
         monsters.chain(items).chain(rooms).chain(zones)
     }
+}
+
+/// What the interpreter reports before a function starts.
+fn report<W: World + ?Sized>(world: &mut W, entry: Entry<'_>) {
+    let nobody = From {
+        origin: None,
+        actor: None,
+        function: None,
+        line: 0,
+    };
+    world.log(&nobody, entry);
 }
 
 fn read_all<N: Copy + Ord>(

@@ -18,8 +18,8 @@ use super::script::{Function, Literal, Parameter, Script};
 use super::text::find;
 use super::value::{Kind, Value};
 use super::world::{
-    Being, DeathIn, From, ItemNumber, ItemText, Origin, Owner, OwnerIn, PLACES_TO_WEAR, ValueHere,
-    ValueIn, World,
+    Being, DeathIn, Entry, From, ItemNumber, ItemText, Origin, Owner, OwnerIn, PLACES_TO_WEAR,
+    ValueHere, ValueIn, World,
 };
 use super::wrong::Wrong;
 
@@ -127,15 +127,20 @@ impl<'moment, W: World + ?Sized> Look<'moment, W> {
         self.moment.here(self.world, item)
     }
 
-    /// Whether the first argument, a number of percent, lets the program run this time.
-    fn chance(&mut self, function: &Function) -> bool {
+    fn percent(&mut self, function: &Function) -> Option<i64> {
         match literal(&function.parameters, 0) {
-            Literal::Number(percent) => self.falls(*percent),
+            Literal::Number(percent) => Some(*percent),
             other => {
                 self.complain(Wrong::HeadKind(0, kind_of(other)));
-                false
+                None
             }
         }
+    }
+
+    /// Whether the first argument, a number of percent, lets the program run this time.
+    fn chance(&mut self, function: &Function) -> bool {
+        self.percent(function)
+            .is_some_and(|percent| self.falls(percent))
     }
 
     fn falls(&mut self, percent: i64) -> bool {
@@ -220,13 +225,9 @@ impl<'moment, W: World + ?Sized> Look<'moment, W> {
     /// and then comes the chance that the first argument gives. A program can
     /// say how many rounds there are between two of them, as in `rand_prog(100, 5)`.
     fn has_turn(&mut self, function: &Function, tick: i64, round: i64) -> bool {
-        let percent = match literal(&function.parameters, 0) {
-            Literal::Number(percent) => *percent,
-            // Said in every round.
-            other => {
-                self.complain(Wrong::HeadKind(0, kind_of(other)));
-                return false;
-            }
+        // A bad argument is reported every round, even before the turn comes due.
+        let Some(percent) = self.percent(function) else {
+            return false;
         };
         let period = match literal(&function.parameters, 1) {
             Literal::Number(period) if *period != 0 => *period,
@@ -517,7 +518,13 @@ impl Programs {
     pub fn entry<W: World + ?Sized>(&self, world: &mut W, moment: &mut Moment, who: W::Character) {
         if let Some(mut start) = self.monster(world, moment, who) {
             start.each(&[Trigger::Entry], |look, function| {
-                look.chance(function).then_some([])
+                let percent = look.percent(function)?;
+                super::report(look.world, Entry::Said(b"entry_prog found"));
+                if !look.falls(percent) {
+                    return None;
+                }
+                super::report(look.world, Entry::Said(b"entry_prog going"));
+                Some([])
             });
         }
     }
