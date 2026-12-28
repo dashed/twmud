@@ -257,6 +257,10 @@ impl Chances for Room {
     }
 }
 
+impl game::actions::FileLog for Room {
+    fn file_log(&mut self, _: game::actions::Action<'_>) {}
+}
+
 impl UserScene for Room {
     fn user(&self) -> User {
         unreachable!("no skill is used");

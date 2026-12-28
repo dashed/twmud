@@ -248,7 +248,7 @@ impl Outside for World<'_> {
         self.yes(&format!("room {}", room.0))
     }
 
-    fn help(&mut self, topic: &[u8]) -> Help {
+    fn help(&mut self, _: &mut Sessions, topic: &[u8]) -> Help {
         self.facts.events.push("asks for help while writing");
         let text = self.game.help(topic);
         if NO_HELP.contains(&&text[..]) {

@@ -280,6 +280,24 @@ impl<P> View for Play<'_, P> {
     }
 }
 
+impl<P> game::actions::FileLog for Play<'_, P> {
+    fn file_log(&mut self, action: game::actions::Action<'_>) {
+        if let Some(line) = action.line(self.world())
+            && self
+                .game
+                .files
+                .action(self.game.heart.now(), &line)
+                .is_err()
+        {
+            let text = format!(
+                "Error in fil_log! Couldn't open filepointer to {}",
+                line.file()
+            );
+            all_gods_read(self, &text);
+        }
+    }
+}
+
 impl<P> Connections for Play<'_, P> {
     fn attention(&self, who: CharacterId) -> Attention {
         if self.arrives(who) {

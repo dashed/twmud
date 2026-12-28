@@ -25,7 +25,6 @@ macro_rules! parts {
 }
 
 parts! {
-    ListOfKillings "the file of who has killed whom",
     Loading "a god loads programs from their files (`load`)",
     Renaming "a god gives a player a new name (string char NAME name)",
     Whod "the brief opening at startup of the second port (WHOD is off)",

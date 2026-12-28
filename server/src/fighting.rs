@@ -1,6 +1,7 @@
 //! The fight, as [`Play`] sees to it: what a blow, a round and a killing ask of the rest of the game.
 //! What a death asks is in [`dying`](crate::dying).
 
+use game::actions::{Action, FileLog};
 use game::carrying::{self, Handling};
 use game::fight::{self, Besides, Breaks, Flees, Killing, Loot, Means, Moment};
 use game::monsters::{Scene, procedures};
@@ -12,7 +13,6 @@ use game::world::number::Direction;
 use game::world::template;
 use game::{attacking, following, moment, movement};
 
-use crate::missing::Part;
 use crate::play::Play;
 
 impl<P> Breaks for Play<'_, P> {
@@ -46,8 +46,8 @@ impl<P> Killing for Play<'_, P> {
         carrying::loots(self, who, what, remains);
     }
 
-    fn notes_a_killing(&mut self, _: &[u8]) {
-        self.is_missing(Part::ListOfKillings);
+    fn notes_a_killing(&mut self, text: &[u8]) {
+        self.file_log(Action::Killed(text));
     }
 }
 

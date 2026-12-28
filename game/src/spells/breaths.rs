@@ -1,7 +1,7 @@
 //! The breath of a dragon, and of whoever has learnt one of its powers.
 
 use super::harm::{Brings, Seen, WATER_TINGLES, is_under_water, strike_around};
-use super::working::{Magic, Source, Working, is_god, show, work};
+use super::working::{Magic, Source, Working, also, is_god, show};
 use crate::commands::first_that_counts;
 use crate::effects::race;
 use crate::fight::{Breath, Means};
@@ -190,19 +190,19 @@ fn flee_before(stage: &mut impl Magic, who: CharacterId) {
 /// breath_damage and the five spells in magic.c. The gas is the ordinary poison gas
 /// spell, including the number that a monster program hears.
 fn harm(stage: &mut impl Magic, caster: CharacterId, breath: Breath) {
+    stage.file_log(crate::actions::Action::Breathed(caster, breath));
     let level = stage.world().level_of(caster);
     let seen = match breath {
         Breath::PoisonGas => {
-            let _ = work(
-                stage,
-                Working {
-                    spell: Skill::PoisonGas,
-                    level,
-                    source: Source::Spell,
-                    caster,
-                    on: None,
-                },
-            );
+            // spell_poison_gas_breath calls spell_poison_gas itself, without a second do_spell.
+            let gas = Working {
+                spell: Skill::PoisonGas,
+                level,
+                source: Source::Spell,
+                caster,
+                on: None,
+            };
+            also(stage, gas, gas.spell, caster);
             return;
         }
         Breath::Frost => Seen {

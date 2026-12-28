@@ -1770,8 +1770,7 @@ fn world_with(label: &str, resets: &[&str]) -> World {
         }
     }
     fs::write(&zones, kept).unwrap();
-    // The C++ server writes each spell, skill and killing down here, and the one in Rust does not. Without the
-    // folders gods read each time that it cannot.
+    // These reports are compared with the files in lib. A missing folder is an error for the gods.
     for folder in ["actions", "help_request", "pkill"] {
         fs::create_dir(world.root.join("logs").join(folder)).unwrap();
     }
@@ -2190,7 +2189,12 @@ fn magic_things() -> Vec<Object> {
         [Skill::CureLight, Skill::Bless].map(|spell| [20, spell.number().into(), -1, -1]);
     vec![
         thing(1, HELD, ItemKind::Wand, wand),
-        thing(2, -1, ItemKind::Potion, potion),
+        {
+            let mut bottle = thing(2, -1, ItemKind::Potion, potion);
+            bottle.value[2] = Skill::LocateObject.number().into();
+            bottle.name.extend(b" green".repeat(50));
+            bottle
+        },
         thing(3, -1, ItemKind::Scroll, scroll),
     ]
 }
@@ -2622,6 +2626,7 @@ fn commands(seed: u64) -> History {
             &[
                 (ANN, "help"),
                 (ANN, ENOUGH),
+                (ANN, "help   No Such topic here"),
                 (ANN, "help look"),
                 (ANN, ENOUGH),
                 (ANN, "commands"),
@@ -2772,6 +2777,12 @@ const ATTACKS: &[Uses] = &[
 const FIRE_AURA: &[Uses] = &[&[
     (GUS, "aura fire", &["You create a fire aura"]),
     (ANN, "look", &["suddenly fades into existence."]),
+]];
+
+/// Harmful touch hurts even someone who saves. In the arena they come back.
+const THE_DUEL: &[Uses] = &[&[
+    (HAL, "use wand propida", &["You point "]),
+    (IDA, "look", &["A man in black appears"]),
 ]];
 
 /// A temple where the gods give back players up to level 100: `res_altar_rooms`.
@@ -3022,8 +3033,7 @@ const AFAR: &[Uses] = &[
     ],
 ];
 
-/// A city in which players may strike each other in the cafe, which has a hatch. Nobody there is weak: the
-/// server in Rust has no list yet of who has killed whom.
+/// A city in which players may strike each other in the cafe, which has a hatch.
 fn city_with_an_arena(label: &str) -> World {
     let world = city_of_fights(label);
     edit(&world, "tinyworld.mob", HUNTER, |monster| {
@@ -3226,7 +3236,18 @@ fn attacks(seed: u64) -> History {
         location: 0,
         bitvector: AffectFlags::INVISIBLE.0 as i32,
     }];
+    let mut hal = expert(CAFE, HAL, Class::Cleric, &[]);
+    hal.objects = vec![Object {
+        type_flag: ItemKind::Wand.number() as u8,
+        value: [120, 1, 1, Skill::HarmfulTouch.number().into()],
+        name: b"wand".to_vec(),
+        ..item(1, HELD)
+    }];
+    let mut ida = knows(in_room(CAFE, IDA), Class::Warrior, &[]);
+    (ida.points.hit, ida.points.max_hit) = (1, 1);
     let story = History::new("attacks", seed, city_with_an_arena)
+        .player(HAL, hal, false)
+        .player(IDA, ida, false)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -3239,7 +3260,8 @@ fn attacks(seed: u64) -> History {
     let story = use_all(story, ATTACKS)
         .step("time passes", &[], 150)
         .log_in(GUS);
-    use_all(story, FIRE_AURA).stop()
+    let story = use_all(story, FIRE_AURA).log_in(HAL).log_in(IDA);
+    use_all(story, THE_DUEL).stop()
 }
 
 /// Five who use all skills that the server in Rust can do, and stay for four hours of the game.
@@ -5518,10 +5540,19 @@ fn fights(seed: u64) -> History {
         log_flags: 0,
         ..in_room(PARK, GOD)
     };
+    let mut fay = healthy(PARK, FAY);
+    (fay.points.mana, fay.points.max_mana) = (100, 100);
+    fay.affects.push(Affect {
+        kind: Skill::PoisonGasBreath.number() as i16,
+        duration: 100,
+        modifier: MoreAffectFlags::POISONGAS_BREATH.0 as i32,
+        location: MORE,
+        bitvector: 0,
+    });
     History::new("fights", seed, world)
         .player(GOD, god, false)
         .player(EVE, healthy(PARK, EVE), false)
-        .player(FAY, healthy(PARK, FAY), false)
+        .player(FAY, fay, false)
         .player(ANN, ann, false)
         .player(BOB, bob, false)
         .player(CID, cid, false)
@@ -5591,6 +5622,7 @@ fn fights(seed: u64) -> History {
         .log_in(FAY)
         .step("a dragon comes", &[(GOD, "load m 2021")], 4)
         .step("the dragon breathes", &[(EVE, "hit dragon")], 36)
+        .step("fay breathes", &[(FAY, "breath poisongas")], 20)
         .stop()
 }
 
@@ -9121,6 +9153,8 @@ fn messages(seed: u64) -> History {
 fn the_log(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = city_of_gods(label);
+        // An unknown topic still gets its answer if the separate report has nowhere to go.
+        fs::remove_dir(world.root.join("logs/help_request")).unwrap();
         fs::write(
             world.lib().join("progs/roomprog.ini"),
             format!("{GUARDS} bell\n"),
@@ -9187,6 +9221,25 @@ fn the_log(seed: u64) -> History {
         (
             "a mortal asks",
             &[(BOB, "setlog all"), (BOB, "setlog show")],
+        ),
+        ("no such topic", &[(ANN, "help   no such topic here")]),
+        (
+            "help on a shared description",
+            &[
+                (GOD, "string c propann description"),
+                (GOD, ".h no such topic here"),
+                (GOD, "@"),
+            ],
+        ),
+        (
+            "help on an extra",
+            &[
+                (GOD, "load o full 3022"),
+                (GOD, "string obj sword description Brown tree"),
+                (GOD, ".h no such topic here"),
+                (GOD, "@"),
+                (GOD, "chomp sword"),
+            ],
         ),
         (
             "for any god",
@@ -9296,6 +9349,7 @@ fn the_log(seed: u64) -> History {
             "cid answers",
             &[
                 (CID, "2"),
+                (CID, ".h no such topic here"),
                 (CID, "Cid has a relic."),
                 (CID, "@"),
                 (CID, "0"),
@@ -9650,7 +9704,7 @@ fn uses_do_the_same<const N: usize>(stories: [(Story, &[Uses]); N]) {
 
 #[test]
 fn skills_do_the_same() {
-    let combat = [ATTACKS, FIRE_AURA].concat();
+    let combat = [ATTACKS, FIRE_AURA, THE_DUEL].concat();
     uses_do_the_same([(skills, SKILLS), (attacks, &combat)]);
 }
 
@@ -9872,7 +9926,7 @@ fn commands_do_the_same() {
     let of_gods = of_gods();
     let is_command = |what: &Called| matches!(what, Called::Command(_));
     // Of these the two tests above ask it.
-    let elsewhere = typed(&[SKILLS, ATTACKS, FIRE_AURA, THROWS, HOLDS]);
+    let elsewhere = typed(&[SKILLS, ATTACKS, FIRE_AURA, THE_DUEL, THROWS, HOLDS]);
     let of_players = |what: &Called| {
         is_command(what)
             && !is_for_programs(what)
@@ -10139,6 +10193,7 @@ fn fights_are_the_same() {
             (when, EVE, trapped),
             (when, FAY, trapped),
             (when, GOD, "A billowing green cloud of poison gas"),
+            ("fay breathes", FAY, "You breath..."),
         ],
         &[
             ("a dragon comes", GOD, "rears back and inhales..."),
@@ -11505,6 +11560,7 @@ fn gods_read_of_the_log_what_they_want() {
     let not_yet = [];
     let saved = "[The save propjan has the name Propida in it.]";
     let any = "[Page: Propann any who reads $n]";
+    let no_help = "[Error in fil_log! Couldn't open filepointer to help_request/unknown_topic.log]";
     let bell = "[Bell [Room #3110]]";
     let missing = "had no argument in mpset]";
     let vanished = "couldn't find vanished in mpset]";
@@ -11521,6 +11577,16 @@ fn gods_read_of_the_log_what_they_want() {
         ("of all", DEE, "All logs are on."),
         ("of all", DEE, "PLAYER ERROR \n"),
         ("on a channel", EVE, "Your log channel is off."),
+        ("no such topic", ANN, "No help on that topic."),
+        ("no such topic", GOD, no_help),
+        ("no such topic", DEE, no_help),
+        ("help on a shared description", GOD, "No help on that topic."),
+        ("help on a shared description", GOD, no_help),
+        ("help on a shared description", DEE, no_help),
+        ("help on an extra", GOD, "No help on that topic."),
+        ("help on an extra", DEE, no_help),
+        ("cid answers", CID, "No help on that topic."),
+        ("cid answers", GOD, no_help),
         ("for any god", GOD, any),
         ("for any god", DEE, any),
         ("with the channel", EVE, "Turning log channel on."),
@@ -11636,6 +11702,10 @@ fn gods_read_of_the_log_what_they_want() {
         ("an old recipient", GOD, " SENDS "),
         ("a parcel", GOD, " SENDS "),
         ("a mortal asks", BOB, "log"),
+        ("no such topic", ANN, no_help),
+        ("no such topic", EVE, no_help),
+        ("help on an extra", GOD, no_help),
+        ("cid answers", CID, no_help),
         ("for any god", EVE, any),
         ("in a monster", GOD, "[Page"),
         ("the bell", ANN, bell),

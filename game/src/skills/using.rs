@@ -77,7 +77,7 @@ pub struct User {
 }
 
 /// What the game around it does for whoever uses a skill or casts a spell.
-pub trait Scene: Connections + Around + Chances {
+pub trait Scene: Connections + Around + Chances + crate::actions::FileLog {
     /// The one who uses it, as they are now.
     fn user(&self) -> User;
 
@@ -249,6 +249,7 @@ fn decides_by<'a, S: Scene>(
     terms: &'a Terms,
     argument: &'a [u8],
 ) -> Option<Able<'a>> {
+    scene.file_log(crate::actions::Action::Tried(scene.myself(), skill));
     match scene.user().may_use(terms, scene.known(skill)) {
         Ok(()) => Some(Able {
             skill,

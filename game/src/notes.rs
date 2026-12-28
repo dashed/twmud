@@ -22,6 +22,9 @@ use crate::world::trust::LORD;
 /// The most bytes that one of these files may have: `MOST_NOTES`.
 pub const MOST: u64 = 1024 * 1024;
 
+/// A report on reads of saves or on actions in the game. Like the notes it takes whole lines.
+pub(crate) const MOST_RECORDED: u64 = 256 * 1024 * 1024;
+
 /// The most bytes of one that anybody is shown at once: `bigbuf` in act.wizard.c, without its last 0.
 const SHOWN: usize = 31_999;
 

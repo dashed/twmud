@@ -727,7 +727,24 @@ fn files(dir: &Path) -> BTreeMap<String, u64> {
         };
         (name, hash)
     };
-    contents(dir).into_iter().map(one).collect()
+    let mut all = contents(dir);
+    // These are in the throwaway world, alongside lib. The rest of the server log has
+    // dates and diagnostics of its own.
+    for name in [
+        "../logs/actions/skills.log",
+        "../logs/actions/spells.log",
+        "../logs/pkill/death.log",
+        "../logs/help_request/unknown_topic.log",
+    ] {
+        match fs::read(dir.join(name)) {
+            Ok(bytes) => {
+                all.insert(name.to_owned(), bytes);
+            }
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => (),
+            Err(why) => panic!("cannot read {name}: {why}"),
+        }
+    }
+    all.into_iter().map(one).collect()
 }
 
 fn contents(dir: &Path) -> BTreeMap<String, Vec<u8>> {

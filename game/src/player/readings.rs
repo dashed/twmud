@@ -9,8 +9,8 @@ use crate::telling::{Connections, Stage};
 use crate::world::template::{ItemTemplate, Table};
 
 /// Each report starts anew at a full list scan. Leave room even for a whole list of items
-/// with a very long owner name repeated on each line. See `read_report`.
-const MOST: u64 = 256 * 1024 * 1024;
+/// with a very long owner name repeated on each line. See `keep_report`.
+const MOST: u64 = crate::notes::MOST_RECORDED;
 
 /// Which parts a read takes, even though the game needs an intact save before it can play.
 #[derive(Clone, Copy, PartialEq, Eq)]

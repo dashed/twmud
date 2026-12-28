@@ -3976,6 +3976,10 @@ impl following::Commands for Ours<'_> {
     }
 }
 
+impl game::actions::FileLog for Ours<'_> {
+    fn file_log(&mut self, _: game::actions::Action<'_>) {}
+}
+
 impl Magic for Ours<'_> {
     fn last_save(&mut self, name: &Name) -> Option<Writable> {
         self.away().map(|away| away.save(name))

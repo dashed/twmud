@@ -83,7 +83,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `one-clock` | Only `server::host::machine` reads the clock: a pulse has one time |
 | `files-in-one-place` | Only `server::files` and `machine::install` touch files, so no save goes around the steps that A2 proves |
 | `gone-for-good` | Only `machine::install::remove` takes a file away in the server, and it flushes the folder, so a save, a letter or a corpse that is gone does not come back (B20) |
-| `files-that-grow` | Only `Files::append` writes behind what a file has. Both `game::notes::Line` and `game::player::readings::Entry` show their line only if it fits after what is there. A report starts anew on a scan of all players |
+| `files-that-grow` | Only `Files::append` writes behind what a file has. `game::notes::Line`, `game::player::readings::Entry` and `game::actions::Line` show their line only if it fits after what is there. The reports on reads start anew on a scan of all players |
 | `builder-files` | Instazone and Rsave alone send records to their writers. Only the two installation protocols may finish a staged file. The rule checks who calls each step. The proof checks their order |
 | `whole-saves-in-tw` | `tw`, which mends a save that was cut off, gives a god their powers and sets a password, puts only a `Whole` save in the place of a character's file (A1). A backup is a copy of any file, damaged or not, and no server reads it |
 | `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), except in a constant, where the compiler stops. The 33 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |

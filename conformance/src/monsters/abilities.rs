@@ -249,6 +249,10 @@ impl Making for Ours<'_> {
     }
 }
 
+impl game::actions::FileLog for Ours<'_> {
+    fn file_log(&mut self, _: game::actions::Action<'_>) {}
+}
+
 impl Magic for Ours<'_> {
     fn sky(&self) -> Sky {
         SKIES[usize::from(self.weather.sky)]

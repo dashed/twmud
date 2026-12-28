@@ -144,7 +144,12 @@ pub fn quaff<S: Played>(stage: &mut S, argument: &[u8]) {
             continue;
         };
         if !potion.flags.has(ItemFlags::MAGIC) || !fades(stage, me) {
-            let on = Some(Goal::Somebody(me));
+            // cast_locate_object drops the drinker, keeping the potion itself as target.
+            let on = Some(if spell == Skill::LocateObject {
+                Goal::Something(id)
+            } else {
+                Goal::Somebody(me)
+            });
             goes_off(stage, spell, level(&potion), Source::Potion, on);
         }
     }

@@ -2,12 +2,12 @@
 //! `do_twstory`, `do_help`, `do_helptopics` and `do_zones` in act.info.c, and `do_read_motd` in
 //! act.wizard.c.
 
-use crate::channels::log::the_file_has;
+use crate::actions::{Action, FileLog};
 use std::fmt::Display;
 
 use crate::commands::{first_that_counts, only_a_number, says_nothing, whole};
 use crate::find::is_named;
-use crate::telling::{Pages, Telling};
+use crate::telling::{Attention, Pages, Telling};
 use crate::world::live::{CharacterId, Kind};
 use crate::world::template::{Guide, Topic, without_space};
 use crate::world::text::Text;
@@ -87,29 +87,37 @@ fn next_word(line: &[u8]) -> (Vec<u8>, &[u8]) {
 
 /// What there is on something.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Answer {
+pub enum Answer<'a> {
     /// To be read page by page.
     Long(Vec<u8>),
     Short(&'static str),
     /// Nothing is on it, which somebody should write: this is for the log.
-    Unknown(&'static str, Vec<u8>),
+    Unknown(&'static str, &'a [u8]),
 }
 
 /// Somebody types `help` and this behind it.
-pub fn help(game: &mut impl Pages, who: CharacterId, argument: &[u8], help: &Help) {
-    match help.answer(argument) {
-        Answer::Long(text) => game.page(who, &text),
-        Answer::Short(text) => game.tell(who, text),
-        Answer::Unknown(text, line) => {
-            the_file_has(game, &line);
-            game.tell(who, text);
-        }
-    }
+pub fn help(game: &mut (impl Pages + FileLog), who: CharacterId, argument: &[u8], help: &Help) {
+    help.show(game, who, argument);
 }
 
 impl Help {
+    /// Display a topic at the prompt or while writing a letter.
+    pub fn show(&self, game: &mut (impl Pages + FileLog), who: CharacterId, argument: &[u8]) {
+        if game.attention(who) == Attention::Away {
+            return;
+        }
+        match self.answer(argument) {
+            Answer::Long(text) => game.page(who, &text),
+            Answer::Short(text) => game.tell(who, text),
+            Answer::Unknown(text, topic) => {
+                game.file_log(Action::Unknown(topic));
+                game.tell(who, text);
+            }
+        }
+    }
+
     /// The help on what the argument says, or on what begins like that.
-    pub fn answer(&self, argument: &[u8]) -> Answer {
+    pub fn answer<'a>(&self, argument: &'a [u8]) -> Answer<'a> {
         let asked = whole(argument);
         if asked.is_empty() {
             return Answer::Long(self.page.as_bytes().to_vec());
@@ -120,8 +128,7 @@ impl Help {
         }
         let found = self.on(asked);
         let (Some(first), Some(last)) = (found.first(), found.last()) else {
-            let line = [b"No help on: ", asked].concat();
-            return Answer::Unknown("\r\nNo help on that topic.\r\n", line);
+            return Answer::Unknown("\r\nNo help on that topic.\r\n", asked);
         };
         let mut text = Vec::new();
         if first.word == last.word {

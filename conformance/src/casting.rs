@@ -602,6 +602,10 @@ impl Chances for Ours<'_> {
     }
 }
 
+impl game::actions::FileLog for Ours<'_> {
+    fn file_log(&mut self, _: game::actions::Action<'_>) {}
+}
+
 /// `game` only decides. This does what it says, as the rest of the server would.
 impl UserScene for Ours<'_> {
     fn user(&self) -> User {

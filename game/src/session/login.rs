@@ -836,16 +836,15 @@ impl<O: Outside> Step<'_, O> {
         reading: Option<Pager>,
         line: &[u8],
     ) -> Stage {
-        let written = write(
-            &mut editor,
-            reading,
-            line,
-            player.account().reader,
-            self.answer,
-            self.outside,
-        );
-        if let Written::On(reading) = written {
-            return Stage::Describing(player, editor, reading);
+        let reader = player.account().reader;
+        match write(&mut editor, reading, line, reader, self.answer) {
+            Written::On(reading) => return Stage::Describing(player, editor, reading),
+            Written::Help(topic) => {
+                let help = self.outside.help(self.sessions, &topic);
+                let more = self.answer.help(help, reader);
+                return Stage::Describing(player, editor, more);
+            }
+            Written::Ends => {}
         }
         let text = editor.into_text();
         let change = Change::Description(&text);
@@ -874,7 +873,25 @@ fn chosen<T: Copy>(choices: &[T], number: i32) -> Option<T> {
 pub(super) enum Written {
     /// And whether the writer is reading something now.
     On(Option<Pager>),
+    Help(Vec<u8>),
     Ends,
+}
+
+impl Answer {
+    pub(super) fn help(&mut self, help: Help, reader: Reader) -> Option<Pager> {
+        self.say("\n\r");
+        match help {
+            Help::Long(text) => {
+                let (page, more) = Pager::show(text, reader);
+                self.say(page);
+                more
+            }
+            Help::Short(text) => {
+                self.say(text);
+                None
+            }
+        }
+    }
 }
 
 /// A line of somebody who writes. Pages that they have not read to the end get it first.
@@ -884,42 +901,26 @@ pub(super) fn write(
     line: &[u8],
     reader: Reader,
     answer: &mut Answer,
-    outside: &mut impl Outside,
 ) -> Written {
     if let Some(pager) = reading {
         return Written::On(pager.line(line, reader, answer));
     }
-    edited(editor.line(line), reader, answer, outside)
+    edited(editor.line(line), reader, answer)
 }
 
-pub(super) fn edited(
-    edited: Edited,
-    reader: Reader,
-    answer: &mut Answer,
-    outside: &mut impl Outside,
-) -> Written {
-    let pages = |text, answer: &mut Answer| {
-        let (page, more) = Pager::show(text, reader);
-        answer.say(page);
-        Written::On(more)
-    };
+pub(super) fn edited(edited: Edited, reader: Reader, answer: &mut Answer) -> Written {
     match edited {
         Edited::Goes => Written::On(None),
         Edited::Told(text) => {
             answer.say(text);
             Written::On(None)
         }
-        Edited::Pages(text) => pages(text, answer),
-        Edited::Help(topic) => {
-            answer.say("\n\r");
-            match outside.help(&topic) {
-                Help::Long(text) => pages(text, answer),
-                Help::Short(text) => {
-                    answer.say(text);
-                    Written::On(None)
-                }
-            }
+        Edited::Pages(text) => {
+            let (page, more) = Pager::show(text, reader);
+            answer.say(page);
+            Written::On(more)
         }
+        Edited::Help(topic) => Written::Help(topic),
         Edited::Done(text) => {
             if let Some(text) = text {
                 answer.say(text);

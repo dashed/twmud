@@ -290,7 +290,12 @@ pub trait Outside: Chances {
     /// Whether some kind of monster has this word in its name.
     fn is_monster(&mut self, name: &Name) -> bool;
     fn is_room(&mut self, room: Room) -> bool;
-    fn help(&mut self, topic: &[u8]) -> Help;
+    fn help(&mut self, sessions: &mut Sessions, topic: &[u8]) -> Help;
+    /// In play the game can give the same answer as for the command, including its own pages.
+    /// Then the editor has nothing to send.
+    fn writer_help(&mut self, sessions: &mut Sessions, _body: &Name, topic: &[u8]) -> Option<Help> {
+        Some(self.help(sessions, topic))
+    }
     /// One shared text in the game. None when it has gone, including its whole owner.
     fn current_text(&self, on: &super::Surface) -> Option<&[u8]>;
     /// One line or editor command has taken effect. False when the field is gone.

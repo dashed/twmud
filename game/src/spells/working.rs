@@ -101,7 +101,9 @@ pub enum Around {
 
 /// What a spell asks of the rest of the game, besides telling and the world. Each of these belongs
 /// to the part that is named.
-pub trait Magic: player::saving::Saving + Making + Arrives + Breaks + Flees + Strikes {
+pub trait Magic:
+    player::saving::Saving + Making + Arrives + Breaks + Flees + Strikes + crate::actions::FileLog
+{
     // The weather.
 
     fn sky(&self) -> Sky;
@@ -296,9 +298,7 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Fate {
     let Some(doing) = doing(working.spell) else {
         return Fate::Lives;
     };
-    let Working {
-        spell, caster, on, ..
-    } = working;
+    let Working { caster, on, .. } = working;
     let words = match on {
         Some(Goal::Words(words)) => words,
         _ => b"",
@@ -327,6 +327,26 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Fate {
         {
             moves::carry_out(stage, &working, moves);
         }
+        _ => do_spell(stage, working, doing),
+    }
+    let is_dead = |on| match on {
+        Goal::Somebody(who) => stage.world().character(who).is_none(),
+        Goal::Something(_) | Goal::Words(_) => false,
+    };
+    match on.is_some_and(is_dead) {
+        true => Fate::Died,
+        false => Fate::Lives,
+    }
+}
+
+/// The other wrappers above call their spell directly. Only `do_spell` writes a line, once
+/// before choosing a default target or passing through the room with a staff.
+fn do_spell(stage: &mut impl Magic, working: Working, doing: Doing) {
+    stage.file_log(crate::actions::Action::Cast(working));
+    let Working {
+        spell, caster, on, ..
+    } = working;
+    match (working.source, on) {
         // A potion is for whoever drinks it.
         (Source::Potion, _) | (Source::Spell | Source::Scroll | Source::Wand, None) => {
             one(stage, working, doing, Some(caster));
@@ -352,14 +372,6 @@ pub fn work(stage: &mut impl Magic, working: Working) -> Fate {
         }
         (_, Some(Goal::Somebody(who))) => one(stage, working, doing, Some(who)),
         (Source::Staff, None) => one(stage, working, doing, None),
-    }
-    let is_dead = |on| match on {
-        Goal::Somebody(who) => stage.world().character(who).is_none(),
-        Goal::Something(_) | Goal::Words(_) => false,
-    };
-    match on.is_some_and(is_dead) {
-        true => Fate::Died,
-        false => Fate::Lives,
     }
 }
 

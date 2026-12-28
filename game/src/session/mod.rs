@@ -576,6 +576,16 @@ impl Sessions {
         match heard {
             None => Heard::Done(answer.finish(closed)),
             Some(During::Command(body)) => Heard::Command(body, line),
+            Some(During::Help(body, topic)) => {
+                // A writer of a shared text can hear even their own error log.
+                if let Some(help) = outside.writer_help(self, &body, &topic) {
+                    let more = answer.help(help, outside.reader(&body));
+                    if let Some(busy) = self.busy(id) {
+                        busy.reading = more;
+                    }
+                }
+                Heard::Done(answer.finish(closed))
+            }
             Some(During::Finished(writing)) => {
                 // end_text clears the pen before saving. A god who was writing can hear that save.
                 if let Some(told) = writing.ends(self, outside) {
@@ -1137,6 +1147,7 @@ impl Sessions {
 /// What a line of somebody in the game was for, if not for what they read.
 enum During {
     Command(Name),
+    Help(Name, Vec<u8>),
     Finished(Writing),
 }
 
@@ -1172,10 +1183,10 @@ fn playing(
                 answer.say(texts::NOTHING_TO_WRITE_ON);
                 return (busy, None);
             }
-            login::edited(edited, reader, answer, outside)
+            login::edited(edited, reader, answer)
         }
         Writing::Board(_, editor) | Writing::Notice(_, editor) => {
-            login::write(editor, None, line, reader, answer, outside)
+            login::write(editor, None, line, reader, answer)
         }
     };
     match written {
@@ -1183,6 +1194,10 @@ fn playing(
             busy.reading = reading;
             busy.writing = Some(writing);
             (busy, None)
+        }
+        Written::Help(topic) => {
+            busy.writing = Some(writing);
+            (busy, Some(During::Help(body, topic)))
         }
         Written::Ends => (busy, Some(During::Finished(writing))),
     }

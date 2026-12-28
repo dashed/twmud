@@ -1,6 +1,6 @@
-% Only Files::append opens a file for a line. A note and a report entry both need the current
-% file length before they show the line, and only if there is room. Each report belongs to
-% one fixed file and starts afresh on a scan of all players.
+% Only Files::append opens a file for a line. Each note, report entry or record of an action
+% needs the current file length before it can show the line, and only if there is room.
+% A scan of all players only begins the reports of reading those players anew.
 opens("std::fs::OpenOptions::new"). opens("std::fs::File::options").
 opens(To), ref(From, To, _, File, Line), runs(From, _), within(From, "server"),
 From != "server::files::Files::append"

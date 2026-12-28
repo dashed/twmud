@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::rc::Rc;
 
+use game::actions::{Action, FileLog};
 use game::bans::Bans;
 use game::boards::{Boards, Ended, NotSaved};
 use game::calendar::UnixTime;
@@ -28,6 +29,7 @@ use game::pulse::Heart;
 use game::random::generators::Generators;
 use game::random::{Chances, Random};
 use game::reading::Answer;
+use game::telling::Telling;
 use game::save::{self, FileName, InFile, Installed, Writable};
 use game::session::{
     Account, Back, CannotLoad, Change, Entry, Hash, Help, Load, Name, Newcomer, Outside, Reader,
@@ -558,15 +560,24 @@ impl Outside for Game {
         self.world.find_room(RoomNumber(room.0)).is_some()
     }
 
-    fn help(&mut self, topic: &[u8]) -> Help {
+    fn help(&mut self, sessions: &mut Sessions, topic: &[u8]) -> Help {
         match self.texts.help.answer(topic) {
             Answer::Long(text) => Help::Long(text),
             Answer::Short(text) => Help::Short(text.into()),
-            Answer::Unknown(text, line) => {
-                self.log(&line);
+            Answer::Unknown(text, topic) => {
+                self.play(sessions).file_log(Action::Unknown(topic));
                 Help::Short(text.into())
             }
         }
+    }
+
+    fn writer_help(&mut self, sessions: &mut Sessions, body: &Name, topic: &[u8]) -> Option<Help> {
+        let who = self.body(body)?;
+        let mut play = self.play(sessions);
+        let texts = play.texts();
+        play.tell(who, "\n\r");
+        texts.help.show(&mut play, who, topic);
+        None
     }
 
     fn reader(&mut self, body: &Name) -> Reader {

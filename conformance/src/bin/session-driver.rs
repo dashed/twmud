@@ -247,7 +247,7 @@ impl Outside for Saves {
         true
     }
 
-    fn help(&mut self, _: &[u8]) -> Help {
+    fn help(&mut self, _: &mut Sessions, _: &[u8]) -> Help {
         Help::Short(Vec::new())
     }
 

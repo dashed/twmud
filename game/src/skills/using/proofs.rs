@@ -107,6 +107,7 @@ struct Alone {
     paid: i32,
     waits: u32,
     waited: u32,
+    tried: Option<Skill>,
     /// How often the game checked the connection for a refusal.
     checks: std::cell::Cell<u32>,
 }
@@ -130,6 +131,7 @@ impl Alone {
             paid: 0,
             waits: 0,
             waited: 0,
+            tried: None,
             checks: std::cell::Cell::new(0),
         }
     }
@@ -213,8 +215,20 @@ impl Chances for Alone {
     }
 }
 
+impl crate::actions::FileLog for Alone {
+    fn file_log(&mut self, action: crate::actions::Action<'_>) {
+        let crate::actions::Action::Tried(who, skill) = action else {
+            unreachable!("only can_do here")
+        };
+        assert!(who == self.myself() && self.tried.is_none());
+        assert!(self.checks.get() == 0 && self.has_done_nothing());
+        self.tried = Some(skill);
+    }
+}
+
 impl Scene for Alone {
     fn user(&self) -> User {
+        assert!(self.tried.is_some());
         self.user
     }
     fn known(&self, _: Skill) -> Known {
@@ -296,7 +310,9 @@ fn is_paid_once(
     );
     kani::cover!(may && trial.well.rounds == 2 && terms.mana > 0, "as usual");
     // Which one it is only says how well they know it, and that can be anything here.
-    let Some(able) = decides_by(&mut scene, Skill::Kick, terms, b"") else {
+    let allowed = decides_by(&mut scene, Skill::Kick, terms, b"");
+    assert!(scene.tried == Some(Skill::Kick));
+    let Some(able) = allowed else {
         assert!(!may && scene.checks.get() == 1 && scene.has_done_nothing());
         return;
     };
@@ -333,7 +349,9 @@ fn a_skill_is_drawn_and_paid_once() {
 fn a_spoiled_brew_costs_half_before_and_all_after() {
     let mut scene = Alone::any(Draw::Known);
     let terms = &any_terms();
-    let Some(able) = decides_by(&mut scene, Skill::Brew, terms, b"") else {
+    let allowed = decides_by(&mut scene, Skill::Brew, terms, b"");
+    assert!(scene.tried == Some(Skill::Brew));
+    let Some(able) = allowed else {
         assert!(scene.has_done_nothing());
         return;
     };

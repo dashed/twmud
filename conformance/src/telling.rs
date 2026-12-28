@@ -1003,6 +1003,17 @@ impl Stage for Ours<'_> {
     }
 }
 
+impl game::actions::FileLog for Ours<'_> {
+    fn file_log(&mut self, action: game::actions::Action<'_>) {
+        let game::actions::Action::Unknown(topic) = action else {
+            unreachable!("only do_help here")
+        };
+        // This is the label the C++ driver gives these bytes, not part of the actual file.
+        let line = [b"No help on: ", topic].concat();
+        self.events.push(Event::Log(line.into()));
+    }
+}
+
 impl Pages for Ours<'_> {
     fn page(&mut self, who: CharacterId, text: &[u8]) {
         if self.attention(who) == Attention::Away {

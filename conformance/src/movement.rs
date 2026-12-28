@@ -1162,6 +1162,10 @@ impl Around for Ours<'_> {
     }
 }
 
+impl game::actions::FileLog for Ours<'_> {
+    fn file_log(&mut self, _: game::actions::Action<'_>) {}
+}
+
 impl UserScene for Ours<'_> {
     fn user(&self) -> User {
         User::of(&self.world, self.myself(), self.myself())

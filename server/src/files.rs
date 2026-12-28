@@ -2,6 +2,7 @@
 //! opens a file.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -49,7 +50,7 @@ fn god_file(name: &FileName) -> String {
 pub struct Files {
     lib: PathBuf,
     /// Say once when a report cannot be written, then once at the next failure after recovery.
-    failed_reports: Cell<u8>,
+    failed_reports: Cell<BTreeSet<&'static str>>,
     /// Something is broken, and no save goes over a last one any more.
     is_crash: bool,
 }
@@ -67,13 +68,29 @@ enum Addition<'a> {
     Note(Note, &'a Line),
     Collector,
     Report(readings::Entry<'a>),
+    Action(&'a game::actions::Line),
+}
+
+/// `file_log` tells the gods at once if the file did not open. A full file, like a report
+/// that could not be written, gets one line in the server log until it works again.
+enum AppendError {
+    Open(io::Error),
+    Write(io::Error),
+}
+
+impl AppendError {
+    fn cause(self) -> io::Error {
+        match self {
+            Self::Open(why) | Self::Write(why) => why,
+        }
+    }
 }
 
 impl Files {
     pub fn of(lib: &Path) -> Files {
         Files {
             lib: lib.to_owned(),
-            failed_reports: Cell::new(0),
+            failed_reports: Cell::default(),
             is_crash: false,
         }
     }
@@ -249,7 +266,7 @@ impl Files {
 
     /// Only open the file, preserving every line.
     pub(crate) fn start_stats(&self) -> io::Result<()> {
-        self.append(Addition::Collector)
+        self.append(Addition::Collector).map_err(AppendError::cause)
     }
 
     pub(crate) fn reset_stats(&self) -> io::Result<()> {
@@ -259,58 +276,85 @@ impl Files {
     /// The line comes behind all that is written there, unless the file is full.
     pub fn note_down(&self, note: Note, line: &Line) -> io::Result<()> {
         self.append(Addition::Note(note, line))
+            .map_err(AppendError::cause)
     }
 
     pub(crate) fn record(&self, now: UnixTime, entry: readings::Entry<'_>) {
-        let report = entry.report();
-        let bit = 1 << (report as u8);
-        let failed = self.failed_reports.get();
-        match self.append(Addition::Report(entry)) {
-            Ok(()) => self.failed_reports.set(failed & !bit),
-            Err(why) if failed & bit == 0 => {
-                self.failed_reports.set(failed | bit);
+        let name = entry.report().file();
+        self.recorded(now, name, self.append(Addition::Report(entry)));
+    }
+
+    pub(crate) fn action(&self, now: UnixTime, line: &game::actions::Line) -> io::Result<()> {
+        match self.append(Addition::Action(line)) {
+            Err(AppendError::Open(why)) => Err(why),
+            result => {
+                self.recorded(now, line.file(), result);
+                Ok(())
+            }
+        }
+    }
+
+    fn recorded(&self, now: UnixTime, name: &'static str, result: Result<(), AppendError>) {
+        // At most the eight fixed names can appear here.
+        let mut failed = self.failed_reports.take();
+        match result {
+            Ok(()) => {
+                failed.remove(name);
+            }
+            Err(why) if failed.insert(name) => {
                 log(
                     now,
-                    format!("Could not write {}: {why}", report.file()).as_bytes(),
+                    format!("Could not write {name}: {}", why.cause()).as_bytes(),
                 );
             }
             Err(_) => {}
         }
+        self.failed_reports.set(failed);
     }
 
-    fn append(&self, addition: Addition<'_>) -> io::Result<()> {
+    fn append(&self, addition: Addition<'_>) -> Result<(), AppendError> {
         let mut options = OpenOptions::new();
         options.append(true).create(true);
-        let entry = match addition {
-            Addition::Collector => return options.open(self.lib.join(STATS)).map(drop),
-            Addition::Note(note, line) => {
-                let mut file = options.open(self.lib.join(note.file()))?;
-                let line = line.behind(file.metadata()?.len());
-                return file.write_all(line.map_err(|Full| io::Error::other("it is full"))?);
+        let (path, private) = match &addition {
+            Addition::Collector => {
+                return options.open(self.lib.join(STATS)).map(drop).map_err(AppendError::Open);
             }
-            Addition::Report(entry) => entry,
+            Addition::Note(note, _) => (self.lib.join(note.file()), false),
+            Addition::Report(entry) => (self.lib.join(entry.report().file()), true),
+            Addition::Action(line) => (self.lib.join("../logs").join(line.file()), true),
         };
-        let mut file = options
-            .mode(0o600)
-            .custom_flags(machine::install::REPORT_FLAGS)
-            .open(self.lib.join(entry.report().file()))?;
-        let current = file.metadata()?;
-        if !current.is_file() || current.nlink() != 1 {
-            return Err(io::Error::other("expected an ordinary, separate report"));
+        if private {
+            options
+                .mode(0o600)
+                .custom_flags(machine::install::REPORT_FLAGS);
+        }
+        // The four action files use the old a+ access.
+        options.read(matches!(&addition, Addition::Action(_)));
+        let mut file = options.open(path).map_err(AppendError::Open)?;
+        let current = file.metadata().map_err(AppendError::Write)?;
+        if private && (!current.is_file() || current.nlink() != 1) {
+            return Err(AppendError::Write(io::Error::other(
+                "expected an ordinary, separate report",
+            )));
         }
         // Never widen an old permission. A previous report may have been readable by others.
-        if current.mode() & 0o077 != 0 {
+        if private && current.mode() & 0o077 != 0 {
             let mut mode = current.permissions();
             mode.set_mode(current.mode() & 0o600);
-            file.set_permissions(mode)?;
+            file.set_permissions(mode).map_err(AppendError::Write)?;
         }
-        let line = entry
-            .behind(current.len())
-            .map_err(|Full| io::Error::other("it is full"))?;
+        let line = match &addition {
+            Addition::Collector => return Ok(()),
+            Addition::Note(_, line) => line.behind(current.len()).map(Some),
+            Addition::Report(entry) => entry.behind(current.len()),
+            Addition::Action(line) => line.behind(current.len()).map(Some),
+        }
+        .map_err(|Full| AppendError::Write(io::Error::other("it is full")))?;
         match line {
             None => file.set_len(0),
             Some(line) => file.write_all(line),
         }
+        .map_err(AppendError::Write)
     }
 
     /// The end of what is written there.
