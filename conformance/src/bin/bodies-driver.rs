@@ -141,7 +141,8 @@ impl Server for Cpp {
         };
         self.clients.insert(name.to_owned(), client);
         assert!(self.plays(client), "{name} does not get into the game");
-        self.game.ask(&format!("mark {} {}", full(name), sign(name)));
+        self.game
+            .ask(&format!("mark {} {}", full(name), sign(name)));
         let (name, thing) = (full(name), THINGS[number(name)]);
         for request in [
             format!("set {name} trust 9"),

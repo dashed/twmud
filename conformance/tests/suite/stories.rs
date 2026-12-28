@@ -6626,9 +6626,17 @@ fn programs(seed: u64) -> History {
         )
         // A refusal for the teams and a refusal for the god. Neither starts a fight.
         .log_in(GOD)
-        .step("the referee comes", &[(GOD, "pkill arena"), (GOD, "knock")], 8)
+        .step(
+            "the referee comes",
+            &[(GOD, "pkill arena"), (GOD, "knock")],
+            8,
+        )
         .step("two colours", &[(ANN, "knock"), (ANN, "hit propgod")], 8)
-        .step("one colour", &[(ANN, "say clearflag"), (ANN, "hit propgod")], 8)
+        .step(
+            "one colour",
+            &[(ANN, "say clearflag"), (ANN, "hit propgod")],
+            8,
+        )
         .stop()
 }
 

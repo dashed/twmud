@@ -215,7 +215,9 @@ fn replacements(mut land: Land) {
         Owner::Item(scene.items[0]),
         Owner::Room(scene.rooms[1]),
     ] {
-        scene.world.leaves_variable(old, b"before", Value::Number(1));
+        scene
+            .world
+            .leaves_variable(old, b"before", Value::Number(1));
         for who in [ann, ben] {
             scene
                 .world

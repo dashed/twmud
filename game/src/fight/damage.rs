@@ -663,14 +663,18 @@ mod proofs {
         let [one, other]: [i64; 2] = kani::any();
         let shot: bool = kani::any();
         let way = if shot { Way::FromAfar } else { Way::ByHand };
-        let spare = flag_protects(way, at.map(RoomNumber), || {
-            [one, other].map(Team::number)
-        });
+        let spare = flag_protects(way, at.map(RoomNumber), || [one, other].map(Team::number));
 
         let field = matches!(at, Some(33300..=33398));
         assert!(spare == (!shot && field && one != 0 && one == other));
-        kani::cover!(spare && one < 0 && at == Some(33300), "negative at the start");
+        kani::cover!(
+            spare && one < 0 && at == Some(33300),
+            "negative at the start"
+        );
         kani::cover!(spare && one > 0 && at == Some(33398), "positive at the end");
-        kani::cover!(shot && field && one == other && one != 0, "a shot at a teammate");
+        kani::cover!(
+            shot && field && one == other && one != 0,
+            "a shot at a teammate"
+        );
     }
 }
