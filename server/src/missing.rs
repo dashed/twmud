@@ -30,7 +30,6 @@ parts! {
     ListOfKillings "the file of who has killed whom",
     Loading "a god loads programs from their files (`load`)",
     Renaming "a god gives a player a new name (string char NAME name)",
-    SpecialProcedures "what some monsters do in their turns",
     Whod "a second port says who plays (WHOD)",
 }
 

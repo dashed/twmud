@@ -293,6 +293,18 @@ const fn way(what: Skill) -> Option<Way> {
     })
 }
 
+/// The same choice as in goes_off. A skill used like a command needs a feat, too.
+pub(super) const fn can_use(what: Skill) -> bool {
+    match way(what) {
+        Some(Way::Uses(_) | Way::UsesDescription | Way::CallsBySkill) => feats::feat(what).is_some(),
+        Some(_) => true,
+        None => false,
+    }
+}
+
+// The city guard can also call this one from outside the tables.
+const _: () = assert!(can_use(Skill::Rescue));
+
 /// Whoever acts here does it now, and this is whom it is of use for. Nothing has happened if nothing
 /// here can do it yet.
 pub fn goes_off(

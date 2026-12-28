@@ -85,7 +85,7 @@ impl Habit {
     }
 }
 
-/// None if this procedure is no such thing, or needs a spell that nothing here can do yet.
+/// None if this procedure has no such habit.
 pub(super) const fn of(procedure: Compiled) -> Option<Habit> {
     Some(match procedure {
         Compiled::Acidcaster => Habit::new(Does::Best(

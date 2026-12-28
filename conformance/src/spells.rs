@@ -1858,8 +1858,7 @@ impl Scene {
         server_turn(server, 0, MonsterNumber(kind), seed)
     }
 
-    /// The same with `game::monsters`. None if nothing there can do yet what this procedure does, or what
-    /// comes of it.
+    /// The same in Rust. None if a choice had no action. The comparison rejects this.
     pub fn ours_turns(&self, kind: MonsterNumber, seed: u64) -> Option<(Seen, bool)> {
         Ours::new(self, seed).turn(kind)
     }
@@ -2209,7 +2208,7 @@ fn turn_result(server: &mut Program, command: &str) -> (Seen, bool) {
 impl Ours<'_> {
     fn turn(&mut self, kind: MonsterNumber) -> Option<(Seen, bool)> {
         // Whoever is gone by then had a turn.
-        let is_all = match procedures::as_listed(self, kind)? {
+        let is_all = match procedures::as_listed(self, kind) {
             Ok(Procedure::Everything(_)) | Err(Gone) => true,
             Ok(Procedure::GoesOn(_)) => false,
             Ok(Procedure::Missing) => unreachable!("it has one"),

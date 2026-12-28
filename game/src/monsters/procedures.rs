@@ -29,6 +29,20 @@ macro_rules! procedures {
 
         impl Compiled {
             pub const ALL: &[Compiled] = &[ShopKeeper, $($name),*];
+
+            // Adding a procedure without giving it a turn fails at compile time.
+            fn turn(self) -> Turn {
+                match self {
+                    ShopKeeper => {
+                        const KEEPER: Turn = turn_of(ShopKeeper).expect("a turn for the keeper");
+                        KEEPER
+                    }
+                    $($name => {
+                        const THIS: Turn = turn_of($name).expect(concat!("a turn for ", stringify!($name)));
+                        THIS
+                    })*
+                }
+            }
         }
 
         /// What the list says of this kind, also for one that keeps a shop. Of a kind that is in two lines
@@ -88,6 +102,63 @@ pub fn start(world: &mut World, who: CharacterId) {
     }
 }
 
+/// What remains after a procedure has had its own chance to act first.
+const fn ordinary(procedure: Compiled) -> Compiled {
+    match procedure {
+        TyrsisMagician => MagicUser2,
+        RivendellGuard => PaladinGuildmasters,
+        Golgar => MagicUser,
+        Shaman => GenericCleric,
+        RepairGuy => GenericWarrior,
+        BountyHunter => AlkianWarrior,
+        _ => procedure,
+    }
+}
+
+// Most turns come from the three tables. Only the ones with their own
+// code below need a name here. The match in turn must cover every name.
+macro_rules! turns {
+    ($($name:ident)+) => {
+        enum Turn {
+            Abilities(&'static abilities::Abilities),
+            Habit(habits::Habit),
+            Guard(guards::Guard),
+            Wait(fn(Here) -> Procedure),
+            $($name,)+
+        }
+
+        const fn turn_of(procedure: Compiled) -> Option<Turn> {
+            let procedure = ordinary(procedure);
+            if let Some(table) = table::of(procedure) {
+                return Some(Turn::Abilities(table));
+            }
+            if let Some(habit) = habits::of(procedure) {
+                return Some(Turn::Habit(habit));
+            }
+            if let Some(guard) = guards::of(procedure) {
+                return Some(Turn::Guard(guard));
+            }
+            Some(match procedure {
+                // These wait for a command. Some take the whole turn even then.
+                AstralPool | AvatarMallune | Blocker | LiquidProc | MobHeroRing
+                | MonkGuildmasters | PracticeMaster | ShifterGuildmasters | Tormentor => {
+                    Turn::Wait(Procedure::GoesOn)
+                }
+                AllClasses | GenericShifter => Turn::Wait(Procedure::Everything),
+                $($name => Turn::$name,)+
+                _ => return None,
+            })
+        }
+    };
+}
+
+turns! {
+    Aggressive BreathWeapon CocoonProc DeliveryBeast DeliveryElf DungeonMaster Fido Flame
+    GateProc Ghostsoldier Herohunter Jabberwocky Janitor Jugglernaut Keystone Lattimore
+    LoneTroll MagicUser Mayor Mindflayer NudgeNudge Regenerator Replicant Ringwraith
+    RustMonster StatTeller TempleLabrynthLiar TempleLabrynthSentry Thief Trapper Trogcook Troguard
+}
+
 /// What one turn can ask of the rest of the game.
 pub trait Scene:
     abilities::Scene
@@ -104,9 +175,9 @@ pub trait Scene:
 {
 }
 
-/// Whoever is of this kind has a turn, as every thirty pulses in peace and in each round of a fight. None if
-/// nothing here can do yet what it does then.
-pub fn turn(scene: &mut impl Scene, kind: MonsterNumber) -> Option<Result<Procedure, Gone>> {
+/// Every thirty pulses in peace and in each round of a fight. Missing means the
+/// monster has the flag but its kind has no assignment in this world.
+pub fn turn(scene: &mut impl Scene, kind: MonsterNumber) -> Result<Procedure, Gone> {
     let selected = of_kind(scene.world(), scene.player(), kind);
     perform(scene, kind, selected)
 }
@@ -116,7 +187,7 @@ pub trait Driver: Scene {}
 
 /// Like turns in drive/spells.c, choose the procedure directly from mob_specials.
 /// The actor keeps its own body, abilities and place in the world.
-pub fn as_listed(scene: &mut impl Driver, kind: MonsterNumber) -> Option<Result<Procedure, Gone>> {
+pub fn as_listed(scene: &mut impl Driver, kind: MonsterNumber) -> Result<Procedure, Gone> {
     perform(scene, kind, listed(kind))
 }
 
@@ -124,78 +195,72 @@ fn perform(
     scene: &mut impl Scene,
     kind: MonsterNumber,
     selected: Option<Compiled>,
-) -> Option<Result<Procedure, Gone>> {
+) -> Result<Procedure, Gone> {
     let who = scene.player();
-    let procedure = match selected {
-        Some(TyrsisMagician) => {
+    let Some(procedure) = selected else {
+        return Ok(Procedure::Missing);
+    };
+    match procedure {
+        TyrsisMagician => {
             // Before checking whether it can cast. The ordinary command
             // can still fail, or there can be no ball. Either takes the turn.
             if scene.world().opponent(who).is_some() && scene.random().number(0, 1) != 0 {
                 scene.does(who, b"use ball", Whose::HANDED_ON);
-                return Some(scene.world().still_there(who).map(Procedure::Everything));
+                return scene.world().still_there(who).map(Procedure::Everything);
             }
-            MagicUser2
         }
-        Some(RivendellGuard) => {
+        RivendellGuard => {
             if scene.world().opponent(who).is_none()
                 && let Some(result) = guards::attacks_evil(scene, who)
             {
-                return Some(result);
+                return result;
             }
-            // The very same two sets in a fight and one set in peace. It
-            // begins with the mana of an ordinary paladin, see start_of.
-            PaladinGuildmasters
         }
-        Some(Golgar) => {
+        Golgar => {
             if let Some(done) = super::trogs::visits(scene, who) {
-                return Some(done);
+                return done;
             }
-            MagicUser
         }
-        Some(Shaman) => {
+        Shaman => {
             if super::trogs::calls(scene, who) {
-                return Some(scene.world().still_there(who).map(Procedure::Everything));
+                return scene.world().still_there(who).map(Procedure::Everything);
             }
-            GenericCleric
         }
-        Some(procedure) => {
-            if procedure == BountyHunter
-                && scene.world().opponent(who).is_none()
+        BountyHunter => {
+            if scene.world().opponent(who).is_none()
                 && let Some(result) = guards::bounty(scene, who)
             {
-                return Some(result);
+                return result;
             }
-            acts_as(procedure, kind)
         }
-        None => return Some(Ok(Procedure::Missing)),
-    };
-    if let Some(table) = table::of(procedure) {
-        return Some(abilities::turn(scene, who, table));
+        _ => {}
     }
-    if let Some(habit) = habits::of(procedure) {
-        return Some(habits::turn(scene, who, habit));
-    }
-    if let Some(guard) = guards::of(procedure) {
-        return guards::turn(scene, who, &guard);
-    }
-    match procedure {
-        Aggressive => return Some(super::prey::ambush(scene, who)),
-        BreathWeapon => return Some(breath_weapon(scene, who)),
-        Mindflayer => {
+    match at_post(procedure, kind).turn() {
+        Turn::Abilities(table) => abilities::turn(scene, who, table),
+        Turn::Habit(habit) => habits::turn(scene, who, habit),
+        Turn::Guard(guard) => guards::turn(scene, who, &guard),
+        Turn::Wait(does) => scene.world().still_there(who).map(does),
+        Turn::Aggressive => super::prey::ambush(scene, who),
+        Turn::BreathWeapon => breath_weapon(scene, who),
+        Turn::Mindflayer => {
             use crate::skills::{Skill, feats};
             use rules::position::Position;
             let world = scene.world();
             if !world.is_awake(who)
                 || world.opponent(who).is_none()
                 || world
-                    .character(who)?
+                    .character(who)
+                    .ok_or(Gone)?
                     .life()
                     .position()
                     .is_below(Position::Fighting)
             {
-                return Some(world.still_there(who).map(Procedure::GoesOn));
+                return world.still_there(who).map(Procedure::GoesOn);
             }
-            let borrowed = scene.world_mut().for_blast(who)?;
+            const _: () = assert!(feats::feat(Skill::Blast).is_some());
+            let Some(borrowed) = scene.world_mut().for_blast(who) else {
+                return scene.world().still_there(who).map(Procedure::GoesOn);
+            };
             let tried = if scene
                 .world()
                 .skill_of(who, Skill::Blast)
@@ -207,54 +272,53 @@ fn perform(
                 Ok(())
             };
             borrowed.gives_back(scene.world_mut());
-            tried.ok()?;
-            return Some(scene.world().still_there(who).map(Procedure::Everything));
+            debug_assert!(tried.is_ok(), "blast has a feat");
+            scene.world().still_there(who).map(Procedure::Everything)
         }
-        Mayor => return Some(super::mayor::turn(scene, who)),
-        DeliveryElf => return Some(super::delivery::elf(scene, who)),
-        DeliveryBeast => return Some(super::delivery::beast(scene, who)),
-        Fido => return Some(scavengers::turn(scene, who)),
-        GateProc => return Some(crate::gateways::gates::turn(scene, who)),
-        RustMonster => return Some(scavengers::rusts(scene, who)),
-        MagicUser => return Some(super::mage::turn(scene)),
-        Troguard => return guards::cave(scene),
-        Ghostsoldier => return guards::outpost::soldier(scene),
-        Keystone => return guards::outpost::captain(scene),
-        Lattimore => return Some(super::lattimore::turn(scene, who)),
-        NudgeNudge => return Some(super::nudge::turn(scene, who)),
-        Trapper => return Some(super::trapper::turn(scene, who)),
-        Trogcook => return Some(super::trogs::cooks(scene, who)),
-        Flame | Jabberwocky if scene.world().opponent(who).is_some() => {
+        Turn::Mayor => super::mayor::turn(scene, who),
+        Turn::DeliveryElf => super::delivery::elf(scene, who),
+        Turn::DeliveryBeast => super::delivery::beast(scene, who),
+        Turn::Fido => scavengers::turn(scene, who),
+        Turn::GateProc => crate::gateways::gates::turn(scene, who),
+        Turn::RustMonster => scavengers::rusts(scene, who),
+        Turn::MagicUser => super::mage::turn(scene),
+        Turn::Troguard => guards::cave(scene),
+        Turn::Ghostsoldier => guards::outpost::soldier(scene),
+        Turn::Keystone => guards::outpost::captain(scene),
+        Turn::Lattimore => super::lattimore::turn(scene, who),
+        Turn::NudgeNudge => super::nudge::turn(scene, who),
+        Turn::Trapper => super::trapper::turn(scene, who),
+        Turn::Trogcook => super::trogs::cooks(scene, who),
+        Turn::Flame | Turn::Jabberwocky => {
             use rules::position::Position;
-            let position = scene.world().character(who)?.life().position();
+            if scene.world().opponent(who).is_none() {
+                return scene.world().still_there(who).map(Procedure::GoesOn);
+            }
+            let position = scene.world().character(who).ok_or(Gone)?.life().position();
             if position.is_above(Position::Stunned) && position.is_below(Position::Fighting) {
                 crate::fight::gets_up(scene, who);
             } else {
-                super::fighter::fights(scene).ok()?;
+                super::fighter::fights(scene);
             }
-            return Some(scene.world().still_there(who).map(Procedure::Everything));
+            scene.world().still_there(who).map(Procedure::Everything)
         }
-        DungeonMaster => return Some(super::dungeon::turn(scene, who, kind)),
-        Herohunter => return Some(wraiths::turn(scene, who)),
-        Jugglernaut => return Some(super::juggling::turn(scene, who)),
-        Ringwraith => return Some(wraiths::one_ring(scene, who)),
-        Janitor => return Some(scavengers::janitor(scene, who)),
-        LoneTroll => return Some(scavengers::troll(scene, who)),
-        StatTeller => return Some(super::palm::turn(scene, who)),
-        TempleLabrynthLiar => return Some(labyrinth::liar(scene, who)),
-        TempleLabrynthSentry => return Some(labyrinth::sentry(scene, who)),
-        Thief => return Some(thieves::turn(scene, who)),
-        Regenerator => return Some(super::recovering::regenerates(scene, who)),
-        Replicant => return Some(super::recovering::splits(scene, who)),
-        CocoonProc => {
+        Turn::DungeonMaster => super::dungeon::turn(scene, who, kind),
+        Turn::Herohunter => wraiths::turn(scene, who),
+        Turn::Jugglernaut => super::juggling::turn(scene, who),
+        Turn::Ringwraith => wraiths::one_ring(scene, who),
+        Turn::Janitor => scavengers::janitor(scene, who),
+        Turn::LoneTroll => scavengers::troll(scene, who),
+        Turn::StatTeller => super::palm::turn(scene, who),
+        Turn::TempleLabrynthLiar => labyrinth::liar(scene, who),
+        Turn::TempleLabrynthSentry => labyrinth::sentry(scene, who),
+        Turn::Thief => thieves::turn(scene, who),
+        Turn::Regenerator => super::recovering::regenerates(scene, who),
+        Turn::Replicant => super::recovering::splits(scene, who),
+        Turn::CocoonProc => {
             shapes::regenerates(scene, who);
-            return Some(scene.world().still_there(who).map(Procedure::Everything));
+            scene.world().still_there(who).map(Procedure::Everything)
         }
-        _ => (),
     }
-    let fights = scene.world().opponent(who).is_some();
-    let does = does_nothing(procedure, fights)?;
-    Some(scene.world().still_there(who).map(does))
 }
 
 /// BreathWeapon in spec_breath.c. In a fight the turn is taken even if there is
@@ -267,23 +331,10 @@ fn breath_weapon(scene: &mut impl Magic, who: CharacterId) -> Result<Procedure, 
     scene.world().still_there(who).map(Procedure::Everything)
 }
 
-/// Whether the rest of its turn is left, for one that does nothing by itself. None if it does something.
-const fn does_nothing(procedure: Compiled, fights: bool) -> Option<fn(Here) -> Procedure> {
-    Some(match procedure {
-        // They wait for somebody who types a command.
-        AstralPool | AvatarMallune | Blocker | LiquidProc | MobHeroRing | MonkGuildmasters
-        | PracticeMaster | ShifterGuildmasters | Tormentor => Procedure::GoesOn,
-        Flame | Jabberwocky if !fights => Procedure::GoesOn,
-        AllClasses | GenericShifter => Procedure::Everything,
-        _ => return None,
-    })
-}
-
-/// The same procedure on being made and in every turn, besides what they do for a command.
-fn acts_as(procedure: Compiled, kind: MonsterNumber) -> Compiled {
+/// A guild guard takes the abilities of the post it guards, both at
+/// creation and on its turn. The hound of Hades has no such abilities.
+fn at_post(procedure: Compiled, kind: MonsterNumber) -> Compiled {
     match procedure {
-        RepairGuy => GenericWarrior,
-        BountyHunter => AlkianWarrior,
         Blocker => super::blockers::fights_as(kind),
         _ => procedure,
     }
@@ -297,7 +348,8 @@ fn start_of(procedure: Compiled, kind: MonsterNumber) -> Option<Start> {
             GenericWarrior
         }
         RivendellGuard => GenericPaladin,
-        _ => acts_as(procedure, kind),
+        RepairGuy | BountyHunter => ordinary(procedure),
+        _ => at_post(procedure, kind),
     };
     let all = &[
         Mage,

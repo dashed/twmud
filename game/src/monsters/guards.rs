@@ -155,17 +155,19 @@ pub(super) const fn of(procedure: Compiled) -> Option<Guard> {
     })
 }
 
-/// It has a turn, or a round of its fight. None if nothing here can do yet what it does then.
+/// It has a turn, or a round of its fight.
 pub(super) fn turn(
     scene: &mut (impl Scene + crate::socials::Acting),
     who: CharacterId,
     guard: &Guard,
-) -> Option<Result<Procedure, Gone>> {
+) -> Result<Procedure, Gone> {
     if scene.world().opponent(who).is_none() {
-        return Some(watches(scene, who, guard));
+        return watches(scene, who, guard);
     }
     calls(scene, who, guard);
-    table::of(Compiled::GenericWarrior).map(|warrior| abilities::turn(scene, who, warrior))
+    const WARRIOR: &abilities::Abilities =
+        table::of(Compiled::GenericWarrior).expect("a guard fights as a warrior");
+    abilities::turn(scene, who, WARRIOR)
 }
 
 /// It is in a fight, and calls for help. Nothing is heard where there is no sound, and nobody comes then.
@@ -547,26 +549,24 @@ mod proofs {
     }
 }
 
-fn fights_or_rises(scene: &mut (impl Scene + Played), who: CharacterId) -> Option<()> {
-    if scene.world().character(who)?.life().position().number() == Position::Fighting as i8 {
-        super::fighter::fights(scene).ok()?;
+fn fights_or_rises(scene: &mut (impl Scene + Played), who: CharacterId) -> Result<(), Gone> {
+    let position = scene.world().character(who).ok_or(Gone)?.life().position();
+    if position.number() == Position::Fighting as i8 {
+        super::fighter::fights(scene);
     } else {
         gets_up(scene, who);
     }
-    Some(())
+    Ok(())
 }
 
 /// `troguard`. It stands or fights before calling the others. Even a
 /// hidden invader can be the best of those who came into the cave.
-pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure, Gone>> {
+pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Result<Procedure, Gone> {
     let who = scene.player();
     let world = scene.world();
-    let here = match world.still_there(who) {
-        Ok(here) => here,
-        Err(gone) => return Some(Err(gone)),
-    };
+    let here = world.still_there(who)?;
     if !world.is_awake(who) {
-        return Some(Ok(Procedure::GoesOn(here)));
+        return Ok(Procedure::GoesOn(here));
     }
     if world.opponent(who).is_some() {
         fights_or_rises(scene, who)?;
@@ -583,23 +583,21 @@ pub(super) fn cave(scene: &mut (impl Scene + Played)) -> Option<Result<Procedure
                 );
             }
         }
-        return Some(scene.world().still_there(who).map(Procedure::Everything));
+        return scene.world().still_there(who).map(Procedure::Everything);
     }
     if scene.is_peaceful_around(who) {
-        return Some(Ok(Procedure::GoesOn(here)));
+        return Ok(Procedure::GoesOn(here));
     }
     let Some(whom) = intruder(scene, who, Watch::Cave) else {
-        return Some(Ok(Procedure::GoesOn(here)));
+        return Ok(Procedure::GoesOn(here));
     };
     cries_out(
         scene,
         &Act::new("$n screams 'Die invading scum! Take that!'", who),
     );
-    Some(
-        scene
-            .strikes(who, whom, Blow::Plain)
-            .map(Procedure::Everything),
-    )
+    scene
+        .strikes(who, whom, Blow::Plain)
+        .map(Procedure::Everything)
 }
 
 #[derive(Clone, Copy)]

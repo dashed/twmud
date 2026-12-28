@@ -53,7 +53,7 @@ fn each_kind_has_the_procedure_of_the_server() {
         };
         let own = of(&world, who);
         let name = own.map(|own| format!("{own:?}").to_lowercase());
-        // Of all these, only some take commands so far.
+        // Only these procedures take commands.
         let takes = match name.as_deref() {
             Some("statteller") => Some(Procedure::PalmReader),
             Some("practicemaster") => Some(Procedure::PracticeMaster),

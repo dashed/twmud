@@ -614,32 +614,29 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         assert_eq!((told, took), (blinks, blinks));
         assert_eq!(scene.ours_turns(kind, 12), Some((seen, took)));
     }
-    drop(server);
-
-    let mut here = BTreeMap::new();
-    reaches(&[], 20, occasion, |(scene, seed)| {
-        for (procedure, kind) in &all {
-            if scene.ours_turns(*kind, seed).is_some() {
-                here.insert(*procedure, *kind);
-            }
-        }
-    });
-    // Some have only their quiet turn. An opponent in every draw
-    // must not hide these from the comparison.
-    let idle = Person {
+    // The first blocker has no post. A resting guild guard gets up on
+    // its turn even without an enemy. The hound of Hades stays down.
+    let guard = Person {
+        position: Position::Resting,
         is_away: true,
         ..crate::spells::somebody().of_kind(KINDS[0].0)
     };
-    let quiet = crate::spells::in_a_field(vec![idle]);
-    for (&which, &kind) in &all {
-        if let std::collections::btree_map::Entry::Vacant(slot) = here.entry(which)
-            && quiet.ours_turns(kind, 1).is_some()
-        {
-            slot.insert(kind);
-        }
+    let field = crate::spells::in_a_field(vec![guard]);
+    for (number, rises) in [(1172, false), (3027, true), (3032, true), (13757, false)] {
+        let kind = MonsterNumber(number);
+        assert_eq!(listed(kind), Some(Compiled::Blocker));
+        let (seen, took) = field.server_turns(&mut server, kind, 12);
+        assert_eq!(took, rises, "{number}");
+        assert_eq!(seen.people[0].position == Position::Standing as i64, rises);
+        assert_eq!(field.ours_turns(kind, 12), Some((seen, took)), "{number}");
     }
-    let here: Vec<(Compiled, MonsterNumber)> = here.into_iter().collect();
-    println!("{here:?}");
+    drop(server);
+
+    let here: Vec<_> = all
+        .iter()
+        .map(|(&procedure, &kind)| (procedure, kind))
+        .collect();
+    assert_eq!(here.len() + 1, Compiled::ALL.len());
     assert_eq!(here.len(), HERE);
     let expected = [
         "it does something to its enemy",
@@ -736,9 +733,8 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
                 continue;
             }
             let server = extra.get_or_insert_with(rig);
-            if compared_turn(server, which, &scene, cast).is_some() {
-                *count += 1;
-            }
+            compared_turn(server, which, &scene, cast);
+            *count += 1;
         }
     }
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
@@ -3939,8 +3935,7 @@ fn a_dog_eats_what_it_eats_in_the_server() {
 
 type Occasion = ((Compiled, MonsterNumber), (Scene, u64));
 
-/// So many turns are the same in both servers, but for those that need what is missing here. Says how often
-/// each procedure had one.
+/// Every turn agrees with the server. Count how often each procedure had one.
 fn agree(
     expected: &[&str],
     cases: u64,
@@ -3948,16 +3943,12 @@ fn agree(
 ) -> BTreeMap<Compiled, u32> {
     let mut server = rig();
     let mut turns: BTreeMap<Compiled, u32> = BTreeMap::new();
-    let mut missing: u32 = 0;
     reaches(
         expected,
         cases,
         occasions,
         |((procedure, kind), (scene, seed))| {
-            let Some(theirs) = compared_turn(&mut server, (procedure, kind), &scene, seed) else {
-                missing += 1;
-                return;
-            };
+            let theirs = compared_turn(&mut server, (procedure, kind), &scene, seed);
             for outcome in what_came(&scene, &theirs) {
                 if expected.contains(&outcome) {
                     cover(true, outcome);
@@ -3966,12 +3957,7 @@ fn agree(
             *turns.entry(procedure).or_default() += 1;
         },
     );
-    let compared: u32 = turns.values().sum();
-    println!("{turns:?}, and {missing} of {compared} needed what is missing");
-    assert!(
-        missing < compared / 8,
-        "too few are compared: {missing} needed what is missing"
-    );
+    println!("{turns:?}");
     turns
 }
 
@@ -3980,11 +3966,13 @@ fn compared_turn(
     (procedure, kind): (Compiled, MonsterNumber),
     scene: &Scene,
     seed: u64,
-) -> Option<Seen> {
+) -> Seen {
     let theirs = scene.server_turns(server, kind, seed);
-    let ours = scene.ours_turns(kind, seed)?;
+    let ours = scene
+        .ours_turns(kind, seed)
+        .expect("a choice has an action");
     assert_eq!(ours, theirs, "{procedure:?}");
-    Some(theirs.0)
+    theirs.0
 }
 
 fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {

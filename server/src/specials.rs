@@ -4,8 +4,8 @@
 //! room buys anything, sells corpses or pets, clears its floor or hears prayers, a portal or a berry leads to
 //! another room, and somebody comes out of a lamp.
 //!
-//! Monsters take their turns in `game::monsters::procedures`. An unported turn counts as
-//! `Part::SpecialProcedures`. A missing procedure for a room or item takes no command.
+//! Monsters take their turns in `game::monsters::procedures`. A room or item
+//! without a procedure takes no command.
 
 use std::collections::BTreeMap;
 

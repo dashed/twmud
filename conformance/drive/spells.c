@@ -1799,8 +1799,8 @@ static void turns(void)
     for (struct special_proc_entry *one = mob_specials; one->vnum; one++)
         if (one->vnum == kind) procedure = one->proc;
     if (!procedure) exit(5);
-    /* This procedure reads the virtual number from the actor itself. */
-    if (procedure == dungeon_master) {
+    /* These procedures read the virtual number from the actor itself. */
+    if (procedure == dungeon_master || procedure == blocker) {
         int last = top_of_mobt;
         top_of_mobt = kinds_of_monsters;
         ch->nr = real_mobile(kind);

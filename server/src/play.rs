@@ -812,9 +812,8 @@ impl<P> abilities::Scene for Play<'_, P> {
 
     fn sets_off(&mut self, who: CharacterId, what: Skill, on: CharacterId) {
         let mut play = self.playing_as(who, Whose::HANDED_ON);
-        if abilities::goes_off(&mut play, what, on).is_err() {
-            self.is_missing(Part::SpecialProcedures);
-        }
+        let tried = abilities::goes_off(&mut play, what, on);
+        debug_assert!(tried.is_ok(), "each choice has an action");
     }
 }
 
@@ -824,10 +823,7 @@ impl<P> monsters::Scene for Play<'_, P> {
             return Ok(Procedure::Missing);
         };
         let mut play = self.playing_as(who, Whose::HANDED_ON);
-        procedures::turn(&mut play, kind).unwrap_or_else(|| {
-            self.is_missing(Part::SpecialProcedures);
-            self.game.world.still_there(who).map(Procedure::GoesOn)
-        })
+        procedures::turn(&mut play, kind)
     }
 
     fn runs_programs(&mut self, who: CharacterId) -> Result<Here, Gone> {

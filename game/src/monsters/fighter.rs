@@ -2,7 +2,7 @@
 //! monster. Whoever fights in its shape has their own training.
 
 use crate::random::Random;
-use crate::skills::feats::{self, NotHere};
+use crate::skills::feats;
 use crate::skills::{Known, Played, Skill};
 use crate::slot::Slot;
 use crate::world::flags::MonsterFlags;
@@ -28,7 +28,7 @@ impl Move {
         }
     }
 
-    pub fn teaches(self) -> Skill {
+    pub const fn teaches(self) -> Skill {
         match self {
             Self::Berserk => Skill::Berserk,
             Self::Bash => Skill::Bash,
@@ -47,7 +47,7 @@ impl Move {
         begins + 4 * i32::from(level)
     }
 
-    fn tries(self) -> Skill {
+    const fn tries(self) -> Skill {
         // The server calls do_bash with command zero here. That is
         // trip, even though what the fighter just learned is bash.
         match self {
@@ -57,31 +57,41 @@ impl Move {
     }
 }
 
-pub(super) fn fights(scene: &mut impl Played) -> Result<(), NotHere> {
+// Check the command it tries, including trip when it learned bash.
+const _: () = {
+    let mut i = 0;
+    while i < Move::ALL.len() {
+        assert!(feats::feat(Move::ALL[i].tries()).is_some());
+        i += 1;
+    }
+};
+
+pub(super) fn fights(scene: &mut impl Played) {
     let who = scene.player();
     let world = scene.world();
     let Some(enemy) = world.opponent(who) else {
-        return Ok(());
+        return;
     };
     let timid = world
         .character(who)
         .is_some_and(|is| is.traits().flags.has(MonsterFlags::WIMPY));
     let choice = Move::drawn(scene.random().number(1, 4));
     if choice == Move::Berserk && timid && scene.random().number(1, 15) != 5 {
-        return Ok(());
+        return;
     }
     let world = scene.world();
     let armed = world.worn(who, Slot::Wielded).is_some();
     let known = Known::percent(choice.percent(world.level_of(who), armed));
     let taught = choice.teaches();
     if !scene.world_mut().gets_skill(who, taught, known) {
-        return Ok(());
+        return;
     }
-    if choice == Move::Berserk {
+    let tried = if choice == Move::Berserk {
         feats::uses(scene, choice.tries(), b"")
     } else {
         feats::by_description(scene, choice.tries(), enemy)
-    }
+    };
+    debug_assert!(tried.is_ok(), "every move has a feat");
 }
 
 #[cfg(kani)]

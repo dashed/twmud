@@ -54,6 +54,15 @@ impl More {
 macro_rules! tables {
     ($($procedure:ident $mana:ident($more_mana:literal) $movement:ident($more_movement:literal)
         [$($class:ident)+] fight $([$($attack:ident)+])+ peace $([$($quiet:ident)+])*;)*) => {
+        // A monster must be able to carry out every choice the tables allow.
+        const _: () = {
+            use super::doing::can_use;
+            $(
+                $($(assert!(can_use(Skill::$attack));)+)+
+                $($(assert!(can_use(Skill::$quiet));)+)*
+            )*
+        };
+
         /// What monsters with this procedure can do, if that is all that it is for.
         pub const fn of(procedure: Compiled) -> Option<&'static Abilities> {
             Some(match procedure {
