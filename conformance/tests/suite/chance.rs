@@ -6,6 +6,7 @@ use std::process::Command;
 
 use conformance::asked::Asked;
 use conformance::evidence::{Id, Kind, Need, On};
+use conformance::monsters::abilities::{CASES, available, choice};
 use conformance::properties::{self, Property};
 use conformance::{repo, scratch};
 use ephyra::gens;
@@ -166,6 +167,34 @@ fn a_property_says_what_it_did() {
         ..need
     };
     assert!(paired(Vec::new(), local).is_empty());
+
+    // A second record for one monster skill cannot stand in for another, even with
+    // the same requested outcomes, and even when only one system supplied records.
+    let all = conformance::evidence::needs(include_str!("../../evidence.tsv")).unwrap();
+    let mut records = Vec::new();
+    for what in available() {
+        let mut row = property.clone();
+        row.test = "?".into();
+        (row.asked, row.ran) = (CASES, CASES);
+        row.outcomes.insert(choice(what), CASES);
+        records.push(row);
+    }
+    let skills = |host, records: &[Property]| {
+        properties::judge(&only, &[(host, records.to_vec())], &all).0
+    };
+    let first = choice(available()[0]);
+    for host in [On::Linux, On::Macos] {
+        assert!(skills(host, &records).is_empty());
+        let mut fewer = records.clone();
+        fewer[0] = records[1].clone();
+        let missing = skills(host, &fewer);
+        assert!(matches!(missing.as_slice(), [problem] if problem.contains(&first)));
+        let mut short = records.clone();
+        short[0].outcomes.insert(first.clone(), CASES - 1);
+        assert_eq!(skills(host, &short), missing);
+    }
+    let read = properties::read(&format!("{}\n", records[0])).unwrap();
+    assert_eq!(read[0].test, first);
 
     // A replay token needs its seed, and no outcome can occur in more cases than ran.
     let mut broken = property.clone();

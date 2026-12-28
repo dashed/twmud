@@ -34,6 +34,26 @@ pub static ALL: LazyLock<Vec<(String, &Abilities)>> = LazyLock::new(|| {
         .collect()
 });
 
+/// A choice in both lists, even for different monsters, is compared just once.
+pub fn available() -> Vec<Skill> {
+    let tables = ALL.iter().map(|(_, with)| with);
+    let sets = tables.flat_map(|with| with.in_fight.iter().chain(with.in_peace));
+    let mut all: Vec<Skill> = sets.flat_map(|set| set.iter().copied()).collect();
+    all.sort_by_key(|what| what.number());
+    all.dedup();
+    all
+}
+
+/// Each choice is compared in at least this many situations.
+pub const CASES: u64 = 300;
+
+/// The generated input for one ability belongs to the skill, whichever worker ran it.
+pub const DOING: &str = "abilities::doing::";
+
+pub fn choice(what: Skill) -> String {
+    format!("{DOING}{what:?}")
+}
+
 fn snake_case(name: &str) -> String {
     let mut words = String::new();
     for letter in name.chars() {

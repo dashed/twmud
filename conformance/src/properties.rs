@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use crate::asked::Asked;
 use crate::evidence::{Need, On};
+use crate::monsters::abilities::{CASES, DOING, available, choice};
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
@@ -85,6 +86,17 @@ impl Property {
         })
     }
 
+    /// The two workers have no thread names. A skill is accounted for only by
+    /// its own comparison, and only if both games agreed on every case.
+    fn skill(&self) -> Option<&String> {
+        let mut marks = self
+            .outcomes
+            .iter()
+            .filter(|(key, _)| key.starts_with(DOING));
+        let (name, count) = marks.next()?;
+        (*count == self.ran && marks.next().is_none()).then_some(name)
+    }
+
     /// Why this shows less than the source asks for.
     fn wrong(&self) -> Option<String> {
         let Property {
@@ -116,7 +128,7 @@ impl fmt::Display for Property {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let line = json!({
             "at": self.at,
-            "test": self.test,
+            "test": self.skill().unwrap_or(&self.test),
             "asked": self.asked,
             "ran": self.ran,
             "replay": self.replay,
@@ -176,6 +188,23 @@ fn asks(line: &str) -> bool {
     })
 }
 
+/// These workers share one call site. Derive the obligations from the same tables
+/// as the two comparisons, including on a Mac with no Linux report beside it.
+fn missing_skills(rows: &[&Property], needs: &[Need]) -> Vec<String> {
+    let compared = |n: &Need| n.id.source == "suite" && n.id.name.starts_with(DOING);
+    if !needs.iter().any(compared) {
+        return Vec::new();
+    }
+    let full = rows.iter().filter(|row| row.asked == CASES);
+    let seen: BTreeSet<_> = full.filter_map(|row| row.skill()).collect();
+    available()
+        .into_iter()
+        .map(choice)
+        .filter(|name| !seen.contains(name))
+        .map(|name| format!("{name}: no record of {CASES} cases"))
+        .collect()
+}
+
 /// With both systems present, ask for the same property calls and outcome names from a Mac,
 /// except where the suite itself only runs on Linux. Seeds and retries may differ.
 fn missing_on_mac(runs: &[(On, Vec<Property>)], needs: &[Need]) -> Vec<String> {
@@ -214,6 +243,7 @@ pub fn judge(
         let ran: BTreeSet<&String> = all.iter().map(|property| &property.at).collect();
         let cases: u64 = all.iter().map(|property| property.ran).sum();
         let mut wrong: Vec<String> = all.iter().filter_map(|property| property.wrong()).collect();
+        wrong.extend(missing_skills(all, needs));
         let unknown = ran.iter().filter(|at| !places.contains(**at));
         wrong.extend(
             unknown.map(|at| format!("{at}: a property ran, and the source has none there")),

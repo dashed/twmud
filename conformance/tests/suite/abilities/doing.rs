@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use conformance::monsters::abilities::ALL;
+use conformance::monsters::abilities::{ALL, CASES, available, choice};
 use conformance::spells::{At, Body, Event, KINDS, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
@@ -17,13 +17,8 @@ use game::world::flags::{AffectFlags, MoreAffectFlags};
 use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches, two_at_once};
 
-/// A choice in both lists, even for different monsters, is compared just once.
 fn choices() -> (Vec<Skill>, Vec<Skill>) {
-    let tables = ALL.iter().map(|(_, with)| with);
-    let sets = tables.flat_map(|with| with.in_fight.iter().chain(with.in_peace));
-    let mut all: Vec<Skill> = sets.flat_map(|set| set.iter().copied()).collect();
-    all.sort_by_key(|what| what.number());
-    all.dedup();
+    let all = available();
     let peaceful = ALL.iter().flat_map(|(_, with)| with.in_peace);
     all.into_iter()
         .partition(|what| peaceful.clone().any(|set| set.contains(what)))
@@ -133,7 +128,6 @@ fn what_a_monster_chooses_only_in_a_fight() {
 /// same of it: what it says or shows, what comes of the spell or the skill, what it draws, and what it costs
 /// apart from what the engine takes for a spell.
 fn compare(here: Vec<Skill>, expected: &[&str]) {
-    const CASES: u64 = 300;
     println!("{} choices, {CASES} cases each", here.len());
     let mut outcomes: BTreeMap<&str, u64> = BTreeMap::new();
     let mut differ = Vec::new();
@@ -186,7 +180,10 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
         _ => &["somebody sees it do something"],
     };
     let occasions = move |g: &mut Source| occasion(g, what);
-    reaches(expected, cases, occasions, |(scene, whom, seed)| {
+    let compared = choice(what);
+    let mut labels = expected.to_vec();
+    labels.push(&compared);
+    reaches(&labels, cases, occasions, |(scene, whom, seed)| {
         let (theirs, _) = scene.server_goes(&mut server, what, whom, seed);
         for outcome in what_came(&scene, what, whom, &theirs) {
             if expected.contains(&outcome) {
@@ -199,6 +196,7 @@ fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static st
             Ok(theirs),
             "{what:?}, {whom}"
         );
+        cover(true, compared.as_str());
     });
 }
 
