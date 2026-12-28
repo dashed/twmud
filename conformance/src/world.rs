@@ -395,15 +395,19 @@ pub fn describe(world: &Definitions, seeds: &[u64]) -> String {
         lines.which = monster.number.0.into();
         let programs = world.programs.old.get(&monster.number);
         let programs = programs.map_or(&[][..], Vec::as_slice);
-        let name = index_name(monster.number.0, &monster.name);
-        describe_kind(&mut lines, place, &name, count.limit, programs);
+        describe_kind(
+            &mut lines,
+            place,
+            &monster.index_name,
+            count.limit,
+            programs,
+        );
         lines.script(world.programs.monsters.get(&monster.number));
     }
     lines.kind = "obj_index";
     for (place, (item, count)) in start.item_index().enumerate() {
         lines.which = item.number.0.into();
-        let name = index_name(item.number.0, &item.name);
-        describe_kind(&mut lines, place, &name, count.limit, &[]);
+        describe_kind(&mut lines, place, &item.index_name, count.limit, &[]);
         lines.script(world.programs.items.get(&item.number));
     }
     drop(start);
@@ -537,30 +541,6 @@ fn describe_exits(lines: &mut Lines, exits: &PerDirection<Option<game::world::te
         lines.put("exit.key", exit.key);
         lines.put("exit.to_room", exit.to);
     }
-}
-
-/// The name in the server's table, which nobody sees. It is read by another function than the
-/// name of the monster or item itself (`fread_string`, and not `ss_fread`): an empty line in it
-/// has one byte less, and what is longer than 4,096 bytes ends after the last line that fits. The
-/// server does not look it up for large numbers.
-fn index_name(number: i32, name: &Text) -> Text {
-    if number >= 99_999 {
-        return "omega".into();
-    }
-    let mut kept = Vec::new();
-    for line in name.as_bytes().split_inclusive(|byte| *byte == b'\r') {
-        let line = line.strip_prefix(b"\n").unwrap_or(line);
-        // In the file there is a `~` and the end of the line behind the last one, and no `\r`.
-        let in_the_file = match line {
-            [line @ .., b'\r'] => line.len(),
-            last => last.len() + 2,
-        };
-        if kept.len() + in_the_file + 2 > 4_096 {
-            break;
-        }
-        kept.extend_from_slice(line);
-    }
-    kept.into()
 }
 
 fn describe_kind(

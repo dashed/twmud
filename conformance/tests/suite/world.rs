@@ -575,6 +575,15 @@ fn a_command_keeps_its_letter() {
 /// The server has the name of a monster twice, and one of them is cut off at 4,096 bytes.
 #[test]
 fn a_name_may_have_any_length_and_empty_lines() {
+    // With a space after the closing mark the list keeps a tilde that the name itself loses.
+    for (file, name) in [("tinyworld.mob", "wolf"), ("tinyworld.obj", "sword")] {
+        is_as_in_the_original(file, &|bytes| {
+            std::str::from_utf8(bytes)
+                .unwrap()
+                .replacen(&format!("{name}~\n"), &format!("{name}~ \n"), 1)
+                .into_bytes()
+        });
+    }
     for length in [4_091, 4_092, 4_093, 4_094, 4_095, 16_000, 20_000] {
         for name in ["{}", "\n{}", "a\n\n\nb\n{}", "{}\na"] {
             let name = name.replace("{}", &"a".repeat(length));
