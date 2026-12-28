@@ -106,8 +106,22 @@ mod proofs {
     #[kani::proof]
     #[kani::unwind(30)]
     fn a_later_reset_does_not_bring_a_second_one() {
-        let (limit, count, kind, level) = (kani::any(), kani::any(), kani::any(), kani::any());
-        kani::assume(is_unique(limit) && count >= 2);
+        use crate::world::live::Count;
+
+        let (limit, kind, level) = (kani::any(), kani::any(), kani::any());
+        let copies = Count {
+            in_game: kani::any(),
+            in_files: kani::any(),
+            ..Count::default()
+        };
+        // One in the game is the one just made. An earlier one may be in a file.
+        kani::assume(is_unique(limit) && copies.in_game > 0);
+        kani::assume(copies.in_game > 1 || copies.in_files > 0);
+        let count = copies.all();
+        kani::cover!(
+            copies.in_game == 1 && copies.in_files == 1 && limit == 1,
+            "the first one is in a file"
+        );
         kani::cover!(count == 2, "the first one, and the new one");
         let kind = Coded::<ItemKind>::from_number(kind);
         assert!(!is_item_wanted(
