@@ -15,6 +15,9 @@
  *                           what does nothing to C, and what only half (IMM_*)
  *   hour                    300 pulses: give_regens in the first of an hour, and the events of each
  *   storm PEACE SKY         beware_lightning under this sky (SKY_*); without PEACE no room is peaceful
+ *   writes C                C is editing a text
+ *   disaster N HOUR LIMIT   another_hour after the god orders disaster N. LIMIT bounds
+ *                           the random draws of a closed land when nonzero
  *
  * The answer to an hour or a storm is some lines and an empty one: who idles or dies, then how
  * everybody and everything is, and where, before which other item there, or that it is gone, what each
@@ -58,6 +61,8 @@ static void noted_check_idling(struct char_data *ch)
 static struct obj_data *noted_die(struct char_data *ch)
 {
     printf("dies %d\n", character(ch));
+    if (real_character(ch)->player.pkillinfo.status)
+        printf("morgue %d\n", character(ch));
     GET_HIT(ch) = 1;
     update_pos(ch);
     return 0;
@@ -71,9 +76,38 @@ static struct obj_data *noted_die(struct char_data *ch)
 #define special_affect_type special_affect_type_of_weather
 #define specialaffects specialaffects_of_weather
 #define attack_hit_type attack_hit_type_of_weather
+/* Where the hour hands control to the room, or to the next part of the game. */
+static void noted_look(struct char_data *ch, char *, int)
+{
+    printf("look %d %ld\n", character(ch), (long)ch->in_room - first_room);
+}
+
+static void noted_death_trap(struct char_data *ch)
+{
+    printf("trap %d %ld\n", character(ch), (long)ch->in_room - first_room);
+}
+
+static void noted_hour(struct char_data *ch, int hour)
+{
+    printf("program %d %d\n", character(ch), hour);
+}
+
+static void noted_hour2(struct char_data *ch, int hour)
+{
+    printf("program2 %d %d\n", character(ch), hour);
+}
+
+#define do_look noted_look
+#define do_death_trap noted_death_trap
+#define mprog_weather_trigger noted_hour
+#define mprog_weather_trigger2 noted_hour2
 #define die noted_die
 #include "weather.c"
 #undef die
+#undef mprog_weather_trigger2
+#undef mprog_weather_trigger
+#undef do_death_trap
+#undef do_look
 
 enum { NOW = 1749999990 };
 
@@ -81,12 +115,17 @@ enum { NOW = 1749999990 };
 
 static uint64_t seed;
 static long drawn;
+static long draw_limit;
 
 /* SplitMix64, as conformance/src/world.rs has it too. */
 long random(void) __THROW
 {
     uint64_t z = (seed += 0x9e3779b97f4a7c15ULL);
 
+    if (draw_limit && drawn >= draw_limit) {
+        fprintf(stderr, "disaster asked for more than %ld draws\n", draw_limit);
+        exit(6);
+    }
     drawn++;
     z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
@@ -235,6 +274,21 @@ static void print_all(void)
 
 static bool obey(char *kind)
 {
+    if (!strcmp(kind, "disaster")) {
+        DISASTER = number();
+        DISASTERNUM = 0;
+        time_info.hours = number() - 1;
+        time_info.day = 0;
+        draw_limit = number();
+        another_hour(1);
+        draw_limit = 0;
+        for (int i = 0; i < characters; i++) {
+            long room = who[i]->in_room;
+            printf("room %d %ld\n", i, room == NOWHERE ? -1L : room - first_room);
+        }
+        print_all();
+        return true;
+    }
     if (!strcmp(kind, "hour")) {
         hour();
         print_all();
@@ -252,6 +306,10 @@ static bool obey(char *kind)
     else if (!strcmp(kind, "shield")) shield();
     else if (!strcmp(kind, "follow")) follow();
     else if (!strcmp(kind, "connect")) listeners_connect();
+    else if (!strcmp(kind, "writes")) {
+        static char *page;
+        who[number()]->desc->str = &page;
+    }
     else return false;
     puts("done");
     return true;

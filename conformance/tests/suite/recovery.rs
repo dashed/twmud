@@ -14,6 +14,7 @@ use conformance::telling;
 use conformance::world::{NOW, Seeded};
 use ephyra::{Gen, Source};
 use game::calendar::SECONDS_IN_A_YEAR;
+use game::calendar::hour::Disaster;
 use game::calendar::weather::Sky;
 use game::decay::How;
 use game::random::Random;
@@ -217,6 +218,158 @@ fn some_scene(g: &mut Source) -> Scene {
 /// The morgue is room 3032 (`game::decay`).
 const BEFORE: i64 = 3000;
 const MORGUE: usize = 31;
+
+/// The main calendar comparison finds the first draw that strikes in the C++ server.
+/// Start on that draw after the god orders it. The last body to come in is reached first.
+pub(super) fn when_struck(what: Disaster, hour: i64, drawn: i64) {
+    use Disaster::*;
+    let seed = (0..100_000)
+        .find(|&seed| {
+            let mut random = Seeded::new(seed);
+            random.number(1, 1000);
+            i64::from(random.number(1, 1000)) == drawn + 1
+        })
+        .unwrap();
+    let mut server = Server::new(program());
+    let mut cases = vec![
+        Exposed, Young, YoungGod, Writer, God, Gone, Indoors, Nowhere, Borrowed,
+    ];
+    match what {
+        Earthquake | Volcano | LightningStorm => cases.push(Frail),
+        Tornado => cases.extend([IntoATrap, Shut]),
+        DarkCloud => {}
+    }
+    for case in cases {
+        let scene = caught(seed, case);
+        server.lay_out(&scene);
+        // All three bodies, the hour and the cost of the wind. No search if there is no way in.
+        let limit = if case == Shut { 5 } else { 0 };
+        let theirs = server.disaster(what, hour, limit);
+        let at = |text: &str| theirs.iter().position(|line| line == text);
+        let struck = matches!(case, Exposed | Writer | Borrowed | Frail | IntoATrap | Shut);
+        assert_eq!(at("drawn 4").is_none(), struck);
+        assert_eq!(at("dies 2").is_some(), case == Frail);
+        assert!(at("morgue 2").is_none());
+        assert_eq!(
+            at("look 2 1").is_some(),
+            struck && what == Tornado && case != Shut
+        );
+        assert_eq!(at("trap 2 1").is_some(), case == IntoATrap);
+        if case == IntoATrap {
+            assert!(at("look 2 1").unwrap() < at("trap 2 1").unwrap());
+        }
+        if case == Shut {
+            assert!(at("drawn 5").is_some() && at("room 2 0").is_some());
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Caught {
+    Exposed,
+    Young,
+    YoungGod,
+    Writer,
+    God,
+    Gone,
+    Indoors,
+    Nowhere,
+    Borrowed,
+    Frail,
+    IntoATrap,
+    Shut,
+}
+use Caught::*;
+
+/// Two bystanders, one in each room. Only the second room admits a traveller and the
+/// first bars leaving by magic. Being in sector Inside alone gives no shelter.
+fn caught(seed: u64, case: Caught) -> Scene {
+    let witness = |name: &str, room| Character {
+        room: Some(room),
+        words: name.into(),
+        name: name.into(),
+        trust: 9,
+        classes: 4,
+        level: 16,
+        position: 8,
+        vitals: Some(Vitals {
+            hit_points: 500,
+            most_hit_points: 500,
+            mana: -32_760,
+            more_mana: 0,
+            movement: -32_760,
+            more_movement: 0,
+            drunk: 0,
+            full: 24,
+            quenched: 24,
+            birth: NOW.0 - 20 * SECONDS_IN_A_YEAR,
+            constitution: 11,
+            race: 1,
+            meditation: 0,
+        }),
+        ..Character::default()
+    };
+    let mut target = witness("mira", 0);
+    if !matches!(case, God | YoungGod) {
+        target.trust = 0;
+    }
+    if matches!(case, Young | YoungGod) {
+        target.level = 15;
+    }
+    let vitals = target.vitals.as_mut().unwrap();
+    if case == Frail {
+        vitals.hit_points = -1;
+    }
+    if case == Exposed {
+        vitals.mana = 70;
+        vitals.movement = 90;
+    }
+    if case == Borrowed {
+        (vitals.drunk, vitals.full, vitals.quenched) = (-1, -1, -1);
+        target.body = ACT_ISNPC;
+        target.classes = 0;
+        target.shape_of = Some(0);
+    }
+    if case == Writer {
+        // A position that needs correcting, also after a cloud or a wind.
+        target.position = 3;
+    }
+    if case == Nowhere {
+        target.room = None;
+    }
+    let mut origin = RoomFlags::NO_TRAVEL_IN.with(RoomFlags::NO_TRAVEL_OUT);
+    if case == Indoors {
+        origin = origin.with(RoomFlags::INDOORS);
+    }
+    let there = match case {
+        Shut => RoomFlags::NO_TRAVEL_IN,
+        IntoATrap => RoomFlags::DEATH,
+        _ => RoomFlags::default(),
+    };
+    let rooms = [origin, there].map(|flags| Room {
+        flags: flags.0,
+        ..Room::default()
+    });
+    let plays = |&n: &usize| !(n == 2 && case == Gone || n == 0 && case == Borrowed);
+    Scene {
+        listeners: telling::Scene {
+            land: Land {
+                // Both servers have the same last room number. The spare rooms in
+                // the miniature world bar travel in, like holes in the other one.
+                rooms_before: 3032,
+                rooms: rooms.into(),
+                characters: vec![witness("kato", 0), witness("nia", 1), target],
+                ..Land::default()
+            },
+            connections: (0..3).filter(plays).map(Some).collect(),
+            writing: if case == Writer { vec![2] } else { vec![] },
+            ..telling::Scene::default()
+        },
+        lies: vec![(0, 0), (0, 0)],
+        seed,
+        ..Scene::default()
+    }
+}
 
 /// The same with things that will be gone in some hours.
 fn some_remains(g: &mut Source) -> Scene {

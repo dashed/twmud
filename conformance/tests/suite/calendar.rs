@@ -866,14 +866,14 @@ fn a_disaster_strikes_the_same_in_rust() {
     let mut clock = cpp();
     for disaster in Disaster::ALL {
         let mut struck = Vec::new();
+        let (stroke, begins) = DISASTERS[match disaster {
+            Disaster::DarkCloud => 0,
+            Disaster::Volcano => 1,
+            Disaster::Earthquake => 2,
+            Disaster::LightningStorm => 3,
+            Disaster::Tornado => 4,
+        }];
         for drawn in 0..1000 {
-            let (stroke, begins) = DISASTERS[match disaster {
-                Disaster::DarkCloud => 0,
-                Disaster::Volcano => 1,
-                Disaster::Earthquake => 2,
-                Disaster::LightningStorm => 3,
-                Disaster::Tornado => 4,
-            }];
             clock.start(at_hour(stroke - 1), 1);
             clock.hour(&[begins, drawn]);
             let spared = SPARED.iter().any(|words| clock.told.contains(words));
@@ -882,6 +882,7 @@ fn a_disaster_strikes_the_same_in_rust() {
             struck.extend(spared.then_some(drawn));
         }
         assert_eq!(struck.len(), 1, "{disaster:?}: {struck:?}");
+        crate::recovery::when_struck(disaster, stroke, struck[0]);
     }
 }
 

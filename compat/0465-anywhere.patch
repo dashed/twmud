@@ -1,0 +1,86 @@
+Leave a traveler in place if no room can take them
+
+Use the same drawing range and rejected draws when any room is open.
+
+diff --git a/src/utility.c b/src/utility.c
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -2859,16 +2859,26 @@
+     return why == IS_TOO_SMALL ? LETS_THEM_IN : why;
+ }
+ 
+-/* Some room, for whoever is thrown there by magic or by the weather. */
++static bool can_arrive(struct char_data* ch, room_num number_of_it)
++{
++    struct room_data* rp = real_roomp(number_of_it);
++    return rp && !IS_SET(rp->room_flags, NO_TRAVEL_IN) && !keeps_out(ch, rp);
++}
++
++/* Look for a possible destination without spending a draw. If one exists,
++ * keep drawing over the full range, including the same rejected numbers. */
+ room_num anywhere(struct char_data* ch)
+ {
++    room_num i = 0;
++    while (i <= top_of_world && !can_arrive(ch, i))
++        ++i;
++    if (i > top_of_world)
++        return NOWHERE;
++
+     room_num number_of_it;
+-    struct room_data* rp;
+-
+     do {
+ 	number_of_it = number(0, top_of_world);
+-	rp = real_roomp(number_of_it);
+-    } while(!rp || IS_SET(rp->room_flags, NO_TRAVEL_IN) || keeps_out(ch, rp));
++    } while (!can_arrive(ch, number_of_it));
+     return number_of_it;
+ }
+ 
+diff --git a/src/utility.h b/src/utility.h
+--- a/src/utility.h
++++ b/src/utility.h
+@@ -130,6 +130,7 @@
+ enum { LETS_THEM_IN, FOR_IMMORTALS, FOR_THE_BROTHERS, FOR_GODS, IS_FULL, IS_TOO_SMALL };
+ int keeps_out(struct char_data* ch, struct room_data* rp);
+ int keeps_from_home(struct char_data* ch, struct room_data* rp);
++/* A random destination or NOWHERE if there is none. */
+ room_num anywhere(struct char_data* ch);
+ 
+ int travel_check(struct char_data* ch, struct char_data* vict);
+diff --git a/src/weather.c b/src/weather.c
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -530,6 +530,8 @@
+ 
+ 			    /* Lets move them to a room and try and make sure they don't die. */
+ 			    to_room = anywhere(mob);
++			    if (to_room == NOWHERE)
++			        continue;
+ 
+                             act("$n is sucked away by the tornado!", TRUE, mob, 0,0,TO_ROOM);
+                             char_from_room(mob);
+diff --git a/src/Trap.c b/src/Trap.c
+--- a/src/Trap.c
++++ b/src/Trap.c
+@@ -256,6 +256,8 @@
+   } 
+ 
+   to_room = anywhere(v);
++  if (to_room == NOWHERE)
++      return;
+ 
+   act("$n slowly fade out of existence.", FALSE, v,0,0,TO_ROOM);
+   char_from_room(v);
+diff --git a/src/magic.c b/src/magic.c
+--- a/src/magic.c
++++ b/src/magic.c
+@@ -3649,6 +3649,8 @@
+   
+   /*** find a non-private room to dump them in ***/
+   to_room = anywhere(victim);
++  if (to_room == NOWHERE)
++      return;
+ 
+   act("$n slowly fades out of existence.", TRUE, victim,0,0,TO_ROOM);
+   char_from_room(victim);

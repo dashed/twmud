@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use game::calendar::hour::Disaster;
 use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
 use game::channels::log::LogLine;
@@ -117,6 +118,11 @@ impl Server {
 
     pub fn hour(&mut self) -> Vec<String> {
         self.0.lines("hour")
+    }
+
+    pub fn disaster(&mut self, what: Disaster, hour: i64, limit: u32) -> Vec<String> {
+        let which = what.number();
+        self.0.lines(&format!("disaster {which} {hour} {limit}"))
     }
 
     pub fn storm(&mut self, storm: Storm) -> Vec<String> {
