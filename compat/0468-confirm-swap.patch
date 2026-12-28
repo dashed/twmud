@@ -1,0 +1,44 @@
+diff --git a/src/recept.c b/src/recept.c
+index 5c1e03e2455269b0ca7f84edecd79a9045b9257a..9a316232029b2d3060ea5e3e2490b9c984a6fc13 100644
+--- a/src/recept.c
++++ b/src/recept.c
+@@ -12,6 +12,7 @@
+ #include <limits.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <sys/stat.h>
+ 
+ #include "structs.h"
+ #include "db.h"
+@@ -270,6 +271,8 @@ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+     int why, dir, is_there = 0;
+     FILE* fp = NULL;
+     int created = 0;
++    struct stat proposed, visible;
++    int known = 0;
+ 
+     snprintf(folder, sizeof(folder), "%.*s", slash ? (int) (slash - file) : 1,
+ 	     slash ? file : ".");
+@@ -303,6 +306,8 @@ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+ 	else if((flush == FLUSH_SAVE) && fsync(fileno(fp)))
+ 	    fails = "flush";
+ 	why = errno;
++	if(!fails)
++	    known = fstat(fileno(fp), &proposed) == 0;
+ 	if(fclose(fp) && !fails)
+ 	{
+ 	    fails = "close";
+@@ -313,8 +318,12 @@ int install_save(const char* file, int (*write)(FILE*, void*), void* what,
+     /* file is the one or the other for whoever looks, and never none */
+     if(!fails && rename(new_file, file))
+     {
+-	fails = "rename";
+ 	why = errno;
++	/* An error can follow the replacement. Only this very file
++	   confirms it. Flush the folder in that case as usual. */
++	if(!known || lstat(file, &visible) ||
++	   proposed.st_dev != visible.st_dev || proposed.st_ino != visible.st_ino)
++	    fails = "rename";
+     }
+ 
+     if(!fails && (flush == FLUSH_SAVE))

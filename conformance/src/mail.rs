@@ -136,6 +136,14 @@ impl Server {
         self.0.tell(&format!("saved_as {}", hex(name.as_bytes())));
     }
 
+    pub fn reports_a_failed_post(&mut self, went: bool) {
+        self.0.tell(&format!("post_report {}", u8::from(went)));
+    }
+
+    pub fn refuses_one_save(&mut self, which: usize) {
+        self.0.tell(&format!("refusal_at {which}"));
+    }
+
     /// In this folder are the files of letters.
     pub fn has_letters_in(&mut self, folder: &Path) {
         self.has_boards_in(folder);
@@ -187,10 +195,7 @@ impl Saving for telling::Ours<'_> {
         let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
         // Nobody reads of the save of somebody who does not play.
         let who = self.land.world.find_player(&name);
-        if let Some(who) = who.filter(|_| cannot_save.is_none()) {
-            let here = save.save().character.room != IN_THE_GAME;
-            self.events.push(Event::Saved(self.land.number(who), here));
-        }
+        let here = save.save().character.room != IN_THE_GAME;
         // The same disk has room for a save when it has none for a letter, or the other way round.
         let was_full = mem::replace(&mut files.is_full, *cannot_save == Some(InFile::Last));
         let fault = files.fault.clone();
@@ -199,6 +204,14 @@ impl Saving for telling::Ours<'_> {
         }
         let installed = files.save(&mut self.land.world, save);
         (files.is_full, files.fault) = (was_full, fault);
+        // told_write records a write only if it got that far. The
+        // directory flush comes later and can still fail.
+        if let Some(who) = who
+            && cannot_save.is_none()
+            && matches!(installed, Ok(_) | Err(InFile::This))
+        {
+            self.events.push(Event::Saved(self.land.number(who), here));
+        }
         installed
     }
 }

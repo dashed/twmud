@@ -310,10 +310,12 @@ CharTrackerForOther TrackingSystemForOther;
 #undef attack_hit_type
 /* 0 if nobody can be saved: the files of players are not here. */
 static int disk_works;
+/* A single refusal, at the first or the second write of an online handover. */
+static int refusal_at;
 
 static int told_write(struct char_data *ch, FILE *, FILE *, struct hero_entry *)
 {
-    if (!disk_works) return 1;
+    if (!disk_works || (refusal_at > 0 && --refusal_at == 0)) return 1;
     new_event("save", ch->in_room == AUTO_RENT ? "" : "here")->who = ch;
     return 0;
 }
@@ -347,7 +349,21 @@ static bool is_real(const char *file)
 }
 static FILE *open_new(const char *file, const char *how) { return is_real(file) ? fopen(file, how) : tmpfile(); }
 static int remove_file(const char *file) { return is_real(file) ? unlink(file) : 0; }
-static int move_file(const char *from, const char *to) { return is_real(to) ? rename(from, to) : 0; }
+#include <errno.h>
+/* An error at rename does not tell us which of the two names survived.
+ * Make precisely one already requested delivery report such an error. */
+static int post_report = -1;
+static int move_file(const char *from, const char *to)
+{
+    if (post_report >= 0 && !strncmp(to, "mail/", 5)) {
+        const int went = post_report;
+        post_report = -1;
+        if (went && rename(from, to)) abort();
+        errno = EIO;
+        return -1;
+    }
+    return is_real(to) ? rename(from, to) : 0;
+}
 #define fopen(name, how) open_new(name, how)
 #define unlink(name) remove_file(name)
 #define fsync(file) 0

@@ -14,6 +14,12 @@ static bool mail_obey(char *kind, void (*tell)(void))
         if (saved_names == MOST) abort();
         snprintf(saved_name[saved_names++], sizeof *saved_name, "%s", text());
         puts("done");
+    } else if (!strcmp(kind, "refusal_at")) {
+        refusal_at = number();
+        puts("done");
+    } else if (!strcmp(kind, "post_report")) {
+        post_report = number();
+        puts("done");
     } else if (!strcmp(kind, "mails")) {
         char *what = word();
         struct char_data *ch = who[number()];

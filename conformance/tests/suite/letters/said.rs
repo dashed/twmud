@@ -604,10 +604,9 @@ fn whatever_is_in_a_letter_and_a_save_is_told() {
         ours.has_coins(who, 1000);
         server.carries(who, &RING);
         ours.carries(who, &RING);
-        for events in [
-            ours.mails(who, Mails::Post, b" ring dan"),
-            server.mails(who, Mails::Post, b" ring dan"),
-        ] {
+        let here = ours.mails(who, Mails::Post, b" ring dan");
+        let theirs = server.mails(who, Mails::Post, b" ring dan");
+        for events in [&here, &theirs] {
             let line = |event: &Event| match event {
                 Event::Log(line) => Some(line.to_string()).filter(|line| line.contains("files")),
                 _ => None,
@@ -615,6 +614,7 @@ fn whatever_is_in_a_letter_and_a_save_is_told() {
             let lines: Vec<_> = events.iter().filter_map(line).collect();
             assert_eq!(lines, Vec::from_iter(wanted), "{events:?}");
         }
+        assert_eq!(mail_events(here), mail_events(theirs));
         let has = &ours.wares()[who];
         assert_eq!(
             (has.0, has.1.len()),
@@ -628,6 +628,76 @@ fn whatever_is_in_a_letter_and_a_save_is_told() {
             assert_eq!((save.points.gold, save.objects.len()), (500, 0));
         }
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    // An online handoff precedes the two saves. Even a refusal leaves the
+    // ring with Ben and Ann has paid. Only a refused second save warns.
+    let online = with_a_ring(true);
+    for (which, file) in [(1, "save/ben"), (2, "save/ann")] {
+        let folder = with_folders();
+        let mut ours = in_both(&mut server, &online, &goods, &folder);
+        server.has_coins(0, 1000);
+        ours.has_coins(0, 1000);
+        server.has_coins(1, 41);
+        ours.has_coins(1, 41);
+        server.carries(0, &RING);
+        ours.carries(0, &RING);
+        server.refuses_one_save(which);
+        ours.mail.files.fault = Some(Fault::Fails(file.into()));
+        let theirs = server.mails(0, Mails::Post, b" ring ben");
+        let here = ours.mails(0, Mails::Post, b" ring ben");
+        let held = ours.wares();
+        assert_eq!(held, server.wares(), "refused save {which}");
+        assert_eq!((held[0].0, held[0].1.len(), held[1].1.len()), (500, 0, 1));
+        assert!(!theirs.contains(&Event::Saved(0, false)));
+        assert_eq!(theirs.contains(&Event::Saved(1, false)), which == 2);
+        let files = &ours.mail.files.all;
+        assert!(!files.contains_key("save/ann"));
+        assert_eq!(files.contains_key("save/ben"), which == 2);
+        if let Some(ben) = files.get("save/ben") {
+            assert_eq!(Save::decode(ben).unwrap().objects.len(), 1);
+        }
+        for events in [&here, &theirs] {
+            let warned = events.iter().any(|e| {
+                matches!(e, Event::Log(line) if line.to_string().contains("In two files until "))
+            });
+            assert_eq!(warned, which == 2, "{events:?}");
+        }
+        assert_eq!(mail_events(here), mail_events(theirs), "refused save {which}");
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    // One mail replacement reports failure. Exercise both actual outcomes
+    // and count the ring even when both games give the same answer.
+    for went in [false, true] {
+        let folder = with_folders();
+        let mut ours = in_both(&mut server, &as_ann, &goods, &folder);
+        server.has_coins(0, 1000);
+        ours.has_coins(0, 1000);
+        server.has_coins(1, 41);
+        ours.has_coins(1, 41);
+        server.carries(0, &RING);
+        ours.carries(0, &RING);
+        server.reports_a_failed_post(went);
+        ours.mail.files.fault = Some(Fault::SwapReported("mail/dan".into(), went));
+        let theirs = server.mails(0, Mails::Post, b" ring dan");
+        let ours_said = ours.mails(0, Mails::Post, b" ring dan");
+        assert_eq!(mail_events(ours_said), mail_events(theirs), "swapped={went}");
+        let ours_has = ours.wares();
+        assert_eq!(ours_has, server.wares(), "swapped={went}");
+        let letter = match fs::read(path(&folder, "dan")) {
+            Ok(bytes) => Some(bytes),
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => None,
+            Err(why) => panic!("read the synthetic mailbox: {why}"),
+        };
+        assert_eq!(letter.as_ref(), ours.mail.files.all.get("mail/dan"));
+        let waiting = file::read(letter.as_deref().unwrap_or_default()).unwrap();
+        let (coins, bag) = &ours_has[0];
+        let count = waiting.letters.len();
+        fs::remove_dir_all(folder).unwrap();
+        assert_eq!(count, usize::from(went));
+        assert_eq!(bag.len() + count, 1, "swapped={went}");
+        assert_eq!(*coins, if went { 500 } else { 1000 });
     }
 }
 

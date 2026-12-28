@@ -25,6 +25,8 @@ pub enum Fault {
     IsNotFlushed(String),
     /// The disk reports an error at the swap, then cannot be read to find out which save it has.
     SwapUnchecked(String, bool),
+    /// The replacement reports an error, but its identity can still be checked.
+    SwapReported(String, bool),
 }
 
 /// Files by their names. While the disk is full, there is no room for a new one, but one that is there
@@ -112,6 +114,14 @@ impl Disk for New<'_> {
     }
 
     fn swap(&mut self) -> Result<(), &'static str> {
+        if let Some(Fault::SwapReported(of, swapped)) = &self.files.fault
+            && self.name == *of
+        {
+            if *swapped {
+                self.files.all.insert(self.name.clone(), self.new.clone());
+            }
+            return Err(BROKEN);
+        }
         if let Some(Fault::SwapUnchecked(of, swapped)) = &self.files.fault
             && self.name == *of
         {
