@@ -1942,6 +1942,25 @@ fn logins_go_the_same_way() {
     both.pulse();
     assert_eq!(both.at(reader), Some(At::Playing));
 
+    // A companion in the same room leaves between two pages of a single pulse.
+    both.start_again(1);
+    let reader = comes_new(both, "zorbane", &["1"]);
+    let other = comes_new(both, "melkorin", &["1"]);
+    let book = (1..=62)
+        .map(|i| format!("line {i}\n\r"))
+        .collect::<String>();
+    both.page(&old, book.as_bytes());
+    both.send(other, b"quit");
+    both.send(reader, b"");
+    both.pulse();
+    assert_eq!(both.at(reader), Some(At::Playing));
+    assert_eq!(both.at(other), Some(At::Menu));
+    let heard = both.seen.clients[&reader].text();
+    assert!(
+        heard.contains("line 22\nMelkorin has left the game.\n\r\rline 23"),
+        "{heard:?}"
+    );
+
     let byte = || gens::int(0u8..=255);
     let acts = gens::vec((byte(), byte(), byte(), byte())).len(40..=160);
     let histories = (gens::int(1u64..=1 << 40), acts);

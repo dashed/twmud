@@ -1305,6 +1305,20 @@ impl Both {
                 let wire = self.wires.entry(number).or_default();
                 wire.waits.tell(WORLD);
                 if !seen.bodies.iter().any(|body| body.name == plain(&name)) {
+                    if line.eq_ignore_ascii_case(b"quit") {
+                        // Only the world knows who could see them leave. Deliver that
+                        // notice now, before the next connection can turn a page.
+                        let notice = format!("{} has left the game.\n\r", plain(&name));
+                        for (other, client) in &seen.clients {
+                            if *other != number && client.text().contains(&notice) {
+                                self.wires
+                                    .entry(*other)
+                                    .or_default()
+                                    .waits
+                                    .tell(notice.as_bytes());
+                            }
+                        }
+                    }
                     self.leaves(&name);
                     self.saved_on_leaving(&name);
                 } else if self.facts.bodies[&name].account.trust > 0 {
