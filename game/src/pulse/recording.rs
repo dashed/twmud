@@ -1,6 +1,10 @@
 //! Where a recorded game can resume. Each event advances by one,
 //! including a command that the game took without writing anything.
 
+/// A recorded event must fit the largest queue of input for one client.
+/// A longer event ends the recording instead of dropping part of the turn.
+pub const MOST_EVENT_BYTES: usize = 1 << 16;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Phase {
     #[default]
@@ -113,7 +117,7 @@ impl SaveOutcomes {
         use crate::save::InFile;
         // An oversized host event stops recording. Preserve the first
         // excess byte so it cannot pass for a shorter successful turn.
-        if self.0.len() <= crate::client::Client::MOST_TYPED {
+        if self.0.len() <= MOST_EVENT_BYTES {
             self.0.push(match failed {
                 None => 0,
                 Some(InFile::Last) => 1,
@@ -125,7 +129,7 @@ impl SaveOutcomes {
 
     #[must_use]
     pub fn settled_saves(&mut self) -> Vec<u8> {
-        if self.0.len() <= crate::client::Client::MOST_TYPED && self.0.iter().all(|n| *n == 0) {
+        if self.0.len() <= MOST_EVENT_BYTES && self.0.iter().all(|n| *n == 0) {
             self.0.clear();
             Vec::new()
         } else {

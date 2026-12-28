@@ -5,8 +5,7 @@ use std::cell::RefCell;
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::rc::Rc;
 
-use game::client::Client;
-use game::pulse::recording::{Boundary, Event, Order};
+use game::pulse::recording::{Boundary, Event, MOST_EVENT_BYTES, Order};
 use machine::recording::Format;
 
 use machine::recording::host::Header;
@@ -140,10 +139,17 @@ impl<T> Stream<T> {
     }
 }
 
+/// The generator stamp follows the ordered save results.
+fn save_results(frame: &[u8]) -> Option<&[u8]> {
+    frame
+        .split_last_chunk::<{ super::DRAW_STAMP }>()
+        .map(|(results, _)| results)
+}
+
 /// A host request never carries more than the maximum input queue.
 /// Output is checked against what the game produced, never copied here.
 fn size(len: usize) -> io::Result<usize> {
-    if len > Client::MOST_TYPED {
+    if len > MOST_EVENT_BYTES {
         return Err(invalid("host event too long"));
     }
     Ok(len)
@@ -366,8 +372,7 @@ impl ReadBack {
             && (value != number || data != bytes)
         {
             if matches!(tag, Tag::Settled | Tag::Last | Tag::Ended)
-                && data.get(..data.len().saturating_sub(8))
-                    != bytes.get(..bytes.len().saturating_sub(8))
+                && save_results(data) != save_results(&bytes)
             {
                 self.fail("a player save had a different outcome");
             } else {

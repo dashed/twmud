@@ -116,7 +116,7 @@ impl Client {
     pub const PATIENCE: u16 = 120;
     /// How many bytes wait at most to be carried out. More stay with the system, which then lets
     /// the client wait. One line always has room.
-    pub const MOST_TYPED: usize = 1 << 16;
+    pub const MOST_TYPED: usize = crate::pulse::recording::MOST_EVENT_BYTES;
     /// How many bytes may wait for a client.
     pub const MOST_UNREAD: usize = 1 << 20;
 

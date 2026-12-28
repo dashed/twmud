@@ -24,8 +24,10 @@ use machine::recording::host::PRESENT;
 const LOST: u64 = 2;
 const GONE: u64 = u64::MAX;
 
+const DRAW_STAMP: usize = size_of::<u64>();
+
 /// Preserve the random generators without retaining a growing list of draws.
-fn draws(random: &Generators) -> [u8; 8] {
+fn draws(random: &Generators) -> [u8; DRAW_STAMP] {
     let both = random.library.state().chain(random.second.state());
     fingerprint(both.flat_map(u32::to_le_bytes)).to_le_bytes()
 }
