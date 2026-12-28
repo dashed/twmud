@@ -5448,6 +5448,7 @@ fn trade(seed: u64) -> History {
             "the chests",
             &[
                 (ANN, "get all misc"),
+                (ANN, "take all.thing misc"),
                 (ANN, "donate thing"),
                 (ANN, "get thing misc"),
                 (ANN, "down"),
@@ -14991,6 +14992,8 @@ fn procedures_do_the_same() {
     let [told, visit] = Witnesses::Trade.tell([trade, visiting_mallune]);
     paired([&told, &visit]).shows_commands("stories::procedures_do_the_same");
     for telling in &told.tellings {
+        let chests = &telling.read[&("the chests".to_owned(), ANN.to_owned())];
+        assert_eq!(chests.matches("Now now, that would be greedy!").count(), 2);
         let sale = &telling.read[&("the pawnshop".to_owned(), ANN.to_owned())];
         let paid = sale.split_once("Slick Willy gives you ").expect("a sale").1;
         let coins: u32 = paid
