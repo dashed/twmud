@@ -11692,15 +11692,29 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         .step("no timers", &clocks, 4)
         .step(
             "her things",
-            &[(GOD, "get bag corpse"), (GOD, "look in bag")],
+            &[
+                (GOD, "get bag corpse"),
+                (GOD, "look in bag"),
+                (GOD, "fedit news"),
+                (GOD, "The ford is open."),
+                (GOD, "@"),
+            ],
             5,
         )
         .step("nobody woke it", &ford, 5)
-        .step("two new timers", &clocks, 4)
+        .step(
+            "two new timers",
+            &[clocks[0], clocks[1], (GOD, "fsave"), (GOD, "news")],
+            4,
+        )
         .restart()
         .log_in(GOD)
         .step("no timers again", &clocks, 4)
-        .step("one bag", &[(GOD, "look"), (GOD, "look in bag")], 5)
+        .step(
+            "one bag",
+            &[(GOD, "look"), (GOD, "look in bag"), (GOD, "news")],
+            5,
+        )
         .log_in(ANN)
         .step("ann comes too", &[(GOD, "transfer propann")], 3)
         .step("the zone woke again", &ford, 5)
@@ -11709,6 +11723,20 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
     names_nobody_by_half(&history);
     let original = record(&history, &Side::of(Build::Normal));
     let mixed = record(&history, &Side::changing_back(Build::Normal, Build::Port));
+    // The middle server writes. Check the acknowledgement, then open
+    // the file independently. The final C++ server must read it too.
+    let saved = history
+        .steps
+        .iter()
+        .position(|step| step.name == "two new timers")
+        .unwrap();
+    for game in [&original, &mixed] {
+        let reply = game.text_of(GOD, saved);
+        assert!(reply.contains("NEWS saved."));
+        assert!(reply.contains("The ford is open."));
+        let news = fs::read(game.world.lib().join("news")).unwrap();
+        assert_eq!(news, b"The ford is open.\n\r");
+    }
     if let Some(first) = findings(&original, &mixed).first() {
         panic!("{first}");
     }
@@ -11772,6 +11800,7 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         );
     }
     assert!(text("her things").contains(" from the corpse of "));
+    assert!(text("one bag").contains("The ford is open."));
     for step in ["her things", "one bag"] {
         let read = text(step);
         assert!(read.contains("thing 0"), "{step}: {read}");
