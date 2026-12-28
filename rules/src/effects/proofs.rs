@@ -189,8 +189,14 @@ fn saved_effect(write: impl FnOnce(&Effect<u8>) -> Option<super::lasting::Kept>)
     };
     let saved = write(&effect);
     let free = matches!(effect.lasts, Lasts::Mana { cost: 0, .. });
-    kani::cover!(saved.is_none() && effect.caster.is_some(), "a spell with upkeep");
-    kani::cover!(free && effect.left >= 2 && effect.charms(), "a charm without upkeep");
+    kani::cover!(
+        saved.is_none() && effect.caster.is_some(),
+        "a spell with upkeep"
+    );
+    kani::cover!(
+        free && effect.left >= 2 && effect.charms(),
+        "a charm without upkeep"
+    );
     kani::cover!(
         saved.is_some() && matches!(effect.lasts, Lasts::Hours) && effect.left == 0,
         "the last hour"
@@ -205,7 +211,13 @@ fn saved_effect(write: impl FnOnce(&Effect<u8>) -> Option<super::lasting::Kept>)
     assert!(saved.is_none() == pays);
     if free && effect.left >= 2 {
         let mut next = effect;
-        let passed = next.passes(Some(Caster { mana: 200, is_near: true }), false);
+        let passed = next.passes(
+            Some(Caster {
+                mana: 200,
+                is_near: true,
+            }),
+            false,
+        );
         assert!(!passed.ends && passed.paid == 0 && next.left == effect.left - 1);
     }
     if let Some(record) = saved {

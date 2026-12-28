@@ -196,18 +196,31 @@ fn a_charm_that_ends_leaves_nothing() {
         };
         let who = enter("Hero", level);
         let leader = enter("Other", 1);
-        let skill = if trick == 7 { Skill::Charm } else { Skill::Hypnosis };
+        let skill = if trick == 7 {
+            Skill::Charm
+        } else {
+            Skill::Hypnosis
+        };
         let bond = game::following::by_magic(&world, who, leader, skill, 0).unwrap();
         world.charm(who, leader, bond).unwrap();
         let mut effects = world.character(who).unwrap().causes().effects().clone();
         let (id, one) = effects.list()[0];
         assert_eq!(one.left, before.effects[0].hours);
-        let caster = Caster { mana: 200, is_near: true };
+        let caster = Caster {
+            mana: 200,
+            is_near: true,
+        };
         let after = effects.passes(id, Some(caster), false).unwrap();
         let (back, lost) = saved::of_save(&saved::in_save(&effects));
         assert!(lost.is_empty());
-        let got = back.list().first().map(|(_, e)| (e.of, e.left, e.change.flags));
-        let read = login_again.effects.first().map(|e| (e.of, e.hours, e.flags));
+        let got = back
+            .list()
+            .first()
+            .map(|(_, e)| (e.of, e.left, e.change.flags));
+        let read = login_again
+            .effects
+            .first()
+            .map(|e| (e.of, e.hours, e.flags));
         assert_eq!(
             (after.effect.left, i64::from(after.paid), got),
             (hour.effects[0].hours, before.mana - hour.mana, read),
