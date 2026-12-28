@@ -78,7 +78,7 @@ fn every_social_is_the_servers() {
                 told(&mut server, &mut ours, &does(who, command, argument));
             }
         }
-        match deeds().socials.find(command.number().0.into()) {
+        match deeds().socials.find(i32::from(command.number().0)) {
             Some(_) => shown += 1,
             None => without.push(command.name()),
         }
@@ -121,7 +121,7 @@ fn some_command(g: &mut Source, land: &Land) -> Say {
     let mut commands = all_of(handler);
     if handler == Handler::Action && g.bool_with(0.3) {
         // Not for whoever lies there.
-        let social = |command: &Command| deeds().socials.find(command.number().0.into());
+        let social = |command: &Command| deeds().socials.find(i32::from(command.number().0));
         commands.retain(|command| social(command).is_some_and(|social| social.position > 4));
     }
     let command = *g.pick(&commands);
@@ -206,7 +206,7 @@ fn covers_social(scene: &Scene, ours: &Ours, does: &Say, events: &[Event]) {
             .iter()
             .any(|event| matches!(event, Event::Read(who, _) if *who == other));
         cover(reads && !sees, "somebody unseen");
-        let shown = deeds().socials.find(does.command.number().0.into());
+        let shown = deeds().socials.find(i32::from(does.command.number().0));
         let hidden = shown.is_some_and(|social| social.hidden);
         cover(hidden && !sees && !reads, "hidden from the other");
     }
