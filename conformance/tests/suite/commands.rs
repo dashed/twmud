@@ -669,19 +669,40 @@ fn every_command_betrays_whoever_hides_as_in_the_server() {
     };
     let mut server = Server::new(program());
     let mut quiet = Vec::new();
+    let mut entered = BTreeMap::new();
     for command in originals() {
         let line = command.name().as_bytes();
         let (outcome, ours) = interpreted(&world, line);
         let servers = server.interpret(&world, line).unwrap();
         assert_eq!(ours, servers, "{command:?}: {outcome:?}");
-        assert!(
-            matches!(outcome, Outcome::Ran(_)),
-            "{command:?}: {outcome:?}"
-        );
+        assert_eq!(outcome, Outcome::Ran(command));
+        // The driver marks the actual C++ table slot. Even commands with
+        // the same handler or the same number must reach their own entry.
+        let ran = servers.events.iter().find_map(|event| match event {
+            Event::Ran(slot, number, _) => Some((*slot, number.0)),
+            _ => None,
+        });
+        let name = command.name();
+        let ran = ran.unwrap_or_else(|| panic!("no dispatch for {name}"));
+        assert!(entered.insert(name, ran).is_none(), "twice: {name}");
         if ours.end[3] & HIDING != 0 {
             quiet.push(command.name());
         }
     }
+    let inventory = inventory::list();
+    let listed = inventory
+        .iter()
+        .filter(|row| row.kind == inventory::COMMAND);
+    for (slot, row) in listed.enumerate() {
+        let expected = (slot, row.facts[0].parse::<u16>().unwrap());
+        assert_eq!(
+            entered.remove(row.name.as_str()),
+            Some(expected),
+            "{}",
+            row.name
+        );
+    }
+    assert!(entered.is_empty(), "unlisted commands: {entered:?}");
     println!("{} commands do not betray: {quiet:?}", quiet.len());
     assert!(quiet.contains(&"gold") && !quiet.contains(&"kill"));
 }
