@@ -258,13 +258,14 @@ impl<'a, 'f> Reader<'a, 'f> {
     }
 
     /// A line that is a text, without its end, or nothing for one that begins with a `#`:
-    /// `fread_action`.
+    /// `fread_action`. A full buffer also counts as a line. Its last byte is
+    /// dropped just like a newline, leaving the rest for the following text.
     pub fn text_line(&mut self) -> Result<Option<Text>, LoadError> {
         self.began = self.at;
         match self.gets(TEXT) {
-            Some([b'#', .., b'\n']) => Ok(None),
-            Some([text @ .., b'\n']) => Ok(Some(self.read(text.to_vec()))),
-            Some(text) if text.len() == TEXT - 1 => Err(self.error(Problem::TextTooLong(TEXT))),
+            Some([text @ .., last]) if *last == b'\n' || text.len() == TEXT - 2 => {
+                Ok((!text.starts_with(b"#")).then(|| self.read(text.to_vec())))
+            }
             _ => Err(self.error(Problem::EndsIn("a text"))),
         }
     }
@@ -366,12 +367,22 @@ impl<'a, 'f> Reader<'a, 'f> {
 
     /// A whole number, and the space around it: `%d`.
     pub fn scan<T: Narrow>(&mut self, what: &'static str) -> Result<T, LoadError> {
+        self.scan_optional(what)
+            .ok_or_else(|| self.error(Problem::NoNumber(what)))
+    }
+
+    /// The position of a social may be missing. A failed `%d` still consumes
+    /// any leading sign, leaving the next byte for its first text.
+    pub fn scan_optional<T: Narrow>(&mut self, what: &'static str) -> Option<T> {
         let rest = self.scan_from();
         let Some((written, rest)) = number(rest) else {
-            return Err(self.error(Problem::NoNumber(what)));
+            if matches!(rest, [b'+' | b'-', ..]) {
+                self.at += 1;
+            }
+            return None;
         };
         self.scan_to(rest);
-        Ok(self.narrow(what, written))
+        Some(self.narrow(what, written))
     }
 
     /// A number with a decimal point, and the space around it: `%lf`.
@@ -408,13 +419,6 @@ impl<'a, 'f> Reader<'a, 'f> {
     /// Whether this byte comes next, after any space.
     pub fn scan_is(&mut self, byte: u8) -> bool {
         self.scan_from().first() == Some(&byte)
-    }
-
-    /// Whether a number comes next, after any space. A sign with nothing behind it is one, too,
-    /// which cannot be read.
-    pub fn scan_has_number(&mut self) -> bool {
-        let first = self.scan_from().first();
-        first.is_some_and(|byte| byte.is_ascii_digit() || b"+-".contains(byte))
     }
 
     /// Whether there is nothing but space any more.

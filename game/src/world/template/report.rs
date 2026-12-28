@@ -91,8 +91,6 @@ pub enum Problem {
     NoNumber(&'static str),
     /// Something else is where this should be.
     Expected(&'static str),
-    /// The text does not end within as many bytes as the server has room for.
-    TextTooLong(usize),
     /// The server has no room for more of these.
     TooMany(usize),
     /// Nothing can have this number.
@@ -114,7 +112,6 @@ impl fmt::Display for Problem {
             Problem::EndsIn(what) => write!(f, "the file ends in {what}"),
             Problem::NoNumber(what) => write!(f, "no number for {what}"),
             Problem::Expected(what) => write!(f, "{what} should be here"),
-            Problem::TextTooLong(most) => write!(f, "a text of more than {most} bytes"),
             Problem::TooMany(most) => write!(f, "more than {most} of them"),
             Problem::Impossible(what, number) => write!(f, "{what} cannot be {number}"),
             Problem::OutsideOfAnyZone => write!(f, "it is behind the last zone"),

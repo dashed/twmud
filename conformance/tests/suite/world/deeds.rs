@@ -337,11 +337,18 @@ fn no_damaged_file_ends_a_running_server() {
     }
 
     // With no previous position to keep, the first social starts at zero.
-    let first = format!("{} 0\nYou wave.\n$n waves.\n#\n-1\n", SMILE.0);
+    // A sign starts the number but is used up even when no digit follows.
+    let first = format!("{} 0\n+You wave.\n$n waves.\n#\n-1\n", SMILE.0);
     fs::write(lib.join("actions"), first).unwrap();
     assert!(types("load", " file actions").contains("re-loaded."));
     assert!(types("smile", "").starts_with("You wave."));
     assert_eq!(read_again(&mut rust, TextFile::Actions), Ok(Reloaded::Whole));
+
+    // A full buffer ends one text. The next starts even before the newline.
+    let pose = "1\n".to_string() + &"x".repeat(4095) + &"pose\n".repeat(7) + "-1\n";
+    fs::write(lib.join("poses"), pose).unwrap();
+    assert!(types("load", " file poses").contains("re-loaded."));
+    assert_eq!(read_again(&mut rust, TextFile::Poses), Ok(Reloaded::Whole));
     assert_eq!(
         Some(describe(&rust.deeds)),
         read_by_the_server(&driver("telling", Build::Normal), &lib)
