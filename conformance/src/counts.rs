@@ -326,7 +326,10 @@ impl Side for Rust {
         let mut parts = parts(&mut self.world, &mut draw);
         let going = self.zones.reset(zone, &mut parts);
         let begins = reset::Event::Begins(zone, reset::Start::Later);
-        assert_eq!(self.zones.advance(&going, &mut parts), Some(Event::Reset(begins)));
+        assert_eq!(
+            self.zones.advance(&going, &mut parts),
+            Some(Event::Reset(begins))
+        );
         assert_eq!(self.zones.advance(&going, &mut parts), None);
         let after = there(&self.world);
         assert!(after == before || after == before + 1);
@@ -422,7 +425,10 @@ impl Side for Rust {
         let mut draw = ForZone;
         let mut parts = parts(&mut self.world, &mut draw);
         while let Some(event) = self.zones.advance(&going, &mut parts) {
-            assert!(matches!(event, Event::Reset(reset::Event::Begins(_, reset::Start::First))));
+            assert!(matches!(
+                event,
+                Event::Reset(reset::Event::Begins(_, reset::Start::First))
+            ));
         }
     }
 }
