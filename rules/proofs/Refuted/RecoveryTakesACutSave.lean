@@ -19,7 +19,7 @@ theorem a_cut_save_that_is_taken_is_noticed : ¬ TheRestIsFinished := by
     chances := [] }
   have made := (Happens.new [.well]).failed (at' := .tmp) (save := alloc.vec.Vec.deref (alloc.vec.Vec.new U8))
     (why := { step := .Write, why := () }) (m' := m)
-    (by simp [install.install, disk, Machine.operation, Machine.set_new, Machine.new, Machine.change_new, m,
+    (by simp [install.install, install.stage, disk, Machine.operation, Machine.set_new, Machine.new, Machine.change_new, m,
       alloc.vec.Vec.deref])
   let copy (found : Found) : recovery.Copy := { found, older_than_crash := false }
   let files : recovery.Files := {
