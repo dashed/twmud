@@ -75,11 +75,11 @@ sound() {
 }
 
 # The names that are for PART of PARTS. The longest come first, and each goes to the part that has the
-# least to do so far. One without a number is taken for a minute, and comes after the others.
+# least to do so far. One without a number is taken for a minute.
 share() { # PART PARTS NAME...
   printf '%s\n' "${@:3}" |
     awk -F'\t' 'NR == FNR { if (FNR > 1) takes[$1] = $2; next }
-      { print ($1 in takes ? takes[$1] "\t" $1 : "0\t" $1) }' "$here/seconds.tsv" - |
+      { print ($1 in takes ? takes[$1] "\t" $1 : "60\t" $1) }' "$here/seconds.tsv" - |
     LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 |
     awk -F'\t' -v part="$1" -v parts="$2" '
       { least = 1
