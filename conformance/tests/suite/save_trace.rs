@@ -547,27 +547,24 @@ fn crashes(trust: u8) -> Vec<Value> {
     let run = Run::new(label, Build::Normal, Some(trust));
     let live = || fs::read(run.path("players.d", "")).unwrap();
     let crash = |mut server: Server| {
-        next_second();
+        // Enter waits for the next second after the login save.
+        let _client = enter(&server, &run.name);
         let before = live();
         run.note("panic");
         server.crash();
+        drop(server);
         assert!(before == live(), "the crash replaced the save");
         next_second();
         before
     };
-    let server = run.server(Fault::default());
-    let client = enter(&server, &run.name);
-    let before = crash(server);
-    drop(client);
+    let before = crash(run.server(Fault::default()));
     assert!(run.recover(Some(2)), "tw did less than expected");
     run.recover(None);
     assert!(before != live() && run.kept().contains(&before));
 
     let server = run.server(Fault::default());
     assert!(run.find(&mut server.connect()), "the character is gone");
-    let client = enter(&server, &run.name);
     crash(server);
-    drop(client);
     run.clean_up("restart");
     let server = run.server(Fault::default());
     let mut client = server.connect();
@@ -854,23 +851,30 @@ fn record() -> Vec<Recording> {
 #[test]
 fn saves_conform_wherever_the_server_dies() {
     let recordings = recordings();
-    // The last operation is the last: when only that is missing, everything has its name.
-    let mut ends = 0;
-    for (events, trust) in recordings {
-        let who = events[0]["name"].as_str().unwrap();
-        if who.ends_with(&killed(last_step(Build::Normal, *trust), *trust)) {
-            ends += 1;
-            let before = events.iter().take_while(|e| e["op"] != "kill");
-            let ops: Vec<&str> = before.map(|e| e["op"].as_str().unwrap()).collect();
+    // One recording for every possible stop. The recorder itself gives the number
+    // of the operation the server died before.
+    for trust in [0, 1] {
+        let last = last_step(Build::Normal, trust);
+        for n in 1..=last {
+            let suffix = killed(n, trust);
+            let mut matching = recordings.iter().filter(|(events, rank)| {
+                *rank == trust && events[0]["name"].as_str().unwrap().ends_with(&suffix)
+            });
+            let (events, _) = matching.next().unwrap_or_else(|| panic!("missing {suffix}"));
+            assert!(matching.next().is_none(), "repeated {suffix}");
+            let at = events.iter().position(|e| e["op"] == "kill").unwrap();
+            assert_eq!(events[at]["n"], n, "{suffix}");
+            if n != last {
+                continue;
+            }
+            // When only the last operation is missing, everything has its name.
+            let before = &events[..at];
+            let ops: Vec<&str> = before.iter().map(|e| e["op"].as_str().unwrap()).collect();
             let [save, copy] = [&SAVE[..], &[&SAVE[..2], &SAVE[3..]].concat()];
-            let last = if *trust > 0 { copy } else { save };
-            assert!(ops.ends_with(&last[..last.len() - 1]), "{who}: {ops:?}");
+            let steps = if trust > 0 { copy } else { save };
+            assert!(ops.ends_with(&steps[..steps.len() - 1]), "{suffix}: {ops:?}");
         }
     }
-    assert_eq!(
-        ends, 2,
-        "a mortal and a god are killed at the last operation"
-    );
     let (mut mortal, mut god) = (CoverageSuite::new(), CoverageSuite::new());
     let kept: usize = recordings.iter().map(|(e, _)| kept_first(e)).sum();
     assert!(kept > 0);
