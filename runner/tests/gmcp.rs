@@ -12,6 +12,9 @@
 
 #[path = "support/fresh_world.rs"]
 mod fresh_world;
+#[cfg(target_os = "linux")]
+#[path = "support/handoff.rs"]
+mod handoff;
 #[path = "support/program.rs"]
 mod program;
 
@@ -500,7 +503,12 @@ fn the_page_is_told_the_room_a_god_sees_the_player_in() {
 #[test]
 #[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
 fn the_page_follows_the_player_on_the_rust_server() {
-    watch_the_walk("rust-room", Some(program::build("server")));
+    watch_the_walk("rust-room", Some(game_binary()));
+}
+
+fn game_binary() -> PathBuf {
+    static GAME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    GAME.get_or_init(|| program::build("server")).clone()
 }
 
 fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
