@@ -5172,6 +5172,7 @@ fn trade(seed: u64) -> History {
     hal.objects = vec![key(), stays];
     let druid = |name| {
         let mut save = knows(in_room(INN, name), Class::Druid, &[Skill::Enforest]);
+        save.home = BANK;
         (save.level, save.max_level) = ([50; 16], [50; 16]);
         (save.points.mana, save.points.max_mana) = (300, 300);
         save.points.gold = 1000;
@@ -5409,6 +5410,10 @@ fn trade(seed: u64) -> History {
             4,
         )
         .step("left behind", &[(GOD, "list")], 3)
+        // The two druids rented at the same inn. Only one logs out.
+        .step("one logs out", &[(IDA, "1"), (JAN, "0")], 4)
+        .log_in(JAN)
+        .step("after renting", &[(IDA, "look"), (JAN, "look")], 3)
         .stop()
 }
 
@@ -14531,8 +14536,24 @@ fn procedures_do_the_same() {
             ("the druids go", HAL, is_over),
             ("the druids go", JAN, is_over),
             ("the forest is gone", HAL, "indoor area is inside"),
+            (
+                "the druids go",
+                IDA,
+                "Through this portal lies the real world.",
+            ),
+            (
+                "the druids go",
+                JAN,
+                "Through this portal lies the real world.",
+            ),
+            ("after renting", IDA, "Bank of Sanctuary"),
+            ("after renting", JAN, "Tower Inn and Reception"),
         ],
-        &[("the forest is gone", HAL, is_over)],
+        &[
+            ("the forest is gone", HAL, is_over),
+            ("after renting", IDA, "Tower Inn and Reception"),
+            ("after renting", JAN, "Bank of Sanctuary"),
+        ],
     );
 }
 
