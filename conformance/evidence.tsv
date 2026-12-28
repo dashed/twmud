@@ -387,6 +387,7 @@ login	live	suite	session::a_whole_text_leaves_the_pages_of_another	ok	any
 login	live	suite	session::what_waits_is_lost_when_a_connection_ends	ok	any
 login	live	suite	session::whoever_is_turned_away_reads_what_waits	ok	any
 login	proof	kani	game::session::editor::proofs::a_line_keeps_what_is_there_and_uses_only_free_space	proved	linux
+login	proof	kani	game::session::proofs::a_page_turn_waits_for_the_last_byte	proved	linux
 login	proof	kani	game::session::proofs::nothing_waits_after_the_end	proved	linux
 login	proof	kani	game::session::names::proofs::a_name_or_its_own_address	proved	linux
 login	proof	kani	game::session::player::proofs::an_arrival_stays_whose_it_is	proved	linux

@@ -663,6 +663,8 @@ player who goes on changing, and may promise this and no more:
   The walk yields only text on the wire. Turning the panels back on and both kinds of
   refresh bring the name, the current room and the meters in order.
   The client proof follows a partial message, a death and the next prompt across short writes.
+  For two one-byte pages with or without a one-byte room notice, Kani checks each
+  short write, the order of the bytes, and when the next prompt and turn can follow.
   Kani also checks the refusal when the game is full. After any short write the next
   call sends the rest, stalls or fails. Only the bytes the line took count towards Stats.
   With this bounded message, Kani checks each prior count from 0 to 119. A complete

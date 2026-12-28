@@ -1339,6 +1339,7 @@ impl Stage {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    use crate::commands::{Typed, Typing};
 
     /// Whoever is gone reads nothing more, whatever is sent to them, and nothing of it waits.
     #[kani::proof]
@@ -1371,5 +1372,50 @@ mod proofs {
         kani::cover!(comes == 1, "turned away");
         kani::cover!(comes == 3 && ended.text.is_some(), "more of a text");
         kani::cover!(comes == 4 && ended.text.is_some(), "a second end");
+    }
+
+    /// A page, an optional notice from the room and a second page, one byte each.
+    /// No prompt or further turn can overtake any of their unsent bytes.
+    #[kani::proof]
+    #[kani::unwind(4)]
+    fn a_page_turn_waits_for_the_last_byte() {
+        let (first, notice, second, prompt): (u8, u8, u8, u8) = kani::any();
+        let hears: bool = kani::any();
+        let mut client = crate::client::Client::new();
+        let Some(Typed::Line(turn)) = Typing::default().receive(b"\n").pop() else {
+            panic!("Return was lost");
+        };
+        assert!(client.typed(turn.clone()).is_ok());
+        assert!(!client.add(Sent::text(Id(1), [first])));
+        if hears {
+            client.tell(&[notice]);
+        }
+        // What waits in the game still lets the reader turn the page.
+        assert!(client.turn().is_some_and(|line| line.is_empty()));
+        assert!(!client.add(Sent::text(Id(1), [second])));
+        assert!(client.send(std::convert::identity));
+        let with = [first, notice, second];
+        let without = [first, second];
+        let ordered: &[u8] = if hears { &with } else { &without };
+        assert_eq!(client.unread(), ordered);
+
+        // At every short write, no prompt can overtake the remaining text.
+        let read = usize::from(kani::any::<u8>()) % ordered.len();
+        assert_eq!(client.took(read), read);
+        assert!(client.typed(turn).is_ok());
+        assert!(client.turn().is_none());
+        client.show(&[prompt]);
+        assert_eq!(client.unread(), &ordered[read..]);
+        let rest = ordered.len() - read;
+        assert_eq!(client.took(rest), rest);
+        assert!(!client.is_behind());
+        assert!(!client.send(std::convert::identity));
+        client.show(&[prompt]);
+        assert_eq!(client.unread(), &[prompt]);
+        assert!(client.turn().is_none());
+        assert_eq!(client.took(1), 1);
+        assert!(client.turn().is_some_and(|line| line.is_empty()));
+        kani::cover!(hears && read == 1 && first != notice, "a word between pages");
+        kani::cover!(!hears && read == 0 && first != second, "only the pages wait");
     }
 }
