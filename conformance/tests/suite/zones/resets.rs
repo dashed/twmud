@@ -648,15 +648,15 @@ fn both_servers_follow_the_model_of_zones() {
         .env("ZONES_LIB", &lib)
         .gives(&[
             agrees("zones_cpp"),
-            agrees("sweep_cpp"),
-            agrees("sweep_rust"),
-            refuses("sweep_refused", "here::Zones::god_sweeps"),
             agrees("zones_rust"),
             differs(
                 "zones_that_look_for_nobody",
                 "here::Zones::goes_off",
                 &["grows", "monsters", "timers"],
             ),
+            agrees("sweep_cpp"),
+            agrees("sweep_rust"),
+            refuses("sweep_refused", "here::Zones::god_sweeps"),
         ]);
     for args in ["--cpp sweep", "--rust sweep"] {
         walks.assert_often(args, 50, &["god_sweeps"]);

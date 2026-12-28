@@ -1493,6 +1493,23 @@ const OF_GODS: &[(&str, Lines)] = &[
         ],
     ),
     (
+        "string",
+        &[
+            (GOD, "string"),
+            (GOD, "string char nobody"),
+            (GOD, "string obj nothing ??"),
+            (GOD, "string char nobody title"),
+            (GOD, "string c self title This is me"),
+            (GOD, "string c propdee title Above me"),
+            (GOD, "string c dummy t"),
+            (GOD, "string c dummy name"),
+            (GOD, "string c dummy delete"),
+            (GOD, "string c propann long No"),
+            (EVE, "string c propann name Notallowed"),
+            (EVE, "string c propann short Notallowed"),
+        ],
+    ),
+    (
         "swapzone",
         &[
             (ANN, "swapzone 6"),
@@ -1508,23 +1525,6 @@ const OF_GODS: &[(&str, Lines)] = &[
             (GOD, "at 500 swapzone 6"),
             (GOD, "swapzone the 6.5 now"),
             (GOD, "swapzone 6"),
-        ],
-    ),
-    (
-        "string",
-        &[
-            (GOD, "string"),
-            (GOD, "string char nobody"),
-            (GOD, "string obj nothing ??"),
-            (GOD, "string char nobody title"),
-            (GOD, "string c self title This is me"),
-            (GOD, "string c propdee title Above me"),
-            (GOD, "string c dummy t"),
-            (GOD, "string c dummy name"),
-            (GOD, "string c dummy delete"),
-            (GOD, "string c propann long No"),
-            (EVE, "string c propann name Notallowed"),
-            (EVE, "string c propann short Notallowed"),
         ],
     ),
     (
