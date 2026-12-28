@@ -219,7 +219,10 @@ pub struct Source<'a> {
 
 impl<'a> Source<'a> {
     fn player(file: &'a [u8]) -> Self {
-        Self { file, current: true }
+        Self {
+            file,
+            current: true,
+        }
     }
 
     pub fn listed(file: &'a [u8], name: &FileName, folder: &[u8], leaf: &[u8]) -> Self {
