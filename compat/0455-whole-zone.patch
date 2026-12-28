@@ -120,7 +120,7 @@ diff --git a/src/act.wizard.c b/src/act.wizard.c
  void do_highfive(struct char_data *ch, char *argument, int cmd)
  {
 @@ -5579,7 +5585,7 @@
- static room_range checked_rooms(room_num first, room_num last)
+ static enum room_range checked_rooms(room_num first, room_num last)
  {
      if (first > last) return BACKWARDS;
 -    if (first < 0 || last >= WORLD_SIZE) return OUTSIDE_WORLD;
