@@ -109,7 +109,9 @@ pub(super) fn read<'a>(
             let (time, rest) = scan_number(text).ok_or(TELE)?;
             let (to, rest) = scan_number(rest).ok_or(TELE)?;
             let (mask, rest) = scan_number(rest).ok_or(TELE)?;
-            Change::Teleport(teleport(time, to, mask, long_number(rest))?)
+            Change::Teleport(
+                teleport(time, to, mask, long_number(rest)).map_err(ClockError::message)?,
+            )
         }
         Some("tunnel") => {
             let limit = long_number(text).and_then(|n| u8::try_from(n).ok());
@@ -155,15 +157,29 @@ fn ticks(n: i64) -> Option<i8> {
     i8::try_from(n).ok().filter(|v| *v >= 0)
 }
 
-fn teleport(time: i64, to: i64, mask: i64, count: Option<i64>) -> Result<Teleport, &'static str> {
-    let time = ticks(time).ok_or(TELE)?;
+enum ClockError {
+    Setting,
+    Count,
+}
+
+impl ClockError {
+    fn message(self) -> &'static str {
+        match self {
+            Self::Setting => TELE,
+            Self::Count => COUNT,
+        }
+    }
+}
+
+fn teleport(time: i64, to: i64, mask: i64, count: Option<i64>) -> Result<Teleport, ClockError> {
+    let time = ticks(time).ok_or(ClockError::Setting)?;
     let to = RoomNumber(to);
     if !(RoomNumber::VOID..=LAST_ROOM).contains(&to) {
-        return Err(TELE);
+        return Err(ClockError::Setting);
     }
-    let flags = TeleportFlags(ticks(mask).ok_or(TELE)?);
+    let flags = TeleportFlags(ticks(mask).ok_or(ClockError::Setting)?);
     let count = if flags.has(TeleportFlags::COUNT) {
-        count.and_then(ticks).ok_or(COUNT)?
+        count.and_then(ticks).ok_or(ClockError::Count)?
     } else {
         0
     };
@@ -179,8 +195,8 @@ fn teleport(time: i64, to: i64, mask: i64, count: Option<i64>) -> Result<Telepor
 pub fn clock(time: i64, target: i64, mask: i64, count: Option<i64>) -> i32 {
     match teleport(time, target, mask, count) {
         Ok(clock) => i32::from(clock.count),
-        Err(COUNT) => -2,
-        Err(_) => -1,
+        Err(ClockError::Count) => -2,
+        Err(ClockError::Setting) => -1,
     }
 }
 
