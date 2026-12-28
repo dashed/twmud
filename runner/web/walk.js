@@ -66,6 +66,10 @@ export class Walker {
       this.say(going);
       this.wait(door === null ? 'moving' : 'opening', STEP_WAIT);
       this.send(door === null ? WORDS[dir] : `open ${door} ${WORDS[dir]}`);
+    } else if (at > 0 && !atlas.rooms.get(from)?.ways.some((way) => way.line === line && way.to === to)) {
+      // The first step, including a recall, is taken at once. The player
+      // can forget or replace a later way while the walk is in progress.
+      this.stop('Stopped walking: that way is no longer on the map.');
     } else if (line === '') {
       this.say(`${going} Waiting to be carried on.`);
       this.wait('riding', RIDE_WAIT);

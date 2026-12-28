@@ -358,6 +358,23 @@ test('a walk types a remembered line, and waits to be carried', (t) => {
   pass(4000);
   assert.equal(walker.active, false);
   assert.equal(atlas.rooms.get(1).ways.length, 1);
+
+  // The player can change the map between the move and the remembered line.
+  const before = sent.length;
+  walker.start(atlas, 2, 50);
+  enter(1);
+  enter(50);
+  assert.deepEqual(sent.slice(before), ['west', 'touch mirror']);
+  for (const to of [51, null]) {
+    atlas.addWay(1, 'touch mirror', 50);
+    walker.start(atlas, 2, 50);
+    if (to === null) atlas.dropWay(1, 'touch mirror');
+    else atlas.addWay(1, 'touch mirror', to);
+    enter(1);
+    assert.equal(walker.active, false);
+    assert.match(said(), /no longer on the map/);
+  }
+  assert.deepEqual(sent.slice(before + 2), ['west', 'west'], 'only the first step was still allowed');
 });
 
 test('directions are read as the game reads them', () => {

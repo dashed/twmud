@@ -573,6 +573,7 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A player renamed by a god while standing still could be left with a blank map. | The browser saves the old map under the old name and asks once for the room under the new name. Each map keeps its own marks. | [A change of name in the same room](runner/tests/page.test.mjs) |
 | A door one character could not open could send a second character on the same page the long way round. | Each map remembers its own failed attempts. A different character can still try the door. | [Two maps at the same gate](runner/tests/page.test.mjs) |
 | A gate that opened onto a different room could send a walk into a marked danger. | The map stops before taking an exit that now leads somewhere else. | [A changed exit](runner/tests/page.test.mjs) |
+| A walk could type an old command even after you changed the route or removed it from the map. | The walk stops if that command no longer leads to the chosen room on your map. | [A changed way](runner/tests/page.test.mjs) |
 
 ## Only in the Rust server
 
