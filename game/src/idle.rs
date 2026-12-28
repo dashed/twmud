@@ -14,41 +14,19 @@ use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, World};
 use crate::world::number::RoomNumber;
 
-/// So many hours nothing happens.
-const PATIENCE: i32 = 8;
-/// From then on an hour counts twice, and whoever has more than these learns.
-const LONG: i32 = 27;
 const LIMBO: RoomNumber = RoomNumber(1);
 /// The rooms of the pirates, and where whoever is still there goes when they have left.
 const SHIPS: std::ops::RangeInclusive<i64> = 525..=530;
 const TEMPLE: RoomNumber = RoomNumber(3005);
 
-#[derive(Clone, Copy, Debug, Default)]
-struct Idle {
-    /// Since they typed something: `specials.timer`. A god can say another number, also one below 0.
-    hours: i32,
-    /// From where they were taken to the void: `was_in_room`. They have not typed since.
-    was_in: Option<RoomNumber>,
-}
-
-/// Those who have typed nothing in this hour.
+/// From where they were taken to the void: `was_in_room`.
+/// A new connection can bring them back. Their next line clears it.
 #[derive(Debug, Default)]
-pub struct Absent(BTreeMap<CharacterId, Idle>);
+pub struct Absent(BTreeMap<CharacterId, RoomNumber>);
 
 impl Absent {
-    /// Whoever is gone is not idle.
     pub fn forgets_the_gone(&mut self, world: &World) {
         self.0.retain(|who, _| world.character(*who).is_some());
-    }
-
-    /// Hours of the game for which they have typed nothing.
-    pub fn hours(&self, who: CharacterId) -> i32 {
-        self.0.get(&who).map_or(0, |idle| idle.hours)
-    }
-
-    /// A god says for how many: `@set timer`.
-    pub(crate) fn is_idle_for(&mut self, who: CharacterId, hours: i32) {
-        self.0.entry(who).or_default().hours = hours;
     }
 }
 
@@ -62,8 +40,8 @@ pub trait Scene: presence::Scene {
 
 /// Somebody plays and has typed a line, whatever it is for.
 pub fn types(game: &mut impl Scene, who: CharacterId) {
-    let idle = game.absent().0.remove(&who);
-    if idle.is_some_and(|idle| idle.was_in.is_some()) {
+    game.world_mut().clear_idle(who);
+    if game.absent().0.remove(&who).is_some() {
         let act = Act::new("$n has returned.", who).hidden();
         game.act(&act, To::Room);
     }
@@ -71,11 +49,8 @@ pub fn types(game: &mut impl Scene, who: CharacterId) {
 
 /// Somebody controls the body again, from a new connection, and is where they were before the void.
 pub fn is_back(game: &mut impl Scene, who: CharacterId) {
-    let Some(idle) = game.absent().0.get_mut(&who) else {
-        return;
-    };
-    idle.hours = 0;
-    if let Some(number) = idle.was_in {
+    game.world_mut().clear_idle(who);
+    if let Some(number) = game.absent().0.get(&who).copied() {
         goes_to(game, who, number);
     }
 }
@@ -101,24 +76,21 @@ pub fn hour(game: &mut impl Scene, who: CharacterId) {
             "The pirate quest is now over.  You are sent back to town.\n\r",
         );
     }
-    let idle = game.absent().0.entry(who).or_default();
-    idle.hours += 1;
-    // Whoever is in another shape waits in the store, and is not idle.
-    if idle.hours <= PATIENCE || number_of_room(game.world(), who) == Some(RoomNumber::STORAGE) {
+    let stored = number_of_room(game.world(), who) == Some(RoomNumber::STORAGE);
+    if !game.world_mut().starts_idle_hour(who, stored) {
         return;
     }
     if !game.world().has_chosen(who, PlayerFlags::AFK) {
         goes_away(game, who);
     }
     let room = number_of_room(game.world(), who);
-    let idle = game.absent().0.entry(who).or_default();
-    if let (None, Some(room)) = (idle.was_in, room) {
-        idle.was_in = Some(room);
+    if let Some(room) = room
+        && let std::collections::btree_map::Entry::Vacant(entry) = game.absent().0.entry(who)
+    {
+        entry.insert(room);
         goes_to_the_void(game, who);
     }
-    let idle = game.absent().0.entry(who).or_default();
-    idle.hours += 1;
-    if idle.hours > LONG {
+    if game.world_mut().finishes_idle_hour(who) {
         game.world_mut().learns_by_waiting(who);
     }
 }

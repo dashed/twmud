@@ -1798,6 +1798,7 @@ bodies	model	spec/bodies.spock	bug_the_god_goes_with_the_monster	step_property(B
 bodies	model	spec/bodies.spock	bug_a_copy_stays	invariant(Bodies::theirs_is_in_one_place)	any
 bodies	model	spec/bodies.spock	bug_the_team_is_copied	invariant(Bodies::each_keeps_its_team)	any
 bodies	model	spec/bodies.spock	bug_a_monster_borrows_a_home	invariant(Bodies::only_a_shape_takes_a_home)	any
+bodies	proof	kani	game::world::live::character::idle::proofs::idle_hours_start_again	proved	linux
 bodies	live	suite	effects::bodies::a_body_has_what_the_other_one_had	ok	any
 bodies	live	suite	players::bodies::a_body_has_a_save_unless_all_is_with_the_shape	ok	any
 bodies	live	suite	players::bodies::a_save_has_nothing_of_a_borrowed_monster	ok	any

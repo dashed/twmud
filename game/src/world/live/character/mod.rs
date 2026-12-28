@@ -20,6 +20,7 @@
 //! | What a player or a monster can do, and the classes of a monster | `knowing` | a special procedure, and what a fight teaches |
 //! | [`Player`] | [`player`] | a save, and so far nothing else |
 //! | Who told them something | here | whoever tells them something |
+//! | Their idle timer | `idle` | the hour, `@set timer`, typing, reconnecting and receiving their things |
 //! | What programs keep about them | `numbers` | `mpset` and taking a shape |
 //! | [`Login`] | `login` | nothing: it comes from [`crate::session`] |
 //!
@@ -58,6 +59,7 @@ mod guild;
 mod habits;
 mod home;
 mod hunt;
+mod idle;
 mod knowing;
 pub(crate) mod lattimore;
 pub(crate) mod lessons;
@@ -153,6 +155,8 @@ pub struct Character {
     sees_unseen: i32,
     /// They can do nothing, because of a god: `freeze`. No save has it.
     frozen: bool,
+    /// `specials.timer` belongs to this body, even without a connection.
+    idle: idle::Hours,
 }
 
 /// All that somebody comes into the game with: a monster that was just made, or a player out of a
@@ -320,6 +324,7 @@ impl Character {
             wandered: Some(Direction::North),
             sees_unseen: 0,
             frozen: false,
+            idle: idle::Hours::default(),
         };
         (character, money)
     }
@@ -345,6 +350,7 @@ impl Character {
             // No save has these.
             sees_unseen: _,
             frozen: _,
+            idle: _,
         } = self;
         Newcomer {
             about,

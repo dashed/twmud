@@ -532,7 +532,7 @@ impl<P> Eyes for Play<'_, P> {
 
 impl<P> Crowd for Play<'_, P> {
     fn idle(&self, who: CharacterId) -> i32 {
-        self.game.absent.hours(who)
+        self.game.world.hours_idle(who)
     }
 }
 

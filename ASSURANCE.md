@@ -734,6 +734,11 @@ player who goes on changing, and may promise this and no more:
   leaves the same corpse and the same save as in their own body. In Rust, generated players have the
   same save in both bodies, whatever comes to them. How much of their life goes along, their strength,
   gold and fights, are those of the C++ functions in 4,000 generated cases.
+  Kani checks both idle counter advances and a reset from any count in
+  `idle_hours_start_again`. Only `@set timer` may assign the count by hand,
+  checked by `world-through-its-owner`. The two servers show the waiting
+  body's timer on a wolf save and on return in
+  `stories::a_message_is_for_whom_it_names`.
 - **Missing:** a proof of `game::world::live` itself. Its parts are proved, and that a change of body
   uses them all is shown by the tests.
 

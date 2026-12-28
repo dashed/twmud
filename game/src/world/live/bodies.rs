@@ -610,6 +610,8 @@ impl World {
         };
         self.stop_following(shape);
         self.hand_on(shape, own, coming);
+        // SwitchStuff gives a player a fresh timer with their things.
+        self.clear_idle(own);
         entered
     }
 

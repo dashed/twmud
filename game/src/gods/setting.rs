@@ -400,7 +400,7 @@ fn sets(game: &mut impl Setting, who: CharacterId, other: CharacterId, value: Nu
         Field::SeemsOfGuild => world.seems_of_guild(other, number),
         Field::Guild => world.has_papers(other, GuildEntry::Number(number)),
         Field::GuildFlags => world.has_papers(other, GuildEntry::Flags(number)),
-        Field::Idle => game.absent().is_idle_for(other, number),
+        Field::Idle => world.is_idle_for(other, number),
         Field::Alignment => world.has_alignment(other, number),
         Field::Classes => world.has_classes(other, ClassSet(number as u16)),
         Field::Experience => world.has_experience(other, number),

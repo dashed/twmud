@@ -217,15 +217,13 @@ impl World {
         true
     }
 
-    /// The time they have played counts from `now` on, in seconds since 1970. A flag that
-    /// something of theirs gives and that was taken away is back. The player's body takes
-    /// the home of their shape. False if they are gone, or no player.
+    /// Time played counts from `now` on, in seconds since 1970. A lost
+    /// flag given by equipment is back. Saving a shape temporarily gives
+    /// the player their things and the shape's home and resets the player's
+    /// own timer. False if they are gone, or no player.
     pub(crate) fn was_saved(&mut self, who: CharacterId, now: i64) -> bool {
         let own = self.who_is(who);
         let has = self.has_theirs(own);
-        if has != own {
-            self.home_goes_along(has, own);
-        }
         let Some(character) = self.characters.get_mut(own) else {
             return false;
         };
@@ -235,6 +233,10 @@ impl World {
         let account = &mut player.account;
         account.played = account.played_through(now);
         account.logon = now;
+        if has != own {
+            self.home_goes_along(has, own);
+            self.clear_idle(own);
+        }
         if let Some(mut effects) = self.effects_mut(has) {
             effects.saved();
         }

@@ -185,6 +185,21 @@ owner("casino_gets", "server::server::Server::an_hour_begins").
 % count.
 owner("extract_unsaved", "game::leaving").
 owned("bury").
+% The timer is per body. Even within World, the two occasions when a
+% shape gives the player their things may clear it but may not set it.
+clock_owner("is_idle_for", "game::gods::setting::sets").
+clock_owner("clear_idle", "game::idle::types").
+clock_owner("clear_idle", "game::idle::is_back").
+clock_owner("clear_idle", "game::world::live::World::was_saved").
+clock_owner("clear_idle", "game::world::live::World::reform").
+clock_owner("starts_idle_hour", "game::idle::hour").
+clock_owner("finishes_idle_hour", "game::idle::hour").
+clock_owner("learns_by_waiting", "game::idle::hour").
+owner(Op, M) :- clock_owner(Op, M).
 owned(Op) :- owner(Op, _).
 may(From, Op) :- owner(Op, M), within(From, M).
-asks_world(From, Op, File, Line), owned(Op), runs(From, _), !within(From, "game::world::live"), !may(From, Op)
+checked(From, Op, File, Line) :- asks_world(From, Op, File, Line), owned(Op), !within(From, "game::world::live").
+% These method names are unique. Self calls inside World need no explicit world parameter.
+checked(From, Op, File, Line) :- clock_owner(Op, _), rust:method_call(From, Op, File, Line).
+checked(From, Op, File, Line) :- clock_owner(Op, _), of_world(To, Op), ref(From, To, _, File, Line).
+checked(From, Op, File, Line), runs(From, _), !may(From, Op)

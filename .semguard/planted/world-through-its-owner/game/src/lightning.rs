@@ -145,3 +145,12 @@ fn planted_teacher(world: &mut crate::world::live::World, who: CharacterId, item
 fn planted_storm(world: &mut crate::world::live::World) {
     world.set_chaos(true); //~ world-through-its-owner
 }
+
+fn planted_hours(world: &mut crate::world::live::World, who: CharacterId) {
+    let _ = world.hours_idle(who);
+    world.is_idle_for(who, -4); //~ world-through-its-owner
+    world.clear_idle(who); //~ world-through-its-owner
+    let _ = world.starts_idle_hour(who, false); //~ world-through-its-owner
+    let _ = world.finishes_idle_hour(who); //~ world-through-its-owner
+    world.learns_by_waiting(who); //~ world-through-its-owner
+}
