@@ -129,7 +129,13 @@ fn main() -> Result<ExitCode, String> {
     let patience = number("PATIENCE_MS").map_or(machine::PATIENCE, Duration::from_millis);
     machine::hears_signals()?;
     let port = Hangs(Port::listen(&options)?);
-    let clock = Clock::start(pulse);
+    // The slow-reader comparison measures 120 whole waits, even
+    // when the scheduler has delayed the server or its first turn.
+    let clock = if env::var_os("SLOW_FILE").is_some() {
+        Clock::spaced(pulse)
+    } else {
+        Clock::start(pulse)
+    };
     let now = clock.started();
     let server = Server::start(port, &options, now, Generators::at(now))?;
     machine::plays(server, clock, patience).map(machine::exit_code)

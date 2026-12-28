@@ -147,7 +147,8 @@ pub struct Clock {
     pulse: Duration,
     started: UnixTime,
     /// When the last pulse was to begin. Pulses that are late follow each other without a pause.
-    due: Instant,
+    /// Without a deadline each turn waits for its entire interval.
+    due: Option<Instant>,
 }
 
 impl Clock {
@@ -160,7 +161,17 @@ impl Clock {
         Clock {
             pulse,
             started: seconds(since),
-            due: now.checked_sub(late).unwrap_or(now),
+            due: Some(now.checked_sub(late).unwrap_or(now)),
+        }
+    }
+
+    /// As in the comparison clock in pace.c, allow the full interval
+    /// on every pulse, regardless of earlier delays or time spent loading.
+    pub fn spaced(pulse: Duration) -> Clock {
+        Clock {
+            pulse,
+            started: seconds(since_1970()),
+            due: None,
         }
     }
 
@@ -171,8 +182,14 @@ impl Clock {
 
     /// Waits until the next pulse begins, and says when that is.
     pub fn next_pulse(&mut self) -> UnixTime {
-        self.due += self.pulse;
-        thread::sleep(self.due.saturating_duration_since(Instant::now()));
+        let pause = match &mut self.due {
+            Some(due) => {
+                *due += self.pulse;
+                due.saturating_duration_since(Instant::now())
+            }
+            None => self.pulse,
+        };
+        thread::sleep(pause);
         seconds(since_1970())
     }
 }
