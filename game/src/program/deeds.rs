@@ -5,7 +5,7 @@
 //!
 //! What a monster reads of its mistakes nobody sees. What a program gets wrong is in the log.
 
-use crate::channels::log::all_gods_read;
+use crate::channels::log::{self, Entry, Gods, Subject, all_gods_read};
 use crate::commands::{Whose, first_that_counts, halves, whole, whole_number};
 use crate::fight::{self, Blow, Strikes};
 use crate::find::{self, People, Things, Wanted, unseen};
@@ -518,14 +518,25 @@ fn state(value: &[u8]) -> live::Note {
     }
 }
 
+/// These two mistakes go to the log of programs, under the monster's short description.
+fn set_problem(game: &mut impl Scene, who: CharacterId, what: &[u8]) {
+    let Some(is) = game.world().character(who) else {
+        return;
+    };
+    let mut text = [is.about().short_description.as_bytes(), b" ", what].concat();
+    text.truncate(1023);
+    log::logs(game, Entry::new(Subject::Programs, Gods::All, &text));
+}
+
 fn set(game: &mut impl Scene, who: CharacterId, argument: &[u8]) {
-    if argument.trim_ascii_start().is_empty() {
-        return complain(game, who, "had no argument in mpset");
+    if argument.iter().all(|byte| *byte == b' ') {
+        return set_problem(game, who, b"had no argument in mpset");
     }
     let (what, rest) = first_that_counts(argument);
     let (name, value) = first_that_counts(rest);
     let Some(whom) = find::person(game, who, Wanted::read(&name), People::HereOrInTheWorld) else {
-        return complain(game, who, "couldn't find anybody in mpset");
+        let what = [b"couldn't find ".as_slice(), &name, b" in mpset"].concat();
+        return set_problem(game, who, &what);
     };
     let value = whole(value);
     match &what[..] {

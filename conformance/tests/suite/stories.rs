@@ -8972,7 +8972,15 @@ fn the_log(seed: u64) -> History {
         // as a login. The sender does not learn what is in the save.
         ("an old recipient", &[(ANN, "post clasp propjan")]),
         ("a parcel", &[(ANN, "post ribbon propbob")]),
-        ("a monster", &[(GOD, "force dummy mpkill")]),
+        (
+            "a monster",
+            &[
+                (GOD, "force dummy mpkill"),
+                (GOD, "force dummy mpset"),
+                (GOD, "force dummy mpset state Vanished 1"),
+                (GOD, "force dummy mpset var dummy word 1"),
+            ],
+        ),
         // The newest connection goes first. The first knock comes before either switch, the next after both.
         (
             "the bell",
@@ -10972,6 +10980,9 @@ fn gods_read_of_the_log_what_they_want() {
     let saved = "[The save propjan has the name Propida in it.]";
     let any = "[Page: Propann any who reads $n]";
     let bell = "[Bell [Room #3110]]";
+    let missing = "had no argument in mpset]";
+    let vanished = "couldn't find vanished in mpset]";
+    let word = "[Illegal name format in mpset: no ~ at variable name]";
     let (cid, fay) = (
         "[Loading Propcid's equipment]",
         "[Loading Propfay's equipment]",
@@ -11003,6 +11014,9 @@ fn gods_read_of_the_log_what_they_want() {
             GOD,
             "VNum 545): mkill called with no argument]",
         ),
+        ("a monster", EVE, missing),
+        ("a monster", EVE, vanished),
+        ("a monster", GOD, word),
         ("the bell", GOD, bell),
         ("the bell", EVE, bell),
         ("it rings again", DEE, bell),
@@ -11097,6 +11111,8 @@ fn gods_read_of_the_log_what_they_want() {
         ("for any god", EVE, any),
         ("in a monster", GOD, "[Page"),
         ("the bell", ANN, bell),
+        ("a monster", GOD, missing),
+        ("a monster", DEE, vanished),
         ("it rings again", GOD, bell),
         ("it rings again", EVE, bell),
         ("propfay answers", FAY, fay),
