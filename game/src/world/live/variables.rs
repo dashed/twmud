@@ -42,7 +42,11 @@ impl World {
             Owner::Room(room) => self.room(room).is_some(),
         };
         if still_here {
-            self.variables.with.entry(with).or_default().set(name, value);
+            self.variables
+                .with
+                .entry(with)
+                .or_default()
+                .set(name, value);
         }
     }
 }

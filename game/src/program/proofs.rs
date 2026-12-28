@@ -76,7 +76,10 @@ fn after_a_command(instead: Instead) {
         (kani::any(), kani::any(), kani::any(), kani::any());
     kani::cover!(gone && !lost, "just the character goes");
     kani::cover!(lost && !gone, "just the item goes");
-    kani::cover!(gone && lost && dead && also_dead, "the owner and the next arrival both die");
+    kani::cover!(
+        gone && lost && dead && also_dead,
+        "the owner and the next arrival both die"
+    );
     kani::cover!(!gone && !lost && dead, "the one who died still speaks");
     let mut cast = Cast {
         first: Some(dead),
