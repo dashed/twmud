@@ -17,6 +17,17 @@ mapfile -t tests < <(sed -n 's/: test$//p' <<< "$listed" | LC_ALL=C sort)
 all=${#tests[@]}
 # A list that was not understood would leave tests out in silence.
 [ "$all" -gt 0 ] && [ "$all" = "$(grep -c . <<< "$listed")" ] || { echo "suite-part: what is this list?" >&2; exit 1; }
+# Many of the longer tests are at the end, especially the stories.
+# On four machines start the list within the stories, sharing them
+# between the first and last parts. Each name is still there once.
+start_at_stories() {
+  local LC_ALL=C first=0
+  while ((first < all)) && [[ ${tests[first]} < stories::o ]]; do
+    ((first += 1))
+  done
+  tests=("${tests[@]:first}" "${tests[@]:0:first}")
+}
+if ((parts == 4)); then start_at_stories; fi
 from=$((all * (part - 1) / parts)) to=$((all * part / parts))
 cargo run -q -p conformance --locked --bin servers
 echo "suite-part: tests $((from + 1)) to $to of $all"
