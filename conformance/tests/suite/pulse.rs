@@ -1143,17 +1143,17 @@ fn both_timers_follow_the_model() {
         .driver("timers-driver", env!("CARGO_BIN_EXE_timers-driver"))
         .env("ROOM_TIMERS", driver("room_timers", Build::Normal))
         .gives(&[
-            agrees("river_file_cpp"),
-            agrees("river_file_rust"),
-            agrees("teleport_file_cpp"),
-            agrees("teleport_file_rust"),
-            differs("old_after_read", "Current::reads_again", &["waiting"]),
             agrees("river_cpp"),
             agrees("river_rust"),
             agrees("teleport_cpp"),
             agrees("teleport_rust"),
             differs("no_look", "Current::rides", &["looks"]),
             differs("too_late", "Current::replaces", &["waiting"]),
+            agrees("river_file_cpp"),
+            agrees("river_file_rust"),
+            agrees("teleport_file_cpp"),
+            agrees("teleport_file_rust"),
+            differs("old_after_read", "Current::reads_again", &["waiting"]),
         ]);
     for side in ["file", "reading"] {
         for kind in ["river", "teleport"] {
