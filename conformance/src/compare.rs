@@ -528,6 +528,13 @@ impl Recorder<'_> {
                 Err(why) => (Err(why.clone()), Err(why.clone()), Err(why)),
             };
             self.see(who, TEXT, text);
+            if let Ok(Value::Gmcp(messages)) = &gmcp
+                && !messages.is_empty()
+            {
+                let players = &self.history.players;
+                let takes = players.iter().any(|p| p.gmcp && &p.name == who);
+                assert!(takes, "{who} refused GMCP");
+            }
             self.see(who, GMCP, gmcp);
             self.see(who, CONNECTION, connection);
         }

@@ -461,7 +461,13 @@ impl Server<'_> {
         } else {
             Parser::new()
         };
-        Client::dial(self.ports.first, parser).expect("connect")
+        let mut client = Client::dial(self.ports.first, parser).expect("connect");
+        // A terminal that declines discards every panel. As in watching_refusal,
+        // listen separately so the comparison still sees any the game sends.
+        if !gmcp {
+            client.observer = Some(Parser::with_gmcp());
+        }
+        client
     }
 }
 
