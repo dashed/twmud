@@ -14670,6 +14670,20 @@ fn monsters_and_other_bodies_do_the_same() {
         ],
         &[("the body has left", GOD, "Propcid")],
     );
+    // The page checks six scores even if a skill fails. Require one
+    // history in which Cid saw those scores inside both shapes.
+    assert!(
+        bodies.tellings.iter().any(|one| {
+            let cid = |step: &str| &one.read[&(step.to_owned(), CID.to_owned())];
+            cid("melt").contains(MELT[0])
+                && cid("in a pool").contains("You have:")
+                && cid("cocoon").contains(COCOON[0])
+                && cid("in a cocoon").contains("You have:")
+                && cid("in a cocoon").contains("You regenerate...")
+                && cid("out again").contains("You come out of your regenerative cocoon.")
+        }),
+        "no scored pool and healing cocoon on the same connection"
+    );
     for one in &bodies.tellings {
         let messages = &one.panels[CID];
         let names: Vec<_> = messages
