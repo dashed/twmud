@@ -55,7 +55,9 @@ impl Eq for RoomTimer {}
 
 impl RoomTimers {
     fn begin(&mut self, key: Key) -> Option<RoomTimer> {
-        let Entry::Vacant(slot) = self.0.entry(key) else { return None };
+        let Entry::Vacant(slot) = self.0.entry(key) else {
+            return None;
+        };
         let mark = Arc::clone(slot.insert(Arc::new(())));
         Some(RoomTimer { key, mark })
     }
@@ -193,7 +195,10 @@ mod proofs {
         let speed: i8 = kani::any();
         let water: bool = kani::any();
         let sends: bool = kani::any();
-        let river = water.then_some(River { speed, direction: kani::any() });
+        let river = water.then_some(River {
+            speed,
+            direction: kani::any(),
+        });
         let teleport = sends.then_some(Teleport {
             time,
             to: RoomNumber(kani::any()),

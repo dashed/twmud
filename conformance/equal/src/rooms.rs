@@ -55,7 +55,17 @@ fn compare(last_first: bool) {
     let mask: i8 = kani::any();
     let mut there = Clocks::default();
     unsafe {
-        cpp_room_clocks(now.into(), monster, shape, sector, speed, time, count, mask, &mut there)
+        cpp_room_clocks(
+            now.into(),
+            monster,
+            shape,
+            sector,
+            speed,
+            time,
+            count,
+            mask,
+            &mut there,
+        )
     }
     let tele = Teleport {
         time,
@@ -63,18 +73,32 @@ fn compare(last_first: bool) {
         flags: TeleportFlags(mask),
         count,
     };
-    let river = River { speed, direction: kani::any() };
+    let river = River {
+        speed,
+        direction: kani::any(),
+    };
     let mut requests = room_clocks(!monster || shape, Some(tele), sector, river);
     let both = requests[0].1.is_some() && requests[1].1.is_some();
     kani::cover!(both && requests[0].1 == requests[1].1, "both due together");
-    kani::cover!(both && monster && shape && sector == 9, "a shape underwater");
-    kani::cover!(monster && !shape && sector == 7 && speed > 0, "a monster in a river");
+    kani::cover!(
+        both && monster && shape && sector == 9,
+        "a shape underwater"
+    );
+    kani::cover!(
+        monster && !shape && sector == 7 && speed > 0,
+        "a monster in a river"
+    );
     kani::cover!(requests[0].1 == Some(0) && count == 0, "the zero count");
     kani::cover!(requests[1].1 == Some(i8::MIN), "the least speed");
     if last_first {
         requests.swap(0, 1);
     }
-    let mut here = Clocks { calls: 0, teleport: -1, river: -1, water_first: false };
+    let mut here = Clocks {
+        calls: 0,
+        teleport: -1,
+        river: -1,
+        water_first: false,
+    };
     for (water, pulses) in requests {
         let Some(pulses) = pulses else { continue };
         if here.calls == 0 {

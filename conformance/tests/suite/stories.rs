@@ -5313,7 +5313,11 @@ fn carried_to_the_trap(seed: u64) -> History {
             (GUARDS, "Hill", format!("0\nD0\n~\n~\n0 -1 {ROAD}")),
             (ROAD, "Slide", format!("-1 4 {PARK} 3 12 0")),
             (PARK, "Ford", format!("7 9 1\nD1\n~\n~\n3 -1 {CAFE}")),
-            (CAFE, "Weir", format!("-1 17 374 5 7 17 1\nD1\n~\n~\n0 -1 {THRONE}")),
+            (
+                CAFE,
+                "Weir",
+                format!("-1 17 374 5 7 17 1\nD1\n~\n~\n0 -1 {THRONE}"),
+            ),
             (THRONE, "Ledge", "-1 7 374 1 0".to_owned()),
         ];
         for (number, name, water) in rooms {
@@ -5344,12 +5348,21 @@ fn carried_to_the_trap(seed: u64) -> History {
         .log_in(ANN)
         .log_in(BOB)
         .step("pack", &[(ANN, "put thing bag")], 3)
-        .step("the top", &[(ANN, "north"), (BOB, "north"), (ANN, "drop bag")], 7)
+        .step(
+            "the top",
+            &[(ANN, "north"), (BOB, "north"), (ANN, "drop bag")],
+            7,
+        )
         .step("the count", &[], 9)
         .step("the current", &[], 9)
         .step(
             "two banks",
-            &[(ANN, "look in bag"), (ANN, "get bag"), (ANN, "get thing bag"), (BOB, "look")],
+            &[
+                (ANN, "look in bag"),
+                (ANN, "get bag"),
+                (ANN, "get thing bag"),
+                (BOB, "look"),
+            ],
             7,
         )
         .step("both clocks", &[], 10)

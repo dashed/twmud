@@ -85,7 +85,10 @@ pub struct River {
 
 impl River {
     fn can_flow(sector: Coded<Sector>) -> bool {
-        matches!(sector.known(), Some(Sector::WaterNoSwim | Sector::Underwater))
+        matches!(
+            sector.known(),
+            Some(Sector::WaterNoSwim | Sector::Underwater)
+        )
     }
 
     pub(crate) fn in_sector(self, sector: Coded<Sector>) -> Option<River> {

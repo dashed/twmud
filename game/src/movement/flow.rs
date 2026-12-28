@@ -16,7 +16,9 @@ use crate::world::number::Direction;
 /// The room's timer has gone off. Whoever enters it while this happens
 /// still finds it armed. A replacement makes the old timer do nothing.
 pub fn carries_on(game: &mut impl Arrives, timer: RoomTimer) {
-    let Some((from, what)) = timer.due(game.world()) else { return };
+    let Some((from, what)) = timer.due(game.world()) else {
+        return;
+    };
     let again = match what {
         WhatMoves::Teleport => sends_on(game, &timer, from),
         WhatMoves::River => river(game, &timer, from),
@@ -38,7 +40,11 @@ fn sends_on(game: &mut impl Arrives, timer: &RoomTimer, from: RoomId) -> Option<
     let room = game.world().room(from)?;
     let tele = room.teleport?;
     let Some(to) = game.world().find_room(tele.to) else {
-        let line = format!("invalid teleport target ({}) from room {}", tele.to, room.number());
+        let line = format!(
+            "invalid teleport target ({}) from room {}",
+            tele.to,
+            room.number()
+        );
         all_gods_read(game, &line);
         return None;
     };
@@ -71,8 +77,12 @@ fn sends_on(game: &mut impl Arrives, timer: &RoomTimer, from: RoomId) -> Option<
             }
             let world = game.world();
             if world.room_of(who) == Some(to)
-                && world.room(to).is_some_and(|room| room.flags.has(RoomFlags::DEATH))
-                && world.character(who).is_some_and(|is| !is_immortal(is, &world.rank(who)))
+                && world
+                    .room(to)
+                    .is_some_and(|room| room.flags.has(RoomFlags::DEATH))
+                && world
+                    .character(who)
+                    .is_some_and(|is| !is_immortal(is, &world.rank(who)))
             {
                 game.die(who);
             }
@@ -93,7 +103,9 @@ fn downstream(world: &World, from: RoomId, direction: i8) -> Result<(Direction, 
         return Err(format!("bad dir {direction}"));
     };
     let exit = world.room(from).and_then(|room| room.exits[way].as_ref());
-    let Some(exit) = exit else { return Err(format!("no exit {direction}")) };
+    let Some(exit) = exit else {
+        return Err(format!("no exit {direction}"));
+    };
     let Some(to) = world.find_room(exit.to) else {
         return Err(format!("no destination {}", exit.to));
     };
@@ -108,7 +120,9 @@ fn downstream(world: &World, from: RoomId, direction: i8) -> Result<(Direction, 
 fn drifts(world: &World, who: CharacterId, from: RoomId) -> bool {
     world.room_of(who) == Some(from)
         && world.mount(who).is_none()
-        && world.flags_of(who).is_some_and(|is| !is.affected.has(AffectFlags::FLYING))
+        && world
+            .flags_of(who)
+            .is_some_and(|is| !is.affected.has(AffectFlags::FLYING))
 }
 
 fn river(game: &mut impl Arrives, timer: &RoomTimer, from: RoomId) -> Option<i32> {

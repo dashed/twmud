@@ -51,7 +51,8 @@ pub(super) fn serve(which: &str) {
             let start = if side == "quiet" { "quiet" } else { kind };
             drive(|action| {
                 let read = program.ask(if action == "reset" { start } else { action });
-                let &[on, player, monster, waiting, looks, fresh, repeat, rode] = &numbers(&read)[..]
+                let &[on, player, monster, waiting, looks, fresh, repeat, rode] =
+                    &numbers(&read)[..]
                 else {
                     panic!("{action}: {read}");
                 };
@@ -129,7 +130,14 @@ impl Bank {
         let land = Land {
             rooms: vec![
                 Room {
-                    exits: vec![(Direction::North, Exit { to: 2, flags: 3, ..Exit::default() })],
+                    exits: vec![(
+                        Direction::North,
+                        Exit {
+                            to: 2,
+                            flags: 3,
+                            ..Exit::default()
+                        },
+                    )],
                     ..Room::default()
                 },
                 Room::default(),
@@ -160,7 +168,10 @@ impl Bank {
         let to = RoomNumber(if blocked { 1 } else { 2 });
         if self.river {
             room.sector = Sector::WaterNoSwim.into();
-            room.river = Some(River { speed: i8::from(on), direction: 0 });
+            room.river = Some(River {
+                speed: i8::from(on),
+                direction: 0,
+            });
             room.exits[Direction::North].as_mut().unwrap().to = to;
             for who in [self.player, self.monster] {
                 let mut effects = self.world.effects_mut(who).unwrap();
@@ -176,7 +187,12 @@ impl Bank {
             if repeat {
                 flags = flags.with(TeleportFlags::RANDOM);
             }
-            room.teleport = Some(Teleport { to, time: i8::from(on), flags, count: 0 });
+            room.teleport = Some(Teleport {
+                to,
+                time: i8::from(on),
+                flags,
+                count: 0,
+            });
         }
     }
 
@@ -197,7 +213,9 @@ impl Bank {
 
     fn waiting(&self, heart: &Heart<Timer>) -> usize {
         let timers = heart.timers().waiting();
-        timers.filter(|(_, t)| matches!(t, Timer::Room(_)) && t.is_there(&self.world)).count()
+        timers
+            .filter(|(_, t)| matches!(t, Timer::Room(_)) && t.is_there(&self.world))
+            .count()
     }
 
     fn rings(&mut self, heart: &mut Heart<Timer>) {
@@ -207,7 +225,11 @@ impl Bank {
         for _ in 0..PULSES_IN_AN_HOUR {
             heart.begin(NOW);
             while let Some(event) = heart.next(&mut self.world) {
-                if let Event::Timer { what: Timer::Room(timer), .. } = event {
+                if let Event::Timer {
+                    what: Timer::Room(timer),
+                    ..
+                } = event
+                {
                     heard += 1;
                     carries_on(self, timer);
                 }
@@ -255,7 +277,10 @@ impl Bank {
                 come_into(self, mount, source).unwrap();
                 come_into(self, rider, source).unwrap();
                 let flies = Flags::affected(AffectFlags::FLYING);
-                self.world.effects_mut(rider).unwrap().set(Unbound::split(flies).0);
+                self.world
+                    .effects_mut(rider)
+                    .unwrap()
+                    .set(Unbound::split(flies).0);
                 self.world.ride(rider, mount).unwrap();
                 self.rings(heart);
                 let is = self.world.character(rider).unwrap();

@@ -98,9 +98,9 @@ pub use places::{
 pub use rites::{Absorbing, Acting, Beat, Collected, Over, Performing, Rite, RiteId, Trap};
 pub(crate) use rites::{ActiveAura, Pulsing, Wave};
 pub use room_timers::RoomTimer;
+pub(crate) use room_timers::WhatMoves;
 #[cfg(kani)]
 pub use room_timers::room_clocks;
-pub(crate) use room_timers::WhatMoves;
 pub use sale::{CannotBid, CannotOffer, ForSale, Lot, LotId};
 pub(crate) use sale::{Ended, Others};
 
