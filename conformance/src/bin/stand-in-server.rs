@@ -50,6 +50,25 @@ fn main() {
         exit(code)
     };
 
+    // Compare the first save with an interruption beside a committed save.
+    // Observe the next child's first view, before it can take any orders.
+    const PLAYER: &str = "propwake";
+    const KEPT: &str = "propkept";
+    let save = |name: &str| machine::install::Place::of_player(std::path::Path::new(lib), name);
+    let expected = control.join("interrupted");
+    let committed = control.join("committed");
+    if expected.try_exists().unwrap() {
+        let file = save(PLAYER);
+        let last = save(KEPT);
+        if file.new.try_exists().unwrap()
+            || fs::read(file.name).ok() != Some(fs::read(&expected).unwrap())
+            || last.new.try_exists().unwrap()
+            || fs::read(last.name).ok() != Some(fs::read(&committed).unwrap())
+        {
+            end("Refused", 0);
+        }
+        fs::rename(&expected, control.join("restored")).unwrap();
+    }
     say("Booting");
     let orders = control.join(format!("{pid}.do"));
     let mut stuck = false;
@@ -71,6 +90,24 @@ fn main() {
                     say("Up");
                 }
                 "crash" => end("Crashed", 1),
+                "leave_tmp" => {
+                    let bytes = conformance::playable::plain_character(PLAYER).encode();
+                    let file = save(PLAYER);
+                    assert!(!file.name.try_exists().unwrap());
+                    fs::write(&expected, &bytes).unwrap();
+                    fs::write(file.new, &bytes).unwrap();
+
+                    let last = save(KEPT);
+                    assert!(!last.name.try_exists().unwrap());
+                    let mut player = conformance::playable::plain_character(KEPT);
+                    player.points.gold = 41;
+                    let current = player.encode();
+                    fs::write(&committed, &current).unwrap();
+                    fs::write(last.name, &current).unwrap();
+                    player.points.gold += 1;
+                    fs::write(last.new, player.encode()).unwrap();
+                    end("Crashed", 1);
+                }
                 "refuse" => end("Refused", 0),
                 "Saved" => end("Saved", 0),
                 "Reboot" => end("Reboot", 52),

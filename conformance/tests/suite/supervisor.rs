@@ -75,7 +75,16 @@ fn tw_serve_does_what_the_spec_says() {
         "1",
         recordings,
     );
-    let hang = ["run_tw", "let_ready", "hang_server", "stop_twice"];
+    // The stand-in reports one failure by returning 1. Its replacement
+    // must find the interrupted save before it says it is booting.
+    let hang = [
+        "run_tw",
+        "let_ready",
+        "interrupt_save",
+        "let_ready",
+        "hang_server",
+        "stop_twice",
+    ];
     act(&hang.map(|a| (a, "A")), "10", recordings);
     let recorded = read(recordings);
     assert_eq!(recorded.len(), SEEDS + 2);

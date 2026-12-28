@@ -12,7 +12,7 @@
 //!
 //! With `RECORDINGS`, it leaves there, for each `reset`, what every `tw` logged of its own
 //! steps (`TW_EVENTS`), with the two steps that only this driver sees. `stop_in_pause`,
-//! `stop_twice` and `run_tw_killed` are extra actions for such recordings: the model that spock
+//! `stop_twice`, `interrupt_save` and `run_tw_killed` are extra actions. The model that spock
 //! drives does not have them.
 
 use std::fs::{self, File};
@@ -264,6 +264,7 @@ impl World {
             "let_ready" | "fail_boot" => self.server_is(t, &["Booting"]),
             "end_from_inside" => self.server_is(t, &["Up"]) && ["Saved", "Reboot"].contains(&end),
             "crash_server" => live,
+            "interrupt_save" => watching && self.server_is(t, &["Up"]),
             "stop_in_pause" => watching && live,
             "stop_twice" => watching && self.server_is(t, &["Stuck"]),
             "hang_server" => self.server_is(t, &["Booting", "Up"]),
@@ -294,6 +295,26 @@ impl World {
                 let before = ready(self);
                 self.order(t, "ready");
                 self.wait(|w| w.server_is(t, &["Up"]) && (!watching || ready(w) > before));
+            }
+            "interrupt_save" => {
+                let old = old.unwrap();
+                self.order(t, "leave_tmp");
+                self.replaced(t, &old);
+                let restored = self.control().join("restored").is_file();
+                if !restored {
+                    // A refused start ends normally. Wait for tw to reap it
+                    // before reporting a failed comparison.
+                    self.wait(|w| w.phase(t) != json!("Watching"));
+                }
+                assert!(
+                    restored
+                        && self.phase(t) == json!("Watching")
+                        && self
+                            .server(t)
+                            .is_some_and(|s| s.pid != old.pid && s.state == "Booting"),
+                    "the replacement did not start with the whole save: {}",
+                    self.said(t)
+                );
             }
             "hang_server" => {
                 self.order(t, "hang");
