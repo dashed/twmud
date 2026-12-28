@@ -314,8 +314,13 @@ fn whoever_cannot_be_let_in_waits() {
     let mut first = clients.remove(0);
     first.expect(GREETING);
     let mut last = clients.pop().unwrap();
-    let is_let_in = last.wait_for(&[GREETING], Duration::from_secs(1));
-    assert!(is_let_in.is_none(), "there was room for all");
+    // The game tries to let one visitor in per turn. Each reply to the
+    // first visitor shows that another turn has actually passed. A name
+    // with a digit keeps the visitor at the prompt without opening a file.
+    for _ in 0..FEW_FILES {
+        types(&mut first, "1", "Illegal name, please try another.Name: ");
+    }
+    assert!(!last.poll(), "there was room for all");
     let refused = || world.log().matches("Nobody can be let in: ").count();
     assert_eq!(refused(), 1, "{}", world.log());
 
