@@ -63,7 +63,8 @@ impl Killing for Ours<'_> {
     }
 
     // Whether anybody asks for a program that does nothing, the driver does not see.
-    fn is_taken_off(&mut self, item: ItemId, by: CharacterId) {
+    fn is_taken_off(&mut self, item: ItemId, during: &WhileDying<'_>) {
+        let by = during.death.who();
         let what = self.items.iter().position(|one| *one == item).unwrap();
         if self
             .setting

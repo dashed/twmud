@@ -36,7 +36,7 @@ pub trait Killing: Dying + Listening {
     /// `during.death` shows that the game is still being told of this death.
     fn runs(&mut self, moment: Moment, during: &WhileDying<'_>, killer: CharacterId);
     /// The programs of an item that somebody no longer has on: `oprog_remove_trigger`.
-    fn is_taken_off(&mut self, item: ItemId, by: CharacterId);
+    fn is_taken_off(&mut self, item: ItemId, during: &WhileDying<'_>);
     /// They take this out of what is left of somebody: [`carrying::loots`](crate::carrying::loots).
     fn takes_out_of(&mut self, who: CharacterId, what: Loot, remains: ItemId);
     /// A line for the file of who killed whom: `PKILL_LOG`.
@@ -66,14 +66,11 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     };
     let loot = !by_a_player && wants_loot(scene.world(), killer, who);
 
-    let shown = {
-        let during = WhileDying::new(&death);
-        scene.runs(Moment::Kills, &during, killer);
-        scene.runs(Moment::Dies, &during, killer);
-        cries(scene, who);
-        scene.runs(Moment::DiesByScript, &during, killer);
-        during.finish()
-    };
+    let during = WhileDying::new(&death);
+    scene.runs(Moment::Kills, &during, killer);
+    scene.runs(Moment::Dies, &during, killer);
+    cries(scene, who);
+    scene.runs(Moment::DiesByScript, &during, killer);
     if scene.world().character(who).is_none() {
         return;
     }
@@ -83,8 +80,9 @@ pub(super) fn killed(scene: &mut impl Killing, death: Death, killer: CharacterId
     scene.act(&Act::new(text, who).hidden(), To::Room);
     let points = scene.world_mut().counts_a_kill(who, killer, is_murder);
     if is_murder && !scene.world().is_free_for_all() {
-        takes_two(scene, killer, who);
+        takes_two(scene, killer, &during);
     }
+    let shown = during.finish();
     tear_off(scene, who, killer);
     let death = death.after_words(shown, scene.now());
     let remains = dies(
@@ -324,7 +322,8 @@ const BOASTS: [(&str, &str); 14] = [
 
 /// A player who has killed a player takes two of the things that they had on, whichever these are.
 /// Some tries find nothing, and what is not to be taken costs no try.
-fn takes_two(scene: &mut impl Killing, killer: CharacterId, dead: CharacterId) {
+fn takes_two(scene: &mut impl Killing, killer: CharacterId, during: &WhileDying<'_>) {
+    let dead = during.death.who();
     let can_be_taken = |world: &World, item| world.item(item).is_some_and(|item| item.no_loot == 0);
     let world = scene.world();
     let worn = Slot::ALL.iter().filter_map(|slot| world.worn(dead, *slot));
@@ -354,7 +353,7 @@ fn takes_two(scene: &mut impl Killing, killer: CharacterId, dead: CharacterId) {
         }
         tries -= 1;
         // What they cannot let go of stays with them, and a program can have done anything with it.
-        if !lets_go(scene, dead, slot) || scene.world().place(item) != Some(Place::Carried(dead)) {
+        if !lets_go(scene, during, slot) || scene.world().place(item) != Some(Place::Carried(dead)) {
             continue;
         }
         if scene.world_mut().put(item, Place::Carried(killer)).is_err() {
@@ -375,7 +374,8 @@ const MOST_DRAWS: u32 = 10_000;
 
 /// Somebody has this no longer on, but in their hands, and a missile with the bow from which it would
 /// fly: `remove_equip`. Whoever cannot do that reads why.
-fn lets_go(scene: &mut impl Killing, who: CharacterId, slot: Slot) -> bool {
+fn lets_go(scene: &mut impl Killing, during: &WhileDying<'_>, slot: Slot) -> bool {
+    let who = during.death.who();
     let world = scene.world();
     let Some(item) = world.worn(who, slot) else {
         return false;
@@ -404,8 +404,8 @@ fn lets_go(scene: &mut impl Killing, who: CharacterId, slot: Slot) -> bool {
     }
     scene.world_mut().take_off(who, &[slot]);
     if missile.is_some() {
-        lets_go(scene, who, Slot::Loaded);
+        lets_go(scene, during, Slot::Loaded);
     }
-    scene.is_taken_off(item, who);
+    scene.is_taken_off(item, during);
     true
 }

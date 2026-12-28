@@ -449,6 +449,17 @@ mod proofs {
                     assert!(later.hit_points(who).is_none());
                     assert!(new.finish().unwrap().points().is_none());
                     assert_eq!(other.finish().unwrap().points().unwrap().points(), inner);
+                    // An item taken before the return has a program too.
+                    let removed = none.inside(&world, &during);
+                    assert_eq!(removed.hit_points(who), left);
+                    assert!(removed.hit_points(also).is_none());
+                    let take: bool = kani::any();
+                    let left = if take {
+                        assert!(removed.gives(who, 7, || 7));
+                        Some(7)
+                    } else {
+                        left
+                    };
                     let speaker = during.finish();
                     assert_eq!(speaker.unwrap().points().map(Living::points), left);
 

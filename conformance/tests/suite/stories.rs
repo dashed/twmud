@@ -6685,14 +6685,14 @@ endif
 ];
 
 /// The programs of [`programs_of_fights`]: of monsters in both languages, and of a ring.
-const PROGRAMS_OF_FIGHTS: [(&str, &str); 17] = [
+const PROGRAMS_OF_FIGHTS: [(&str, &str); 18] = [
     (
         "mobprogs/mobprog.ini",
         "545 boxer\n546 victim\n549 ghost\n550 victim\n552 mourner\n",
     ),
     (
         "progs/mobprog.ini",
-        "60 wolf\n545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n",
+        "59 orc\n60 wolf\n545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n",
     ),
     ("progs/objprog.ini", "1597 ring\n"),
     ("progs/roomprog.ini", "3106 cafe\n"),
@@ -6718,6 +6718,12 @@ endif
         "progs/zoneprogs/city.prg",
         "\
 >death_prog(ch=$n) {
+  if(GetName(ch) == \"propida\") {
+    SendToChar(\"After the ring I have \" + Str(GetFlags(ch, \"HP\")) + \" points.\", ch)
+    if(GetFlags(ch, \"HP\") == 7) {
+      SendToChar(\"The city heard the ring.\", ch)
+    }
+  }
   if(GetName(ch) == \"propgus\") {
     SendToChar(\"On the field I have \" + Str(GetFlags(ch, \"HP\")) + \" points.\", ch)
     if(GetFlags(ch, \"HP\") > 1) {
@@ -6854,6 +6860,17 @@ say I should be gone.
 ",
     ),
     (
+        "progs/mobprogs/orc.prg",
+        "\
+>death_prog(100, me=$t) {
+  SetFlags(me, \"HP\", GetFlags(me, \"MaxHP\"))
+  if(GetFlags(me, \"HP\") > 1) {
+    SendToChar(\"The orc speaks at full strength.\", me)
+  }
+}
+",
+    ),
+    (
         "progs/mobprogs/wolf.prg",
         "\
 >death_prog(100, me=$t) {
@@ -6883,6 +6900,16 @@ say I should be gone.
 }
 
 >remove_prog(100, me=$n) {
+  if(GetName(me) == \"propida\") {
+    SendToChar(\"The ring saw \" + Str(GetFlags(me, \"HP\")) + \" points.\", me)
+    if(GetFlags(me, \"HP\") > 1) {
+      SendToChar(\"The ring heard the orc.\", me)
+    }
+    SetFlags(me, \"HP\", 7)
+    if(GetFlags(me, \"HP\") == 7) {
+      SendToChar(\"The ring gives me seven.\", me)
+    }
+  }
   SendToChar(\"The ring grows cold.\", me)
 }
 ",
@@ -11203,6 +11230,21 @@ fn programs_of_fights(seed: u64) -> History {
     (eve.points.hit, eve.points.max_hit) = (4, 500);
     let mut gus = expert(PARK, GUS, Class::Mage, &[Skill::PolymorphSelf]);
     (gus.points.hit, gus.points.max_hit) = (4, 500);
+    let mut ida = expert(PARK, IDA, Class::Mage, &[Skill::PolymorphSelf]);
+    (ida.points.hit, ida.points.max_hit) = (4, 500);
+    ida.flags |= PlayerFlags::CONTINUOUS.0 as i32;
+    // The follower draws at most two places. Put the same program in each.
+    ida.objects = [1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 14, 16]
+        .into_iter()
+        .enumerate()
+        .map(|(i, bit)| Object {
+            vnum: RING,
+            name: b"ring".to_vec(),
+            value: [0; 4],
+            wear_flags: 1 | (1 << bit),
+            ..item(i as i16, -1)
+        })
+        .collect();
     History::new("programs-of-fights", seed, makes)
         .player(GOD, reader, false)
         .player(ANN, ann, false)
@@ -11262,6 +11304,16 @@ fn programs_of_fights(seed: u64) -> History {
         )
         .step("a wolf stays", &[(GUS, "hit bystander")], 100)
         .step("still a wolf", &[(GUS, "return")], 8)
+        .player(IDA, ida, false)
+        .log_in(IDA)
+        .step(
+            "the attacker follows",
+            &[(GOD, "goto 3112"), (GOD, "force bystander follow propgod")],
+            8,
+        )
+        .step("an orc fights", &[(IDA, "cast 'polymorph self' orc"); 4], 75)
+        .step("ready to fight", &[(IDA, "wear all")], 8)
+        .step("the follower takes a ring", &[(IDA, "hit bystander")], 100)
         .stop()
 }
 
@@ -11318,6 +11370,12 @@ fn programs_of_fights_do_the_same() {
             ("a wolf stays", GUS, "The field gives me seven."),
             ("a wolf stays", GUS, "I wake with one point on the field."),
             ("still a wolf", GUS, "You return to your original form."),
+            ("the attacker follows", GOD, "starts following you."),
+            ("an orc fights", IDA, "You polymorph into"),
+            ("the follower takes a ring", IDA, "The orc speaks at full strength."),
+            ("the follower takes a ring", IDA, "The ring heard the orc."),
+            ("the follower takes a ring", IDA, "The ring gives me seven."),
+            ("the follower takes a ring", IDA, "The city heard the ring."),
             ("eve dies", EVE, "A man in black appears before you"),
             ("fay dies", GOD, "[Propfay killed by "),
             (
@@ -11360,7 +11418,7 @@ fn programs_of_fights_do_the_same() {
         !told.tellings.iter().any(goes_on),
         "somebody who was purged goes on"
     );
-    let read = "Programs: older language: monsters 5, newer one: monsters 6, items 1, rooms 1, \
+    let read = "Programs: older language: monsters 5, newer one: monsters 7, items 1, rooms 1, \
                 zones 2. Files that are not there: 0.";
     told.are_logged(&[read]);
 }
