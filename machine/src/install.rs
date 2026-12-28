@@ -169,7 +169,10 @@ fn metadata(path: &Path) -> io::Result<Option<Metadata>> {
 
 fn regular(path: &Path) -> io::Result<Option<Metadata>> {
     match metadata(path)? {
-        Some(meta) if !meta.is_file() => Err(io::Error::new(io::ErrorKind::InvalidData, "expected a regular file")),
+        Some(meta) if !meta.is_file() => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "expected a regular file",
+        )),
         other => Ok(other),
     }
 }

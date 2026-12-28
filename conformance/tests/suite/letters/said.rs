@@ -724,7 +724,10 @@ fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
         let _ = recover_saves(&root).unwrap();
         ready(&lib).unwrap();
         assert_eq!(fs::read(&player.name).unwrap(), delivered);
-        assert_eq!(fs::read(&letters).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(
+            fs::read(&letters).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
     }
     fs::remove_dir_all(root).unwrap();
 }

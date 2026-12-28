@@ -61,17 +61,23 @@ impl Files {
     }
 
     pub fn delete(&mut self, name: &str) -> Result<(), &'static str> {
-        self.delete_step(name).map_err(rules::install::RemovalError::cause)
+        self.delete_step(name)
+            .map_err(rules::install::RemovalError::cause)
     }
 
-    pub fn delete_step(&mut self, name: &str) -> Result<(), rules::install::RemovalError<&'static str>> {
+    pub fn delete_step(
+        &mut self,
+        name: &str,
+    ) -> Result<(), rules::install::RemovalError<&'static str>> {
         use rules::install::RemovalError;
         self.begins(name).map_err(RemovalError::Unconfirmed)?;
         if !self.is_killed {
             self.all.remove(name);
         }
         match &self.fault {
-            Some(Fault::IsNotFlushed(of)) if name.starts_with(of) => Err(RemovalError::AfterUnlink(BROKEN)),
+            Some(Fault::IsNotFlushed(of)) if name.starts_with(of) => {
+                Err(RemovalError::AfterUnlink(BROKEN))
+            }
             _ => Ok(()),
         }
     }

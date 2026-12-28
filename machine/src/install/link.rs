@@ -32,7 +32,11 @@ impl Candidate {
     pub fn new(mut place: Place, private: PathBuf, extension: &str) -> Self {
         let ordinary = std::mem::replace(&mut place.new, private);
         let alias = place.name.with_extension(extension);
-        Self { place, ordinary, alias }
+        Self {
+            place,
+            ordinary,
+            alias,
+        }
     }
 
     pub fn create(&mut self) -> io::Result<()> {
@@ -57,7 +61,11 @@ impl Candidate {
         let marker = regular(&self.place.new)?;
         let alias = regular(&self.alias)?;
         let Some(marker) = marker else {
-            return if alias.is_none() { Ok(Location::Missing) } else { Err(unexpected()) };
+            return if alias.is_none() {
+                Ok(Location::Missing)
+            } else {
+                Err(unexpected())
+            };
         };
         // A failed swap can still have happened. Make the observed name
         // durable before deciding what remains to be done.
@@ -69,7 +77,13 @@ impl Candidate {
         {
             return Err(unexpected());
         }
-        Ok(if saved { Location::Published } else { Location::Private { linked: alias.is_some() } })
+        Ok(if saved {
+            Location::Published
+        } else {
+            Location::Private {
+                linked: alias.is_some(),
+            }
+        })
     }
 
     pub fn saved(&mut self) -> io::Result<bool> {
@@ -88,7 +102,8 @@ impl Candidate {
             new: self.alias.clone(),
             name: self.place.name.clone(),
             from: None,
-        }.swap()
+        }
+        .swap()
     }
 
     pub fn retire(&mut self) -> io::Result<()> {
@@ -113,7 +128,9 @@ pub(super) fn settle<T: Transfer>(disk: &mut T, installed: bool) -> ResultOf<T> 
 
 pub(super) fn name(bytes: &[u8]) -> io::Result<FileName> {
     let name = FileName::of(bytes).ok_or_else(unexpected)?;
-    if name.as_bytes() != bytes { return Err(unexpected()) }
+    if name.as_bytes() != bytes {
+        return Err(unexpected());
+    }
     Ok(name)
 }
 
@@ -135,7 +152,9 @@ pub(super) fn marker<T>(
         let Some(bytes) = leaf.as_encoded_bytes().strip_prefix(prefix.as_bytes()) else {
             continue;
         };
-        if found.replace(read(bytes)?).is_some() { return Err(unexpected()) }
+        if found.replace(read(bytes)?).is_some() {
+            return Err(unexpected());
+        }
     }
     fs::File::open(dir)?.sync_all()?;
     Ok(found)

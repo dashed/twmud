@@ -43,10 +43,7 @@ pub fn publish<T: Transfer>(disk: &mut T) -> Result<(), T::Error> {
 
 /// A failed swap can still have taken effect. The durable save decides
 /// the outcome on every attempt, including a retry after power loss.
-pub fn finish<T: Transfer>(
-    disk: &mut T,
-    installed: bool,
-) -> Result<Owner, ErrorOf<T>> {
+pub fn finish<T: Transfer>(disk: &mut T, installed: bool) -> Result<Owner, ErrorOf<T>> {
     let published = disk.saved().map_err(Unfinished::Checking)?;
     if installed && !published {
         return Err(Unfinished::MissingReceipt);
@@ -54,8 +51,13 @@ pub fn finish<T: Transfer>(
     if published {
         disk.complete().map_err(Unfinished::Action)?;
     }
-    let owner = if published { Owner::Transferred } else { Owner::Previous };
-    disk.retire().map_err(|why| Unfinished::Receipt(owner, why))?;
+    let owner = if published {
+        Owner::Transferred
+    } else {
+        Owner::Previous
+    };
+    disk.retire()
+        .map_err(|why| Unfinished::Receipt(owner, why))?;
     Ok(owner)
 }
 
@@ -67,7 +69,8 @@ pub fn retry<T: Transfer>(
     failed: &ErrorOf<T>,
 ) -> Result<Owner, ErrorOf<T>> {
     if let Unfinished::Receipt(owner, _) = failed {
-        disk.retire().map_err(|why| Unfinished::Receipt(*owner, why))?;
+        disk.retire()
+            .map_err(|why| Unfinished::Receipt(*owner, why))?;
         return Ok(*owner);
     }
     finish(disk, installed)
@@ -108,7 +111,11 @@ mod proofs {
     impl Store {
         fn next(&mut self) -> Result<(), u8> {
             self.step += 1;
-            if self.cut == self.step { Err(self.step) } else { Ok(()) }
+            if self.cut == self.step {
+                Err(self.step)
+            } else {
+                Ok(())
+            }
         }
     }
 
@@ -176,7 +183,10 @@ mod proofs {
         kani::assume(now.safe());
         let mut io = Store {
             now,
-            disk: Files { receipt: !start || kani::any(), ..now },
+            disk: Files {
+                receipt: !start || kani::any(),
+                ..now
+            },
             cut: kani::any(),
             step: 0,
             unlinked: false,
@@ -196,12 +206,25 @@ mod proofs {
         }
         let saved = io.now.save;
         let restart = io.disk;
-        kani::cover!(matches!(result, Err(Unfinished::Action(RemovalError::Unconfirmed(_))))
-            && io.now.mail);
-        kani::cover!(matches!(result, Err(Unfinished::Action(RemovalError::AfterUnlink(_))))
-            && !io.now.mail && restart.mail);
-        kani::cover!(matches!(result, Err(Unfinished::Receipt(_, _)))
-            && !io.now.receipt && !installed && saved);
+        kani::cover!(
+            matches!(
+                result,
+                Err(Unfinished::Action(RemovalError::Unconfirmed(_)))
+            ) && io.now.mail
+        );
+        kani::cover!(
+            matches!(
+                result,
+                Err(Unfinished::Action(RemovalError::AfterUnlink(_)))
+            ) && !io.now.mail
+                && restart.mail
+        );
+        kani::cover!(
+            matches!(result, Err(Unfinished::Receipt(_, _)))
+                && !io.now.receipt
+                && !installed
+                && saved
+        );
         kani::cover!(start && installed && matches!(result, Ok(Owner::Transferred)));
         kani::cover!(start && !installed && !saved);
 

@@ -30,7 +30,10 @@ impl Receipt {
         leaf.push(name.leaf());
         let private = lib.join("players.d").join(leaf);
         let player = Candidate::new(place, private, "receiving");
-        Self { player, mail: lib.join(name.mail()) }
+        Self {
+            player,
+            mail: lib.join(name.mail()),
+        }
     }
 }
 
@@ -88,7 +91,9 @@ pub type Cause = Unfinished<io::Error>;
 /// Preserve a first error even when the immediate retry settles it.
 /// If any uncertainty remains only startup may finish the operation.
 pub fn settle(
-    lib: &Path, name: &FileName, installed: bool,
+    lib: &Path,
+    name: &FileName,
+    installed: bool,
 ) -> Result<(Owner, Option<Cause>), (Cause, Cause)> {
     let mut disk = Receipt::for_player(lib, name);
     link::settle(&mut disk, installed)
@@ -100,12 +105,16 @@ pub(super) fn pending(lib: &Path) -> io::Result<Option<FileName>> {
 
 /// Under the lock, before normal save recovery and any admission.
 pub fn resume(lib: &Path) -> io::Result<Option<Owner>> {
-    let Some(name) = pending(lib)? else { return Ok(None) };
+    let Some(name) = pending(lib)? else {
+        return Ok(None);
+    };
     super::rename::no_pending_move(lib)?;
     let mut disk = Receipt::for_player(lib, &name);
-    collection::finish(&mut disk, false).map(Some).map_err(|why| match why {
-        Unfinished::Checking(e) | Unfinished::Receipt(_, e) => e,
-        Unfinished::MissingReceipt => unexpected(),
-        Unfinished::Action(error) => error.cause(),
-    })
+    collection::finish(&mut disk, false)
+        .map(Some)
+        .map_err(|why| match why {
+            Unfinished::Checking(e) | Unfinished::Receipt(_, e) => e,
+            Unfinished::MissingReceipt => unexpected(),
+            Unfinished::Action(error) => error.cause(),
+        })
 }
