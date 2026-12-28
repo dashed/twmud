@@ -1415,7 +1415,13 @@ mod proofs {
         assert!(client.turn().is_none());
         assert_eq!(client.took(1), 1);
         assert!(client.turn().is_some_and(|line| line.is_empty()));
-        kani::cover!(hears && read == 1 && first != notice, "a word between pages");
-        kani::cover!(!hears && read == 0 && first != second, "only the pages wait");
+        kani::cover!(
+            hears && read == 1 && first != notice,
+            "a word between pages"
+        );
+        kani::cover!(
+            !hears && read == 0 && first != second,
+            "only the pages wait"
+        );
     }
 }
