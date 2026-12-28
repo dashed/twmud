@@ -112,11 +112,13 @@ pub struct Game {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Called {
     Command(Handler),
+    /// A player typed the full registered spelling and reached its handler.
+    Typed(Command),
     Procedure(Procedure),
 }
 
 impl Called {
-    /// All that the server has.
+    /// The handlers and procedures that the server has.
     pub fn all() -> impl Iterator<Item = Called> {
         let commands = Command::all().map(Command::handler);
         // semguard: -commands-through-interpret -- this asks which there are, and does none

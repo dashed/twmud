@@ -468,7 +468,11 @@ impl<'w> Held<'w> {
                         }
                     }
                 }
-                Some("called") => seen.called.extend(words.next().map(str::to_owned)),
+                // "great sight" is a single registered command.
+                Some("called") => {
+                    let what = line.trim_end().strip_prefix("called ");
+                    seen.called.extend(what.map(str::to_owned));
+                }
                 Some("missing") => seen.missing.extend(words.next().map(str::to_owned)),
                 Some("stop") => stopped = true,
                 Some("end") => exited = true,

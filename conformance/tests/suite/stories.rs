@@ -4623,6 +4623,7 @@ struct Told {
 
 struct Telling {
     seed: u64,
+    paired: BTreeSet<String>,
     log: String,
     /// What somebody read in the steps of a name.
     read: BTreeMap<(String, String), String>,
@@ -4630,6 +4631,29 @@ struct Telling {
     panels: BTreeMap<String, Vec<String>>,
     /// In which step a number between these bounds was drawn.
     drawn: BTreeSet<(String, (i32, i32))>,
+}
+
+/// Spellings seen in both games with each seed of at least one history.
+#[derive(Default)]
+struct Paired(BTreeSet<String>);
+
+fn paired<'a>(all: impl IntoIterator<Item = &'a Told>) -> Paired {
+    let mut same = Paired::default();
+    for story in all {
+        let first = &story.tellings.first().expect("at least one telling").paired;
+        let always = |word: &&String| story.tellings.iter().all(|one| one.paired.contains(*word));
+        same.0.extend(first.iter().filter(always).cloned());
+    }
+    same
+}
+
+impl Paired {
+    fn shows_commands(&self, test: &str) {
+        conformance::inventory::check_commands(test, &self.0);
+        // --show-output reports registered names only, never player input.
+        let words: Vec<_> = self.0.iter().collect();
+        println!("paired\t{test}\t{words:?}");
+    }
 }
 
 impl Telling {
@@ -4920,9 +4944,21 @@ fn tell(history: &History) -> (Seen, Telling) {
         .flatten()
         .filter_map(|(step, bounds)| Some((step, bounds?)));
     let drawn = drawn.collect();
+    // The C++ observer records the table slot of an actual connected
+    // character. Require the exact typed word on the Rust side in this
+    // same world, after findings and the browser comparison agreed.
+    let mut paired = there.world.handled();
+    paired.retain(|name| {
+        let Some(command) = Command::find(name.as_bytes()) else {
+            return false;
+        };
+        let observed = Called::Typed(command);
+        command.name() == name && here.seen.called.contains(&format!("{observed:?}"))
+    });
     there.world.delete();
     here.world.delete();
     let telling = Telling {
+        paired,
         seed: history.seed,
         log: here.log,
         read,
@@ -11113,6 +11149,11 @@ fn commands_do_the_same() {
         (positions, not_yet),
         (afar, not_yet),
     ]);
+    let both = paired([&told, &by_positions, &shoots]);
+    for word in ["say", "tell", "reply", "rumor"] {
+        assert!(both.0.contains(word), "no pair for {word}");
+    }
+    both.shows_commands("stories::commands_do_the_same");
     told.are_read_in(
         &[
             ("world", ANN, "Total number of rooms in world:"),

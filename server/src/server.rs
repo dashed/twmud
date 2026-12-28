@@ -673,7 +673,7 @@ impl<H: Host> Server<H> {
             let text = format!("{name} plays, and is not in the world");
             return self.game.log(text.as_bytes());
         };
-        Acting::of(&mut self.play(), who, line.whose()).does(line);
+        Acting::of(&mut self.play(), who, line.whose()).typed(line);
         if let Some(connection) = self.connections.get_mut(&id) {
             connection.line.acted();
         }

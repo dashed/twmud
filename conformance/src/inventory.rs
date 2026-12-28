@@ -597,21 +597,25 @@ impl World {
     /// Called at the end of each test that the list names as evidence for commands: their
     /// handlers must have run here.
     pub fn shows_commands(&self, test: &str) {
-        if !WATCHES {
-            return;
+        if WATCHES {
+            check_commands(test, &self.handled());
         }
-        let handled = self.handled();
-        let missing: Vec<String> = list()
-            .into_iter()
-            .filter(|r| r.kind == COMMAND && r.evidence.iter().any(|e| e == test))
-            .map(|r| r.name)
-            .filter(|name| !handled.contains(name))
-            .collect();
-        assert!(
-            missing.is_empty(),
-            "inventory.tsv names {test} as evidence for {missing:?}, whose handlers did not run"
-        );
     }
+}
+
+/// A story that compares two games supplies just those spellings for which
+/// it has observed both handlers. A C++-only check supplies its own record.
+pub fn check_commands(test: &str, handled: &BTreeSet<String>) {
+    let missing: Vec<String> = list()
+        .into_iter()
+        .filter(|r| r.kind == COMMAND && r.evidence.iter().any(|e| e == test))
+        .map(|r| r.name)
+        .filter(|name| !handled.contains(name))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "inventory.tsv names {test} as evidence for {missing:?}, whose handlers did not run"
+    );
 }
 
 /// At the end of the sweep: it must still reach the handlers of the commands that the list

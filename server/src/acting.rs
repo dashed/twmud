@@ -3,7 +3,7 @@
 
 use game::commands::{
     Actor, Call, CommandNumber, Groups, Hearers, Holder, Log, Outcome, Rights, Scene, Speaker,
-    Watched, Whose, Words, interpret,
+    TypedLine, Watched, Whose, Words, interpret,
 };
 use game::idle;
 use game::moment;
@@ -26,6 +26,8 @@ const NOT_WATCHED: i8 = 10;
 
 pub struct Acting<'a> {
     play: Play<'a, Doer>,
+    /// Only on the outer command of an actual line. Nothing keeps the text.
+    typed: Option<&'a TypedLine>,
     /// Their death, while it is being told. Only their own program can use it. See
     /// [`game::moment::Acting`].
     dies: Option<&'a Settled>,
@@ -46,8 +48,14 @@ impl<'a> Acting<'a> {
     pub fn of<P>(play: &'a mut Play<'_, P>, who: CharacterId, whose: Whose) -> Acting<'a> {
         Acting {
             play: play.playing_as(who, whose),
+            typed: None,
             dies: None,
         }
+    }
+
+    pub(crate) fn typed(mut self, line: &'a TypedLine) {
+        self.typed = Some(line);
+        self.does(line);
     }
 
     /// Whoever a program has do something, also while they die.
@@ -259,6 +267,15 @@ impl Scene for Acting<'_> {
         match handlers::doing(handler) {
             Some(does) => {
                 self.play.game.called.insert(Called::Command(handler));
+                let command = given.call.command();
+                // Count literal spellings only. An abbreviation can run the
+                // handler, as can an alias, a program or a nested command.
+                if let Some(line) = self.typed
+                    && let Some(rest) = line.strip_prefix(command.name().as_bytes())
+                    && (rest.is_empty() || rest.starts_with(b" "))
+                {
+                    self.play.game.called.insert(Called::Typed(command));
+                }
                 does(&mut self.play, given);
             }
             None if handlers::LEFT_OUT.contains(&handler) => {
