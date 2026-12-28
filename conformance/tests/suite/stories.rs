@@ -2631,7 +2631,7 @@ fn commands(seed: u64) -> History {
         .step(
             "they talk",
             &[
-                (ANN, "say hello"),
+                (ANN, "say hello all"),
                 (ANN, "rpsay hello"),
                 (ANN, "ask propbob why"),
                 (ANN, "whisper propbob psst"),
@@ -2686,6 +2686,9 @@ fn commands(seed: u64) -> History {
                 (BOB, "rumor I am not"),
                 (BOB, "deafen"),
                 (GOD, "qcontrol"),
+                // Both listen before Ann's second rumor, whatever they had blocked.
+                (CID, "rumor who"),
+                (GOD, "rumor who"),
             ],
             10,
         )
@@ -11171,6 +11174,11 @@ fn commands_do_the_same() {
     );
     told.are_read_in(
         &[
+            ("they talk", BOB, "hello all"),
+            ("they talk", BOB, "tells you 'where'"),
+            ("bob answers", ANN, "tells you 'here'"),
+            ("the channels", CID, "they are deaf"),
+            ("the channels", GOD, "they are deaf"),
             ("the first line", BOB, "It's blank."),
             ("the first line", BOB, "Ok.. go ahead and write.."),
             ("the first line", ANN, "begins to jot down a note."),
@@ -11191,6 +11199,8 @@ fn commands_do_the_same() {
             ),
         ],
         &[
+            ("they talk", CID, "tells you 'where'"),
+            ("bob answers", CID, "tells you 'here'"),
             ("while writing", ANN, "can't hear you"),
             ("while writing", BOB, "take shelter."),
             ("while writing", BOB, "SAVE FAILED"),
