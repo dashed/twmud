@@ -208,7 +208,11 @@ fn heroic_rescue(server: &mut Server) {
         };
         assert_eq!(notices, expected, "C++ log with {attackers} attackers");
         let (ours, heard) = in_a_field(people).after_rescue(first, last);
-        assert_eq!(heard, notices[..], "Heroic Rescue log with {attackers} attackers");
+        assert_eq!(
+            heard,
+            notices[..],
+            "Heroic Rescue log with {attackers} attackers"
+        );
         assert_eq!(
             ours,
             [before, after, left, passed],

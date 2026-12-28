@@ -194,7 +194,10 @@ impl World {
     /// Whether the last successful start at this target went past the counter.
     pub(crate) fn too_many_attackers(&self, whom: CharacterId) -> bool {
         self.fights.fights.len() > Uncounted::MOST
-            && self.fights.missed(whom).too_many(self.attackers(whom).count())
+            && self
+                .fights
+                .missed(whom)
+                .too_many(self.attackers(whom).count())
     }
 
     /// Somebody begins to fight somebody. They have a turn from the next round on, before all who
