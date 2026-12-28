@@ -4470,7 +4470,7 @@ fn in_other_bodies(seed: u64) -> History {
         .step("repair", &[(GOD, "give cap super"), (GOD, "save")], 5)
         .step("as new", &[(GOD, "give cap super")], 4)
         .step("no store", &[(GOD, "purge room 3"), (GOD, "goto 0")], 5)
-        .step("another pool", &[(CID, "melt")], 28)
+        .step("another pool", &[(CID, "melt"), (CID, "melt")], 60)
         .step("the body waits", &[(GOD, "look room")], 3)
         .step("solid again", &[(CID, "return")], 4)
         .step("the body has left", &[(GOD, "look room")], 3)
