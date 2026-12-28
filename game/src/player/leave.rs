@@ -37,8 +37,7 @@ pub enum CannotSave {
 /// found in `room` the next time. They play on. Whoever is in another body is written down as they
 /// would be in their own one, and any of the two can be asked for.
 ///
-/// Nothing of the character changes, but for two things that the server does at each save: see
-/// `was_saved` in [`live::player`](crate::world::live::player).
+/// See `was_saved` in [`live::player`](crate::world::live::player) for what changes with a save.
 pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
     let (save, lost) = write_down(world, who, room, now)?;
     Ok(Saved { save, lost })
@@ -208,7 +207,7 @@ fn numbers(to_save: &ToSave, names: Names, password: Private, room: i32) -> Writ
             played: account.played,
             logon: account.logon as i32,
         },
-        home: player.home.as_saved(),
+        home: to_save.home.map_or(0, |room| room.0 as i32),
         room,
         body: Body {
             weight: own.weight as u8,

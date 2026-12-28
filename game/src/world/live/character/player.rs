@@ -215,12 +215,15 @@ impl World {
         true
     }
 
-    /// The server does two things with somebody whom it saves. The time that they have played is
-    /// counted from `now` on, in seconds since 1970. And a flag that something of theirs gives,
-    /// and that was taken away, is back. False if they are gone, or no player.
+    /// The time they have played counts from `now` on, in seconds since 1970. A flag that
+    /// something of theirs gives and that was taken away is back. The player's body takes
+    /// the home of their shape. False if they are gone, or no player.
     pub(crate) fn was_saved(&mut self, who: CharacterId, now: i64) -> bool {
         let own = self.who_is(who);
         let has = self.has_theirs(own);
+        if has != own {
+            self.home_goes_along(has, own);
+        }
         let Some(character) = self.characters.get_mut(own) else {
             return false;
         };

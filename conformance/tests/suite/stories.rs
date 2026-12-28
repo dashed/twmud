@@ -4667,6 +4667,22 @@ fn tell(history: &History) -> (Seen, Telling) {
     browser::check(name, &old_page, &new_page);
     if name == "gifts" {
         for side in [&there, &here] {
+            // The gift saves the current shape's home. Returning with no
+            // home clears the number again, including in the player's file.
+            let homes = side.observed.iter().filter_map(|(at, result)| {
+                let step = at.step_name.as_str();
+                if at.who != BOB || !matches!(step, "two orcs get bread" | "out of the orc") {
+                    return None;
+                }
+                let Ok(Value::Save(save)) = result else {
+                    return None;
+                };
+                Some((step, save.home))
+            });
+            assert_eq!(
+                homes.collect::<Vec<_>>(),
+                [("two orcs get bread", 3131), ("out of the orc", 0)]
+            );
             let list = fs::read(side.world.lib().join("eqlist.d/p/propann")).unwrap();
             let text = std::str::from_utf8(&list).unwrap();
             assert!(text.contains("WIELD: ") && text.contains("HOLD: "));
@@ -6267,6 +6283,18 @@ endif
 >give_prog(all, me=$t, ch=$n, it=$o) {
   SendToChar(\"You have lost \" + GetShort(it) + \".\", ch)
 }
+>speech_prog(still there, ch=$n) {
+  %own = GetCharInRoom(\"propbob\", 3)
+  SetFlags(ch, \"Home\", 3131)
+  SendToChar(\"The orc lives in \" + Str(GetFlags(ch, \"Home\")) + \".\", ch)
+  SendToChar(\"My own home is \" + Str(GetFlags(own, \"Home\")) + \".\", ch)
+}
+>speech_prog(stored, ch=$n) {
+  %own = GetCharInRoom(\"propbob\", 3)
+  SendToChar(\"His saved home is \" + Str(GetFlags(own, \"Home\")) + \".\", ch)
+  %orc = GetCharInRoom(\"propbob\", 3131)
+  SetFlags(orc, \"Home\", 0)
+}
 >speech_prog(nice, ch=$n) {
   if(GetNum(ch) == 28) {
     SendToRoom(\"The teacher bows out.\", 3111)
@@ -7126,9 +7154,15 @@ fn gifts(seed: u64) -> History {
         )
         .step(
             "one is gone with it",
-            &[(ANN, "look"), (ANN, "inventory"), (BOB, "inventory")],
+            &[
+                (ANN, "look"),
+                (ANN, "inventory"),
+                (BOB, "inventory"),
+                (ANN, "say stored"),
+            ],
             6,
         )
+        .step("out of the orc", &[(BOB, "return")], 5)
         .log_in(GOD)
         .step(
             "a hand in a purse",
@@ -11237,8 +11271,14 @@ fn programs_of_fights_do_the_same() {
 fn gifts_do_the_same() {
     let [told] = Witnesses::Gifts.tell([gifts]);
     told.are_read_in(
-        &[("a note on the orc", ANN, "The note went with the orc.")],
-        &[],
+        &[
+            ("a note on the orc", ANN, "The note went with the orc."),
+            ("a note on the orc", BOB, "The orc lives in 3131."),
+            ("a note on the orc", BOB, "My own home is 3111."),
+            ("one is gone with it", ANN, "His saved home is 3131."),
+            ("out of the orc", BOB, "You return to your original form."),
+        ],
+        &[("a note on the orc", BOB, "My own home is 3131.")],
     );
     told.are_read_in(
         &[

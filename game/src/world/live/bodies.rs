@@ -229,6 +229,7 @@ pub struct ToSave<'a> {
     pub conditions: Conditions,
     pub alignment: i32,
     pub experience: i64,
+    pub home: Option<RoomNumber>,
 
     /// What they would have in their own body.
     pub hit_points: i32,
@@ -358,6 +359,7 @@ impl World {
             conditions: *acting.conditions(),
             alignment: acting.traits().alignment,
             experience: acting.life().experience(),
+            home: self.home_of(has),
             hit_points,
             money: self.money_of_both(has, id)?,
         })
@@ -613,6 +615,7 @@ impl World {
             Coming::Leaving => None,
         };
         self.life_goes_along(from, to, hit_points);
+        self.home_goes_along(from, to);
         self.traits_go_along(from, to);
         self.gold_goes_along(from, to);
         let names = self.effects_go_along(from, to);

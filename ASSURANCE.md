@@ -713,9 +713,11 @@ player who goes on changing, and may promise this and no more:
   shape while they follow somebody or lead.
 - **Shown:** `spec/bodies.spock`, proved for any number of bodies: each player is in one, each body has
   one in it, no shape is empty, and what is theirs is in one place. Each body keeps its own
-  program marker for as long as it is there. With a distinct home assigned to each body on
-  entry, a shape shares its player's home and a borrowed monster keeps its own. The model
+  program marker for as long as it is there. With distinct homes fixed for the walk,
+  a shape takes its player's home and a borrowed monster keeps its own. The model
   drives both servers through changes of shape, deaths, purges, lost links and logins.
+  The gift story changes a shape's home and reads both bodies before and after the
+  save. It checks the number in the file after the gift and again on return.
   The programs story sets a monster's home and sees it go there. Moving belongings is also
   covered by the proofs of `rules::within` (A3). In the whole C++ server, a save in another body is
   the same byte for byte, also when the link is lost or the server crashes. Whoever dies in one

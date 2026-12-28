@@ -450,12 +450,17 @@ impl Character {
         state: Option<i32>,
     ) {
         if let Who::Monster(Monster {
-            entry, name, plays, ..
+            entry,
+            name,
+            plays,
+            town,
+            ..
         }) = &self.who
         {
             let name = [name.as_bytes(), player].join(&b' ');
             let mut shape = Monster::since(*entry, Text::from(name), *plays);
             shape.classes = classes;
+            shape.town = *town;
             self.who = Who::Shape(shape);
             self.traits.flags = self.traits.flags.with(MonsterFlags::POLYSELF);
             if let Some(state) = state {
