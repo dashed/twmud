@@ -58,8 +58,10 @@ pub(super) fn change(
         // An absent save keeps the system reason for the god's log.
         let absent = FileName::of(b"PropAbsent").unwrap();
         let moved = rename::change(lib, &absent, new).unwrap();
-        assert!(matches!(moved, Answer::Kept(why) if why.kind() == ErrorKind::NotFound
-            && why.raw_os_error().is_some()));
+        assert!(
+            matches!(moved, Answer::Kept(why) if why.kind() == ErrorKind::NotFound
+            && why.raw_os_error().is_some())
+        );
         // Only this case's empty destination for letters is unavailable.
         let target = lib.join(new.mail());
         let folder = target.parent().unwrap();
