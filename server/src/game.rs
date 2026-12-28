@@ -665,10 +665,19 @@ impl Outside for Game {
         let mut play = self.play(sessions);
         play.game.arrives = Some((Arrival::Reconnects(who), Vec::new()));
         let host = presence::is_back(&mut play, who, from);
+        // Keep listening to this body. What happens when they enter a
+        // room comes after their pages and previous connection.
+        let told = play
+            .game
+            .arrives
+            .as_mut()
+            .map(|(_, text)| std::mem::take(text))
+            .unwrap_or_default();
         idle::is_back(&mut play, who);
         Back {
-            told: self.has_read(),
+            told,
             host,
+            entered: self.has_read(),
         }
     }
 

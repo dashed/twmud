@@ -242,6 +242,8 @@ pub struct Back {
     pub told: Vec<u8>,
     /// From where they were connected before.
     pub host: Option<Vec<u8>>,
+    /// What they read when they return from the Void, after the previous connection.
+    pub entered: Vec<u8>,
 }
 
 /// An answer to a question for help.

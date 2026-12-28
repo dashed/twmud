@@ -445,6 +445,7 @@ impl<O: Outside> Step<'_, O> {
                 let back = self.outside.back(self.sessions, &seat, from);
                 self.answer.say(back.told);
                 self.last_host(back.host);
+                self.answer.say(back.entered);
                 return Some(Stage::Playing(seat, Busy::default()));
             }
             Found::NoBody(player) => player,

@@ -8472,7 +8472,17 @@ fn blackjack(seed: u64) -> History {
 fn waiting(seed: u64) -> History {
     const HOUR: usize = 300;
     let story = History::new("waiting", seed, city);
-    let story = with(story, people([BANK, PARK, GONE, GUARDS]))
+    // When Bob returns from the Void his darkness meets the light
+    // of a god who has come to the park in the meantime.
+    const APPLY_SPELL: i16 = 29;
+    let [ann, mut bob, cid, mut god] = people([BANK, PARK, GONE, GUARDS]);
+    let mut shade = item(11, HELD);
+    shade.affects[0] = (APPLY_SPELL, AffectFlags::CONTINUAL_DARK.0 as i32);
+    bob.objects.push(shade);
+    let mut glow = item(12, HELD);
+    glow.affects[0] = (APPLY_SPELL, AffectFlags::CONTINUAL_LIGHT.0 as i32);
+    god.objects.push(glow);
+    let story = with(story, [ann, bob, cid, god])
         .log_in(ANN)
         .log_in(BOB)
         .log_in(GOD)
@@ -8491,7 +8501,12 @@ fn waiting(seed: u64) -> History {
         )
         .step(
             "in the void",
-            &[(ANN, "look"), (GOD, "look"), (ANN, "say me")],
+            &[
+                (ANN, "look"),
+                (GOD, "look"),
+                (ANN, "say me"),
+                (GOD, "goto 3112"),
+            ],
             5,
         )
         .log_in(BOB)
@@ -10564,8 +10579,12 @@ fn whoever_waits_goes_to_the_same_void() {
     let floating = "You are floating in nothing!!!";
     let away = "You have been idle, and are pulled into a void.";
     let court = "The new court";
-    tell_all(waiting, &not_yet).are_read_in(
+    let waited = tell_all(waiting, &not_yet);
+    let fades = "Some magic fades away from ";
+    waited.are_read_in(
         &[
+            ("propbob answers", BOB, fades),
+            ("propbob answers", GOD, fades),
             (
                 "a god looks who waits",
                 GOD,
@@ -10596,6 +10615,14 @@ fn whoever_waits_goes_to_the_same_void() {
             ("the ship is gone", BOB, away),
         ],
     );
+
+    for one in &waited.tellings {
+        let answers = &one.read[&("propbob answers".to_owned(), BOB.to_owned())];
+        // The same name covers the first login and the later returns.
+        let (_, back) = answers.split_once("Reconnecting.").unwrap();
+        let (before, _) = back.split_once(fades).unwrap();
+        assert!(before.contains("Last connected from: "), "{back}");
+    }
 
     let visit = tell_all(visitors, &not_yet);
     let bread = "You get a loaf of bread";

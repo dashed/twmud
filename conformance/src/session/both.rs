@@ -340,6 +340,7 @@ impl Outside for World<'_> {
         Back {
             told: told.to_vec(),
             host: body.account.host.replace(from.host.to_vec()),
+            entered: Vec::new(),
         }
     }
 
