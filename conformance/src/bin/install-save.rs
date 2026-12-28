@@ -1,5 +1,5 @@
-//! `install-save LIB FILE..`: each file holds a save of the same player, and `game::save` puts one
-//! after the other in the place of the last in LIB, as the Rust server will. A save that does not
+//! `install-save LIB FILE..`: install successive saves of one player in LIB through the
+//! server's player files, including its choice of disk and both flushes. A save that does not
 //! get there is tried once more. A separate program, so that a test can kill it at any file
 //! operation, and see what it asks of the system.
 //!
@@ -10,20 +10,21 @@
 use std::io::Write;
 use std::path::Path;
 
-use conformance::disk::Folder;
 use conformance::places::definitions;
 use conformance::saved::to_write;
+use conformance::world::NOW;
 use game::player::NotInstalled;
 use game::save::{FileName, Why, read};
 use game::world::live::World;
 use serde_json::json;
+use server::files::Files;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (lib, files) = args.split_first().expect("LIB FILE..");
     let lib = Path::new(lib);
     let _lock = tw::runtime::DirLock::acquire(lib.parent().unwrap()).unwrap();
-    let mut saves = Folder(lib.to_owned());
+    let saves = Files::of(lib);
     // Nobody plays here.
     let mut world = World::new(definitions().clone());
     limit(
@@ -42,7 +43,7 @@ fn main() {
             note(json!({"op": "told", "a": name.as_str()}));
         }
         for _ in 0..2 {
-            match save.install(&mut world, &mut saves) {
+            match save.install(&mut world, &mut saves.of_players(NOW)) {
                 Ok(installed) => {
                     if !early {
                         note(json!({"op": "told", "a": installed.of().as_str()}));
