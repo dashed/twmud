@@ -467,6 +467,11 @@ pub trait Telling: Connections + Sized {
 
 impl<T: Connections> Telling for T {}
 
+/// The same hearing for a room act, a greeting or a spell program.
+pub fn awake(game: &impl Connections, who: CharacterId) -> bool {
+    game.world().awake_during(who, game.last_words())
+}
+
 /// One of them reads it, or sees it if it is a monster with a program: `act_to_char`.
 fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
     let attention = game.attention(to);
@@ -474,7 +479,7 @@ fn show(game: &mut impl Connections, act: &Act, to: CharacterId, felt: bool) {
     if game.world().character(to).is_none() {
         return;
     }
-    let awake = game.world().awake_during(to, game.last_words());
+    let awake = awake(game, to);
     let reads = attention == Attention::Reads && (awake || felt);
     let notices = watches && awake && attention != Attention::Writes;
     if !(reads || notices) || act.hidden && !can_see(game, to, act.actor) {

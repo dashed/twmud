@@ -228,7 +228,7 @@ impl<P> program::World for Play<'_, P> {
         match what {
             Being::Monster => is.is_some_and(|is| is.kind() != Kind::Player),
             Being::Player => is.is_some_and(|is| is.is_player()),
-            Being::Awake => world.is_awake(who),
+            Being::Awake => game::telling::awake(self, who),
             Being::Charmed => world.is_charmed(who),
             Being::Hunting => world.hunt_of(who).is_some(),
         }

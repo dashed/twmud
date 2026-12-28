@@ -6659,14 +6659,14 @@ endif
 ];
 
 /// The programs of [`programs_of_fights`]: of monsters in both languages, and of a ring.
-const PROGRAMS_OF_FIGHTS: [(&str, &str); 18] = [
+const PROGRAMS_OF_FIGHTS: [(&str, &str); 19] = [
     (
         "mobprogs/mobprog.ini",
         "545 boxer\n546 victim\n549 ghost\n550 victim\n552 mourner\n",
     ),
     (
         "progs/mobprog.ini",
-        "59 orc\n60 wolf\n545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n",
+        "59 orc\n60 wolf\n545 boxer\n546 victim\n549 ghost\n550 victim\n551 leaver\n553 welcome\n",
     ),
     ("progs/objprog.ini", "1597 ring\n"),
     ("progs/roomprog.ini", "3106 cafe\n"),
@@ -6808,6 +6808,38 @@ endif
   if(GetFlags(me, \"HP\") == 1) {
     SendToChar(\"The dying speaker counted one point.\", foe)
   }
+}
+",
+    ),
+    (
+        "progs/mobprogs/welcome.prg",
+        "\
+>death_prog(100, me=$t) {
+  %guest = GetChar(\"propgod\")
+  SetFlags(me, \"HP\", GetFlags(me, \"MaxHP\"))
+  [
+  sit
+  ]
+  DoWith(guest) {
+    [
+    look victim
+    east
+    west
+    ]
+  }
+  [
+  sleep
+  ]
+  DoWith(guest) {
+    [
+    east
+    west
+    ]
+  }
+}
+
+>all_greet_prog(100, visitor=$n) {
+  SendToChar(\"A last welcome.\", visitor)
 }
 ",
     ),
@@ -11155,6 +11187,7 @@ fn programs_of_fights(seed: u64) -> History {
             (550, "weakling", weak),
             (551, "leaver", lasting),
             (552, "bystander", lasting),
+            (553, "victim", weak),
         ] {
             edit(&world, "tinyworld.mob", kind, |monster| {
                 let monster = toughen(monster).replace("dummy~", &format!("{name}~"));
@@ -11350,7 +11383,15 @@ fn programs_of_fights(seed: u64) -> History {
             )
             .step(&format!("the wolf pays {turn}"), &[(JAN, "explode")], 27);
     }
-    story.stop()
+    // The guest passes the same speaker twice, first seated and then asleep.
+    story
+        .step(
+            "a guest in the park",
+            &[(GOD, "goto 3112"), (GOD, "load m 545"), (GOD, "load m 553")],
+            8,
+        )
+        .step("a last welcome", &[(GOD, "say strike them")], 60)
+        .stop()
 }
 
 #[test]
@@ -11462,6 +11503,13 @@ fn programs_of_fights_do_the_same() {
         };
         let heard = &one.read[&(step.to_owned(), JAN.to_owned())];
         assert!(heard.contains(text), "{heard}");
+        let guest = &one.read[&("a last welcome".to_owned(), GOD.to_owned())];
+        assert!(guest.contains(" is in top form."), "{guest}");
+        let (_, passing) = guest.split_once("Helen is sitting here.").expect(guest);
+        let (awake, sleeping) = passing.split_once("Helen is sleeping here.").expect(guest);
+        assert!(awake.contains("A last welcome."), "{guest}");
+        assert!(!sleeping.contains("A last welcome."), "{guest}");
+        assert_eq!(guest.matches("A last welcome.").count(), 1, "{guest}");
         let read = &one.read[&("the follower takes a ring".to_owned(), IDA.to_owned())];
         assert!(!read.contains("umm, dead."), "{read}");
         let (_, seated) = read.split_once("You sit down.").expect(read);
