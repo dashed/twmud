@@ -293,6 +293,7 @@ gods	model	spec/room_edit.spock	bug_asks_without_permission	step_property(Field:
 gods	model	spec/room_edit.spock	bug_an_empty_line_is_lost	step_property(Field::has_text)	any
 gods	live	suite	stories::commands_of_gods_do_the_same	ok	any
 gods	live	suite	stories::commands_of_gods_do_the_same_again	ok	any
+gods	live	suite	stories::instazone_accepts_a_given_name_without_a_short_description	ok	any
 gods	live	suite	stories::load_keeps_the_kind_chosen_by_name	ok	any
 gods	live	suite	stories::only_a_player_can_be_a_god	ok	any
 gods	live	suite	stories::a_god_sets_everything_by_hand	ok	any
