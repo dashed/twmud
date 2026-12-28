@@ -131,6 +131,12 @@ impl<'a> WhileDying<'a> {
     }
 }
 
+/// The pose and hit points other people can read. Neither gives permission to act.
+pub(crate) struct Reported {
+    pub position: Coded<Position>,
+    pub hit_points: i32,
+}
+
 /// What a program can see during a death. A reply can start another death.
 /// The speakers outside it keep their positions. This cannot let anyone act.
 #[derive(Clone, Copy)]
@@ -228,8 +234,15 @@ impl<T: Copy + Eq> LastWords<'_, T> {
         true
     }
 
-    pub(crate) fn shown_position(&self, who: T, now: Coded<Position>) -> Coded<Position> {
+    fn shown_position(&self, who: T, now: Coded<Position>) -> Coded<Position> {
         self.position(who).map_or(now, Coded::from)
+    }
+
+    pub(crate) fn report(&self, who: T, now: Coded<Position>, points: i32) -> Reported {
+        Reported {
+            position: self.shown_position(who, now),
+            hit_points: self.hit_points(who).unwrap_or(points),
+        }
     }
 
     /// The position of a speaker counts when a room hears an act.
@@ -605,6 +618,13 @@ mod proofs {
         assert_eq!(reply.command_position(&world, who, None, dead), dead);
         let shown = reply.shown_position(who, Position::Dead.into());
         assert_eq!(shown.known(), Some(at));
+        let wounds: i32 = kani::any();
+        let report = reply.report(who, Position::Dead.into(), wounds);
+        assert_eq!(report.position.known(), Some(at));
+        assert_eq!(report.hit_points, if given { 7 } else { wounds });
+        let silent = none.report(who, Position::Dead.into(), wounds);
+        assert_eq!(silent.position.known(), dead);
+        assert_eq!(silent.hit_points, wounds);
         assert_eq!(
             reply.awake(who, Position::Dead.into(), AffectFlags(0)),
             at != Position::Sleeping

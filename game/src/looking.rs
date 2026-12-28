@@ -12,7 +12,7 @@ use crate::find::{self, Among, Found, People, Things, Wanted, first_letters, is_
 use crate::random::Chances;
 use crate::sight::{can_see_item, is_immortal};
 use crate::slot::Slot;
-use crate::telling::{Act, Attention, Line, Pages, Telling, To};
+use crate::telling::{Act, Attention, Line, Pages, Telling, To, reported};
 use crate::world::code::{Code, ItemKind};
 use crate::world::flags::{AffectFlags, DoorFlags, RoomFlags};
 use crate::world::live::{CharacterId, Kind, Place, RoomId, World};
@@ -77,7 +77,10 @@ fn sees_a_room(game: &mut impl Eyes, who: CharacterId, room: RoomId) -> bool {
         return false;
     };
     let has = |flag| flags.affected.has(flag);
-    let position = is.life().position().number();
+    let Some(shown) = reported(game, who) else {
+        return false;
+    };
+    let position = shown.position.number();
     let asleep = Position::Sleeping.number();
     if position <= asleep || has(AffectFlags::BLIND) {
         game.tell(

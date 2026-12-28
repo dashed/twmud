@@ -14,7 +14,7 @@ pub use crate::color::colored;
 use crate::color::sign::{Sign, sign};
 use crate::color::{NORMAL, code_in_act};
 use crate::find::first_letters;
-use crate::moment::LastWords;
+use crate::moment::{LastWords, Reported};
 use crate::random::Chances;
 use crate::sight::{Looks, View, can_see, can_see_item, sees_item};
 use crate::world::flags::ItemFlags;
@@ -53,6 +53,12 @@ pub trait Connections: View {
     /// A line for the file of the server's log. Whoever has something to say goes to
     /// [`channels::log`](crate::channels::log).
     fn keep(&mut self, line: LogLine<'_>);
+}
+
+/// The same account of a person for Score, Look and the posture commands.
+pub(crate) fn reported(game: &impl Connections, who: CharacterId) -> Option<Reported> {
+    let life = game.world().character(who)?.life();
+    Some(game.last_words().report(who, life.position(), life.hit_points()))
 }
 
 /// Whoever shows more than fits on a screen asks for this.

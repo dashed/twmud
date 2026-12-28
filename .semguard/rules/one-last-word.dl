@@ -22,4 +22,14 @@ pose("game::moment::LastWords::sits").
 pose("game::moment::LastWords::gets_up").
 again(F, File, Line) :- ref(F, Part, K, File, Line), K != "use",
   pose(Part), runs(F, _), File != "game/src/posture.rs".
+% Score, Look and the posture commands ask what is shown during a program.
+% Reading the wounded body here would still report the speaker as dead.
+shows("game/src/oneself/score.rs").
+shows("game/src/looking.rs").
+shows("game/src/looking/people.rs").
+shows("game/src/posture.rs").
+body("game::world::live::character::life::Life::position").
+body("game::world::live::character::life::Life::hit_points").
+again(F, File, Line) :- ref(F, Part, K, File, Line), K != "use",
+  shows(File), body(Part), runs(F, _).
 again(F, File, Line)

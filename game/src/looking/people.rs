@@ -10,7 +10,8 @@ use crate::skills::Skill;
 use crate::skills::shifter::PLATED;
 use crate::slot::Slot;
 use crate::tag::is_it;
-use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name};
+use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name, reported};
+use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, Kind, Place, RoomId};
 use rules::position::Position;
@@ -74,7 +75,7 @@ fn looks_like(game: &impl Eyes, one: CharacterId, other: CharacterId) -> bool {
         let flags = world.flags_of(who)?;
         Some((
             world.monster_kinds().place(is.monster_entry()?),
-            is.life().position(),
+            reported(game, who)?.position,
             (flags.affected, flags.more),
             world.opponent(who),
             &is.about().short_description,
@@ -86,6 +87,7 @@ fn looks_like(game: &impl Eyes, one: CharacterId, other: CharacterId) -> bool {
 /// All that is shown of one of them, for one who looks.
 struct Sight<'a> {
     is: &'a Character,
+    position: Coded<Position>,
     flags: Flags,
     /// Of the one who looks.
     own: Flags,
@@ -112,7 +114,7 @@ impl Sight<'_> {
     /// What the room sees when they are just as their long description says.
     fn as_described(&self) -> Option<&[u8]> {
         let line = self.is.about().long_description.as_ref()?;
-        (self.is.life().position() == self.is.traits().default_position).then_some(line.as_bytes())
+        (self.position == self.is.traits().default_position).then_some(line.as_bytes())
     }
 }
 
@@ -120,6 +122,7 @@ fn sight<'a>(game: &'a impl Eyes, who: CharacterId, other: CharacterId) -> Optio
     let world = game.world();
     Some(Sight {
         is: world.character(other)?,
+        position: reported(game, other)?.position,
         flags: world.flags_of(other)?,
         own: world.flags_of(who)?,
         sees_auras: sees_auras(world, who),
@@ -267,7 +270,7 @@ fn posture(
     alone: bool,
 ) -> Vec<u8> {
     let world = game.world();
-    let text = match sight.is.life().position().known() {
+    let text = match sight.position.known() {
         Some(Position::Stunned) => " is lying here, stunned.",
         Some(Position::Incapacitated) => " is lying here, incapacitated.",
         Some(Position::MortallyWounded) => " is lying here, mortally wounded.",
@@ -343,7 +346,10 @@ pub(super) fn closely(game: &mut impl Eyes, who: CharacterId, other: CharacterId
     }
     let level = i32::from(looker.life().level());
     let [wings, gills] = [Skill::Wings, Skill::Gills].map(|skill| is_under(is, skill));
-    let hit_points = is.life().hit_points();
+    let Some(shown) = reported(game, other) else {
+        return;
+    };
+    let hit_points = shown.hit_points;
     let description = is.about().description.clone();
     let (mount, rider) = (world.mount(other), world.rider(other));
     let act = |text| Act::new(text, other).towards(who);

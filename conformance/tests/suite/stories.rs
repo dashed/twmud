@@ -6843,6 +6843,8 @@ say I should be gone.
     [
     stand
     sit
+    score
+    look north
     sleep
     stand
     wake
@@ -11417,6 +11419,7 @@ fn programs_of_fights_do_the_same() {
             ),
             ("the follower takes a ring", IDA, "You are already standing."),
             ("the follower takes a ring", IDA, "You sit down."),
+            ("the follower takes a ring", IDA, "sitting down."),
             ("the follower takes a ring", IDA, "You go to sleep."),
             ("the follower takes a ring", IDA, "In your dreams, or what?"),
             ("the follower takes a ring", IDA, "You wake, and sit up."),
@@ -11456,6 +11459,16 @@ fn programs_of_fights_do_the_same() {
         let heard = &one.read[&(step.to_owned(), JAN.to_owned())];
         assert!(heard.contains(text), "{heard}");
         let read = &one.read[&("the follower takes a ring".to_owned(), IDA.to_owned())];
+        assert!(!read.contains("umm, dead."), "{read}");
+        let (_, seated) = read.split_once("You sit down.").expect(read);
+        let (seated, _) = seated.split_once("You go to sleep.").expect(read);
+        assert!(seated.contains("516(516) hit,"), "{seated}");
+        assert!(seated.contains("sitting down."), "{seated}");
+        assert!(
+            seated.contains("You see nothing special.") || seated.contains("It is very dark in here..."),
+            "{seated}"
+        );
+        assert!(!seated.contains("You can't see anything but stars!"), "{seated}");
         let (_, second) = read.split_once("The ring gives me seven.").expect(read);
         let (first, zone) = second.split_once("The ring saw 7 points.").expect(read);
         assert!(

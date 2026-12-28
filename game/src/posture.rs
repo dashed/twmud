@@ -7,7 +7,7 @@
 
 use crate::commands::first_that_counts;
 use crate::find::{People, Wanted, person};
-use crate::telling::{Act, Stage, Telling, To};
+use crate::telling::{Act, Stage, Telling, To, reported};
 use crate::world::code::Coded;
 use crate::world::flags::AffectFlags;
 use crate::world::live::{CharacterId, Down, World};
@@ -208,8 +208,7 @@ const fn floats(does: Posture) -> Change {
 }
 
 fn position(stage: &impl Stage, who: CharacterId) -> Option<Coded<Position>> {
-    let is = stage.world().character(who)?;
-    Some(stage.last_words().shown_position(who, is.life().position()))
+    reported(stage, who).map(|shown| shown.position)
 }
 
 fn down(stage: &mut impl Stage, who: CharacterId, to: Down) {

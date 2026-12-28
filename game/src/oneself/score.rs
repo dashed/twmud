@@ -9,7 +9,7 @@ use crate::gods::powers::offices;
 use crate::recovery;
 use crate::skills::dodging;
 use crate::tag::is_it;
-use crate::telling::{Act, Connections, Line, Telling, To, name};
+use crate::telling::{Act, Connections, Line, Telling, To, name, reported};
 use crate::world::live::{CharacterId, Condition, World};
 
 use super::Pieces;
@@ -29,9 +29,12 @@ pub(crate) fn score_for(
     who: CharacterId,
     reader: CharacterId,
 ) {
-    if let Some(pieces) = sheet(game, who, reader, game.now()) {
+    let Some(shown) = reported(game, who) else {
+        return;
+    };
+    if let Some(pieces) = sheet(game, who, reader, game.now(), shown.hit_points) {
         pieces.tell(game, reader);
-        does_now(game, who, reader);
+        does_now(game, who, reader, shown.position.known());
         let courage = courage(game.world(), who);
         game.tell(reader, Line::Colored(courage.as_bytes()));
     }
@@ -42,6 +45,7 @@ fn sheet(
     who: CharacterId,
     reader: CharacterId,
     now: UnixTime,
+    hit: i32,
 ) -> Option<Pieces> {
     let world = game.world();
     let (they, numbers) = (world.character(who)?, world.numbers_of(who)?);
@@ -95,11 +99,7 @@ fn sheet(
     }
 
     let most = recovery::body(game, who, now)?;
-    let (hit, mana, moves) = (
-        life.hit_points(),
-        they.energy().mana(),
-        they.energy().movement(),
-    );
+    let (mana, moves) = (they.energy().mana(), they.energy().movement());
     pieces.colored(format!(
         "You have:$Cr {hit}({}) hit,$Cm {mana}({}) mana and $Cb{moves}({}) move points$CN.\n\r",
         most.most_hit_points(),
@@ -142,12 +142,14 @@ fn with_level(levels: &Levels) -> impl Iterator<Item = (&'static str, u8)> {
 }
 
 /// Their position, in the line that has begun.
-fn does_now(game: &mut impl Connections, who: CharacterId, reader: CharacterId) {
+fn does_now(
+    game: &mut impl Connections,
+    who: CharacterId,
+    reader: CharacterId,
+    position: Option<Position>,
+) {
     let world = game.world();
-    let Some(they) = world.character(who) else {
-        return;
-    };
-    let text = match they.life().position().known() {
+    let text = match position {
         Some(Position::Dead) => "$Cwumm, dead.$CN\n\r",
         Some(Position::MortallyWounded) => "$Cwwounded, get help.$CN\n\r",
         Some(Position::Incapacitated) => "$Cwincapacitated, seek a cleric.$CN\n\r",
