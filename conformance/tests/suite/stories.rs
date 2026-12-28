@@ -10587,9 +10587,10 @@ fn things_sound_from_the_same_pulse_on() {
         }
         let end = &one.read[&("the last sound".to_owned(), GOD.to_owned())];
         assert!(end.contains("won't be seeing Propcid again."), "{end}");
-        assert!(one
-            .drawn
-            .contains(&("the last sound".to_owned(), (0, SOUNDING[2].2))));
+        assert!(
+            one.drawn
+                .contains(&("the last sound".to_owned(), (0, SOUNDING[2].2)))
+        );
         let first = &one.read[&("they listen".to_owned(), GOD.to_owned())];
         assert_eq!(first.matches(" affect ").count(), 2, "{first}");
         let fade = "Your bless spell fades .";
