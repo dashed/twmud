@@ -163,6 +163,11 @@ fn what_needs_a_mac_is_still_there() {
 
 /// The tests in this folder that a run does not leave out, as `suite` names them.
 fn tests_here() -> BTreeSet<String> {
+    let both: BTreeSet<_> = list()
+        .into_iter()
+        .filter(|n| n.id.source == "suite" && n.on == On::Any)
+        .map(|n| n.id.name)
+        .collect();
     let suite = repo().join("conformance/tests/suite");
     let mut tests = BTreeSet::new();
     let mut folders = vec![suite.clone()];
@@ -176,11 +181,21 @@ fn tests_here() -> BTreeSet<String> {
             let module = path.strip_prefix(&suite).unwrap().with_extension("");
             let module = module.to_str().unwrap().replace('/', "::");
             let text = fs::read_to_string(&path).unwrap();
+            let only = |system| {
+                let gate = format!("#![cfg(target_os = \"{system}\")]");
+                text.lines().any(|line| line.trim() == gate)
+            };
+            let specific = only("linux") || only("macos");
             for test in text.split("\n#[test]\n").skip(1) {
                 let (attributes, rest) = test.split_once("fn ").unwrap();
                 let (name, _) = rest.split_once('(').unwrap();
                 if !attributes.contains("#[ignore") {
-                    tests.insert(format!("{module}::{name}"));
+                    let id = format!("{module}::{name}");
+                    assert!(
+                        !specific || !both.contains(&id),
+                        "{id} is required on both systems but only built on one"
+                    );
+                    tests.insert(id);
                 }
             }
         }
