@@ -733,23 +733,27 @@ fn a_tell_takes_no_memory() {
         position: STANDING,
         ..Character::default()
     };
-    server.lay_out(&Scene {
+    let scene = Scene {
         land: Land {
             rooms: vec![Room::default()],
-            characters: vec![person("Ann"), person("Ben")],
+            characters: vec![person("Ann"), person("Ben"), person("Cid")],
             ..Land::default()
         },
-        connections: vec![Some(0), Some(1)],
+        connections: vec![Some(0), Some(1), Some(2)],
         ..Scene::default()
+    };
+    server.lay_out(&scene);
+    let tell = Say::Do(Does {
+        who: 0,
+        command: Command::find(b"tell").unwrap(),
+        argument: b" ben hello".to_vec().into(),
     });
+    // Cid is awake and connected in the same room. Ben alone hears Ann.
+    let heard = [Event::Read(1, "Ann tells you 'hello'\n\r".into())];
+    assert_eq!(Ours::new(&scene).say(&tell), heard);
     let mut tells = |times| {
         for _ in 0..times {
-            let events = server.say(&Say::Do(Does {
-                who: 0,
-                command: Command::find(b"tell").unwrap(),
-                argument: b" ben hello".to_vec().into(),
-            }));
-            assert_eq!(events, [Event::Read(1, "Ann tells you 'hello'\n\r".into())]);
+            assert_eq!(server.say(&tell), heard);
         }
         server.held()
     };
