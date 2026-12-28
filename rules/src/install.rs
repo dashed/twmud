@@ -153,6 +153,7 @@ pub trait Removal {
 }
 
 pub mod collection;
+pub mod handover;
 
 /// A reported failure can follow a successful swap. Only the identity
 /// of the file just written confirms it. Keep the original error if

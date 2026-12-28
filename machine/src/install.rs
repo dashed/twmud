@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use rules::install::{self, Disk, Failed, Installed, Removal};
 
 pub mod collection;
+pub mod handover;
 mod link;
 pub mod rename;
 
@@ -33,6 +34,9 @@ impl OnDisk for rules::name::FileName {
 /// A direct server startup may not read either kind of provisional
 /// file as an ordinary player. Recovery belongs to the launcher.
 pub fn ready(lib: &Path) -> io::Result<()> {
+    if handover::order_pending(lib)?.is_some() {
+        return Err(io::Error::other("a delivery needs recovery before startup"));
+    }
     if collection::pending(lib)?.is_some() {
         return Err(io::Error::other(
             "a collection needs recovery before startup",

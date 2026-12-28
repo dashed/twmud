@@ -30,4 +30,8 @@ bad(From, File, Line) :- ref(From, "machine::install::collection::resume", _, Fi
   From != "tw::runtime::recover_saves".
 bad(From, File, Line) :- ref(From, "machine::install::collection::Receipt::for_player", _, File, Line),
   !at_save(From), !within(From, "machine::install::collection").
+bad(From, File, Line) :- ref(From, "machine::install::handover::deliver", _, File, Line),
+  From != "server::files::Files::keep_delivery".
+bad(From, File, Line) :- ref(From, "machine::install::handover::resume_delivery", _, File, Line),
+  From != "tw::runtime::recover_saves".
 bad(From, File, Line), ships(From, _)

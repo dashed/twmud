@@ -10505,6 +10505,120 @@ def install.collection.retry
           residual
       ok (r2, disk1)
 
+/-- [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}::retire]:
+
+    Visibility: public -/
+def install.handover.Pair.Insts.RulesInstallCollectionTransfer.retire
+  {T : Type _} {Clause0_Error : Type _} (FilesInst : install.handover.Files T
+  Clause0_Error) (self : install.handover.Pair T) :
+  Result ((core.result.Result Unit Clause0_Error) × (install.handover.Pair T))
+  := do
+  let (r, t) ← FilesInst.forget_recipient self
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let (r1, t1) ← FilesInst.forget_decision t
+    ok (r1, t1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame Clause0_Error) residual
+    ok (r1, t)
+
+/-- [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}::complete]:
+
+    Visibility: public -/
+def install.handover.Pair.Insts.RulesInstallCollectionTransfer.complete
+  {T : Type _} {Clause0_Error : Type _} (FilesInst : install.handover.Files T
+  Clause0_Error) (self : install.handover.Pair T) :
+  Result ((core.result.Result Unit Clause0_Error) × (install.handover.Pair T))
+  := do
+  let (r, t) ← FilesInst.giver_saved self
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    if val
+    then ok (core.result.Result.Ok (), t)
+    else
+      let (r1, t1) ← FilesInst.recipient t
+      let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let (r2, t2) ← FilesInst.giver t1
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), t2)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame Clause0_Error) residual
+          ok (r3, t2)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Unit (core.convert.FromSame Clause0_Error) residual
+        ok (r2, t1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame Clause0_Error) residual
+    ok (r1, t)
+
+/-- [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}::saved]:
+
+    Visibility: public -/
+def install.handover.Pair.Insts.RulesInstallCollectionTransfer.saved
+  {T : Type _} {Clause0_Error : Type _} (FilesInst : install.handover.Files T
+  Clause0_Error) (self : install.handover.Pair T) :
+  Result ((core.result.Result Bool Clause0_Error) × (install.handover.Pair T))
+  := do
+  let (r, t) ← FilesInst.committed self
+  ok (r, t)
+
+/-- [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}::publish]:
+
+    Visibility: public -/
+def install.handover.Pair.Insts.RulesInstallCollectionTransfer.publish
+  {T : Type _} {Clause0_Error : Type _} (FilesInst : install.handover.Files T
+  Clause0_Error) (self : install.handover.Pair T) :
+  Result ((core.result.Result Unit Clause0_Error) × (install.handover.Pair T))
+  := do
+  let (r, t) ← FilesInst.commit self
+  ok (r, t)
+
+/-- [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}::keep_receipt]:
+
+    Visibility: public -/
+def install.handover.Pair.Insts.RulesInstallCollectionTransfer.keep_receipt
+  {T : Type _} {Clause0_Error : Type _} (FilesInst : install.handover.Files T
+  Clause0_Error) (self : install.handover.Pair T) :
+  Result ((core.result.Result Unit Clause0_Error) × (install.handover.Pair T))
+  := do
+  let (r, t) ← FilesInst.stage self
+  ok (r, t)
+
+/-- Trait implementation: [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}]
+ -/
+@[reducible]
+def install.handover.Pair.Insts.RulesInstallCollectionTransfer {T : Type _}
+  {Clause0_Error : Type _} (FilesInst : install.handover.Files T Clause0_Error)
+  : install.collection.Transfer (install.handover.Pair T) Clause0_Error
+  Clause0_Error := {
+  keep_receipt :=
+    install.handover.Pair.Insts.RulesInstallCollectionTransfer.keep_receipt
+    FilesInst
+  publish := install.handover.Pair.Insts.RulesInstallCollectionTransfer.publish
+    FilesInst
+  saved := install.handover.Pair.Insts.RulesInstallCollectionTransfer.saved
+    FilesInst
+  complete :=
+    install.handover.Pair.Insts.RulesInstallCollectionTransfer.complete
+    FilesInst
+  retire := install.handover.Pair.Insts.RulesInstallCollectionTransfer.retire
+    FilesInst
+}
+
 /-- [rules::install::{impl core::fmt::Debug for rules::install::Installed}::fmt]:
 
     Visibility: public -/

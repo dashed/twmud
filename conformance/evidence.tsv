@@ -1258,6 +1258,7 @@ letters	live	suite	letters::said::whatever_is_in_a_letter_and_a_save_is_told	ok	
 letters	live	suite	letters::said::everybody_reads_the_same_of_letters	ok	any
 letters	live	suite	letters::said::a_file_that_is_there_is_no_file_that_is_not	ok	any
 letters	proof	kani	rules::install::collection::proofs::one_letter_or_one_delivery	proved	linux
+letters	proof	kani	rules::install::handover::proofs::both_files_after_a_delivery	proved	linux
 saves	proof	kani	rules::install::proofs::only_the_proposed_file_confirms_a_swap	proved	linux
 letters	live	suite	letters::an_item_is_read_as_it_was_written	ok	any
 letters	live	suite	letters::whatever_else_is_wrong_is_said	ok	any

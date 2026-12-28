@@ -754,6 +754,12 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
             let saved = Save::decode(&back.mail.files.all["save/ben"]).unwrap();
             assert_eq!(saved.objects.len(), 1, "{got:?}");
             assert_eq!(back.wares()[1].1.len(), 1);
+            restart_with_both(
+                &ours.mail.files.all["save/ben"],
+                &ours.mail.files.all["save/ann"],
+                &ours.mail.files.all[file],
+                &back.mail.files.all["save/ben"],
+            );
             restart_with_a_letter(
                 &ours.mail.files.all["save/ben"],
                 &ours.mail.files.all[file],
@@ -816,4 +822,92 @@ fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
         );
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+/// The same single ring, either in the other player's hand or waiting
+/// in a letter. Exercise the real recovery and then allow a later save.
+fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8]) {
+    use game::save::FileName;
+    use machine::install::handover::{self, Target};
+    use machine::install::{Place as SaveFile, ready};
+    use rules::install::collection::Owner;
+    use tw::runtime::recover_saves;
+
+    let after = Save::decode(giving).unwrap();
+    assert!(after.objects.is_empty());
+    assert_eq!(after.points.gold, 500);
+    let mut before = after;
+    before.points.gold = 1000;
+    before.objects = Save::decode(delivered).unwrap().objects;
+    assert_eq!(before.objects.len(), 1);
+    let before = before.encode();
+    let ann = FileName::of(b"Ann").unwrap();
+    let ben = FileName::of(b"Ben").unwrap();
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Cut { Draft, BothStaged, Recipient, Retiring, Ordinary }
+    use Cut::*;
+    for (kind, tag, getting) in [
+        (Target::Letters, "mail", letter),
+        (Target::Player, "save", delivered),
+    ] {
+        for cut in [Draft, BothStaged, Recipient, Retiring, Ordinary] {
+            let root = scratch("two-files");
+            let lib = root.join("lib");
+            let players = lib.join("players.d");
+            let mut giver = SaveFile::of_player(&lib, ann.as_str());
+            let player = SaveFile::of_player(&lib, ben.as_str());
+            let (folder, target) = match kind {
+                Target::Player => (players.clone(), player.name.clone()),
+                Target::Letters => (lib.join("mail"), lib.join(ben.mail())),
+            };
+            for path in [&giver.name, &player.name, &target] {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+            }
+            fs::write(&giver.name, &before).unwrap();
+            fs::write(&player.name, old).unwrap();
+            if cut == Ordinary {
+                let done = handover::deliver(&lib, kind, &ann, &ben, giving, getting).unwrap();
+                assert_eq!(done.owner, Owner::Transferred);
+                assert!(done.prepared.is_none() && done.first.is_none());
+            } else {
+                let state = if cut == Draft { "draft" } else { "kept" };
+                let receipt = players.join(format!(".giving-{state}-{tag}-ann-ben"));
+                let staged = folder.join(".incoming");
+                fs::write(&receipt, giving).unwrap();
+                fs::write(&staged, getting).unwrap();
+                let a = giver.name.with_extension("giving");
+                let b = target.with_extension("giving");
+                fs::hard_link(&receipt, &a).unwrap();
+                fs::hard_link(&staged, &b).unwrap();
+                if matches!(cut, Recipient | Retiring) {
+                    fs::rename(&b, &target).unwrap();
+                }
+                if cut == Retiring {
+                    fs::rename(&a, &giver.name).unwrap();
+                    fs::remove_file(&staged).unwrap();
+                }
+                assert!(ready(&lib).is_err());
+            }
+            let _ = recover_saves(&root).unwrap();
+            ready(&lib).unwrap();
+            let sent = cut != Draft;
+            let bytes = fs::read(&giver.name).unwrap();
+            assert_eq!(bytes, if sent { giving } else { &before });
+            if sent {
+                assert_eq!(fs::read(&target).unwrap(), getting);
+            } else {
+                assert_eq!(fs::read(&player.name).unwrap(), old);
+                assert_eq!(fs::read(lib.join(ben.mail())).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+            }
+            let mut later = Save::decode(&bytes).unwrap();
+            later.points.gold += 1;
+            let later = later.encode();
+            let _ = giver.install(&later).unwrap();
+            let _ = recover_saves(&root).unwrap();
+            ready(&lib).unwrap();
+            assert_eq!(fs::read(&giver.name).unwrap(), later);
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
 }

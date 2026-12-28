@@ -567,6 +567,27 @@ def install.collection.retry.closure (T : Type _) (Clause0_Error : Type _)
   (Clause0_ActionError : Type _) :=
   install.collection.Owner
 
+/-- Trait declaration: [rules::install::handover::Files]
+
+    Visibility: public -/
+structure install.handover.Files (Self : Type _) (Self_Error : Type _) where
+  stage : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  commit : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  committed : Self → Result ((core.result.Result Bool Self_Error) × Self)
+  giver_saved : Self → Result ((core.result.Result Bool Self_Error) × Self)
+  recipient : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  giver : Self → Result ((core.result.Result Unit Self_Error) × Self)
+  forget_recipient : Self → Result ((core.result.Result Unit Self_Error) ×
+    Self)
+  forget_decision : Self → Result ((core.result.Result Unit Self_Error) ×
+    Self)
+
+/-- [rules::install::handover::Pair]
+
+    Visibility: public -/
+@[reducible]
+def install.handover.Pair (T : Type _) := T
+
 /-- Trait declaration: [rules::install::Disk]
 
     Visibility: public -/

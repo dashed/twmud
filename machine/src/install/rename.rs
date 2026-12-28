@@ -148,28 +148,33 @@ impl Paths<'_> {
     /// Leave other recovery decisions to the normal player recovery. A
     /// failed save is not permission to discard a potentially newer copy.
     fn ready(&self) -> io::Result<()> {
-        let panic = self.lib.join("panic.d");
-        if folder(&panic)?.is_some() {
-            flush_folder_of(&panic.join(self.old.leaf()))?;
-        }
-        for name in [self.old, self.new] {
-            let saved = Place::player(self.lib, name.leaf());
-            // The previous removal of a temporary save may have failed at
-            // the folder flush. Its absence must survive a power loss.
-            flush_folder_of(&saved.name)?;
-            for other in [
-                saved.new,
-                saved.name.with_extension("bak"),
-                saved.name.with_extension("mended"),
-                panic.join(name.leaf()),
-            ] {
-                if metadata(&other)?.is_some() {
-                    return Err(unexpected());
-                }
+        no_other_saves(self.lib, self.old, Some(self.new))
+    }
+}
+
+/// A previous candidate must not supersede either save on recovery.
+pub(super) fn no_other_saves(lib: &Path, first: &FileName, other: Option<&FileName>) -> io::Result<()> {
+    let panic = lib.join("panic.d");
+    if folder(&panic)?.is_some() {
+        flush_folder_of(&panic.join(first.leaf()))?;
+    }
+    for name in std::iter::once(first).chain(other) {
+        let saved = Place::player(lib, name.leaf());
+        // The previous removal of a temporary save may have failed at
+        // the folder flush. Its absence must survive a power loss.
+        flush_folder_of(&saved.name)?;
+        for other in [
+            saved.new,
+            saved.name.with_extension("bak"),
+            saved.name.with_extension("mended"),
+            panic.join(name.leaf()),
+        ] {
+            if metadata(&other)?.is_some() {
+                return Err(unexpected());
             }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 impl Locked for Paths<'_> {

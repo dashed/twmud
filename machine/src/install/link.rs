@@ -53,6 +53,13 @@ impl Candidate {
         self.place.flush_folder()
     }
 
+    /// Prepare a link to this exact private file before a two-file
+    /// decision binds the server to publish it.
+    pub fn link_from(&mut self, source: &Path) -> io::Result<()> {
+        fs::hard_link(source, &self.alias)?;
+        self.place.flush_folder()
+    }
+
     pub fn keep(&self) -> io::Result<()> {
         flush_folder_of(&self.place.new)
     }

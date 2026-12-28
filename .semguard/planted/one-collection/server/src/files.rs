@@ -25,3 +25,9 @@ fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut W
     let _ = machine::install::collection::Receipt::for_player(&files.lib, to); //~ one-collection
     let _ = files.has_player_file(to);
 }
+
+fn outside_recovery(files: &mut Files, to: &FileName) {
+    use machine::install::handover::{self, Target};
+    let _ = handover::deliver(&files.lib, Target::Player, to, to, b"", b""); //~ one-collection
+    let _ = handover::resume_delivery(&files.lib); //~ one-collection
+}
