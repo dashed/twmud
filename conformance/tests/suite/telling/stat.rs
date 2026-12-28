@@ -426,6 +426,28 @@ fn examining(trust: i64) -> Scene {
 #[test]
 fn gods_read_the_same_of_everything() {
     let mut server = Server::new(program());
+    // A monster can have a higher level than any mortal. A god can still ask its score.
+    let seer = Character {
+        trust: 9,
+        ..somebody("Seer")
+    };
+    let wolf = Character {
+        words: "wolf".into(),
+        body: ACT_ISNPC,
+        level: 130,
+        sex: 2,
+        ..somebody("a wolf")
+    };
+    let mut high = scene(vec![seer, wolf]);
+    high.connections = vec![Some(GOD)];
+    high.land.ask_monsters();
+    let mut ours = both(&mut server, &high, 1);
+    let read = player(&mut server, &mut ours, GOD, " score wolf");
+    let [Event::Read(GOD, text)] = read.as_slice() else {
+        panic!("the god alone reads the score");
+    };
+    assert!(String::from_utf8_lossy(text.as_bytes()).contains("a level 130 Lady Slaver"));
+
     for trust in [5, 6, 7, 8, 9] {
         let mut scene = examining(trust);
         // Which details to print is for the reader's level. Try both ways round.

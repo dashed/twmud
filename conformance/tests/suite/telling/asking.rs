@@ -12,22 +12,17 @@ use super::looking::{does as asks, in_one, shown};
 use super::*;
 use crate::shapes::takes_shape;
 
-/// Up to that of the level behind the last one.
+/// Including the titles a god reads in the scores of monsters above the mortal limit.
 #[test]
 fn every_title_is_the_servers() {
     let theirs = Server::new(program()).titles();
-    let levels = |class: Class| (1..=126).map(move |level| (class, level));
+    let levels = |class: Class| (1..=u8::MAX).map(move |level| (class, level));
     let all = Class::ALL.into_iter().flat_map(levels);
     let ours: Vec<Text> = all
         .flat_map(|(class, level)| [false, true].map(|woman| class.title(level, woman).into()))
         .collect();
-    assert_eq!(ours.len(), 11 * 126 * 2);
-    assert_eq!(theirs.len(), 11 * 255 * 2);
-    // Keep checking what a mortal reads while asking for every title.
-    let all = theirs.chunks_exact(255 * 2);
-    for (known, titles) in ours.chunks_exact(126 * 2).zip(all) {
-        assert!(known == &titles[..126 * 2]);
-    }
+    assert_eq!(ours.len(), 11 * 255 * 2);
+    assert!(ours == theirs);
 }
 
 /// Whoever reads all at once, a man and a woman of each level, somebody of a sex without a name, and

@@ -58,7 +58,6 @@ fn some_case(g: &mut Source) -> Scene {
     // No monster is a coward but of its kind.
     let choices = [PLR_COLOR, PLR_WIMPY];
     let choices = &choices[..if is_player || behind { 2 } else { 1 }];
-    // What is known of titles ends with that of the first level that no mortal has.
     let who = Character {
         body: match is_player {
             true => some_of(g, &[ACT_IT], 0.2),
