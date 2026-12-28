@@ -1170,6 +1170,8 @@ player who goes on changing, and may promise this and no more:
   if its bytes say so. Ways around it: `Draft` and `Ended` can be dropped, which only the model and a
   warning of the compiler notice, and so can a `Busy`. Whoever pulls somebody into the void has to call
   `Sessions::leaves_the_board`; nothing in Rust does that yet.
+  At the Ford C++ writes one notice, Rust reads it and adds another, then C++ reads
+  both. The comparison also checks their order and the bytes on disk.
   A line on paper goes on the live item at once. The existing session comparison checks the text
   after each line. The command history includes a tell, a look and a save before the writer finishes.
   Kani checks how many bytes the editor can append and when it warns of a truncated line.
@@ -1205,6 +1207,8 @@ player who goes on changing, and may promise this and no more:
   recovery and a quiet retry. The launcher story interrupts a gift and a post, checks both
   files after recovery and then makes a later save. Kani also checks which file confirms
   a reported replacement error.
+  At the Ford a chart travels by post from the C++ server to the Rust server and back.
+  At each stop the comparison checks both mailboxes and both players' saved belongings.
   `receive` writes one save first. In the C++ comparison a refused removal gives everything
   back. In the Rust server a private link to the exact save survives until the mailbox has
   durably gone. A restart either leaves both the previous save and the letter intact, or

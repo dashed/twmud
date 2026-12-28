@@ -11773,20 +11773,32 @@ fn slayings_with_a_sounding_corpse_template() {
 /// and the two appointments on the Ford begin only on its next visit.
 fn another_server_carries_on(setup: fn(&str) -> World) {
     let mut ann = in_room(GUARDS, ANN);
-    ann.points.gold = 1_000;
+    // Cover the postage so she still carries the original gold when she dies.
+    ann.points.gold = 1_500;
     let sack = bag();
     let inside = Object {
         owner: sack.ident,
         ident: 5,
         ..key()
     };
-    ann.objects = vec![sack, inside];
-    let god = Save {
+    let chart = Object {
+        name: b"chart".to_vec(),
+        short: b"chart".to_vec(),
+        description: b"A chart lies here.".to_vec(),
+        ..item(2, -1)
+    };
+    ann.objects = vec![sack, inside, chart];
+    let mut god = Save {
         trust: 10,
         god_info: [1, -1],
         log_flags: 0,
         ..in_room(GUARDS, GOD)
     };
+    god.points.gold = 1_000;
+    // Give them access to the same board on all three visits, including
+    // the one when the area that usually supplies it is still asleep.
+    let load = format!("load o full {BOARD}");
+    let board = [(GOD, load.as_str()), (GOD, "drop board")];
     let clocks = [(GOD, "events p river"), (GOD, "events p teleport")];
     let ford = [(GOD, "goto 3112"), (GOD, "get bread"), (GOD, "goto 3110")];
     let history = History::new("the-ford", SEEDS[0], setup)
@@ -11794,6 +11806,7 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         .player(ANN, ann, false)
         .player(GOD, god, false)
         .log_in(ANN)
+        .step("outward post", &[(ANN, "post chart propgod")], 3)
         .log_in(GOD)
         .step(
             "the body",
@@ -11802,6 +11815,18 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         )
         .step("the zone woke", &ford, 5)
         .step("two timers", &clocks, 4)
+        .step(
+            "first notice",
+            &[
+                board[0],
+                board[1],
+                (GOD, "write first crossing"),
+                (GOD, "look east from the ford"),
+                (GOD, "@"),
+                (GOD, "read 1"),
+            ],
+            8,
+        )
         .restart()
         .log_in(GOD)
         .step("no timers", &clocks, 4)
@@ -11816,11 +11841,34 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
             ],
             5,
         )
+        .step(
+            "return post",
+            &[
+                (GOD, "check"),
+                (GOD, "receive"),
+                (GOD, "receive"),
+                (GOD, "post chart propann"),
+            ],
+            6,
+        )
         .step("nobody woke it", &ford, 5)
         .step(
             "two new timers",
             &[clocks[0], clocks[1], (GOD, "fsave"), (GOD, "news")],
             4,
+        )
+        .step(
+            "second notice",
+            &[
+                board[0],
+                board[1],
+                (GOD, "read 1"),
+                (GOD, "write second crossing"),
+                (GOD, "look west from the ford"),
+                (GOD, "@"),
+                (GOD, "read 2"),
+            ],
+            9,
         )
         .restart()
         .log_in(GOD)
@@ -11833,6 +11881,16 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         .log_in(ANN)
         .step("ann comes too", &[(GOD, "transfer propann")], 3)
         .step("the zone woke again", &ford, 5)
+        .step(
+            "home with the chart",
+            &[(ANN, "check"), (ANN, "receive"), (ANN, "receive")],
+            5,
+        )
+        .step(
+            "both notices",
+            &[board[0], board[1], (GOD, "read 1"), (GOD, "read 2")],
+            6,
+        )
         .stop();
 
     names_nobody_by_half(&history);
@@ -11882,14 +11940,16 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         })
         .collect();
     assert_eq!(copies, ["a copy", "a copy", "none", "none", "none"]);
-    let text = |step: &str| {
+    let heard = |who: &str, step: &str| {
         let at = history
             .steps
             .iter()
             .position(|one| one.name == step)
             .unwrap();
-        mixed.text_of(GOD, at)
+        mixed.text_of(who, at)
     };
+    let text = |step: &str| heard(GOD, step);
+    the_chart_comes_back(&mixed, &heard);
     for (step, times) in [
         ("two timers", 1),
         ("no timers", 0),
@@ -11921,8 +11981,75 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
         assert!(read.contains("thing 0"), "{step}: {read}");
     }
     assert!(!text("one bag").contains("The corpse of Propann is lying here."));
+    both_notices_remain(&mixed, text);
     original.world.delete();
     mixed.world.delete();
+}
+
+fn both_notices_remain(mixed: &Record, text: impl Fn(&str) -> String) {
+    let east = "look east from the ford";
+    let west = "look west from the ford";
+    assert!(text("first notice").contains(east));
+    for step in ["second notice", "both notices"] {
+        let reply = text(step);
+        let (_, after) = reply
+            .split_once(east)
+            .unwrap_or_else(|| panic!("{step}: {reply}"));
+        assert!(after.contains(west), "{step}: {reply}");
+    }
+    let file = mixed.world.lib().join(format!("{BOARD}.messages"));
+    let bytes = fs::read(file).unwrap();
+    let found = game::boards::file::read(&bytes);
+    assert!(found.damage.is_none());
+    let notices: Vec<_> = found
+        .messages
+        .iter()
+        .map(|m| std::str::from_utf8(m.text()).unwrap().trim_end())
+        .collect();
+    assert_eq!(notices, [east, west]);
+    assert_eq!(bytes, game::boards::file::write(&found.messages));
+}
+
+fn the_chart_comes_back(mixed: &Record, heard: &impl Fn(&str, &str) -> String) {
+    for (who, sent, got, from) in [
+        (ANN, "outward post", "home with the chart", "Propgod"),
+        (GOD, "return post", "return post", "Propann"),
+    ] {
+        assert!(heard(who, sent).contains("You give her 500 coins, and a chart."));
+        let reply = heard(who, got);
+        assert!(reply.contains("You have 1 items waiting in storage."));
+        let line = format!("She hands you chart from {from}.");
+        assert_eq!(reply.matches(line.as_str()).count(), 1, "{reply}");
+        assert!(reply.contains("Sorry, I have nothing in storage for you."));
+    }
+    // Each time both players have left, the chart is in the next
+    // recipient's post, or in Ann's hands. It never has two owners.
+    let boxes: Vec<_> = mixed
+        .observed
+        .iter()
+        .filter_map(|(_, seen)| match seen {
+            Ok(Value::Files(files)) => {
+                Some([ANN, GOD].map(|name| files.contains_key(&format!("mail/p/{name}.mail"))))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(boxes, [[false, true], [true, false], [false, false]]);
+    let charts = |who: &str| {
+        mixed
+            .observed
+            .iter()
+            .filter(|(at, _)| at.who == who && at.step_name == "the server stops")
+            .filter_map(|(_, seen)| match seen {
+                Ok(Value::Save(save)) => {
+                    Some(save.objects.iter().filter(|o| o.name == b"chart").count())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(charts(ANN), [0, 0, 1]);
+    assert_eq!(charts(GOD), [0, 0, 0]);
 }
 
 #[test]
