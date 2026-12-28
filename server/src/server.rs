@@ -37,7 +37,7 @@ use crate::crash::LastLines;
 use crate::files::Files;
 use crate::game::{Called, Game};
 use crate::host::who::Check;
-use crate::host::{Closing, Host, Line, NameReply, Read};
+use crate::host::{Closing, Host, Line, Moment, NameReply, Read};
 use crate::missing::Asked;
 use crate::options::Options;
 use crate::play::Play;
@@ -81,6 +81,11 @@ struct Connection<L> {
 }
 
 impl<H: Host> Server<H> {
+    /// Ordinary play and recorded play seed both generators at the same instant.
+    pub fn begin(host: H, options: &Options<impl Sized>, now: UnixTime) -> Result<Self, String> {
+        Self::start(host, options, now, Generators::at(now))
+    }
+
     /// Reads the world, and does what comes before the first pulse. All that is drawn comes from
     /// `random`.
     ///
@@ -89,7 +94,7 @@ impl<H: Host> Server<H> {
     /// The folder has no world that can be read.
     pub fn start(
         host: H,
-        options: &Options,
+        options: &Options<impl Sized>,
         now: UnixTime,
         mut random: Generators,
     ) -> Result<Server<H>, String> {
@@ -204,6 +209,9 @@ impl<H: Host> Server<H> {
         let going = server.game.zones.start();
         server.play().go_on(going);
         server.game.brings_back_the_corpse();
+        server
+            .host
+            .observes(Moment::Started(now, &server.game.random));
         server.game.log(b"Entering game loop.");
         Ok(server)
     }
@@ -224,17 +232,16 @@ impl<H: Host> Server<H> {
         self.game.end.is_some() || self.game.files.reserved_player().is_some()
     }
 
-    // signals.c uses the log of errors. Only the time in the file is written differently.
-    fn alarm(&mut self, now: UnixTime) {
-        let text = "Signal received. Ignoring.";
-        crate::files::log_signal(now, text.as_bytes());
-        let notice = Entry::new(Subject::Errors, Gods::All, text);
-        logs(&mut self.play(), notice.unwritten());
-    }
-
     /// A normal end settles the auction and saves everybody. With an unresolved
     /// transfer, leave its files to recovery and save the other players separately.
     pub fn ends(&mut self, why: Closing) -> End {
+        self.host.observes(Moment::Stop(why));
+        let how = self.finish(why);
+        self.host.observes(Moment::Ended(how, &self.game.random));
+        how
+    }
+
+    fn finish(&mut self, why: Closing) -> End {
         if self.host.alarm() {
             self.alarm(self.game.heart.now());
         }
@@ -279,6 +286,7 @@ impl<H: Host> Server<H> {
     /// Before waiting for a pulse. A visitor can be served before the
     /// very first player arrives.
     pub fn before_wait(&mut self, now: UnixTime) {
+        self.host.observes(Moment::BeforeWait(now));
         let mut play = self.game.play(&mut self.sessions);
         self.who
             .before_wait(now, &mut self.host, &mut play, |play, address, host| {
@@ -288,6 +296,24 @@ impl<H: Host> Server<H> {
 
     /// All that is done four times in a second, once. It begins now.
     pub fn pulse(&mut self, now: UnixTime) {
+        self.host.observes(Moment::Begin(now));
+        self.play_pulse(now);
+        self.host.observes(if self.is_over() {
+            Moment::Last(&self.game.random)
+        } else {
+            Moment::Settled(&self.game.random)
+        });
+    }
+
+    // signals.c uses the log of errors. Only the time in the file is written differently.
+    fn alarm(&mut self, now: UnixTime) {
+        let text = "Signal received. Ignoring.";
+        crate::files::log_signal(now, text.as_bytes());
+        let notice = Entry::new(Subject::Errors, Gods::All, text);
+        logs(&mut self.play(), notice.unwritten());
+    }
+
+    fn play_pulse(&mut self, now: UnixTime) {
         if self.game.files.reserved_player().is_some() {
             return;
         }
@@ -544,7 +570,7 @@ impl<H: Host> Server<H> {
         let sent = match self.sessions.line(id, line, site, &mut self.game) {
             Heard::Done(sent) => sent,
             Heard::Command(name, _) => {
-                self.commands(&name, line);
+                self.commands(id, &name, line);
                 Vec::new()
             }
         };
@@ -552,13 +578,16 @@ impl<H: Host> Server<H> {
         self.sessions.tells_of_addresses(&mut self.game);
     }
 
-    fn commands(&mut self, name: &Name, line: &TypedLine) {
+    fn commands(&mut self, id: Id, name: &Name, line: &TypedLine) {
         let Some(who) = self.game.body(name) else {
             let name = String::from_utf8_lossy(name.as_bytes());
             let text = format!("{name} plays, and is not in the world");
             return self.game.log(text.as_bytes());
         };
         Acting::of(&mut self.play(), who, line.whose()).does(line);
+        if let Some(connection) = self.connections.get_mut(&id) {
+            connection.line.acted();
+        }
     }
 
     fn nothing_left(&mut self, id: Id) {

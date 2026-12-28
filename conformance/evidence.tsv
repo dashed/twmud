@@ -478,6 +478,8 @@ time travel	model	spec/timetravel.spock	bug_wakes_elsewhere	step_property(State:
 time travel	model	spec/timetravel.spock	bug_two_renames	invariant(State::files_are_whole)	any
 time travel	model	spec/timetravel.spock	bug_restart_beside_copies	invariant(State::restart_finds_ports_free)	any
 time travel	model	spec/timetravel.spock	bug_abandoned_files_deleted	invariant(State::no_character_lost)	any
+time travel	live	suite	replay::host::the_recorded_command_reaches_both_saves	ok	any
+time travel	proof	kani	game::pulse::recording::proofs::only_a_complete_pulse_can_be_kept	proved	linux
 time travel	trace	suite	replay::a_replay_stops_before_the_step_that_the_spec_rejects	ok	macos
 time travel	trace	suite	timeline::rewinds_conform_to_the_spec	ok	macos
 time travel	trace	suite	timeline::wrong_logs_are_rejected	ok	macos

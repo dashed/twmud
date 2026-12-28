@@ -150,6 +150,11 @@ impl Library {
         library
     }
 
+    /// The position and the words still needed after this turn.
+    pub fn state(&self) -> impl Iterator<Item = u32> {
+        std::iter::once(self.at as u32).chain(self.last)
+    }
+
     /// The next number, of 31 bits.
     pub fn draw(&mut self) -> u32 {
         let before = (self.at + Library::KEPT - Library::NEARER) % Library::KEPT;

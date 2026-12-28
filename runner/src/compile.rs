@@ -256,9 +256,7 @@ fn read_patches(repo: &Path) -> Result<Vec<(String, Vec<u8>)>> {
 /// FNV-1a: stable across Rust versions and machines, unlike `DefaultHasher`.
 /// Detects accidental change, which is all a rebuild check needs.
 pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
-    })
+    machine::recording::fingerprint(bytes.iter().copied())
 }
 
 /// A readable record of everything that determines the binary, so that

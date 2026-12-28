@@ -30,6 +30,7 @@ use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use machine::recording::{Format as RecordingFormat, Original as Format};
 use machine::signals;
 
 use crate::confine::{self, Confinement};
@@ -39,10 +40,10 @@ use crate::timeline::{Process, format_ago, needs_macos};
 
 /// Runs to keep, the new one included.
 const KEEP: usize = 5;
-const MAGIC: &[u8] = b"TWREC2\n";
-/// Recordings from before a failed write said which write it was. The library that made one,
-/// which is kept beside it, replays it.
-const MAGIC_1: &[u8] = b"TWREC1\n";
+#[cfg(test)]
+const MAGIC: &[u8] = RecordingFormat::Original(Format::Two).magic();
+#[cfg(test)]
+const MAGIC_1: &[u8] = RecordingFormat::Original(Format::One).magic();
 /// The server's options that change what the game does, one to a line, beside a recording.
 const OPTIONS: &str = "options";
 /// What `tw serve` gave every server before recordings kept their options, and what it added
@@ -146,14 +147,6 @@ fn runs(dir: &Path) -> Vec<u32> {
 }
 
 // ---- Reading one --------------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Format {
-    /// TWREC1: a failed or short write is the next write, whichever that is.
-    One,
-    /// TWREC2: each says which write it is, and calls name their descriptor.
-    Two,
-}
 
 /// What a recording says about time: the clock (in microseconds) at the start, and after
 /// each pulse.
@@ -282,9 +275,8 @@ struct Header<'a> {
 }
 
 fn header(bytes: &[u8]) -> Option<Header<'_>> {
-    let (format, rest) = match bytes.strip_prefix(MAGIC) {
-        Some(rest) => (Format::Two, rest),
-        None => (Format::One, bytes.strip_prefix(MAGIC_1)?),
+    let (RecordingFormat::Original(format), rest) = RecordingFormat::split(bytes)? else {
+        return None;
     };
     let mut reader = Reader(rest);
     Some(Header {
@@ -1365,6 +1357,12 @@ mod tests {
     /// A killed server may leave half an entry; everything before it counts.
     #[test]
     fn reads_every_kind_of_entry_and_stops_at_half_of_one() {
+        let different = file_of(RecordingFormat::HostV1.magic(), "", 0, &pulses(1));
+        assert!(read(&different).is_none());
+        assert_eq!(
+            RecordingFormat::split(&different).unwrap().0,
+            RecordingFormat::HostV1
+        );
         for (magic, format) in [(MAGIC, Format::Two), (MAGIC_1, Format::One)] {
             let entries = one_of_each(format).repeat(2);
             let whole = file_of(magic, "", 0, &entries);

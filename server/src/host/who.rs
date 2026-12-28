@@ -7,7 +7,7 @@ use game::session::Hostname;
 use game::telling::Telling;
 use game::who::startup::{self, Arrival, Listener};
 
-use super::{Host, NameReply};
+use super::{Host, Moment, NameReply};
 
 /// Only the startup check can ask for or close this listener.
 pub struct Pass(());
@@ -63,7 +63,10 @@ impl<L: Visitor> Check<L> {
                     return Arrival::Again;
                 }
             };
-            startup::serve(game, totals, &address, |text| line.send(text));
+            startup::serve(game, totals, &address, |text| {
+                host.observes(Moment::Shown(text));
+                line.send(text);
+            });
             Arrival::Served(line)
         });
         if closes {

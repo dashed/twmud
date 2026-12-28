@@ -4,6 +4,7 @@
 //! processor has worked ([`worked`]). [`Resolver`] asks for a host name in its own thread.
 
 pub mod install;
+pub mod recording;
 pub mod signals;
 
 mod clock;

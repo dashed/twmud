@@ -21,10 +21,10 @@ Usage: server [-a] [-n] [-s] [-w] [-x] [-b ADDRESS] [-d FOLDER] PORT
 
 /// What the server is told as it starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Options {
+pub struct Options<P = u16> {
     /// Where it listens.
     pub address: Ipv4Addr,
-    pub port: u16,
+    pub port: P,
     /// The folder with the world, where it also writes.
     pub lib: PathBuf,
     /// Whether a god has to let in whoever makes a character.
@@ -50,16 +50,7 @@ impl Options {
         mut announce: impl FnMut(&'static str),
     ) -> Result<Options, String> {
         let mut port = None;
-        let mut options = Options {
-            address: Ipv4Addr::LOCALHOST,
-            port: 0,
-            lib: PathBuf::from("lib"),
-            asks_gods: true,
-            passwords: true,
-            specials: Specials::Assigned,
-            chaos: false,
-            locked: false,
-        };
+        let mut options = Self::initial(0);
         let mut words = words.into_iter();
         while let Some(word) = words.next() {
             let mut value = |attached: &[u8]| {
@@ -72,23 +63,7 @@ impl Options {
                 }
             };
             match word.as_bytes() {
-                b"-a" => {
-                    options.asks_gods = false;
-                    announce("Player authorization turned off.");
-                }
-                b"-n" => options.passwords = false,
-                b"-s" => {
-                    options.specials = Specials::Suppressed;
-                    announce("Suppressing assignment of special routines.");
-                }
-                b"-w" => {
-                    options.locked = true;
-                    announce("WizLock engaged");
-                }
-                b"-x" => {
-                    options.chaos = true;
-                    announce("CHAOS engaged");
-                }
+                _ if options.game_option(&word, &mut announce) => {}
                 [b'-', b'd', folder @ ..] => options.lib = value(folder)?.into(),
                 [b'-', b'b', address @ ..] => {
                     let word = value(address)?.into_string().ok();
@@ -110,6 +85,64 @@ impl Options {
         }
         options.port = port.ok_or("On which port?")?;
         Ok(options)
+    }
+}
+
+/// A replay owns a copy of the world and no listening port. Archived
+/// options cannot supply a directory, address or endpoint.
+impl Options<()> {
+    pub fn replay(lib: PathBuf, flags: &[impl AsRef<std::ffi::OsStr>]) -> Result<Self, String> {
+        let mut options = Self::initial(());
+        options.lib = lib;
+        for flag in flags {
+            if !options.game_option(flag.as_ref(), |_| {}) {
+                return Err("unsupported recorded game option".into());
+            }
+        }
+        Ok(options)
+    }
+}
+
+impl<P> Options<P> {
+    fn initial(port: P) -> Self {
+        Options {
+            address: Ipv4Addr::LOCALHOST,
+            port,
+            lib: PathBuf::from("lib"),
+            asks_gods: true,
+            passwords: true,
+            specials: Specials::Assigned,
+            chaos: false,
+            locked: false,
+        }
+    }
+
+    fn game_option(&mut self, word: &OsStr, announce: impl FnOnce(&'static str)) -> bool {
+        let line = match word.to_str() {
+            Some("-a") => {
+                self.asks_gods = false;
+                "Player authorization turned off."
+            }
+            Some("-n") => {
+                self.passwords = false;
+                return true;
+            }
+            Some("-s") => {
+                self.specials = Specials::Suppressed;
+                "Suppressing assignment of special routines."
+            }
+            Some("-w") => {
+                self.locked = true;
+                "WizLock engaged"
+            }
+            Some("-x") => {
+                self.chaos = true;
+                "CHAOS engaged"
+            }
+            _ => return false,
+        };
+        announce(line);
+        true
     }
 
     /// The initial setting applies only when the world is made. A god

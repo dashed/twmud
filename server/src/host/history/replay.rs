@@ -1,0 +1,241 @@
+use std::io;
+use std::task::Poll;
+
+use game::calendar::UnixTime;
+use game::gods::shutdown::End;
+
+use super::{ABSENT, Cut, GONE, Host, LOST, Line, Moment, NameReply, PRESENT, Read, Seat, Tag};
+use super::{observe, offered, who, wire::ReadBack};
+use crate::options::Options;
+use crate::server::Server;
+
+struct Past {
+    book: ReadBack,
+    seat: Seat,
+}
+
+// The visitor has one possible reply. The actual bytes are checked at
+// Moment::Shown, before they can be handed to any visitor.
+struct Visitor;
+
+impl who::Visitor for Visitor {
+    fn send(&mut self, _: &[u8]) {}
+}
+
+impl Past {
+    fn arrived(&self, tag: Tag) -> io::Result<Option<(Seat, Vec<u8>)>> {
+        match self.book.take(tag, Seat::HOST) {
+            Some((_, ABSENT, data)) if data.is_empty() => Ok(None),
+            Some((seat, PRESENT, address)) => Ok(Some((seat, address))),
+            Some((_, LOST, detail)) => Err(io::Error::other(
+                String::from_utf8_lossy(&detail).into_owned(),
+            )),
+            _ => {
+                self.book.fail("invalid arrival");
+                Ok(None)
+            }
+        }
+    }
+}
+
+impl Host for Past {
+    type Line = Self;
+    type Visitor = Visitor;
+
+    fn alarm(&mut self) -> bool {
+        if !matches!(self.book.peek(), Ok((Tag::Alarm, _))) {
+            return false;
+        }
+        self.book.compare(Tag::Alarm, Seat::HOST, 0, &[]);
+        self.book.status().is_ok()
+    }
+
+    fn observes(&mut self, moment: Moment<'_>) {
+        observe(moment, |tag, value, data| {
+            self.book.compare(tag, Seat::HOST, value, data);
+        });
+    }
+
+    fn accept_who(&mut self, _: who::Pass) -> io::Result<Option<(Visitor, Vec<u8>)>> {
+        Ok(self
+            .arrived(Tag::Visitor)?
+            .map(|(_, address)| (Visitor, address)))
+    }
+
+    fn close_who(&mut self, _: who::Pass) {
+        self.book.compare(Tag::Close, Seat::HOST, 0, &[]);
+    }
+
+    fn accept(&mut self) -> io::Result<Option<(Self, Vec<u8>)>> {
+        Ok(self.arrived(Tag::Arrival)?.map(|(seat, address)| {
+            (
+                Self {
+                    seat,
+                    book: self.book.clone(),
+                },
+                address,
+            )
+        }))
+    }
+
+    fn lookup(&mut self, address: &[u8]) -> Option<NameReply> {
+        let (seat, available, asked) = self.book.take(Tag::Name, Seat::HOST)?;
+        if address != asked || available > 1 {
+            self.book.fail("a different name was requested");
+            return None;
+        }
+        if available == 0 {
+            return None;
+        }
+        let book = self.book.clone();
+        Some(NameReply::from_poll(move || {
+            match book.take(Tag::Reply, seat) {
+                Some((_, ABSENT, data)) if data.is_empty() => Poll::Pending,
+                Some((_, LOST, data)) if data.is_empty() => Poll::Ready(None),
+                Some((_, PRESENT, name)) => Poll::Ready(Some(name)),
+                _ => {
+                    book.fail("invalid name reply");
+                    Poll::Ready(None)
+                }
+            }
+        }))
+    }
+}
+
+impl Line for Past {
+    fn acted(&mut self) {
+        self.book.compare(Tag::Command, self.seat, 0, &[]);
+    }
+
+    fn read(&mut self, most: usize) -> Read {
+        match self.book.take(Tag::Read, self.seat) {
+            Some((_, GONE, data)) if data.is_empty() => Read::Gone,
+            Some((_, size, data)) if size == most as u64 && data.len() <= most => {
+                if data.is_empty() {
+                    Read::Nothing
+                } else {
+                    Read::Bytes(data)
+                }
+            }
+            _ => {
+                self.book.fail("a different read was requested");
+                Read::Nothing
+            }
+        }
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if let Some((_, taken, stamp)) = self.book.take(Tag::Write, self.seat)
+            && stamp == offered(bytes)
+        {
+            if taken == GONE {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
+            if taken <= bytes.len() as u64 {
+                return Ok(taken as usize);
+            }
+        }
+        self.book.fail("the game wrote something else");
+        Ok(0)
+    }
+}
+
+/// The only game here is the one built on the caller's separate copy of
+/// the starting world. The clock comes from the stream and never sleeps.
+pub struct Playback {
+    server: Server<Past>,
+    book: ReadBack,
+}
+
+pub enum Step {
+    Settled(Cut),
+    Stopping,
+    Ended(End),
+}
+
+impl Playback {
+    pub fn start(file: impl io::Read + 'static, options: &Options<()>) -> Result<Self, String> {
+        let book = ReadBack::open(file)?;
+        let (Tag::Started, start) = book.peek()? else {
+            return Err("the recording has no starting clock".into());
+        };
+        let host = Past {
+            book: book.clone(),
+            seat: Seat::HOST,
+        };
+        let now = UnixTime(start as i64);
+        let server = Server::begin(host, options, now)?;
+        book.status()?;
+        Ok(Self { server, book })
+    }
+
+    pub fn cut(&self) -> Result<Cut, String> {
+        self.book.cut()
+    }
+
+    pub fn step(&mut self) -> Result<Step, String> {
+        match self.book.peek()? {
+            (Tag::Before, now) if !self.server.is_over() => {
+                self.server.before_wait(UnixTime(now as i64));
+                let (Tag::Begin, at) = self.book.peek()? else {
+                    return Err("the next pulse did not begin".into());
+                };
+                self.server.pulse(UnixTime(at as i64));
+                self.book.status()?;
+                if self.server.is_over() {
+                    Ok(Step::Stopping)
+                } else {
+                    self.cut().map(Step::Settled)
+                }
+            }
+            (Tag::Stop, value) => {
+                let why = crate::host::Closing::recorded(value).ok_or("unknown stop reason")?;
+                let ended = self.server.ends(why);
+                self.book.finished()?;
+                Ok(Step::Ended(ended))
+            }
+            _ => Err("the game ended at another pulse".into()),
+        }
+    }
+
+    fn through(&mut self, pulses: u64) -> Result<(), String> {
+        while self.cut()?.pulses() < pulses {
+            // Leave shutdown and a parked ending for a later finish.
+            if matches!(self.book.peek()?.0, Tag::Stop)
+                || !matches!(self.step()?, Step::Settled(_))
+            {
+                return Err("the game ended before the chosen turn".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// Pause before the first host operation of this pulse. At a stop
+    /// the world is still running and shutdown saves have not run.
+    pub fn before(&mut self, pulse: std::num::NonZeroU64) -> Result<(), String> {
+        let target = pulse.get() - 1;
+        self.through(target)?;
+        if self.cut()?.pulses() != target || self.book.peek()?.0 != Tag::Before {
+            return Err("that pulse is not in this recording".into());
+        }
+        Ok(())
+    }
+
+    /// Stop exactly between pulses. Never run shutdown saves for a
+    /// checkpoint, and never trust a recording that stops too soon.
+    pub fn to(&mut self, target: Cut) -> Result<(), String> {
+        self.through(target.pulses())?;
+        if self.cut()? != target {
+            return Err("the recording does not reach that boundary".into());
+        }
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> Result<End, String> {
+        loop {
+            if let Step::Ended(ended) = self.step()? {
+                return Ok(ended);
+            }
+        }
+    }
+}

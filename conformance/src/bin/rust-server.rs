@@ -11,7 +11,6 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use conformance::held;
-use game::random::generators::Generators;
 use server::host::machine::{self, Clock, Port};
 use server::host::{Host, Line, NameReply, Read};
 use server::server::Server;
@@ -140,6 +139,6 @@ fn main() -> Result<ExitCode, String> {
         Clock::start(pulse)
     };
     let now = clock.started();
-    let server = Server::start(port, &options, now, Generators::at(now))?;
+    let server = Server::begin(port, &options, now)?;
     machine::plays(server, clock, patience).map(machine::exit_code)
 }

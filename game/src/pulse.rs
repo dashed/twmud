@@ -23,6 +23,7 @@ use std::num::NonZeroU32;
 
 use crate::calendar::UnixTime;
 
+pub mod recording;
 pub mod timers;
 
 use timers::{Due, Timer, Timers};

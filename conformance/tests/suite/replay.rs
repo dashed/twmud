@@ -24,6 +24,8 @@ use ephyra::Source;
 use serde_json::{Value, json};
 use tw::telnet::Parser;
 
+mod host;
+
 const NAME: &str = "propreplay";
 
 /// A `tw` command that works on `world`, and what it says.

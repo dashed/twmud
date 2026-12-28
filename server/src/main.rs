@@ -3,7 +3,6 @@
 use std::process::ExitCode;
 
 use game::gods::shutdown::End;
-use game::random::generators::Generators;
 use server::host::machine::{self, Clock, Port};
 use server::missing;
 use server::options::{Options, USAGE};
@@ -38,6 +37,6 @@ fn run(options: &Options) -> Result<End, String> {
     let port = Port::listen(options)?;
     let clock = Clock::start(machine::PULSE);
     let now = clock.started();
-    let server = Server::start(port, options, now, Generators::at(now))?;
+    let server = Server::begin(port, options, now)?;
     machine::plays(server, clock, machine::PATIENCE)
 }
