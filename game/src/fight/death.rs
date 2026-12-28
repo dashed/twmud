@@ -158,6 +158,9 @@ fn shape_parts(scene: &mut impl Dying, who: CharacterId, during: Option<&WhileDy
 /// Whoever fought the shape has nobody to fight.
 fn shape_is_gone(scene: &mut impl Dying, back: Option<Back>) {
     if let Some(from) = back.and_then(|back| back.from) {
+        if let Some(entered) = from.entered {
+            scene.arrived(entered);
+        }
         stop_all(scene, from.left.ends);
     }
 }
