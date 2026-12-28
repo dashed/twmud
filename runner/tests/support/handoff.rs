@@ -60,7 +60,10 @@ fn refused(runtime: &Runtime, replacement: &Path, live: &Serve) {
     assert!(!response.status.success());
     let reason = format!("is in use: another tw (pid {}) is using it", live.tw.id());
     assert!(String::from_utf8_lossy(&response.stderr).contains(&reason));
-    assert!(saves(runtime) == before, "the refused launch changed a save");
+    assert!(
+        saves(runtime) == before,
+        "the refused launch changed a save"
+    );
 }
 
 // Character creation uses the same ordinary prompts and passwords as the walks.
