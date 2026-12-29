@@ -15,9 +15,9 @@ command	wear	13	do_wear	Resting	0	-	wea	-	unobserved	sweep	-
 command	wield	14	do_wield	Resting	0	-	wi	-	unobserved	sweep	-
 command	look	15	do_look	Resting	0	-	l	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
 command	score	16	do_score	Dead	0	-	sc	-	characterized	game::a_race_that_is_not_for_players_has_human_limits sweep	compat/0053-race-fallback.patch
-command	say	17	do_say	Resting	0	-	sa	-	unobserved	sweep	-
+command	say	17	do_say	Resting	0	-	sa	-	rust	stories::commands_do_the_same sweep	-
 command	shout	18	do_comm	Resting	2	-	sh	-	unobserved	sweep	-
-command	tell	19	do_tell	Resting	0	-	t	-	unobserved	sweep	-
+command	tell	19	do_tell	Resting	0	-	t	-	rust	stories::commands_do_the_same sweep	-
 command	inventory	20	do_inventory	Dead	0	-	i	-	unobserved	sweep	-
 command	qui	21	do_qui	Dead	0	-	q	-	unobserved	sweep	-
 command	bounce	22	do_action	Standing	0	-	b	-	unobserved	-	-
@@ -67,7 +67,7 @@ command	grab	65	do_grab	Resting	0	-	gra	-	unobserved	sweep	-
 command	remove	66	do_remove	Resting	0	-	rem	-	characterized	effects::a_flag_stays_while_something_gives_it sweep	-
 command	put	67	do_put	Resting	0	-	put	-	unobserved	sweep	-
 command	shutdow	68	do_shutdow	Dead	0	-	shu	-	unobserved	sweep	-
-command	save	69	do_save	Sleeping	0	-	sav	-	characterized	effects::saved_effects_count_once_and_end_cleanly sweep	-
+command	save	69	do_save	Sleeping	0	-	sav	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same sweep	-
 command	hi	70	do_hi	Fighting	0	-	hi	-	unobserved	sweep	-
 command	string	71	do_string	Sleeping	0	string	str	-	unobserved	sweep	-
 command	give	72	do_give	Resting	0	-	giv	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
@@ -167,7 +167,7 @@ command	pat	165	do_action	Resting	0	-	pa	-	unobserved	-	-
 command	examine	166	do_examine	Sitting	0	-	exa	-	unobserved	sweep	-
 command	take	167	do_get	Resting	0	-	tak	-	unobserved	-	-
 command	info	168	do_info	Sleeping	0	-	inf	-	unobserved	sweep	-
-command	'	169	do_say	Resting	0	-	'	-	unobserved	-	-
+command	'	169	do_say	Resting	0	-	'	-	rust	stories::the_other_names_do_the_same	-
 command	practise	170	do_practice	Resting	1	-	practis	-	unobserved	-	-
 command	curse	171	do_action	Resting	0	-	curs	-	unobserved	-	-
 command	use	172	do_use	Sitting	1	-	us	-	unobserved	sweep	-
@@ -214,7 +214,7 @@ command	credits	212	do_credits	Dead	0	-	cre	-	unobserved	sweep	-
 command	compact	213	do_plrtog	Dead	0	-	comp	-	unobserved	-	-
 command	:	214	do_emote	Resting	0	-	:	-	unobserved	-	-
 command	deafen	215	do_deafen	Sleeping	1	-	de	-	unobserved	sweep	-
-command	slay	216	do_kill	Standing	0	slay	slay	-	characterized	game::what_is_of_no_kind_is_no_key	-
+command	slay	216	do_kill	Standing	0	slay	slay	-	rust	game::what_is_of_no_kind_is_no_key stories::the_other_names_do_the_same	-
 command	wimpy	217	do_wimp	Dead	0	-	wim	-	unobserved	sweep	-
 command	junk	218	do_junk	Resting	1	-	j	-	unobserved	sweep	-
 command	deposit	219	do_not_here	Resting	1	-	dep	-	unobserved	sweep	-
@@ -224,10 +224,10 @@ command	nohassle	222	do_nohassle	Dead	0	general	noh	-	unobserved	sweep	-
 command	system	223	do_system	Dead	0	system	sy	-	unobserved	sweep	-
 command	pull	224	do_not_here	Standing	1	-	pul	-	unobserved	sweep	-
 command	stealth	225	do_stealth	Dead	0	stealth	stealt	-	unobserved	sweep	-
-command	edit	226	do_edit	Dead	0	redit	ed	-	unobserved	sweep	-
+command	edit	226	do_edit	Dead	0	redit	ed	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	@set	227	do_set	Dead	0	set	@	-	characterized	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
 command	rsave	228	do_rsave	Dead	0	redit	rs	-	unobserved	sweep	compat/0047-rsave-no-shell.patch compat/0048-roomsave-buffers.patch
-command	rload	229	do_rload	Dead	0	redit	rl	-	unobserved	sweep	-
+command	rload	229	do_rload	Dead	0	redit	rl	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	track	230	do_track	Standing	0	-	trac	-	unobserved	sweep	-
 command	wizlock	231	do_wizlock	Dead	0	high	wizlo	-	unobserved	sweep	-
 command	highfive	232	do_highfive	Dead	1	-	hig	-	unobserved	sweep	-
@@ -235,7 +235,7 @@ command	title	233	do_title	Dead	1	-	tit	-	unobserved	sweep	-
 command	whozone	234	do_who	Dead	0	-	whoz	-	unobserved	-	-
 command	assist	235	do_assist	Fighting	0	-	ass	-	unobserved	sweep	-
 command	attribute	236	do_attribute	Dead	1	-	att	-	unobserved	sweep	-
-command	world	237	do_world	Dead	0	-	worl	-	unobserved	sweep	-
+command	world	237	do_world	Dead	0	-	worl	-	rust	stories::commands_do_the_same sweep	-
 command	allspells	238	do_spells	Dead	0	-	al	-	unobserved	sweep	-
 command	breath	239	do_breath	Fighting	0	-	bre	-	unobserved	sweep	-
 command	show	240	do_show	Dead	0	show	show	-	unobserved	sweep	-
@@ -320,8 +320,8 @@ command	commands	320	do_commands	Sleeping	0	-	comm	-	unobserved	sweep	-
 command	report	321	do_report	Resting	0	-	rep	-	unobserved	sweep	-
 command	zreset	322	do_zreset	Sleeping	0	redit	zr	-	unobserved	sweep	-
 command	gtell	323	do_tell_group	Resting	0	-	gt	-	unobserved	sweep	-
-command	alias	324	do_alias	Dead	0	-	ali	-	unobserved	sweep	-
-command	unalias	325	do_unalias	Dead	0	-	una	-	unobserved	sweep	-
+command	alias	324	do_alias	Dead	0	-	ali	-	rust	stories::commands_do_the_same sweep	-
+command	unalias	325	do_unalias	Dead	0	-	una	-	rust	stories::commands_do_the_same sweep	-
 command	chameleon	326	do_chameleon	Standing	0	-	cha	-	unobserved	sweep	-
 command	push	327	do_push	Standing	0	-	pus	-	unobserved	sweep	-
 command	farlook	328	do_farlook	Standing	0	-	farl	-	unobserved	sweep	-
@@ -410,7 +410,7 @@ command	counsel	412	do_action	Sitting	1	-	coun	-	unobserved	-	-
 command	yabba	413	do_action	Sitting	1	-	yab	-	unobserved	-	-
 command	name	414	do_name	Dead	1	-	na	-	unobserved	sweep	-
 command	auction	415	do_auction	Dead	1	-	auc	-	unobserved	sweep	-
-command	rumor	416	do_comm	Resting	1	-	rum	-	unobserved	-	-
+command	rumor	416	do_comm	Resting	1	-	rum	-	rust	stories::commands_do_the_same	-
 command	channels	417	do_channels	Dead	1	-	chan	-	unobserved	sweep	-
 command	terrain	418	do_terrain	Resting	0	-	ter	-	unobserved	sweep	-
 command	donate	419	do_donate	Standing	0	-	don	-	unobserved	sweep	-
@@ -439,9 +439,9 @@ command	gcomm	441	do_comm	Resting	0	-	gc	-	unobserved	-	-
 command	swapzone	442	do_swapzone	Dead	0	high	swa	-	unobserved	sweep	-
 command	ident	443	do_ident	Dead	0	high	iden	-	unobserved	sweep	-
 command	autoloot	444	do_plrtog	Dead	1	-	autol	-	unobserved	-	-
-command	slownames	445	do_slownames	Dead	0	high	slo	-	unobserved	sweep	-
+command	slownames	445	do_slownames	Dead	0	high	slo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	absolve	446	do_absolve	Dead	0	absolve	ab	-	unobserved	sweep	-
-command	shadow	447	do_follow	Resting	0	-	shad	-	unobserved	-	-
+command	shadow	447	do_follow	Resting	0	-	shad	-	rust	stories::the_other_names_do_the_same	-
 command	ban	448	do_ban	Dead	0	ban	ban	-	unobserved	sweep	-
 command	unban	449	do_unban	Dead	0	ban	unb	-	unobserved	sweep	-
 command	doh	450	do_action	Resting	0	-	doh	-	unobserved	-	-
@@ -504,7 +504,7 @@ command	awe	497	do_awe	Fighting	1	-	aw	-	unobserved	sweep	-
 command	spunch	498	do_shield_punch	Fighting	1	-	spu	-	unobserved	sweep	-
 command	listwiz	499	do_wizlist	Dead	0	high	listw	-	unobserved	sweep	-
 command	;	500	do_comm	Resting	0	general	;	-	characterized	game::a_semicolon_thinks_to_the_gods_alone	think, the channel of the gods (compat/0075-semicolon-think.patch)
-command	wizset	501	do_wizset	Resting	0	wizset	wizs	-	unobserved	sweep	-
+command	wizset	501	do_wizset	Resting	0	wizset	wizs	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	wizcomm	502	do_wizcomm	Resting	0	wizset	wizc	-	unobserved	sweep	-
 command	quest	503	do_comm	Resting	1	-	que	-	unobserved	-	-
 command	swear	504	do_comm	Resting	1	-	swe	-	unobserved	-	-
@@ -525,7 +525,7 @@ command	qfunc	519	do_qfunction	Sleeping	0	-	qf	-	unobserved	sweep	-
 command	rop	520	do_action	Resting	0	-	rop	-	unobserved	-	-
 command	cad	521	do_action	Resting	0	-	cad	-	unobserved	-	-
 command	scatter	522	do_scatter	Standing	0	transfer	scat	-	unobserved	sweep	-
-command	reply	523	do_reply	Resting	0	-	repl	-	unobserved	sweep	-
+command	reply	523	do_reply	Resting	0	-	repl	-	rust	stories::commands_do_the_same sweep	-
 command	greet	524	do_action	Resting	0	-	gree	-	unobserved	-	-
 command	restring	525	do_restring	Standing	0	-	restr	-	unobserved	sweep	-
 command	fiddle	526	do_fiddle	Dead	0	redit	fid	-	unobserved	sweep	-
@@ -573,10 +573,10 @@ command	fury	568	do_fury	Fighting	0	-	fur	-	unobserved	sweep	-
 command	forge	570	do_forge	Standing	0	-	forg	-	unobserved	sweep	-
 script word	down	-	-	-	-	-	-	room 1820	unobserved	-	-
 script word	grovel	-	-	-	-	-	-	mob 1807	unobserved	-	-
-script word	help	-	-	-	-	-	-	room 33396	unobserved	-	-
+script word	help	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_program_does_the_same commands::whoever_takes_a_line_keeps_it stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
 script word	reset	-	-	-	-	-	-	room 33396	unobserved	-	-
 script word	settask	-	-	-	-	-	-	room 33300 33338	unobserved	-	-
-script word	startq	-	-	-	-	-	-	room 33396	unobserved	-	-
+script word	startq	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_program_does_the_same stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
 script word	tasks	-	-	-	-	-	-	room 33300 33338	unobserved	-	-
 mob program	all_greet	-	mprog_greet_trigger2	-	-	-	-	1805 1820 32126-32127 32402-32403 36008	unobserved	-	-
 mob program	command	-	mprog_command_trigger	-	-	-	-	1807	unobserved	-	-
