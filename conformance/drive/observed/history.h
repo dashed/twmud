@@ -28,6 +28,7 @@ extern "C" {
 int my_select(int, fd_set *, fd_set *, fd_set *, struct timeval *);
 int my_gettimeofday(struct timeval *, void *);
 time_t my_time(time_t *);
+int watching_entries_only(void);
 void reset_draws(unsigned);
 long draw_for(const char *);
 int my_accept(int, struct sockaddr *, socklen_t *);
@@ -46,12 +47,13 @@ void observed_entry(struct char_data *, const struct command_info *);
 #define select(...) my_select(__VA_ARGS__)
 #define gettimeofday(...) my_gettimeofday(__VA_ARGS__)
 #define time(...) my_time(__VA_ARGS__)
-#define srand(...) reset_draws(__VA_ARGS__)
-#define srandom(...) reset_draws(__VA_ARGS__)
-#define random() draw_for(__func__)
+/* A command watch has no history to supply the game's draws or seed. */
+#define srand(...) (watching_entries_only() ? (srand)(__VA_ARGS__) : reset_draws(__VA_ARGS__))
+#define srandom(...) (watching_entries_only() ? (srandom)(__VA_ARGS__) : reset_draws(__VA_ARGS__))
+#define random() (watching_entries_only() ? (random)() : draw_for(__func__))
 /* Only the card game calls rand. The C++ library also declares it. */
 #ifdef HISTORY_RAND
-#define rand() ((int)draw_for(__func__))
+#define rand() (watching_entries_only() ? (rand)() : (int)draw_for(__func__))
 #endif
 #define accept(...) my_accept(__VA_ARGS__)
 #define gethostbyaddr(...) my_gethostbyaddr(__VA_ARGS__)

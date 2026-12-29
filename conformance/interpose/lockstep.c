@@ -3,7 +3,8 @@
  * test build calls the clock directly. Its 'seed N' and 'more N' request N
  * native uint32_t values on the same host. A 'direct' draw names its caller.
  *
- * LOCKSTEP_SOCKET   the harness listens here; without it, this library does nothing
+ * INVENTORY_ONLY    record command entries without a harness, using the ordinary clock and draws
+ * LOCKSTEP_SOCKET   the harness listens here for a history
  * LOCKSTEP_TIME     the Unix time at which the server starts. Each pulse adds a quarter of a
  *                   second, and nothing else does.
  * LOCKSTEP_SEED     where random() and rand() start from. The server's other generator
@@ -164,10 +165,22 @@ static int make(const char *kind, int here)
     return 1;
 }
 
+#ifdef OBSERVED_GAME
+static int entries_only;
+int watching_entries_only(void) { return entries_only; }
+#endif
+
 __attribute__((constructor)) static void set_up(void)
 {
     const char *path = getenv("LOCKSTEP_SOCKET");
     struct sockaddr_un address = {.sun_family = AF_UNIX};
+#ifdef OBSERVED_GAME
+    if (getenv("INVENTORY_ONLY")) {
+        if (path || !getenv("INVENTORY_HANDLED") || !getenv("INVENTORY_MONSTERS"))
+            give_up("a command watch needs both entry files and no history");
+        entries_only = 1;
+    }
+#endif
     if (!path) return;
     start = atol(getenv("LOCKSTEP_TIME"));
 #ifdef OBSERVED_GAME
@@ -409,7 +422,7 @@ static uint32_t bits[BLOCK];
 static unsigned next_bit = BLOCK;
 static int fresh;
 
-int history_playing(void) { return to_harness && pulse > 0; }
+int recording_entries(void) { return entries_only || (to_harness && pulse > 0); }
 
 void reset_draws(unsigned unused)
 {

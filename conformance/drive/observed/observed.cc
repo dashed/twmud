@@ -6,7 +6,7 @@
 #include "structs.h"
 #include "cmdtab.h"
 
-extern "C" int history_playing(void);
+extern "C" int recording_entries(void);
 extern "C" void draws_between(int from, int to);
 extern "C" void draws_anything(void);
 extern "C" void drew_second(int value, int from, int to);
@@ -50,7 +50,7 @@ int number_percent(void)
  * same handler or the same index. A program's command has its own file. */
 void observed_entry(char_data *ch, const command_info *cmd)
 {
-    if (!history_playing()) return;
+    if (!recording_entries()) return;
     const char *path;
     if (ch->desc) path = getenv("INVENTORY_HANDLED");
     else if ((ch->specials.mob_act & (ACT_ISNPC | ACT_POLYSELF)) == ACT_ISNPC)

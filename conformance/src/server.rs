@@ -165,9 +165,19 @@ impl World {
     /// Start a server whose pulses take [`QUICK`] and which is [watched](World::watch), and
     /// wait until it takes connections.
     pub fn start(&self) -> Server<'_> {
-        let mut server = self.launch(Build::Normal, |command| {
+        // Linux watches the command table in the ordinary game. On macOS
+        // the test copy records each entry at the call itself.
+        let build = if cfg!(target_os = "macos") {
+            Build::Observed
+        } else {
+            Build::Normal
+        };
+        let mut server = self.launch(build, |command| {
             World::hurry(command, QUICK);
-            self.watch(command, Build::Normal);
+            self.watch(command, build);
+            if build == Build::Observed {
+                command.env("INVENTORY_ONLY", "1");
+            }
         });
         assert!(
             server.wait_until_ready(),
