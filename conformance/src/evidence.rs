@@ -170,6 +170,55 @@ fn cells<const N: usize>(line: &str) -> Result<[&str; N], String> {
         .map_err(|_| format!("{found} columns, not {N}"))
 }
 
+/// The producer determines which claim its result can support. A model proof is
+/// still about a model. A compiler refusal is one numbered rustdoc example.
+fn shows(id: &Id, result: &str) -> Option<Kind> {
+    let source = id.source.as_str();
+    let named = |prefix: &str| {
+        result
+            .strip_prefix(prefix)
+            .and_then(|rule| rule.strip_suffix(')'))
+            .is_some_and(|rule| !rule.is_empty())
+    };
+    match source {
+        "tool" => Some(Kind::Tool),
+        "rehearsal" => Some(Kind::Live),
+        "kani" => matches!(result, "proved" | "refuted").then_some(Kind::Proof),
+        "lean" if result != OK => (result == "proved" || named("refuted(")).then_some(Kind::Proof),
+        s if s.ends_with(".spock") => {
+            let rule = named("invariant(") || named("step_property(") || named("property(");
+            (matches!(result, OK | "proved") || rule).then_some(Kind::Model)
+        }
+        s if s.starts_with(EXAMPLES) => {
+            let (item, ordinal) = id.name.rsplit_once(" #")?;
+            if result != OK
+                || item.is_empty()
+                || item.contains(" #")
+                || ordinal.starts_with('0')
+                || !ordinal.bytes().all(|c| c.is_ascii_digit())
+                || ordinal.parse::<usize>().is_err()
+            {
+                return None;
+            }
+            Some(if item.ends_with(" - compile fail") {
+                Kind::Refused
+            } else {
+                Kind::Live
+            })
+        }
+        _ if chart(id) => (result == OK || named("invariant(")).then_some(Kind::Model),
+        _ => (result == OK).then_some(Kind::Live),
+    }
+}
+
+fn chart(id: &Id) -> bool {
+    id.name.ends_with(".cfg")
+        && id.source != SUITE
+        && !id.source.ends_with(".mjs")
+        && !id.source.starts_with(EXAMPLES)
+        && !PROVERS.contains(&id.source.as_str())
+}
+
 /// Read `evidence.tsv`.
 pub fn needs(text: &str) -> Result<Vec<Need>, String> {
     let mut lines = text.lines();
@@ -193,6 +242,12 @@ pub fn needs(text: &str) -> Result<Vec<Need>, String> {
         // Or a Mac would miss it for ever.
         if PROVERS.contains(&need.id.source.as_str()) && need.on != On::Linux {
             return Err(format!("{line:?}: {} runs on linux only", need.id.source));
+        }
+        let kind = shows(&need.id, &need.outcome);
+        // The suite's trace comparisons run as ordinary cargo tests.
+        let trace = need.id.source == SUITE && need.kind == Kind::Trace;
+        if kind != Some(need.kind) && !(trace && kind == Some(Kind::Live)) {
+            return Err(format!("{line:?}: wrong claim for {}", need.id));
         }
         if !seen.insert(need.id.clone()) {
             return Err(format!("{} is there twice", need.id));
@@ -236,23 +291,25 @@ pub fn log(file: &str, text: &str) -> Result<Ran, String> {
     if ran.is_empty() {
         return Err(format!("{file}: nothing ran"));
     }
-    for (id, _) in &ran {
+    for (id, result) in &ran {
         let source = id.source.as_str();
         // A summary cannot stand in for the test program's own account of a run.
         let suffix = if source.ends_with(".spock") {
             ".jsonl"
         } else if source.ends_with(".mjs") {
             ".tap"
-        } else if PROVERS.contains(&source)
-            || matches!(source, "tool" | "rehearsal")
-            || id.name.ends_with(".cfg")
-        {
+        } else if PROVERS.contains(&source) || matches!(source, "tool" | "rehearsal") || chart(id) {
             ".tsv"
         } else {
             ".txt"
         };
         if !file.ends_with(suffix) {
             return Err(format!("{file}: wrong kind of log for {id}"));
+        }
+        if let Outcome::As(outcome) = result
+            && shows(id, outcome).is_none()
+        {
+            return Err(format!("{file}: {id}: unexpected result {outcome}"));
         }
     }
     Ok(ran)
@@ -652,29 +709,6 @@ fn tap(source: &str, text: &str) -> Result<Ran, String> {
 fn lines(text: &str) -> Result<Ran, String> {
     let line = |line: &str| {
         let [source, name, outcome] = cells(line).map_err(|why| format!("{line:?}: {why}"))?;
-        // Even a new proof which is not yet listed cannot report an inconclusive outcome.
-        let accepted = match source {
-            "kani" => matches!(outcome, "proved" | "refuted"),
-            "lean" => {
-                matches!(outcome, "proved" | OK)
-                    || outcome
-                        .strip_prefix("refuted(")
-                        .and_then(|name| name.strip_suffix(')'))
-                        .is_some_and(|name| !name.is_empty())
-            }
-            "prove-lean.sh" | "translate.sh" => outcome == OK,
-            _ if name.ends_with(".cfg") => {
-                outcome == OK
-                    || outcome
-                        .strip_prefix("invariant(")
-                        .and_then(|rule| rule.strip_suffix(')'))
-                        .is_some_and(|rule| !rule.is_empty())
-            }
-            _ => true,
-        };
-        if !accepted {
-            return Err(format!("{source} {name}: unexpected result {outcome}"));
-        }
         Ok((id(source, name), Outcome::As(outcome.to_owned())))
     };
     if !text.is_empty() && !text.ends_with('\n') {

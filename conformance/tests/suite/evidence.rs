@@ -1145,6 +1145,16 @@ fn malformed_logs_are_refused() {
             "login\tnew.cfg\tunknown\n".into(),
             "unexpected result",
         ),
+        (
+            "suite.tsv",
+            "suite\tcase.cfg\tok\n".into(),
+            "wrong kind of log for suite",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace("invariant", "unknown"),
+            "unexpected result unknown",
+        ),
         ("login.tsv", "login\tLogin.cfg\t\n".into(), "an empty cell"),
         (
             "login.tsv",
@@ -1162,6 +1172,30 @@ fn malformed_logs_are_refused() {
     let head = format!("{}\n", conformance::evidence::COLUMNS);
     assert_eq!(needs(&format!("{head}{row}")).unwrap().len(), 1);
     for (text, why) in [
+        (
+            format!("{head}login\tproof\tsuite\tan_ordinary_test\tok\tany\n"),
+            "wrong claim for suite",
+        ),
+        (
+            format!("{head}login\tproof\tspec/a.spock\tproved_model\tproved\tany\n"),
+            "wrong claim for spec/a.spock",
+        ),
+        (
+            format!("{head}login\trefused\tdoc-tests of game\tId #1\tok\tany\n"),
+            "wrong claim for doc-tests of game",
+        ),
+        (
+            format!("{head}login\tlive\tdoc-tests of game\tId - compile fail #1\tok\tany\n"),
+            "wrong claim for doc-tests of game",
+        ),
+        (
+            format!("{head}login\trefused\tdoc-tests of game\tId - compile fail #0\tok\tany\n"),
+            "wrong claim for doc-tests of game",
+        ),
+        (
+            format!("{head}login\tproof\tlean\tOption::clone\tok\tlinux\n"),
+            "wrong claim for lean",
+        ),
         (row.to_owned(), "the first line"),
         (head.clone(), "asks for nothing"),
         (format!("{head}{row}{row}"), "is there twice"),
