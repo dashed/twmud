@@ -105,6 +105,7 @@ fn each_number_is_about_one_thing() {
 fn it_ends_after_its_hours() {
     let before = no_charm(Lasts::Hours);
     kani::assume(before.left >= 0);
+    assert!(before.due().pulses() == -1);
     let mut effect = before;
     let passed = effect.passes(any_caster(), kani::any());
     assert!(passed.paid == 0);
