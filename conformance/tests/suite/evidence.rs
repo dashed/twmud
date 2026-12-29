@@ -407,7 +407,8 @@ fn a_rehearsal_needs_the_package_that_was_played() {
             let cargo = "Running tests/suite/main.rs (target/debug/deps/suite-1234)\n\
                          running 1 test\n\
                          test synthetic::case ... ok\n\
-                         test result: ok. 1 passed; 0 failed; 0 ignored\n";
+                         test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; \
+                         0 filtered out; finished in 0.01s\n";
             ran.extend(log("suite.txt", cargo).unwrap());
         }
         (system, ran)
@@ -496,6 +497,11 @@ fn a_rehearsal_needs_the_package_that_was_played() {
     fs::remove_dir_all(files).unwrap();
 }
 
+const ONE: &str = "   Running tests/suite/main.rs (target/debug/deps/suite-1234)
+running 1 test
+test one ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.01s
+";
 const CARGO: &str = "   Compiling conformance v0.1.0 (/twmud/conformance)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.10s
 \x1b[1m\x1b[92m     Running\x1b[0m unittests src/lib.rs (target/debug/deps/tw-0c8d8a8bd1b0e8a5)
@@ -560,11 +566,11 @@ test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
 const REFUSALS: &str = "   Doc-tests game
 running 1 test
 test game/src/arena.rs - arena::Id (line 11) - compile fail ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
 running 1 test
 test game/src/arena.rs - arena::Id (line 18) - compile fail ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 ";
 const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"generated":3,"unchecked":[],"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"generated":3,"unchecked":[],"trace":[{"action":null,"state":{},"args":[]}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
@@ -652,6 +658,16 @@ fn logs_are_read() {
             "login BrokenTries.cfg: invariant(Tries)",
         ]
     );
+    let next = ONE.replace("test one", "test two");
+    let both = format!("suite-part: tests 1 to 2 of 2\n{ONE}\n{next}");
+    assert_eq!(
+        read(("suite.txt", &both)),
+        ["suite one: ok", "suite two: ok"]
+    );
+    let times = "all doctests ran in 0.98s; merged doctests compilation took 0.22s\n";
+    let timed = format!("{REFUSALS}{times}");
+    assert_eq!(read(("doc-tests.txt", &timed)).len(), 2);
+
     let slow = REFUSALS.replacen(
         "running 1 test\n",
         "running 1 test\ntest game/src/arena.rs - arena::Id (line 11) - compile fail \
@@ -755,11 +771,11 @@ fn what_a_server_says_is_not_in_the_log() {
         echo 'running 2 tests'
         printf 'test one ... ok'; echo 'Sun Jun 15 15:06:40 2025 :: GMCP: 0 rooms' >&2; echo
         echo 'test two ... FAILED'
-        echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored'
+        echo 'test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s'
         printf '\\033[1m     Running\\033[0m tests/second.rs (target/debug/deps/second-0c8d)\\n' >&2
         echo 'running 1 test'
         echo 'test one ... ok'
-        echo 'test result: ok. 1 passed; 0 failed; 0 ignored'";
+        echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s'";
     let folder = scratch("log-tests");
     let file = folder.join("suite.txt");
     let logged = |tests: &str| {
@@ -893,6 +909,91 @@ fn malformed_logs_are_refused() {
             "suite.txt",
             CARGO.replace("test saves::both", "   Doc-tests other\ntest saves::both"),
             "examples began before",
+        ),
+        (
+            "suite.txt",
+            format!("{ONE}another program failed\n"),
+            "unexpected output outside tests",
+        ),
+        (
+            "suite.txt",
+            ONE.trim_end().to_owned(),
+            "it breaks off in a line",
+        ),
+        (
+            "suite.txt",
+            ONE.replace("0.01s", "0.01s; FAILED"),
+            "does not match",
+        ),
+        (
+            "suite.txt",
+            ONE.replace("0 measured", "1 measured"),
+            "does not match",
+        ),
+        (
+            "suite.txt",
+            ONE.replace("; finished in 0.01s", ""),
+            "does not match",
+        ),
+        (
+            "suite.txt",
+            ONE.replace("suite-1234", "other-1234"),
+            "invalid cargo heading",
+        ),
+        (
+            "suite.txt",
+            ONE.replace("suite-1234", "suite-"),
+            "invalid cargo heading",
+        ),
+        (
+            "suite.txt",
+            format!("{ONE}Running tests/next.rs (target/debug/deps/next-1234)\n"),
+            "heading without tests",
+        ),
+        (
+            "suite.txt",
+            format!("Running tests/next.rs (target/debug/deps/next-1234)\n{ONE}"),
+            "another program began",
+        ),
+        (
+            "suite.txt",
+            format!("{ONE}test one has been running for over 60 seconds\n"),
+            "slow notice outside a test",
+        ),
+        (
+            "doc-tests.txt",
+            format!("{REFUSALS}{REFUSALS}"),
+            "repeated doc heading",
+        ),
+        (
+            "suite.txt",
+            ONE.replace("test one ... ok", "test one ... ok, FAILED"),
+            "not all there",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replace("(line 18) - compile fail", "(line 11)"),
+            "arena.rs:11 labels both",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replace("Id (line 18)", "Key (line 11)"),
+            "arena.rs:11 labels both",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replace("game/src", "rules/src"),
+            "wrong source for doc-tests of game",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replace("(line 18)", "(line 0)"),
+            "no line in",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replace("(line 18)", "(line 18) #2"),
+            "no line in",
         ),
         ("models.jsonl", "[]\n".into(), "how spock ended"),
         (

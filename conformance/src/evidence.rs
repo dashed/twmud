@@ -260,8 +260,14 @@ pub fn log(file: &str, text: &str) -> Result<Ran, String> {
 
 /// The output of `cargo test` from log-tests.sh or doc-tests.sh, with the names of the programs. The tests are counted, so that a log which breaks off is not taken for a whole one.
 fn cargo(text: &str) -> Result<Ran, String> {
+    if !text.is_empty() && !text.ends_with('\n') {
+        return Err("it breaks off in a line".into());
+    }
     let mut ran: Ran = Vec::new();
     let mut program = None;
+    let mut waiting = false;
+    let mut began = false;
+    let mut docs = BTreeSet::new();
     // How many tests the program has still to report, from its first line to its last.
     let mut left: Option<usize> = None;
     let mut begin = 0;
@@ -273,20 +279,21 @@ fn cargo(text: &str) -> Result<Ran, String> {
         if failures && !line.starts_with("test result: ") {
             continue;
         }
-        if let Some(rest) = line.trim_start().strip_prefix("Running ")
-            && let Some((_, path)) = rest.split_once(" (")
-        {
-            if left.is_some() {
+        if let Some(rest) = line.trim_start().strip_prefix("Running ") {
+            if left.is_some() || waiting {
                 return Err("another program began before the last tests ended".into());
             }
-            // target/debug/deps/suite-972d29b3a53b35e3)
-            let file = path.trim_end_matches(')').rsplit('/').next().unwrap();
-            program = file.rsplit_once('-').map(|(name, _)| name.to_owned());
+            program = Some(executable(rest).ok_or("invalid cargo heading")?);
+            waiting = true;
         } else if let Some(name) = line.trim_start().strip_prefix("Doc-tests ") {
-            if left.is_some() {
+            if left.is_some() || waiting {
                 return Err("examples began before the last tests ended".into());
             }
+            if !identifier(name) || !docs.insert(name.to_owned()) {
+                return Err("bad or repeated doc heading".into());
+            }
             program = Some(format!("{EXAMPLES}{name}"));
+            waiting = true;
         } else if let Some(count) = line
             .strip_prefix("running ")
             .and_then(|l| l.strip_suffix(" tests").or(l.strip_suffix(" test")))
@@ -295,6 +302,11 @@ fn cargo(text: &str) -> Result<Ran, String> {
             if left.is_some() {
                 return Err(format!("{line:?} before the last tests ended"));
             }
+            if program.is_none() {
+                return Err("cargo does not say what it runs".into());
+            }
+            began = true;
+            waiting = false;
             begin = ran.len();
             left = Some(count);
         } else if line.starts_with("test result: ") || line == "failures:" {
@@ -314,12 +326,19 @@ fn cargo(text: &str) -> Result<Ran, String> {
                 // Only rustdoc can report several batches under a single heading.
                 program = program.filter(|p| p.starts_with(EXAMPLES));
             }
-        } else if let (Some(name), Some(program)) = (slow(&line), &program) {
+        } else if let Some(name) = slow(&line) {
+            if !matches!(left, Some(1..)) {
+                return Err("slow notice outside a test".into());
+            }
+            let program = program.as_ref().ok_or("slow test without a name")?;
             ran.push((id(program, name), Outcome::Slow));
         } else if let Some(left @ 1..) = &mut left {
             // `test NAME ... ` and its result are printed one after the other, and what another
             // test prints itself may get between them.
             let (name, outcome) = match line.strip_prefix("test ").and_then(named) {
+                Some(_) if parted.is_some() => {
+                    return Err("the preceding results are not all there".into());
+                }
                 Some((name, result)) => match outcome(result) {
                     Some(outcome) => (name.to_owned(), outcome),
                     None => {
@@ -340,12 +359,61 @@ fn cargo(text: &str) -> Result<Ran, String> {
             ran.push((id(program, &name), outcome));
         } else if line.strip_prefix("test ").and_then(named).is_some() {
             return Err(format!("extra result {line:?}"));
+        } else if left.is_none() && !line.is_empty() && (waiting || began) {
+            let docs = program.as_ref().is_some_and(|p| p.starts_with(EXAMPLES));
+            if waiting || !docs || !doc_times(&line) {
+                return Err(format!("unexpected output outside tests: {line:?}"));
+            }
+            program = None;
         }
+    }
+    if waiting {
+        return Err("heading without tests".into());
     }
     match left {
         Some(_) => Err("it breaks off before the last test".into()),
         None => numbered(ran),
     }
+}
+
+fn identifier(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
+/// The title and executable belong to the same integration test. The same binary can
+/// appear more than once, for example to run one long comparison separately.
+fn executable(heading: &str) -> Option<String> {
+    let (what, path) = heading.strip_suffix(')')?.rsplit_once(" (")?;
+    let (_, leaf) = path.rsplit_once('/')?;
+    let (name, hash) = leaf.rsplit_once('-')?;
+    if !identifier(name) || hash.is_empty() || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    if let Some(target) = what.strip_prefix("tests/") {
+        let target = target
+            .strip_suffix("/main.rs")
+            .or_else(|| target.strip_suffix(".rs"))?;
+        if target.rsplit('/').next()?.replace('-', "_") != name {
+            return None;
+        }
+    } else if !what.starts_with("unittests ") || !what.ends_with(".rs") {
+        return None;
+    }
+    Some(name.to_owned())
+}
+
+fn seconds(value: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    value
+        .strip_suffix('s')
+        .and_then(|v| v.split_once('.'))
+        .is_some_and(|(whole, part)| digits(whole) && digits(part))
+}
+
+fn doc_times(line: &str) -> bool {
+    line.strip_prefix("all doctests ran in ")
+        .and_then(|times| times.split_once("; merged doctests compilation took "))
+        .is_some_and(|(ran, built)| seconds(ran) && seconds(built))
 }
 
 /// The summary ends one invocation. A slow test is counted when its result arrives.
@@ -371,10 +439,19 @@ fn finished(line: &str, ran: &[(Id, Outcome)]) -> Result<(), String> {
     let status = if failed == 0 { "ok" } else { "FAILED" };
     let expected =
         format!("test result: {status}. {passed} passed; {failed} failed; {ignored} ignored");
-    match line.strip_prefix(&expected) {
-        Some("") => Ok(()),
-        Some(more) if more.starts_with(';') => Ok(()),
-        _ => Err(format!("{line:?} does not match {expected:?}")),
+    let tail = line
+        .strip_prefix(&expected)
+        .and_then(|s| s.strip_prefix("; 0 measured; "))
+        .and_then(|s| s.split_once(" filtered out; finished in "));
+    if let Some((filtered, time)) = tail
+        && filtered.parse::<usize>().is_ok()
+        && seconds(time)
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "{line:?} does not match {expected:?} and cargo's totals"
+        ))
     }
 }
 
@@ -383,6 +460,7 @@ fn finished(line: &str, ran: &[(Id, Outcome)]) -> Result<(), String> {
 /// them is gone, the last number is missing.
 fn numbered(mut ran: Ran) -> Result<Ran, String> {
     let mut examples: BTreeMap<_, Vec<usize>> = BTreeMap::new();
+    let mut positions = BTreeMap::new();
     for (at, (id, _)) in ran.iter().enumerate() {
         let Some(of) = id.source.strip_prefix(EXAMPLES) else {
             continue;
@@ -391,10 +469,31 @@ fn numbered(mut ran: Ran) -> Result<Ran, String> {
             let (file, rest) = id.name.split_once(" - ")?;
             let (item, rest) = rest.split_once("(line ")?;
             let (line, what) = rest.split_once(')')?;
+            if !matches!(what, "" | " - compile fail")
+                || line.starts_with('0')
+                || !line.bytes().all(|c| c.is_ascii_digit())
+                || item.contains(" #")
+            {
+                return None;
+            }
             let item = if item.is_empty() { of } else { item.trim_end() };
             Some((format!("{item}{what}"), line.parse().ok()?, file.to_owned()))
         };
         let (name, line, file) = parts().ok_or_else(|| format!("no line in {id}"))?;
+        // One code block cannot count as two examples by changing its title or kind.
+        let root = if of == "tw" { "runner" } else { of };
+        if !file.starts_with(&format!("{root}/src/"))
+            || !file.ends_with(".rs")
+            || file.split('/').any(|c| matches!(c, "" | "." | ".."))
+        {
+            return Err(format!("wrong source for {id}"));
+        }
+        let position = (file.clone(), line);
+        if let Some(first) = positions.insert(position, name.clone())
+            && first != name
+        {
+            return Err(format!("{file}:{line} labels both {first} and {name}"));
+        }
         let key = (id.source.clone(), name, line, file);
         examples.entry(key).or_default().push(at);
     }
@@ -432,7 +531,7 @@ fn named(line: &str) -> Option<(&str, &str)> {
 /// The result of a test, if this is one.
 fn outcome(result: &str) -> Option<Outcome> {
     match result.split_once(", ").unwrap_or((result, NO_REASON)) {
-        ("ok", _) => Some(Outcome::As(OK.into())),
+        ("ok", _) if result == OK => Some(Outcome::As(OK.into())),
         ("ignored", why) => Some(Outcome::Ignored(why.into())),
         (failed, _) if failed.starts_with("FAILED") => Some(Outcome::Failed(result.into())),
         _ => None,
