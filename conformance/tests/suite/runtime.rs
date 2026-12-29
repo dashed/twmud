@@ -346,10 +346,25 @@ const PLACES: [(&str, &str); 4] = [
     ("crash", "panic.d/proprecover"),
 ];
 
-/// Every state a character's files can be in, with `tw` killed before each of its operations
-/// on them and started again: the right save wins, and no readable one is lost.
 #[test]
-fn a_killed_recovery_is_finished_by_the_next_start() {
+fn a_killed_recovery_without_a_temporary_save_finishes() {
+    recover_after_each_kill(Absent, 518);
+}
+
+#[test]
+fn a_killed_recovery_with_a_torn_temporary_save_finishes() {
+    recover_after_each_kill(Torn, 631);
+}
+
+#[test]
+fn a_killed_recovery_with_a_readable_temporary_save_finishes() {
+    recover_after_each_kill(Readable, 804);
+}
+
+/// Partition by the temporary save. For each of the 81 combinations of the other files,
+/// kill the real program at every operation in turn, then let it start again. Even a
+/// missing flush must be noticed, so count the interruptions as well as the survivors.
+fn recover_after_each_kill(temporary: Kept, expected: usize) {
     let save = |which: usize| {
         let mut save = named(character(&mut Source::new(7, 30)), NAME);
         save.logon -= which as i32;
@@ -375,7 +390,11 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
         Cut => Some(cut.clone()),
     };
     let root = scratch("recover");
-    let states = Files::all();
+    let states: Vec<_> = Files::all()
+        .into_iter()
+        .filter(|files| files.tmp == temporary)
+        .collect();
+    assert_eq!(states.len(), 81);
     let (next, kills) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let check = |files: Files, dir: &Path, n: usize| {
         let copies = [files.live, files.tmp, files.bak, files.crash];
@@ -402,7 +421,9 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
         fileops::record(&mut command, &dir.join("log"));
         command.env("FILEOPS_WATCH", format!("p/{NAME}"));
         command.env("FILEOPS_KILL", n.to_string());
-        let killed = command.status().unwrap().signal() == Some(libc::SIGKILL);
+        let status = command.status().unwrap();
+        let killed = status.signal() == Some(libc::SIGKILL);
+        assert!(killed || status.success(), "{files:?}, step {n}: {status}");
         start(&lib, dir, "serve");
 
         let what = format!("{files:?}, killed at {n}");
@@ -487,5 +508,5 @@ fn a_killed_recovery_is_finished_by_the_next_start() {
     fs::remove_dir_all(root).unwrap();
     let kills = kills.into_inner();
     println!("{} states, {kills} kills", states.len());
-    assert!(kills > 300, "only {kills} kills");
+    assert_eq!(kills, expected, "{temporary:?} temporary save");
 }

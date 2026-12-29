@@ -112,7 +112,9 @@ saves	live	suite	roundtrip::logging_in_to_a_truncated_save_does_not_stop_the_ser
 saves	live	suite	roundtrip::the_movement_bonus_survives_a_login	ok	any
 saves	live	suite	roundtrip::the_server_starts_with_dirty_memory	ok	any
 saves	live	suite	runtime::a_killed_first_copy_is_redone	ok	any
-saves	live	suite	runtime::a_killed_recovery_is_finished_by_the_next_start	ok	any
+saves	live	suite	runtime::a_killed_recovery_without_a_temporary_save_finishes	ok	any
+saves	live	suite	runtime::a_killed_recovery_with_a_torn_temporary_save_finishes	ok	any
+saves	live	suite	runtime::a_killed_recovery_with_a_readable_temporary_save_finishes	ok	any
 saves	live	suite	runtime::a_killed_reset_never_leaves_part_of_the_data	ok	any
 saves	live	suite	runtime::generator_and_shrinker_hold	ok	any
 saves	live	suite	saves::a_corrupted_field_is_reported	ok	any
