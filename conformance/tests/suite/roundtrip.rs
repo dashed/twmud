@@ -250,7 +250,7 @@ fn huge_strength_effects_do_not_stall_the_start() {
     save.affects = vec![huge; 10];
     fs::write(world.save_path(&name(0)), save.encode()).unwrap();
     // Not part of the start.
-    compile::server(Build::Normal);
+    compile::server(World::START_BUILD);
     let start = Instant::now();
     let server = world.start();
     let took = start.elapsed();
