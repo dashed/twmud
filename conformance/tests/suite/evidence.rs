@@ -919,9 +919,75 @@ fn no_evidence_comes_of_a_short_cut() {
     fs::remove_dir_all(folder).unwrap();
 }
 
+/// A successful driver cannot make a contradictory request or reply valid.
+fn driver_logs() {
+    use std::io::Write;
+    use std::path::Path;
+    use std::process::Stdio;
+
+    use conformance::walks::{Walks, stands_for};
+
+    let send = |request: &str, answer: &str| {
+        let dir = scratch("driver-report");
+        let relay = Path::new(env!("CARGO_BIN_EXE_walks"));
+        let link = stands_for(Path::new("/bin/sh"), relay, &dir);
+        let mut child = Command::new(link)
+            .args([
+                "-c",
+                r#"IFS= read -r line && printf '%s\n' "$1""#,
+                "sh",
+                answer,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+        let output = child.wait_with_output().unwrap();
+        let seen = Walks::default().add(&dir);
+        fs::remove_dir_all(dir).unwrap();
+        (output.status.code(), output.stdout, seen)
+    };
+    let reset = r#"{"op":"reset"}"#;
+    let answer = r#"{"state":{"paid":true}}"#;
+    let (status, reply, seen) = send(reset, answer);
+    assert_eq!(status, Some(0));
+    assert_eq!(reply, format!("{answer}\n").into_bytes());
+    assert_eq!(seen, Ok(()));
+    for (ask, reply) in [
+        (r#"{"op":"quit","op":"reset"}"#, answer),
+        (reset, r#"{"state":{"paid":false,"paid":true}}"#),
+    ] {
+        let (status, bytes, seen) = send(ask, reply);
+        assert_eq!(status, Some(101), "ambiguous driver traffic");
+        assert!(bytes.is_empty(), "ambiguous reply reached spock");
+        assert!(seen.unwrap_err().contains("repeated JSON field"));
+    }
+
+    let dir = scratch("walk-records");
+    let file = dir.join("one.walks");
+    let read = |body: &str| {
+        let header = r#"{"args":"test"}"#;
+        fs::write(&file, format!("{header}\n{body}\n")).unwrap();
+        Walks::default().add(&dir)
+    };
+    assert_eq!(read(r#"{"ended":0}"#), Ok(()));
+    for (body, why) in [
+        (r#"{"ended":1,"ended":0}"#, "repeated JSON field"),
+        ("{\"ended\":1}\n{\"ended\":0}", "after the driver ended"),
+        (r#"{"steps":[],"ended":0}"#, "fields beside driver exit"),
+    ] {
+        let wrong = read(body).expect_err(why);
+        assert!(wrong.contains(why), "{wrong}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// What no program wrote like this is an error, and not a log in which nothing failed.
 #[test]
 fn malformed_logs_are_refused() {
+    driver_logs();
     let without = |text: &str, line: &str| text.replacen(&format!("{line}\n"), "", 1);
     let cases = [
         ("suite.txt", String::new(), "nothing ran"),

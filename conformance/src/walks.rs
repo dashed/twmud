@@ -55,11 +55,20 @@ pub fn relay() -> ! {
             write(json!({"steps": steps, "trace": trace, "refused": refused}));
         }
     };
+    let mut invalid = None;
+    let mut read = |line: &str| match crate::reported::value(line) {
+        Ok(value) => Some(value),
+        Err(why) => {
+            invalid = Some(why);
+            None
+        }
+    };
     for line in std::io::stdin().lock().lines() {
         let line = line.unwrap();
+        // Neither the driver nor spock must act on the last of two keys.
+        let Some(request) = read(&line) else { break };
         // One that is gone has no answer either, which is seen below.
         let _ = writeln!(asks, "{line}");
-        let request: Value = serde_json::from_str(&line).expect("a JSON line");
         if request["op"] == "quit" {
             break;
         }
@@ -67,10 +76,10 @@ pub fn relay() -> ! {
         if answers.read_line(&mut answer).unwrap() == 0 {
             break;
         }
+        let Some(reply) = read(&answer) else { break };
         print!("{answer}");
         std::io::stdout().flush().unwrap();
-        let answer: Value = serde_json::from_str(&answer).unwrap_or_default();
-        let state = &answer["state"];
+        let state = &reply["state"];
         if request["op"] == "reset" {
             let begins = Walk {
                 trace: vec![json!({"state": state})],
@@ -79,7 +88,7 @@ pub fn relay() -> ! {
             ends(walk.replace((BTreeSet::new(), begins)));
         } else if let (Some(action), Some((steps, walk))) = (request["action"].as_str(), &mut walk)
         {
-            let took = answer["outcome"].as_str().unwrap_or("took") == "took";
+            let took = reply["outcome"].as_str().unwrap_or("took") == "took";
             walk.refused = (!took).then(|| action.to_owned());
             if took {
                 steps.insert(action.rsplit("::").next().unwrap().to_owned());
@@ -90,7 +99,15 @@ pub fn relay() -> ! {
     }
     ends(walk);
     drop(asks);
+    if invalid.is_some() {
+        drop(answers);
+    }
     let ended = child.wait().unwrap().code();
+    if let Some(why) = invalid {
+        write(json!({"ended": ended, "invalid": why}));
+        eprintln!("invalid driver traffic: {why}");
+        exit(101);
+    }
     write(json!({"ended": ended}));
     exit(ended.unwrap_or(101));
 }
@@ -104,14 +121,14 @@ const THIN: usize = 20;
 pub struct Walks(BTreeMap<String, (usize, BTreeMap<String, usize>)>);
 
 /// The files of the relays in `folder`, line by line: they are too long to have in memory at once.
-fn files(folder: &Path) -> impl Iterator<Item = impl Iterator<Item = Value>> {
+fn files(folder: &Path) -> impl Iterator<Item = impl Iterator<Item = Result<Value, String>>> {
     let files = fs::read_dir(folder)
         .unwrap()
         .map(|file| file.unwrap().path());
     let files = files.filter(|file| file.extension().is_some_and(|kind| kind == "walks"));
     files.map(|file| {
         let lines = BufReader::new(fs::File::open(file).unwrap()).lines();
-        lines.map(|line| serde_json::from_str(&line.unwrap()).unwrap())
+        lines.map(|line| crate::reported::value(&line.map_err(|why| why.to_string())?))
     })
 }
 
@@ -121,15 +138,29 @@ impl Walks {
     pub fn add(&mut self, folder: &Path) -> Result<(), String> {
         let mut wrong = Vec::new();
         for mut file in files(folder) {
-            let first = file.next().unwrap_or_default();
+            let first = file.next().transpose()?.unwrap_or_default();
+            if first.as_object().is_some_and(|fields| fields.len() != 1) {
+                return Err("unexpected fields beside driver arguments".into());
+            }
             let args = first["args"].as_str().ok_or("a driver that never began")?;
             let (walks, steps) = self.0.entry(args.to_owned()).or_default();
             let mut ended = None;
             for line in file {
-                let Some(done) = line["steps"].as_array() else {
-                    ended = Some(line["ended"].as_i64());
+                let line = line?;
+                if ended.is_some() {
+                    return Err("another record after the driver ended".into());
+                }
+                if let Some(why) = line["invalid"].as_str() {
+                    return Err(format!("invalid driver traffic: {why}"));
+                }
+                if let Some(status) = line.get("ended") {
+                    if line.as_object().is_none_or(|fields| fields.len() != 1) {
+                        return Err("unexpected fields beside driver exit".into());
+                    }
+                    ended = Some(status.as_i64());
                     continue;
-                };
+                }
+                let done = line["steps"].as_array().ok_or("no steps in a walk")?;
                 *walks += 1;
                 for step in done {
                     *steps.entry(step.as_str().unwrap().to_owned()).or_default() += 1;
@@ -196,10 +227,10 @@ pub struct Walk {
 /// The walk with this number, from 1, of the only driver in `folder` with these arguments.
 pub fn walk(folder: &Path, args: &str, number: usize) -> Option<Walk> {
     let mut of_it = files(folder).filter_map(|mut file| {
-        let begins = file.next()?;
+        let begins = file.next()?.ok()?;
         (begins["args"] == args).then_some(file)
     });
-    let mut walk = of_it.next()?.nth(number.checked_sub(1)?)?;
+    let mut walk = of_it.next()?.nth(number.checked_sub(1)?)?.ok()?;
     let refused = walk["refused"].as_str().map(str::to_owned);
     let trace = std::mem::take(walk["trace"].as_array_mut()?);
     Some(Walk { trace, refused })
