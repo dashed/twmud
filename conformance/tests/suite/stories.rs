@@ -4722,6 +4722,10 @@ fn known_words(history: &History) {
         .collect();
     let unknown: Vec<_> = history
         .commands()
+        // These three lines in the flag rooms belong to the shipped programs.
+        .filter(|line| {
+            history.name != ORDERS || !matches!(*line, "settask 1 defend" | "tasks" | "reset state")
+        })
         // A bare return turns the page. It has no command word.
         .filter(|line| !line.is_empty())
         .map(|line| line.split(' ').next().unwrap_or_default())
@@ -4822,6 +4826,22 @@ fn tell(history: &History) -> (Seen, Telling) {
                 Some(gift.position)
             });
             assert_eq!(hands.collect::<Vec<_>>(), [HELD]);
+        }
+    }
+    if name == SCHOOL {
+        for record in [&there, &here] {
+            for (who, home) in [(ANN, 1800), (BOB, 3001)] {
+                let found = record.observed.iter().find_map(|(at, result)| {
+                    if at.who == who
+                        && at.step_name == "save home"
+                        && let Ok(Value::Save(save)) = result
+                    {
+                        return Some(save.home);
+                    }
+                    None
+                });
+                assert_eq!(found, Some(home), "{who} after leaving school");
+            }
         }
     }
     if name == "gifts" {
@@ -9983,6 +10003,64 @@ fn a_quest(story: History) -> History {
     told(story, "dee leaves the quest", &[(DEE, "goto home")])
 }
 
+const SCHOOL: &str = "leaving school";
+
+/// The healer answers only the younger pupil. Only the older one
+/// leaves the academy with a new home.
+fn leaving_school(seed: u64) -> History {
+    let pupil = |name: &str, level| Save {
+        level: [level; 16],
+        max_level: [level; 16],
+        home: 1800,
+        ..in_room(1820, name)
+    };
+    History::new(SCHOOL, seed, |label| {
+        world_with(label, &["M 0 1807 1 1820"])
+    })
+    .player(ANN, pupil(ANN, 10), false)
+    .player(BOB, pupil(BOB, 11), false)
+    .log_in(ANN)
+    .log_in(BOB)
+    .step("ask the healer", &[(ANN, "grovel")], 4)
+    .step("past the healer", &[(BOB, "grovel")], 4)
+    .step("go down", &[(ANN, "down"), (BOB, "down")], 4)
+    .step("save home", &[(ANN, "save"), (BOB, "save")], 4)
+    .stop()
+}
+
+const ORDERS: &str = "hunter orders";
+
+/// Only a member of the team can give orders or read the list. The
+/// other scorekeeper will accept Dee only after the flag room clears
+/// membership of the first team.
+fn hunter_orders(seed: u64) -> History {
+    let referee = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, DEE)
+    };
+    let story = History::new(ORDERS, seed, empty_world)
+        .player(DEE, referee, false)
+        .log_in(DEE);
+    let orders = |story: History, team: &str, room: &str| {
+        story.step(
+            team,
+            &[
+                (DEE, room),
+                (DEE, "say init"),
+                (DEE, "settask 1 defend"),
+                (DEE, "tasks"),
+            ],
+            7,
+        )
+    };
+    let red = orders(a_quest(story), "red", "goto 33300");
+    let clear = [(DEE, "goto 33396"), (DEE, "reset state")];
+    let free = red.step("leave the team", &clear, 5);
+    orders(free, "blue", "goto 33338").stop()
+}
+
 /// What becomes of those about whom a god decides at the door.
 fn who_may_play(story: History) -> History {
     let decides = |story, lines: Lines| told(story, "a god decides", lines);
@@ -12923,6 +13001,18 @@ fn gifts_do_the_same() {
 fn programs_do_the_same() {
     let not_yet = [];
     let told = tell_all(programs, &not_yet);
+    let pupils = tell_all(leaving_school, &not_yet);
+    let healed = "May the Gods be with you.";
+    let ready = "You are now powerful enough to leave the academy.";
+    pupils.are_read_in(
+        &[("ask the healer", ANN, healed), ("go down", BOB, ready)],
+        &[("past the healer", BOB, healed), ("go down", ANN, ready)],
+    );
+    let orders = tell_all(hunter_orders, &not_yet);
+    let answer = "is now going to find & defend your flag.";
+    for (team, job) in [("red", "Defend Red Flag"), ("blue", "Defend Blue Flag")] {
+        orders.are_read_in(&[(team, DEE, answer), (team, DEE, job)], &[]);
+    }
     paired([&told]).shows_paired_commands("stories::programs_do_the_same");
     // A number in a weather program is an hour. The same monster remembers two
     // o'clock when three strikes. The one waiting for 100 never speaks.
