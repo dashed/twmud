@@ -1,0 +1,18 @@
+End a cave guard's turn when the fight takes it out of the game
+
+FighterMove can end the guard's own life. A guard that has left the
+game cannot shout for help. Its turn still counts. A guard that survives
+can still shout even if its opponent has gone.
+
+diff --git a/src/spec_mobs.c b/src/spec_mobs.c
+--- a/src/spec_mobs.c
++++ b/src/spec_mobs.c
+@@ -3784,7 +3784,7 @@
+       StandUp(guard);
+     }
+ 
+-    if (!check_soundproof(guard)) {
++    if (!guard->gone && !check_soundproof(guard)) {
+       act("$n shouts 'The enemy is upon us! Help me, my brothers!'",
+ 	  TRUE, guard, 0, 0, TO_ROOM);
+       if (guard->specials.fighting)

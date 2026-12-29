@@ -1201,6 +1201,22 @@ fn cave_guard() {
         assert!(took);
         assert_eq!(room.ours_turns(kind, seed), Some((seen, took)));
     }
+
+    // The guard leaves the game during its kick. A god would hear an
+    // attempt to shout for help from a room that no longer exists.
+    let mut room = crate::spells::in_a_field(vec![guard, other(), other()]);
+    room.people[0].fights = Some(1);
+    room.people[1].shield = Shield::Kills;
+    room.people[2].is_god = true;
+    let kick = 270;
+    let (seen, took) = room.server_turns(&mut server, kind, kick);
+    assert!(took && seen.people[0].room.is_none() && seen.people[1].room.is_some());
+    assert!(
+        !seen.events.iter().any(
+            |e| matches!(e, Event::Reads { who: 2, text } if text.contains("non-existent room"))
+        )
+    );
+    assert_eq!(room.ours_turns(kind, kick), Some((seen, took)));
 }
 
 /// Whom a guard goes for in peace, and who comes when one calls. Among all the others few have the chance.
