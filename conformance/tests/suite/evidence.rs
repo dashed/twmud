@@ -378,10 +378,15 @@ fn a_rehearsal_needs_the_package_that_was_played() {
             let what = format!("{commit} tw={tw} server={server}{suffix}");
             text += &format!("rehearsal\t{system}/{phase}\t{what}\n");
         }
+        let mut ran = log("rehearsal.tsv", &text).unwrap();
         if system == On::Linux {
-            text += "suite\tsynthetic::case\tok\n";
+            let cargo = "Running tests/suite/main.rs (target/debug/deps/suite-1234)\n\
+                         running 1 test\n\
+                         test synthetic::case ... ok\n\
+                         test result: ok. 1 passed; 0 failed; 0 ignored\n";
+            ran.extend(log("suite.txt", cargo).unwrap());
         }
-        (system, log("rehearsal.tsv", &text).unwrap())
+        (system, ran)
     };
     let linux = [
         "launch",
@@ -558,6 +563,12 @@ not ok 3 - wrong
 ok 4 - never # SKIP
 1..4
 # tests 4
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 2
+# todo 0
 ";
 const LINES: &str = "login\tLogin.cfg\tok\nlogin\tBrokenTries.cfg\tinvariant(Tries)\n";
 const LOGS: [(&str, &str); 6] = [
@@ -962,11 +973,47 @@ fn malformed_logs_are_refused() {
             "lean\tnew\trefuted()\n".into(),
             "unexpected result",
         ),
+        (
+            "suite.tsv",
+            "suite\tsynthetic::case\tok\n".into(),
+            "wrong kind of log for suite",
+        ),
+        (
+            "page.tsv",
+            "page.test.mjs\tthe map\tok\n".into(),
+            "wrong kind of log for page",
+        ),
+        ("suite.tap", NODE.into(), "wrong kind of log for suite"),
         ("page.test.mjs.tap", without(NODE, "1..4"), "a plan of None"),
+        (
+            "page.test.mjs.tap",
+            NODE.replace("ok 2 -", "ok 1 -"),
+            "wrong TAP number",
+        ),
+        (
+            "page.test.mjs.tap",
+            NODE.replace("# fail 1", "# fail 0"),
+            "expected # fail 1 in TAP totals",
+        ),
+        (
+            "page.test.mjs.tap",
+            NODE.replace("1..4", "1..4\n1..4"),
+            "expected # tests 4 in TAP totals",
+        ),
+        (
+            "page.test.mjs.tap",
+            NODE.replace("ok 1 -", "Bail out!\nok 1 -"),
+            "Bail out!",
+        ),
         (
             "page.test.mjs.tap",
             without(NODE, "not ok 3 - wrong"),
             "3 tests",
+        ),
+        (
+            "login.tsv",
+            "login\tnew.cfg\tunknown\n".into(),
+            "unexpected result",
         ),
         ("login.tsv", "login\tLogin.cfg\t\n".into(), "an empty cell"),
         (

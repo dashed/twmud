@@ -238,10 +238,20 @@ pub fn log(file: &str, text: &str) -> Result<Ran, String> {
     }
     for (id, _) in &ran {
         let source = id.source.as_str();
-        // A three-column summary cannot stand in for spock's own account of the proof.
-        if source.ends_with(".spock") != file.ends_with(".jsonl")
-            || (PROVERS.contains(&source) || source == "tool") && !file.ends_with(".tsv")
+        // A summary cannot stand in for the test program's own account of a run.
+        let suffix = if source.ends_with(".spock") {
+            ".jsonl"
+        } else if source.ends_with(".mjs") {
+            ".tap"
+        } else if PROVERS.contains(&source)
+            || matches!(source, "tool" | "rehearsal")
+            || id.name.ends_with(".cfg")
         {
+            ".tsv"
+        } else {
+            ".txt"
+        };
+        if !file.ends_with(suffix) {
             return Err(format!("{file}: wrong kind of log for {id}"));
         }
     }
@@ -472,30 +482,69 @@ fn short(line: &str) -> String {
 /// `node --test --test-reporter=tap`. The log has the name of the file with the tests.
 fn tap(source: &str, text: &str) -> Result<Ran, String> {
     let mut ran = Vec::new();
+    let mut lines = text.lines();
+    if lines.next() != Some("TAP version 13") {
+        return Err("missing TAP header".into());
+    }
+    let (mut passed, mut failed, mut skipped, mut todo) = (0, 0, 0, 0);
     let mut plan = None;
-    for line in text.lines() {
+    let mut ordered = true;
+    for line in lines.by_ref() {
         if let Some(count) = line.strip_prefix("1..") {
             plan = count.parse::<usize>().ok();
+            break;
+        }
+        if line.starts_with("Bail out!") {
+            return Err(line.into());
         }
         let (good, rest) = match (line.strip_prefix("ok "), line.strip_prefix("not ok ")) {
             (Some(rest), _) => (true, rest),
             (_, Some(rest)) => (false, rest),
             _ => continue,
         };
-        let (_, name) = rest.split_once(" - ").ok_or(format!("no name: {line:?}"))?;
-        let skipped = name
-            .split_once(" # SKIP")
-            .or(name.split_once(" # TODO"))
-            .map(|(name, why)| (name, why.trim()));
-        ran.push(match skipped {
-            Some((name, "")) => (id(source, name), Outcome::Ignored(NO_REASON.into())),
-            Some((name, why)) => (id(source, name), Outcome::Ignored(why.into())),
-            None if good => (id(source, name), Outcome::As(OK.into())),
-            None => (id(source, name), Outcome::Failed("failed".into())),
-        });
+        let (number, name) = rest.split_once(" - ").ok_or(format!("no name: {line:?}"))?;
+        ordered &= number.parse::<usize>().ok() == Some(ran.len() + 1);
+        let reason = |why: &str| match why.trim() {
+            "" => Outcome::Ignored(NO_REASON.into()),
+            why => Outcome::Ignored(why.into()),
+        };
+        let (name, result) = if let Some((name, why)) = name.split_once(" # SKIP") {
+            skipped += 1;
+            (name, reason(why))
+        } else if let Some((name, why)) = name.split_once(" # TODO") {
+            todo += 1;
+            (name, reason(why))
+        } else if good {
+            passed += 1;
+            (name, Outcome::As(OK.into()))
+        } else {
+            failed += 1;
+            (name, Outcome::Failed("failed".into()))
+        };
+        ran.push((id(source, name), result));
     }
     if plan != Some(ran.len()) {
         return Err(format!("{} tests, and a plan of {plan:?}", ran.len()));
+    }
+    if !ordered {
+        return Err("wrong TAP number".into());
+    }
+    for (name, count) in [
+        ("tests", ran.len()),
+        ("suites", 0),
+        ("pass", passed),
+        ("fail", failed),
+        ("cancelled", 0),
+        ("skipped", skipped),
+        ("todo", todo),
+    ] {
+        let expected = format!("# {name} {count}");
+        if lines.next() != Some(expected.as_str()) {
+            return Err(format!("expected {expected} in TAP totals"));
+        }
+    }
+    if lines.any(|line| !line.is_empty() && !line.starts_with("# duration_ms ")) {
+        return Err("more after TAP totals".into());
     }
     Ok(ran)
 }
@@ -515,6 +564,13 @@ fn lines(text: &str) -> Result<Ran, String> {
                         .is_some_and(|name| !name.is_empty())
             }
             "prove-lean.sh" | "translate.sh" => outcome == OK,
+            _ if name.ends_with(".cfg") => {
+                outcome == OK
+                    || outcome
+                        .strip_prefix("invariant(")
+                        .and_then(|rule| rule.strip_suffix(')'))
+                        .is_some_and(|rule| !rule.is_empty())
+            }
             _ => true,
         };
         if !accepted {
