@@ -13,6 +13,8 @@ mod limits;
 /// A line of the table: a guarantee, and how well it is shown.
 struct Row<'a> {
     id: &'a str,
+    claim: &'a str,
+    through: &'a str,
     capability: &'a str,
     owner: &'a str,
     reference: &'a str,
@@ -51,8 +53,14 @@ fn cells<const N: usize>(line: &str) -> Option<[&str; N]> {
 }
 
 fn rows(text: &str) -> Vec<Row<'_>> {
-    let row = |[id, _, owner, capability, cpp, rust, goal, order]: [_; 8]| Row {
+    let paths = lines::<2>(text);
+    let row = |[id, claim, owner, capability, cpp, rust, goal, order]: [_; 8]| Row {
         id,
+        claim,
+        through: paths
+            .iter()
+            .find_map(|[key, path]| (*key == id).then_some(*path))
+            .unwrap_or(""),
         owner,
         reference: cpp,
         goal,

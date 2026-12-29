@@ -56,12 +56,77 @@ fn anchors<'a>(bound: &'a limits::Support) -> impl Iterator<Item = &'a Id> {
         .chain(bound.controls.union(&bound.carried))
 }
 
+/// Only a separately reviewed checker can supply an entry. Each one is the
+/// complete change for one guarantee. An empty list authorizes no advances.
+const REVIEWED: &[&str] = &[];
+
+fn statement(row: &Row, bound: &limits::Support) -> String {
+    [
+        row.claim,
+        row.owner,
+        row.goal,
+        row.through,
+        bound.proof,
+        bound.refutation,
+        bound.boundary,
+    ]
+    .join("\n")
+}
+
+/// Keep the actual rows, including the primary theorem and the roles of the
+/// other controls. Also show uncited proofs and refusals in this capability
+/// so adding another negative cannot leave the review unchanged.
+fn change(id: &str, before: &Tables, after: &Tables) -> String {
+    let mut out = String::new();
+    for (side, tables) in [("before", before), ("after", after)] {
+        out.push_str(&format!("{side} {id}\n"));
+        let claims = tables.claims();
+        let Some((row, bound)) = claims.get(id) else {
+            continue;
+        };
+        for line in tables.text.lines() {
+            if super::cells::<8>(line).is_some_and(|cells| cells[0] == id)
+                || super::cells::<4>(line).is_some_and(|cells| cells[0] == id)
+                || super::cells::<2>(line).is_some_and(|cells| cells[0] == id)
+            {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        let review = tables
+            .review
+            .lines()
+            .find(|line| line.split_once('\t').is_some_and(|(key, _)| key == id))
+            .unwrap();
+        out.push_str(review);
+        out.push('\n');
+        let linked: BTreeSet<_> = anchors(bound).collect();
+        for (key, need) in tables.requirements() {
+            let role = if linked.contains(key) {
+                "linked"
+            } else if need.capability == row.capability
+                && matches!(need.kind, Kind::Proof | Kind::Refused)
+            {
+                "other"
+            } else {
+                continue;
+            };
+            out.push_str(&format!(
+                "{role}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                need.capability, need.kind, key.source, key.name, need.outcome, need.on
+            ));
+        }
+    }
+    out
+}
+
 /// Tests may compare just one step. The workflow retains every earlier identity,
 /// including inventory entries that disappeared before the latest proposal.
 struct Earlier {
     seen: BTreeSet<Id>,
     producers: Option<BTreeSet<String>>,
     preceding: BTreeMap<String, Vec<Grant>>,
+    reviews: BTreeSet<String>,
 }
 
 /// Names present on the original first-parent history and absent at the
@@ -100,6 +165,7 @@ impl Default for Earlier {
             seen: (*NAMES).clone(),
             producers: None,
             preceding: BTreeMap::new(),
+            reviews: REVIEWED.iter().map(|s| (*s).to_owned()).collect(),
         }
     }
 }
@@ -110,7 +176,7 @@ impl Default for Earlier {
 struct Grant {
     reference: (Option<u8>, bool),
     implementation: (Option<u8>, bool),
-    open: bool,
+    statement: String,
     checks: BTreeMap<Id, (bool, bool, Need)>,
 }
 
@@ -118,7 +184,7 @@ fn grant(row: &Row, bound: &limits::Support, requirements: &BTreeMap<&Id, &Need>
     Grant {
         reference: cpp(row),
         implementation: rust(row),
-        open: bound.open,
+        statement: statement(row, bound),
         checks: anchors(bound)
             .map(|id| {
                 let roles = (bound.comparisons.contains(id), bound.controls.contains(id));
@@ -172,6 +238,8 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
         }
     }
     for (id, (now, bound)) in &new {
+        let reviewed = || earlier.reviews.contains(&change(id, before, after));
+        let unreviewed = || format!("{id}: no exact scope review");
         let (reference, implementation) = if let Some((was, support)) = old.get(id) {
             if level(now.goal) < level(was.goal)
                 || now.capability != was.capability
@@ -180,11 +248,13 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
                 wrong.push(format!("{id}: change of scope needs a separate review"));
                 continue;
             }
-            let closed = (support.open && !bound.open) || (now.reached && !was.reached);
+            let closed =
+                (support.boundary != "-" && bound.boundary == "-") || (now.reached && !was.reached);
             let reference = cpp(now) > cpp(was);
             let implementation = rust(now) > rust(was) || closed;
-            let lower =
-                cpp(now) < cpp(was) || rust(now) < rust(was) || (!support.open && bound.open);
+            let lower = cpp(now) < cpp(was)
+                || rust(now) < rust(was)
+                || (support.boundary == "-" && bound.boundary != "-");
             if reference || implementation {
                 preceding
                     .entry((*id).to_owned())
@@ -217,6 +287,14 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
                 wrong.push(format!("{id}: lost or changed prerequisite"));
                 continue;
             }
+            // The same grade must not quietly acquire a different meaning.
+            if !reference
+                && !implementation
+                && statement(was, support) != statement(now, bound)
+                && !reviewed()
+            {
+                wrong.push(unreviewed());
+            }
             (reference, implementation)
         } else {
             (true, now.now[1].is_some())
@@ -248,8 +326,10 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
         };
         if (reference && !observed) || (implementation && !supported) {
             wrong.push(format!("{id}: no fresh support at the claimed level"));
+        } else if !reviewed() {
+            wrong.push(unreviewed());
         } else {
-            println!("{id}: review the relevance of the newly linked evidence");
+            println!("Matched the separate review for {id}");
         }
     }
     if wrong.is_empty() {
@@ -293,6 +373,14 @@ pub(super) fn requested() {
     assert!(wrong.is_empty(), "{wrong:?}");
     println!("Checked {} guarantee transitions", count + 1);
     println!("Compared proposed guarantees with the base");
+}
+
+// These in-memory examples never supply reviews to requested().
+fn example(id: &str, before: &Tables, after: &Tables) -> Earlier {
+    Earlier {
+        reviews: BTreeSet::from([change(id, before, after)]),
+        ..Earlier::default()
+    }
 }
 
 pub(super) fn check_coordinated_edits() {
@@ -387,7 +475,17 @@ pub(super) fn check_coordinated_edits() {
         .clone();
     added.id.name = name.to_owned();
     next.evidence.push(added);
-    assert!(unsupported(&base, &next).is_empty(), "new L4 control");
+    let unreviewed = ["B16: no exact scope review"];
+    assert_eq!(
+        unsupported(&base, &next),
+        unreviewed,
+        "a new control cannot approve its own grade"
+    );
+    let mut reviewed = example("B16", &base, &next);
+    assert!(
+        compare(&base, &next, &mut reviewed).is_empty(),
+        "new L4 control"
+    );
     let mut again = next.clone();
     again.review = again.review.replace(&both, refusal);
     assert_eq!(
@@ -417,12 +515,12 @@ pub(super) fn check_coordinated_edits() {
 
     reference_check(&base);
 
-    let mut previous = Earlier::default();
+    let mut previous = example("B16", &base, &next);
     assert!(compare(&base, &next, &mut previous).is_empty());
     let mut swap = base.clone();
     swap.review = swap.review.replace(one, other);
-    let change = compare(&next, &swap, &mut previous);
-    assert_eq!(change, loss, "downgrade with different support");
+    let downgrade = compare(&next, &swap, &mut previous);
+    assert_eq!(downgrade, loss, "downgrade with different support");
     let undo = compare(&next, &base, &mut previous);
     assert!(undo.is_empty(), "restore earlier support");
     let missing = ["B16: no fresh support at the claimed level"];
@@ -433,13 +531,61 @@ pub(super) fn check_coordinated_edits() {
     // Withdrawing the grant must keep the independently added comparison.
     let mut first = next.clone();
     first.review = first.review.replace(&format!("{one} + {other}"), one);
-    let mut later = Earlier::default();
+    let mut later = example("B16", &base, &first);
     assert!(compare(&base, &first, &mut later).is_empty());
     assert!(compare(&first, &next, &mut later).is_empty());
     let loss_after = compare(&next, &base, &mut later);
     assert_eq!(loss_after, loss, "lost a separate comparison on withdrawal");
     let corrected = compare(&next, &noted, &mut later);
     assert!(corrected.is_empty(), "restore with the later comparison");
+
+    let mut exact = example("B16", &base, &next);
+    let mut enlarged = next.clone();
+    enlarged.text = enlarged
+        .text
+        .replace("A number that a god sets", "Every number that anybody sets");
+    let mut wording = base.clone();
+    wording.text = wording
+        .text
+        .replace("A number that a god sets", "Every number that anybody sets");
+    assert_eq!(
+        unsupported(&base, &wording),
+        unreviewed,
+        "different claim at the same grade"
+    );
+    assert_eq!(
+        compare(&base, &enlarged, &mut exact),
+        unreviewed,
+        "review is for the original claim"
+    );
+    assert_eq!(
+        compare(&base, &next, &mut exact),
+        missing,
+        "a denied proposal still used its new identity"
+    );
+    let mut exact = example("B16", &base, &next);
+    assert_eq!(
+        compare(&noted, &next, &mut exact),
+        unreviewed,
+        "a different starting scope"
+    );
+    assert_eq!(
+        compare(&next, &wording, &mut reviewed),
+        loss,
+        "withdrawal cannot change the prior claim"
+    );
+
+    // The second Lean control in the guide has its own required result.
+    let other = "savefile::read::a_length_that_is_believed_is_noticed";
+    let line = format!(
+        "linked\tsaves\tproof\tlean\t{other}\trefuted(savefile::read::always_answers)\tlinux"
+    );
+    let both = change("A11", &base, &base);
+    assert_eq!(
+        both.lines().filter(|s| *s == line).count(),
+        2,
+        "an additional refutation belongs to the reviewed scope"
+    );
 }
 
 fn reference_check(base: &Tables) {
@@ -467,7 +613,11 @@ fn reference_check(base: &Tables) {
         .clone();
     added.id.name = new.to_owned();
     next.evidence.push(added);
-    assert!(unsupported(base, &next).is_empty(), "new C++ witness");
+    let mut history = example("A10", base, &next);
+    assert!(
+        compare(base, &next, &mut history).is_empty(),
+        "new C++ witness"
+    );
     let mut conditional = next.clone();
     conditional.evidence.last_mut().unwrap().on = On::Macos;
     conditional.review = conditional.review.replace(

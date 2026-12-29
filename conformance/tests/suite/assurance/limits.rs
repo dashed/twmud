@@ -10,7 +10,9 @@ pub(super) const CURRENT: &str = include_str!("../../../guarantees.tsv");
 /// Only the identities that actually set the reviewed ceiling.
 pub(super) struct Support<'a> {
     pub owner: &'a str,
-    pub open: bool,
+    pub boundary: &'a str,
+    pub proof: &'a str,
+    pub refutation: &'a str,
     pub comparisons: BTreeSet<Id>,
     pub controls: BTreeSet<Id>,
     pub carried: BTreeSet<Id>,
@@ -52,7 +54,13 @@ pub(super) fn reviews(text: &str) -> BTreeMap<&str, Review<'_>> {
 impl<'a> Review<'a> {
     /// This is a ceiling. The ordinary checks for the level, including all the
     /// other proofs and the compiler refusals, must also succeed.
-    fn ceiling(&self, row: &Row, text: &str, evidence: &[Need], bound: &mut Support) -> Option<u8> {
+    fn ceiling(
+        &self,
+        row: &Row,
+        text: &str,
+        evidence: &[Need],
+        bound: &mut Support<'a>,
+    ) -> Option<u8> {
         let own = || evidence.iter().filter(|n| n.capability == row.capability);
         for check in self.comparison.split(" + ") {
             let matching = own().find(|n| {
@@ -68,6 +76,7 @@ impl<'a> Review<'a> {
         let mut ceiling = 0;
         if let Some((source, claim)) = self.proof.split_once('/') {
             let negative = controls.next()?;
+            bound.refutation = negative;
             let refutation = match source {
                 "kani" => "refuted".to_owned(),
                 "lean" => format!("refuted({claim})"),
@@ -154,7 +163,9 @@ impl<'a> Review<'a> {
         }
         let mut bound = Support {
             owner: self.owner,
-            open: self.open != "-",
+            boundary: self.open,
+            proof: self.proof,
+            refutation: "",
             comparisons: BTreeSet::new(),
             controls: BTreeSet::new(),
             carried: BTreeSet::new(),
