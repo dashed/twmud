@@ -15,4 +15,6 @@ IN_BOUNDS = -fsanitize=bounds -fno-sanitize-recover=bounds
 driver:
 	$(CC) $(CFLAGS) $(IN_BOUNDS) -idirafter . -c -o $(PROGRAM).o $(DRIVER)
 	$(CC) $(CFLAGS) -c -o $(PROGRAM)-clock.o $(dir $(DRIVER))clock.c
-	$(LD) $(LDFLAGS) $(IN_BOUNDS) -o $(PROGRAM) $(PROGRAM).o $(PROGRAM)-clock.o $(filter-out $(INCLUDED),$(OBJS)) $(LIBRARIES)
+	$(CC) $(CFLAGS) -DTW_DRIVER_MICROSECONDS -c -o $(PROGRAM)-stamp.o $(dir $(DRIVER))clock.c
+	ar rcs $(PROGRAM)-clock.a $(PROGRAM)-clock.o $(PROGRAM)-stamp.o
+	$(LD) $(LDFLAGS) $(IN_BOUNDS) -o $(PROGRAM) $(PROGRAM).o $(filter-out $(INCLUDED),$(OBJS)) $(PROGRAM)-clock.a $(LIBRARIES)

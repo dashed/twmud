@@ -13,20 +13,25 @@
 #define __THROW
 #endif
 
-__attribute__((weak)) time_t time(time_t *out) __THROW
+/* Each call lives in its own archive member. The linker takes just
+ * the calls the driver leaves open, before searching the system library. */
+#ifndef TW_DRIVER_MICROSECONDS
+time_t time(time_t *out) __THROW
 {
     if (out)
         *out = 1749999990;
     return 1749999990;
 }
 
-#ifdef __GLIBC__
-__attribute__((weak)) int gettimeofday(struct timeval *__restrict out, void *__restrict) __THROW
 #else
-__attribute__((weak)) int gettimeofday(struct timeval *out, void *)
+#ifdef __GLIBC__
+int gettimeofday(struct timeval *__restrict out, void *__restrict) __THROW
+#else
+int gettimeofday(struct timeval *out, void *)
 #endif
 {
     out->tv_sec = time(0);
     out->tv_usec = 0;
     return 0;
 }
+#endif
