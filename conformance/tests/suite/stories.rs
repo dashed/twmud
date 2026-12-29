@@ -13742,7 +13742,10 @@ fn check_gods(seed: u64) -> Paired {
     for one in &told.tellings {
         for who in [ANN, GOD] {
             let said = &one.read[&("they are no monsters".to_owned(), who.to_owned())];
-            assert_eq!(said.matches("Huh?!?").count(), count, "{who}");
+            // The god still listens to Ann. Each of her refusals also arrives with a prefix.
+            let copies = if who == GOD { count } else { 0 };
+            assert_eq!(said.matches("% Huh?!?").count(), copies, "{who}");
+            assert_eq!(said.matches("Huh?!?").count(), count + copies, "{who}");
         }
     }
     for step in ["at the bank", "still at the bank"] {
