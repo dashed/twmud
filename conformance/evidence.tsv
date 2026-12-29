@@ -1315,6 +1315,8 @@ commands	model	spec/commands.spock	limit_specials_change_who_may	invariant(Line:
 commands	proof	kani	game::commands::actor::proofs::who_may_use_a_command	proved	linux
 commands	proof	kani	game::commands::actor::proofs::one_wrong_level_is_noticed	refuted	linux
 commands	proof	kani	game::commands::dispatch::proofs::who_hears_a_step_or_a_line	proved	linux
+commands	proof	kani	game::settings::proofs::each_setting_has_its_bit	proved	linux
+commands	proof	kani	game::settings::proofs::taking_gold_instead_of_sharing_is_noticed	refuted	linux
 commands	refused	doc-tests of game	commands::typing::TypedLine - compile fail #1	ok	any
 commands	refused	doc-tests of game	commands::typing::TypedLine - compile fail #2	ok	any
 commands	live	suite	commands::the_table_is_the_servers	ok	any
@@ -1849,6 +1851,8 @@ gold	model	spec/gold.spock	original_the_rest_is_lost	invariant(Gold::all_gold_is
 gold	model	spec/purses.spock	purses	ok	any
 gold	model	spec/purses.spock	played	ok	any
 channels	proof	kani	game::channels::blocked::proofs::a_channel_is_blocked_by_itself	proved	linux
+channels	proof	kani	game::channels::blocked::proofs::each_word_changes_its_channel	proved	linux
+channels	proof	kani	game::channels::blocked::proofs::a_thought_on_the_wrong_channel_is_noticed	refuted	linux
 channels	proof	kani	game::channels::blocked::proofs::deafen_is_for_all_or_none	proved	linux
 channels	proof	kani	game::channels::hearing::proofs::it_is_heard_by_those_for_whom_it_is	proved	linux
 channels	proof	kani	game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed	refuted	linux

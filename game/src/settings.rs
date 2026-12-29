@@ -187,3 +187,58 @@ pub fn flags(game: &mut impl Stage, who: CharacterId) {
         game.tell(who, line);
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// The switch table used by turns, against the numbers in cmdtab.c
+    /// and the bits of do_plrtog, do_more and do_color in structs.h.
+    fn word_and_bit(flag: impl Fn(&Switch) -> PlayerFlags) {
+        let number = CommandNumber(kani::any());
+        kani::cover!(number.0 == 454, "sharing gold");
+        kani::cover!(number.0 == 455, "taking gold");
+        kani::cover!(number.0 == u16::MAX, "no switch");
+        let expected = match number.0 {
+            199 => Some(1 << 0),
+            213 => Some(1 << 2),
+            337 => Some(1 << 10),
+            338 => Some(1 << 11),
+            341 => Some(1 << 12),
+            347 => Some(1 << 16),
+            350 => Some(1 << 17),
+            378 => Some(1 << 1),
+            444 => Some(1 << 21),
+            454 => Some(1 << 22),
+            455 => Some(1 << 23),
+            558 => Some(1 << 28),
+            560 => Some(1 << 29),
+            _ => None,
+        };
+        let mut found = None;
+        for switch in &SWITCHES {
+            if switch.command == number {
+                assert!(found.is_none());
+                found = Some(flag(switch).0);
+            }
+        }
+        assert!(found == expected);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(15)]
+    fn each_setting_has_its_bit() {
+        word_and_bit(|switch| switch.flag);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    #[kani::unwind(15)]
+    fn taking_gold_instead_of_sharing_is_noticed() {
+        word_and_bit(|switch| match switch.command.0 {
+            454 => PlayerFlags::AUTOGOLD,
+            455 => PlayerFlags::AUTOSPLIT,
+            _ => switch.flag,
+        });
+    }
+}

@@ -4828,6 +4828,30 @@ fn tell(history: &History) -> (Seen, Telling) {
             assert_eq!(hands.collect::<Vec<_>>(), [HELD]);
         }
     }
+    if name == "auction" {
+        for record in [&there, &here] {
+            rounds(
+                record,
+                &["something old", "only for the strong", "nobody wants it"],
+                &["going once", "going twice", "Item Kept by Auction Inc."],
+            );
+        }
+    }
+    if name == "vote" {
+        for record in [&there, &here] {
+            rounds(
+                record,
+                &["two are nominated again", "another tie", "chance decides"],
+                &[
+                    "[Countdown: 4]",
+                    "[Countdown: 3]",
+                    "[Countdown: 2]",
+                    "[Countdown: 1]",
+                    "Winner chosen by random",
+                ],
+            );
+        }
+    }
     if name == SCHOOL {
         for record in [&there, &here] {
             for (who, home) in [(ANN, 1800), (BOB, 3001)] {
@@ -8240,6 +8264,38 @@ fn wishes(seed: u64) -> History {
         .stop()
 }
 
+/// Ann hears one announcement per round. There are four rounds per game
+/// hour. The interval from pulse 240 to the next hour is the short one.
+fn rounds(record: &Record, steps: &[&str], words: &[&str]) {
+    let when = |word: &str| {
+        let mut times = record.observed.iter().filter_map(|(at, result)| {
+            if at.who != ANN || !steps.contains(&at.step_name.as_str()) {
+                return None;
+            }
+            let Ok(Value::Text(text)) = result else {
+                return None;
+            };
+            String::from_utf8_lossy(text)
+                .contains(word)
+                .then_some(at.pulse)
+        });
+        let pulse = times.next().unwrap_or_else(|| panic!("missing {word}"));
+        assert!(times.next().is_none(), "repeated {word}");
+        pulse
+    };
+    let times: Vec<_> = words.iter().map(|word| when(word)).collect();
+    let elapsed: Vec<_> = times
+        .windows(2)
+        .map(|pair| pair[1].saturating_sub(pair[0]))
+        .collect();
+    let cycle = [80, 80, 80, 60, 80, 80, 80];
+    let mut rotations = cycle.windows(elapsed.len());
+    assert!(
+        rotations.any(|part| part == elapsed.as_slice()),
+        "rounds at {times:?}"
+    );
+}
+
 /// So many pulses has a round of the auction, and one more.
 const ROUND: usize = 81;
 
@@ -11339,7 +11395,7 @@ fn the_other_names_do_the_same() {
     let all = tell_all(shared, &[]);
     let both = paired([&all]);
     let names = shared_words().map(Command::name);
-    for word in names.chain(["'", "slay", "shadow"]) {
+    for word in names.chain(["'", "slay", "shadow", "flags"]) {
         assert!(both.0.contains(word), "no pair for {word}");
     }
     both.shows_paired_commands("stories::the_other_names_do_the_same");
@@ -11355,6 +11411,12 @@ fn the_other_names_do_the_same() {
             ),
             ("channels", GOD, "You will now hear the think channel."),
             ("switches", ANN, "You will now split any gold you get."),
+            (
+                "keep the switches",
+                ANN,
+                "BRIEF COMPACT DISPLAY AGGR NOTELL AUTOEXIT AUTOLOOT AUTOSPLIT \
+                 AUTOGOLD SUMMON AUTOASSIST",
+            ),
         ],
         &[
             ("quietly", BOB, "starts following you."),
@@ -11363,6 +11425,16 @@ fn the_other_names_do_the_same() {
     );
     for one in &all.tellings {
         let read = |step: &str, who: &str| &one.read[&(step.to_owned(), who.to_owned())];
+        let channels = read("channels", GOD);
+        for word in shared_words().filter(|word| word.handler() == Handler::Comm) {
+            let name = match word.name() {
+                "think" | ";" => continue, // On and off in the same step, checked above.
+                "rprumor" => "rumor (IC)",
+                name => name,
+            };
+            let deaf = format!("You will not hear the {name} channel anymore.");
+            assert_eq!(channels.matches(deaf.as_str()).count(), 1, "{name}");
+        }
         let quiet = read("gestures", ANN).matches("That action is not supported.");
         assert_eq!(quiet.count(), 11);
         let away = read("no service", GOD).matches("Sorry, but you cannot do that here!");
@@ -11431,6 +11503,17 @@ fn commands_do_the_same() {
         assert_eq!(after.matches(unknown).count(), 1);
     }
     told.are_read_in(&[("alias", BOB, "hello")], &[]);
+    for word in ["color", "more"] {
+        assert!(both.0.contains(word), "no pair for {word}");
+    }
+    told.are_read_in(
+        &[
+            ("color", BOB, "ANSI color mode off."),
+            ("more", BOB, "No output will be paged."),
+            ("more", BOB, "Some output will now be paged."),
+        ],
+        &[],
+    );
     told.are_read_in(
         &[
             ("world", ANN, "Total number of rooms in world:"),
@@ -11638,6 +11721,9 @@ fn commands_do_the_same() {
 fn an_auction_ends_the_same() {
     let not_yet = [];
     let told = tell_all(auction, &not_yet);
+    let both = paired([&told]);
+    assert!(both.0.contains("auction"));
+    both.shows_paired_commands("stories::an_auction_ends_the_same");
     let arena = "Arena PKILL is turned On! Go House!";
     let offered = "A new item has been received";
     for one in &told.tellings {
@@ -11752,6 +11838,11 @@ fn sales_in_any_order_end_the_same() {
 fn a_vote_ends_the_same() {
     let not_yet = [];
     let told = tell_all(vote, &not_yet);
+    let both = paired([&told]);
+    for word in ["vote", "nominate"] {
+        assert!(both.0.contains(word), "no pair for {word}");
+    }
+    both.shows_paired_commands("stories::a_vote_ends_the_same");
     for one in &told.tellings {
         // The earlier tie may have awarded either player a point already.
         let points = |step: &str| {

@@ -103,6 +103,56 @@ const fn bit(channel: Channel) -> i32 {
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    use crate::commands::CommandNumber;
+
+    /// Only the entries for do_comm. Auction and Vote have other commands.
+    /// The masks come from channels.h. Think and its punctuation share one.
+    fn channel_by_number(lookup: impl FnOnce(CommandNumber) -> Option<Channel>) {
+        let number = CommandNumber(kani::any());
+        kani::cover!(number.0 == 195, "think");
+        kani::cover!(number.0 == 500, "the semicolon");
+        kani::cover!(number.0 == u16::MAX, "no channel");
+        let mask = match number.0 {
+            18 => 0x004,
+            195 | 500 => 0x001,
+            346 => 0x020,
+            399 => 0x002,
+            416 => 0x010,
+            441 => 0x040,
+            485 => 0x080,
+            503 => 0x100,
+            504 => 0x200,
+            505 => 0x400,
+            542 => 0x800,
+            546 => 0x1000,
+            548 => 0x2000,
+            _ => 0,
+        };
+        if let Some(channel) = lookup(number) {
+            assert!(mask != 0);
+            let before = Blocked(kani::any());
+            assert!(before.typed(channel, false).bits() == (before.bits() ^ mask));
+            assert!(before.typed(channel, true).bits() == (before.bits() & !mask));
+        } else {
+            assert!(mask == 0);
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn each_word_changes_its_channel() {
+        channel_by_number(Channel::of);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    #[kani::unwind(16)]
+    fn a_thought_on_the_wrong_channel_is_noticed() {
+        channel_by_number(|number| match number.0 {
+            500 => Some(Channel::Imp),
+            _ => Channel::of(number),
+        });
+    }
 
     fn any_channel() -> Channel {
         let n: usize = kani::any();

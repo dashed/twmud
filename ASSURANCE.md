@@ -933,6 +933,9 @@ player who goes on changing, and may promise this and no more:
   those who have the level or the trust, the group and the position, and can move, and tells all others
   the first that they lack. Shown: `commands::interpret` asks it for each command, and the table has the
   needs of the C++ server. Only read: what `server::acting` says of somebody in the world.
+  For every command number, Kani checks the table used by `settings::turns` against the bits
+  in `structs.h`. It rejects an exchange of the bits for sharing and taking gold. The shared
+  commands story also reads the selected flags and compares the two saves.
   For every pair of trust values Kani checks which reply `laston` gives and who can see an address.
   The stories exercise live and offline names, also while asking from another body.
   Kani checks a title edit at opening and again with any current ranks or either body
@@ -1121,6 +1124,8 @@ player who goes on changing, and may promise this and no more:
   Shown: Kani proves for any two people and each channel that the one hears the other exactly if the
   rule of the server, written out in the proof, says so, and for any word of a save that to block one
   channel changes no other one; and in generated scenes everybody reads the same in both servers.
+  Kani also checks every command number and saved word against the channel bits in `channels.h`.
+  It distinguishes speaking from switching a channel and notices a semicolon routed to Imp.
   Two wrong rules are refuted: somebody hears a channel that they have blocked, and a block takes
   another channel with it.
   Ways around it: whoever has the connections can tell somebody anything. A new part of the game that speaks
