@@ -1,11 +1,13 @@
 //! `tw serve` end to end, with scripts standing in for the C++ server.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+
+#[path = "support/stand_in.rs"]
+mod stand_in;
 
 /// Behaves like src/thievesworld as far as `tw` can tell: logs "Entering game loop",
 /// reboots (exit 52) on its first run, and on SIGTERM shuts down with exit 0.
@@ -40,9 +42,7 @@ impl Setup {
         fs::create_dir_all(&state).unwrap();
         // An existing lib/ is used as is, so the repository's game data is not copied.
         fs::create_dir_all(run.join("lib/players.d")).unwrap();
-        let fake = tmp.join("fake-server");
-        fs::write(&fake, script).unwrap();
-        fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
+        stand_in::write(&tmp.join("fake-server"), script);
         Setup { tmp, state, run }
     }
 

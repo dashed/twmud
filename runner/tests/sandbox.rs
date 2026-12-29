@@ -3,10 +3,12 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::SystemTime;
+
+#[path = "support/stand_in.rs"]
+mod stand_in;
 
 /// Changes its game data the way play would, using only shell builtins so that it
 /// also runs confined, then shuts down.
@@ -67,8 +69,7 @@ impl Setup {
             ("fake-server", FAKE_SERVER),
             ("faulty-server", FAULTY_SERVER),
         ] {
-            write(name, script);
-            fs::set_permissions(tmp.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+            stand_in::write(&tmp.join(name), script);
         }
         Setup { tmp }
     }
