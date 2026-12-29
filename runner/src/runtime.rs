@@ -465,7 +465,7 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     // Finish any delivery first. The names of a player in a move can
     // still refer to the same file. Neither can
     // be recovered as a separate save until the transfer is settled.
-    machine::install::handover::resume_delivery(&lib, check_corpse_transfer)
+    machine::install::handover::resume_delivery(&lib, check_transfer)
         .context("finishing an interrupted transfer between two files")?;
     let _ = machine::install::collection::resume(&lib, check_player_transfer)
         .context("finishing an interrupted collection of letters")?;
@@ -544,7 +544,7 @@ fn check_player_transfer(who: &rules::name::FileName, player: &Path) -> io::Resu
     Ok(())
 }
 
-fn check_corpse_transfer(
+fn check_transfer(
     who: &rules::name::FileName,
     player: &Path,
     corpse: Option<&Path>,

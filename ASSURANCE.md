@@ -1264,6 +1264,9 @@ player who goes on changing, and may promise this and no more:
   Restart also checks that the linked save decodes without warnings and names the reader.
   Without an installed link or a mailbox the launcher preserves the receipt for review.
   A matching name alone cannot identify the contents of a lost save.
+  For a committed gift both player saves must decode without warnings and name their owners.
+  A committed letter needs the same check for the sender. The recipient’s file must be present
+  once its private copy is retired. The surviving name cannot prove the identity of a replacement.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

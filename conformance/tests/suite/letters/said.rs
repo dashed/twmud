@@ -1108,6 +1108,62 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                     fs::remove_file(&staged).unwrap();
                 }
                 assert!(ready(&lib).is_err());
+                let refuses = |case: &str, reason: &str| {
+                    for _ in 0..2 {
+                        let Err(why) = recover_saves(&root) else {
+                            panic!(
+                                "admitted {case} during {tag}, receipt present {}",
+                                receipt.try_exists().unwrap()
+                            );
+                        };
+                        let why = why.to_string();
+                        assert!(
+                            why.starts_with("finishing an interrupted transfer between two files:")
+                        );
+                        assert!(why.contains(reason), "{case}: {why}");
+                        assert!(ready(&lib).is_err());
+                    }
+                };
+                if cut == BothStaged {
+                    let damaged = |role: &str, file: &Path, valid: &[u8], wrong: &[u8]| {
+                        for bytes in [&b"cut"[..], wrong] {
+                            fs::write(file, bytes).unwrap();
+                            refuses(role, "invalid player save for transfer");
+                            assert_eq!(fs::read(file).unwrap(), bytes);
+                            assert_eq!(fs::read(&giver.name).unwrap(), before);
+                            assert_eq!(fs::read(&player.name).unwrap(), old);
+                            assert_eq!(fs::read(&receipt).unwrap(), fs::read(&a).unwrap());
+                            assert_eq!(fs::read(&staged).unwrap(), fs::read(&b).unwrap());
+                            if matches!(kind, Target::Letters) {
+                                assert!(!target.try_exists().unwrap());
+                            }
+                        }
+                        fs::write(file, valid).unwrap();
+                    };
+                    damaged("bad sender", &receipt, giving, delivered);
+                    if matches!(kind, Target::Player) {
+                        damaged("bad recipient", &staged, delivered, giving);
+                    }
+                }
+                if cut == Recipient {
+                    // Neither the private delivery alias nor the intended primary.
+                    fs::remove_file(&target).unwrap();
+                    refuses("lost recipient link", "unexpected delivery receipt");
+                    assert!(!target.try_exists().unwrap());
+                    assert_eq!(fs::read(&staged).unwrap(), getting);
+                    assert_eq!(fs::read(&receipt).unwrap(), giving);
+                    assert_eq!(fs::read(&giver.name).unwrap(), before);
+                    fs::hard_link(&staged, &target).unwrap();
+                }
+                if cut == Retiring {
+                    // The private destination can be gone now, but not the primary.
+                    fs::remove_file(&target).unwrap();
+                    refuses("missing final delivery", "unexpected delivery receipt");
+                    assert_eq!(fs::read(&receipt).unwrap(), giving);
+                    assert_eq!(fs::read(&giver.name).unwrap(), giving);
+                    assert!(!target.try_exists().unwrap());
+                    fs::write(&target, getting).unwrap();
+                }
                 if matches!(cut, OtherPayer | OtherReader) {
                     let (name, old_bytes) = if cut == OtherPayer {
                         ("ann", &before[..])

@@ -107,6 +107,19 @@ impl Candidate {
         }
     }
 
+    /// Both aliases predate a committed gift or letter. Only after
+    /// the giver was published may the private destination be retired.
+    pub fn delivery_image(&mut self, given: bool) -> io::Result<&Path> {
+        match self.location()? {
+            Location::Published => Ok(&self.place.name),
+            Location::Private { linked: true } if !given => Ok(&self.place.new),
+            Location::Missing if given && regular(&self.place.name)?.is_some() => {
+                Ok(&self.place.name)
+            }
+            _ => Err(unexpected()),
+        }
+    }
+
     /// May resume after a link, a swap, or its directory flush.
     pub fn publish(&mut self) -> io::Result<()> {
         match self.location()? {

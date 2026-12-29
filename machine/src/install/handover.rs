@@ -299,7 +299,7 @@ fn attempt<T: Files<Error = io::Error>>(
 /// from the original command has to be reconstructed at startup.
 pub fn resume_delivery(
     lib: &Path,
-    check: impl FnOnce(&FileName, &Path, Option<&Path>) -> io::Result<()>,
+    check: impl Fn(&FileName, &Path, Option<&Path>) -> io::Result<()>,
 ) -> io::Result<()> {
     let Some(names) = order_pending(lib)? else {
         return Ok(());
@@ -312,10 +312,18 @@ pub fn resume_delivery(
         Order::Ordinary(names) => names,
         Order::Corpse(receipt) => return receipt.resume(lib, check),
     };
+    let mut disk = Pair(Hand::new(lib, names.kind, &names.from, &names.to, None));
     if names.decided {
         names.kind.unopposed(lib, &names.from, &names.to)?;
+        // Validate both images before publishing either. A draft can
+        // still be incomplete and must never be treated as a decision.
+        let given = disk.0.giver.linked_or_saved()?;
+        let getting = disk.0.recipient.delivery_image(given)?;
+        check(&names.from, &disk.0.giver.place.new, None)?;
+        if matches!(names.kind, Target::Player) {
+            check(&names.to, getting, None)?;
+        }
     }
-    let mut disk = Pair(Hand::new(lib, names.kind, &names.from, &names.to, None));
     match link::settle(&mut disk, names.decided) {
         Ok(_) => Ok(()),
         Err((first, again)) => Err(io::Error::other(format!("{first:?}, then {again:?}"))),
