@@ -51,7 +51,7 @@ impl<P> Dying for Play<'_, P> {
         debug_assert!(begins, "a corpse that has just been made perishes once");
     }
 
-    fn keeps_a_copy(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
-        self.keeps_the_corpse(corpse, died_in);
+    fn keeps_a_copy(&mut self, who: CharacterId, corpse: ItemId, died_in: Option<RoomId>) {
+        self.keeps_the_corpse(who, corpse, died_in);
     }
 }

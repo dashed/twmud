@@ -102,6 +102,27 @@ pub enum Why<E> {
     Name,
     TooLong,
     Disk(Failed<E>),
+    /// A different or still unresolved transfer holds these items.
+    Pending,
+    /// Neither primary changed.
+    Refused(E),
+    /// A durable receipt now decides the owner before the next start.
+    Interrupted(E),
+}
+
+pub(crate) enum Route<D> {
+    Ordinary(D),
+    Together(Confirmed),
+}
+
+/// Only the transfer writer may confirm the second route. The installer
+/// checks the exact key before counting this save as installed.
+pub(crate) struct Confirmed(FileName);
+
+impl<D> Route<D> {
+    pub(crate) fn written_together(name: &FileName) -> Self {
+        Self::Together(Confirmed(name.clone()))
+    }
 }
 
 impl Writable {
@@ -116,10 +137,16 @@ impl Writable {
     /// See [`ToWrite::install`](crate::player::ToWrite::install), without which nobody gets here.
     pub(crate) fn install<D: Disk>(
         &self,
-        files: impl FnOnce(&FileName) -> D,
+        files: impl FnOnce(&FileName, &[u8]) -> Result<Route<D>, Why<D::Error>>,
     ) -> Result<Installed, Why<D::Error>> {
         let (of, bytes) = self.image::<D::Error>()?;
-        install(&mut files(&of), &bytes).map_err(Why::Disk)?;
+        match files(&of, &bytes)? {
+            Route::Ordinary(mut disk) => {
+                let _ = install(&mut disk, &bytes).map_err(Why::Disk)?;
+            }
+            Route::Together(confirmed) if confirmed.0 == of => {}
+            Route::Together(_) => return Err(Why::Pending),
+        }
         Ok(Installed { of })
     }
 }

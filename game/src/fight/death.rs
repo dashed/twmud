@@ -70,7 +70,7 @@ pub trait Dying: Making + Saving + Sweeps + crate::actions::FileLog {
     /// It is gone after so many hours: [`decay::begin`](crate::decay::begin).
     fn rots(&mut self, item: ItemId, origin: Origin, hours: i32);
     /// The corpse of a player who died in this room outlives a crash: `savecorpse`.
-    fn keeps_a_copy(&mut self, corpse: ItemId, died_in: Option<RoomId>);
+    fn keeps_a_copy(&mut self, who: CharacterId, corpse: ItemId, died_in: Option<RoomId>);
 }
 
 /// In these rooms, a shape goes on after a death, if they are an arena now.
@@ -275,7 +275,7 @@ fn leaves_all(scene: &mut impl Dying, lost: Lost) -> Option<ItemId> {
     let corpse = laid.corpse();
     if let Some(corpse) = corpse {
         if plays {
-            scene.keeps_a_copy(corpse, died_in);
+            scene.keeps_a_copy(who, corpse, died_in);
         }
         if let Some(room) = laid.taken_to() {
             a_demon_brings(scene, corpse, room);

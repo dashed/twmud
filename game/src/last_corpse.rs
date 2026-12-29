@@ -14,8 +14,9 @@
 //!
 //! - The world notes by itself that something has left the corpse, where each thing changes its place
 //!   (`world::live::copied`). Nobody else has to think of it.
-//! - Whoever opens a new save or a new file of letters needs an [`Apart`] for it, and only [`settle`] makes
-//!   one, which takes a stale copy away first:
+//! - Ordinary saves and letters require [`Apart`]. On an ordinary save
+//!   cleanup is tried before validating the file name or encoding the bytes.
+//!   The transfer owner checks the player and items for a paired write.
 //!
 //! ```compile_fail,E0061
 //! use game::{player::away::Saves, save::FileName};
@@ -27,7 +28,11 @@
 //! let apart = game::last_corpse::Apart(());
 //! ```
 //!
-//! What it does not cover:
+//! A store that coordinates corpse transfers defers publication until
+//! both exact images are available. It keeps a stale file while a player
+//! holds an item from it. All other stores use the original order.
+//!
+//! What the original order does not cover:
 //!
 //! - A kill between the copy and the first save of whoever died that works. Two files cannot change at the
 //!   same time.
@@ -40,6 +45,7 @@ pub mod transfer;
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use rules::install::{Failed, Step, install};
 
@@ -50,47 +56,58 @@ use crate::player::{NotPacked, item, pack};
 use crate::random::Random;
 use crate::save::{Corpse, Holder, Items, LongText, NotWhole, TooLong};
 use crate::save::{read_corpse, write_corpse};
-use crate::world::live::{CannotPut, ItemId, MORGUE, Place, Remains, Rent, RoomId, World};
+use crate::world::live::{CannotPut, CharacterId, Claim, ItemId, MORGUE, Place, Remains};
+use crate::world::live::{Rent, RoomId, Snapshot, World};
 use crate::world::number::RoomNumber;
 
 /// Where the copy is.
 pub trait Corpses: Saves {
+    /// Only a disk with the paired recovery protocol can opt in.
+    fn coordinated(&self) -> bool {
+        false
+    }
     /// The bytes of the copy, or none if there is none.
     fn corpse(&mut self) -> Result<Option<Vec<u8>>, Self::Error>;
     /// To put a new one in its place.
     fn new_corpse(&mut self) -> Self::Disk<'_>;
 }
 
-/// No file that is written now can have anything of what is in the copy, unless the disk refuses to let go
-/// of that.
+/// The writer can proceed separately. Removal may still fail.
+/// A transfer in progress withholds this permission.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "a file is to be written"]
 pub struct Apart(());
 
 /// If anything has left the corpse of which there is a copy, the copy goes. If the disk refuses, whoever
 /// writes the next file tries again.
-pub fn settle(world: &mut World, files: &mut impl Saves) -> Apart {
+pub fn settle(world: &mut World, files: &mut impl Saves) -> Option<Apart> {
+    if transfer::protects(world) {
+        return None;
+    }
     if let Some(stale) = world.stale_copy() {
         let done = files.remove_corpse(&stale);
         world.has_tried(stale, done);
     }
-    Apart(())
+    Some(Apart(()))
 }
 
 /// The same before a letter is written.
-pub(crate) fn settle_for_a_letter(game: &mut impl Mailing) -> Apart {
+pub(crate) fn settle_for_a_letter(game: &mut impl Mailing) -> Option<Apart> {
+    if transfer::protects(game.world_mut()) {
+        return None;
+    }
     if let Some(stale) = game.world_mut().stale_copy() {
         let done = game.letters().remove_corpse(&stale);
         game.world_mut().has_tried(stale, done);
     }
-    Apart(())
+    Some(Apart(()))
 }
 
 /// The same as soon as something has left it, and before anybody writes: `corpse_has_changed`. The server
 /// asks for this many times in a second, so what the disk has refused once waits for the next file.
 pub fn settle_soon(world: &mut World, files: &mut impl Saves) {
     if !world.copy_was_refused() {
-        let Apart(()) = settle(world, files);
+        let _ = settle(world, files);
     }
 }
 
@@ -103,6 +120,8 @@ const NOWHERE: i32 = -1;
 /// The copy is still that of the last corpse, if there was one.
 #[derive(Debug, PartialEq, Eq)]
 pub enum NotKept<E> {
+    /// A transfer already owns the copy.
+    Pending,
     /// The corpse is gone already.
     Gone,
     Items(NotPacked),
@@ -122,18 +141,39 @@ impl<E> From<TooLong> for NotKept<E> {
     }
 }
 
-/// The file has a copy of this corpse from now on, whose owner died in this room.
+/// Copy the last corpse. When both owners have live files, prepare
+/// the corpse for publication with the save of the player who died.
 ///
 /// It is an error, too, if only a loss of power can bring back the copy before: then the new one counts.
 pub fn keep<F: Corpses>(
     world: &mut World,
     files: &mut F,
+    who: Option<CharacterId>,
     corpse: ItemId,
     died_in: Option<RoomId>,
 ) -> Result<(), NotKept<F::Error>> {
-    let Apart(()) = settle(world, files);
+    let protected = files.coordinated();
+    if protected && who.is_some() {
+        // A second death may itself have taken items from the first
+        // corpse. The new copy replaces the old one only at commit.
+        if transfer::protects(world) {
+            return Err(NotKept::Pending);
+        }
+    } else {
+        let _ = settle(world, files).ok_or(NotKept::Pending)?;
+    }
     let (copy, ids) = copy_of(world, corpse, died_in)?;
     let bytes = write_corpse(&copy)?;
+    if protected && let Some(who) = who {
+        let owner = world.who_is(who);
+        let image = Arc::new(Snapshot {
+            bytes,
+            ids,
+            protected,
+        });
+        world.holds_copy(Claim::Death { owner, image });
+        return Ok(());
+    }
     let done = install(&mut files.new_corpse(), &bytes);
     let is_there = match &done {
         Ok(_) => true,
@@ -145,7 +185,14 @@ pub fn keep<F: Corpses>(
         },
     };
     if is_there {
-        world.is_copied(corpse, ids, bytes);
+        world.is_copied(
+            corpse,
+            Snapshot {
+                bytes,
+                ids,
+                protected,
+            },
+        );
     }
     done.map(drop).map_err(NotKept::Disk)
 }
@@ -231,7 +278,15 @@ pub fn comes_back<F: Corpses>(
     let ids: Vec<_> = came.into_values().collect();
     let corpse = ids.first().copied();
     if let Some(corpse) = corpse {
-        parts.world.is_copied(corpse, ids, bytes);
+        let protected = files.coordinated();
+        parts.world.is_copied(
+            corpse,
+            Snapshot {
+                bytes,
+                ids,
+                protected,
+            },
+        );
     }
     Ok(corpse)
 }

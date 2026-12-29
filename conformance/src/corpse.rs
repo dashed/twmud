@@ -92,7 +92,16 @@ impl Ours {
         let Some(Place::Room(room)) = self.world.place(corpse) else {
             panic!("a corpse is in no room");
         };
-        let kept = keep(&mut self.world, &mut self.files, corpse, Some(room));
+        let who = self
+            .world
+            .item(corpse)
+            .and_then(|item| item.remains.as_ref())
+            .and_then(|body| body.name.as_ref())
+            .and_then(|name| {
+                let name = game::session::Name::saved(name.as_bytes().to_vec());
+                self.world.find_player(&name)
+            });
+        let kept = keep(&mut self.world, &mut self.files, who, corpse, Some(room));
         kept.map_err(|why| format!("{why:?}"))
     }
 

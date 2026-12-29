@@ -6,8 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::player::ToWrite;
+use crate::player::away::Saves;
 use crate::save::{Corpse, Holder, Items, read_corpse, write_corpse};
+use crate::save::{FileName, Route, Why};
 use crate::session::Name;
+use crate::world::live::Claim;
 use crate::world::live::{CharacterId, ItemId, Snapshot, World};
 
 /// Only a live player's save made during a transfer needs this evidence.
@@ -150,7 +153,11 @@ pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> 
     } else {
         let rest = Corpse::new(original.room, original.name, items).ok_or(Changed)?;
         let bytes = write_corpse(&rest).map_err(|_| Changed)?;
-        Some(Snapshot { bytes, ids })
+        Some(Snapshot {
+            bytes,
+            ids,
+            protected: true,
+        })
     };
     Ok(Some(Pickup {
         source: source.clone(),
@@ -158,6 +165,217 @@ pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> 
         selected,
         remaining,
     }))
+}
+
+/// Every prepared live save has the same owner and the same generation
+/// at installation. A later corpse or publication invalidates that proof.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Writer {
+    actor: CharacterId,
+    at: Option<Arc<()>>,
+}
+
+impl Writer {
+    pub(crate) fn for_player(world: &World, who: CharacterId) -> Self {
+        Self {
+            actor: world.who_is(who),
+            at: world.copy_generation().cloned(),
+        }
+    }
+
+    fn current(&self, world: &World) -> bool {
+        match (self.at.as_ref(), world.copy_generation()) {
+            (None, None) => true,
+            (Some(before), Some(now)) => Arc::ptr_eq(before, now),
+            _ => false,
+        }
+    }
+}
+
+/// What a single ordinary player save also has to do.
+pub enum Movement<'a> {
+    Death(&'a [u8]),
+    Pickup {
+        previous: &'a [u8],
+        remaining: Option<&'a [u8]>,
+    },
+    Continue,
+}
+
+/// Only an actual, revalidated player save can ask the backend for
+/// publication. The backend cannot change either the owner or the bytes.
+pub struct Request<'a> {
+    who: CharacterId,
+    name: &'a FileName,
+    bytes: &'a [u8],
+    movement: Movement<'a>,
+}
+
+impl Request<'_> {
+    pub fn who(&self) -> CharacterId {
+        self.who
+    }
+
+    pub fn image(&self) -> (&FileName, &[u8]) {
+        (self.name, self.bytes)
+    }
+
+    pub fn movement(&self) -> &Movement<'_> {
+        &self.movement
+    }
+}
+
+#[must_use]
+pub enum ResultOf<E> {
+    Unsupported,
+    Settled,
+    Owed,
+    Previous(E),
+    Interrupted(E),
+}
+
+pub(super) fn protects(world: &World) -> bool {
+    if world.copy_in_flight().is_some() {
+        return true;
+    }
+    let Some(copy) = world.copy_image() else {
+        return false;
+    };
+    if !copy.protected || world.stale_copy().is_none() {
+        return false;
+    }
+    // A thing in a bag is held by whoever holds the outermost bag.
+    // Leaving an item on the floor still has the old consequence.
+    copy.ids.iter().skip(1).any(|&item| {
+        world
+            .holder(item)
+            .is_some_and(|who| world.player_of(who).is_some())
+    })
+}
+
+type Prepared<'a, S> = Result<Route<<S as Saves>::Disk<'a>>, Why<<S as Saves>::Error>>;
+
+/// Check the generation and try ordinary cleanup before even encoding
+/// the save. Only the proposed image gets one chance to use that decision.
+/// Both the world and the file owner stay borrowed in the meantime.
+pub(crate) fn prepare<'a, S: Saves>(
+    world: &'a mut World,
+    files: &'a mut S,
+    save: &'a ToWrite,
+) -> impl FnOnce(&FileName, &[u8]) -> Prepared<'a, S> {
+    let apart: Result<_, Why<S::Error>> =
+        if save.writer().is_some_and(|writer| !writer.current(world)) {
+            Err(Why::Pending)
+        } else {
+            Ok(super::settle(world, files))
+        };
+    move |name, bytes| match apart? {
+        Some(apart) => Ok(Route::Ordinary(files.new_save(name, apart))),
+        None => install(world, files, save, name, bytes),
+    }
+}
+
+fn install<'a, S: Saves>(
+    world: &mut World,
+    files: &'a mut S,
+    save: &ToWrite,
+    name: &FileName,
+    bytes: &[u8],
+) -> Prepared<'a, S> {
+    let current = world.find_player(&Name::saved(
+        save.save().character.names.name.as_bytes().to_vec(),
+    ));
+    let actor = save.writer().map(|one| one.actor);
+    if actor != current {
+        return Err(Why::Pending);
+    }
+    let Some(who) = actor else {
+        // An offline edit cannot contain live handles. Held names are
+        // still refused by the file owner before opening an ordinary save.
+        return Ok(Route::Ordinary(files.new_save(name, super::Apart(()))));
+    };
+
+    let pending = world.copy_in_flight();
+    if let Some(Claim::Death { owner, image }) = pending
+        && *owner == who
+    {
+        if !world.retains_all(image) {
+            return Err(Why::Pending);
+        }
+        let order = Request {
+            who,
+            name,
+            bytes,
+            movement: Movement::Death(&image.bytes),
+        };
+        return match files.write_corpse_transfer(order) {
+            ResultOf::Settled => {
+                let image = image.clone();
+                world.completed_copy(Some(image));
+                Ok(Route::written_together(name))
+            }
+            ResultOf::Previous(why) => Err(Why::Refused(why)),
+            ResultOf::Interrupted(why) => Err(Why::Interrupted(why)),
+            ResultOf::Unsupported | ResultOf::Owed => Err(Why::Pending),
+        };
+    }
+
+    if let Some(Claim::Death { image, .. }) = pending
+        && !world.retains_all(image)
+    {
+        return Err(Why::Pending);
+    }
+    let next = if world.copy_image().is_some() && world.stale_copy().is_some() {
+        pickup(world, save).map_err(|_| Why::Pending)?
+    } else {
+        None
+    };
+    let continuing = match pending {
+        Some(Claim::Owed {
+            owner,
+            source,
+            items,
+        }) if *owner == who => {
+            let taking = next.as_ref().ok_or(Why::Pending)?;
+            if !Arc::ptr_eq(&taking.source, source) || taking.selected != *items {
+                return Err(Why::Pending);
+            }
+            true
+        }
+        Some(_) if next.is_some() => return Err(Why::Pending),
+        _ => false,
+    };
+    let Some(taking) = next else {
+        // An unrelated player cannot retire this generation.
+        return Ok(Route::Ordinary(files.new_save(name, super::Apart(()))));
+    };
+    let movement = if continuing {
+        Movement::Continue
+    } else {
+        let (previous, remaining) = taking.images();
+        Movement::Pickup {
+            previous,
+            remaining,
+        }
+    };
+    let order = Request {
+        who,
+        name,
+        bytes,
+        movement,
+    };
+    match files.write_corpse_transfer(order) {
+        ResultOf::Unsupported => return Err(Why::Pending),
+        ResultOf::Settled => world.completed_copy(taking.remaining.map(Arc::new)),
+        ResultOf::Owed => world.holds_copy(Claim::Owed {
+            owner: who,
+            source: taking.source,
+            items: taking.selected,
+        }),
+        ResultOf::Previous(why) => return Err(Why::Refused(why)),
+        ResultOf::Interrupted(why) => return Err(Why::Interrupted(why)),
+    }
+    Ok(Route::written_together(name))
 }
 
 #[cfg(kani)]

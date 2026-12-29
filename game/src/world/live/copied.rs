@@ -7,13 +7,14 @@
 
 use std::sync::Arc;
 
-use super::{ItemId, World};
+use super::{CharacterId, ItemId, World};
 
 /// The file and the generation of every item in its original record order.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Snapshot {
     pub(crate) bytes: Vec<u8>,
     pub(crate) ids: Vec<ItemId>,
+    pub(crate) protected: bool,
 }
 
 /// The world after a start knows of no copy: `saved_corpse` in db.player.c.
@@ -39,10 +40,63 @@ pub(super) enum Copied {
 #[must_use = "what is in the copy would be there twice"]
 pub struct Stale(());
 
+#[derive(Debug)]
+pub(crate) enum Claim {
+    Death {
+        owner: CharacterId,
+        image: Arc<Snapshot>,
+    },
+    Owed {
+        owner: CharacterId,
+        source: Arc<Snapshot>,
+        items: std::collections::BTreeSet<ItemId>,
+    },
+}
+
 impl World {
+    pub(crate) fn copy_generation(&self) -> Option<&Arc<()>> {
+        self.copy_generation.as_ref()
+    }
+
+    pub(crate) fn copy_in_flight(&self) -> Option<&Claim> {
+        self.copy_claim.as_ref()
+    }
+
+    pub(crate) fn holds_copy(&mut self, claim: Claim) {
+        self.copy_generation = Some(Arc::new(()));
+        self.copy_claim = Some(claim);
+    }
+
+    pub(crate) fn retains_all(&self, image: &Snapshot) -> bool {
+        let Some(&corpse) = image.ids.first() else {
+            return false;
+        };
+        if self.item(corpse).is_none() {
+            return false;
+        }
+        let here: std::collections::BTreeSet<_> =
+            self.with_all_inside(corpse).into_iter().collect();
+        image.ids.iter().all(|one| here.contains(one))
+    }
+
+    pub(crate) fn completed_copy(&mut self, replacement: Option<Arc<Snapshot>>) {
+        let status = match &replacement {
+            Some(image) if self.retains_all(image) => Copied::Of(image.ids[0]),
+            Some(_) => Copied::Stale,
+            None => Copied::Nothing,
+        };
+        self.copy_generation = Some(Arc::new(()));
+        self.copy_claim = None;
+        self.copy_image = replacement;
+        self.things.set_copied(status);
+    }
+
     /// The file has a copy of this corpse now, and of nothing else.
-    pub(crate) fn is_copied(&mut self, corpse: ItemId, ids: Vec<ItemId>, bytes: Vec<u8>) {
-        self.copy_image = Some(Arc::new(Snapshot { ids, bytes }));
+    pub(crate) fn is_copied(&mut self, corpse: ItemId, image: Snapshot) {
+        if image.protected {
+            self.copy_generation = Some(Arc::new(()));
+        }
+        self.copy_image = Some(Arc::new(image));
         self.things.set_copied(Copied::Of(corpse));
     }
 
@@ -65,6 +119,9 @@ impl World {
     pub(crate) fn has_tried<E>(&mut self, Stale(()): Stale, done: Result<(), E>) {
         self.things.set_copied(match done {
             Ok(()) => {
+                if self.copy_generation.is_some() {
+                    self.copy_generation = Some(Arc::new(()));
+                }
                 self.copy_image = None;
                 Copied::Nothing
             }

@@ -11,3 +11,11 @@ fn outside_a_winning_post(
     crate::mail::sent(world, who, item, to); //~ one-collection
     let _ = world.place(item);
 }
+
+fn outside_the_save<S: crate::player::away::Saves>(world: &mut World, files: &mut S, save: &ToWrite) {
+    let _writer = crate::last_corpse::transfer::prepare(world, files, save); //~ one-collection
+}
+
+fn without_writing(name: &crate::save::FileName) -> crate::save::Route<()> {
+    crate::save::Route::written_together(name) //~ one-collection
+}

@@ -12,7 +12,7 @@ use rules::install::{Disk, Failed, Step};
 
 use super::equipment::Equipment;
 use super::item;
-use crate::last_corpse::{Apart, settle};
+use crate::last_corpse::{Apart, transfer};
 use crate::mail::{self, Letters};
 use crate::newcomers::{self, Parts};
 use crate::random::Random;
@@ -32,6 +32,13 @@ pub trait Saves {
     fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
     /// To put a new one in its place, which cannot have what is in the copy of the last corpse.
     fn new_save(&mut self, who: &FileName, apart: Apart) -> Self::Disk<'_>;
+    /// A private transfer can open neither ordinary writer on a failure.
+    fn write_corpse_transfer(
+        &mut self,
+        _: transfer::Request<'_>,
+    ) -> transfer::ResultOf<Self::Error> {
+        transfer::ResultOf::Unsupported
+    }
     /// A readable list, if the operator keeps one. It is never read back into a save.
     fn saved_equipment(&mut self, _who: &FileName, _save: &ToWrite) {}
     /// Takes it away, and what else there is of this player. If there is none, that is done.
@@ -54,6 +61,13 @@ impl<S: Saves> Saves for &mut S {
 
     fn new_save(&mut self, who: &FileName, apart: Apart) -> S::Disk<'_> {
         (**self).new_save(who, apart)
+    }
+
+    fn write_corpse_transfer(
+        &mut self,
+        order: transfer::Request<'_>,
+    ) -> transfer::ResultOf<Self::Error> {
+        (**self).write_corpse_transfer(order)
     }
 
     fn saved_equipment(&mut self, who: &FileName, save: &ToWrite) {
@@ -97,6 +111,10 @@ impl ToWrite {
         self.1.write(&self.save().items, out)
     }
 
+    pub(crate) fn writer(&self) -> Option<&transfer::Writer> {
+        self.1.writer()
+    }
+
     pub(crate) fn packed(&self) -> Option<&crate::last_corpse::transfer::Packed> {
         self.1.records()
     }
@@ -125,8 +143,8 @@ impl ToWrite {
         world: &mut World,
         files: &mut S,
     ) -> Result<Installed, NotInstalled<S::Error>> {
-        let apart = settle(world, files);
-        let (file, done) = match self.0.install(|name| files.new_save(name, apart)) {
+        let result = self.0.install(transfer::prepare(world, files, &self));
+        let (file, done) = match result {
             Ok(installed) => (InFile::This, Ok(installed)),
             Err(why) => (self.after(&why, files), Err(why)),
         };
@@ -145,6 +163,9 @@ impl ToWrite {
 
     /// What the file has after this has failed.
     fn after<S: Saves>(&self, why: &Why<S::Error>, files: &mut S) -> InFile {
+        if matches!(why, Why::Interrupted(_)) {
+            return InFile::Unknown;
+        }
         let Why::Disk(Failed { step, .. }) = why else {
             return InFile::Last;
         };

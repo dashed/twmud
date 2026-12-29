@@ -5,13 +5,13 @@ use std::io::{self, Write};
 
 use super::item;
 use super::leave::NotPacked;
-use crate::last_corpse::transfer::Packed;
+use crate::last_corpse::transfer::{Packed, Writer};
 use crate::save::{Holder, ItemIndex, Items, NotAdded};
 use crate::world::live::{At, Belonging, Place, Slot, World};
 use crate::world::text::Text;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Equipment(Vec<(usize, Detail)>, Option<Packed>);
+pub(super) struct Equipment(Vec<(usize, Detail)>, Option<Packed>, Option<Writer>);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Detail {
@@ -30,7 +30,15 @@ fn prefix(holder: Holder) -> &'static [u8] {
 
 impl Equipment {
     pub(super) fn for_player(world: &World, who: crate::world::live::CharacterId) -> Self {
-        Self(Vec::new(), Packed::for_player(world, who))
+        Self(
+            Vec::new(),
+            Packed::for_player(world, who),
+            Some(Writer::for_player(world, who)),
+        )
+    }
+
+    pub(super) fn writer(&self) -> Option<&Writer> {
+        self.2.as_ref()
     }
 
     pub(super) fn records(&self) -> Option<&Packed> {

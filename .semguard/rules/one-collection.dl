@@ -47,6 +47,12 @@ at_pair(F) :- symbol(F, function, "saves_together"), within(F, "server::play").
 bad(From, File, Line) :- pair_step(From, File, Line), !at_pair(From).
 bad(From, File, Line) :- ref(From, "machine::install::handover::deliver", _, File, Line),
   From != "server::files::Files::keep_delivery".
+% Only the owner of the prepared player save can ask for its one-use writer.
+bad(From, File, Line) :- ref(From, "game::last_corpse::transfer::prepare", _, File, Line),
+  symbol(From, function, _), From != "game::player::away::ToWrite::install".
+% Only the transfer writer may confirm the save to the installer.
+bad(From, File, Line) :- ref(From, "game::save::install::Route::written_together", Kind, File, Line),
+  Kind != "use", From != "game::last_corpse::transfer::install".
 % No ordinary save or handler may publish a corpse transfer directly.
 bad(From, File, Line) :- ref(From, "machine::install::handover::save_with_corpse", _, File, Line),
   ships(From, _), From != "server::files::Files::keep_corpse_transfer".

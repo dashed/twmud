@@ -438,14 +438,14 @@ impl<P> Play<'_, P> {
     }
 
     /// Whoever died in this room has left this corpse: `savecorpse`.
-    pub fn keeps_the_corpse(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
+    pub fn keeps_the_corpse(&mut self, who: CharacterId, corpse: ItemId, died_in: Option<RoomId>) {
         let short = self.game.world.item(corpse).map(|is| &is.short_description);
         let short = short.map(Text::as_bytes).unwrap_or_default();
         let line = [b"Saving player corpse: ", short].concat();
         log::all_gods_read(self, &line);
         let now = self.game.heart.now();
         let mut files = self.game.files.of_players(now);
-        let kept = last_corpse::keep(&mut self.game.world, &mut files, corpse, died_in);
+        let kept = last_corpse::keep(&mut self.game.world, &mut files, Some(who), corpse, died_in);
         drop(files);
         if let Err(why) = kept {
             let why = match why {

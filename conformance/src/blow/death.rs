@@ -316,7 +316,7 @@ impl Dying for Ours<'_> {
         assert!(begins, "it is new");
     }
 
-    fn keeps_a_copy(&mut self, corpse: ItemId, died_in: Option<RoomId>) {
+    fn keeps_a_copy(&mut self, _who: CharacterId, corpse: ItemId, died_in: Option<RoomId>) {
         let hours = self.world.item(corpse).unwrap().hours();
         let room = died_in.and_then(|room| self.world.room(room)).unwrap();
         let room = in_the_driver(room.number()).try_into().unwrap();

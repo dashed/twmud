@@ -209,7 +209,9 @@ pub fn paired(
 ) -> Option<game::player::saving::handover::Outcome> {
     use game::player::saving::handover::{Outcome, To};
 
-    let apart = game::last_corpse::settle(world, files);
+    let Some(apart) = game::last_corpse::settle(world, files) else {
+        return Some(Outcome::Recovering);
+    };
     let (sender, to) = pair.files();
     let (target, bytes) = match to {
         To::Hand(body) => (save_of(body.name.as_str()), &body.bytes),

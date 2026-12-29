@@ -1027,7 +1027,9 @@ impl<P> saving::Saving for Play<'_, P> {
         let now = self.game.heart.now();
         let files = &mut self.game.files;
         let world = &mut self.game.world;
-        let apart = game::last_corpse::settle(world, &mut files.of_players(now));
+        let Some(apart) = game::last_corpse::settle(world, &mut files.of_players(now)) else {
+            return Some(saving::handover::Outcome::Recovering);
+        };
         let mut report = None;
         let mut copies = Vec::new();
         let answer = files.keep_delivery(pair, world, apart, now, &mut report, &mut copies);

@@ -105,7 +105,17 @@ fn planted_corpse(parts: &mut Parts<'_, impl Random>, corpse: Item, lost: Lost) 
     let _ = parts.world.lay_out(lost, corpse, 1, parts.random); //~ world-through-its-owner
 }
 fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
-    world.is_copied(corpse, vec![corpse], Vec::new()); //~ world-through-its-owner
+    use crate::world::live::{Claim, Snapshot};
+    let copy = Snapshot { ids: vec![corpse], bytes: Vec::new(), protected: false };
+    let _ = world.copy_generation(); //~ world-through-its-owner
+    let _ = world.copy_in_flight(); //~ world-through-its-owner
+    world.completed_copy(None); //~ world-through-its-owner
+    if let Some(owner) = world.holder(corpse) {
+        let image = std::sync::Arc::new(copy);
+        world.holds_copy(Claim::Death { owner, image }); //~ world-through-its-owner
+    } else {
+        world.is_copied(corpse, copy); //~ world-through-its-owner
+    }
     let _ = world.copy_image(); //~ world-through-its-owner
     let _ = world.stale_copy(); //~ world-through-its-owner
 }

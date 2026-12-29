@@ -370,7 +370,9 @@ impl<G: Mailing> Owner<G> for Letter<'_> {
             the_file_has(game, &line);
             return false;
         };
-        let apart = settle_for_a_letter(game);
+        let Some(apart) = settle_for_a_letter(game) else {
+            return false;
+        };
         let written = install(&mut game.letters().disk(self.to, apart), &file);
         if let Err(failed) = written {
             all_gods_read(game, &not_written(super::file_name(self.to), &failed));
