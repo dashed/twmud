@@ -65,11 +65,13 @@ fn statement(row: &Row, bound: &limits::Support) -> String {
         row.claim,
         row.owner,
         row.goal,
-        row.through,
         bound.proof,
         bound.refutation,
         bound.boundary,
     ]
+    .into_iter()
+    .chain(row.exhibits.iter().copied())
+    .collect::<Vec<_>>()
     .join("\n")
 }
 
@@ -86,8 +88,7 @@ fn change(id: &str, before: &Tables, after: &Tables) -> String {
         };
         for line in tables.text.lines() {
             if super::cells::<8>(line).is_some_and(|cells| cells[0] == id)
-                || super::cells::<4>(line).is_some_and(|cells| cells[0] == id)
-                || super::cells::<2>(line).is_some_and(|cells| cells[0] == id)
+                || super::exhibit(line) == Some(id)
             {
                 out.push_str(line);
                 out.push('\n');
@@ -170,6 +171,15 @@ impl Default for Earlier {
     }
 }
 
+/// One result can have several obligations. A later review may require
+/// it as a control even if the proof table already cites it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Role {
+    Comparison,
+    Control,
+    ProofTable,
+}
+
 /// Restore the earlier rating and its exact support. Keep obligations
 /// accepted independently after the advance as well.
 #[derive(Clone, PartialEq)]
@@ -177,20 +187,25 @@ struct Grant {
     reference: (Option<u8>, bool),
     implementation: (Option<u8>, bool),
     statement: String,
-    checks: BTreeMap<Id, (bool, bool, Need)>,
+    checks: BTreeMap<(Id, Role), Need>,
 }
 
 fn grant(row: &Row, bound: &limits::Support, requirements: &BTreeMap<&Id, &Need>) -> Grant {
+    let mut checks = BTreeMap::new();
+    for (role, ids) in [
+        (Role::Comparison, &bound.comparisons),
+        (Role::Control, &bound.controls),
+        (Role::ProofTable, &bound.carried),
+    ] {
+        for id in ids {
+            checks.insert((id.clone(), role), (*requirements[id]).clone());
+        }
+    }
     Grant {
         reference: cpp(row),
         implementation: rust(row),
         statement: statement(row, bound),
-        checks: anchors(bound)
-            .map(|id| {
-                let roles = (bound.comparisons.contains(id), bound.controls.contains(id));
-                (id.clone(), (roles.0, roles.1, (*requirements[id]).clone()))
-            })
-            .collect(),
+        checks,
     }
 }
 
@@ -255,13 +270,16 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
             let lower = cpp(now) < cpp(was)
                 || rust(now) < rust(was)
                 || (support.boundary == "-" && bound.boundary != "-");
+            let previous = grant(was, support, &prior);
+            let proposed = grant(now, bound, &next);
+            let changed = previous != proposed;
             if reference || implementation {
                 preceding
                     .entry((*id).to_owned())
                     .or_default()
-                    .push(grant(was, support, &prior));
+                    .push(previous);
             } else if lower && let Some(past) = preceding.get_mut(*id) {
-                if past.last() == Some(&grant(now, bound, &next)) {
+                if past.last() == Some(&proposed) {
                     past.pop();
                     continue;
                 }
@@ -270,8 +288,8 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
                 && !past.is_empty()
             {
                 // A separate revision strengthened this guarantee at the same level.
-                let mut added = grant(now, bound, &next).checks;
-                for check in anchors(support) {
+                let mut added = proposed.checks;
+                for check in previous.checks.keys() {
                     added.remove(check);
                 }
                 for earlier in past {
@@ -287,12 +305,9 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
                 wrong.push(format!("{id}: lost or changed prerequisite"));
                 continue;
             }
-            // The same grade must not quietly acquire a different meaning.
-            if !reference
-                && !implementation
-                && statement(was, support) != statement(now, bound)
-                && !reviewed()
-            {
+            // The same grant identifies both an exact withdrawal and an
+            // unchanged scope. Linking another result also changes that scope.
+            if !reference && !implementation && changed && !reviewed() {
                 wrong.push(unreviewed());
             }
             (reference, implementation)
@@ -426,7 +441,12 @@ pub(super) fn check_coordinated_edits() {
 
     // Even when two names both appear, neither one is a compiler refusal.
     next.review = base.review.replace(one, &format!("{one} + {other}"));
-    assert!(unsupported(&base, &next).is_empty(), "documented link");
+    let unreviewed = ["B16: no exact scope review"];
+    assert_eq!(
+        unsupported(&base, &next),
+        unreviewed,
+        "an extra comparison needs review"
+    );
     let noted = next.clone();
     let row = next
         .text
@@ -475,7 +495,6 @@ pub(super) fn check_coordinated_edits() {
         .clone();
     added.id.name = name.to_owned();
     next.evidence.push(added);
-    let unreviewed = ["B16: no exact scope review"];
     assert_eq!(
         unsupported(&base, &next),
         unreviewed,
@@ -514,6 +533,7 @@ pub(super) fn check_coordinated_edits() {
     assert_eq!(unsupported(&base, &lower), review, "lowered target");
 
     reference_check(&base);
+    same_grade(&base);
 
     let mut previous = example("B16", &base, &next);
     assert!(compare(&base, &next, &mut previous).is_empty());
@@ -533,6 +553,7 @@ pub(super) fn check_coordinated_edits() {
     first.review = first.review.replace(&format!("{one} + {other}"), one);
     let mut later = example("B16", &base, &first);
     assert!(compare(&base, &first, &mut later).is_empty());
+    later.reviews.insert(change("B16", &first, &next));
     assert!(compare(&first, &next, &mut later).is_empty());
     let loss_after = compare(&next, &base, &mut later);
     assert_eq!(loss_after, loss, "lost a separate comparison on withdrawal");
@@ -586,6 +607,7 @@ pub(super) fn check_coordinated_edits() {
         2,
         "an additional refutation belongs to the reviewed scope"
     );
+    later_control(&base);
 }
 
 fn reference_check(base: &Tables) {
@@ -666,8 +688,91 @@ fn reference_check(base: &Tables) {
     foreign.review = foreign
         .review
         .replace(old, &format!("{old} + live/any/rehearsal/earlier_example"));
-    let mut earlier = Earlier::default();
+    let mut earlier = example("A10", base, &cited);
     assert!(compare(base, &cited, &mut earlier).is_empty());
     let introduced = compare(&cited, &foreign, &mut earlier);
     assert_eq!(introduced, missing, "reader by citation");
+}
+
+fn same_grade(base: &Tables) {
+    // All these results already exist. Whether they also support A11 is
+    // a separate question, even with no change of level or primary theorem.
+    let compiler = "nothing is kept that somebody could write: it reads a file and answers";
+    for (from, to, why) in [
+        (
+            "| A11 | `savefile::read::always_answers`,",
+            "| A11 | `savefile::read::always_answers`, `savefile::write::comes_back_as_it_was`, ",
+            "extra proof",
+        ),
+        (
+            "`savefile::proofs::a_sum_that_goes_round_is_no_place` |",
+            "`savefile::proofs::a_sum_that_goes_round_is_no_place`, \
+             `rules::install::proofs::a_swap_before_the_flush_is_noticed` |",
+            "extra refutation",
+        ),
+        (
+            compiler,
+            "`text::Bounded - compile fail #1`",
+            "compiler refusal",
+        ),
+        (
+            compiler,
+            "No control has been planned for this guarantee.",
+            "compiler reason",
+        ),
+    ] {
+        let mut next = base.clone();
+        next.text = next.text.replace(from, to);
+        assert_eq!(
+            unsupported(base, &next),
+            ["A11: no exact scope review"],
+            "{why}"
+        );
+    }
+}
+
+fn later_control(base: &Tables) {
+    // Restore a partial comparison after the compiler refusal already in
+    // the proof table also became an explicit condition of the review.
+    let mut partial = base.clone();
+    partial.text = partial.text.replace(
+        "| `saves` | L3 | L5 part | L5 | 2 |",
+        "| `saves` | L3 part | L5 part | L5 | 2 |",
+    );
+    partial.review = partial
+        .review
+        .replace("A1\tsavefile\tL3\t", "A1\tsavefile\tL3 part\t");
+    let other = "install::both_servers_go_on_from_each_other";
+    partial.evidence.retain(|n| n.id.name != other);
+    let mut whole = base.clone();
+    let first = "live/any/suite/saves::generated_saves_are_exact";
+    whole.review = whole
+        .review
+        .replace(first, &format!("{first} + live/linux/suite/{other}"));
+    let also = |tables: &Tables| {
+        let mut next = tables.clone();
+        let lead = "savefile::write::a_part_that_is_forgotten_is_noticed";
+        let added = "doc-tests of game/save::writable::Writable - compile fail #1";
+        next.review = next.review.replace(lead, &format!("{lead} + {added}"));
+        next
+    };
+    let mut history = example("A1", &partial, &whole);
+    assert!(compare(&partial, &whole, &mut history).is_empty());
+    let both = also(&whole);
+    assert_eq!(
+        compare(&whole, &both, &mut history),
+        ["A1: no exact scope review"],
+        "new role for the same compiler refusal"
+    );
+    history.reviews.insert(change("A1", &whole, &both));
+    assert!(compare(&whole, &both, &mut history).is_empty());
+    assert_eq!(
+        compare(&both, &partial, &mut history),
+        ["A1: lost or changed prerequisite"],
+        "withdrawal lost a later role"
+    );
+    assert!(
+        compare(&both, &also(&partial), &mut history).is_empty(),
+        "withdrawal keeps the extra control"
+    );
 }

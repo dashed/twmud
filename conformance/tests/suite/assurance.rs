@@ -14,7 +14,7 @@ mod limits;
 struct Row<'a> {
     id: &'a str,
     claim: &'a str,
-    through: &'a str,
+    exhibits: Vec<&'a str>,
     capability: &'a str,
     owner: &'a str,
     reference: &'a str,
@@ -52,15 +52,25 @@ fn cells<const N: usize>(line: &str) -> Option<[&str; N]> {
     cells.try_into().ok()
 }
 
+/// The proof and caller rows. A reason in place of a compiler refusal
+/// is part of the reviewed scope even though it has no result name.
+fn exhibit(line: &str) -> Option<&str> {
+    cells::<4>(line)
+        .map(|r| r[0])
+        .or_else(|| cells::<2>(line).map(|r| r[0]))
+}
+
 fn rows(text: &str) -> Vec<Row<'_>> {
-    let paths = lines::<2>(text);
+    let mut exhibits: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for line in text.lines() {
+        if let Some(id) = exhibit(line) {
+            exhibits.entry(id).or_default().push(line);
+        }
+    }
     let row = |[id, claim, owner, capability, cpp, rust, goal, order]: [_; 8]| Row {
         id,
         claim,
-        through: paths
-            .iter()
-            .find_map(|[key, path]| (*key == id).then_some(*path))
-            .unwrap_or(""),
+        exhibits: exhibits.remove(id).unwrap_or_default(),
         owner,
         reference: cpp,
         goal,
