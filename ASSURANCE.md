@@ -1276,6 +1276,10 @@ player who goes on changing, and may promise this and no more:
   as they do the separate item and corpse formats. This move changes no character theorem.
   If collection stopped before the save was installed, the mailbox must still hold a complete
   letter by the game’s counting rule. The receipt cannot identify a different copy of the mailbox.
+  A new gift or post checks for receipts and pending name changes under the library lock.
+  A blocked check leaves the earlier files alone and gives no permission to save separately.
+  The storage checks try to give away a collected item during recovery of a pickup or letter,
+  then repeat the gift after collection settles. The game also reserves names in memory.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

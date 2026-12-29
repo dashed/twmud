@@ -10,8 +10,8 @@ use rules::install::collection::Unfinished;
 use rules::install::handover::{Files, Pair};
 use rules::name::FileName;
 
+use super::{Blocked, attempt, unexpected};
 use super::{Body, Candidate, Finished, OnDisk, PREFIX, Pending, Place, link, regular, remove};
-use super::{attempt, unexpected};
 use crate::install::{flush_folder_of, inode, ready, rename};
 
 /// The copy shared with the original game.
@@ -431,20 +431,6 @@ impl Files for Exchange<'_> {
 pub enum Completion {
     Settled(Finished),
     Owed(Owed, Pending),
-}
-
-/// No transfer or new save can be acknowledged on either path. Keep
-/// the reservation until restart resolves the interruption.
-#[derive(Debug)]
-pub enum Blocked {
-    Checking(io::Error),
-    Pending(Pending),
-}
-
-impl From<io::Error> for Blocked {
-    fn from(why: io::Error) -> Self {
-        Self::Checking(why)
-    }
 }
 
 /// A linear capability for the installed player and the exact outstanding

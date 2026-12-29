@@ -1002,6 +1002,34 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
         }
     }
     fs::write(&pending, delivered).unwrap();
+    // Ben's installed save is still the evidence for taking his letter.
+    // Do not turn a second handover into two unrelated player writes.
+    use machine::install::handover::{self, Target};
+    use rules::install::collection::Owner;
+    let ann = machine::install::Place::of_player(&lib, "ann");
+    fs::create_dir_all(ann.name.parent().unwrap()).unwrap();
+    fs::write(&ann.name, sender).unwrap();
+    let mut gets_it = Save::decode(sender).unwrap();
+    assert!(gets_it.objects.is_empty());
+    gets_it.objects = Save::decode(delivered).unwrap().objects;
+    assert_eq!(gets_it.objects.len(), 1);
+    let next = gets_it.encode();
+    let give_back = || {
+        let to = FileName::of(b"Ann").unwrap();
+        handover::deliver(&lib, Target::Player, &ben, &to, old, &next)
+    };
+    let why = give_back().expect_err("a gift replaced the receipt for taking a letter");
+    let handover::Blocked::Checking(why) = why else {
+        panic!("a second transfer started while the first was pending");
+    };
+    assert_eq!(
+        why.to_string(),
+        "a collection needs recovery before startup"
+    );
+    assert_eq!(fs::read(&ann.name).unwrap(), sender);
+    assert_eq!(fs::read(&player.name).unwrap(), delivered);
+    assert_eq!(fs::read(&pending).unwrap(), delivered);
+    assert_eq!(fs::read(&letters).unwrap(), letter);
     let crash = other_image(&lib, "ben", old, &[&player.name]);
     for competing in [
         crash,
@@ -1034,9 +1062,6 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
         }
         fs::remove_file(competing).unwrap();
     }
-    let ann = machine::install::Place::of_player(&lib, "ann");
-    fs::create_dir_all(ann.name.parent().unwrap()).unwrap();
-    fs::write(&ann.name, sender).unwrap();
     other_image(&lib, "ann", sender, &[&ann.name]);
     // With the installed save and an old mailbox both visible, restart
     // must finish that transfer, never hand out the letter a second time.
@@ -1081,6 +1106,16 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
     assert_eq!(fs::read(&player.name).unwrap(), delivered);
     assert!(!pending.try_exists().unwrap());
     assert!(!letters.try_exists().unwrap());
+    let done = give_back().expect("the letter no longer owns the save");
+    assert_eq!(done.owner, Owner::Transferred);
+    assert!(done.prepared.is_none() && done.first.is_none());
+    for _ in 0..2 {
+        let _ = recover_saves(&root).unwrap();
+        ready(&lib).unwrap();
+        assert_eq!(fs::read(&ann.name).unwrap(), next);
+        assert_eq!(fs::read(&player.name).unwrap(), old);
+        assert!(!letters.try_exists().unwrap());
+    }
     drop(lock);
     fs::remove_dir_all(root).unwrap();
 }

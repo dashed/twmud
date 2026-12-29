@@ -658,6 +658,34 @@ fn interrupted_copy() {
             assert!(ready(&lib).is_err());
             if owing {
                 fs::rename(&active, &owed).unwrap();
+                if cut == Waiting {
+                    // The player's new file is proof of this exact pickup.
+                    // Another transfer must not replace it before cleanup.
+                    use conformance::save::Save;
+                    use machine::install::handover::{Target, deliver};
+                    use rules::name::FileName;
+
+                    let _lock = tw::runtime::DirLock::acquire(&root).unwrap();
+                    let ben = File::of_player(&lib, "ben").name;
+                    fs::create_dir_all(ben.parent().unwrap()).unwrap();
+                    fs::write(&ben, &other).unwrap();
+                    let mut gets_it = Save::decode(&other).unwrap();
+                    gets_it.objects = Save::decode(&has).unwrap().objects;
+                    assert_eq!(gets_it.objects.len(), 1);
+                    let giver = FileName::of(b"Ann").unwrap();
+                    let recipient = FileName::of(b"Ben").unwrap();
+                    let image = gets_it.encode();
+                    let gift = deliver(&lib, Target::Player, &giver, &recipient, &bare, &image);
+                    let why = gift.expect_err("a gift replaced the receipt for a pickup");
+                    let machine::install::handover::Blocked::Checking(why) = why else {
+                        panic!("an ordinary handover started while a pickup was pending");
+                    };
+                    assert_eq!(why.to_string(), "a delivery needs recovery before startup");
+                    assert_eq!(fs::read(&ben).unwrap(), other);
+                    assert_eq!(fs::read(&main).unwrap(), has);
+                    assert_eq!(fs::read(&owed).unwrap(), has);
+                    assert_eq!(&fs::read(source).unwrap(), before.unwrap());
+                }
                 if cut != Waiting {
                     fs::write(&successor, &paid).unwrap();
                     fs::hard_link(&successor, &alias).unwrap();

@@ -14,7 +14,7 @@ use super::link::{self, Candidate, unexpected};
 use super::{OnDisk, Place, regular, remove};
 
 mod corpse;
-pub use corpse::{Blocked, CORPSE, Completion, Owed};
+pub use corpse::{CORPSE, Completion, Owed};
 
 const PREFIX: &str = ".giving-";
 
@@ -233,6 +233,20 @@ pub struct Pending {
     pub again: Cause,
 }
 
+/// No transfer or new save can be acknowledged on either path. Keep
+/// the reservation until restart resolves the interruption.
+#[derive(Debug)]
+pub enum Blocked {
+    Checking(io::Error),
+    Pending(Pending),
+}
+
+impl From<io::Error> for Blocked {
+    fn from(why: io::Error) -> Self {
+        Self::Checking(why)
+    }
+}
+
 /// A refusal before a decision has no effect on either primary. A
 /// pending pair holds both names until recovery under the library lock.
 pub fn deliver(
@@ -242,10 +256,14 @@ pub fn deliver(
     to: &FileName,
     giving: &[u8],
     getting: &[u8],
-) -> Result<Finished, Pending> {
+) -> Result<Finished, Blocked> {
+    // An unsettled receipt may still own either file, even when neither
+    // player has a competing ordinary save. A failed check is never a
+    // refusal that would authorize two independent writes.
+    super::ready(lib)?;
     let mut disk = Pair(Hand::new(lib, kind, from, to, Some((giving, getting))));
     let allowed = disk.0.available(lib, kind, from, to);
-    attempt(&mut disk, allowed)
+    attempt(&mut disk, allowed).map_err(Blocked::Pending)
 }
 
 /// A death transfers items from the player to the copy. A pickup
