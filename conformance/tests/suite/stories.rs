@@ -4775,6 +4775,12 @@ fn tell(history: &History) -> (Seen, Telling) {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     browser::check(name, &old_page, &new_page);
+    if name == "an earlier time" {
+        for record in [&there, &here] {
+            let time = record.world.lib().join("time");
+            assert_eq!(fs::read(time).unwrap(), b"the old clock\n");
+        }
+    }
     if name == "world" {
         // Count loadable rooms once per number. A line beginning with # can be
         // part of an exit description.
@@ -11470,6 +11476,32 @@ fn census(seed: u64) -> History {
     .stop()
 }
 
+/// The C++ clock is reconstructed at startup. At one in the morning
+/// update_time is called, but leaves an earlier time file alone.
+fn early_hour(seed: u64) -> History {
+    fn world(label: &str) -> World {
+        let world = world_with(label, &["M 0 545 1 3111"]);
+        let scripts = world.lib().join("mobprogs");
+        fs::write(scripts.join("mobprog.ini"), "545 dummy\n").unwrap();
+        let calls = ">weather_prog 1\nsay The first bell rings.\n~\n\
+                     >weather_prog 2\nsay The second bell rings.\n~\n@\n";
+        fs::write(scripts.join("dummy.prg"), calls).unwrap();
+        fs::write(world.lib().join("time"), b"the old clock\n").unwrap();
+        world
+    }
+    // A little more than fifty pulses to one, with either seed.
+    let seed = 1_775 + seed;
+    let start = UnixTime((START + seed) as i64);
+    assert_eq!(game::calendar::Date::at(start).unwrap().hour(), 0);
+    History::new("an earlier time", seed, world)
+        .player(ANN, in_room(ROAD, ANN), false)
+        .log_in(ANN)
+        .step("before one", &[(ANN, "time")], 4)
+        .step("one strikes", &[], 60)
+        .step("after one", &[(ANN, "time")], 4)
+        .stop()
+}
+
 /// Whoever connects a command to the server in Rust adds it to [`COMMANDS`] or [`OF_GODS`], and a skill to
 /// [`SKILLS`] or [`ATTACKS`].
 #[test]
@@ -11487,6 +11519,20 @@ fn commands_do_the_same() {
         (afar, not_yet),
         (census, not_yet),
     ]);
+    let bell = tell_all(early_hour, not_yet);
+    bell.are_read_in(
+        &[
+            ("before one", ANN, "It is 12 o'clock am, on "),
+            ("after one", ANN, "It is 1 o'clock am, on "),
+        ],
+        &[],
+    );
+    assert!(paired([&bell]).0.contains("time"));
+    for telling in &bell.tellings {
+        let read = &telling.read[&("one strikes".to_owned(), ANN.to_owned())];
+        assert_eq!(read.matches("The first bell rings.").count(), 1);
+        assert!(!telling.is_read("The second bell rings."));
+    }
     let census = paired([&counted]);
     for word in ["save", "world"] {
         assert!(census.0.contains(word), "no pair for {word}");
