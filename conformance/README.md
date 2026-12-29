@@ -66,12 +66,11 @@ and from each of these, in seconds, one with the rules in Rust (`tw::rules`, as 
 6800 and 6899. Linux and macOS both compare Rust recordings, play them back and
 check the players' saves before and after rewind and undo. On macOS the same test also
 uses the actual launcher. The original recorder and the Mac launcher checks need a Mac. The `calendar`, `character`, `commands`, `gone`, `places`, `position`, `programs`, `pulse`,
-`session`, `supervisor`, `telling`, `walk` and `world` tests need the `spock` command, version 0.18, on the
-PATH, `walk` needs Node too, and `bodies`, `calendar`, `login`, `movement` and `pulse` need
+`session`, `supervisor`, `telling`, `walk`, `world` and `casting` tests need `spock` 0.18 on the
+PATH. `walk` needs Node too. `bodies`, `calendar`, `login`, `movement` and `pulse` need
 `everystate`.
 
-Of the 24 drivers in `drive/`, four do not build on macOS: `casting` uses `ucontext.h`, and `gone`,
-`programs` and `program_list` use `link.h`.
+The `gone`, `programs` and `program_list` drivers in `drive/` use `link.h` and do not build on macOS.
 
 A driver ends at the first index beyond a list whose length the compiler knows, also in the files of the
 server that it includes, and the test shows where (`-fsanitize=bounds` in `drive/drive.mk`).

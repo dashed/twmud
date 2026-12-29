@@ -65,7 +65,6 @@
 #undef main
 
 #include <stdint.h>
-#include <ucontext.h>
 
 #include "cmdtab.h"
 #include "interpreter.h"
@@ -123,28 +122,16 @@ static long drawn; /* how often random() was asked */
 enum Where { NOWHERE_IN_IT, DRAWING, IN_THE_SPELL };
 static struct {
     bool is_on;
-    Where at;
-    ucontext_t cast, asker;
-    char line[MAX_INPUT_LENGTH], stack[1 << 20];
     int works;
-    long number; /* what is drawn next */
 } held;
 
-static void hold(Where where)
-{
-    held.at = where;
-    swapcontext(&held.cast, &held.asker);
-    held.at = NOWHERE_IN_IT;
-}
+static long hold(Where where);
 
 long random(void) __THROW
 {
     if (held.is_on) {
-        long number;
-        if (!drawn++ && !held.works) hold(DRAWING);
-        number = held.number;
-        held.number = 1000;
-        return number;
+        if (!drawn++ && !held.works) return hold(DRAWING);
+        return 1000; /* nothing is learned */
     }
 
     uint64_t z = (seed += 0x9e3779b97f4a7c15ULL);
@@ -547,34 +534,55 @@ static void able(char *request)
     answer(able_to);
 }
 
-static void whole_cast(void)
+static char *read_line(char **text, size_t *size)
 {
-    do_cast(&hero, held.line, 0);
-    held.is_on = false;
+    if (getline(text, size, stdin) < 0) {
+        if (feof(stdin)) return 0;
+        perror("reading a casting request");
+        exit(2);
+    }
+    (*text)[strcspn(*text, "\n")] = 0;
+    return *text;
 }
 
-/* It goes on, from its beginning or from where it was held. */
-static void go_on(long number)
+static void report(Where where)
 {
-    held.number = held.at == DRAWING ? number : 1000; /* nothing is learned */
-    swapcontext(&held.asker, &held.cast);
-    printf("%d %d %d %d ", held.is_on ? held.at : 0, held.works, GET_MANA(&hero),
+    printf("%d %d %d %d ", where, held.works, GET_MANA(&hero),
            things[0] && things[0]->affected[0].location ? things[0]->obj_flags.value[0] : 0);
     put_read(&connection);
+    putchar('\n');
+    fflush(stdout);
 }
 
-static void begin(const char *line)
+/* Stay in do_cast until the next decision. Its argument still belongs
+ * to the outer loop, so read the decision into a separate buffer. */
+static long hold(Where where)
 {
-    strcpy(held.line, line);
+    static char *answer;
+    static size_t size;
+    report(where);
+    while (read_line(&answer, &size)) {
+        const char *what = strtok(answer, " ");
+        if (what && !strcmp(what, "go")) return word();
+        if (what && !strcmp(what, "drop") && where == IN_THE_SPELL && hero.equipment[HOLD]) {
+            obj_to_char(unequip_char(&hero, HOLD), &hero);
+            puts("done");
+            fflush(stdout);
+        } else {
+            fprintf(stderr, "expected a decision during a cast\n");
+            exit(2);
+        }
+    }
+    exit(0);
+}
+
+static void begin(char *line)
+{
     held.is_on = true;
     held.works = 0;
-    drawn = 0;
-    getcontext(&held.cast);
-    held.cast.uc_stack.ss_sp = held.stack;
-    held.cast.uc_stack.ss_size = sizeof held.stack;
-    held.cast.uc_link = &held.asker;
-    makecontext(&held.cast, whole_cast, 0);
-    go_on(0);
+    do_cast(&hero, line, 0);
+    held.is_on = false;
+    report(NOWHERE_IN_IT);
 }
 
 int main(void)
@@ -598,9 +606,8 @@ int main(void)
     struct char_skill_data *skills = hero.skills;
     From<0>::note();
 
-    while (getline(&request, &size, stdin) > 0) {
-        if (!held.is_on) drawn = 0;
-        request[strcspn(request, "\n")] = 0;
+    while (read_line(&request, &size)) {
+        drawn = 0;
         if (!strncmp(request, "find ", 5)) {
             struct spell_info *spell = locate_spell(request + 5, 0);
             printf("%d\n", spell ? spell->number : 0);
@@ -621,13 +628,10 @@ int main(void)
         }
         if (!strncmp(request, "begin ", 6)) {
             begin(request + 6);
-            putchar('\n');
-            fflush(stdout);
             continue;
         }
         const char *what = strtok(request, " ");
         if (!strcmp(what, "table")) table();
-        else if (!strcmp(what, "go")) go_on(word());
         else if (!strcmp(what, "held")) printf("%zu", bytes_held());
         else if (!strcmp(what, "seed")) seed = strtoull(strtok(0, " "), 0, 10), printf("done");
         else if (!strcmp(what, "who")) who();
@@ -644,7 +648,6 @@ int main(void)
             if (!strcmp(what, "scene")) scene(word());
             else if (!strcmp(what, "be")) what = strtok(0, " "), be(what, word());
             else if (!strcmp(what, "room")) room_db[ROOM]->room_flags = word();
-            else if (!strcmp(what, "drop")) obj_to_char(unequip_char(&hero, HOLD), &hero);
             else if (!strcmp(what, "book")) {
                 int skill = word();
                 hero.equipment[HOLD] = things[0] = 0;

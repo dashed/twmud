@@ -441,7 +441,6 @@ impl Server for Rust {
 
 struct Driver {
     server: Box<dyn Server>,
-    is_god: bool,
     now: Held,
     holds: bool,
     /// Of the last cast.
@@ -455,18 +454,34 @@ struct Driver {
 }
 
 impl Driver {
-    fn reset(&mut self, has_a_book: bool) {
-        self.server.enter(self.is_god, has_a_book);
-        self.now = Held {
-            mana: MOST,
-            uses: if has_a_book { NEW } else { 0 },
-            ..Held::default()
+    /// Each walk gets a fresh server. Reset can interrupt a C++ cast
+    /// that is still waiting for a decision from the previous walk.
+    fn new(modes: &[String], has_a_book: bool) -> Self {
+        let mut server: Box<dyn Server> = match modes[0].as_str() {
+            "--cpp" => {
+                let program = std::env::var_os("CASTING").expect("CASTING names the C++ program");
+                Box::new(Cpp(Program::new(Path::new(&program))))
+            }
+            "--rust" => Box::new(Rust::new(false)),
+            "--stale-book" => Box::new(Rust::new(true)),
+            other => panic!("no such mode: {other}"),
         };
-        self.holds = has_a_book;
-        self.way = "Free".to_owned();
-        self.began_with_page = false;
-        self.end = None;
-        self.paid = (0, 0);
+        let is_god = modes.iter().any(|mode| mode == "--god");
+        server.enter(is_god, has_a_book);
+        Self {
+            server,
+            now: Held {
+                mana: MOST,
+                uses: if has_a_book { NEW } else { 0 },
+                ..Held::default()
+            },
+            holds: has_a_book,
+            way: "Free".to_owned(),
+            began_with_page: false,
+            end: None,
+            before: (0, 0),
+            paid: (0, 0),
+        }
     }
 
     /// What has come of a step in a cast.
@@ -549,37 +564,20 @@ impl Driver {
 
 fn main() {
     let modes: Vec<String> = std::env::args().skip(1).collect();
-    let server: Box<dyn Server> = match modes[0].as_str() {
-        "--cpp" => {
-            let program = std::env::var_os("CASTING").expect("CASTING names the C++ program");
-            Box::new(Cpp(Program::new(Path::new(&program))))
-        }
-        "--rust" => Box::new(Rust::new(false)),
-        "--stale-book" => Box::new(Rust::new(true)),
-        other => panic!("no such mode: {other}"),
-    };
-    let mut driver = Driver {
-        server,
-        is_god: modes.iter().any(|mode| mode == "--god"),
-        now: Held::default(),
-        holds: false,
-        way: String::new(),
-        began_with_page: false,
-        end: None,
-        before: (0, 0),
-        paid: (0, 0),
-    };
+    let mut walk = None;
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).expect("a JSON line");
-        let done = match request["op"].as_str() {
+        let (driver, done) = match request["op"].as_str() {
             Some("reset") => {
-                driver.reset(request["seed"].as_u64().unwrap().is_multiple_of(2));
-                true
+                let book = request["seed"].as_u64().unwrap().is_multiple_of(2);
+                (walk.insert(Driver::new(&modes, book)), true)
             }
             Some("step") => {
+                let driver = walk.as_mut().expect("a reset before any cast");
                 let action = request["action"].as_str().unwrap();
                 let action = action.strip_prefix("Caster::").unwrap_or(action);
-                driver.step(action, &request["args"])
+                let took = driver.step(action, &request["args"]);
+                (driver, took)
             }
             Some("quit") => break,
             _ => panic!("no such request: {request}"),
