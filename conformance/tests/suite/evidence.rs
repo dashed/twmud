@@ -934,10 +934,18 @@ fn driver_logs() {
         let mut child = Command::new(link)
             .args([
                 "-c",
-                r#"IFS= read -r line && printf '%s\n' "$1""#,
+                r#"for a in "$@"; do
+                    IFS= read -r line || exit
+                    case "$a" in
+                        "") ;;
+                        *'|') printf '%s' "${a%|}" ;;
+                        *'+') printf '%s\n%s\n' "${a%+}" "${a%+}" ;;
+                        *) printf '%s\n' "$a" ;;
+                    esac
+                done"#,
                 "sh",
-                answer,
             ])
+            .args(answer.split('\n'))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -965,6 +973,51 @@ fn driver_logs() {
         assert!(seen.unwrap_err().contains("repeated JSON field"));
     }
 
+    let step = r#"{"op":"step","action":"State::arrive","args":[]}"#;
+    let ask = format!("{reset}\n{step}");
+    let tried = r#"{"outcome":"refused","state":{}}"#;
+    let done = r#"{"outcome":"took","state":{}}"#;
+    for last in [tried, done] {
+        let (status, reply, seen) = send(&ask, &format!("{answer}\n{last}"));
+        assert_eq!(status, Some(0), "valid last reply");
+        assert_eq!(reply, format!("{answer}\n{last}\n").into_bytes());
+        assert_eq!(seen, Ok(()));
+    }
+    let unsupported = r#"{"outcome":"unsupported","state":{}}"#;
+    let malformed = r#"{"outcome":false,"state":{}}"#;
+    let absent = r#"{"outcome":"took"}"#;
+    for (last, why, label) in [
+        ("", "no reply from driver", "lost reply"),
+        (answer, "missing driver outcome", "no outcome"),
+        (
+            &format!("{done}|"),
+            "unfinished driver reply",
+            "unfinished line",
+        ),
+        (
+            unsupported,
+            "unsupported driver outcome",
+            "unsupported step",
+        ),
+        (
+            malformed,
+            "unsupported driver outcome",
+            "non-string outcome",
+        ),
+        (absent, "invalid driver state", "no state"),
+    ] {
+        let (status, reply, seen) = send(&ask, &format!("{answer}\n{last}"));
+        assert_eq!(status, Some(101), "bad final reply: {label}");
+        assert_eq!(reply, format!("{answer}\n").into_bytes());
+        let error = seen.expect_err(why);
+        assert!(error.contains(why), "{error}");
+    }
+
+    let (rc, bytes, seen) = send(reset, &format!("{answer}+"));
+    assert_eq!(rc, Some(101), "unsolicited reply");
+    assert_eq!(bytes, format!("{answer}\n").into_bytes());
+    assert!(seen.unwrap_err().contains("extra driver reply"));
+
     let dir = scratch("walk-records");
     let file = dir.join("one.walks");
     let read = |body: &str| {
@@ -973,6 +1026,28 @@ fn driver_logs() {
         Walks::default().add(&dir)
     };
     assert_eq!(read(r#"{"ended":0}"#), Ok(()));
+    let step = r#"{"action":"world::State::arrive","args":[],"state":{}}"#;
+    let trace = format!(r#"[{{"state":{{}}}},{step},{step}]"#);
+    let walk = |steps: &str| format!(r#"{{"steps":{steps},"trace":{trace},"refused":null}}"#);
+    let first = walk(r#"["arrive"]"#);
+    let second = r#"{"steps":[],"trace":[{"state":{}}],"refused":"State::arrive"}"#;
+    let end = r#"{"ended":0}"#;
+    read(&format!("{first}\n{second}\n{end}")).unwrap();
+    let mut list = Walks::default();
+    list.add(&dir).unwrap();
+    list.assert_often("test", 50, &["arrive"]);
+    assert_eq!(list.to_string(), "test: of 2 walks\n  1 arrive\n");
+    for (steps, why) in [
+        (r#"["arrive","arrive"]"#, "padded walk"),
+        (r#"["other"]"#, "invented step"),
+        ("[]", "omitted step"),
+    ] {
+        let wrong = read(&format!("{}\n{end}", walk(steps))).expect_err(why);
+        assert!(wrong.contains("walk steps disagree with trace"), "{wrong}");
+    }
+    let bare = r#"{"steps":["arrive"],"trace":[],"refused":null}"#;
+    let wrong = read(&format!("{bare}\n{end}")).expect_err("missing trace");
+    assert!(wrong.contains("no reset in a walk"), "{wrong}");
     for (body, why) in [
         (r#"{"ended":1,"ended":0}"#, "repeated JSON field"),
         ("{\"ended\":1}\n{\"ended\":0}", "after the driver ended"),

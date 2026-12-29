@@ -29,6 +29,37 @@ fn beside(link: &Path) -> PathBuf {
     link.with_extension("driver")
 }
 
+enum Reply<'a> {
+    Reset,
+    Step { action: &'a str, taken: bool },
+}
+
+/// Only a reset can answer with the initial state alone. A driver that
+/// cannot perform a step says nothing about whether the game would refuse it.
+fn resolved<'a>(request: &'a Value, reply: &Value) -> Result<Reply<'a>, &'static str> {
+    if reply.get("error").is_some() || !reply["state"].is_object() {
+        return Err("invalid driver state");
+    }
+    let taken = match reply.get("outcome") {
+        None if request["op"] == "reset" => true,
+        None => return Err("missing driver outcome"),
+        Some(outcome) if outcome == "took" => true,
+        Some(outcome) if outcome == "refused" => false,
+        Some(_) => return Err("unsupported driver outcome"),
+    };
+    match request["op"].as_str() {
+        Some("reset") if taken => Ok(Reply::Reset),
+        Some("step") => {
+            let action = request["action"]
+                .as_str()
+                .filter(|s| !short(s).is_empty())
+                .ok_or("missing driver action")?;
+            Ok(Reply::Step { action, taken })
+        }
+        _ => Err("unexpected driver operation"),
+    }
+}
+
 /// Hands each line of spock to the driver and each answer back. It writes a file of JSON lines: with
 /// which arguments the driver began, for each walk which steps were done and the walk itself, as
 /// `spock trace` reads it, and how the driver ended.
@@ -56,6 +87,7 @@ pub fn relay() -> ! {
         }
     };
     let mut invalid = None;
+    let mut unfinished = None;
     let mut read = |line: &str| match crate::reported::value(line) {
         Ok(value) => Some(value),
         Err(why) => {
@@ -64,44 +96,83 @@ pub fn relay() -> ! {
         }
     };
     for line in std::io::stdin().lock().lines() {
-        let line = line.unwrap();
+        let Ok(line) = line else {
+            unfinished = Some("unreadable request");
+            break;
+        };
         // Neither the driver nor spock must act on the last of two keys.
         let Some(request) = read(&line) else { break };
-        // One that is gone has no answer either, which is seen below.
-        let _ = writeln!(asks, "{line}");
+        let sent = writeln!(asks, "{line}");
         if request["op"] == "quit" {
             break;
         }
-        let mut answer = String::new();
-        if answers.read_line(&mut answer).unwrap() == 0 {
+        if sent.is_err() {
+            unfinished = Some("driver gone before request");
             break;
         }
-        let Some(reply) = read(&answer) else { break };
-        print!("{answer}");
-        std::io::stdout().flush().unwrap();
-        let state = &reply["state"];
-        if request["op"] == "reset" {
-            let begins = Walk {
-                trace: vec![json!({"state": state})],
-                refused: None,
-            };
-            ends(walk.replace((BTreeSet::new(), begins)));
-        } else if let (Some(action), Some((steps, walk))) = (request["action"].as_str(), &mut walk)
-        {
-            let took = reply["outcome"].as_str().unwrap_or("took") == "took";
-            walk.refused = (!took).then(|| action.to_owned());
-            if took {
-                steps.insert(action.rsplit("::").next().unwrap().to_owned());
-                let line = json!({"action": action, "args": request["args"], "state": state});
-                walk.trace.push(line);
+        let mut answer = String::new();
+        match answers.read_line(&mut answer) {
+            Ok(0) => {
+                unfinished = Some("no reply from driver");
+                break;
             }
+            Err(_) => {
+                unfinished = Some("unreadable driver reply");
+                break;
+            }
+            Ok(_) if !answer.ends_with('\n') => {
+                unfinished = Some("unfinished driver reply");
+                break;
+            }
+            Ok(_) => {}
+        }
+        let Some(reply) = read(&answer) else { break };
+        let state = &reply["state"];
+        match resolved(&request, &reply) {
+            Ok(Reply::Reset) => {
+                let begins = Walk {
+                    trace: vec![json!({"state": state})],
+                    refused: None,
+                };
+                ends(walk.replace((BTreeSet::new(), begins)));
+            }
+            Ok(Reply::Step { action, taken }) => {
+                let Some((steps, walk)) = &mut walk else {
+                    unfinished = Some("driver step before reset");
+                    break;
+                };
+                walk.refused = (!taken).then(|| action.to_owned());
+                if taken {
+                    steps.insert(short(action).to_owned());
+                    let line = json!({"action": action, "args": request["args"], "state": state});
+                    walk.trace.push(line);
+                }
+            }
+            Err(why) => {
+                unfinished = Some(why);
+                break;
+            }
+        }
+        let mut output = std::io::stdout().lock();
+        let sent = write!(output, "{answer}").and_then(|_| output.flush());
+        if sent.is_err() {
+            unfinished = Some("cannot deliver driver reply");
+            break;
         }
     }
     ends(walk);
     drop(asks);
-    if invalid.is_some() {
-        drop(answers);
+    // Close the request pipe first. A clean exit cannot stand in for
+    // an answer or erase an unsolicited one at the end of the stream.
+    if invalid.is_none() && unfinished.is_none() {
+        match answers.fill_buf() {
+            Ok([]) => {}
+            Ok(_) => unfinished = Some("extra driver reply"),
+            Err(_) => unfinished = Some("unreadable driver reply"),
+        }
     }
+    drop(answers);
+    let invalid = invalid.or_else(|| unfinished.map(str::to_owned));
     let ended = child.wait().unwrap().code();
     if let Some(why) = invalid {
         write(json!({"ended": ended, "invalid": why}));
@@ -132,6 +203,44 @@ fn files(folder: &Path) -> impl Iterator<Item = impl Iterator<Item = Result<Valu
     })
 }
 
+/// A step is credited once per walk, however many times it was taken.
+fn short(action: &str) -> &str {
+    action.rsplit("::").next().unwrap()
+}
+
+fn names(line: &Value) -> Result<BTreeSet<&str>, &'static str> {
+    let stated = line["steps"].as_array().ok_or("no steps in a walk")?;
+    let trace = line["trace"].as_array().ok_or("no trace in a walk")?;
+    let (begin, rest) = trace.split_first().ok_or("no reset in a walk")?;
+    if begin.as_object().is_none_or(|o| o.len() != 1) || !begin["state"].is_object() {
+        return Err("invalid reset in a walk");
+    }
+    let valid = |v: &Value| v.as_str().is_some_and(|s| !short(s).is_empty());
+    let last = line.get("refused").ok_or("missing last outcome")?;
+    if line.as_object().is_none_or(|o| o.len() != 3) || !(last.is_null() || valid(last)) {
+        return Err("invalid walk record");
+    }
+    let mut taken = BTreeSet::new();
+    for step in rest {
+        if step.as_object().is_none_or(|o| o.len() != 3)
+            || !step["state"].is_object()
+            || !step
+                .get("args")
+                .is_some_and(|a| a.is_array() || a.is_null())
+            || !valid(&step["action"])
+        {
+            return Err("invalid step in a walk");
+        }
+        taken.insert(short(step["action"].as_str().unwrap()));
+    }
+    // The writer uses an ordered set. The summary may neither pad nor omit a step.
+    let actual = taken.iter().copied().map(Some);
+    if stated.iter().map(Value::as_str).ne(actual) {
+        return Err("walk steps disagree with trace");
+    }
+    Ok(taken)
+}
+
 impl Walks {
     /// Adds what the relays in `folder` have written. For a driver that did not end well, or never,
     /// it is an error.
@@ -160,10 +269,10 @@ impl Walks {
                     ended = Some(status.as_i64());
                     continue;
                 }
-                let done = line["steps"].as_array().ok_or("no steps in a walk")?;
+                let done = names(&line)?;
                 *walks += 1;
                 for step in done {
-                    *steps.entry(step.as_str().unwrap().to_owned()).or_default() += 1;
+                    *steps.entry(step.to_owned()).or_default() += 1;
                 }
             }
             match ended {
@@ -195,7 +304,7 @@ impl Walks {
         let (walks, done) = self.0.get(args).expect("walks with these arguments");
         for step in steps {
             let times = done.get(*step).copied().unwrap_or(0);
-            let enough = times * 100 >= percent * walks;
+            let enough = *walks > 0 && times * 100 >= percent * walks;
             assert!(enough, "{step}: {times} of {walks} walks\n{self}");
         }
     }
@@ -231,6 +340,7 @@ pub fn walk(folder: &Path, args: &str, number: usize) -> Option<Walk> {
         (begins["args"] == args).then_some(file)
     });
     let mut walk = of_it.next()?.nth(number.checked_sub(1)?)?.ok()?;
+    names(&walk).ok()?;
     let refused = walk["refused"].as_str().map(str::to_owned);
     let trace = std::mem::take(walk["trace"].as_array_mut()?);
     Some(Walk { trace, refused })

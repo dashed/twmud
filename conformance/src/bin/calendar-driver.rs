@@ -136,7 +136,7 @@ fn main() {
             (Some("quit"), _, _) => break,
             _ => panic!("no such request: {request}"),
         }
-        println!("{}", json!({"state": driver.state()}));
+        println!("{}", json!({"outcome": "took", "state": driver.state()}));
         std::io::stdout().flush().unwrap();
     }
 }

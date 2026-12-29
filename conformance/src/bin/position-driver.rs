@@ -62,7 +62,7 @@ fn main() {
             "paralysed": condition.paralysed,
             "mounted": condition.mounted,
         });
-        println!("{}", json!({"state": state}));
+        println!("{}", json!({"outcome": "took", "state": state}));
         std::io::stdout().flush().unwrap();
     }
 }
