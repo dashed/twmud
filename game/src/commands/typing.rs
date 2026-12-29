@@ -192,3 +192,60 @@ fn typed_out(bytes: &[u8]) -> (Vec<u8>, Option<u8>) {
 pub(crate) fn is_line_end(byte: u8) -> bool {
     matches!(byte, b'\n' | b'\r')
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// A two-byte previous line is long enough to contain two matches.
+    fn change(last_match: bool) {
+        let first = kani::any::<u8>();
+        let second = kani::any::<u8>();
+        let old = kani::any::<u8>();
+        let new = kani::any::<u8>();
+        let typed = Typing {
+            last: vec![first, second],
+            ..Typing::default()
+        };
+        assert!(is_line_end(first) == matches!(first, 10 | 13));
+        assert!(typed.meant(vec![b'!']) == Some(vec![first, second]));
+        assert!(typed.meant(vec![b'!', old]) == Some(vec![b'!', old]));
+        assert!(typed.meant(vec![b'^']).is_none());
+        let mut got = typed.meant(vec![b'^', old, b'^', new]);
+        let twice = old != b'^' && first == old && second == old;
+        kani::cover!(twice && new != old, "two different places to change");
+        kani::cover!(got.is_none(), "no match");
+        kani::cover!(old == b'^', "an empty word");
+        kani::cover!(
+            old != b'^' && first != old && second == old,
+            "only the second"
+        );
+        if last_match && twice {
+            got = Some(vec![first, new]);
+        }
+        let wanted = if old == b'^' {
+            // The first two carets touch. Insert the rest in front.
+            Some(vec![b'^', new, first, second])
+        } else if old == first {
+            Some(vec![new, second])
+        } else if old == second {
+            Some(vec![first, new])
+        } else {
+            None
+        };
+        assert!(got == wanted);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn a_correction_replaces_the_first_match() {
+        change(false);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    #[kani::should_panic]
+    fn changing_the_last_match_is_noticed() {
+        change(true);
+    }
+}

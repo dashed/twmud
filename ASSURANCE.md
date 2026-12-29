@@ -938,6 +938,14 @@ player who goes on changing, and may promise this and no more:
   those who have the level or the trust, the group and the position, and can move, and tells all others
   the first that they lack. Shown: `commands::interpret` asks it for each command, and the table has the
   needs of the C++ server. Only read: what `server::acting` says of somebody in the world.
+  Kani checks each possible line-ending byte. With a two-byte previous line it
+  checks a repeat and a one-byte search and replacement, including an empty search
+  at two adjacent carets. Changing the second match is caught. The paired input
+  driver checks full lines, long lines, their division into reads and a repeat
+  after a correction.
+  Kani checks all 256 initial bytes for the three short commands. For each of
+  those three it checks that the next byte belongs to the argument, for every
+  nonzero byte. Losing the short form of Think is caught.
   For every command number, Kani checks the table used by `settings::turns` against the bits
   in `structs.h`. It rejects an exchange of the bits for sharing and taking gold. The shared
   commands story also reads the selected flags and compares the two saves.

@@ -1323,10 +1323,14 @@ commands	live	suite	commands::the_table_is_the_servers	ok	any
 commands	live	suite	commands::every_word_selects_what_it_does_in_the_server	ok	any
 commands	live	suite	commands::short_words_keep_their_meaning	ok	any
 commands	live	suite	commands::a_line_goes_the_same_way	ok	any
+commands	proof	kani	game::commands::line::proofs::a_mark_and_its_very_next_byte	proved	linux
+commands	proof	kani	game::commands::line::proofs::requiring_a_space_after_think_is_noticed	refuted	linux
 commands	live	suite	commands::who_may_use_a_command_is_the_same_in_every_case	ok	any
 commands	live	suite	commands::any_two_have_their_turns_in_the_same_order	ok	any
 commands	trace	suite	commands::both_do_what_the_spec_says	ok	any
 commands	live	suite	commands::bytes_become_the_same_lines	ok	any
+commands	proof	kani	game::commands::typing::proofs::a_correction_replaces_the_first_match	proved	linux
+commands	proof	kani	game::commands::typing::proofs::changing_the_last_match_is_noticed	refuted	linux
 commands	live	suite	commands::reads_make_no_difference_to_the_lines	ok	any
 commands	live	suite	commands::an_alias_that_leads_to_itself_ends	ok	any
 commands	live	suite	commands::whoever_takes_a_line_keeps_it	ok	any

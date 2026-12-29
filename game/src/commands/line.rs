@@ -246,3 +246,38 @@ fn first_word(line: &[u8]) -> (Vec<u8>, &[u8]) {
     let word = &word[..word.len().min(LONGEST_WORD)];
     (word.to_ascii_lowercase(), rest)
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    fn signs(split: impl FnOnce(u8) -> bool) {
+        let first = kani::any::<u8>();
+        let next = kani::any::<u8>();
+        kani::cover!(first == 39 && next == b'A', "say");
+        kani::cover!(first == 58 && next == b'w', "emote");
+        kani::cover!(first == 59 && next == b'h', "think");
+        kani::cover!(first == b'w', "ordinary word");
+        let alone = matches!(first, 39 | 58 | 59);
+        assert!(split(first) == alone);
+        if alone && next != 0 {
+            let text = [b' ', first, next];
+            let words = Words::of(Line::of(&text)).unwrap();
+            assert!(words.word.as_slice() == [first]);
+            assert!(words.argument == [next]);
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn a_mark_and_its_very_next_byte() {
+        signs(is_shorthand);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    #[kani::should_panic]
+    fn requiring_a_space_after_think_is_noticed() {
+        signs(|first| first != b';' && is_shorthand(first));
+    }
+}
