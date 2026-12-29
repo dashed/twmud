@@ -299,9 +299,8 @@ static int ends_with(const char *path, const char *end)
     return length > tail && !strcmp(path + length - tail, end);
 }
 
-/* Of a file, of a folder with files of the watched character, or of the backups of all. Rust on macOS
- * uses fcntl, and is not seen here. */
-static int my_fsync(int fd)
+/* Of a file, of a folder with files of the watched character, or of the backups of all. */
+static int watch_flush(int fd, int (*flush)(int))
 {
     char path[1024], players[1024], gods[1024], mail[1024], here[1024];
 #ifdef __APPLE__
@@ -324,9 +323,41 @@ static int my_fsync(int fd)
                 (watch[0] == '.' && getcwd(here, sizeof here) && !strcmp(path, here));
     }
     int n = of_it ? begin(NULL, watch) : begin(path, NULL);
-    return end(n, "fsync", path, NULL, fails(n, path, NULL) ? -1 : REAL(fsync)(fd));
+    return end(n, "fsync", path, NULL, fails(n, path, NULL) ? -1 : flush(fd));
 }
+
+static int my_fsync(int fd) { return watch_flush(fd, REAL(fsync)); }
 INTERPOSE(my_fsync, fsync);
+
+#ifdef __APPLE__
+/* Rust's File::sync_all uses F_FULLFSYNC here. Keep this the operation the
+ * program asked for, with the same recorder and fault points as fsync. */
+static int full_flush(int fd) { return fcntl(fd, F_FULLFSYNC); }
+
+__attribute__((used)) static int watch_full_flush(int fd)
+{
+    return watch_flush(fd, full_flush);
+}
+
+/* fcntl is variadic. Other commands take no extra argument, an integer,
+ * or a pointer. Pass all of them straight on, without fetching a vararg
+ * that need not exist or changing the caller's registers or stack. */
+#define AS_TEXT_(n) #n
+#define AS_TEXT(n) AS_TEXT_(n)
+extern int fileops_fcntl(int, int, ...);
+__asm__(".text\n.p2align 2\n.private_extern _fileops_fcntl\n_fileops_fcntl:\n"
+#if defined(__aarch64__)
+        "cmp w1, #" AS_TEXT(F_FULLFSYNC) "\n"
+        "b.ne 1f\nb _watch_full_flush\n1: b _fcntl\n"
+#elif defined(__x86_64__)
+        "cmpl $" AS_TEXT(F_FULLFSYNC) ", %esi\n"
+        "jne 1f\njmp _watch_full_flush\n1: jmp _fcntl\n"
+#else
+#error "missing Darwin fcntl argument forwarding"
+#endif
+);
+INTERPOSE(fileops_fcntl, fcntl);
+#endif
 
 static FILE *my_fopen(const char *path, const char *mode)
 {
