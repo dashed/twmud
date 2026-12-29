@@ -333,8 +333,54 @@ impl Game {
             *self = Game::starting(self.program.clone(), self.watched.take(), self.local_time);
         }
         self.ask(&format!("new {seed}"));
+        self.clear_history();
         self.offers.clear();
         self.last = 0;
+    }
+
+    /// Only between histories, after the last disconnect can no longer write.
+    /// The recorder and its faults belong to the game, never to this cleanup.
+    fn clear_history(&self) {
+        use std::io::{ErrorKind, Result};
+
+        fn clear(folder: &Path) -> Result<()> {
+            let entries = fs::read_dir(folder)?.collect::<Result<Vec<_>>>()?;
+            for entry in entries {
+                let kind = entry.file_type()?;
+                if kind.is_dir() {
+                    clear(&entry.path())?;
+                } else if kind.is_file() {
+                    fs::remove_file(entry.path())?;
+                }
+            }
+            Ok(())
+        }
+
+        let lib = self.world.lib();
+        assert!(fs::symlink_metadata(&lib).unwrap().is_dir());
+        for name in ["players.d", "gods.d", "eqlist.d", "trackchar.list"] {
+            let path = lib.join(name);
+            let kind = match fs::symlink_metadata(&path) {
+                Ok(info) => info.file_type(),
+                Err(error)
+                    if error.kind() == ErrorKind::NotFound
+                        && matches!(name, "eqlist.d" | "trackchar.list") =>
+                {
+                    continue;
+                }
+                Err(error) => panic!("checking {name} between histories: {error}"),
+            };
+            if kind.is_symlink() {
+                continue;
+            }
+            if name == "trackchar.list" {
+                assert!(kind.is_file());
+                fs::remove_file(path).unwrap();
+            } else {
+                assert!(kind.is_dir());
+                clear(&path).unwrap();
+            }
+        }
     }
 
     /// The server is gone at once, and one like it starts with the saves that there are.

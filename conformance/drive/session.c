@@ -12,8 +12,8 @@
  *                          motd, imotd, story
  *   greeting               read the next greeting without a connection
  *   making                 the tables of char_create.c: see making() below
- *   new SEED               start again: nobody is connected, and nobody has a character. The
- *                          random numbers for line number N of client C come from SEED, C and N
+ *   new SEED               disconnect everyone. Game::start_again clears their files afterwards.
+ *                          Random numbers for line N of client C come from SEED, C and N
  *   door WHAT VALUE        who may come in: locked (WizLock), lawful, newcomers (AUTH_PLAYER),
  *                          players (player_count), or passwords, where 0 is the option -n
  *   ban SITE TYPE          a site is banned (ban.c)
@@ -638,8 +638,6 @@ static void start_again(void)
     now = START;
     TrackingSystem.~CharTracker();
     new (&TrackingSystem) CharTracker;
-    if (system("find players.d gods.d eqlist.d trackchar.list -type f -delete 2>/dev/null"))
-        ;
 }
 
 /* What @set writes, by its names. */
