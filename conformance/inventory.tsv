@@ -97,10 +97,10 @@ command	advance	95	do_advance	Dead	0	advance	ad	-	unobserved	sweep	-
 command	accuse	96	do_action	Sitting	0	-	ac	-	unobserved	-	-
 command	grin	97	do_action	Resting	0	-	gri	-	unobserved	-	-
 command	bow	98	do_action	Standing	0	-	bow	-	unobserved	-	-
-command	open	99	do_open	Sitting	0	-	op	-	unobserved	sweep	-
-command	close	100	do_close	Sitting	0	-	cl	-	characterized	game::what_is_of_no_kind_is_no_key sweep	-
-command	lock	101	do_lock	Sitting	0	-	loc	-	characterized	game::what_is_of_no_kind_is_no_key sweep	-
-command	unlock	102	do_unlock	Sitting	0	-	un	-	characterized	game::what_is_of_no_kind_is_no_key sweep	-
+command	open	99	do_open	Sitting	0	-	op	-	rust	stories::commands_do_the_same sweep	-
+command	close	100	do_close	Sitting	0	-	cl	-	rust	game::what_is_of_no_kind_is_no_key stories::commands_do_the_same sweep	-
+command	lock	101	do_lock	Sitting	0	-	loc	-	rust	game::what_is_of_no_kind_is_no_key stories::commands_do_the_same sweep	-
+command	unlock	102	do_unlock	Sitting	0	-	un	-	rust	game::what_is_of_no_kind_is_no_key stories::commands_do_the_same sweep	-
 command	leave	103	do_leave	Standing	0	-	le	-	unobserved	sweep	-
 command	applaud	104	do_action	Resting	0	-	ap	-	unobserved	-	-
 command	blush	105	do_action	Resting	0	-	bl	-	unobserved	-	-
@@ -695,13 +695,13 @@ mob special	web_slinger	-	web_slinger	-	-	-	-	21111	unobserved	-	-
 object program	fight	-	oprog_fight_trigger	-	-	-	-	4	unobserved	-	-
 object program	remove	-	oprog_remove_trigger	-	-	-	-	4	unobserved	-	-
 object program	wear	-	oprog_wear_trigger	-	-	-	-	4	unobserved	-	-
-object special	astral_berry	-	astral_berry	-	-	-	-	552	unobserved	-	-
-object special	board	-	board	-	-	-	-	3092-3099 3225-3237 25102	unobserved	-	-
-object special	genie_lamp	-	genie_lamp	-	-	-	-	30052 30431-30438	unobserved	-	-
-object special	mirror	-	mirror	-	-	-	-	30041	unobserved	-	-
-object special	obj_hero_ring	-	obj_hero_ring	-	-	-	-	3206	unobserved	-	-
-object special	portal	-	portal	-	-	-	-	382-383	unobserved	-	-
-object special	stones	-	stones	-	-	-	-	30042	unobserved	-	-
+object special	astral_berry	-	astral_berry	-	-	-	-	552	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
+object special	board	-	board	-	-	-	-	3092-3099 3225-3237 25102	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same boards::a_board_conforms_to_its_model_in_cpp boards::a_board_conforms_to_its_model_in_rust boards::said::everybody_reads_the_same_of_a_board port::a_message_stays_on_the_board	-
+object special	genie_lamp	-	genie_lamp	-	-	-	-	30052 30431-30438	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
+object special	mirror	-	mirror	-	-	-	-	30041	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
+object special	obj_hero_ring	-	obj_hero_ring	-	-	-	-	3206	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::hero::the_ring_of_the_hero_goes_where_it_does_in_the_server	-
+object special	portal	-	portal	-	-	-	-	382-383	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
+object special	stones	-	stones	-	-	-	-	30042	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
 old mob program	act	-	mprog_act_trigger	-	-	-	-	160 699 2999 3016 3072-3073 5402 5404 5406-5412 5421 5423 5426 5429-5431 5436 5440 5443 5445 16701 18656 25000 32218-32219 32229 32307 32444 32575	unobserved	-	-
 old mob program	all_greet	-	mprog_greet_trigger	-	-	-	-	143 160-161 320 327 329 336-337 340-341 351 355 359 1184 3280 4131 5443 30031	unobserved	-	-
 old mob program	bribe	-	mprog_bribe_trigger	-	-	-	-	699 3016 3061 3065 3072-3073 5413 7500 18216 30007	unobserved	-	-
@@ -715,20 +715,20 @@ old mob program	rand	-	mprog_random_trigger	-	-	-	-	1 6 150 699 1170 1176 2999-3
 old mob program	speech	-	mprog_speech_trigger	-	-	-	-	161 359 581 699 3015-3016 3074 3160 4008 5400 5402 5408 5415 5417 5421 5426 16700-16701 30007 32200	unobserved	-	-
 old mob program	weather	-	mprog_weather_trigger	-	-	-	-	5408 5447	characterized	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	-
 room program	command	-	rprog_command_trigger	-	-	-	-	1820 33300 33338 33396	unobserved	-	-
-room special	Donation	-	Donation	-	-	-	-	2625	unobserved	-	-
-room special	Fountain	-	Fountain	-	-	-	-	453 1514 1819 3005 3141 3606 5234 8071 10204 10315 10400 10500 11014 13518 35036	unobserved	-	-
-room special	bank	-	bank	-	-	-	-	2638 13521	unobserved	-	-
-room special	clan_altar	-	clan_altar	-	-	-	-	10620 10657	unobserved	-	-
-room special	clan_donation_shop	-	clan_donation_shop	-	-	-	-	10422 10622	unobserved	-	-
-room special	clan_forger	-	clan_forger	-	-	-	-	9	unobserved	-	-
-room special	clan_restring_shop	-	clan_restring_shop	-	-	-	-	3195 10421 10517 10621 10656	unobserved	-	-
-room special	dump	-	dump	-	-	-	-	1 3 3030 13547	unobserved	-	-
-room special	guild_bank	-	guild_bank	-	-	-	-	2637	unobserved	-	-
+room special	Donation	-	Donation	-	-	-	-	2625	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same	-
+room special	Fountain	-	Fountain	-	-	-	-	453 1514 1819 3005 3141 3606 5234 8071 10204 10315 10400 10500 11014 13518 35036	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::meals::everybody_eats_and_drinks_as_in_the_server gods::a_fountain_gives_the_most_that_a_god_can_set telling::lent::whoever_begs_is_lent_the_same	-
+room special	bank	-	bank	-	-	-	-	2638 13521	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::bank::the_bank_keeps_gold_as_the_servers_does	-
+room special	clan_altar	-	clan_altar	-	-	-	-	10620 10657	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::clans::the_keeps_take_and_change_what_the_servers_do	-
+room special	clan_donation_shop	-	clan_donation_shop	-	-	-	-	10422 10622	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::clans::a_clan_sells_the_same_copies clans::the_clan_behind_the_last_has_no_store	-
+room special	clan_forger	-	clan_forger	-	-	-	-	9	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::clans::the_forger_makes_the_same_weapons clans::a_forged_weapon_has_no_sixth_effect	-
+room special	clan_restring_shop	-	clan_restring_shop	-	-	-	-	3195 10421 10517 10621 10656	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::clans::the_keeps_take_and_change_what_the_servers_do	-
+room special	dump	-	dump	-	-	-	-	1 3 3030 13547	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::counters::a_dump_thanks_as_the_servers_does	-
+room special	guild_bank	-	guild_bank	-	-	-	-	2637	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same treasury::the_treasury_conforms_to_its_model treasury::the_bank_of_the_guilds_loses_nothing	-
 room special	morgue_shops	-	morgue_shops	-	-	-	-	3031	unobserved	-	-
-room special	pawnshop	-	pawnshop	-	-	-	-	2633	unobserved	-	-
-room special	pet_shops	-	pet_shops	-	-	-	-	2631 13530	unobserved	-	-
-room special	pray_for_items	-	pray_for_items	-	-	-	-	3054	unobserved	-	-
-room special	storeroom	-	storeroom	-	-	-	-	363	unobserved	-	-
+room special	pawnshop	-	pawnshop	-	-	-	-	2633	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::counters::a_pawnshop_gives_what_the_servers_does	-
+room special	pet_shops	-	pet_shops	-	-	-	-	2631 13530	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same pets::nobody_buys_somebody_who_plays	-
+room special	pray_for_items	-	pray_for_items	-	-	-	-	3054	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
+room special	storeroom	-	storeroom	-	-	-	-	363	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same	-
 zone program	arena	-	zprog_arena_trigger	-	-	-	-	16 142	unobserved	-	-
 zone program	death	-	zprog_death_trigger	-	-	-	-	16 142	unobserved	-	-
 zone program	track	-	zprog_track_trigger	-	-	-	-	11	unobserved	-	-
