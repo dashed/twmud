@@ -91,3 +91,56 @@ fn thanks(game: &mut impl carrying::Scene, who: CharacterId, worth: u32) {
     let new = Purse::Outside(Outside::New);
     game.world_mut().pay_what_fits(new, who, worth);
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+    use crate::world::code::Coded;
+    use crate::world::making;
+    use crate::world::number::ItemNumber;
+
+    fn total(count: impl FnOnce(u32, &Item) -> u32) {
+        let before: u32 = kani::any();
+        let kind: i8 = kani::any();
+        let price: i32 = kani::any();
+        kani::cover!(
+            before > 1 && kind == 2 && price > 0,
+            "a scroll after a gift"
+        );
+        kani::cover!(before > 1 && price <= 0, "a thing with no price");
+        kani::cover!(kind != 2 && price == 1, "the smallest gift");
+        kani::cover!(kind != 2 && price > 4000, "the most a gift brings");
+        kani::cover!(before == u32::MAX && kind != 2 && price > 0, "a full total");
+
+        let mut item = making::of_no_kind(ItemNumber::NONE);
+        item.kind = Coded::from_number(kind);
+        item.cost = price;
+        let expected = match (kind, price) {
+            (2, _) | (_, ..=0) => 1,
+            (_, 1..=7) => u64::from(before) + 1,
+            (_, 8..=3999) => u64::from(before) + (price / 4) as u64,
+            _ => u64::from(before) + 1000,
+        };
+        assert!(u64::from(count(before, &item)) == expected.min(u64::from(u32::MAX)));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(28)]
+    fn a_scroll_resets_the_reward_for_the_whole_load() {
+        total(with);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(28)]
+    #[kani::should_panic]
+    fn adding_for_a_scroll_instead_is_noticed() {
+        total(|before, item| {
+            let after = with(before, item);
+            if item.kind.number() == 2 {
+                before.saturating_add(after)
+            } else {
+                after
+            }
+        });
+    }
+}

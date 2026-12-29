@@ -1942,8 +1942,12 @@ shops	proof	kani	game::monsters::mending::proofs::each_mender_has_one_rate_and_o
 gods	live	suite	stories::the_game_ends_when_a_god_says_so	ok	any
 gods	live	suite	stories::gods_do_players_a_favor	ok	any
 walk	live	suite	gateways::every_pool_leads_where_it_does_in_the_server	ok	any
+walk	proof	kani	game::gateways::proofs::only_a_portal_takes_its_destination_from_the_item	proved	linux
+walk	proof	kani	game::gateways::proofs::a_portal_that_uses_the_fourth_value_is_noticed	refuted	linux
 bank	live	suite	telling::bank::the_bank_keeps_gold_as_the_servers_does	ok	any
 counters	live	suite	telling::counters::a_dump_thanks_as_the_servers_does	ok	any
+counters	proof	kani	game::dump::proofs::a_scroll_resets_the_reward_for_the_whole_load	proved	linux
+counters	proof	kani	game::dump::proofs::adding_for_a_scroll_instead_is_noticed	refuted	linux
 counters	live	suite	telling::counters::a_morgue_sells_what_the_servers_does	ok	any
 counters	live	suite	telling::counters::a_pawnshop_gives_what_the_servers_does	ok	any
 rent	live	suite	telling::rent::an_inn_keeps_what_the_servers_does	ok	any
@@ -2048,6 +2052,8 @@ doors	live	suite	doors::every_door_and_container_works_as_in_the_server	ok	any
 doors	live	suite	doors::a_door_has_one_name_on_both_sides	ok	any
 doors	live	suite	doors::somebody_works_doors_as_in_the_server	ok	any
 doors	proof	kani	game::doors::proofs::only_a_closed_lock_with_a_keyhole_can_yield	proved	linux
+doors	proof	kani	game::doors::proofs::what_can_be_opened_and_which_bits_change	proved	linux
+doors	proof	kani	game::doors::proofs::refusing_to_unlock_an_open_chest_is_noticed	refuted	linux
 movement	trace	suite	movement::groups_conform	ok	any
 movement	trace	suite	movement::wrong_groups_are_refused	ok	any
 movement	model	group	Group.cfg	ok	any

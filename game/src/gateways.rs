@@ -239,3 +239,57 @@ fn goes(scene: &mut (impl Stage + Eyes), texts: &Texts, who: CharacterId, to: Ro
         scene.act(&Act::new(text, who).hidden(), To::Room);
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+    use crate::world::making;
+
+    /// All four values vary independently. Only the two portals read a destination from the item.
+    fn destinations(read: impl FnOnce(&mut Item) -> Option<Gateway>) {
+        let kind: i32 = kani::any();
+        let values: [i32; 4] = kani::any();
+        kani::cover!(
+            kind == 382 && values[2] < 0,
+            "a portal to a negative number"
+        );
+        kani::cover!(
+            kind == 383 && values[2] != values[3],
+            "a distinct fourth value"
+        );
+        kani::cover!(kind == 30041, "a mirror");
+        kani::cover!(kind == 30042, "a stone pool");
+        kani::cover!(kind == -1, "an item of no kind");
+
+        let mut item = making::of_no_kind(ItemNumber(kind));
+        item.values = values;
+        let found = match read(&mut item) {
+            Some(Gateway::Thing(texts, to)) => Some((texts.word, to.0)),
+            Some(Gateway::Pool(..)) => panic!("a thing became a monster"),
+            None => None,
+        };
+        let expected: Option<(&[u8], i64)> = match kind {
+            382 | 383 => Some((b"portal", i64::from(values[2]))),
+            30041 => Some((b"mirror", 30036)),
+            30042 => Some((b"pool", 30006)),
+            _ => None,
+        };
+        assert!(found == expected);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn only_a_portal_takes_its_destination_from_the_item() {
+        destinations(|item| Gateway::of_item(item));
+    }
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    #[kani::should_panic]
+    fn a_portal_that_uses_the_fourth_value_is_noticed() {
+        destinations(|item| {
+            item.values.swap(2, 3);
+            Gateway::of_item(item)
+        });
+    }
+}

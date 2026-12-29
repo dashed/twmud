@@ -623,6 +623,69 @@ fn read_behind(stage: &mut impl Stage, behind: RoomId, way: Direction, happens: 
 mod proofs {
     use super::*;
 
+    /// These are the bits used in act.move.c. A box can be unlocked while open.
+    fn doors_and_boxes(accepts: impl FnOnce(Lid, Work) -> bool) {
+        let work = match kani::any::<u8>() {
+            0 => Work::Open,
+            1 => Work::Close,
+            2 => Work::Lock,
+            _ => Work::Unlock,
+        };
+        let key = match kani::any::<u8>() {
+            0 => Key::None,
+            1 => Key::Missing,
+            _ => Key::AtHand,
+        };
+        let has_key = key == Key::AtHand;
+        let door = DoorFlags(kani::any());
+        let chest = ContainerFlags(kani::any());
+        let front = Lid {
+            opens: door.has(DoorFlags::ISDOOR),
+            closed: door.has(DoorFlags::CLOSED),
+            locked: door.has(DoorFlags::LOCKED),
+            key,
+        };
+        let lid = Lid {
+            opens: chest.has(ContainerFlags::CLOSEABLE),
+            closed: chest.has(ContainerFlags::CLOSED),
+            locked: chest.has(ContainerFlags::LOCKED),
+            key,
+        };
+        // A door carries closed and locked in bits 2 and 4, a chest in bits 4 and 8.
+        let (d, c) = (door.0, chest.0);
+        let (door_ok, chest_ok, next_door, next_chest) = match work {
+            Work::Open => (d & 7 == 3, c & 13 == 5, d & !2, c & !4),
+            Work::Close => (d & 3 == 1, c & 5 == 1, d | 2, c | 4),
+            Work::Lock => (d & 7 == 3 && has_key, c & 12 == 4 && has_key, d | 4, c | 8),
+            Work::Unlock => (d & 7 == 7 && has_key, c & 8 == 8 && has_key, d & !4, c & !8),
+        };
+        kani::cover!(work == Work::Open && door_ok && chest_ok, "open both");
+        kani::cover!(work == Work::Close && door_ok && chest_ok, "close both");
+        kani::cover!(work == Work::Lock && door_ok && chest_ok, "lock both");
+        kani::cover!(work == Work::Unlock && door_ok && chest_ok, "unlock both");
+        kani::cover!(work == Work::Unlock && c == 8 && chest_ok, "an open chest");
+        kani::cover!(work == Work::Lock && key == Key::Missing, "a missing key");
+        assert!(door_refuses(front, work).is_none() == door_ok);
+        assert!(accepts(lid, work) == chest_ok);
+        assert!(work.on_door(door).0 == next_door);
+        assert!(work.on_container(chest).0 == next_chest);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn what_can_be_opened_and_which_bits_change() {
+        doors_and_boxes(|lid, work| container_refuses(lid, work).is_none());
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    #[kani::should_panic]
+    fn refusing_to_unlock_an_open_chest_is_noticed() {
+        doors_and_boxes(|lid, work| {
+            (work != Work::Unlock || lid.closed) && container_refuses(lid, work).is_none()
+        });
+    }
+
     /// No later obstacle is reported in place of the first one.
     #[kani::proof]
     fn only_a_closed_lock_with_a_keyhole_can_yield() {

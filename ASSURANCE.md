@@ -521,6 +521,11 @@ player who goes on changing, and may promise this and no more:
   a monster, and near the end of the number. Of a player who dies both servers leave the same in
   hand, in the bank and in the corpse, on both sides of each level where that changes. Whatever is
   refused changes nothing in the whole world.
+- **The dump.** Kani checks what one item adds for any previous reward, item type
+  and price. A scroll or an item with no positive price sets the whole reward to one.
+  Adding to the reward for a scroll instead is caught. The proof checks saturation at
+  the Rust limit. It says nothing about a C++ total too large for a signed integer.
+  The comparison still checks the order, the things removed and the payment.
 - **Blackjack** keeps one pack and at most one stake for each person at the table.
   A departure releases the chair. A broken connection alone leaves the hand in play.
   `spec/blackjack.spock` describes this for any number of chairs. With two chairs its
@@ -954,6 +959,10 @@ player who goes on changing, and may promise this and no more:
   Kani checks a reset for every saved exit flag word and every door state. Only the closed
   and locked bits can change. An unknown state keeps both. Losing the secret bit when
   locking a door is detected.
+  Kani checks which commands can open, close, lock or unlock a door or a container
+  for every flag word and key state. It checks which bits each operation changes.
+  The old game lets a key unlock an open chest. A refusal here is caught. The paired
+  comparisons check the words, who has the key and what the other room can see.
   Kani compares the rooms each server clears on a sweep. A sweep by hand and one
   by timer both leave the Void and other zones alone, even when boundaries overlap.
   A new room beyond the last boundary counts towards the last zone but is left alone too.
@@ -974,6 +983,9 @@ player who goes on changing, and may promise this and no more:
   A traveller between rooms does not see a follower made in the old one during the reset.
   Both games show who sees it while crossing by current or teleport. The movement driver
   also refuses a wake in Rust and checks absence during it and room order afterwards.
+  Kani checks the name to type and the destination of a portal, mirror or stone pool
+  for every item number and four values on an otherwise blank item. A portal that reads
+  the fourth value is caught. The stories check the view and the crossing in both games.
   A caller of `room_mut` can move a room to another zone. `making::varied_item` makes something
   without asking for a limit, beside `newcomers` (`World::new_monster` is only for that one, which
   `world-through-its-owner` sees to);
