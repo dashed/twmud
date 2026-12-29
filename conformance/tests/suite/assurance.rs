@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
-use conformance::evidence::{Kind, Need, needs};
+use conformance::evidence::{Id, Kind, Need, needs};
 use conformance::repo;
 
+mod advances;
 mod limits;
 
 /// A line of the table: a guarantee, and how well it is shown.
@@ -78,7 +79,7 @@ fn refuted_claim(outcome: &str) -> (&str, Option<&str>) {
 const REFINES: &str = "::each_step_is_one_of_the_model";
 
 /// What is wrong with the line of the second table that says what carries L5 or L6 for `row`.
-fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
+fn carried(row: &Row, text: &str, evidence: &[Need], named: &mut BTreeSet<Id>) -> Vec<String> {
     let lines = lines::<4>(text);
     let line: Vec<_> = lines.iter().filter(|line| line[0] == row.id).collect();
     let [[_, proved, refuted, refused]] = line[..] else {
@@ -117,23 +118,32 @@ fn carried(row: &Row, text: &str, evidence: &[Need]) -> Vec<String> {
                     // That something else is false of wrong code says nothing about what is proved here.
                     && of.is_none_or(|of| proved.contains(&format!("`{of}`")))
             };
-            if !evidence.iter().any(is_it) {
-                wrong.push(format!("{name} is not there as {outcome}"));
+            let mut matching = evidence.iter().filter(|n| is_it(n));
+            match (matching.next(), matching.next()) {
+                (Some(n), None) if named.insert(n.id.clone()) => {}
+                (None, _) => wrong.push(format!("{name} is not there as {outcome}")),
+                _ => wrong.push(format!("{name} is there twice as {outcome}")),
             }
         }
     }
     wrong
 }
 
-/// What is wrong with the claims of `text`.
-fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
+type Claims<'a> = BTreeMap<&'a str, (Row<'a>, limits::Support<'a>)>;
+
+fn checked<'a>(
+    text: &'a str,
+    reviews: &'a str,
+    evidence: &[Need],
+) -> Result<Claims<'a>, Vec<String>> {
+    let mut claims = BTreeMap::new();
     let mut wrong = Vec::new();
     let mut kinds: BTreeMap<&str, BTreeSet<Kind>> = BTreeMap::new();
     for need in evidence {
         kinds.entry(&need.capability).or_default().insert(need.kind);
     }
     let mut ids = BTreeSet::new();
-    let mut reviews = limits::reviews();
+    let mut reviews = limits::reviews(reviews);
     for row in rows(text) {
         let mut say = |what: &str| wrong.push(format!("{}: {what}", row.id));
         if !ids.insert(row.id) {
@@ -157,6 +167,7 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
             continue;
         };
         let ran = there.contains(&Kind::Trace) || there.contains(&Kind::Live);
+        let mut named = BTreeSet::new();
         let [cpp, _] = row.now;
         if cpp.is_some_and(|level| level > 3) {
             say("the C++ server stops at L3");
@@ -166,7 +177,7 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
                 1 | 2 | 6 if !there.contains(&Kind::Model) => say("no model"),
                 3.. if !ran => say("nothing ran the program"),
                 4 if !there.contains(&Kind::Refused) => say("nothing shows what does not compile"),
-                5 | 6 => carried(&row, text, evidence)
+                5 | 6 => carried(&row, text, evidence, &mut named)
                     .iter()
                     .for_each(|what| say(what)),
                 _ => {}
@@ -175,11 +186,25 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
         if (row.reached && checked.is_ok()) != (row.order == "done") {
             say("is done when its goal is reached, and not before");
         }
+        if let Ok(mut bound) = checked {
+            bound.carried = named;
+            claims.insert(row.id, (row, bound));
+        }
     }
     for id in reviews.keys() {
         wrong.push(format!("{id}: missing guarantee"));
     }
-    wrong
+    if wrong.is_empty() {
+        Ok(claims)
+    } else {
+        Err(wrong)
+    }
+}
+
+fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
+    checked(text, limits::CURRENT, evidence)
+        .err()
+        .unwrap_or_default()
 }
 
 fn document() -> String {
@@ -201,11 +226,13 @@ fn each_level_has_its_evidence() {
     assert_eq!(lines::<2>(&text).len(), proved);
     let found = problems(&text, &evidence());
     assert_eq!(found, Vec::<String>::new());
+    advances::requested();
 }
 
 /// Each kind of wrong claim is noticed, and named with its guarantee.
 #[test]
 fn a_claim_too_many_is_noticed() {
+    advances::check_coordinated_edits();
     let text = document();
     let evidence = evidence();
     let changed = |from: &str, to: &str| {

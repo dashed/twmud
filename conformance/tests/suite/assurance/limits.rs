@@ -3,21 +3,32 @@
 //! sides of the proof belong to the same claim in the guide's proof table.
 
 use super::{BTreeMap, BTreeSet, Kind, Need, REFINES, Row, level, lines};
-use conformance::evidence::On;
+use conformance::evidence::{Id, On};
 
-pub(super) struct Review {
-    owner: &'static str,
-    reference: &'static str,
-    goal: &'static str,
-    comparison: &'static str,
-    proof: &'static str,
-    control: &'static str,
-    open: &'static str,
+pub(super) const CURRENT: &str = include_str!("../../../guarantees.tsv");
+
+/// Only the identities that actually set the reviewed ceiling.
+pub(super) struct Support<'a> {
+    pub owner: &'a str,
+    pub open: bool,
+    pub comparisons: BTreeSet<Id>,
+    pub controls: BTreeSet<Id>,
+    pub carried: BTreeSet<Id>,
 }
 
-pub(super) fn reviews() -> BTreeMap<&'static str, Review> {
+pub(super) struct Review<'a> {
+    owner: &'a str,
+    reference: &'a str,
+    goal: &'a str,
+    comparison: &'a str,
+    proof: &'a str,
+    control: &'a str,
+    open: &'a str,
+}
+
+pub(super) fn reviews(text: &str) -> BTreeMap<&str, Review<'_>> {
     let mut found = BTreeMap::new();
-    for line in include_str!("../../../guarantees.tsv").lines() {
+    for line in text.lines() {
         if line.starts_with('#') {
             continue;
         }
@@ -38,30 +49,32 @@ pub(super) fn reviews() -> BTreeMap<&'static str, Review> {
     found
 }
 
-impl Review {
+impl<'a> Review<'a> {
     /// This is a ceiling. The ordinary checks for the level, including all the
     /// other proofs and the compiler refusals, must also succeed.
-    fn ceiling(&self, row: &Row, text: &str, evidence: &[Need]) -> Option<u8> {
+    fn ceiling(&self, row: &Row, text: &str, evidence: &[Need], bound: &mut Support) -> Option<u8> {
         let own = || evidence.iter().filter(|n| n.capability == row.capability);
-        let mut linked = BTreeSet::new();
         for check in self.comparison.split(" + ") {
-            let matching = own().any(|n| {
+            let matching = own().find(|n| {
                 matches!(n.kind, Kind::Live | Kind::Trace)
                     && n.outcome == "ok"
                     && check == format!("{}/{}/{}/{}", n.kind, n.on, n.id.source, n.id.name)
-            });
-            if !linked.insert(check) || !matching {
+            })?;
+            if !bound.comparisons.insert(matching.id.clone()) {
                 return None;
             }
         }
+        let mut controls = self.control.split(" + ");
+        let mut ceiling = 0;
         if let Some((source, claim)) = self.proof.split_once('/') {
+            let negative = controls.next()?;
             let refutation = match source {
                 "kani" => "refuted".to_owned(),
                 "lean" => format!("refuted({claim})"),
                 _ => return None,
             };
             let proves = |name: &str, outcome: &str| {
-                own().any(|n| {
+                own().find(|n| {
                     n.kind == Kind::Proof
                         && n.on == On::Linux
                         && n.id.source == source
@@ -71,60 +84,82 @@ impl Review {
             };
             let in_guide = lines::<4>(text)
                 .into_iter()
-                .any(|[id, positive, negative, _]| {
+                .any(|[id, positive, negatives, _]| {
                     row.id == id
                         && positive.contains(&format!("`{claim}`"))
-                        && negative.contains(&format!("`{}`", self.control))
+                        && negatives.contains(&format!("`{negative}`"))
                 });
-            if !in_guide || !proves(claim, "proved") || !proves(self.control, &refutation) {
+            if !in_guide {
                 return None;
             }
-            return Some(if source == "lean" && claim.ends_with(REFINES) {
+            for check in [proves(claim, "proved")?, proves(negative, &refutation)?] {
+                bound.controls.insert(check.id.clone());
+            }
+            ceiling = if source == "lean" && claim.ends_with(REFINES) {
                 6
             } else {
                 5
-            });
-        }
-        if self.proof != "-" {
+            };
+        } else if self.proof != "-" {
             return None;
-        }
-        if self.control == "-" {
+        } else if self.control == "-" {
             return Some(0);
         }
-        own().filter(|n| n.on == On::Any).find_map(|n| {
-            let choice = format!("{}/{}", n.id.source, n.id.name);
-            match n.kind {
-                Kind::Refused
-                    if n.id.source.starts_with("doc-tests of ")
-                        && n.outcome == "ok"
-                        && choice == self.control =>
-                {
-                    Some(4)
-                }
-                Kind::Model
-                    if n.outcome.starts_with("invariant(")
-                        && self.control == format!("{} {}", n.id, n.outcome) =>
-                {
-                    Some(3)
-                }
-                Kind::Live
-                    if n.id.source == "web" && n.outcome == "ok" && choice == self.control =>
-                {
-                    Some(3)
-                }
-                _ => None,
+        // Keep earlier controls when a guarantee gains another restriction or a proof.
+        for control in controls {
+            let (limit, check) = own().filter(|n| n.on == On::Any).find_map(|n| {
+                let choice = format!("{}/{}", n.id.source, n.id.name);
+                let limit = match n.kind {
+                    Kind::Refused
+                        if n.id.source.starts_with("doc-tests of ")
+                            && n.outcome == "ok"
+                            && choice == control =>
+                    {
+                        4
+                    }
+                    Kind::Model
+                        if n.outcome.starts_with("invariant(")
+                            && control == format!("{} {}", n.id, n.outcome) =>
+                    {
+                        3
+                    }
+                    Kind::Live
+                        if n.id.source == "web" && n.outcome == "ok" && choice == control =>
+                    {
+                        3
+                    }
+                    _ => return None,
+                };
+                Some((limit, &n.id))
+            })?;
+            if bound.comparisons.contains(check) || !bound.controls.insert(check.clone()) {
+                return None;
             }
-        })
+            ceiling = ceiling.max(limit);
+        }
+        Some(ceiling)
     }
 
-    pub(super) fn check(&self, row: &Row, text: &str, evidence: &[Need]) -> Result<(), String> {
+    pub(super) fn check(
+        &self,
+        row: &Row,
+        text: &str,
+        evidence: &[Need],
+    ) -> Result<Support<'a>, String> {
         if !row.owner.split('`').any(|name| name == self.owner)
             || row.reference != self.reference
             || row.goal != self.goal
         {
             return Err("unreviewed owner, C++ coverage or goal".into());
         }
-        let Some(limit) = self.ceiling(row, text, evidence) else {
+        let mut bound = Support {
+            owner: self.owner,
+            open: self.open != "-",
+            comparisons: BTreeSet::new(),
+            controls: BTreeSet::new(),
+            carried: BTreeSet::new(),
+        };
+        let Some(limit) = self.ceiling(row, text, evidence, &mut bound) else {
             return Err(format!(
                 "missing comparison or control for {}",
                 self.comparison
@@ -142,6 +177,6 @@ impl Review {
         if level(self.goal).is_none() || self.goal.ends_with(" part") {
             return Err("no whole goal".into());
         }
-        Ok(())
+        Ok(bound)
     }
 }

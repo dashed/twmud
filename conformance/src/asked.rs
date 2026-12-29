@@ -47,6 +47,10 @@ macro_rules! asked {
 }
 
 asked! {
+    /// Also compare the guarantee tables with these earlier revisions in order.
+    AssurancePreceding = "TW_ASSURANCE_PRECEDING", Harmless;
+    /// Also check the guarantee tables of this proposed revision.
+    AssuranceProposal = "TW_ASSURANCE_PROPOSAL", Harmless;
     /// Another C++ server than the one with the Rust rules is compared.
     CompareCandidate = "COMPARE_CANDIDATE", ShortCut;
     /// One run with this seed, to repeat one that failed.
