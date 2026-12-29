@@ -245,25 +245,38 @@ fn dropped(build: Build) {
     world.delete();
 }
 
+// When the server confirms the change the real parser answers
+// once, with three bytes. The next command marks the end of a read.
+fn choose(client: &mut Client, choice: u8) {
+    client.send_raw(&[255, choice, 201]);
+    client.send("save");
+    let sent = client.sent;
+    client.expect("Saving.");
+    assert_eq!(client.sent - sent, 3);
+}
+
 /// The player moves from the page to a text client while a panel
 /// is on its way. The old connection ends with that change.
 fn changes_windows(world: &World, server: &Server, page: &mut Client) {
     let mut next = server.watching_refusal().unwrap();
     next.send("Painter");
     next.expect("Enter Password:");
-    page.send("save");
-    page.expect("Saving.");
+    // Finish any panels already on their way before cutting the next one.
+    choose(page, 254); // DONT
 
     slow_down(world, page, "cut");
     let protocol = |client: &Client| client.taken - client.received().len() as u64;
     let before = protocol(page);
     let panels = page.gmcp.len();
-    page.send_raw(&encode_gmcp(b"Core.Supports.Set"));
+    page.send_raw(&[255, 253, 201]); // DO
+    let sent = page.sent;
     let start = Instant::now();
-    while protocol(page) == before {
+    // Read past IAC WILL GMCP and IAC SB GMCP into the first panel.
+    while protocol(page) <= before + 6 {
         assert!(!page.closed && start.elapsed() < PATIENCE);
         page.poll();
     }
+    assert_eq!(page.sent - sent, 3);
     assert_eq!(page.gmcp.len(), panels, "only part of the panel arrived");
 
     next.send("secret1");
@@ -338,15 +351,6 @@ fn colours(build: Build) {
 /// The same connection plays with panels, then with just text,
 /// then with panels again. No password or echo command in this part.
 fn switches(page: &mut Client) {
-    // When the server confirms the change the real parser answers
-    // once, with three bytes. The next command marks the end of a read.
-    let choose = |client: &mut Client, choice| {
-        client.send_raw(&[255, choice, 201]);
-        client.send("save");
-        let sent = client.sent;
-        client.expect("Saving.");
-        assert_eq!(client.sent - sent, 3);
-    };
     choose(page, 254); // DONT
     let before = page.gmcp.len();
     let wire = page.taken;
