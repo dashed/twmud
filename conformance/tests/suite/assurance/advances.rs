@@ -58,11 +58,50 @@ fn anchors<'a>(bound: &'a limits::Support) -> impl Iterator<Item = &'a Id> {
 
 /// Tests may compare just one step. The workflow retains every earlier identity,
 /// including inventory entries that disappeared before the latest proposal.
-#[derive(Default)]
 struct Earlier {
     seen: BTreeSet<Id>,
     producers: Option<BTreeSet<String>>,
     preceding: BTreeMap<String, Vec<Grant>>,
+}
+
+/// Names present on the original first-parent history and absent at the
+/// first reviewed revision. They confer no claims, producers or outcomes.
+fn retired() -> BTreeSet<Id> {
+    let path = repo().join("conformance/tests/suite/assurance/retired.tsv");
+    assert_eq!(
+        fs::metadata(&path).unwrap().len(),
+        6722,
+        "retired list size"
+    );
+    assert_eq!(
+        conformance::evidence::rehearsal::digest(&path).unwrap(),
+        "sha256:03427d9d7c87d8fd4d863eedd3ceb1b4c468aaff1f03b5766fea33a4a335b5a8",
+        "retired list changed"
+    );
+    let text = fs::read_to_string(path).unwrap();
+    let (header, rows) = text.split_once('\n').unwrap();
+    let floor = header.strip_prefix("through\t").unwrap();
+    let mut names = BTreeSet::new();
+    for row in rows.lines() {
+        let (source, name) = row.split_once('\t').unwrap();
+        assert!(names.insert(Id {
+            source: source.to_owned(),
+            name: name.to_owned(),
+        }));
+    }
+    println!("Reserved names retired through {floor}");
+    names
+}
+
+impl Default for Earlier {
+    fn default() -> Self {
+        static NAMES: std::sync::LazyLock<BTreeSet<Id>> = std::sync::LazyLock::new(retired);
+        Self {
+            seen: (*NAMES).clone(),
+            producers: None,
+            preceding: BTreeMap::new(),
+        }
+    }
 }
 
 /// Restore the earlier rating and its exact support. Keep obligations
@@ -257,6 +296,24 @@ pub(super) fn requested() {
 }
 
 pub(super) fn check_coordinated_edits() {
+    // The first and last identities belong to the history too.
+    let prior = Earlier::default();
+    let seen = |source: &str, name: &str| {
+        prior.seen.contains(&Id {
+            source: source.to_owned(),
+            name: name.to_owned(),
+        })
+    };
+    assert!(
+        seen(
+            "doc-tests of game",
+            "player::leave::leave - compile fail #1"
+        ),
+        "first retired result"
+    );
+    assert!(seen("tool", "lean"), "last retired result");
+    assert_eq!(prior.seen.len(), 121, "retired result count");
+
     let base = Tables::read(repo());
     let mut next = base.clone();
     next.text.push_str("\nA prose correction.\n");
