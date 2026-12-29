@@ -13,13 +13,13 @@ command	drink	11	do_drink	Resting	0	-	dr	-	unobserved	sweep	-
 command	eat	12	do_eat	Resting	0	-	eat	-	unobserved	sweep	-
 command	wear	13	do_wear	Resting	0	-	wea	-	rust	stories::commands_do_the_same sweep	-
 command	wield	14	do_wield	Resting	0	-	wi	-	rust	stories::commands_do_the_same sweep	-
-command	look	15	do_look	Resting	0	-	l	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
-command	score	16	do_score	Dead	0	-	sc	-	characterized	game::a_race_that_is_not_for_players_has_human_limits sweep	compat/0053-race-fallback.patch
+command	look	15	do_look	Resting	0	-	l	-	rust	game::a_gift_to_lattimore_changes_him_and_not_the_giver stories::commands_do_the_same sweep	-
+command	score	16	do_score	Dead	0	-	sc	-	rust	game::a_race_that_is_not_for_players_has_human_limits stories::commands_do_the_same sweep	compat/0053-race-fallback.patch
 command	say	17	do_say	Resting	0	-	sa	-	rust	stories::commands_do_the_same sweep	-
 command	shout	18	do_comm	Resting	2	-	sh	-	rust	stories::the_other_names_do_the_same sweep	-
 command	tell	19	do_tell	Resting	0	-	t	-	rust	stories::commands_do_the_same sweep	-
 command	inventory	20	do_inventory	Dead	0	-	i	-	unobserved	sweep	-
-command	qui	21	do_qui	Dead	0	-	q	-	unobserved	sweep	-
+command	qui	21	do_qui	Dead	0	-	q	-	rust	stories::commands_do_the_same sweep	-
 command	bounce	22	do_action	Standing	0	-	b	-	unobserved	-	-
 command	smile	23	do_action	Resting	0	-	sm	-	unobserved	-	-
 command	dance	24	do_action	Standing	0	-	da	-	unobserved	-	-
@@ -59,7 +59,7 @@ command	sell	57	do_not_here	Standing	0	-	se	-	rust	stories::the_other_names_do_t
 command	value	58	do_not_here	Standing	0	-	v	-	rust	stories::the_other_names_do_the_same sweep	-
 command	list	59	do_not_here	Standing	0	-	li	-	rust	stories::the_other_names_do_the_same sweep	-
 command	drop	60	do_drop	Resting	0	-	dro	-	rust	game::the_avatar_of_mallune_takes_her_three_items_or_none stories::commands_do_the_same sweep	-
-command	goto	61	do_goto	Sleeping	0	general	go	-	characterized	game::a_god_creates_rooms_only_inside_the_world sweep	-
+command	goto	61	do_goto	Sleeping	0	general	go	-	rust	game::a_god_creates_rooms_only_inside_the_world stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	weather	62	do_weather	Resting	0	-	weat	-	rust	stories::commands_do_the_same sweep	-
 command	read	63	do_read	Resting	0	-	rea	-	unobserved	sweep	-
 command	pour	64	do_pour	Standing	0	-	po	-	unobserved	sweep	-
@@ -71,18 +71,18 @@ command	save	69	do_save	Sleeping	0	-	sav	-	rust	effects::saved_effects_count_onc
 command	hi	70	do_hi	Fighting	0	-	hi	-	unobserved	sweep	-
 command	string	71	do_string	Sleeping	0	string	str	-	unobserved	sweep	-
 command	give	72	do_give	Resting	0	-	giv	-	rust	game::a_gift_to_lattimore_changes_him_and_not_the_giver stories::commands_do_the_same sweep	-
-command	quit	73	do_quit	Dead	0	-	quit	-	characterized	effects::saved_effects_count_once_and_end_cleanly	compat/0061-effects-after-menu.patch
-command	stat	74	do_stat	Dead	0	stat	stat	-	characterized	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly sweep	the heading of a firing weapon and of a room (compat/0187-one-way-to-make-a-list.patch)
+command	quit	73	do_quit	Dead	0	-	quit	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same	compat/0061-effects-after-menu.patch
+command	stat	74	do_stat	Dead	0	stat	stat	-	rust	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	the heading of a firing weapon and of a room (compat/0187-one-way-to-make-a-list.patch)
 command	guard	75	do_guard	Standing	1	-	gu	-	unobserved	sweep	-
 command	time	76	do_time	Dead	0	-	ti	-	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same sweep	-
-command	load	77	do_make	Dead	0	load	loa	-	characterized	game::the_avatar_of_mallune_takes_her_three_items_or_none sweep	-
+command	load	77	do_make	Dead	0	load	loa	-	rust	game::the_avatar_of_mallune_takes_her_three_items_or_none stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	purge	78	do_purge	Dead	0	purge	pur	-	unobserved	sweep	-
 command	shutdown	79	do_shutdown	Dead	0	shutdown	shutdown	-	unobserved	-	-
 command	idea	80	do_idea	Dead	0	-	id	-	unobserved	sweep	-
 command	typo	81	do_typo	Dead	0	-	ty	-	unobserved	sweep	-
 command	bug	82	do_bug	Dead	0	-	bug	-	unobserved	sweep	-
 command	whisper	83	do_whisper	Resting	0	-	whi	-	unobserved	sweep	-
-command	cast	84	do_cast	Sitting	1	-	cas	-	characterized	effects::saved_effects_count_once_and_end_cleanly sweep	-
+command	cast	84	do_cast	Sitting	1	-	cas	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same sweep	-
 command	at	85	do_at	Dead	0	general	a	-	unobserved	sweep	-
 command	ask	86	do_ask	Resting	0	-	as	-	unobserved	sweep	-
 command	order	87	do_order	Resting	1	-	o	-	unobserved	sweep	-
@@ -225,7 +225,7 @@ command	system	223	do_system	Dead	0	system	sy	-	unobserved	sweep	-
 command	pull	224	do_not_here	Standing	1	-	pul	-	rust	stories::the_other_names_do_the_same sweep	-
 command	stealth	225	do_stealth	Dead	0	stealth	stealt	-	unobserved	sweep	-
 command	edit	226	do_edit	Dead	0	redit	ed	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	@set	227	do_set	Dead	0	set	@	-	characterized	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
+command	@set	227	do_set	Dead	0	set	@	-	rust	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
 command	rsave	228	do_rsave	Dead	0	redit	rs	-	unobserved	sweep	compat/0047-rsave-no-shell.patch compat/0048-roomsave-buffers.patch
 command	rload	229	do_rload	Dead	0	redit	rl	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	track	230	do_track	Standing	0	-	trac	-	unobserved	sweep	-
@@ -251,7 +251,7 @@ command	quickdraw	249	do_quick_draw	Fighting	1	-	quic	-	rust	stories::commands_d
 command	path	251	do_path	Dead	0	high	path	-	unobserved	sweep	-
 command	dispel	252	do_dispel	Resting	1	-	disp	-	unobserved	sweep	-
 command	leeches	253	do_ongoing_mana	Sleeping	1	-	lee	-	unobserved	sweep	-
-command	create	254	do_create	Standing	0	redit	crea	-	characterized	game::a_god_creates_rooms_only_inside_the_world sweep	compat/0058-create-room-range.patch
+command	create	254	do_create	Standing	0	redit	crea	-	rust	game::a_god_creates_rooms_only_inside_the_world stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0058-create-room-range.patch
 command	poofin	255	do_poofin	Standing	0	poof	poo	-	unobserved	sweep	-
 command	poofout	256	do_poofout	Standing	0	poof	poofo	-	unobserved	sweep	-
 command	vis	257	do_invis	Resting	1	-	vi	-	unobserved	-	-
