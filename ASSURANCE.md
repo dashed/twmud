@@ -904,7 +904,11 @@ player who goes on changing, and may promise this and no more:
   flags or the own numbers from anywhere else; examples that do so do not compile. Shown:
   `spec/flags.spock` and `spec/effects.spock`, proved for any number of items and effects; both servers
   driven by them, and compared after each step of generated histories. Kani proves on the code how long
-  an effect lasts, and that two changes give the same flags in either order. Lean proves on the code, for
+  an effect lasts, and that two changes give the same flags in either order.
+  For a stun it checks the twelve pulses to the next decision and whether the attacker,
+  duration, bonus and saving throw allow another round. Letting a bonus of four save fails.
+  The bonus goes down with Rust wrapping. A C++ decrement below the least signed integer
+  is outside the comparison. Lean proves on the code, for
   any number of effects and items: a flag is seen if something gives it and nothing holds it down; what
   ends takes its own flags and numbers with it and nothing else; what has ended does nothing; each effect
   of a save counts once; and no order of the changes matters for a number, as long as only one of them is

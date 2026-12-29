@@ -906,6 +906,8 @@ effects	live	suite	effects::tables::what_a_skill_set_stays	ok	any
 effects	proof	kani	rules::abilities::proofs::each_has_its_row	proved	linux
 effects	proof	kani	rules::effects::proofs::each_number_is_about_one_thing	proved	linux
 effects	proof	kani	rules::effects::proofs::it_ends_after_its_hours	proved	linux
+effects	proof	kani	rules::effects::proofs::only_an_open_round_can_be_saved	proved	linux
+effects	proof	kani	rules::effects::proofs::letting_a_bonus_of_four_save_is_noticed	refuted	linux
 effects	proof	kani	rules::effects::proofs::a_save_keeps_signed_words_and_omits_upkeep	proved	linux
 effects	proof	kani	rules::effects::proofs::an_unsigned_word_in_a_save_is_noticed	refuted	linux
 effects	proof	kani	game::session::menu::proofs::only_a_remaining_hour_waits_at_the_menu	proved	linux

@@ -11495,6 +11495,13 @@ fn census(seed: u64) -> History {
 fn early_hour(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = world_with(label, &["M 0 545 1 3111", "O 0 3010 1 3111"]);
+        edit(&world, "tinyworld.mob", WALKER, |_| {
+            format!(
+                "#{WALKER}\nhound~\na hound~\nA hound is here.\n~\nGrey.\n~\n\
+                 2 0 0 L 2\n2 20 10 50 1d2+0\n10 50\n8 8 0\n\
+                 A hound barks.\n~\nA hound barks nearby.\n~\n"
+            )
+        });
         // Both belong to the same room and ask for every round. The
         // 60 pulses of the wait contain six rounds even across an hour.
         let files = world.lib().join("progs");
@@ -11522,12 +11529,24 @@ fn early_hour(seed: u64) -> History {
     let seed = 1_775 + seed;
     let start = UnixTime((START + seed) as i64);
     assert_eq!(game::calendar::Date::at(start).unwrap().hour(), 0);
+    let god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(ROAD, GOD)
+    };
     History::new("an earlier time", seed, world)
         .player(ANN, in_room(ROAD, ANN), false)
+        .player(GOD, god, false)
         .log_in(ANN)
         .step("before one", &[(ANN, "time")], 4)
         .step("one strikes", &[], 60)
         .step("after one", &[(ANN, "time")], 4)
+        .log_in(GOD)
+        .step("a hound comes", &[(GOD, "load m 546")], 3)
+        .step("the first bark", &[(GOD, "events p sound")], 15)
+        .step("the second bark", &[(GOD, "events p sound")], 15)
+        .step("the third bark", &[(GOD, "events p sound")], 2)
         .stop()
 }
 
@@ -11562,6 +11581,21 @@ fn commands_do_the_same() {
         assert_eq!(read.matches("The first bell rings.").count(), 1);
         assert_eq!(read.matches("A loaf rises.").count(), 6);
         assert_eq!(read.matches("A leaf falls.").count(), 6);
+        // The hound can bark during a turn too. Read the actual pulse
+        // of each request, even when chance keeps it quiet.
+        let due = |step: &str| {
+            let text = &telling.read[&(step.to_owned(), GOD.to_owned())];
+            let mut found = text.lines().filter_map(|line| {
+                let (head, _) = line.split_once(" sound ")?;
+                head.split_whitespace().next_back()?.parse::<u16>().ok()
+            });
+            let one = found.next().expect("a hound's sound timer");
+            assert!(found.next().is_none(), "{text}");
+            one
+        };
+        let first = due("the first bark");
+        assert_eq!(due("the second bark"), (first + 15) % 300);
+        assert_eq!(due("the third bark"), (first + 30) % 300);
         assert!(!telling.is_read("The second bell rings."));
     }
     let census = paired([&counted]);

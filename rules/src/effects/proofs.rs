@@ -114,6 +114,41 @@ fn it_ends_after_its_hours() {
     kani::cover!(!passed.ends, "one before it");
 }
 
+/// The next decision of stun_event in skills.c, for any duration,
+/// bonus, result of the saving throw and presence of the attacker.
+fn one_round(too_soon: bool) {
+    let before = any_effect(Lasts::Rounds);
+    let caster = any_caster();
+    let saves: bool = kani::any();
+    let goes_on = caster.is_some() && before.left > 0;
+    let asks = goes_on && before.bonus < 4;
+    assert!(before.due().pulses() == 12);
+    assert!(before.asks(caster) == asks.then_some(before.bonus));
+    let mut effect = before;
+    let passed = effect.passes(caster, saves);
+    let ends = passed.ends || (too_soon && before.bonus == 4 && saves);
+    kani::cover!(goes_on && before.bonus == 4 && saves, "too soon to recover");
+    kani::cover!(goes_on && before.bonus == 3 && saves, "a save succeeds");
+    kani::cover!(before.left > 0 && caster.is_none(), "the attacker is gone");
+    assert!(passed.paid == 0);
+    assert!(ends == (!goes_on || (asks && saves)));
+    if !ends {
+        assert!(i32::from(effect.left) == i32::from(before.left) - 1);
+        assert!(effect.bonus == before.bonus.wrapping_sub(1));
+    }
+}
+
+#[kani::proof]
+fn only_an_open_round_can_be_saved() {
+    one_round(false);
+}
+
+#[kani::proof]
+#[kani::should_panic]
+fn letting_a_bonus_of_four_save_is_noticed() {
+    one_round(true);
+}
+
 /// All that an effect has. The types themselves cannot be compared: nothing but proofs and tests
 /// would need it, and the tools for Lean do not know how to compare an Option.
 fn all_of(effect: Effect<u8>) -> (i16, i16, Change, Lasts, i32, Option<u8>) {
