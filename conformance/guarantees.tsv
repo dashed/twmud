@@ -30,7 +30,7 @@ B13	game::monsters	L3	L3	live/any/suite/turns::a_monster_has_the_same_turn_as_in
 B14	game::channels	L3	L5	live/any/suite/speech::everybody_hears_the_same_as_in_the_server	kani/game::channels::blocked::proofs::a_channel_is_blocked_by_itself	game::channels::blocked::proofs::a_block_that_takes_another_with_it_is_noticed	every sender chooses the intended audience
 B15	World	L3	L4	live/any/suite/duels::who_may_attack_whom_is_as_in_the_server	-	doc-tests of game/world::live::duels - compile fail #1	-
 B16	game::gods	L3	L4	live/any/suite/stories::a_god_sets_everything_by_hand	-	doc-tests of game/gods - compile fail #1	every kind of number a god can set
-B17	game::boards	L3	L4	trace/any/suite/boards::a_board_conforms_to_its_model_in_rust	-	doc-tests of game/boards::Draft - compile fail #1	the final write and recovery of each message
+B17	game::boards	L3	L4	trace/any/suite/boards::a_board_conforms_to_its_model_in_rust + trace/any/suite/boards::a_board_conforms_to_its_model_in_cpp	-	doc-tests of game/boards::Draft - compile fail #1	the final write and recovery of each message
 B18	game::mail	L3	L4	live/any/suite/letters::a_kill_on_the_way_loses_nothing	-	doc-tests of game/mail::Done - compile fail #1	ownership through transfer and restart
 B19	monsters::abilities	L3	L5	live/any/suite/abilities::a_monster_can_do_what_the_servers_lists_say	-	spec/abilities.spock bug_takes_anything invariant(Monster::it_takes_the_best)	-
 B20	game::last_corpse	L3	L4	live/any/suite/combat::corpse::nothing_comes_back_twice	-	doc-tests of game/last_corpse - compile fail #1	restart during death, after refused removal or with an earlier saved holder

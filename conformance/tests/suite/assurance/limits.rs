@@ -2,7 +2,7 @@
 //! Each review names a particular execution and its control. For L5 and L6 both
 //! sides of the proof belong to the same claim in the guide's proof table.
 
-use super::{BTreeMap, Kind, Need, REFINES, Row, level, lines};
+use super::{BTreeMap, BTreeSet, Kind, Need, REFINES, Row, level, lines};
 use conformance::evidence::On;
 
 pub(super) struct Review {
@@ -43,13 +43,16 @@ impl Review {
     /// other proofs and the compiler refusals, must also succeed.
     fn ceiling(&self, row: &Row, text: &str, evidence: &[Need]) -> Option<u8> {
         let own = || evidence.iter().filter(|n| n.capability == row.capability);
-        let matching = own().any(|n| {
-            matches!(n.kind, Kind::Live | Kind::Trace)
-                && n.outcome == "ok"
-                && self.comparison == format!("{}/{}/{}/{}", n.kind, n.on, n.id.source, n.id.name)
-        });
-        if !matching {
-            return None;
+        let mut linked = BTreeSet::new();
+        for check in self.comparison.split(" + ") {
+            let matching = own().any(|n| {
+                matches!(n.kind, Kind::Live | Kind::Trace)
+                    && n.outcome == "ok"
+                    && check == format!("{}/{}/{}/{}", n.kind, n.on, n.id.source, n.id.name)
+            });
+            if !linked.insert(check) || !matching {
+                return None;
+            }
         }
         if let Some((source, claim)) = self.proof.split_once('/') {
             let refutation = match source {

@@ -1201,11 +1201,11 @@ player who goes on changing, and may promise this and no more:
   In Rust there is no pen: a board is written on exactly as long as a connection has a text for it, and
   only `boards::hears` makes a `Draft`, for somebody who may write. `Sessions` has one way out of a text,
   `Busy::ends`, for all the ways in which it can end, and what comes out is an `Ended`, which only
-  `Boards::add` takes. The same model drives it, on 200 walks, and generated commands, texts and files
-  give the same texts and the same bytes as `board.c`. Kani proves that a part of a file is there exactly
-  if its bytes say so. Ways around it: `Draft` and `Ended` can be dropped, which only the model and a
-  warning of the compiler notice, and so can a `Busy`. Whoever pulls somebody into the void has to call
-  `Sessions::leaves_the_board`; nothing in Rust does that yet.
+  `Boards::add` takes. The same model drives C++ for 20 walks and Rust for 200. Generated commands,
+  texts and files give the same texts and the same bytes as `board.c`. Kani proves that a part of a
+  file is there exactly if its bytes say so. A caller can still drop a `Draft`, `Ended` or `Busy` despite a warning
+  from the compiler. Before moving an idle player to the Void, `idle::goes_to_the_void`
+  asks the server to call `Sessions::leaves_the_board`. Final writes and recovery remain open.
   At the Ford C++ writes one notice, Rust reads it and adds another, then C++ reads
   both. The comparison also checks their order and the bytes on disk.
   A line on paper goes on the live item at once. The existing session comparison checks the text

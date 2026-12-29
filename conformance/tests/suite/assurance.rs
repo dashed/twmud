@@ -350,6 +350,8 @@ fn a_claim_too_many_is_noticed() {
         ),
         ("B1", "rules::timers::one_look_only_is_not_in_the_model"),
         ("B13", "turns::a_monster_has_the_same_turn_as_in_the_server"),
+        ("B17", "boards::a_board_conforms_to_its_model_in_cpp"),
+        ("B17", "boards::a_board_conforms_to_its_model_in_rust"),
         ("B20", "last_corpse - compile fail #1"),
         ("C2", "bug_lock_held_by_tw_only"),
     ] {
