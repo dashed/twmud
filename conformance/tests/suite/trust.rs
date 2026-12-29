@@ -41,6 +41,17 @@ fn a_good_report_is_not_enough() {
     };
     let expected = [agrees("position_rust")];
     by(r#"spock "$@""#).run(&expected).unwrap();
+    // Keep the genuine last value in both cases. Believing the last name
+    // or seed count alone would still give a complete set of walks.
+    let duplicate = r#"case " $* " in
+        *" --list "*) spock "$@" | sed 's/"name"[[:space:]]*:/"name":"absent",&/';;
+        *) exec spock "$@";;
+    esac"#;
+    let spock = stand_in(&folder, "spock", duplicate);
+    let list = position(DRIVER, "position_rust").by(&spock);
+    refused(&list, &expected, "repeated JSON field");
+    let runs = by(r#"spock "$@" | sed 's/"seeds_run": 3/"seeds_run": 1, &/'"#);
+    refused(&runs, &expected, "no list of reports: repeated JSON field");
     for (does, why) in [
         (r#"spock "$@"; exit 1"#, "it ended with 1, and 0 of its 1"),
         (r#"spock "$@"; exit 150"#, "it ended with 150, and 0"),

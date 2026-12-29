@@ -726,6 +726,18 @@ fn logs_are_read() {
             "login BrokenTries.cfg: invariant(Tries)",
         ]
     );
+    let table = r#"[{"name":"one","passed":true},{"name":"two","passed":false}]"#;
+    assert_eq!(
+        conformance::spock::reports(table, Some(1)).unwrap().len(),
+        2
+    );
+
+    // Colons, quotes and backslashes inside a string do not introduce new fields.
+    let quoted = SPOCK.replace(r#""state":{}"#, r#""state":{"a:b":"\\\":c"}"#);
+    assert_eq!(
+        read(("models.jsonl", &quoted)),
+        read(("models.jsonl", SPOCK))
+    );
     let next = ONE.replace("test one", "test two");
     let both = format!("suite-part: tests 1 to 2 of 2\n{ONE}\n{next}");
     assert_eq!(
@@ -1095,6 +1107,36 @@ fn malformed_logs_are_refused() {
             SPOCK.replace("\"design\"", "null"),
             "no report of a model",
         ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""ended": 0"#, r#""ended":0,"passed":false"#),
+            "extra fields beside the spock exit",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""version":1"#, r#""ended":1,"version":1"#),
+            "spock exit in a report",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""proved":134"#, r#""proved":0,"\u0070roved":134"#),
+            "repeated JSON field",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""kind":"proved""#, r#""kind":"unknown","kind":"proved""#),
+            "repeated JSON field",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""ended": 0"#, r#""ended":1,"ended":0"#),
+            "repeated JSON field",
+        ),
+        (
+            "models.jsonl",
+            PROOF.trim_end().to_owned(),
+            "breaks off in a line",
+        ),
         // Keep the successful verdict and exit status, change only its supporting counts.
         (
             "models.jsonl",
@@ -1234,6 +1276,14 @@ fn malformed_logs_are_refused() {
     for (file, text, why) in cases {
         let wrong = log(file, &text).expect_err(why);
         assert!(wrong.contains(why), "{wrong}");
+    }
+
+    // The test driver and the logged model reader share the same intake. Spock
+    // can report a JSON array or a series of JSON lines.
+    let entry = r#"{"name":"hero","passed":false,"passed":true}"#;
+    for report in [entry.to_owned(), format!("[{entry}]")] {
+        let why = conformance::spock::reports(&report, Some(0)).expect_err("ambiguous test");
+        assert!(why.contains("repeated JSON field"), "{why}");
     }
 
     let row = "login\tmodel\tlogin\tLogin.cfg\tok\tany\n";

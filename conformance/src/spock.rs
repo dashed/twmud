@@ -94,9 +94,9 @@ impl Expected {
 /// them: with 0 if all of them passed, and with 1 if one did not. Whether one did is still to be seen.
 pub fn reports(text: &str, code: Option<i32>) -> Result<Vec<Value>, String> {
     let reports: Vec<Value> = if text.starts_with('[') {
-        serde_json::from_str(text).map_err(|why| format!("no list of reports: {why}"))?
+        crate::reported::array(text).map_err(|why| format!("no list of reports: {why}"))?
     } else {
-        let reports = text.lines().map(serde_json::from_str);
+        let reports = text.lines().map(crate::reported::value);
         reports
             .collect::<Result<_, _>>()
             .map_err(|why| format!("no report in each line: {why}"))?
@@ -390,7 +390,7 @@ impl Test {
                 expect: word("expect")?,
             })
         };
-        let blocks: Vec<Value> = serde_json::from_str(&text).map_err(|why| why.to_string())?;
+        let blocks = crate::reported::array(&text)?;
         let blocks: Option<Vec<Block>> = blocks.iter().map(read).collect();
         blocks.ok_or(format!("no list of tests: {text}"))
     }
@@ -502,7 +502,7 @@ impl Test {
             .output()
             .map_err(|why| format!("{START}: {why}"))?;
         let text = String::from_utf8_lossy(&output.stdout);
-        let report: Value = serde_json::from_str(&text).map_err(|why| why.to_string())?;
+        let report = crate::reported::value(&text)?;
         let outcome = &report["outcome"];
         let is_last = outcome["line"].as_u64() == Some(trace.len() as u64);
         // 14: no behavior matches.

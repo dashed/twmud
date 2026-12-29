@@ -607,10 +607,14 @@ fn plain(line: &str) -> String {
 /// `spock check --json` from log-models.sh: a model in each line, and how spock ended. Spock compares each
 /// with the `expect` in the spec; the list then compares that with what it was when somebody last looked.
 fn models(text: &str) -> Result<Ran, String> {
-    let (reports, last) = text.trim_end().rsplit_once('\n').unwrap_or(("", text));
-    let last: Option<Value> = serde_json::from_str(last).ok();
-    let ended = last.and_then(|last| i32::try_from(last["ended"].as_i64()?).ok());
-    let ended = ended.ok_or("it does not say at the end how spock ended")?;
+    let text = text.strip_suffix('\n').ok_or("it breaks off in a line")?;
+    let (body, last) = text.rsplit_once('\n').unwrap_or(("", text));
+    let missing = "it does not say at the end how spock ended";
+    let last = crate::reported::value(last).map_err(|why| format!("{missing}: {why}"))?;
+    let ended = i32::try_from(last["ended"].as_i64().ok_or(missing)?).map_err(|_| missing)?;
+    if last.as_object().is_none_or(|o| o.len() != 1) {
+        return Err("extra fields beside the spock exit".into());
+    }
     let model = |report: &Value| {
         let missing = || format!("no report of a model: {}", short(&report.to_string()));
         let id = id(
@@ -627,7 +631,10 @@ fn models(text: &str) -> Result<Ran, String> {
         };
         Ok((id, outcome))
     };
-    let reports = spock::reports(reports, Some(ended))?;
+    let reports = spock::reports(body, Some(ended))?;
+    if reports.iter().any(|report| report.get("ended").is_some()) {
+        return Err("spock exit in a report".into());
+    }
     reports.iter().map(model).collect()
 }
 
