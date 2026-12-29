@@ -799,40 +799,40 @@ loop	fights	-	perform_violence	-	-	-	-	main.c	rust	blows::round::a_whole_round_i
 loop	auction	-	auction_update	-	-	-	-	main.c	rust	stories::an_auction_ends_the_same stories::sales_in_any_order_end_the_same	each 80 pulses
 loop	vote	-	vote_update	-	-	-	-	main.c	rust	stories::a_vote_ends_the_same	each 80 pulses
 timer	an effect counts down and ends	-	affect_event	-	-	-	-	handler.c	rust	effects::saved_effects_count_once_and_end_cleanly effects::histories::every_step_does_the_same effects::histories::each_spell_and_flag_ends_as_there effects::specs::both_do_what_the_specs_say stories::things_sound_from_the_same_pulse_on	-
-timer	stun	-	stun_event	-	-	-	-	skills.c	unobserved	-	-
-timer	corpse of a mob	-	corpse_timer	-	-	-	-	fight.c	unobserved	-	-
-timer	corpse of a player	-	pc_corpse_timer	-	-	-	-	fight.c	unobserved	-	-
-timer	container of a reimbursement	-	reimb_timer	-	-	-	-	act.wizard.c	unobserved	-	-
-timer	scraps	-	scraps_timer	-	-	-	-	scrap.c	unobserved	-	-
-timer	sound of a mob	-	mob_sound_proc	-	-	-	-	db.mobile.c	unobserved	-	-
-timer	sound of an object	-	obj_sound_timer	-	-	-	-	db.object.c	unobserved	-	-
+timer	stun	-	stun_event	-	-	-	-	skills.c	rust	effects::histories::every_step_does_the_same feats::a_contest_turns_on_the_same_number_as_in_the_server stories::fights_are_the_same	-
+timer	corpse of a mob	-	corpse_timer	-	-	-	-	fight.c	rust	recovery::what_decays_is_gone_as_soon_as_in_the_original game::a_copy_of_a_corpse_rots	-
+timer	corpse of a player	-	pc_corpse_timer	-	-	-	-	fight.c	rust	recovery::what_decays_is_gone_as_soon_as_in_the_original game::a_copy_of_a_corpse_rots	-
+timer	container of a reimbursement	-	reimb_timer	-	-	-	-	act.wizard.c	rust	recovery::what_decays_is_gone_as_soon_as_in_the_original telling::lent::whoever_begs_is_lent_the_same ends::what_fades_is_no_longer_on_sale	-
+timer	scraps	-	scraps_timer	-	-	-	-	scrap.c	rust	recovery::what_decays_is_gone_as_soon_as_in_the_original scraps::what_breaks_is_what_breaks_in_the_server	-
+timer	sound of a mob	-	mob_sound_proc	-	-	-	-	db.mobile.c	rust	stories::commands_do_the_same turns::a_monster_has_the_same_turn_as_in_the_server	-
+timer	sound of an object	-	obj_sound_timer	-	-	-	-	db.object.c	rust	stories::new_things_sound_the_same stories::things_sound_from_the_same_pulse_on stories::slayings_with_a_sounding_corpse_template	-
 timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	rust	pulse::a_death_ends_the_effects_that_come_next stories::deaths_are_the_same stories::slayings_with_a_sounding_corpse_template	compat/0091-timers-taken-back.patch
 timer	river	-	river_event_proc	-	-	-	-	db.relate.c	rust	stories::deaths_are_the_same stories::slayings_with_a_sounding_corpse_template goes_round::a_river_into_its_own_room_stands_still	-
 timer	zone reset	-	zone_update_proc	-	-	-	-	db.world.c	rust	zones::resets::both_servers_follow_the_model_of_zones zones::resets::every_shipped_zone_comes_back zones::resets::the_rust_server_wakes_a_zone_as_the_model_does stories::whoever_waits_goes_to_the_same_void	-
-timer	shutdown at a time	-	shutdown_func	-	-	-	-	act.wizard.c	unobserved	-	-
+timer	shutdown at a time	-	shutdown_func	-	-	-	-	act.wizard.c	rust	stories::the_game_ends_when_a_god_says_so	-
 timer	ident answer is late	-	ident_timeout	-	-	-	-	ident.c	unobserved	-	-
-timer	fire trap	-	fire_trap	-	-	-	-	skills.c	unobserved	-	-
-timer	poison trap	-	poison_trap	-	-	-	-	skills.c	unobserved	-	-
-timer	sleep trap	-	sleep_trap	-	-	-	-	skills.c	unobserved	-	-
-timer	acid aura	-	acid_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	decomposition aura	-	decomp_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	fire aura	-	fire_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	ice aura	-	ice_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	light aura	-	light_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	nova aura	-	nova_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	protection aura	-	protect_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	reflection aura	-	reflect_aura_event	-	-	-	-	skills.c	unobserved	-	-
+timer	fire trap	-	fire_trap	-	-	-	-	skills.c	rust	telling::together::spells_for_several_go_on_as_in_the_server	-
+timer	poison trap	-	poison_trap	-	-	-	-	skills.c	rust	telling::together::spells_for_several_go_on_as_in_the_server	-
+timer	sleep trap	-	sleep_trap	-	-	-	-	skills.c	rust	telling::together::spells_for_several_go_on_as_in_the_server stories::things_sound_from_the_same_pulse_on	-
+timer	acid aura	-	acid_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	decomposition aura	-	decomp_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server stories::things_sound_from_the_same_pulse_on	-
+timer	fire aura	-	fire_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	ice aura	-	ice_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	light aura	-	light_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	nova aura	-	nova_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	protection aura	-	protect_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	reflection aura	-	reflect_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
 timer	aura of no known kind	-	error_aura_event	-	-	-	-	skills.c	unobserved	-	-
-timer	charged elements	-	charge_elements_check	-	-	-	-	skills.c	unobserved	-	-
-timer	group attack	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
-timer	probe	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
-timer	pulse	-	pulse_effect	-	-	-	-	skills.c	unobserved	-	-
-timer	added charge	-	add_charge_expire	-	-	-	-	magic.c	unobserved	-	-
-timer	enforest goes on	-	enforest_keep	-	-	-	-	magic.c	unobserved	-	-
-timer	enforest is held	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
-timer	enforest ends	-	enforest_done	-	-	-	-	magic.c	unobserved	-	-
-timer	enforest is cut short	-	enforest_free	-	-	-	-	magic.c	unobserved	-	-
-timer	inferno	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
+timer	charged elements	-	charge_elements_check	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	group attack	-	still_waiting	-	-	-	-	spell_events.c	rust	ambush::an_ambush_goes_as_in_the_server	-
+timer	probe	-	still_waiting	-	-	-	-	spell_events.c	rust	probing::two_psis_probe_as_in_the_server	-
+timer	pulse	-	pulse_effect	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	added charge	-	add_charge_expire	-	-	-	-	magic.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
+timer	enforest goes on	-	enforest_keep	-	-	-	-	magic.c	rust	telling::together::spells_for_several_go_on_as_in_the_server	-
+timer	enforest is held	-	still_waiting	-	-	-	-	spell_events.c	rust	telling::together::spells_for_several_go_on_as_in_the_server	-
+timer	enforest ends	-	enforest_done	-	-	-	-	magic.c	rust	telling::together::spells_for_several_go_on_as_in_the_server stories::procedures_do_the_same	-
+timer	enforest is cut short	-	enforest_free	-	-	-	-	magic.c	rust	telling::together::spells_for_several_go_on_as_in_the_server stories::procedures_do_the_same	-
+timer	inferno	-	still_waiting	-	-	-	-	spell_events.c	rust	telling::together::spells_for_several_go_on_as_in_the_server telling::together::an_inferno_names_only_who_is_there	-
 save	character	-	SaveChar	-	-	-	-	recept.c	rust	save_trace::saves_conform_wherever_the_server_dies players::a_player_enters_and_leaves_as_in_the_cpp_server saved::the_cpp_server_reads_what_we_write players::nobody_leaves_with_the_save_of_another port::a_request_to_end_saves_everybody stories::slayings_with_a_sounding_corpse_template	players.d, and gods.d for a god
 save	character, read	-	read_player	-	-	-	-	db.player.c	rust	roundtrip::generated_saves_come_back_unchanged players::a_player_enters_and_leaves_as_in_the_cpp_server saved::a_character_is_read_exactly saved::each_damage_has_its_error saved::the_cpp_server_treats_each_fault_alike players::the_first_save_tells_what_the_second_login_hides stories::slayings_with_a_sounding_corpse_template	-
 save	characters in a crash	-	panic_save	-	-	-	-	signals.c	rust	save_trace::saves_conform_wherever_the_server_dies port::an_abort_saves_everybody_beside stories::a_crash_leaves_the_same_saves	panic.d
