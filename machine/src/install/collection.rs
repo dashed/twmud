@@ -109,6 +109,9 @@ pub fn resume(lib: &Path) -> io::Result<Option<Owner>> {
         return Ok(None);
     };
     super::rename::no_pending_move(lib)?;
+    // A competing save could replace the one proving collection
+    // after the mailbox has gone. Preserve both until review.
+    super::rename::no_other_saves(lib, &name, None)?;
     let mut disk = Receipt::for_player(lib, &name);
     collection::finish(&mut disk, false)
         .map(Some)

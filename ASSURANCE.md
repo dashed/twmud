@@ -1259,6 +1259,8 @@ player who goes on changing, and may promise this and no more:
   If restored files include a second save for a player in a committed delivery, the launcher
   refuses the conflict before publishing either file. Resolving a mixed restore still needs review.
   A mailbox does not reserve its reader’s player file.
+  Once collection starts the reader’s own save determines whether to remove the letter.
+  Restart preserves a pending receipt and mailbox if another copy could supersede that save.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

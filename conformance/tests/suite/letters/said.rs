@@ -804,6 +804,7 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
             );
             restart_with_a_letter(
                 &ours.mail.files.all["save/ben"],
+                &ours.mail.files.all["save/ann"],
                 &ours.mail.files.all[file],
                 &back.mail.files.all["save/ben"],
             );
@@ -878,13 +879,14 @@ fn other_image(lib: &Path, name: &str, bytes: &[u8], earlier: &[&Path]) -> PathB
 
 /// Interrupt the same collection twice. The second restart sees exactly
 /// what it could see if the mailbox unlink failed to reach the disk.
-fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
+fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[u8]) {
     use game::save::FileName;
     use machine::install::{collection::Receipt, ready};
     use rules::install::Disk;
     use tw::runtime::recover_saves;
 
     let root = scratch("receiving");
+    let lock = tw::runtime::DirLock::acquire(&root).unwrap();
     let lib = root.join("lib");
     let ben = FileName::of(b"BeN").unwrap();
     assert_eq!(ben.as_str(), "ben");
@@ -915,10 +917,50 @@ fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
     disk.swap().unwrap();
     disk.flush_folder().unwrap();
     assert!(ready(&lib).is_err());
+    // No other candidate may supersede this save after cleanup.
+    let pending = lib.join("players.d/.receiving-ben");
+    let crash = other_image(&lib, "ben", old, &[&player.name]);
+    for competing in [
+        crash,
+        player.new.clone(),
+        player.name.with_extension("bak"),
+        player.name.with_extension("mended"),
+    ] {
+        if !competing.try_exists().unwrap() {
+            fs::write(&competing, old).unwrap();
+        }
+        for _ in 0..2 {
+            if let Err(why) = recover_saves(&root) {
+                assert!(
+                    why.to_string()
+                        .starts_with("finishing an interrupted collection of letters:")
+                );
+                assert!(ready(&lib).is_err());
+                assert_eq!(fs::read(&pending).unwrap(), delivered);
+                assert_eq!(fs::read(&player.name).unwrap(), delivered);
+                assert_eq!(fs::read(&letters).unwrap(), letter);
+                assert_eq!(fs::read(&competing).unwrap(), old);
+            } else {
+                let after = fs::read(&player.name).unwrap();
+                let held = Save::decode(&after).unwrap().objects.len();
+                panic!(
+                    "collected across a conflict: {held} items, mailbox present {}",
+                    letters.try_exists().unwrap()
+                );
+            }
+        }
+        fs::remove_file(competing).unwrap();
+    }
+    let ann = machine::install::Place::of_player(&lib, "ann");
+    fs::create_dir_all(ann.name.parent().unwrap()).unwrap();
+    fs::write(&ann.name, sender).unwrap();
+    other_image(&lib, "ann", sender, &[&ann.name]);
     // With the installed save and an old mailbox both visible, restart
     // must finish that transfer, never hand out the letter a second time.
-    for _ in 0..2 {
-        let _ = recover_saves(&root).unwrap();
+    for pass in 0..2 {
+        let settled = recover_saves(&root).expect("a separate player can still recover");
+        assert_eq!(settled.crash_saves.len(), usize::from(pass == 0));
+        assert_eq!(fs::read(&ann.name).unwrap(), sender);
         ready(&lib).unwrap();
         assert_eq!(fs::read(&player.name).unwrap(), delivered);
         assert_eq!(
@@ -926,6 +968,7 @@ fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
             std::io::ErrorKind::NotFound
         );
     }
+    drop(lock);
     fs::remove_dir_all(root).unwrap();
 }
 
