@@ -187,8 +187,7 @@ impl Trial<'_> {
                 self.after
             };
             for _ in 0..2 {
-                let _lock = tw::runtime::DirLock::acquire(root).unwrap();
-                let _ = tw::runtime::recover_saves(root).unwrap();
+                restart(root);
                 ready(&lib).unwrap();
                 assert_eq!(fs::read(&main).unwrap(), bytes, "writer cut {at}");
                 assert_eq!(body.try_exists().unwrap(), copy.is_some());

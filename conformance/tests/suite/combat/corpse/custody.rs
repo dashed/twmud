@@ -4,7 +4,7 @@
 use std::fs;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use conformance::{fileops, scratch};
 use machine::install::{Place, handover::CORPSE, ready};
@@ -13,6 +13,32 @@ use serde_json::{Value, json};
 use crate::not_in_the_model;
 
 mod cuts;
+
+// A child of another test can briefly inherit every open lock between
+// fork and exec. Let a fresh launcher own the lock for each recovery.
+fn restart(root: &Path) {
+    let lib = root.join("lib");
+    let child = Command::new(env!("CARGO_BIN_EXE_prepare"))
+        .arg(&lib)
+        .arg(root)
+        .arg("serve")
+        .current_dir(&lib)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let reply = child.wait_with_output().unwrap();
+    assert!(
+        reply.status.success(),
+        "restart: {}",
+        String::from_utf8_lossy(&reply.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(tw::runtime::LOCK_FILE)).unwrap(),
+        format!("tw {pid}\n"),
+        "the launcher must have locked the tested directory"
+    );
+}
 
 struct Names {
     temporary: PathBuf,
@@ -410,10 +436,7 @@ fn observe(
             "removed": published, "changed": changed, "ticket": false, "sealed": false,
         }}));
         steps.check(cut == 0 && !wrong);
-        {
-            let _lock = tw::runtime::DirLock::acquire(&root).unwrap();
-            let _ = tw::runtime::recover_saves(&root).unwrap();
-        }
+        restart(&root);
         check();
         if cut == 0 && !wrong && !cleanup {
             let trial = cuts::Trial {
