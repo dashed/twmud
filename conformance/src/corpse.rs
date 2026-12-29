@@ -15,7 +15,12 @@ use crate::world::{FIRST_ROOM, NOW, parts, room_number, small};
 pub const COPY: &str = "corpsedata.dat";
 
 impl Corpses for Files {
+    fn coordinated(&self) -> bool {
+        true
+    }
+
     fn corpse(&mut self) -> Result<Option<Vec<u8>>, &'static str> {
+        self.resume_corpse()?;
         Ok(self.all.get(COPY).cloned())
     }
 

@@ -1,6 +1,8 @@
 //! Files in memory, for what the servers of `game` in our tests write, and the saves in a folder that
 //! another server reads.
 
+mod transfer;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::{fs, io};
@@ -40,6 +42,8 @@ pub struct Files {
     pub fault: Option<Fault>,
     pub is_killed: bool,
     pub log: Vec<String>,
+    /// These private images endure when Ours discards its world.
+    pub(crate) copy_receipt: Option<transfer::Receipt>,
 }
 
 impl Files {
@@ -59,6 +63,7 @@ impl Files {
             files: self,
             name,
             new: Vec::new(),
+            mark: None,
         }
     }
 
@@ -90,6 +95,21 @@ pub struct New<'a> {
     files: &'a mut Files,
     name: String,
     new: Vec<u8>,
+    mark: Option<transfer::Mark>,
+}
+
+impl New<'_> {
+    fn replace(&mut self) {
+        self.files.all.insert(self.name.clone(), self.new.clone());
+        if let Some(mark) = self.mark {
+            let receipt = self
+                .files
+                .copy_receipt
+                .as_mut()
+                .expect("prepared for delivery");
+            receipt.replaced(mark, &self.name, &self.new);
+        }
+    }
 }
 
 impl Disk for New<'_> {
@@ -117,25 +137,23 @@ impl Disk for New<'_> {
         if let Some(Fault::SwapReported(of, swapped)) = &self.files.fault
             && self.name == *of
         {
-            if *swapped {
-                self.files.all.insert(self.name.clone(), self.new.clone());
+            let swapped = *swapped;
+            if swapped {
+                self.replace();
             }
-            return rules::install::after_swap(Err(BROKEN), Some(1_u8), || {
-                Some(u8::from(*swapped))
-            });
+            return rules::install::after_swap(Err(BROKEN), Some(1_u8), || Some(u8::from(swapped)));
         }
         if let Some(Fault::SwapUnchecked(of, swapped)) = &self.files.fault
             && self.name == *of
         {
             if *swapped {
-                self.files.all.insert(self.name.clone(), self.new.clone());
+                self.replace();
             }
             self.files.unreadable.insert(self.name.clone());
             return Err(BROKEN);
         }
         if !self.files.is_killed {
-            let (name, new) = (self.name.clone(), self.new.clone());
-            self.files.all.insert(name, new);
+            self.replace();
         }
         Ok(())
     }

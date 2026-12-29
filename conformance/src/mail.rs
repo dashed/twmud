@@ -71,6 +71,13 @@ impl Saves for Files {
         self.new_file(save_of(who.as_str()))
     }
 
+    fn write_corpse_transfer(
+        &mut self,
+        order: game::last_corpse::transfer::Request<'_>,
+    ) -> game::last_corpse::transfer::ResultOf<Self::Error> {
+        self.copy_transfer(order)
+    }
+
     fn saved_equipment(&mut self, who: &FileName, save: &ToWrite) {
         if let Some(list) = self.all.get_mut(&format!("list/{}", who.as_str())) {
             list.clear();

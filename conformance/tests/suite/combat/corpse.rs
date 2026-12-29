@@ -1181,4 +1181,179 @@ fn a_copy_that_cannot_go_is_asked_for_again() {
         assert_eq!(ours.copy(), None);
         assert_eq!(ours.restarts(), None);
     }
+
+    // Observe both owners after reopening each history. Keep collecting
+    // rows even if an earlier history duplicated or lost the item.
+    let mut wrong = Vec::new();
+    for cut in [
+        Cut::Take,
+        Cut::Retry,
+        Cut::RefusedRemoval,
+        Cut::Death,
+        Cut::AfterCorpse,
+        Cut::RefusedPlayer,
+    ] {
+        let refusals = u8::from(matches!(cut, Cut::Retry | Cut::RefusedRemoval));
+        let (source, target, committed) = restored_ring(cut, refusals);
+        let case = match cut {
+            Cut::Take => "loot-0-retry-false",
+            Cut::Retry => "loot-1-retry-true",
+            Cut::RefusedRemoval => "loot-1-retry-false",
+            Cut::Death => "death-finished-true",
+            Cut::AfterCorpse => "death-finished-false",
+            Cut::RefusedPlayer => "loot-save-failed",
+        };
+        println!(
+            "TW-AUDIT {}",
+            serde_json::json!({"case": case, "source": source, "target": target})
+        );
+        let expected = if committed { (0, 1) } else { (1, 0) };
+        if (source, target) != expected {
+            wrong.push((case, source, target, expected));
+        }
+    }
+    assert!(wrong.is_empty(), "wrong owner after restart: {wrong:?}");
+
+    fn check(refusals: u8, retry: bool) {
+        let cut = if retry { Cut::Retry } else { Cut::Take };
+        assert_eq!(restored_ring(cut, refusals), (0, 1, true));
+    }
+    // Include every pair in the original range, including the first
+    // counterexample at seed 824, even on a different random walk.
+    for refusals in 0..=5 {
+        for retry in [false, true] {
+            check(refusals, retry);
+        }
+    }
+
+    let schedules = |source: &mut Source| (source.int(0u8..=5), source.bool());
+    reaches(
+        &["no refusal", "retry", "restart before retry"],
+        100,
+        schedules,
+        |(refusals, retry)| {
+            check(refusals, retry);
+            cover(refusals == 0, "no refusal");
+            cover(refusals != 0 && retry, "retry");
+            cover(refusals != 0 && !retry, "restart before retry");
+        },
+    );
+}
+
+#[derive(Clone, Copy)]
+enum Cut {
+    Take,
+    Retry,
+    RefusedRemoval,
+    Death,
+    AfterCorpse,
+    RefusedPlayer,
+}
+
+fn restored_ring(cut: Cut, refusals: u8) -> (usize, usize, bool) {
+    use conformance::arrivals::arrival;
+    use conformance::mail::save_of;
+    use conformance::playable::plain_character;
+    use conformance::world::{NOW, parts};
+    use game::player::{enter, save};
+    use game::random::generators::Generators;
+
+    const WHO: &str = "proptest";
+    const RING: &str = "a blue ring";
+    let enter_again = |ours: &mut Ours, bytes: &[u8]| {
+        let mut rolls = Generators::at(NOW);
+        enter(
+            &mut parts(&mut ours.world, &mut rolls),
+            arrival(WHO.as_bytes()),
+            game::save::read(bytes).unwrap().exact().unwrap(),
+        )
+        .who
+    };
+    let mut ours = Ours::default();
+    let who = enter_again(&mut ours, &plain_character(WHO).encode());
+    let write = |ours: &mut Ours, later: i64| {
+        let turn = save(&mut ours.world, who, -2, NOW.0 + later).unwrap();
+        let wanted = turn.save.to_bytes().unwrap();
+        let result = turn.save.install(&mut ours.world, &mut ours.files);
+        if result.is_ok() {
+            assert_eq!(ours.files.all[&save_of(WHO)], wanted);
+        }
+        result
+    };
+
+    let dying = matches!(cut, Cut::Death | Cut::AfterCorpse);
+    let committed = if dying {
+        let body = ours.new_corpse(ROOM, WHO, RING);
+        let ring = ours.one(RING);
+        ours.takes(ring, Place::Carried(who));
+        let _ = write(&mut ours, 0).unwrap();
+        ours.takes(ring, Place::Inside(body));
+        ours.is_kept(body).unwrap();
+        if matches!(cut, Cut::Death) {
+            let _ = write(&mut ours, 1).unwrap();
+            true
+        } else {
+            // The death is still only prepared.
+            assert!(ours.copy().is_none());
+            false
+        }
+    } else {
+        let failed_save = matches!(cut, Cut::RefusedPlayer);
+        if failed_save {
+            let _ = write(&mut ours, 0).unwrap();
+        }
+        let body = ours.new_corpse(ROOM, "Ann", RING);
+        ours.is_kept(body).unwrap();
+        assert_eq!(ours.within(body).items.len(), 1);
+        assert!(ours.copy().is_some());
+        let refused = refusals != 0;
+        if refused {
+            ours.files.fault = Some(Fault::Fails(COPY.into()));
+        } else if failed_save {
+            ours.files.fault = Some(Fault::Fails(save_of(WHO)));
+        }
+        let ring = ours.one(RING);
+        ours.takes(ring, Place::Carried(who));
+        assert_eq!(ours.world.place(ring), Some(Place::Carried(who)));
+        assert!(ours.within(body).items.is_empty());
+        for attempt in 0..refusals.max(1) {
+            let result = write(&mut ours, 1 + i64::from(attempt));
+            if failed_save {
+                assert!(result.is_err());
+            } else {
+                let _ = result.unwrap();
+                assert_eq!(ours.copy().is_some(), refused);
+            }
+        }
+        ours.files.fault = None;
+        if matches!(cut, Cut::Retry) {
+            let _ = write(&mut ours, 2 + i64::from(refusals)).unwrap();
+            assert!(ours.copy().is_none());
+        }
+        !failed_save
+    };
+
+    let latest = ours.files.all[&save_of(WHO)].clone();
+    let body = ours.restarts();
+    let saved = ours.files.all[&save_of(WHO)].clone();
+    assert_eq!(saved, latest, "recovery must preserve the latest save");
+    let back = enter_again(&mut ours, &saved);
+    let pack = ours
+        .world
+        .items_in(Place::Carried(back))
+        .filter(|&item| ours.within(item).short == RING)
+        .count();
+    let copy = body.map_or(0, |(_, corpse)| {
+        ours.within(corpse)
+            .items
+            .iter()
+            .filter(|item| item.short == RING)
+            .count()
+    });
+    assert!(ours.world.check().is_empty());
+    if dying {
+        (pack, copy, committed)
+    } else {
+        (copy, pack, committed)
+    }
 }
