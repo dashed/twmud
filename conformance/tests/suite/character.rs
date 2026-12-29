@@ -182,6 +182,8 @@ fn what_somebody_gets_at_the_menu_is_saved() {
         god.send(format!("kill {name}"));
         client.expect("Pick one: ");
     }
+    god.expect("going once for 600.");
+    god.expect("going twice for 600.");
     god.expect("Auction Concluded.");
     buyer.send("2");
     buyer.expect("Terminate with a '@'.");

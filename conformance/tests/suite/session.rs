@@ -1550,13 +1550,18 @@ fn a_whole_text_leaves_the_pages_of_another() {
     let text = |line: &str, lines| line.repeat(lines).into_bytes();
     both.page(&name, &text("one\n\r", 60));
     both.pulse();
+    let count = |both: &Both, word: &str| both.seen.clients[&client].text().matches(word).count();
+    assert_eq!(count(&both, "one"), 22);
     both.set_flags(&name, CONTINUOUS);
     both.page(&name, &text("two\n\r", 60));
     both.pulse();
-    // Two more pages.
-    for _ in 0..2 {
+    assert_eq!(count(&both, "two"), 60);
+    assert_eq!(count(&both, "one"), 0);
+    for lines in [21, 17] {
         both.send(client, b"");
         both.pulse();
+        assert_eq!(count(&both, "one"), lines);
+        assert_eq!(count(&both, "two"), 0);
     }
     both.send(client, b"look");
     both.pulse();
@@ -2015,6 +2020,68 @@ fn logins_go_the_same_way() {
     both.send(client, b"quit");
     both.pulse();
     assert_eq!(both.at(client), Some(At::Menu));
+
+    let story = unhex(both.game.ask("texts")[2].strip_prefix("story ").unwrap());
+    assert!(!story.is_empty());
+    both.send(client, b"3");
+    both.pulse();
+    assert_eq!(both.at(client), Some(At::Menu));
+    assert!(both.seen.clients[&client].got.ends_with(&story));
+    both.send(client, b"0");
+    both.pulse();
+    assert_eq!(both.at(client), None);
+
+    // A web request is refused. The next line closes the connection.
+    both.start_again(1);
+    let visitor = both.connect(HOSTS[0]);
+    both.pulse();
+    both.send(visitor, b"GET / HTTP/1.1");
+    both.pulse();
+    assert_eq!(both.at(visitor), Some(At::Refused));
+    both.send(visitor, b"");
+    both.pulse();
+    assert_eq!(both.at(visitor), None);
+
+    let answer = |both: &mut Both, client, line: &str, next| {
+        both.send(client, line.as_bytes());
+        both.pulse();
+        assert_eq!(both.at(client), Some(next), "{line}");
+    };
+
+    // The game can close to a newcomer after approval, while they read the news.
+    both.start_again(1);
+    both.starts_with(Door {
+        newcomers: Newcomers::Asked,
+        ..both.door()
+    });
+    let waiting = comes_new(both, "zorbane", &[]);
+    assert_eq!(both.at(waiting), Some(At::Approval));
+    both.authorize_all(Newcomers::Welcome);
+    answer(both, waiting, "", At::News);
+    both.lock(true);
+    answer(both, waiting, "", At::Refused);
+
+    // One can decline deletion. After playing, protection rules it out altogether.
+    both.start_again(1);
+    let player = comes_new(both, "zorbane", &[]);
+    answer(both, player, "6", At::City);
+    answer(both, player, "0", At::Menu);
+    answer(both, player, "5", At::Deleting);
+    answer(both, player, "n", At::Menu);
+    answer(both, player, "1", At::Playing);
+
+    // The same player opens a second connection, sees the prompt and leaves.
+    let other = both.connect(HOSTS[0]);
+    both.pulse();
+    answer(both, other, "zorbane", At::TakeOver);
+    both.hang_up(other);
+    both.pulse();
+    assert_eq!(both.at(player), Some(At::Playing));
+
+    both.protect(&mortal_name, true);
+    answer(both, player, "quit", At::Menu);
+    answer(both, player, "5", At::Menu);
+    answer(both, player, "4", At::ChangePassword);
 
     // The newer connection acts first. A god tries to load the reader in the same pulse
     // in which they turn the page. The notice comes between the two pages.

@@ -4775,6 +4775,20 @@ fn tell(history: &History) -> (Seen, Telling) {
     let (name, seed) = (history.name, history.seed);
     assert!(new.is_empty(), "{name} {seed}: {} differences", new.len());
     browser::check(name, &old_page, &new_page);
+    if name == "sounds" {
+        for record in [&there, &here] {
+            let (_, result) = record
+                .observed
+                .iter()
+                .find(|(at, _)| {
+                    at.step_name == "the last sound"
+                        && at.who == CID
+                        && at.field == conformance::compare::SAVE
+                })
+                .expect("Cid's save after the meteor");
+            assert!(matches!(result, Ok(Value::Said(word)) if word == "deleted"));
+        }
+    }
     if name == "an earlier time" {
         for record in [&there, &here] {
             let time = record.world.lib().join("time");
