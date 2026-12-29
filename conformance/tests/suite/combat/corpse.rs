@@ -830,7 +830,11 @@ fn the_actual_items_of_each_save() {
         let bag = ours.one("a bag");
         let ring = ours.one("a ring");
         let sword = ours.one("a sword");
+        // Another ring, still present alongside the first one.
+        let other_body = ours.new_corpse(ROOM, "Eve", "a ring");
         let world = &mut ours.world;
+        let twin = world.items_in(Place::Inside(other_body)).next().unwrap();
+        assert_ne!(twin, ring);
         world.put(ring, Place::Carried(ann)).unwrap();
         world.put(bag, Place::Carried(ben)).unwrap();
 
@@ -902,6 +906,48 @@ fn the_actual_items_of_each_save() {
             &[bag, sword],
             a.still_theirs(world, &second)
         ));
+        // An unrelated instance is allowed as well as the one in the
+        // claim. Neither its presence nor its name can stand in for that one.
+        world.put(twin, Place::Carried(ann)).unwrap();
+        let both = save(world, ann, -2, NOW.0 + 1).unwrap().save;
+        assert_eq!(both.save().items.len(), 2);
+        for (_, _, item) in both.save().items.iter() {
+            assert_eq!(item.short_description.as_bytes(), b"a ring");
+        }
+        assert!(offers(
+            world,
+            ann,
+            true,
+            &[ring, twin],
+            a.still_theirs(world, &both)
+        ));
+        assert!(!offers(
+            world,
+            ann,
+            true,
+            &[ring],
+            a.still_theirs(world, &first)
+        ));
+        world.put(ring, Place::Carried(ben)).unwrap();
+        let one = save(world, ann, -2, NOW.0 + 1).unwrap().save;
+        assert_eq!(one.save().items.len(), 1);
+        assert!(pickup(world, &one).unwrap().is_none());
+        assert!(!offers(
+            world,
+            ann,
+            true,
+            &[twin],
+            a.still_theirs(world, &one)
+        ));
+        assert!(!offers(
+            world,
+            ann,
+            true,
+            &[ring],
+            a.still_theirs(world, &first)
+        ));
+        world.put(ring, Place::Carried(ann)).unwrap();
+        assert!(world.remove_item(twin).is_some());
         let updated = save(world, ann, -2, NOW.0 + 1).unwrap().save;
         assert!(offers(
             world,
@@ -971,6 +1017,9 @@ fn the_actual_items_of_each_save() {
         let new_ring = ours.one("a ring");
         ours.world.put(new_ring, Place::Carried(new_ann)).unwrap();
         let after = save(&mut ours.world, new_ann, -2, NOW.0).unwrap().save;
+        let own = pickup(&ours.world, &after).unwrap().unwrap();
+        assert_eq!(own.images(), a.images());
+        assert!(own.still_theirs(&ours.world, &after));
         if restored {
             assert_eq!(ann, new_ann);
             assert_eq!(ring, new_ring);
@@ -994,6 +1043,54 @@ fn the_actual_items_of_each_save() {
             .check(&trace)
             .unwrap_or_else(|why| panic!("{why}\n{}", trace.text()));
         assert!(ours.world.check().is_empty());
+    }
+
+    // The ring was inside two bags now claimed by Ann. What remains
+    // of the file must put it in the outer bag, not at the root.
+    for restored in [false, true] {
+        let mut ours = Ours::default();
+        let body = ours.new_corpse(ROOM, "Dan", "an outer bag");
+        let mut parent = ours.one("an outer bag");
+        for name in ["a pouch", "a purse", "a ring"] {
+            let _ = ours.new_corpse(ROOM, "Other", name);
+            let item = ours.one(name);
+            ours.world.put(item, Place::Inside(parent)).unwrap();
+            parent = item;
+        }
+        ours.is_kept(body).unwrap();
+        if restored {
+            let _ = ours.restarts().unwrap();
+        }
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let ring = ours.one("a ring");
+        let pouch = ours.one("a pouch");
+        let world = &mut ours.world;
+        world.put(ring, Place::Carried(ben)).unwrap();
+        world.put(pouch, Place::Carried(ann)).unwrap();
+
+        let first = save(world, ann, -2, NOW.0).unwrap().save;
+        let mut saved = first.save().items.iter();
+        let (bag, _, item) = saved.next().unwrap();
+        assert_eq!(item.short_description.as_bytes(), b"a pouch");
+        let (_, holder, item) = saved.next().unwrap();
+        assert_eq!(holder, game::save::Holder::In(bag));
+        assert_eq!(item.short_description.as_bytes(), b"a purse");
+        assert!(saved.next().is_none());
+
+        let taking = pickup(world, &first).unwrap().unwrap();
+        let rest = read_corpse(taking.images().1.unwrap()).unwrap();
+        let mut entries = rest.things();
+        let (root, parent, _) = entries.next().unwrap();
+        assert_eq!(parent, None);
+        let (outer, parent, item) = entries.next().unwrap();
+        assert_eq!(parent, Some(root));
+        assert_eq!(item.short_description.as_bytes(), b"an outer bag");
+        let (_, parent, item) = entries.next().unwrap();
+        assert_eq!(parent, Some(outer));
+        assert_eq!(item.short_description.as_bytes(), b"a ring");
+        assert!(entries.next().is_none());
+        assert!(world.check().is_empty());
     }
 }
 

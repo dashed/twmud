@@ -1351,6 +1351,12 @@ player who goes on changing, and may promise this and no more:
   identify the share. This check covers membership. It does not check whether an
   item moved between bags or changed fields after packing. Play still uses the
   original separate writes.
+  When players split the contents of a bag, Kani checks one step of the actual
+  `keep_or_pass_on` operation for every 16-bit index. A bag already taken passes
+  on its nearest remaining container. A missing parent or a failed append stops
+  the operation. This assumes the earlier mapping. The real save comparison reads
+  back a ring after two nested bags have left and distinguishes two rings with the
+  same name. The proof covers neither the entire map nor the file operations.
   The Everystate chart in `spec/custody` follows a death, a pickup with another
   item left behind, or an empty corpse. It keeps readers out while both files
   claim the same item. It requires a return to service given fair progress of

@@ -1071,6 +1071,7 @@ corpses	model	spec/kept.spock	bug_lost_decision	invariant(Pair::recovery_finishe
 corpses	model	spec/kept.spock	bug_missing_residual	invariant(Pair::recovery_finishes)	any
 corpses	model	spec/kept.spock	bug_skipped_retry	invariant(Pair::recovery_finishes)	any
 corpses	model	spec/kept.spock	bug_unchecked_restore	invariant(Pair::blocked_on_error)	any
+corpses	proof	kani	game::last_corpse::transfer::proofs::a_missing_bag_passes_its_parent_to_its_children	proved	linux
 corpses	proof	kani	rules::install::proofs::what_is_removed_stays_away	proved	linux
 corpses	proof	kani	rules::install::proofs::whoever_does_not_flush_the_folder_is_noticed	refuted	linux
 corpses	live	suite	combat::corpse::nothing_comes_back_twice	ok	any

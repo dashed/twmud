@@ -98,6 +98,22 @@ fn selection<'a>(world: &World, save: &'a ToWrite) -> Result<Taken<'a>, Changed>
     Ok((!selected.is_empty()).then_some((packed, selected)))
 }
 
+/// Map one original index to the nearest surviving container for its
+/// children. The parent precedes its children in a checked corpse. A bag
+/// taken by one player can still have contents due to someone else.
+fn keep_or_pass_on<I: Copy>(
+    parent: Option<I>,
+    taken: bool,
+    nearest: impl FnOnce(I) -> Option<I>,
+    keep: impl FnOnce(Option<I>) -> Result<I, Changed>,
+) -> Result<I, Changed> {
+    let Some(parent) = parent else {
+        return keep(None);
+    };
+    let outer = nearest(parent).ok_or(Changed)?;
+    if taken { Ok(outer) } else { keep(Some(outer)) }
+}
+
 /// Select the live player's share and preserve the item fields of
 /// everything left. If a bag leaves, its contents move to the nearest
 /// remaining container. Holder indices may therefore change.
@@ -113,22 +129,18 @@ pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> 
     let mut recorded = source.ids.iter();
     for (index, around, item) in original.things() {
         let &id = recorded.next().ok_or(Changed)?;
-        let holder = match around {
-            None => Holder::Carried,
-            Some(parent) => {
-                let outer = *parents.get(&parent).ok_or(Changed)?;
-                if selected.contains(&id) {
-                    // A bag can already have gone to one player while
-                    // its former contents are still due to another.
-                    parents.insert(index, outer);
-                    continue;
-                }
-                Holder::In(outer)
-            }
-        };
-        let kept = items.add(holder, item.clone()).map_err(|_| Changed)?;
-        parents.insert(index, kept);
-        ids.push(id);
+        let nearest = keep_or_pass_on(
+            around,
+            selected.contains(&id),
+            |parent| parents.get(&parent).copied(),
+            |outer| {
+                let holder = outer.map_or(Holder::Carried, Holder::In);
+                let kept = items.add(holder, item.clone()).map_err(|_| Changed)?;
+                ids.push(id);
+                Ok(kept)
+            },
+        )?;
+        parents.insert(index, nearest);
     }
     if recorded.next().is_some() || ids.len() + selected.len() != source.ids.len() {
         return Err(Changed);
@@ -146,4 +158,46 @@ pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> 
         selected,
         remaining,
     }))
+}
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// One step for any parent mapping. Repeated skips pass the same
+    /// nearest ancestor on, even when its index changed on output.
+    #[kani::proof]
+    fn a_missing_bag_passes_its_parent_to_its_children() {
+        let parent: Option<u16> = kani::any();
+        let nearest: Option<u16> = kani::any();
+        let output: Option<u16> = kani::any();
+        let taken: bool = kani::any();
+        let mut asked = None;
+        let mut wrote = None;
+        let next = keep_or_pass_on(
+            parent,
+            taken,
+            |old| {
+                asked = Some(old);
+                nearest
+            },
+            |holder| {
+                wrote = Some(holder);
+                output.ok_or(Changed)
+            },
+        );
+        assert!(asked == parent);
+        let missing = parent.is_some() && nearest.is_none();
+        let skip = parent.is_some() && taken;
+        let emits = !missing && !skip;
+        let holder = parent.and(nearest);
+        assert!(wrote == emits.then_some(holder));
+        let expected = if emits { output } else { holder };
+        assert!(next == expected.ok_or(Changed));
+        kani::cover!(parent.is_none() && next.is_ok());
+        kani::cover!(missing && taken && next.is_err());
+        kani::cover!(skip && holder.is_some() && parent != holder && next.is_ok());
+        kani::cover!(emits && holder.is_some() && parent != holder && next.is_ok());
+        kani::cover!(emits && output.is_none() && next.is_err());
+    }
 }
