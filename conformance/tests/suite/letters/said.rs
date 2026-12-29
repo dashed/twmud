@@ -855,6 +855,27 @@ fn a_file_that_is_there_is_no_file_that_is_not() {
     }
 }
 
+/// A restore can mix a newer crash copy of an earlier player with
+/// a pending transfer. Use explicit times so the order is unambiguous.
+fn other_image(lib: &Path, name: &str, bytes: &[u8], earlier: &[&Path]) -> PathBuf {
+    let at = |file: &Path, seconds| {
+        fs::File::options()
+            .write(true)
+            .open(file)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    let other = lib.join("panic.d").join(name);
+    fs::create_dir_all(other.parent().unwrap()).unwrap();
+    fs::write(&other, bytes).unwrap();
+    for file in earlier {
+        at(file, 1000);
+    }
+    at(&other, 2000);
+    other
+}
+
 /// Interrupt the same collection twice. The second restart sees exactly
 /// what it could see if the mailbox unlink failed to reach the disk.
 fn restart_with_a_letter(old: &[u8], letter: &[u8], delivered: &[u8]) {
@@ -932,17 +953,29 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
     enum Cut {
         Draft,
         BothStaged,
+        OtherPayer,
+        OtherReader,
         Recipient,
         Retiring,
         Ordinary,
     }
     use Cut::*;
+    let mut admitted = Vec::new();
     for (kind, tag, getting) in [
         (Target::Letters, "mail", letter),
         (Target::Player, "save", delivered),
     ] {
-        for cut in [Draft, BothStaged, Recipient, Retiring, Ordinary] {
+        for cut in [
+            Draft,
+            BothStaged,
+            OtherPayer,
+            OtherReader,
+            Recipient,
+            Retiring,
+            Ordinary,
+        ] {
             let root = scratch("two-files");
+            let lock = tw::runtime::DirLock::acquire(&root).unwrap();
             let lib = root.join("lib");
             let players = lib.join("players.d");
             let mut giver = SaveFile::of_player(&lib, ann.as_str());
@@ -978,8 +1011,60 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                     fs::remove_file(&staged).unwrap();
                 }
                 assert!(ready(&lib).is_err());
+                if matches!(cut, OtherPayer | OtherReader) {
+                    let (name, old_bytes) = if cut == OtherPayer {
+                        ("ann", &before[..])
+                    } else {
+                        ("ben", old)
+                    };
+                    let crash = other_image(
+                        &lib,
+                        name,
+                        old_bytes,
+                        &[&receipt, &staged, &player.name, &giver.name],
+                    );
+                    if cut == OtherPayer || matches!(kind, Target::Player) {
+                        let result = recover_saves(&root);
+                        if let Err(why) = result {
+                            assert!(why.to_string().starts_with(
+                                "finishing an interrupted transfer between two files:"
+                            ));
+                            assert!(ready(&lib).is_err());
+                            for file in [&receipt, &a] {
+                                assert_eq!(fs::read(file).unwrap(), giving);
+                            }
+                            for file in [&staged, &b] {
+                                assert_eq!(fs::read(file).unwrap(), getting);
+                            }
+                            assert_eq!(fs::read(&giver.name).unwrap(), before);
+                            assert_eq!(fs::read(&player.name).unwrap(), old);
+                            assert_eq!(fs::read(&crash).unwrap(), old_bytes);
+                            fs::remove_file(crash).unwrap();
+                        } else {
+                            let carried = |file: &Path| {
+                                let data = fs::read(file).unwrap();
+                                Save::decode(&data).unwrap().objects.len()
+                            };
+                            let received = match kind {
+                                Target::Player => carried(&target),
+                                Target::Letters => {
+                                    let data = fs::read(&target).unwrap();
+                                    game::mail::file::read(&data).unwrap().letters.len()
+                                }
+                            };
+                            admitted.push((tag, name, carried(&giver.name) + received));
+                            drop(lock);
+                            fs::remove_dir_all(&root).unwrap();
+                            continue;
+                        }
+                    }
+                }
             }
-            let _ = recover_saves(&root).unwrap();
+            let settled = recover_saves(&root).expect("an unrelated save must not block a mailbox");
+            if cut == OtherReader && matches!(kind, Target::Letters) {
+                // A delivery to the mailbox does not reserve Ben's player save.
+                assert_eq!(settled.crash_saves.len(), 1);
+            }
             ready(&lib).unwrap();
             let sent = cut != Draft;
             let bytes = fs::read(&giver.name).unwrap();
@@ -1000,7 +1085,12 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
             let _ = recover_saves(&root).unwrap();
             ready(&lib).unwrap();
             assert_eq!(fs::read(&giver.name).unwrap(), later);
+            drop(lock);
             fs::remove_dir_all(root).unwrap();
         }
     }
+    assert!(
+        admitted.is_empty(),
+        "mixed restore admitted (destination, save, copies): {admitted:?}"
+    );
 }

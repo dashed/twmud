@@ -24,6 +24,14 @@ pub enum Target {
     Letters,
 }
 
+impl Target {
+    // At staging and at recovery, another save must not undo either
+    // publication. Mail never owns the reader's separate player file.
+    fn unopposed(self, lib: &Path, from: &FileName, to: &FileName) -> io::Result<()> {
+        super::rename::no_other_saves(lib, from, matches!(self, Self::Player).then_some(to))
+    }
+}
+
 pub(super) struct Names {
     kind: Target,
     from: FileName,
@@ -137,8 +145,7 @@ impl<'a> Hand<'a> {
         if from == to {
             return Err(unexpected());
         }
-        let other = matches!(kind, Target::Player).then_some(to);
-        super::rename::no_other_saves(lib, from, other)?;
+        kind.unopposed(lib, from, to)?;
         self.giver.vacant()?;
         self.recipient.vacant()?;
         for file in [&self.giver.place.name, &self.recipient.place.name] {
@@ -305,6 +312,9 @@ pub fn resume_delivery(
         Order::Ordinary(names) => names,
         Order::Corpse(receipt) => return receipt.resume(lib, check),
     };
+    if names.decided {
+        names.kind.unopposed(lib, &names.from, &names.to)?;
+    }
     let mut disk = Pair(Hand::new(lib, names.kind, &names.from, &names.to, None));
     match link::settle(&mut disk, names.decided) {
         Ok(_) => Ok(()),
