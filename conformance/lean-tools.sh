@@ -27,8 +27,7 @@ get() {
   if [ -e "$to/.sum" ] && [ "$(cat "$to/.sum")" = "$sum" ]; then return; fi
   rm -rf "$to"
   mkdir -p "$to"
-  curl -fsSL --retry 3 -o "$dir/archive" "$url"
-  echo "$sum  $dir/archive" | sha256sum -c --quiet >&2
+  "$here/get-tool.sh" "$sum" "$url" "$dir/archive"
   tar -xf "$dir/archive" -C "$to" "$@"
   rm "$dir/archive"
   echo "$sum" > "$to/.sum"

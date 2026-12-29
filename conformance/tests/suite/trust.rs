@@ -171,3 +171,36 @@ fn a_walk_goes_wrong_where_it_should() {
     refused(&test(right), &[], "it has the tests");
     refused(&test(right), &[agrees(right), as_it_is], "it has the tests");
 }
+
+/// A refused request can leave bytes behind, even an old, correct archive.
+/// The installer needs both a completed request and the pinned contents.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_tool_is_checked_before_use() {
+    use std::process::Command;
+
+    let folder = scratch("tool");
+    let archive = folder.join("archive");
+    let check = |status: &str| {
+        let paths = [folder.as_path(), Path::new("/usr/bin"), Path::new("/bin")];
+        Command::new(conformance::repo().join("conformance/get-tool.sh"))
+            .args([
+                "55c97802b397ef4da0d8e2ecf4a8fa33c1f4755da0eacec54c62cacbbcfd9713",
+                "unused",
+            ])
+            .arg(&archive)
+            .env("PATH", std::env::join_paths(paths).unwrap())
+            .env("RESULT", status)
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    stand_in(&folder, "curl", r#"exit "$RESULT""#);
+    fs::write(&archive, b"right\n").unwrap();
+    assert_eq!(check("0"), Some(0), "accept the pinned file");
+    assert_eq!(check("22"), Some(22), "the request must finish");
+    fs::write(&archive, b"wrong\n").unwrap();
+    assert_eq!(check("0"), Some(1), "check the downloaded bytes");
+    fs::remove_dir_all(folder).unwrap();
+}
