@@ -305,12 +305,16 @@ fn confirmed(root: &Path, writer: &[Value], launcher: &[Value], next: &[Value], 
     observed.check(false);
     // Without the receipt removal, Confirm is premature. Without the
     // restart's confirmation, Finish is premature.
-    for missing in [line, line + 2] {
+    for (missing, rejected, action) in [(line, line + 1, "Confirm"), (line + 2, line + 2, "Finish")]
+    {
         let mut bad = observed.lines.clone();
         bad.remove(missing);
+        assert_eq!(bad[rejected]["action"], action);
+        // Trace line numbers start at one, after removing the missing step.
         assert_eq!(
             not_in_the_model("custody/Custody", &[], &bad),
-            Some(line + 3)
+            Some(rejected + 1),
+            "{last} before {action}"
         );
     }
 }
