@@ -14,8 +14,15 @@ use conformance::{inventory, properties, repo};
 fn main() -> ExitCode {
     let folders: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     match check(&folders) {
-        Ok(problems) if problems.is_empty() => ExitCode::SUCCESS,
+        Ok(problems) if problems.is_empty() => {
+            println!("\nNothing that the list asks for is missing or wrong.");
+            ExitCode::SUCCESS
+        }
         Ok(problems) => {
+            println!(
+                "\n**Evidence rejected. {} missing or wrong.**",
+                problems.len()
+            );
             eprintln!("{} missing or wrong:", problems.len());
             for problem in problems {
                 eprintln!("  {problem}");
@@ -27,6 +34,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         Err(why) => {
+            println!("**Evidence could not be checked.**");
             eprintln!("no evidence: {why}");
             ExitCode::FAILURE
         }

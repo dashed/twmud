@@ -103,8 +103,24 @@ fn a_new_test_needs_no_entry() {
     }
     // Ignored in one run, as by default, and run in another.
     let mut twice = ran.clone();
-    twice.push((ran[0].0.clone(), Outcome::Ignored("a long run".into())));
+    let live = ran.iter().find(|(id, _)| id.source == "suite").unwrap();
+    twice.push((live.0.clone(), Outcome::Ignored("a long run".into())));
     assert_eq!(problems(&list, &twice), Vec::<String>::new());
+    twice.push(live.clone());
+    let wrong = problems(&list, &twice);
+    let why = format!("{}: reported more than once", live.0);
+    assert_eq!(wrong.len(), 1, "duplicate suite result");
+    assert!(wrong[0].ends_with(&why), "{wrong:?}");
+    let mut twice = ran.clone();
+    twice.push((new.clone(), Outcome::As("ok".into())));
+    assert_eq!(
+        problems(&list, &twice),
+        ["suite saves::a_new_test: reported more than once"]
+    );
+    let mac = list.iter().find(|n| n.on == On::Macos).unwrap();
+    let mut failed = ran.clone();
+    failed.push((mac.id.clone(), Outcome::Failed("FAILED".into())));
+    assert_eq!(problems(&list, &failed), [format!("{}: FAILED", mac.id)]);
     ran.push((new, Outcome::Failed("FAILED".into())));
     assert_eq!(problems(&list, &ran), ["suite saves::a_new_test: FAILED"]);
 }
@@ -125,8 +141,14 @@ fn a_mac_knows_what_linux_has_shown() {
 
     let (none, both) = judge(&[of(On::Macos), of(On::Linux)]);
     assert_eq!(none, Vec::<String>::new());
-    let shown = "of the list; the run on linux of the same commit has shown all of it.";
-    assert!(both.contains(shown), "{both}");
+    // These are intermediate reports. The caller still has to check generated inputs
+    // and slow tests, and a rehearsal also checks the candidate files and inventory.
+    for report in [&alone, &both] {
+        assert!(!report.contains("Nothing that the list"), "early success");
+        assert!(!report.contains("has shown all of it"), "early full claim");
+    }
+    let included = "of the list; includes the logs from linux of the same commit.";
+    assert!(both.contains(included), "{both}");
     // A copy of a shard is a second report of every proof it contains. The same models
     // on two systems, and the same versions from several jobs, are already in order.
     let linux = whole(&list, On::Linux);
@@ -149,6 +171,8 @@ fn a_mac_knows_what_linux_has_shown() {
         "kani",
         "spec/abilities.spock",
         "login",
+        "page.test.mjs",
+        "doc-tests of game",
     ];
     for source in sources {
         let (copy, wrong) = repeat(source);
@@ -422,6 +446,11 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         review(&files, commit, rows, &[], runs).unwrap().0
     };
     assert_eq!(check(&pair, &both), Vec::<String>::new());
+    let mut twice = both.clone();
+    twice[0].1.push(both[0].1[0].clone());
+    let wrong = check(&pair, &twice);
+    assert_eq!(wrong.len(), 1, "duplicate rehearsal phase");
+    assert!(wrong[0].ends_with("linux/launch: reported more than once"));
     let missing = check(&pair, &both[..1]);
     assert!(missing.iter().any(|why| why == "no macos rehearsal"));
     let dirty = format!("{commit}-dirty");

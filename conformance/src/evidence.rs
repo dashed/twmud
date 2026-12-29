@@ -632,7 +632,7 @@ pub fn judge_all(needs: &[Need], runs: &[(On, Ran)], system: On) -> (Vec<String>
         let (wrong, _) = judge(needs, &of(there), there);
         let wrong: Vec<String> = wrong.iter().map(|w| format!("on {there}: {w}")).collect();
         let shown = match wrong.len() {
-            0 => format!("the run on {there} of the same commit has shown all of it"),
+            0 => format!("includes the logs from {there} of the same commit"),
             n => format!("and of the run on {there} of the same commit {n} are missing or wrong"),
         };
         writeln!(
@@ -703,13 +703,21 @@ fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
         ));
     }
     // Whatever fails is wrong, whether somebody asked for it or not.
-    let asked: BTreeSet<&Id> = needs.iter().map(|n| &n.id).collect();
+    let here = needs.iter().filter(|n| n.on.includes(system));
+    let asked: BTreeSet<&Id> = here.map(|n| &n.id).collect();
     let mut more: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (id, outcomes) in found.iter().filter(|(id, _)| !asked.contains(*id)) {
+        let mut good = false;
         for outcome in outcomes {
             match outcome {
                 Outcome::Failed(why) => problems.push(format!("{id}: {why}")),
-                Outcome::As(_) => more.entry(&id.source).or_default().push(&id.name),
+                Outcome::As(_) if good && id.source != "tool" => {
+                    problems.push(format!("{id}: reported more than once"));
+                }
+                Outcome::As(_) => {
+                    good = true;
+                    more.entry(&id.source).or_default().push(&id.name);
+                }
                 Outcome::Ignored(_) | Outcome::Slow => {}
             }
         }
@@ -742,11 +750,10 @@ fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
     };
     let more = by_source(&more);
     let wrong: Vec<String> = problems.iter().map(|p| format!("- {p}")).collect();
-    let title = match problems.len() {
-        0 => "Nothing that the list asks for is missing or wrong.".to_owned(),
-        n => format!("**{n} missing or wrong:**"),
-    };
-    list(&title, &wrong);
+    // The other system, generated inputs, timing and rehearsal can still fail.
+    if !wrong.is_empty() {
+        list("Missing or wrong in these logs:", &wrong);
+    }
     if !more.is_empty() {
         list("Also ran, and nothing asks for them:", &more);
     }
@@ -790,12 +797,9 @@ fn wrong(need: &Need, outcomes: Option<&Vec<&Outcome>>) -> Option<String> {
     for outcome in outcomes {
         match outcome {
             Outcome::As(found) if *found == need.outcome => {
-                // Proofs and models are partitioned by name. Several jobs can report the same
-                // tool version and a cargo test may be ignored before another job runs it.
-                if good
-                    && (matches!(need.kind, Kind::Proof | Kind::Model)
-                        || PROVERS.contains(&need.id.source.as_str()))
-                {
+                // A tool version is recorded by every job that uses it. Only a completed
+                // result counts here: another job may have ignored the same test.
+                if good && need.id.source != "tool" {
                     return Some("reported more than once".into());
                 }
                 good = true;
