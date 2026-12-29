@@ -16,7 +16,7 @@ command	wield	14	do_wield	Resting	0	-	wi	-	unobserved	sweep	-
 command	look	15	do_look	Resting	0	-	l	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
 command	score	16	do_score	Dead	0	-	sc	-	characterized	game::a_race_that_is_not_for_players_has_human_limits sweep	compat/0053-race-fallback.patch
 command	say	17	do_say	Resting	0	-	sa	-	rust	stories::commands_do_the_same sweep	-
-command	shout	18	do_comm	Resting	2	-	sh	-	unobserved	sweep	-
+command	shout	18	do_comm	Resting	2	-	sh	-	rust	stories::the_other_names_do_the_same sweep	-
 command	tell	19	do_tell	Resting	0	-	t	-	rust	stories::commands_do_the_same sweep	-
 command	inventory	20	do_inventory	Dead	0	-	i	-	unobserved	sweep	-
 command	qui	21	do_qui	Dead	0	-	q	-	unobserved	sweep	-
@@ -193,11 +193,11 @@ command	prank	191	do_action	Resting	0	-	pran	-	unobserved	-	-
 command	steam	192	do_action	Resting	0	-	steam	-	unobserved	-	-
 command	numberfivb	193	do_action	Resting	0	-	numberf	-	unobserved	-	-
 command	numberfoua	194	do_action	Resting	0	-	numberfo	-	unobserved	-	-
-command	think	195	do_comm	Resting	0	general	thi	-	unobserved	-	-
+command	think	195	do_comm	Resting	0	general	thi	-	rust	stories::the_other_names_do_the_same	-
 command	numberthrec	196	do_action	Resting	0	-	numbert	-	unobserved	-	-
 command	worship	197	do_action	Resting	0	-	wor	-	unobserved	-	-
 command	yodel	198	do_action	Resting	0	-	yo	-	unobserved	-	-
-command	brief	199	do_plrtog	Dead	0	-	br	-	unobserved	sweep	-
+command	brief	199	do_plrtog	Dead	0	-	br	-	rust	stories::the_other_names_do_the_same sweep	-
 command	wizlist	200	do_wizlistnew	Dead	0	-	wiz	-	unobserved	sweep	-
 command	consider	201	do_consider	Resting	0	-	con	-	unobserved	sweep	-
 command	group	202	do_group	Resting	1	-	grou	-	unobserved	sweep	-
@@ -211,7 +211,7 @@ command	pose	209	do_pose	Standing	0	-	pos	-	unobserved	sweep	-
 command	noshout	210	do_noshout	Sleeping	0	noshout	nos	-	unobserved	sweep	-
 command	wizhelp	211	do_wizhelp	Sleeping	0	general	wizh	-	unobserved	sweep	-
 command	credits	212	do_credits	Dead	0	-	cre	-	unobserved	sweep	-
-command	compact	213	do_plrtog	Dead	0	-	comp	-	unobserved	-	-
+command	compact	213	do_plrtog	Dead	0	-	comp	-	rust	stories::the_other_names_do_the_same	-
 command	:	214	do_emote	Resting	0	-	:	-	unobserved	-	-
 command	deafen	215	do_deafen	Sleeping	1	-	de	-	unobserved	sweep	-
 command	slay	216	do_kill	Standing	0	slay	slay	-	rust	game::what_is_of_no_kind_is_no_key stories::the_other_names_do_the_same	-
@@ -333,20 +333,20 @@ command	scan	333	do_scan	Standing	0	-	sca	-	unobserved	sweep	-
 command	run	334	do_run	Standing	0	-	run	-	unobserved	sweep	-
 command	cls	335	do_cls	Dead	0	-	cls	-	unobserved	sweep	-
 command	noise	336	do_beep	Dead	0	-	noi	-	unobserved	sweep	-
-command	display	337	do_plrtog	Dead	0	-	displ	-	unobserved	-	-
-command	aggressive	338	do_plrtog	Dead	0	-	ag	-	unobserved	-	-
+command	display	337	do_plrtog	Dead	0	-	displ	-	rust	stories::the_other_names_do_the_same	-
+command	aggressive	338	do_plrtog	Dead	0	-	ag	-	rust	stories::the_other_names_do_the_same	-
 command	freeze	339	do_freeze	Dead	0	freeze	free	-	unobserved	sweep	-
 command	exp	340	do_expset	Dead	0	high	exp	-	unobserved	sweep	-
-command	color	341	do_color	Dead	0	-	col	-	unobserved	sweep	-
+command	color	341	do_color	Dead	0	-	col	-	rust	stories::commands_do_the_same sweep	-
 command	mask	342	do_mask	Dead	0	poof	mask	-	unobserved	sweep	-
 command	bet	343	do_bet	Sitting	0	-	bet	-	unobserved	sweep	-
 command	stay	344	do_stay	Sitting	0	-	stay	-	unobserved	sweep	-
 command	peek	345	do_peek	Sitting	0	-	peek	-	unobserved	sweep	-
-command	log	346	do_comm	Dead	0	general	log	-	unobserved	-	-
-command	notell	347	do_plrtog	Dead	0	-	note	-	unobserved	-	-
-command	flags	348	do_flags	Dead	0	-	flag	-	unobserved	sweep	-
+command	log	346	do_comm	Dead	0	general	log	-	rust	stories::the_other_names_do_the_same	-
+command	notell	347	do_plrtog	Dead	0	-	note	-	rust	stories::the_other_names_do_the_same	-
+command	flags	348	do_flags	Dead	0	-	flag	-	rust	stories::the_other_names_do_the_same sweep	-
 command	chomp	349	do_purge	Fighting	0	purge	cho	-	unobserved	-	-
-command	autoexit	350	do_plrtog	Dead	0	-	au	-	unobserved	-	-
+command	autoexit	350	do_plrtog	Dead	0	-	au	-	rust	stories::the_other_names_do_the_same	-
 command	helptopics	351	do_helptopics	Dead	1	-	helpt	-	unobserved	sweep	-
 command	csocket	352	do_csocket	Dead	0	transfer	cs	-	unobserved	sweep	-
 command	tag	353	do_tag	Resting	1	-	tag	-	unobserved	sweep	-
@@ -374,7 +374,7 @@ command	illusion	374	do_illusionary_shroud	Standing	0	-	il	-	unobserved	sweep	-
 command	trip	375	do_trip	Fighting	0	-	tri	-	unobserved	sweep	-
 command	circle	376	do_backstab	Fighting	0	-	ci	-	unobserved	-	-
 command	search	377	do_search	Standing	0	-	sea	-	unobserved	sweep	-
-command	more	378	do_more	Dead	0	-	mor	-	unobserved	sweep	-
+command	more	378	do_more	Dead	0	-	mor	-	rust	stories::commands_do_the_same sweep	-
 command	levitate	379	do_levitate	Standing	0	-	levi	-	unobserved	sweep	-
 command	cocoon	380	do_cocoon	Standing	0	-	coc	-	unobserved	-	-
 command	shift	381	do_shift	Standing	0	-	shif	-	unobserved	sweep	-
@@ -395,7 +395,7 @@ command	dismount	395	do_mount	Mounted	1	-	dism	-	unobserved	-	-
 command	ride	396	do_mount	Standing	1	-	ri	-	unobserved	-	-
 command	doorbash	397	do_doorbash	Standing	1	-	doo	-	unobserved	sweep	-
 command	auth	398	do_auth	Dead	0	high	auth	-	unobserved	sweep	-
-command	imp	399	do_comm	Dead	0	snoop	im	-	unobserved	-	-
+command	imp	399	do_comm	Dead	0	snoop	im	-	rust	stories::the_other_names_do_the_same	-
 command	motd	400	do_read_motd	Dead	0	-	mot	-	unobserved	sweep	-
 command	whod	401	do_not_here	Dead	0	high	whod	-	rust	stories::the_other_names_do_the_same sweep	-
 command	home	402	do_home	Dead	0	general	hom	-	unobserved	sweep	-
@@ -409,7 +409,7 @@ command	heiney	411	do_action	Standing	0	-	hei	-	unobserved	-	-
 command	counsel	412	do_action	Sitting	1	-	coun	-	unobserved	-	-
 command	yabba	413	do_action	Sitting	1	-	yab	-	unobserved	-	-
 command	name	414	do_name	Dead	1	-	na	-	unobserved	sweep	-
-command	auction	415	do_auction	Dead	1	-	auc	-	unobserved	sweep	-
+command	auction	415	do_auction	Dead	1	-	auc	-	rust	stories::an_auction_ends_the_same sweep	-
 command	rumor	416	do_comm	Resting	1	-	rum	-	rust	stories::commands_do_the_same	-
 command	channels	417	do_channels	Dead	1	-	chan	-	unobserved	sweep	-
 command	terrain	418	do_terrain	Resting	0	-	ter	-	unobserved	sweep	-
@@ -435,10 +435,10 @@ command	palm	437	do_palm	Standing	0	-	pal	-	unobserved	-	-
 command	sample	438	do_sample	Standing	0	-	sam	-	unobserved	-	-
 command	laston	439	do_laston	Dead	1	-	las	-	unobserved	sweep	compat/0015-unreadable-player-file.patch compat/0033-offline-player-leaks.patch
 command	zonehelp	440	do_zones	Dead	1	-	zo	-	unobserved	sweep	-
-command	gcomm	441	do_comm	Resting	0	-	gc	-	unobserved	-	-
+command	gcomm	441	do_comm	Resting	0	-	gc	-	rust	stories::the_other_names_do_the_same	-
 command	swapzone	442	do_swapzone	Dead	0	high	swa	-	unobserved	sweep	-
 command	ident	443	do_ident	Dead	0	high	iden	-	unobserved	sweep	-
-command	autoloot	444	do_plrtog	Dead	1	-	autol	-	unobserved	-	-
+command	autoloot	444	do_plrtog	Dead	1	-	autol	-	rust	stories::the_other_names_do_the_same	-
 command	slownames	445	do_slownames	Dead	0	high	slo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	absolve	446	do_absolve	Dead	0	absolve	ab	-	unobserved	sweep	-
 command	shadow	447	do_follow	Resting	0	-	shad	-	rust	stories::the_other_names_do_the_same	-
@@ -459,8 +459,8 @@ command	mptransfer	461	do_mptransfer	Dead	0	-	mpt	-	rust	stories::commands_of_go
 command	mpforce	462	do_mpforce	Dead	0	-	mpf	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	mpsend	463	do_mpsend	Dead	0	-	mpse	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	mpset	464	do_mpset	Dead	0	-	mpset	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	autosplit	454	do_plrtog	Dead	1	-	autos	-	unobserved	-	-
-command	autogold	455	do_plrtog	Dead	1	-	autog	-	unobserved	-	-
+command	autosplit	454	do_plrtog	Dead	1	-	autos	-	rust	stories::the_other_names_do_the_same	-
+command	autogold	455	do_plrtog	Dead	1	-	autog	-	rust	stories::the_other_names_do_the_same	-
 command	agree	456	do_action	Resting	0	-	agr	-	unobserved	-	-
 command	hate	457	do_action	Resting	0	-	ha	-	unobserved	-	-
 command	cross	458	do_action	Resting	0	-	cro	-	unobserved	-	-
@@ -490,7 +490,7 @@ command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_bri
 command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
 command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	mail::mail_brings_what_was_sent sweep	-
 command	checkin	484	do_not_here	Standing	1	-	checki	-	rust	stories::the_other_names_do_the_same sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
-command	holler	485	do_comm	Resting	1	-	holl	-	unobserved	-	-
+command	holler	485	do_comm	Resting	1	-	holl	-	rust	stories::the_other_names_do_the_same	-
 command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-
 command	gills	487	do_gills	Resting	1	-	gil	-	unobserved	sweep	-
 command	songs	489	do_mysongs	Sleeping	1	-	son	-	unobserved	sweep	-
@@ -503,12 +503,12 @@ command	ego	496	do_ego_whip	Standing	1	-	eg	-	unobserved	sweep	-
 command	awe	497	do_awe	Fighting	1	-	aw	-	unobserved	sweep	-
 command	spunch	498	do_shield_punch	Fighting	1	-	spu	-	unobserved	sweep	-
 command	listwiz	499	do_wizlist	Dead	0	high	listw	-	unobserved	sweep	-
-command	;	500	do_comm	Resting	0	general	;	-	characterized	game::a_semicolon_thinks_to_the_gods_alone	think, the channel of the gods (compat/0075-semicolon-think.patch)
+command	;	500	do_comm	Resting	0	general	;	-	rust	game::a_semicolon_thinks_to_the_gods_alone stories::the_other_names_do_the_same	think, the channel of the gods (compat/0075-semicolon-think.patch)
 command	wizset	501	do_wizset	Resting	0	wizset	wizs	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	wizcomm	502	do_wizcomm	Resting	0	wizset	wizc	-	unobserved	sweep	-
-command	quest	503	do_comm	Resting	1	-	que	-	unobserved	-	-
-command	swear	504	do_comm	Resting	1	-	swe	-	unobserved	-	-
-command	trivia	505	do_comm	Resting	1	-	triv	-	unobserved	-	-
+command	quest	503	do_comm	Resting	1	-	que	-	rust	stories::the_other_names_do_the_same	-
+command	swear	504	do_comm	Resting	1	-	swe	-	rust	stories::the_other_names_do_the_same	-
+command	trivia	505	do_comm	Resting	1	-	triv	-	rust	stories::the_other_names_do_the_same	-
 command	qcontrol	506	do_qcontrol	Dead	0	general	qc	-	unobserved	sweep	-
 command	rpsay	507	do_rpsay	Resting	0	-	rp	-	unobserved	sweep	-
 command	teleport	508	do_teleport	Sleeping	0	transfer	tele	-	unobserved	sweep	-
@@ -543,13 +543,13 @@ command	aura	537	do_aura	Fighting	0	-	aur	-	unobserved	sweep	-
 command	trap	538	do_set_trap	Standing	0	-	trap	-	unobserved	sweep	-
 command	calculate	540	do_calculate	Dead	0	-	cal	-	unobserved	sweep	-
 command	rewiz	541	do_rewiz	Dead	0	high	rew	-	unobserved	sweep	-
-command	rprumor	542	do_comm	Resting	1	-	rpr	-	unobserved	-	-
+command	rprumor	542	do_comm	Resting	1	-	rpr	-	rust	stories::the_other_names_do_the_same	-
 command	probe	543	do_probe	Sitting	0	-	pro	-	unobserved	sweep	-
 command	imotd	544	do_read_imotd	Dead	0	general	imo	-	unobserved	sweep	-
 command	neck	545	do_action	Standing	0	-	nec	-	unobserved	-	-
-command	brujah	546	do_comm	Sleeping	1	-	bru	-	unobserved	-	-
+command	brujah	546	do_comm	Sleeping	1	-	bru	-	rust	stories::the_other_names_do_the_same	-
 command	pinch	547	do_pinch	Fighting	0	-	pin	-	unobserved	sweep	-
-command	newbie	548	do_comm	Resting	1	-	newb	-	unobserved	-	-
+command	newbie	548	do_comm	Resting	1	-	newb	-	rust	stories::the_other_names_do_the_same	-
 command	gattack	549	do_group_attack	Fighting	0	-	gat	-	unobserved	sweep	-
 command	allskills	550	do_spells	Dead	0	-	allsk	-	unobserved	-	-
 command	charge	551	do_charge_elements	Standing	0	-	char	-	unobserved	sweep	-
@@ -559,15 +559,15 @@ command	opstat	554	do_opstat	Dead	0	-	ops	-	unobserved	sweep	-
 command	rpstat	555	do_rpstat	Dead	0	-	rpst	-	unobserved	sweep	-
 command	gold	556	do_gold	Sleeping	0	-	gol	-	unobserved	sweep	-
 command	affects	557	do_affect	Dead	0	-	aff	-	unobserved	sweep	-
-command	summon	558	do_plrtog	Dead	0	-	sum	-	unobserved	-	-
+command	summon	558	do_plrtog	Dead	0	-	sum	-	rust	stories::the_other_names_do_the_same	-
 command	find	559	do_find	Dead	0	general	fin	-	unobserved	sweep	-
-command	autoassist	560	do_plrtog	Dead	1	-	autoa	-	unobserved	-	-
+command	autoassist	560	do_plrtog	Dead	1	-	autoa	-	rust	stories::the_other_names_do_the_same	-
 command	pet	561	do_action	Standing	0	-	pet	-	unobserved	-	-
 command	bungee	562	do_action	Standing	0	-	bun	-	unobserved	-	-
 command	spy	563	do_action	Standing	0	-	spy	-	unobserved	-	-
 command	zexit	564	do_zexit	Dead	0	general	zex	-	unobserved	sweep	compat/0030-zexit-zone-number.patch
-command	vote	565	do_vote	Dead	1	-	vo	-	unobserved	sweep	-
-command	nominate	566	do_nominate	Dead	0	general	nom	-	unobserved	sweep	-
+command	vote	565	do_vote	Dead	1	-	vo	-	rust	stories::a_vote_ends_the_same sweep	-
+command	nominate	566	do_nominate	Dead	0	general	nom	-	rust	stories::a_vote_ends_the_same sweep	-
 command	points	567	do_points	Dead	1	-	points	-	unobserved	sweep	-
 command	fury	568	do_fury	Fighting	0	-	fur	-	unobserved	sweep	-
 command	forge	570	do_forge	Standing	0	-	forg	-	unobserved	sweep	-
@@ -796,8 +796,8 @@ loop	drain life	-	drain_life_pulse	-	-	-	-	main.c	unobserved	-	each 11 pulses
 loop	random object programs	-	oprog_random_trigger	-	-	-	-	main.c	unobserved	-	each 10 pulses
 loop	random room programs	-	rprog_random_trigger	-	-	-	-	main.c	unobserved	-	each 10 pulses
 loop	fights	-	perform_violence	-	-	-	-	main.c	unobserved	-	each 12 pulses
-loop	auction	-	auction_update	-	-	-	-	main.c	unobserved	-	each 80 pulses
-loop	vote	-	vote_update	-	-	-	-	main.c	unobserved	-	each 80 pulses
+loop	auction	-	auction_update	-	-	-	-	main.c	rust	stories::an_auction_ends_the_same stories::sales_in_any_order_end_the_same	each 80 pulses
+loop	vote	-	vote_update	-	-	-	-	main.c	rust	stories::a_vote_ends_the_same	each 80 pulses
 timer	an effect counts down and ends	-	affect_event	-	-	-	-	handler.c	characterized	effects::saved_effects_count_once_and_end_cleanly	-
 timer	stun	-	stun_event	-	-	-	-	skills.c	unobserved	-	-
 timer	corpse of a mob	-	corpse_timer	-	-	-	-	fight.c	unobserved	-	-
