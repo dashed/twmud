@@ -741,22 +741,22 @@ zone reset	O	-	reset_zone	-	-	-	-	366 times	rust	zones::resets::zones_that_are_m
 zone reset	P	-	reset_zone	-	-	-	-	396 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
 zone reset	R	-	reset_zone	-	-	-	-	69 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
 zone reset	X	-	reset_zone	-	-	-	-	72 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
-input	line	-	process_input	-	-	-	-	comm.c	unobserved	-	cut at 254 characters (compat/0019-input-line-limit.patch)
-input	! repeats the last line	-	process_input	-	-	-	-	comm.c: strcmp(tmp, "!")	unobserved	-	-
-input	^old^new changes the last line	-	caret_fix	-	-	-	-	comm.c	unobserved	-	-
+input	line	-	process_input	-	-	-	-	comm.c	rust	commands::bytes_become_the_same_lines commands::reads_make_no_difference_to_the_lines commands::the_longest_line_is_said_in_full	cut at 254 characters (compat/0019-input-line-limit.patch)
+input	! repeats the last line	-	process_input	-	-	-	-	comm.c: strcmp(tmp, "!")	rust	commands::bytes_become_the_same_lines	-
+input	^old^new changes the last line	-	caret_fix	-	-	-	-	comm.c	rust	commands::bytes_become_the_same_lines commands::reads_make_no_difference_to_the_lines	-
 input	GMCP and telnet commands	-	gmcp_filter	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	taken out of the line (compat/0063-gmcp.patch)
 input	text editor	-	string_add	-	-	-	-	main.c	unobserved	-	-
 input	pager	-	show_string	-	-	-	-	main.c	unobserved	-	-
 input	answer that something waits for	-	input_to	-	-	-	-	comm.c	unobserved	-	never: nothing calls it
-input	frozen character	-	command_interpreter	-	-	-	-	interpreter.c: if(ch->freeze)	unobserved	-	-
-input	' : ; need no space after them	-	command_interpreter	-	-	-	-	interpreter.c: *argument == ';'	unobserved	-	for ; see command ; (compat/0075-semicolon-think.patch)
-input	alias	-	command_interpreter	-	-	-	-	interpreter.c: ch->aliases->alias[index]	unobserved	-	one level
-input	room program	-	rprog_command_trigger	-	-	-	-	interpreter.c	unobserved	-	see script word
-input	mob program	-	mprog_command_trigger	-	-	-	-	interpreter.c	unobserved	-	see script word
-input	object program	-	oprog_command_trigger	-	-	-	-	interpreter.c	unobserved	-	see script word
-input	command	-	lookup_command	-	-	-	-	interpreter.c	unobserved	-	see command
-input	refusal	-	command_interpreter	-	-	-	-	interpreter.c: cmd->minimum_position	unobserved	-	privilege, level, paralysis, then posture
-input	special procedure	-	special	-	-	-	-	interpreter.c	unobserved	-	room, worn, carried, mob, then object; not for index 1 to 6
+input	frozen character	-	command_interpreter	-	-	-	-	interpreter.c: if(ch->freeze)	rust	commands::a_line_goes_the_same_way commands::whoever_may_not_use_a_command_reads_why	-
+input	' : ; need no space after them	-	command_interpreter	-	-	-	-	interpreter.c: *argument == ';'	rust	commands::a_line_goes_the_same_way	for ; see command ; (compat/0075-semicolon-think.patch)
+input	alias	-	command_interpreter	-	-	-	-	interpreter.c: ch->aliases->alias[index]	rust	commands::a_line_goes_the_same_way commands::an_alias_that_leads_to_itself_ends stories::commands_do_the_same	one level
+input	room program	-	rprog_command_trigger	-	-	-	-	interpreter.c	rust	commands::a_line_goes_the_same_way commands::both_do_what_the_spec_says	see script word
+input	mob program	-	mprog_command_trigger	-	-	-	-	interpreter.c	rust	commands::a_line_goes_the_same_way commands::both_do_what_the_spec_says	see script word
+input	object program	-	oprog_command_trigger	-	-	-	-	interpreter.c	rust	commands::a_line_goes_the_same_way commands::both_do_what_the_spec_says	see script word
+input	command	-	lookup_command	-	-	-	-	interpreter.c	rust	commands::the_table_is_the_servers commands::every_word_selects_what_it_does_in_the_server commands::short_words_keep_their_meaning commands::a_line_goes_the_same_way	see command
+input	refusal	-	command_interpreter	-	-	-	-	interpreter.c: cmd->minimum_position	rust	commands::a_line_goes_the_same_way commands::who_may_use_a_command_is_the_same_in_every_case commands::whoever_may_not_use_a_command_reads_why	privilege, level, paralysis, then posture
+input	special procedure	-	special	-	-	-	-	interpreter.c	rust	commands::a_line_goes_the_same_way commands::both_do_what_the_spec_says commands::whoever_takes_a_line_keeps_it stories::procedures_do_the_same	room, worn, carried, mob, then object; not for index 1 to 6
 menu	name	-	nanny	-	-	-	-	interpreter.c: case CON_NME	characterized	login::logins_conform	with -n also leads to the menu (compat/0060-no-passwords.patch)
 menu	password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNRM	characterized	login::logins_conform	-
 menu	password of a character in the game	-	nanny	-	-	-	-	interpreter.c: case CON_PWDCSCKT	characterized	login::logins_conform	-
