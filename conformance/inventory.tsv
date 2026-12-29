@@ -833,9 +833,9 @@ timer	enforest is held	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
 timer	enforest ends	-	enforest_done	-	-	-	-	magic.c	unobserved	-	-
 timer	enforest is cut short	-	enforest_free	-	-	-	-	magic.c	unobserved	-	-
 timer	inferno	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
-save	character	-	SaveChar	-	-	-	-	recept.c	characterized	save_trace::saves_conform_wherever_the_server_dies	players.d, and gods.d for a god
-save	character, read	-	read_player	-	-	-	-	db.player.c	characterized	roundtrip::generated_saves_come_back_unchanged	-
-save	characters in a crash	-	panic_save	-	-	-	-	signals.c	characterized	save_trace::saves_conform_wherever_the_server_dies	panic.d
+save	character	-	SaveChar	-	-	-	-	recept.c	rust	save_trace::saves_conform_wherever_the_server_dies players::a_player_enters_and_leaves_as_in_the_cpp_server saved::the_cpp_server_reads_what_we_write players::nobody_leaves_with_the_save_of_another port::a_request_to_end_saves_everybody stories::slayings_with_a_sounding_corpse_template	players.d, and gods.d for a god
+save	character, read	-	read_player	-	-	-	-	db.player.c	rust	roundtrip::generated_saves_come_back_unchanged players::a_player_enters_and_leaves_as_in_the_cpp_server saved::a_character_is_read_exactly saved::each_damage_has_its_error saved::the_cpp_server_treats_each_fault_alike players::the_first_save_tells_what_the_second_login_hides stories::slayings_with_a_sounding_corpse_template	-
+save	characters in a crash	-	panic_save	-	-	-	-	signals.c	rust	save_trace::saves_conform_wherever_the_server_dies port::an_abort_saves_everybody_beside stories::a_crash_leaves_the_same_saves	panic.d
 save	character deleted	-	DelChar	-	-	-	-	recept.c	rust	login::logins_conform session::logins_go_the_same_way stories::whoever_is_hit_by_a_meteor_is_gone stories::things_sound_from_the_same_pulse_on	-
 save	corpses	-	savecorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
 save	corpses, read	-	loadcorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
@@ -859,8 +859,8 @@ client	lost connection	-	close_socket	-	-	-	-	comm.c	rust	login::logins_conform 
 client	who list on the next port	-	whod_loop	-	-	-	-	main.c	unobserved	-	-
 client	ident lookup	-	ident_start	-	-	-	-	comm.c	unobserved	-	-
 client	web request refused	-	nanny	-	-	-	-	interpreter.c: '/'	rust	passwords::no_passwords_lets_names_in_and_keeps_the_passwords session::logins_go_the_same_way	-
-operator	SIGTERM, SIGINT, SIGHUP	-	hupsig	-	-	-	-	signals.c	unobserved	-	shuts down (compat/0067-signal-safe-shutdown.patch)
-operator	SIGUSR2	-	shutdown_request	-	-	-	-	signals.c	unobserved	-	shuts down (compat/0067-signal-safe-shutdown.patch)
-operator	SIGALRM	-	logsig	-	-	-	-	signals.c	unobserved	-	only logged
+operator	SIGTERM, SIGINT, SIGHUP	-	hupsig	-	-	-	-	signals.c	rust	port::a_request_to_end_saves_everybody	shuts down (compat/0067-signal-safe-shutdown.patch)
+operator	SIGUSR2	-	shutdown_request	-	-	-	-	signals.c	rust	port::a_request_to_end_saves_everybody	shuts down (compat/0067-signal-safe-shutdown.patch)
+operator	SIGALRM	-	logsig	-	-	-	-	signals.c	rust	port::a_request_to_end_saves_everybody	only logged
 operator	15 minutes of CPU time without a pulse	-	checkpointing	-	-	-	-	signals.c	characterized	signals::a_crash_in_the_middle_of_the_log_saves_everybody	aborts, and so saves as in a crash
 operator	options	-	main	-	-	-	-	main.c: switch (*(argv[pos] + 1))	unobserved	-	l w x d a s p, b (compat/0005-bind-address.patch), n (compat/0060-no-passwords.patch)
