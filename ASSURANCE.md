@@ -1280,6 +1280,8 @@ player who goes on changing, and may promise this and no more:
   A blocked check leaves the earlier files alone and gives no permission to save separately.
   The storage checks try to give away a collected item during recovery of a pickup or letter,
   then repeat the gift after collection settles. The game also reserves names in memory.
+  The corpse writer also stops before a new death can settle an earlier pickup.
+  The storage check covers both a remaining corpse and an empty one.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

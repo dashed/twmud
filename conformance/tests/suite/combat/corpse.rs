@@ -662,7 +662,7 @@ fn interrupted_copy() {
                     // The player's new file is proof of this exact pickup.
                     // Another transfer must not replace it before cleanup.
                     use conformance::save::Save;
-                    use machine::install::handover::{Target, deliver};
+                    use machine::install::handover::{Body, Target, deliver, save_with_corpse};
                     use rules::name::FileName;
 
                     let _lock = tw::runtime::DirLock::acquire(&root).unwrap();
@@ -679,6 +679,13 @@ fn interrupted_copy() {
                     let why = gift.expect_err("a gift replaced the receipt for a pickup");
                     let machine::install::handover::Blocked::Checking(why) = why else {
                         panic!("an ordinary handover started while a pickup was pending");
+                    };
+                    assert_eq!(why.to_string(), "a delivery needs recovery before startup");
+                    // Another death has no right to decide who owns an earlier pickup.
+                    let death = save_with_corpse(&lib, &giver, &bare, Body::Death(&ring));
+                    let why = death.expect_err("an owed pickup was treated as a settled refusal");
+                    let machine::install::handover::Blocked::Checking(why) = why else {
+                        panic!("a second transfer started while a pickup was pending");
                     };
                     assert_eq!(why.to_string(), "a delivery needs recovery before startup");
                     assert_eq!(fs::read(&ben).unwrap(), other);

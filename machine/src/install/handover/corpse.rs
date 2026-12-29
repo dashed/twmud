@@ -130,6 +130,9 @@ pub(super) fn save(
         phase: Phase::Preparing,
     };
     let mut files = Exchange::new(lib, &receipt);
+    // A pending receipt still owns the files. A failed check cannot
+    // grant permission to continue with the previous owners.
+    ready(lib)?;
     let allowed = files.available(lib, player, previous, source, target);
     files.images = Some((source, target));
     let mut disk = Pair(files);
@@ -208,7 +211,6 @@ impl Exchange<'_> {
         source: &[u8],
         target: &[u8],
     ) -> io::Result<()> {
-        ready(lib)?;
         rename::no_other_saves(lib, player, None)?;
         if target.is_empty()
             || source.is_empty() != (self.change == Change::Empty)
