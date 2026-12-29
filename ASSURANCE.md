@@ -1261,6 +1261,9 @@ player who goes on changing, and may promise this and no more:
   A mailbox does not reserve its reader’s player file.
   Once collection starts the reader’s own save determines whether to remove the letter.
   Restart preserves a pending receipt and mailbox if another copy could supersede that save.
+  Restart also checks that the linked save decodes without warnings and names the reader.
+  Without an installed link or a mailbox the launcher preserves the receipt for review.
+  A matching name alone cannot identify the contents of a lost save.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

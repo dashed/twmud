@@ -919,6 +919,30 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
     assert!(ready(&lib).is_err());
     // No other candidate may supersede this save after cleanup.
     let pending = lib.join("players.d/.receiving-ben");
+    // A link proves which file moved, never that it still contains his save.
+    for (fault, bytes) in [("truncated", &b"cut"[..]), ("another player", sender)] {
+        fs::write(&pending, bytes).unwrap();
+        assert_eq!(fs::read(&player.name).unwrap(), bytes);
+        for _ in 0..2 {
+            let Err(why) = recover_saves(&root) else {
+                panic!(
+                    "collected against {fault}, mailbox present {}, receipt present {}",
+                    letters.try_exists().unwrap(),
+                    pending.try_exists().unwrap()
+                );
+            };
+            assert!(
+                why.to_string()
+                    .starts_with("finishing an interrupted collection of letters:")
+            );
+            assert!(why.to_string().contains("invalid player save for transfer"));
+            assert!(ready(&lib).is_err());
+            assert_eq!(fs::read(&pending).unwrap(), bytes);
+            assert_eq!(fs::read(&player.name).unwrap(), bytes);
+            assert_eq!(fs::read(&letters).unwrap(), letter);
+        }
+    }
+    fs::write(&pending, delivered).unwrap();
     let crash = other_image(&lib, "ben", old, &[&player.name]);
     for competing in [
         crash,
@@ -968,6 +992,36 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
             std::io::ErrorKind::NotFound
         );
     }
+    // The mailbox went before the receipt. An unrelated replacement
+    // of the player has left the receipt as the only readable save.
+    fs::hard_link(&player.name, &pending).unwrap();
+    fs::remove_file(&player.name).unwrap();
+    fs::write(&player.name, b"cut").unwrap();
+    for _ in 0..2 {
+        let Err(why) = recover_saves(&root) else {
+            panic!(
+                "unsettled collection admitted, last save present {}",
+                pending.try_exists().unwrap()
+            );
+        };
+        assert!(
+            why.to_string()
+                .starts_with("finishing an interrupted collection of letters:")
+        );
+        assert!(why.to_string().contains("unexpected delivery receipt"));
+        assert!(ready(&lib).is_err());
+        assert_eq!(fs::read(&pending).unwrap(), delivered);
+        assert_eq!(fs::read(&player.name).unwrap(), b"cut");
+        assert!(!letters.try_exists().unwrap());
+    }
+    // With the installed link intact, that same interrupted removal is safe.
+    fs::remove_file(&player.name).unwrap();
+    fs::hard_link(&pending, &player.name).unwrap();
+    recover_saves(&root).unwrap();
+    ready(&lib).unwrap();
+    assert_eq!(fs::read(&player.name).unwrap(), delivered);
+    assert!(!pending.try_exists().unwrap());
+    assert!(!letters.try_exists().unwrap());
     drop(lock);
     fs::remove_dir_all(root).unwrap();
 }

@@ -21,7 +21,7 @@ fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut W
     let _ = files.changing.resolve_collection(to, owner, world, |_| {}); //~ one-collection
     let _ = HeldNames::resolve_collection(&mut files.changing, to, owner, world, |_| {}); //~ one-collection
     let _ = machine::install::collection::settle(&files.lib, to, false); //~ one-collection
-    let _ = machine::install::collection::resume(&files.lib); //~ one-collection
+    let _ = machine::install::collection::resume(&files.lib, |_, _| Ok(())); //~ one-collection
     let _ = machine::install::collection::Receipt::for_player(&files.lib, to); //~ one-collection
     let _ = files.has_player_file(to);
 }

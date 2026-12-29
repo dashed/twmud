@@ -104,7 +104,10 @@ pub(super) fn pending(lib: &Path) -> io::Result<Option<FileName>> {
 }
 
 /// Under the lock, before normal save recovery and any admission.
-pub fn resume(lib: &Path) -> io::Result<Option<Owner>> {
+pub fn resume(
+    lib: &Path,
+    check: impl FnOnce(&FileName, &Path) -> io::Result<()>,
+) -> io::Result<Option<Owner>> {
     let Some(name) = pending(lib)? else {
         return Ok(None);
     };
@@ -113,7 +116,17 @@ pub fn resume(lib: &Path) -> io::Result<Option<Owner>> {
     // after the mailbox has gone. Preserve both until review.
     super::rename::no_other_saves(lib, &name, None)?;
     let mut disk = Receipt::for_player(lib, &name);
-    collection::finish(&mut disk, false)
+    // A receipt still being written may contain only a prefix. It never
+    // authorizes removal. Check the installed image under the same lock.
+    let installed = disk.player.saved()?;
+    if installed {
+        check(&name, &disk.player.place.name)?;
+    } else if super::regular(&disk.mail)?.is_none() {
+        // Collection starts with a mailbox and removes it only after
+        // publication. A receipt without either proof may be the last save.
+        return Err(unexpected());
+    }
+    collection::finish(&mut disk, installed)
         .map(Some)
         .map_err(|why| match why {
             Unfinished::Checking(e) | Unfinished::Receipt(_, e) => e,

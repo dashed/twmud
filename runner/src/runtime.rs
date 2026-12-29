@@ -467,7 +467,7 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     // be recovered as a separate save until the transfer is settled.
     machine::install::handover::resume_delivery(&lib, check_corpse_transfer)
         .context("finishing an interrupted transfer between two files")?;
-    let _ = machine::install::collection::resume(&lib)
+    let _ = machine::install::collection::resume(&lib, check_player_transfer)
         .context("finishing an interrupted collection of letters")?;
     let change_of_name = machine::install::rename::resume(&lib)
         .context("finishing an interrupted change of name")?;
@@ -533,18 +533,25 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
 
 /// Only complete saves in the ordinary formats can leave recovery.
 /// The receipt has already bound the private files to their exact links.
+fn check_player_transfer(who: &rules::name::FileName, player: &Path) -> io::Result<()> {
+    let invalid = || io::Error::other("invalid player save for transfer");
+    let bytes = save_bytes(player)?.ok_or_else(invalid)?;
+    let saved = Whole::read(bytes).map_err(|_| invalid())?;
+    let name = saved.save().character.names.name.as_bytes();
+    if rules::name::FileName::of(name).as_ref() != Some(who) || !saved.notes().is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn check_corpse_transfer(
     who: &rules::name::FileName,
     player: &Path,
     corpse: Option<&Path>,
 ) -> io::Result<()> {
+    check_player_transfer(who, player)?;
     let invalid = || io::Error::other("invalid interrupted corpse transfer");
     let read = |file: &Path| save_bytes(file)?.ok_or_else(invalid);
-    let saved = Whole::read(read(player)?).map_err(|_| invalid())?;
-    let name = saved.save().character.names.name.as_bytes();
-    if rules::name::FileName::of(name).as_ref() != Some(who) || !saved.notes().is_empty() {
-        return Err(invalid());
-    }
     if let Some(file) = corpse {
         savefile::read_corpse(&read(file)?).map_err(|_| invalid())?;
     }
