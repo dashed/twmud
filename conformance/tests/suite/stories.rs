@@ -11549,6 +11549,14 @@ fn commands_do_the_same() {
         assert_eq!(after.matches(unknown).count(), 1);
     }
     told.are_read_in(&[("alias", BOB, "hello")], &[]);
+    told.are_read_in(
+        &[(
+            "they stay or go",
+            BOB,
+            "You have to write quit - no less, to quit!",
+        )],
+        &[],
+    );
     for word in ["color", "more"] {
         assert!(both.0.contains(word), "no pair for {word}");
     }
@@ -14229,6 +14237,14 @@ fn check_gods(seed: u64) -> Paired {
         ),
         ("choosing a property", GOD, "a long sword of Solaar"),
         ("choosing a property", GOD, " object sound "),
+        (
+            "goto",
+            GOD,
+            "You must supply a room number or a name or type goto home.",
+        ),
+        ("goto", GOD, "Sorry, that room # is too large."),
+        ("@set", GOD, "fountlev   fountgold"),
+        ("@set", GOD, "I don't see that person here"),
         ("create", GOD, "create <start> <end>"),
         ("create", GOD, "Room numbers go from 0 to 49999."),
         (
