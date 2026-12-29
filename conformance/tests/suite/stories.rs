@@ -2503,7 +2503,14 @@ fn commands(seed: u64) -> History {
         },
     ];
     bob.conditions = [0, 5, 5];
-    let story = History::new("commands", seed, city);
+    // Even when a guild is there on disk, an ordinary start leaves every guild closed.
+    let story = History::new("commands", seed, |label| {
+        let world = city(label);
+        let guild = "2\n2\nCOYOTE\nFrom the hills\n5\n0\n1\n7\n69\n";
+        fs::write(world.lib().join("guilds.dat"), guild).unwrap();
+        fs::write(world.lib().join("guilds.log"), "Somebody\n2\n5\n2\n69\n").unwrap();
+        world
+    });
     let mut story = with(story, [ann, bob, cid, god]).player(DEE, dee, false);
     // History::player normally puts their last visit an hour before this story.
     let saved = story.players.last_mut().unwrap().save.as_mut().unwrap();
@@ -10182,7 +10189,12 @@ fn who_may_play(story: History) -> History {
     );
     let story = decides(story, &[(GOD, "deny propbob")]).log_in(BOB);
     // It is the god who has done this, and not the monster.
-    let story = decides(story, &[(DEE, "transfer dummy")]);
+    // Two entries must survive in file order, the reverse of the displayed list.
+    let sites: Lines = &[
+        (DEE, "transfer dummy"),
+        (GOD, "ban select second.example.org"),
+    ];
+    let story = decides(story, sites);
     let lines = [(DEE, "switch dummy"), (DEE, "ban new good.example.org")];
     let story = story.step("a monster bans", &lines, 5);
     let story = decides(story, &[(DEE, "return"), (GOD, "ban")]);
@@ -11614,6 +11626,10 @@ fn commands_do_the_same() {
         assert_eq!(after.matches(unknown).count(), 1);
     }
     told.are_read_in(&[("alias", BOB, "hello")], &[]);
+    told.are_read_in(
+        &[("guild", GOD, "there are no empty guild slots")],
+        &[("guild", GOD, "COYOTE")],
+    );
     told.are_read_in(
         &[(
             "they stay or go",
@@ -14422,6 +14438,12 @@ fn check_gods(seed: u64) -> Paired {
         ("a monster goes and comes back", DEE, "% "),
         ("a monster bans", DEE, "*H:"),
         ("a monster bans", DEE, "Site banned."),
+        ("ban", GOD, "Site banned."),
+        ("unban", GOD, "Site unbanned."),
+        ("a god decides", GOD, "second.example.org"),
+        ("a god decides", GOD, "good.example.org"),
+        ("wizrep", EVE, "You cannot look at that file!"),
+        ("wizrep", GOD, "the dummy stands around"),
         ("stat", GOD, "Stats on who or what?"),
         ("stat", GOD, "Object name: [board"),
         ("stat", EVE, "Room name: "),
@@ -14476,6 +14498,7 @@ fn check_gods(seed: u64) -> Paired {
         &reads,
         &[
             ("dee is a drunk", DEE, "find !disconnect"),
+            ("wizrep", EVE, "the dummy stands around"),
             ("both hands answers", GOD, "Before"),
             ("a blank description", DEE, "You see nothing special about"),
             ("what is there", GOD, "First draft"),
@@ -14931,7 +14954,17 @@ fn every_number_of_a_thing_is_changed_the_same() {
 #[test]
 fn a_ban_that_cannot_be_written_is_none() {
     let not_yet = [];
-    tell_all(banning, &not_yet);
+    let failure = "The list of bans cannot be written, so nothing has changed.";
+    tell_all(banning, &not_yet).are_read_in(
+        &[
+            ("a god bans", GOD, failure),
+            ("a god bans", GOD, "evil.example.org"),
+        ],
+        &[
+            ("a god bans", GOD, "Site banned."),
+            ("a god bans", GOD, "Site unbanned."),
+        ],
+    );
 }
 
 /// What the lines of [`commands`] and [`gods`] mean somebody or something by, besides the players.

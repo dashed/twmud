@@ -125,6 +125,10 @@ impl Both {
     /// Both start with this copy. The corpse that lies there then, first in the C++ server. Nothing lies
     /// beside it in either, and the copy is there still.
     fn start_with(&mut self, copy: &[u8]) -> [Option<Within>; 2] {
+        self.start_in(copy, None)
+    }
+
+    fn start_in(&mut self, copy: &[u8], room: Option<usize>) -> [Option<Within>; 2] {
         std::fs::write(self.folder.join(COPY), copy).unwrap();
         self.cpp.set("new");
         for _ in 0..=MORGUE {
@@ -145,6 +149,10 @@ impl Both {
         let ours: Vec<ItemId> = world.items().map(|(item, _)| item).collect();
         let ours: Vec<ItemId> = ours.into_iter().filter(is_in_nothing).collect();
         assert_eq!(ours, Vec::from_iter(corpse));
+        if let Some(room) = room {
+            assert!(seen.rooms[room].items.contains(&theirs[0]));
+            assert_eq!(world.place(corpse.unwrap()), Some(self.ours.room(room)));
+        }
 
         assert_eq!(self.copy().as_deref(), Some(copy));
         self.have_the_same_copy();
@@ -342,9 +350,15 @@ fn a_damaged_copy_brings_nothing() {
     let ann = ours.new_corpse(ROOM, "Ann", "a ring");
     ours.is_kept(ann).unwrap();
     let copy = ours.copy().cloned().unwrap();
-    let [theirs, ours] = both.start_with(&copy);
+    let [theirs, ours] = both.start_in(&copy, Some(ROOM));
     assert!(theirs.is_some(), "nothing is damaged yet");
     assert_eq!(theirs, ours);
+
+    // Where there is no such room, the whole corpse comes back in the morgue.
+    let mut lost = savefile::read_corpse(&copy).unwrap();
+    lost.room = 3101;
+    let lost = savefile::write_corpse(&lost).unwrap();
+    assert_eq!(both.start_in(&lost, Some(MORGUE)), [theirs, ours]);
 
     for length in 0..copy.len() {
         assert_eq!(
