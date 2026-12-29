@@ -250,21 +250,32 @@ pub fn log(file: &str, text: &str) -> Result<Ran, String> {
 
 /// The output of `cargo test` from log-tests.sh or doc-tests.sh, with the names of the programs. The tests are counted, so that a log which breaks off is not taken for a whole one.
 fn cargo(text: &str) -> Result<Ran, String> {
-    let mut ran = Vec::new();
+    let mut ran: Ran = Vec::new();
     let mut program = None;
     // How many tests the program has still to report, from its first line to its last.
     let mut left: Option<usize> = None;
+    let mut begin = 0;
+    let mut failures = false;
     // A test whose result is not behind its name: something else was printed between the two.
     let mut parted: Option<String> = None;
     for line in text.lines() {
         let line = plain(line);
+        if failures && !line.starts_with("test result: ") {
+            continue;
+        }
         if let Some(rest) = line.trim_start().strip_prefix("Running ")
             && let Some((_, path)) = rest.split_once(" (")
         {
+            if left.is_some() {
+                return Err("another program began before the last tests ended".into());
+            }
             // target/debug/deps/suite-972d29b3a53b35e3)
             let file = path.trim_end_matches(')').rsplit('/').next().unwrap();
             program = file.rsplit_once('-').map(|(name, _)| name.to_owned());
         } else if let Some(name) = line.trim_start().strip_prefix("Doc-tests ") {
+            if left.is_some() {
+                return Err("examples began before the last tests ended".into());
+            }
             program = Some(format!("{EXAMPLES}{name}"));
         } else if let Some(count) = line
             .strip_prefix("running ")
@@ -274,14 +285,24 @@ fn cargo(text: &str) -> Result<Ran, String> {
             if left.is_some() {
                 return Err(format!("{line:?} before the last tests ended"));
             }
+            begin = ran.len();
             left = Some(count);
         } else if line.starts_with("test result: ") || line == "failures:" {
             // After "failures:" comes what the tests that failed have printed: anything at all.
             if left != Some(0) {
                 return Err(format!("the tests before {line:?} are not all there"));
             }
-            if line != "failures:" {
+            failures = line == "failures:";
+            if failures {
+                let failed = |(_, o): &(Id, Outcome)| matches!(o, Outcome::Failed(_));
+                if !ran[begin..].iter().any(failed) {
+                    return Err("failures without a failed test".into());
+                }
+            } else {
+                finished(&line, &ran[begin..])?;
                 left = None;
+                // Only rustdoc can report several batches under a single heading.
+                program = program.filter(|p| p.starts_with(EXAMPLES));
             }
         } else if let (Some(name), Some(program)) = (slow(&line), &program) {
             ran.push((id(program, name), Outcome::Slow));
@@ -307,6 +328,8 @@ fn cargo(text: &str) -> Result<Ran, String> {
             *left -= 1;
             let program = program.as_ref().ok_or("cargo does not say what it runs")?;
             ran.push((id(program, &name), outcome));
+        } else if line.strip_prefix("test ").and_then(named).is_some() {
+            return Err(format!("extra result {line:?}"));
         }
     }
     match left {
@@ -315,32 +338,72 @@ fn cargo(text: &str) -> Result<Ran, String> {
     }
 }
 
+/// The summary ends one invocation. A slow test is counted when its result arrives.
+fn finished(line: &str, ran: &[(Id, Outcome)]) -> Result<(), String> {
+    let (mut passed, mut failed, mut ignored) = (0, 0, 0);
+    let mut seen = BTreeSet::new();
+    for (id, result) in ran {
+        match result {
+            Outcome::As(_) => passed += 1,
+            Outcome::Failed(_) => failed += 1,
+            Outcome::Ignored(_) => ignored += 1,
+            Outcome::Slow => continue,
+        }
+        if !seen.insert(id) {
+            return Err(format!("two results for {id}"));
+        }
+    }
+    for (id, result) in ran {
+        if result == &Outcome::Slow && !seen.contains(id) {
+            return Err(format!("no result for slow test {id}"));
+        }
+    }
+    let status = if failed == 0 { "ok" } else { "FAILED" };
+    let expected =
+        format!("test result: {status}. {passed} passed; {failed} failed; {ignored} ignored");
+    match line.strip_prefix(&expected) {
+        Some("") => Ok(()),
+        Some(more) if more.starts_with(';') => Ok(()),
+        _ => Err(format!("{line:?} does not match {expected:?}")),
+    }
+}
+
 /// `game/src/save.rs - save::Save (line 9) - compile fail` becomes `save::Save - compile fail #1`:
 /// the line would change with whatever is written above it. So they are counted, and when one of
 /// them is gone, the last number is missing.
 fn numbered(mut ran: Ran) -> Result<Ran, String> {
-    let mut examples = Vec::new();
+    let mut examples: BTreeMap<_, Vec<usize>> = BTreeMap::new();
     for (at, (id, _)) in ran.iter().enumerate() {
         let Some(of) = id.source.strip_prefix(EXAMPLES) else {
             continue;
         };
-        let parts = || -> Option<(String, usize)> {
-            let (_, rest) = id.name.split_once(" - ")?;
+        let parts = || -> Option<(String, usize, String)> {
+            let (file, rest) = id.name.split_once(" - ")?;
             let (item, rest) = rest.split_once("(line ")?;
             let (line, what) = rest.split_once(')')?;
             let item = if item.is_empty() { of } else { item.trim_end() };
-            Some((format!("{item}{what}"), line.parse().ok()?))
+            Some((format!("{item}{what}"), line.parse().ok()?, file.to_owned()))
         };
-        let (name, line) = parts().ok_or_else(|| format!("no line in {id}"))?;
-        examples.push((id.source.clone(), name, line, at));
+        let (name, line, file) = parts().ok_or_else(|| format!("no line in {id}"))?;
+        let key = (id.source.clone(), name, line, file);
+        examples.entry(key).or_default().push(at);
     }
-    examples.sort();
     let mut before: BTreeMap<(String, String), usize> = BTreeMap::new();
-    for (source, name, _, at) in examples {
+    for ((source, name, _, _), indices) in examples {
         let numbered = format!("{name} #");
         let count = before.entry((source, name)).or_default();
         *count += 1;
-        ran[at].0.name = format!("{numbered}{count}");
+        let mut ended = false;
+        for at in indices {
+            let (id, result) = &mut ran[at];
+            if *result != Outcome::Slow {
+                if ended {
+                    return Err(format!("two results for {id}"));
+                }
+                ended = true;
+            }
+            id.name = format!("{numbered}{count}");
+        }
     }
     Ok(ran)
 }

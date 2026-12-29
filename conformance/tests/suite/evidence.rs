@@ -522,6 +522,16 @@ Some expected error codes were not found: [\"E0451\"]
 
 test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
 ";
+// Two distinct examples of the same item, each run by itself.
+const REFUSALS: &str = "   Doc-tests game
+running 1 test
+test game/src/arena.rs - arena::Id (line 11) - compile fail ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored
+
+running 1 test
+test game/src/arena.rs - arena::Id (line 18) - compile fail ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored
+";
 const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"generated":3,"unchecked":[],"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"generated":3,"unchecked":[],"trace":[{"action":null,"state":{},"args":[]}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
 {"version":1,"spec":"spec/a.spock","model":"bug_two","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"generated":3,"unchecked":[],"trace":[],"expected":"invariant(State::live)","expectation_matched":false,"passed":false}
@@ -562,7 +572,7 @@ const LOGS: [(&str, &str); 6] = [
 /// Each log says what ran, and how it came out.
 #[test]
 fn logs_are_read() {
-    let read = |(file, text)| {
+    fn read((file, text): (&str, &str)) -> Vec<String> {
         let ran = log(file, text).unwrap_or_else(|why| panic!("{why}"));
         let line = |(id, outcome): (Id, Outcome)| match outcome {
             Outcome::As(outcome) => format!("{id}: {outcome}"),
@@ -570,8 +580,8 @@ fn logs_are_read() {
             Outcome::Ignored(why) => format!("{id}: ignored: {why}"),
             Outcome::Slow => format!("{id}: slow"),
         };
-        ran.into_iter().map(line).collect::<Vec<_>>()
-    };
+        ran.into_iter().map(line).collect()
+    }
     assert_eq!(
         LOGS.map(read).concat(),
         [
@@ -600,6 +610,20 @@ fn logs_are_read() {
             "page.test.mjs never: ignored: no reason",
             "login Login.cfg: ok",
             "login BrokenTries.cfg: invariant(Tries)",
+        ]
+    );
+    let slow = REFUSALS.replacen(
+        "running 1 test\n",
+        "running 1 test\ntest game/src/arena.rs - arena::Id (line 11) - compile fail \
+         has been running for over 60 seconds\n",
+        1,
+    );
+    assert_eq!(
+        read(("doc-tests.txt", &slow)),
+        [
+            "doc-tests of game arena::Id - compile fail #1: slow",
+            "doc-tests of game arena::Id - compile fail #1: ok",
+            "doc-tests of game arena::Id - compile fail #2: ok",
         ]
     );
 }
@@ -794,6 +818,41 @@ fn malformed_logs_are_refused() {
             "doc-tests.txt",
             EXAMPLES.replace("(line 18)", ""),
             "no line in",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replace("(line 18)", "(line 11)"),
+            "two results for doc-tests of game",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replacen("result: ok.", "result: FAILED.", 1),
+            "does not match",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replacen("1 passed; 0 failed", "0 passed; 1 failed", 1),
+            "does not match",
+        ),
+        (
+            "suite.txt",
+            CARGO.replace("serve::tests::a_save", "serve::tests::a_limit"),
+            "two results for tw",
+        ),
+        (
+            "doc-tests.txt",
+            REFUSALS.replacen("test result:", "test extra ... FAILED\ntest result:", 1),
+            "extra result",
+        ),
+        (
+            "suite.txt",
+            CARGO.replace("test login::logins_conform has", "test somebody_else has"),
+            "no result for slow test",
+        ),
+        (
+            "suite.txt",
+            CARGO.replace("test saves::both", "   Doc-tests other\ntest saves::both"),
+            "examples began before",
         ),
         ("models.jsonl", "[]\n".into(), "how spock ended"),
         (
