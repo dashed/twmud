@@ -745,8 +745,8 @@ input	line	-	process_input	-	-	-	-	comm.c	rust	commands::bytes_become_the_same_l
 input	! repeats the last line	-	process_input	-	-	-	-	comm.c: strcmp(tmp, "!")	rust	commands::bytes_become_the_same_lines	-
 input	^old^new changes the last line	-	caret_fix	-	-	-	-	comm.c	rust	commands::bytes_become_the_same_lines commands::reads_make_no_difference_to_the_lines	-
 input	GMCP and telnet commands	-	gmcp_filter	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	taken out of the line (compat/0063-gmcp.patch)
-input	text editor	-	string_add	-	-	-	-	main.c	unobserved	-	-
-input	pager	-	show_string	-	-	-	-	main.c	unobserved	-	-
+input	text editor	-	string_add	-	-	-	-	main.c	rust	session::the_line_editor_does_what_its_help_says session::the_last_line_of_whoever_hangs_up_is_written session::who_dies_while_writing_or_reading_is_done_with_it stories::comings_and_goings_are_the_same	-
+input	pager	-	show_string	-	-	-	-	main.c	rust	session::a_whole_text_leaves_the_pages_of_another session::logins_go_the_same_way session::what_waits_is_lost_when_a_connection_ends	-
 input	answer that something waits for	-	input_to	-	-	-	-	comm.c	unobserved	-	never: nothing calls it
 input	frozen character	-	command_interpreter	-	-	-	-	interpreter.c: if(ch->freeze)	rust	commands::a_line_goes_the_same_way commands::whoever_may_not_use_a_command_reads_why	-
 input	' : ; need no space after them	-	command_interpreter	-	-	-	-	interpreter.c: *argument == ';'	rust	commands::a_line_goes_the_same_way	for ; see command ; (compat/0075-semicolon-think.patch)
@@ -757,33 +757,33 @@ input	object program	-	oprog_command_trigger	-	-	-	-	interpreter.c	rust	commands
 input	command	-	lookup_command	-	-	-	-	interpreter.c	rust	commands::the_table_is_the_servers commands::every_word_selects_what_it_does_in_the_server commands::short_words_keep_their_meaning commands::a_line_goes_the_same_way	see command
 input	refusal	-	command_interpreter	-	-	-	-	interpreter.c: cmd->minimum_position	rust	commands::a_line_goes_the_same_way commands::who_may_use_a_command_is_the_same_in_every_case commands::whoever_may_not_use_a_command_reads_why	privilege, level, paralysis, then posture
 input	special procedure	-	special	-	-	-	-	interpreter.c	rust	commands::a_line_goes_the_same_way commands::both_do_what_the_spec_says commands::whoever_takes_a_line_keeps_it stories::procedures_do_the_same	room, worn, carried, mob, then object; not for index 1 to 6
-menu	name	-	nanny	-	-	-	-	interpreter.c: case CON_NME	characterized	login::logins_conform	with -n also leads to the menu (compat/0060-no-passwords.patch)
-menu	password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNRM	characterized	login::logins_conform	-
-menu	password of a character in the game	-	nanny	-	-	-	-	interpreter.c: case CON_PWDCSCKT	characterized	login::logins_conform	-
-menu	is the new name right	-	nanny	-	-	-	-	interpreter.c: case CON_NMECNF	characterized	login::logins_conform	-
-menu	new password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDGET	characterized	login::logins_conform	-
-menu	new password again	-	nanny	-	-	-	-	interpreter.c: case CON_PWDCNF	characterized	login::logins_conform	-
-menu	race	-	nanny	-	-	-	-	interpreter.c: case CON_QRACE	unobserved	-	-
-menu	sex	-	nanny	-	-	-	-	interpreter.c: case CON_QSEX	unobserved	-	-
-menu	class	-	nanny	-	-	-	-	interpreter.c: case CON_QCLASS	unobserved	-	-
-menu	alignment	-	nanny	-	-	-	-	interpreter.c: case CON_QALIGN	unobserved	-	-
-menu	wait for a god's approval	-	nanny	-	-	-	-	interpreter.c: case CON_AUTH	unobserved	-	off with -a
-menu	message of the day	-	nanny	-	-	-	-	interpreter.c: case CON_RMOTD	unobserved	-	-
-menu	choice	-	nanny	-	-	-	-	interpreter.c: case CON_SLCT	unobserved	-	-
-menu	delete, are you sure	-	nanny	-	-	-	-	interpreter.c: case CON_DELETE	characterized	login::logins_conform	-
-menu	changed password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNEW	characterized	login::logins_conform	-
-menu	changed password again	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNCNF	characterized	login::logins_conform	-
-menu	town	-	nanny	-	-	-	-	interpreter.c: case CON_CITY_CHOICE	characterized	effects::coming_back_from_the_menu_is_a_new_login	-
-menu	game is locked	-	nanny	-	-	-	-	interpreter.c: case CON_WIZLOCK	unobserved	-	-
-menu	closing	-	nanny	-	-	-	-	interpreter.c: case CON_CLOSE	unobserved	-	-
-menu	choice 0: disconnect	-	nanny	-	-	-	-	interpreter.c: case '0':	characterized	login::logins_conform	-
-menu	choice 1: enter the game	-	nanny	-	-	-	-	interpreter.c: case '1':	characterized	login::logins_conform	-
-menu	choice 2: description	-	nanny	-	-	-	-	interpreter.c: case '2':	unobserved	-	-
-menu	choice 3: story	-	nanny	-	-	-	-	interpreter.c: case '3':	unobserved	-	-
-menu	choice 4: change password	-	nanny	-	-	-	-	interpreter.c: case '4':	characterized	login::logins_conform	-
-menu	choice 5: delete	-	nanny	-	-	-	-	interpreter.c: case '5':	characterized	login::logins_conform	-
-menu	choice 6: enter in a town	-	nanny	-	-	-	-	interpreter.c: case '6':	characterized	effects::coming_back_from_the_menu_is_a_new_login	-
-menu	description, line by line	-	string_add	-	-	-	-	modify.c: d->connected == CON_EXDSCR	unobserved	-	to a line that ends in @
+menu	name	-	nanny	-	-	-	-	interpreter.c: case CON_NME	rust	login::logins_conform session::logins_go_the_same_way stories::comings_and_goings_are_the_same session::both_control_bodies_as_the_spec_says	with -n also leads to the menu (compat/0060-no-passwords.patch)
+menu	password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNRM	rust	login::logins_conform session::logins_go_the_same_way stories::comings_and_goings_are_the_same session::both_control_bodies_as_the_spec_says	-
+menu	password of a character in the game	-	nanny	-	-	-	-	interpreter.c: case CON_PWDCSCKT	rust	login::logins_conform session::logins_go_the_same_way stories::comings_and_goings_are_the_same session::both_control_bodies_as_the_spec_says	-
+menu	is the new name right	-	nanny	-	-	-	-	interpreter.c: case CON_NMECNF	rust	login::logins_conform session::logins_go_the_same_way players::a_new_name_is_the_same_in_both_servers	-
+menu	new password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDGET	rust	login::logins_conform session::logins_go_the_same_way players::a_new_name_is_the_same_in_both_servers	-
+menu	new password again	-	nanny	-	-	-	-	interpreter.c: case CON_PWDCNF	rust	login::logins_conform session::logins_go_the_same_way players::a_new_name_is_the_same_in_both_servers	-
+menu	race	-	nanny	-	-	-	-	interpreter.c: case CON_QRACE	rust	session::logins_go_the_same_way session::the_tables_of_new_characters_are_the_servers players::a_new_name_is_the_same_in_both_servers	-
+menu	sex	-	nanny	-	-	-	-	interpreter.c: case CON_QSEX	rust	session::logins_go_the_same_way session::the_tables_of_new_characters_are_the_servers players::a_new_name_is_the_same_in_both_servers	-
+menu	class	-	nanny	-	-	-	-	interpreter.c: case CON_QCLASS	rust	session::logins_go_the_same_way session::the_tables_of_new_characters_are_the_servers players::a_new_name_is_the_same_in_both_servers	-
+menu	alignment	-	nanny	-	-	-	-	interpreter.c: case CON_QALIGN	rust	session::logins_go_the_same_way session::the_tables_of_new_characters_are_the_servers players::a_new_name_is_the_same_in_both_servers	-
+menu	wait for a god's approval	-	nanny	-	-	-	-	interpreter.c: case CON_AUTH	rust	session::logins_go_the_same_way session::whoever_is_turned_away_reads_what_waits session::gods_do_the_same_to_others	off with -a
+menu	message of the day	-	nanny	-	-	-	-	interpreter.c: case CON_RMOTD	rust	session::logins_go_the_same_way stories::things_sound_from_the_same_pulse_on stories::comings_and_goings_are_the_same	-
+menu	choice	-	nanny	-	-	-	-	interpreter.c: case CON_SLCT	rust	session::logins_go_the_same_way stories::comings_and_goings_are_the_same session::both_control_bodies_as_the_spec_says	-
+menu	delete, are you sure	-	nanny	-	-	-	-	interpreter.c: case CON_DELETE	rust	login::logins_conform session::logins_go_the_same_way	-
+menu	changed password	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNEW	rust	login::logins_conform session::logins_go_the_same_way	-
+menu	changed password again	-	nanny	-	-	-	-	interpreter.c: case CON_PWDNCNF	rust	login::logins_conform session::logins_go_the_same_way	-
+menu	town	-	nanny	-	-	-	-	interpreter.c: case CON_CITY_CHOICE	rust	effects::coming_back_from_the_menu_is_a_new_login session::logins_go_the_same_way	-
+menu	game is locked	-	nanny	-	-	-	-	interpreter.c: case CON_WIZLOCK	rust	session::logins_go_the_same_way session::both_control_bodies_as_the_spec_says	-
+menu	closing	-	nanny	-	-	-	-	interpreter.c: case CON_CLOSE	rust	session::logins_go_the_same_way	-
+menu	choice 0: disconnect	-	nanny	-	-	-	-	interpreter.c: case '0':	rust	login::logins_conform session::logins_go_the_same_way stories::comings_and_goings_are_the_same	-
+menu	choice 1: enter the game	-	nanny	-	-	-	-	interpreter.c: case '1':	rust	login::logins_conform session::logins_go_the_same_way stories::comings_and_goings_are_the_same players::a_player_enters_and_leaves_as_in_the_cpp_server players::both_do_what_the_model_of_logins_says	-
+menu	choice 2: description	-	nanny	-	-	-	-	interpreter.c: case '2':	rust	session::the_line_editor_does_what_its_help_says stories::comings_and_goings_are_the_same	-
+menu	choice 3: story	-	nanny	-	-	-	-	interpreter.c: case '3':	rust	session::logins_go_the_same_way session::a_whole_text_leaves_the_pages_of_another	-
+menu	choice 4: change password	-	nanny	-	-	-	-	interpreter.c: case '4':	rust	login::logins_conform session::logins_go_the_same_way	-
+menu	choice 5: delete	-	nanny	-	-	-	-	interpreter.c: case '5':	rust	login::logins_conform session::logins_go_the_same_way	-
+menu	choice 6: enter in a town	-	nanny	-	-	-	-	interpreter.c: case '6':	rust	effects::coming_back_from_the_menu_is_a_new_login session::logins_go_the_same_way	-
+menu	description, line by line	-	string_add	-	-	-	-	modify.c: d->connected == CON_EXDSCR	rust	session::the_line_editor_does_what_its_help_says stories::comings_and_goings_are_the_same	to a line that ends in @
 loop	weather and calendar	-	weather_and_time	-	-	-	-	main.c	rust	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give calendar::every_hour_of_a_year_is_the_same_in_rust calendar::a_start_at_any_hour_is_the_same_in_rust calendar::both_clocks_follow_the_model calendar::any_history_is_the_same_in_rust calendar::a_start_draws_the_same_weather_in_rust stories::programs_do_the_same	each game hour, 300 pulses (compat/0071-calendar-length.patch)
 loop	healing, hunger, idle players	-	give_regens	-	-	-	-	main.c	unobserved	-	each game hour
 loop	calendar saved	-	update_time	-	-	-	-	main.c	unobserved	-	each game day
@@ -836,7 +836,7 @@ timer	inferno	-	still_waiting	-	-	-	-	spell_events.c	unobserved	-	-
 save	character	-	SaveChar	-	-	-	-	recept.c	characterized	save_trace::saves_conform_wherever_the_server_dies	players.d, and gods.d for a god
 save	character, read	-	read_player	-	-	-	-	db.player.c	characterized	roundtrip::generated_saves_come_back_unchanged	-
 save	characters in a crash	-	panic_save	-	-	-	-	signals.c	characterized	save_trace::saves_conform_wherever_the_server_dies	panic.d
-save	character deleted	-	DelChar	-	-	-	-	recept.c	characterized	login::logins_conform	-
+save	character deleted	-	DelChar	-	-	-	-	recept.c	rust	login::logins_conform session::logins_go_the_same_way stories::whoever_is_hit_by_a_meteor_is_gone stories::things_sound_from_the_same_pulse_on	-
 save	corpses	-	savecorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
 save	corpses, read	-	loadcorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
 save	calendar	-	update_time	-	-	-	-	db.c	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same	time
@@ -847,18 +847,18 @@ save	guilds	-	bootguilds	-	-	-	-	guilds.c	unobserved	-	never read: compat/README
 save	rooms by a god	-	RoomSave	-	-	-	-	utility.c	unobserved	-	-
 save	file by a god	-	do_fsave	-	-	-	-	act.wizard.c	unobserved	-	-
 save	player reports	-	do_bug	-	-	-	-	act.other.c	unobserved	-	bugs; ideas and typos likewise
-client	new connection	-	new_descriptor	-	-	-	-	comm.c	characterized	login::logins_conform	-
-client	prompt	-	player_prompt	-	-	-	-	main.c	unobserved	-	-
+client	new connection	-	new_descriptor	-	-	-	-	comm.c	rust	login::logins_conform stories::comings_and_goings_are_the_same session::logins_go_the_same_way session::both_control_bodies_as_the_spec_says	-
+client	prompt	-	player_prompt	-	-	-	-	main.c	rust	stories::commands_do_the_same stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again session::the_line_editor_does_what_its_help_says	-
 client	no echo for passwords	-	nanny	-	-	-	-	interpreter.c: echo_off	rust	stories::deaths_are_the_same	-
 client	GMCP offer	-	gmcp_offer	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	-
 client	GMCP Room.Info	-	gmcp_update	-	-	-	-	gmcp.c: "Room.Info"	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::procedures_do_the_same	-
 client	GMCP Char.Vitals	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Vitals"	rust	stories::procedures_do_the_same	-
 client	GMCP Char.Name	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Name"	rust	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody stories::procedures_do_the_same	-
 client	GMCP Char.Died	-	gmcp_died	-	-	-	-	gmcp.c: "Char.Died"	rust	stories::deaths_are_the_same	-
-client	lost connection	-	close_socket	-	-	-	-	comm.c	characterized	login::logins_conform	-
+client	lost connection	-	close_socket	-	-	-	-	comm.c	rust	login::logins_conform stories::comings_and_goings_are_the_same session::logins_go_the_same_way session::what_waits_is_lost_when_a_connection_ends	-
 client	who list on the next port	-	whod_loop	-	-	-	-	main.c	unobserved	-	-
 client	ident lookup	-	ident_start	-	-	-	-	comm.c	unobserved	-	-
-client	web request refused	-	nanny	-	-	-	-	interpreter.c: '/'	characterized	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	-
+client	web request refused	-	nanny	-	-	-	-	interpreter.c: '/'	rust	passwords::no_passwords_lets_names_in_and_keeps_the_passwords session::logins_go_the_same_way	-
 operator	SIGTERM, SIGINT, SIGHUP	-	hupsig	-	-	-	-	signals.c	unobserved	-	shuts down (compat/0067-signal-safe-shutdown.patch)
 operator	SIGUSR2	-	shutdown_request	-	-	-	-	signals.c	unobserved	-	shuts down (compat/0067-signal-safe-shutdown.patch)
 operator	SIGALRM	-	logsig	-	-	-	-	signals.c	unobserved	-	only logged
