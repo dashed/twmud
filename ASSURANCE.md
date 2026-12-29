@@ -1312,6 +1312,14 @@ player who goes on changing, and may promise this and no more:
   the lock and the identity checks. The launcher checks interrupted pairs on real files in
   `combat::corpse::a_copy_that_is_not_written_changes_nothing`. These checks do not prove
   the filesystem implementation, power loss or the game actions that produce the two files.
+  The Everystate chart in `spec/custody` follows a death, a pickup with another
+  item left behind, or an empty corpse. It keeps readers out while both files
+  claim the same item. It requires a return to service given fair progress of
+  enabled recovery steps. The test `combat::corpse::custody::every_handoff_reopens_with_one_owner`
+  compares actual file operations with this chart. It interrupts each publication
+  and checks the contents after recovery twice. For a further save it assumes
+  the same player still holds the item. These checks cover one transfer under
+  the library lock and process restart. They leave the surrounding game open.
   Why this is a part only: a thing can still be there a second time if somebody
   kills the server between the copy and the first save of whoever died that works, which can be long after a
   full disk, or while the disk refuses to remove the copy, which the log says; and if somebody else has it in

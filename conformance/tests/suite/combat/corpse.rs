@@ -339,13 +339,68 @@ fn a_copy_that_is_not_written_changes_nothing() {
     }
 }
 
+mod custody;
+
+struct Transfers {
+    ring: Vec<u8>,
+    full: Vec<u8>,
+    rest: Vec<u8>,
+    has: Vec<u8>,
+    paid: Vec<u8>,
+    bare: Vec<u8>,
+    other: Vec<u8>,
+}
+
+fn transfers() -> Transfers {
+    use conformance::playable::{item, plain_character};
+    use game::player::away;
+
+    let mut ours = Ours::default();
+    let body = ours.new_corpse(ROOM, "Ann", "a ring");
+    ours.is_kept(body).unwrap();
+    let ring = ours.copy().unwrap().clone();
+    let _ = ours.new_corpse(ROOM, "Ben", "a sword");
+    ours.takes(ours.one("a sword"), Place::Inside(body));
+    ours.is_kept(body).unwrap();
+    let full = ours.copy().unwrap().clone();
+    ours.takes(ours.one("a ring"), ours.room(TAKER));
+    ours.is_kept(body).unwrap();
+    let rest = ours.copy().unwrap().clone();
+    let player = |name: &str, owns, mana| {
+        let mut person = plain_character(name);
+        person.points.mana = mana;
+        if owns {
+            let mut ring = item(1, -1);
+            ring.short = b"a ring".to_vec();
+            person.objects.push(ring);
+        }
+        let save = game::save::read(&person.encode())
+            .unwrap()
+            .accept_losses()
+            .0;
+        away::write(&ours.world, save).unwrap().to_bytes().unwrap()
+    };
+    let has = player("Ann", true, 11);
+    let paid = player("Ann", true, 7);
+    let bare = player("Ann", false, 11);
+    let other = player("Ben", false, 7);
+    assert_ne!(has, paid);
+    Transfers {
+        ring,
+        full,
+        rest,
+        has,
+        paid,
+        bare,
+        other,
+    }
+}
+
 /// Recreate interruptions between directory updates. Recover through
 /// the same gate the launcher uses before starting either game.
 fn interrupted_copy() {
     use std::fs;
 
-    use conformance::playable::{item, plain_character};
-    use game::player::away;
     use machine::install::{Place as File, ready};
     use tw::runtime::recover_saves;
 
@@ -373,36 +428,16 @@ fn interrupted_copy() {
     }
     use At::*;
 
-    let mut ours = Ours::default();
-    let body = ours.new_corpse(ROOM, "Ann", "a ring");
-    ours.is_kept(body).unwrap();
-    let ring = ours.copy().unwrap().clone();
-    let _ = ours.new_corpse(ROOM, "Ben", "a sword");
-    ours.takes(ours.one("a sword"), Place::Inside(body));
-    ours.is_kept(body).unwrap();
-    let full = ours.copy().unwrap().clone();
-    ours.takes(ours.one("a ring"), ours.room(TAKER));
-    ours.is_kept(body).unwrap();
-    let rest = ours.copy().unwrap();
-    let player = |name: &str, owns, mana| {
-        let mut person = plain_character(name);
-        person.points.mana = mana;
-        if owns {
-            let mut ring = item(1, -1);
-            ring.short = b"a ring".to_vec();
-            person.objects.push(ring);
-        }
-        let save = game::save::read(&person.encode())
-            .unwrap()
-            .accept_losses()
-            .0;
-        away::write(&ours.world, save).unwrap().to_bytes().unwrap()
-    };
-    let has = player("Ann", true, 11);
-    let paid = player("Ann", true, 7);
-    let bare = player("Ann", false, 11);
-    let other = player("Ben", false, 7);
-    assert_ne!(has, paid);
+    let Transfers {
+        ring,
+        full,
+        rest,
+        has,
+        paid,
+        bare,
+        other,
+    } = transfers();
+    let rest = &rest;
     for (tag, before, after) in [
         ("death", None, Some(&ring)),
         ("taking", Some(&full), Some(rest)),

@@ -1,0 +1,440 @@
+//! Observe a real handover and the launcher recovery of the same files.
+//! The caller has already made the exact images from a world and a player.
+
+use std::fs;
+use std::os::unix::process::ExitStatusExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use conformance::{fileops, scratch};
+use machine::install::{Place, handover::CORPSE, ready};
+use serde_json::{Value, json};
+
+use crate::not_in_the_model;
+
+struct Names {
+    temporary: PathBuf,
+    active: PathBuf,
+    owed: PathBuf,
+    successor: PathBuf,
+    succeeding: PathBuf,
+    sealed: PathBuf,
+    owner: PathBuf,
+    residual: PathBuf,
+    source: PathBuf,
+    target: PathBuf,
+    taking: PathBuf,
+    leaving: PathBuf,
+}
+
+impl Names {
+    fn new(lib: &Path, kind: &str, player: &Path, body: &Path) -> Self {
+        let players = lib.join("players.d");
+        let (source, target) = if kind == "death" {
+            (player, body)
+        } else {
+            (body, player)
+        };
+        Self {
+            temporary: players.join(".copying"),
+            active: players.join(format!(".giving-{kind}-ann")),
+            owed: players.join(format!(".giving-owed-{kind}-ann")),
+            successor: players.join(".successor"),
+            succeeding: player.with_extension("succeeding"),
+            sealed: players.join(format!(".giving-done-{kind}-ann")),
+            owner: players.join(".owner"),
+            residual: players.join(".residual"),
+            source: source.to_owned(),
+            target: target.to_owned(),
+            taking: target.with_extension("taking"),
+            leaving: source.with_extension("leaving"),
+        }
+    }
+
+    fn private(&self) -> [&Path; 10] {
+        [
+            &self.temporary,
+            &self.active,
+            &self.owed,
+            &self.successor,
+            &self.succeeding,
+            &self.sealed,
+            &self.owner,
+            &self.residual,
+            &self.taking,
+            &self.leaving,
+        ]
+    }
+
+    /// The observed directory operation and the name whose folder must
+    /// be flushed. A second operation does not stand for that flush.
+    fn event(&self, op: &str, a: &Path, b: &Path) -> Option<&'static str> {
+        match op {
+            "rename" if a == self.temporary && b == self.active => Some("Prepare"),
+            "link" if a == self.active && b == self.taking => Some("LinkTarget"),
+            "link" if a == self.source && b == self.owner => Some("Pin"),
+            "rename" if a == self.temporary && b == self.residual => Some("Stage"),
+            "link" if a == self.residual && b == self.leaving => Some("LinkSource"),
+            "rename" if a == self.taking && b == self.target => Some("Publish"),
+            "rename" if a == self.leaving && b == self.source => Some("Clean"),
+            "unlink" if a == self.source => Some("Clean"),
+            "rename" if a == self.active && b == self.owed => Some("Owe"),
+            "rename" if a == self.temporary && b == self.successor => Some("Propose"),
+            "link" if a == self.successor && b == self.succeeding => Some("LinkNext"),
+            "rename" if a == self.succeeding && b == self.target => Some("Replace"),
+            "rename" if a == self.successor && b == self.owed => Some("Adopt"),
+            "unlink" if a == self.succeeding => Some("DropNext"),
+            "unlink" if a == self.successor => Some("DiscardNext"),
+            "rename" if a == self.active && b == self.sealed => Some("Seal"),
+            "rename" if a == self.owed && b == self.sealed => Some("Seal"),
+            "unlink" if a == self.owner => Some("Unpin"),
+            "unlink" if a == self.leaving => Some("DropSource"),
+            "unlink" if a == self.residual => Some("Discard"),
+            "unlink" if a == self.taking => Some("DropTarget"),
+            "unlink" if a == self.active => Some("Abandon"),
+            "unlink" if a == self.sealed => Some("Retire"),
+            _ => None,
+        }
+    }
+}
+
+struct Recording<'a> {
+    kind: &'a str,
+    names: Names,
+    lines: Vec<Value>,
+    folder: Option<PathBuf>,
+    publish: Option<usize>,
+    replace: Option<usize>,
+    synced: bool,
+}
+
+impl Recording<'_> {
+    fn interrupt(&mut self) {
+        self.lines
+            .push(json!({"action": "Interrupt", "state": {"mode": "recovery"}}));
+    }
+
+    fn read(&mut self, ops: &[Value]) {
+        for (index, row) in ops.iter().enumerate() {
+            assert_eq!(row["n"], index + 1);
+            let op = match row["op"].as_str().unwrap() {
+                "unlinkat" => "unlink",
+                other => other,
+            };
+            let a = Path::new(row["a"].as_str().unwrap());
+            let b = Path::new(row["b"].as_str().unwrap());
+            if op == "kill" {
+                assert_eq!(index + 1, ops.len());
+                self.interrupt();
+                return;
+            }
+            if !row["ok"].as_bool().unwrap() {
+                if op == "unlink" && a == self.names.source {
+                    self.lines.push(json!({"action": "Refusal", "state": {
+                        "removed": false, "owed": true,
+                    }}));
+                } else {
+                    // A missing scratch name can be discarded. Neither
+                    // a failed flush nor an attempted write counts.
+                    assert!(
+                        op == "fsync"
+                            || (op == "unlink"
+                                && a != self.names.target
+                                && a != self.names.active
+                                && a != self.names.sealed
+                                && a != self.names.owed)
+                            || op == "mkdir",
+                        "unexpected file error {row}"
+                    );
+                }
+                continue;
+            }
+            if op == "fsync" {
+                if a == self.names.temporary {
+                    self.synced = true;
+                } else if self.folder.as_deref() == Some(a) {
+                    self.lines
+                        .push(json!({"action": "Confirm", "state": {"flush": "none"}}));
+                    self.folder = None;
+                }
+                continue;
+            }
+            if op == "create" && a == self.names.temporary {
+                self.synced = false;
+                continue;
+            }
+            if let Some(action) = self.names.event(op, a, b) {
+                if a == self.names.temporary {
+                    assert!(std::mem::take(&mut self.synced), "{row}");
+                }
+                if action == "Publish" {
+                    assert!(self.publish.replace(index + 1).is_none());
+                }
+                if action == "Replace" {
+                    assert!(self.replace.replace(index + 1).is_none());
+                }
+                let changed = if op == "unlink" { a } else { b };
+                self.folder = Some(changed.parent().unwrap().to_owned());
+                self.lines
+                    .push(json!({"action": action, "state": {"kind": self.kind}}));
+            } else {
+                for path in [a, b] {
+                    assert!(
+                        !self.names.private().contains(&path)
+                            && path != self.names.source
+                            && path != self.names.target,
+                        "unrecognized effect {row}"
+                    );
+                }
+            }
+        }
+    }
+
+    fn check(&self, control: bool) {
+        let model = |trace: &[Value]| not_in_the_model("custody/Custody", &[], trace);
+        if let Some(line) = model(&self.lines) {
+            panic!("transfer at line {line}: {:?}", self.lines[line - 1]);
+        }
+        if let Some(i) = self.lines.iter().position(|v| v["action"] == "Abandon") {
+            let mut bad = self.lines.clone();
+            bad[i]["action"] = json!("Retire");
+            assert_eq!(model(&bad), Some(i + 1));
+        }
+        if control {
+            // Omit just the confirmation of the source change. It must
+            // fail precisely at the rename to the cleanup-only marker.
+            let mut bad = self.lines.clone();
+            let seal = bad.iter().position(|v| v["action"] == "Seal").unwrap();
+            assert_eq!(bad[seal - 2]["action"], "Clean");
+            assert_eq!(bad.remove(seal - 1)["action"], "Confirm");
+            assert_eq!(model(&bad), Some(seal));
+            if let Some(i) = self.lines.iter().position(|v| v["action"] == "Grant") {
+                // Both uses require that particular live authority. A
+                // persisted receipt on its own would not be enough.
+                let mut missing = self.lines.clone();
+                missing.remove(i);
+                assert!(matches!(
+                    missing[i]["action"].as_str(),
+                    Some("Propose" | "Release")
+                ));
+                assert_eq!(model(&missing), Some(i + 1));
+            }
+        }
+    }
+}
+
+/// Interrupt on either side of the recipient rename. In a continuation
+/// the same two cuts surround publication of the player's later save.
+fn observe(
+    kind: &str,
+    old: &[u8],
+    before: Option<&[u8]>,
+    player: &[u8],
+    after: Option<&[u8]>,
+    update: Option<(&str, Option<&[u8]>)>,
+) {
+    let image = serde_json::to_vec(&(player, before, after, update)).unwrap();
+    let wrong = update.is_some_and(|(name, _)| name != "Ann");
+    let cleanup = matches!(update, Some((_, None)));
+    let mut at = 0;
+    for cut in 0..if wrong || cleanup { 1 } else { 3 } {
+        let root = scratch("handover").canonicalize().unwrap();
+        let lib = root.join("lib");
+        let main = Place::of_player(&lib, "ann").name;
+        let body = lib.join(CORPSE);
+        let sample = root.join("sample");
+        let log = root.join("operations");
+        fs::create_dir_all(main.parent().unwrap()).unwrap();
+        fs::write(&main, old).unwrap();
+        fs::write(&sample, &image).unwrap();
+        if let Some(initial) = before {
+            fs::write(&body, initial).unwrap();
+        }
+        let mut steps = Recording {
+            kind,
+            names: Names::new(&lib, kind, &main, &body),
+            lines: vec![
+                json!({"state": {"mode": "open", "kind": kind}}),
+                json!({"action": "Begin", "state": {"mode": "writing"}}),
+            ],
+            folder: None,
+            publish: None,
+            replace: None,
+            synced: false,
+        };
+        let program = |source: &Path, mode: &str, events: &Path| {
+            let mut child = Command::new(env!("CARGO_BIN_EXE_prepare"));
+            child.args([source, &root]).arg(mode).current_dir(&lib);
+            fileops::record(&mut child, events);
+            child.env("FILEOPS_LINKS", "1");
+            child
+        };
+        let mut child = program(&sample, "transfer", &log);
+        if update.is_some() {
+            child.env("FILEOPS_REFUSE_PAIR", &body);
+        }
+        if cut > 0 {
+            fileops::Fault::Dies(at + cut - 1).give(&mut child);
+        }
+        let reply = child.output().unwrap();
+        let status = reply.status;
+        assert!(
+            status.success() || status.signal() == Some(libc::SIGKILL),
+            "{status}: {}",
+            String::from_utf8_lossy(&reply.stderr)
+        );
+        let claim: &[u8] = if update.is_some() { b"held\n" } else { b"" };
+        assert_eq!(reply.stdout, claim);
+        let events = fileops::read(&log);
+        steps.read(&events);
+        let changed = update.is_some() && cut != 1 && !wrong && !cleanup;
+        let published = update.is_some() || cut != 1;
+        assert_eq!(steps.publish.is_some(), published);
+        assert_eq!(steps.replace.is_some(), changed);
+        let called = steps.lines.iter().filter(|v| v["action"] == "Refusal");
+        assert_eq!(called.count(), if update.is_some() { 2 } else { 0 });
+        if !reply.stdout.is_empty() {
+            // The grant is observed by the caller. It follows the last
+            // refused unlink and precedes any further file mutation.
+            let i = steps
+                .lines
+                .iter()
+                .rposition(|v| v["action"] == "Refusal")
+                .unwrap()
+                + 1;
+            let next = steps.lines.get(i).and_then(|v| v["action"].as_str());
+            if wrong {
+                assert_eq!(next, None);
+            } else if cleanup {
+                assert_eq!(next, Some("Clean"));
+                steps.lines.insert(
+                    i,
+                    json!({"action": "Release", "state": {"refused": "none"}}),
+                );
+            } else {
+                assert_eq!(next, Some("Propose"));
+            }
+            steps
+                .lines
+                .insert(i, json!({"action": "Grant", "state": {"refused": "held"}}));
+        }
+        if cut == 0 {
+            assert!(status.success(), "{status}");
+            at = steps.replace.or(steps.publish).unwrap();
+        } else {
+            assert_eq!(status.signal(), Some(libc::SIGKILL));
+            assert_eq!(events.last().unwrap()["op"], "kill");
+            assert_eq!(events.len(), at + cut - 1);
+            if cut == 1 {
+                let from = if update.is_some() {
+                    &steps.names.succeeding
+                } else {
+                    &steps.names.taking
+                };
+                assert_eq!(events.last().unwrap()["a"], from.to_str().unwrap());
+                assert_eq!(
+                    events.last().unwrap()["b"],
+                    steps.names.target.to_str().unwrap()
+                );
+            }
+        }
+        if wrong {
+            // The child returned only after checking the name rejection.
+            assert_eq!(fs::read(&main).unwrap(), player);
+            assert!(!steps.names.successor.try_exists().unwrap());
+            steps.interrupt();
+        }
+        if cut != 0 || wrong {
+            assert!(ready(&lib).is_err());
+            if kind == "empty" && cut == 2 && update.is_none() {
+                // Both attempts at the launcher also fail, after the recipient
+                // has been published. Neither file may be used for play.
+                let refused = root.join("refused");
+                let failed = program(&lib, "serve", &refused)
+                    .env("FILEOPS_REFUSE_PAIR", &body)
+                    .output()
+                    .unwrap();
+                assert_eq!(
+                    failed.status.code(),
+                    Some(1),
+                    "the launcher must refuse an unsettled pickup"
+                );
+                let why = String::from_utf8_lossy(&failed.stderr);
+                assert!(
+                    why.contains("finishing an interrupted transfer between two files"),
+                    "{why}"
+                );
+                let first = steps.lines.len();
+                steps.read(&fileops::read(&refused));
+                let actions = steps.lines[first..]
+                    .iter()
+                    .map(|v| v["action"].as_str().unwrap())
+                    .collect::<Vec<_>>();
+                assert_eq!(actions, ["Confirm", "Owe", "Confirm", "Refusal", "Refusal"]);
+                assert!(ready(&lib).is_err());
+                assert_eq!(fs::read(&main).unwrap(), player);
+                assert_eq!(fs::read(&body).unwrap(), before.unwrap());
+                assert_eq!(fs::read(&steps.names.owed).unwrap(), player);
+                assert!(steps.names.owner.try_exists().unwrap());
+                steps.interrupt();
+            }
+            let resumed = root.join("restart");
+            let status = program(&lib, "serve", &resumed).status().unwrap();
+            assert!(status.success(), "{status}");
+            steps.read(&fileops::read(&resumed));
+        }
+        let check = || {
+            ready(&lib).unwrap();
+            let who = if !published {
+                old
+            } else if changed {
+                update.unwrap().1.unwrap()
+            } else {
+                player
+            };
+            assert_eq!(fs::read(&main).unwrap(), who);
+            let copy = if published { after } else { before };
+            assert_eq!(body.try_exists().unwrap(), copy.is_some());
+            if let Some(exact) = copy {
+                assert_eq!(fs::read(&body).unwrap(), exact);
+            }
+            for private in steps.names.private() {
+                assert!(!private.try_exists().unwrap(), "{}", private.display());
+            }
+        };
+        check();
+        steps.lines.push(json!({"action": "Finish", "state": {
+            "mode": "open", "reported": cut == 0 && !wrong, "published": published,
+            "removed": published, "changed": changed, "ticket": false, "sealed": false,
+        }}));
+        steps.check(cut == 0 && !wrong);
+        {
+            let _lock = tw::runtime::DirLock::acquire(&root).unwrap();
+            let _ = tw::runtime::recover_saves(&root).unwrap();
+        }
+        check();
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[test]
+fn every_handoff_reopens_with_one_owner() {
+    let t = super::transfers();
+    let ring = t.ring.as_slice();
+    observe("death", &t.has, None, &t.bare, Some(ring), None);
+    observe(
+        "taking",
+        &t.bare,
+        Some(&t.full),
+        &t.has,
+        Some(&t.rest),
+        None,
+    );
+    for update in [
+        None,
+        Some(("Ann", Some(&t.paid[..]))),
+        Some(("Ben", Some(&t.paid[..]))),
+    ] {
+        observe("empty", &t.bare, Some(ring), &t.has, None, update);
+    }
+}

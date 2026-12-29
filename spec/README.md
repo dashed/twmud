@@ -34,6 +34,7 @@
 | `letters.spock` | Where the things are that go from one player to another, by hand or in a letter: in a save or in a letter, whichever of two files cannot be written, and whenever the server is killed. Twice is possible after a kill, and nowhere never is. The letters go with their player. Four mistakes are what the C++ server did until the patches 0257 and 0258. Proved for any number of people and things |
 | `treasury.spock` | Where the gold and the experience are that go between a player and a guild: in the save or in `guilds.dat`, whichever of the two cannot be written, and whenever the server is killed. It says when they can be there twice: when the server ends between the two files, or while the second one cannot be written, which the log says and which each hour of the game ends for the guilds. Three mistakes are what the C++ server did until patch 0351. Proved for any number of people and any sums |
 | `last_corpse.spock` | The old last-corpse copy. The positive models take both death writes as one step and require a retry after a refused removal before restart. The case `both_saves_after_refusal` shows why the latter assumption matters. Two earlier mistakes were fixed by 0141. |
+| `custody/Custody.tla` | A death or pickup under one lock, including the last item and a later save by the looter. The chart follows links and directory flushes. After an interruption it requires a single owner before admission. Recovery must finish if enabled repairs can run. |
 | `kept.spock` | A proposed decision for the two files at death or pickup. The recipient takes ownership when published. A complete recovery attempt must give every instance the chosen owner, even after another interruption. Models one group of items and process interruption. Power loss, nesting and overlapping transfers need separate checks. |
 | `telling.spock` | Who reads what somebody does or says: a message for one reaches that one alone, nobody reads the name of somebody whom they do not see, sleepers and writers are left alone, and nobody who should read it is left out. Proved for any number of characters |
 | `snoop.spock` | Who listens to whom with `snoop`: each to one at most, each heard by one at most, nobody in a circle, nobody to somebody who is gone, and no text goes to whoever may not read it, also when somebody has less trust meanwhile. Four of its mistakes are what the C++ server did until patch 0265. Proved for any number of connections; that who could listen is not refused for nothing is checked for three |
@@ -150,6 +151,7 @@ everystate conform -trace late_end.jsonl -config Recording.cfg Body.tla   # in s
 everystate conform -hidden 1 -stutter -trace RUN.jsonl -config Recording.cfg Midnight.tla
 everystate conform -trace RUN.jsonl -config Recording.cfg Pulse.tla   # in spec/pulse
 everystate conform -trace RUN.jsonl -config Recording.cfg Group.tla   # in spec/group
+everystate conform -trace RUN.jsonl -config Recording.cfg Custody.tla # in spec/custody
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.

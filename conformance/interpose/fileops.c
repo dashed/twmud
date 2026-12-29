@@ -13,6 +13,8 @@
  *                  such a file, or each one, from when the variable is set
  *   FILEOPS_BREAK  before operation number N, which must be the rename that puts a finished
  *                  save in place, rename the last save to NAME.bak, as the original did
+ *   FILEOPS_LINKS record the hard links used in two-file transfers
+ *   FILEOPS_REFUSE_PAIR refuse the first two unlinks of this exact path
  *   FILEOPS_WATCH  LETTER/NAME of a character: only count and record operations on its
  *                  save files, and add the state of all five files after each one. Or ./NAME, for a
  *                  file in the folder that the program is in, which has only NAME and NAME.tmp
@@ -166,6 +168,23 @@ static int end(int n, const char *op, const char *a, const char *b, int result)
     return result;
 }
 
+/* Only the paired-save recording includes private hard links. */
+static int my_link(const char *a, const char *b)
+{
+    if (!getenv("FILEOPS_LINKS")) return REAL(link)(a, b);
+    int n = begin(a, b);
+    return end(n, "link", a, b, fails(n, a, b) ? -1 : REAL(link)(a, b));
+}
+INTERPOSE(my_link, link);
+
+static int my_linkat(int src, const char *a, int dst, const char *b, int flags)
+{
+    if (!getenv("FILEOPS_LINKS")) return REAL(linkat)(src, a, dst, b, flags);
+    int n = begin(a, b);
+    return end(n, "link", a, b, fails(n, a, b) ? -1 : REAL(linkat)(src, a, dst, b, flags));
+}
+INTERPOSE(my_linkat, linkat);
+
 static int my_rename(const char *a, const char *b)
 {
     int n = begin(a, b);
@@ -181,10 +200,25 @@ static int my_rename(const char *a, const char *b)
 INTERPOSE(my_rename, rename);
 
 /* On macOS also sees remove(3), which calls unlink. */
+/* Refuse both attempts to remove this particular source, then let
+ * the holder of its receipt retry. No other operation is affected. */
+static int refuses_source(const char *path)
+{
+    static unsigned refusals;
+    const char *selected = getenv("FILEOPS_REFUSE_PAIR");
+    if (!selected || strcmp(selected, path)) return 0;
+    pthread_mutex_lock(&lock);
+    int refuse = refusals < 2;
+    if (refuse) refusals++;
+    pthread_mutex_unlock(&lock);
+    if (refuse) errno = EIO;
+    return refuse;
+}
+
 static int my_unlink(const char *a)
 {
     int n = begin(a, NULL);
-    return end(n, "unlink", a, NULL, fails(n, a, NULL) ? -1 : REAL(unlink)(a));
+    return end(n, "unlink", a, NULL, (refuses_source(a) || fails(n, a, NULL)) ? -1 : REAL(unlink)(a));
 }
 INTERPOSE(my_unlink, unlink);
 
@@ -201,7 +235,7 @@ INTERPOSE(my_remove, remove);
 static int my_unlinkat(int fd, const char *a, int flag)
 {
     int n = begin(a, NULL);
-    return end(n, "unlinkat", a, NULL, REAL(unlinkat)(fd, a, flag));
+    return end(n, "unlinkat", a, NULL, refuses_source(a) ? -1 : REAL(unlinkat)(fd, a, flag));
 }
 INTERPOSE(my_unlinkat, unlinkat);
 

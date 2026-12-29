@@ -1068,6 +1068,7 @@ corpses	proof	kani	rules::install::proofs::what_is_removed_stays_away	proved	lin
 corpses	proof	kani	rules::install::proofs::whoever_does_not_flush_the_folder_is_noticed	refuted	linux
 corpses	live	suite	combat::corpse::nothing_comes_back_twice	ok	any
 corpses	live	suite	combat::corpse::a_copy_that_is_not_written_changes_nothing	ok	any
+corpses	trace	suite	combat::corpse::custody::every_handoff_reopens_with_one_owner	ok	any
 corpses	live	suite	combat::corpse::a_damaged_copy_brings_nothing	ok	any
 corpses	live	suite	combat::corpse::a_copy_that_cannot_go_is_asked_for_again	ok	any
 corpses	refused	doc-tests of game	last_corpse - compile fail #1	ok	any
@@ -1179,6 +1180,15 @@ pulse	proof	lean	rules::timers::a_timer_that_is_given_again_is_noticed	refuted(r
 pulse	proof	lean	rules::timers::one_look_only_is_noticed	refuted(rules::timers::none_is_late)	linux
 pulse	proof	lean	rules::timers::one_look_only_is_not_in_the_model	refuted(rules::timers::each_step_is_one_of_the_model)	linux
 pulse	proof	lean	rules::timers::one_look_only_forgets	refuted(rules::timers::what_is_due_goes_off_in_the_end)	linux
+corpses	model	custody	Custody.cfg	ok	any
+corpses	model	custody	Original.cfg	invariant(OneOwnerAtAdmission)	any
+corpses	model	custody	BrokenEarly.cfg	invariant(EveryItemPresent)	any
+corpses	model	custody	BrokenRetire.cfg	invariant(DecisionRetained)	any
+corpses	model	custody	BrokenSeal.cfg	invariant(SealFollowsBoth)	any
+corpses	model	custody	BrokenSource.cfg	invariant(RightSource)	any
+corpses	model	custody	BrokenSuccessor.cfg	invariant(SuccessorSettled)	any
+corpses	model	custody	BrokenClaim.cfg	invariant(LiveClaim)	any
+corpses	model	custody	BrokenSuccess.cfg	invariant(SuccessMeansInstalled)	any
 pulse	model	pulse	Pulse.cfg	ok	any
 pulse	model	pulse	BrokenAllWaitForOne.cfg	invariant(NobodyWaitsForAnother)	any
 pulse	model	pulse	BrokenBehindMayAct.cfg	invariant(NobodyActsBlind)	any
