@@ -11482,7 +11482,7 @@ fn early_hour(seed: u64) -> History {
     fn world(label: &str) -> World {
         let world = world_with(label, &["M 0 545 1 3111"]);
         let scripts = world.lib().join("mobprogs");
-        fs::write(scripts.join("mobprog.ini"), "545 dummy\n").unwrap();
+        fs::write(scripts.join("mobprog.ini"), "545 dummy").unwrap();
         let calls = ">weather_prog 1\nsay The first bell rings.\n~\n\
                      >weather_prog 2\nsay The second bell rings.\n~\n@\n";
         fs::write(scripts.join("dummy.prg"), calls).unwrap();
