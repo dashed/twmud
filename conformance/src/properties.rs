@@ -104,8 +104,7 @@ impl Property {
         }
     }
 
-    fn read(line: &str) -> Option<Property> {
-        let line: Value = serde_json::from_str(line).ok()?;
+    fn read(line: &Value) -> Option<Property> {
         let word = |name: &str| line[name].as_str().map(str::to_owned);
         let seeds = line["seeds"].as_array()?.iter().map(Value::as_u64);
         let outcomes = line["outcomes"].as_object()?.iter();
@@ -222,7 +221,7 @@ fn reconcile(requests: &str, results: &str) -> Result<Vec<Property>, String> {
         return Err("a request breaks off in a line".into());
     }
     for line in requests.lines() {
-        let request: Value = serde_json::from_str(line).map_err(|why| why.to_string())?;
+        let request = crate::reported::value(line)?;
         let call = request["call"].as_u64().ok_or("no property call number")?;
         if pending.insert(call, request).is_some() {
             return Err(format!("repeated request for property {call}"));
@@ -254,7 +253,10 @@ pub fn read(text: &str) -> Result<Vec<Property>, String> {
     if !text.is_empty() && !text.ends_with('\n') {
         return Err("it breaks off in a line".into());
     }
-    let line = |line| Property::read(line).ok_or_else(|| format!("no property: {line}"));
+    let line = |line: &str| {
+        let input = crate::reported::value(line).map_err(|why| format!("no property: {why}"))?;
+        Property::read(&input).ok_or_else(|| format!("no property: {line}"))
+    };
     text.lines().map(line).collect()
 }
 

@@ -1,5 +1,6 @@
 % Only reported reads raw JSON into evidence values. A duplicate field in a
 % report or in a nested outcome can otherwise silently replace the first one.
+reads_evidence("conformance::properties").
 reads_evidence("conformance::spock"). reads_evidence("conformance::evidence").
 unchecked_json("serde_json::from_str"). unchecked_json("serde_json::from_slice").
 unchecked_json("serde_json::from_reader").

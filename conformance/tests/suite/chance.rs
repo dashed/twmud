@@ -94,6 +94,36 @@ fn one_call_cannot_answer_for_another(folder: &Path) {
     let results = folder.join(properties::LOG);
     let request = fs::read_to_string(&requests).unwrap();
     let result = fs::read_to_string(&results).unwrap();
+    // Each line still ends in the genuine value. Losing an earlier key must
+    // be an error even if the request and decoded result would agree.
+    let reject = |file: &Path, text: &str, changed: String, why: &str| {
+        assert_ne!(text, changed);
+        fs::write(file, changed).unwrap();
+        let problem = properties::folder(folder).expect_err(why);
+        assert!(problem.contains("repeated JSON field"), "{problem}");
+        fs::write(file, text).unwrap();
+    };
+    reject(
+        &requests,
+        &request,
+        request.replacen('{', r#"{"\u0063all":4,"#, 1),
+        "two call numbers",
+    );
+    reject(
+        &results,
+        &result,
+        result.replacen('{', r#"{"ran":0,"#, 1),
+        "two result counts",
+    );
+    let row: serde_json::Value = serde_json::from_str(&request).unwrap();
+    let first = &row["outcomes"][0];
+    let wrong = format!(r#""outcomes":{{{first}:2000,"#);
+    reject(
+        &results,
+        &result,
+        result.replacen(r#""outcomes":{"#, &wrong, 1),
+        "two outcome counts",
+    );
     let second = |text: &str| {
         let mut row: serde_json::Value = serde_json::from_str(text).unwrap();
         row["call"] = 1.into();
