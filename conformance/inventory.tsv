@@ -54,10 +54,10 @@ command	nuzzle	52	do_action	Resting	0	-	nu	-	unobserved	-	-
 command	cry	53	do_action	Resting	0	-	cr	-	unobserved	-	-
 command	news	54	do_news	Sleeping	0	-	ne	-	unobserved	sweep	-
 command	equipment	55	do_equipment	Sleeping	0	-	eq	-	unobserved	sweep	-
-command	buy	56	do_not_here	Standing	0	-	bu	-	unobserved	sweep	-
-command	sell	57	do_not_here	Standing	0	-	se	-	unobserved	sweep	-
-command	value	58	do_not_here	Standing	0	-	v	-	unobserved	sweep	-
-command	list	59	do_not_here	Standing	0	-	li	-	unobserved	sweep	-
+command	buy	56	do_not_here	Standing	0	-	bu	-	rust	stories::the_other_names_do_the_same sweep	-
+command	sell	57	do_not_here	Standing	0	-	se	-	rust	stories::the_other_names_do_the_same sweep	-
+command	value	58	do_not_here	Standing	0	-	v	-	rust	stories::the_other_names_do_the_same sweep	-
+command	list	59	do_not_here	Standing	0	-	li	-	rust	stories::the_other_names_do_the_same sweep	-
 command	drop	60	do_drop	Resting	0	-	dro	-	characterized	game::the_avatar_of_mallune_takes_her_three_items_or_none sweep	-
 command	goto	61	do_goto	Sleeping	0	general	go	-	characterized	game::a_god_creates_rooms_only_inside_the_world sweep	-
 command	weather	62	do_weather	Resting	0	-	weat	-	unobserved	sweep	-
@@ -90,8 +90,8 @@ command	sip	88	do_sip	Resting	0	-	sip	-	unobserved	sweep	-
 command	taste	89	do_taste	Resting	0	-	ta	-	unobserved	sweep	-
 command	snoop	90	do_snoop	Dead	0	snoop	sno	-	unobserved	sweep	-
 command	follow	91	do_follow	Resting	0	-	fol	-	unobserved	sweep	-
-command	rent	92	do_not_here	Standing	1	-	ren	-	unobserved	sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
-command	offer	93	do_not_here	Standing	1	-	of	-	unobserved	sweep	-
+command	rent	92	do_not_here	Standing	1	-	ren	-	rust	stories::the_other_names_do_the_same sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
+command	offer	93	do_not_here	Standing	1	-	of	-	rust	stories::the_other_names_do_the_same sweep	-
 command	poke	94	do_action	Resting	0	-	pok	-	unobserved	-	-
 command	advance	95	do_advance	Dead	0	advance	ad	-	unobserved	sweep	-
 command	accuse	96	do_action	Sitting	0	-	ac	-	unobserved	-	-
@@ -217,12 +217,12 @@ command	deafen	215	do_deafen	Sleeping	1	-	de	-	unobserved	sweep	-
 command	slay	216	do_kill	Standing	0	slay	slay	-	rust	game::what_is_of_no_kind_is_no_key stories::the_other_names_do_the_same	-
 command	wimpy	217	do_wimp	Dead	0	-	wim	-	unobserved	sweep	-
 command	junk	218	do_junk	Resting	1	-	j	-	unobserved	sweep	-
-command	deposit	219	do_not_here	Resting	1	-	dep	-	unobserved	sweep	-
-command	withdraw	220	do_not_here	Resting	1	-	wit	-	unobserved	sweep	-
-command	balance	221	do_not_here	Resting	1	-	bal	-	unobserved	sweep	-
+command	deposit	219	do_not_here	Resting	1	-	dep	-	rust	stories::the_other_names_do_the_same sweep	-
+command	withdraw	220	do_not_here	Resting	1	-	wit	-	rust	stories::the_other_names_do_the_same sweep	-
+command	balance	221	do_not_here	Resting	1	-	bal	-	rust	stories::the_other_names_do_the_same sweep	-
 command	nohassle	222	do_nohassle	Dead	0	general	noh	-	unobserved	sweep	-
 command	system	223	do_system	Dead	0	system	sy	-	unobserved	sweep	-
-command	pull	224	do_not_here	Standing	1	-	pul	-	unobserved	sweep	-
+command	pull	224	do_not_here	Standing	1	-	pul	-	rust	stories::the_other_names_do_the_same sweep	-
 command	stealth	225	do_stealth	Dead	0	stealth	stealt	-	unobserved	sweep	-
 command	edit	226	do_edit	Dead	0	redit	ed	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	@set	227	do_set	Dead	0	set	@	-	characterized	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
@@ -246,7 +246,7 @@ command	instazone	244	do_instazone	Dead	0	redit	inst	-	unobserved	sweep	-
 command	disarm	245	do_disarm	Fighting	1	-	di	-	unobserved	sweep	-
 command	bonk	246	do_action	Sitting	1	-	bon	-	unobserved	-	-
 command	chpwd	247	do_passwd	Sitting	0	chpwd	chp	-	unobserved	sweep	compat/0032-chpwd-logging.patch compat/0345-chpwd-as-it-was-typed.patch
-command	fill	248	do_not_here	Sitting	0	-	fi	-	unobserved	sweep	-
+command	fill	248	do_not_here	Sitting	0	-	fi	-	rust	stories::the_other_names_do_the_same sweep	-
 command	quickdraw	249	do_quick_draw	Fighting	1	-	quic	-	unobserved	sweep	-
 command	path	251	do_path	Dead	0	high	path	-	unobserved	sweep	-
 command	dispel	252	do_dispel	Resting	1	-	disp	-	unobserved	sweep	-
@@ -397,7 +397,7 @@ command	doorbash	397	do_doorbash	Standing	1	-	doo	-	unobserved	sweep	-
 command	auth	398	do_auth	Dead	0	high	auth	-	unobserved	sweep	-
 command	imp	399	do_comm	Dead	0	snoop	im	-	unobserved	-	-
 command	motd	400	do_read_motd	Dead	0	-	mot	-	unobserved	sweep	-
-command	whod	401	do_not_here	Dead	0	high	whod	-	unobserved	sweep	-
+command	whod	401	do_not_here	Dead	0	high	whod	-	rust	stories::the_other_names_do_the_same sweep	-
 command	home	402	do_home	Dead	0	general	hom	-	unobserved	sweep	-
 command	page	404	do_page	Dead	1	-	pag	-	unobserved	sweep	-
 command	stats	405	do_stats	Dead	0	general	stats	-	unobserved	sweep	compat/0050-stats-uptime-zero.patch
@@ -449,16 +449,16 @@ command	tango	451	do_action	Resting	0	-	tang	-	unobserved	-	-
 command	zerbert	452	do_action	Resting	0	-	ze	-	unobserved	-	-
 command	rofl	453	do_action	Sitting	0	-	rof	-	unobserved	-	-
 command	mpstat	454	do_mpstat	Dead	0	-	mp	-	unobserved	sweep	-
-command	mpjunk	455	do_mpjunk	Dead	0	-	mpj	-	unobserved	sweep	-
-command	mpkill	456	do_mpkill	Dead	0	-	mpk	-	unobserved	sweep	-
-command	mpload	457	do_mpload	Dead	0	-	mpl	-	unobserved	sweep	-
-command	mppurge	458	do_mppurge	Dead	0	-	mpp	-	unobserved	sweep	-
-command	mpgoto	459	do_mpgoto	Dead	0	-	mpg	-	unobserved	sweep	-
-command	mpat	460	do_mpat	Dead	0	-	mpa	-	unobserved	sweep	-
-command	mptransfer	461	do_mptransfer	Dead	0	-	mpt	-	unobserved	sweep	-
-command	mpforce	462	do_mpforce	Dead	0	-	mpf	-	unobserved	sweep	-
-command	mpsend	463	do_mpsend	Dead	0	-	mpse	-	unobserved	sweep	-
-command	mpset	464	do_mpset	Dead	0	-	mpset	-	unobserved	sweep	-
+command	mpjunk	455	do_mpjunk	Dead	0	-	mpj	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpkill	456	do_mpkill	Dead	0	-	mpk	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpload	457	do_mpload	Dead	0	-	mpl	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mppurge	458	do_mppurge	Dead	0	-	mpp	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpgoto	459	do_mpgoto	Dead	0	-	mpg	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpat	460	do_mpat	Dead	0	-	mpa	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mptransfer	461	do_mptransfer	Dead	0	-	mpt	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpforce	462	do_mpforce	Dead	0	-	mpf	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpsend	463	do_mpsend	Dead	0	-	mpse	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpset	464	do_mpset	Dead	0	-	mpset	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	autosplit	454	do_plrtog	Dead	1	-	autos	-	unobserved	-	-
 command	autogold	455	do_plrtog	Dead	1	-	autog	-	unobserved	-	-
 command	agree	456	do_action	Resting	0	-	agr	-	unobserved	-	-
@@ -489,7 +489,7 @@ command	rub	480	do_action	Resting	0	-	rub	-	unobserved	-	-
 command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
 command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
 command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	mail::mail_brings_what_was_sent sweep	-
-command	checkin	484	do_not_here	Standing	1	-	checki	-	unobserved	sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
+command	checkin	484	do_not_here	Standing	1	-	checki	-	rust	stories::the_other_names_do_the_same sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
 command	holler	485	do_comm	Resting	1	-	holl	-	unobserved	-	-
 command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-
 command	gills	487	do_gills	Resting	1	-	gil	-	unobserved	sweep	-
@@ -534,9 +534,9 @@ command	meteor	528	do_zap	Dead	0	high	met	-	unobserved	sweep	-
 command	compare	529	do_compare	Resting	0	-	compar	-	unobserved	sweep	-
 command	make	530	do_generate	Dead	0	general	mak	-	unobserved	sweep	-
 command	vprint	531	do_vprint	Dead	0	-	vp	-	unobserved	sweep	-
-command	mptrack	532	do_mptrackgo	Standing	0	-	mptrac	-	unobserved	sweep	-
-command	mpotrack	533	do_mptrackgo	Standing	0	-	mpo	-	unobserved	-	-
-command	mpquestup	534	do_mpquestup	Dead	0	-	mpq	-	unobserved	sweep	-
+command	mptrack	532	do_mptrackgo	Standing	0	-	mptrac	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	mpotrack	533	do_mptrackgo	Standing	0	-	mpo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
+command	mpquestup	534	do_mpquestup	Dead	0	-	mpq	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	inscribe	535	do_inscribe_spellbook	Standing	0	high	insc	-	unobserved	sweep	-
 command	pulse	536	do_pulse_skill	Fighting	0	-	puls	-	unobserved	sweep	-
 command	aura	537	do_aura	Fighting	0	-	aur	-	unobserved	sweep	-
@@ -571,13 +571,13 @@ command	nominate	566	do_nominate	Dead	0	general	nom	-	unobserved	sweep	-
 command	points	567	do_points	Dead	1	-	points	-	unobserved	sweep	-
 command	fury	568	do_fury	Fighting	0	-	fur	-	unobserved	sweep	-
 command	forge	570	do_forge	Standing	0	-	forg	-	unobserved	sweep	-
-script word	down	-	-	-	-	-	-	room 1820	unobserved	-	-
-script word	grovel	-	-	-	-	-	-	mob 1807	unobserved	-	-
+script word	down	-	-	-	-	-	-	room 1820	rust	programs::generated::each_shipped_program_does_the_same stories::programs_do_the_same	-
+script word	grovel	-	-	-	-	-	-	mob 1807	rust	programs::generated::each_shipped_program_does_the_same stories::programs_do_the_same	-
 script word	help	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_program_does_the_same commands::whoever_takes_a_line_keeps_it stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
-script word	reset	-	-	-	-	-	-	room 33396	unobserved	-	-
-script word	settask	-	-	-	-	-	-	room 33300 33338	unobserved	-	-
+script word	reset	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_program_does_the_same stories::programs_do_the_same	-
+script word	settask	-	-	-	-	-	-	room 33300 33338	rust	programs::generated::the_flag_game_is_the_same stories::programs_do_the_same	-
 script word	startq	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_program_does_the_same stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
-script word	tasks	-	-	-	-	-	-	room 33300 33338	unobserved	-	-
+script word	tasks	-	-	-	-	-	-	room 33300 33338	rust	programs::generated::the_flag_game_is_the_same stories::programs_do_the_same	-
 mob program	all_greet	-	mprog_greet_trigger2	-	-	-	-	1805 1820 32126-32127 32402-32403 36008	unobserved	-	-
 mob program	command	-	mprog_command_trigger	-	-	-	-	1807	unobserved	-	-
 mob program	death	-	mprog_death_trigger2	-	-	-	-	32127 32402-32403	unobserved	-	-
