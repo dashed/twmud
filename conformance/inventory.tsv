@@ -1,10 +1,10 @@
 kind	name	index	handler	posture	level	privilege	from	where	coverage	evidence	note
-command	north	1	do_move	Standing	0	-	n	-	unobserved	sweep	-
-command	east	2	do_move	Standing	0	-	e	-	unobserved	-	-
-command	south	3	do_move	Standing	0	-	s	-	characterized	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	-
-command	west	4	do_move	Standing	0	-	w	-	unobserved	-	-
-command	up	5	do_move	Standing	0	-	u	-	unobserved	-	-
-command	down	6	do_move	Standing	0	-	d	-	characterized	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last	-
+command	north	1	do_move	Standing	0	-	n	-	rust	stories::programs_do_the_same sweep	-
+command	east	2	do_move	Standing	0	-	e	-	rust	stories::programs_do_the_same	-
+command	south	3	do_move	Standing	0	-	s	-	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::programs_do_the_same	-
+command	west	4	do_move	Standing	0	-	w	-	rust	stories::programs_do_the_same	-
+command	up	5	do_move	Standing	0	-	u	-	rust	stories::gateways_pets_and_wishes_do_the_same	-
+command	down	6	do_move	Standing	0	-	d	-	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::procedures_do_the_same	-
 command	enter	7	do_enter	Fighting	0	-	en	-	unobserved	sweep	-
 command	exits	8	do_exits	Resting	0	-	ex	-	unobserved	sweep	-
 command	kiss	9	do_action	Resting	0	-	k	-	unobserved	sweep	-
@@ -60,7 +60,7 @@ command	value	58	do_not_here	Standing	0	-	v	-	rust	stories::the_other_names_do_t
 command	list	59	do_not_here	Standing	0	-	li	-	rust	stories::the_other_names_do_the_same sweep	-
 command	drop	60	do_drop	Resting	0	-	dro	-	rust	game::the_avatar_of_mallune_takes_her_three_items_or_none stories::commands_do_the_same sweep	-
 command	goto	61	do_goto	Sleeping	0	general	go	-	characterized	game::a_god_creates_rooms_only_inside_the_world sweep	-
-command	weather	62	do_weather	Resting	0	-	weat	-	unobserved	sweep	-
+command	weather	62	do_weather	Resting	0	-	weat	-	rust	stories::commands_do_the_same sweep	-
 command	read	63	do_read	Resting	0	-	rea	-	unobserved	sweep	-
 command	pour	64	do_pour	Standing	0	-	po	-	unobserved	sweep	-
 command	grab	65	do_grab	Resting	0	-	gra	-	rust	stories::commands_do_the_same sweep	-
@@ -74,7 +74,7 @@ command	give	72	do_give	Resting	0	-	giv	-	rust	game::a_gift_to_lattimore_changes
 command	quit	73	do_quit	Dead	0	-	quit	-	characterized	effects::saved_effects_count_once_and_end_cleanly	compat/0061-effects-after-menu.patch
 command	stat	74	do_stat	Dead	0	stat	stat	-	characterized	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly sweep	the heading of a firing weapon and of a room (compat/0187-one-way-to-make-a-list.patch)
 command	guard	75	do_guard	Standing	1	-	gu	-	unobserved	sweep	-
-command	time	76	do_time	Dead	0	-	ti	-	characterized	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it sweep	-
+command	time	76	do_time	Dead	0	-	ti	-	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same sweep	-
 command	load	77	do_make	Dead	0	load	loa	-	characterized	game::the_avatar_of_mallune_takes_her_three_items_or_none sweep	-
 command	purge	78	do_purge	Dead	0	purge	pur	-	unobserved	sweep	-
 command	shutdown	79	do_shutdown	Dead	0	shutdown	shutdown	-	unobserved	-	-
@@ -713,7 +713,7 @@ old mob program	greet	-	mprog_greet_trigger	-	-	-	-	2 113 150 699 721-722 1176 3
 old mob program	health	-	mprog_health_trigger	-	-	-	-	4131 14005	unobserved	-	-
 old mob program	rand	-	mprog_random_trigger	-	-	-	-	1 6 150 699 1170 1176 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3281 3286 4006-4007 5400 5402-5403 5413 5415 5423 5426 9599 11001 14005 18216 21010 25000 30001 30003 30007 30030-30031 30471 32201 32220 32229	unobserved	-	-
 old mob program	speech	-	mprog_speech_trigger	-	-	-	-	161 359 581 699 3015-3016 3074 3160 4008 5400 5402 5408 5415 5417 5421 5426 16700-16701 30007 32200	unobserved	-	-
-old mob program	weather	-	mprog_weather_trigger	-	-	-	-	5408 5447	characterized	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it	-
+old mob program	weather	-	mprog_weather_trigger	-	-	-	-	5408 5447	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same calendar::a_lost_hour_24_is_noticed_although_the_date_is_right	-
 room program	command	-	rprog_command_trigger	-	-	-	-	1820 33300 33338 33396	unobserved	-	-
 room special	Donation	-	Donation	-	-	-	-	2625	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same	-
 room special	Fountain	-	Fountain	-	-	-	-	453 1514 1819 3005 3141 3606 5234 8071 10204 10315 10400 10500 11014 13518 35036	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::meals::everybody_eats_and_drinks_as_in_the_server gods::a_fountain_gives_the_most_that_a_god_can_set telling::lent::whoever_begs_is_lent_the_same	-
@@ -784,7 +784,7 @@ menu	choice 4: change password	-	nanny	-	-	-	-	interpreter.c: case '4':	characte
 menu	choice 5: delete	-	nanny	-	-	-	-	interpreter.c: case '5':	characterized	login::logins_conform	-
 menu	choice 6: enter in a town	-	nanny	-	-	-	-	interpreter.c: case '6':	characterized	effects::coming_back_from_the_menu_is_a_new_login	-
 menu	description, line by line	-	string_add	-	-	-	-	modify.c: d->connected == CON_EXDSCR	unobserved	-	to a line that ends in @
-loop	weather and calendar	-	weather_and_time	-	-	-	-	main.c	characterized	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give	each game hour, 300 pulses (compat/0071-calendar-length.patch)
+loop	weather and calendar	-	weather_and_time	-	-	-	-	main.c	rust	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give calendar::every_hour_of_a_year_is_the_same_in_rust calendar::a_start_at_any_hour_is_the_same_in_rust calendar::both_clocks_follow_the_model calendar::any_history_is_the_same_in_rust calendar::a_start_draws_the_same_weather_in_rust stories::programs_do_the_same	each game hour, 300 pulses (compat/0071-calendar-length.patch)
 loop	healing, hunger, idle players	-	give_regens	-	-	-	-	main.c	unobserved	-	each game hour
 loop	calendar saved	-	update_time	-	-	-	-	main.c	unobserved	-	each game day
 loop	mob fight delay	-	main	-	-	-	-	main.c: mob->fight_delay--	unobserved	-	each pulse
@@ -839,7 +839,7 @@ save	characters in a crash	-	panic_save	-	-	-	-	signals.c	characterized	save_tra
 save	character deleted	-	DelChar	-	-	-	-	recept.c	characterized	login::logins_conform	-
 save	corpses	-	savecorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
 save	corpses, read	-	loadcorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
-save	calendar	-	update_time	-	-	-	-	db.c	unobserved	-	time
+save	calendar	-	update_time	-	-	-	-	db.c	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same	time
 save	boards	-	board_save_board	-	-	-	-	board.c	unobserved	-	NUMBER.messages
 save	mail	-	write_mail	-	-	-	-	mail.c	rust	letters::said::everybody_reads_the_same_of_letters letters::letters_go_when_what_they_brought_is_saved letters::said::whatever_is_in_a_letter_and_a_save_is_told letters::letters_conform_to_their_model letters::what_is_in_a_letter_counts letters::an_item_is_read_as_it_was_written	-
 save	banned sites	-	write_ban_list	-	-	-	-	ban.c	unobserved	-	ban.list
