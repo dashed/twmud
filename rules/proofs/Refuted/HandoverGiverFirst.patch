@@ -1,0 +1,11 @@
+--- a/src/install/handover.rs
++++ b/src/install/handover.rs
+@@ -44,7 +44,7 @@
+     fn complete(&mut self) -> Result<(), Self::Error> {
+         if !self.0.giver_saved()? {
++            self.0.giver()?;
+             self.0.recipient()?;
+-            self.0.giver()?;
+         }
+         Ok(())
+     }

@@ -1,0 +1,11 @@
+--- a/src/install/collection.rs
++++ b/src/install/collection.rs
+@@ -48,7 +48,7 @@
+     if installed && !published {
+         return Err(Unfinished::MissingReceipt);
+     }
+-    if published {
++    if !published {
+         disk.complete().map_err(Unfinished::Action)?;
+     }
+     let owner = if published {

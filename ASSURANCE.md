@@ -1286,20 +1286,33 @@ player who goes on changing, and may promise this and no more:
   `corpse_has_changed` removes the copy (0141), and a new one that cannot be written leaves the last
   (0280). In Rust the world notes by itself that something has left the corpse, in `AllItems`, where each
   thing changes its place; and whoever opens a file for a save or a letter needs an `Apart`, which only
-  `last_corpse::settle` makes, after a stale copy is gone. What is gone stays so after a loss of power
-  (`rules::install::remove`, proved by Kani for a disk that can fail or stop at each step), and a copy that
-  the disk did not let go of is asked for again before each file. A `savefile::Corpse` has nothing beside the
-  corpse, and `read_corpse` makes none of a file that no server writes; the C++ server takes all or nothing
-  since 0368. Shown: `spec/last_corpse.spock`, proved for any number of people, things and corpses, with a
-  kill or a loss of power after any step and a disk that refuses; both servers with the same file, byte by
-  byte, through generated deaths, thefts and starts; and both with a copy that ends anywhere or has any byte
+  `last_corpse::settle` or `settle_for_a_letter` makes after trying to remove a stale copy.
+  A refusal leaves a retry due. It still permits the save. After a successful removal the
+  copy stays gone even after a loss of power (`rules::install::remove`, checked by Kani
+  on a disk that can fail or stop at each step). A `savefile::Corpse` has nothing beside
+  the corpse. Since 0368 the C++ server too takes a whole copy or none.
+  The positive models in `spec/last_corpse.spock` treat both death writes as one step and
+  assume an opportunity to retry after a refusal. `both_saves_after_refusal` shows why that
+  assumption matters. Both servers compare the file byte for byte through generated deaths,
+  thefts and starts, including a copy that ends anywhere or has any byte
   changed. In one history of `slayings_with_a_sounding_corpse_template` the servers in C++, Rust
   and C++ again use the same files after clean stops. The comparison with three starts in C++
   checks a bag with a key in it, the removal of the copy, the first reset and the room timers.
   After each restart a builder reads the saved Ford back into the world. The next visit
   shows its new name. The room file and its backup keep the exit and both clock settings.
   That a copy has each thing of the corpse once, and in the bag that it was in, Lean proves: it is
-  the list of a save (A1). Why this is a part only: a thing can still be there a second time if somebody
+  the list of a save (A1).
+  For the proposed transfer in `spec/kept.spock`, Lean checks the order, result and
+  first error of `rules::install::handover::Pair` through the translated Rust calls to
+  publish, finish and retry (`the_pair_keeps_its_decision`). For one item under one
+  decision, `every_attempt_keeps_the_owner` uses that order to show that only one
+  owner can be admitted, even after any number of interrupted attempts. One successful
+  recovery suffices. Repeating it leaves the same owner. Reversing the two installations
+  or skipping completion refutes the respective claim. This models the directory operations,
+  the lock and the identity checks. The launcher checks interrupted pairs on real files in
+  `combat::corpse::a_copy_that_is_not_written_changes_nothing`. These checks do not prove
+  the filesystem implementation, power loss or the game actions that produce the two files.
+  Why this is a part only: a thing can still be there a second time if somebody
   kills the server between the copy and the first save of whoever died that works, which can be long after a
   full disk, or while the disk refuses to remove the copy, which the log says; and if somebody else has it in
   an older save, as what they gave to the dead.
