@@ -8,11 +8,11 @@ command	down	6	do_move	Standing	0	-	d	-	characterized	gmcp::a_slow_client_gets_e
 command	enter	7	do_enter	Fighting	0	-	en	-	unobserved	sweep	-
 command	exits	8	do_exits	Resting	0	-	ex	-	unobserved	sweep	-
 command	kiss	9	do_action	Resting	0	-	k	-	unobserved	sweep	-
-command	get	10	do_get	Resting	0	-	g	-	unobserved	sweep	-
+command	get	10	do_get	Resting	0	-	g	-	rust	stories::commands_do_the_same sweep	-
 command	drink	11	do_drink	Resting	0	-	dr	-	unobserved	sweep	-
 command	eat	12	do_eat	Resting	0	-	eat	-	unobserved	sweep	-
-command	wear	13	do_wear	Resting	0	-	wea	-	unobserved	sweep	-
-command	wield	14	do_wield	Resting	0	-	wi	-	unobserved	sweep	-
+command	wear	13	do_wear	Resting	0	-	wea	-	rust	stories::commands_do_the_same sweep	-
+command	wield	14	do_wield	Resting	0	-	wi	-	rust	stories::commands_do_the_same sweep	-
 command	look	15	do_look	Resting	0	-	l	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
 command	score	16	do_score	Dead	0	-	sc	-	characterized	game::a_race_that_is_not_for_players_has_human_limits sweep	compat/0053-race-fallback.patch
 command	say	17	do_say	Resting	0	-	sa	-	rust	stories::commands_do_the_same sweep	-
@@ -58,19 +58,19 @@ command	buy	56	do_not_here	Standing	0	-	bu	-	rust	stories::the_other_names_do_th
 command	sell	57	do_not_here	Standing	0	-	se	-	rust	stories::the_other_names_do_the_same sweep	-
 command	value	58	do_not_here	Standing	0	-	v	-	rust	stories::the_other_names_do_the_same sweep	-
 command	list	59	do_not_here	Standing	0	-	li	-	rust	stories::the_other_names_do_the_same sweep	-
-command	drop	60	do_drop	Resting	0	-	dro	-	characterized	game::the_avatar_of_mallune_takes_her_three_items_or_none sweep	-
+command	drop	60	do_drop	Resting	0	-	dro	-	rust	game::the_avatar_of_mallune_takes_her_three_items_or_none stories::commands_do_the_same sweep	-
 command	goto	61	do_goto	Sleeping	0	general	go	-	characterized	game::a_god_creates_rooms_only_inside_the_world sweep	-
 command	weather	62	do_weather	Resting	0	-	weat	-	unobserved	sweep	-
 command	read	63	do_read	Resting	0	-	rea	-	unobserved	sweep	-
 command	pour	64	do_pour	Standing	0	-	po	-	unobserved	sweep	-
-command	grab	65	do_grab	Resting	0	-	gra	-	unobserved	sweep	-
-command	remove	66	do_remove	Resting	0	-	rem	-	characterized	effects::a_flag_stays_while_something_gives_it sweep	-
-command	put	67	do_put	Resting	0	-	put	-	unobserved	sweep	-
+command	grab	65	do_grab	Resting	0	-	gra	-	rust	stories::commands_do_the_same sweep	-
+command	remove	66	do_remove	Resting	0	-	rem	-	rust	effects::a_flag_stays_while_something_gives_it stories::commands_do_the_same sweep	-
+command	put	67	do_put	Resting	0	-	put	-	rust	stories::commands_do_the_same sweep	-
 command	shutdow	68	do_shutdow	Dead	0	-	shu	-	unobserved	sweep	-
 command	save	69	do_save	Sleeping	0	-	sav	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same sweep	-
 command	hi	70	do_hi	Fighting	0	-	hi	-	unobserved	sweep	-
 command	string	71	do_string	Sleeping	0	string	str	-	unobserved	sweep	-
-command	give	72	do_give	Resting	0	-	giv	-	characterized	game::a_gift_to_lattimore_changes_him_and_not_the_giver sweep	-
+command	give	72	do_give	Resting	0	-	giv	-	rust	game::a_gift_to_lattimore_changes_him_and_not_the_giver stories::commands_do_the_same sweep	-
 command	quit	73	do_quit	Dead	0	-	quit	-	characterized	effects::saved_effects_count_once_and_end_cleanly	compat/0061-effects-after-menu.patch
 command	stat	74	do_stat	Dead	0	stat	stat	-	characterized	game::a_race_that_is_not_for_players_has_human_limits effects::saved_effects_count_once_and_end_cleanly sweep	the heading of a firing weapon and of a room (compat/0187-one-way-to-make-a-list.patch)
 command	guard	75	do_guard	Standing	1	-	gu	-	unobserved	sweep	-
@@ -148,7 +148,7 @@ command	wink	146	do_action	Resting	0	-	win	-	unobserved	-	-
 command	yawn	147	do_action	Resting	0	-	y	-	unobserved	-	-
 command	snowball	148	do_action	Standing	0	-	snow	-	unobserved	-	-
 command	write	149	do_write	Standing	1	-	wr	-	unobserved	sweep	-
-command	hold	150	do_grab	Resting	1	-	ho	-	unobserved	-	-
+command	hold	150	do_grab	Resting	1	-	ho	-	rust	stories::commands_do_the_same	-
 command	flee	151	do_flee	Fighting	1	-	fle	-	unobserved	sweep	-
 command	sneak	152	do_sneak	Standing	1	-	snea	-	unobserved	sweep	-
 command	hide	153	do_hide	Resting	1	-	hid	-	unobserved	sweep	-
@@ -165,7 +165,7 @@ command	tickle	163	do_action	Resting	0	-	tic	-	unobserved	-	-
 command	practice	164	do_practice	Resting	1	-	pr	-	unobserved	sweep	-
 command	pat	165	do_action	Resting	0	-	pa	-	unobserved	-	-
 command	examine	166	do_examine	Sitting	0	-	exa	-	unobserved	sweep	-
-command	take	167	do_get	Resting	0	-	tak	-	unobserved	-	-
+command	take	167	do_get	Resting	0	-	tak	-	rust	stories::commands_do_the_same	-
 command	info	168	do_info	Sleeping	0	-	inf	-	unobserved	sweep	-
 command	'	169	do_say	Resting	0	-	'	-	rust	stories::the_other_names_do_the_same	-
 command	practise	170	do_practice	Resting	1	-	practis	-	unobserved	-	-
@@ -216,7 +216,7 @@ command	:	214	do_emote	Resting	0	-	:	-	unobserved	-	-
 command	deafen	215	do_deafen	Sleeping	1	-	de	-	unobserved	sweep	-
 command	slay	216	do_kill	Standing	0	slay	slay	-	rust	game::what_is_of_no_kind_is_no_key stories::the_other_names_do_the_same	-
 command	wimpy	217	do_wimp	Dead	0	-	wim	-	unobserved	sweep	-
-command	junk	218	do_junk	Resting	1	-	j	-	unobserved	sweep	-
+command	junk	218	do_junk	Resting	1	-	j	-	rust	stories::commands_do_the_same sweep	-
 command	deposit	219	do_not_here	Resting	1	-	dep	-	rust	stories::the_other_names_do_the_same sweep	-
 command	withdraw	220	do_not_here	Resting	1	-	wit	-	rust	stories::the_other_names_do_the_same sweep	-
 command	balance	221	do_not_here	Resting	1	-	bal	-	rust	stories::the_other_names_do_the_same sweep	-
@@ -247,7 +247,7 @@ command	disarm	245	do_disarm	Fighting	1	-	di	-	unobserved	sweep	-
 command	bonk	246	do_action	Sitting	1	-	bon	-	unobserved	-	-
 command	chpwd	247	do_passwd	Sitting	0	chpwd	chp	-	unobserved	sweep	compat/0032-chpwd-logging.patch compat/0345-chpwd-as-it-was-typed.patch
 command	fill	248	do_not_here	Sitting	0	-	fi	-	rust	stories::the_other_names_do_the_same sweep	-
-command	quickdraw	249	do_quick_draw	Fighting	1	-	quic	-	unobserved	sweep	-
+command	quickdraw	249	do_quick_draw	Fighting	1	-	quic	-	rust	stories::commands_do_the_same sweep	-
 command	path	251	do_path	Dead	0	high	path	-	unobserved	sweep	-
 command	dispel	252	do_dispel	Resting	1	-	disp	-	unobserved	sweep	-
 command	leeches	253	do_ongoing_mana	Sleeping	1	-	lee	-	unobserved	sweep	-
@@ -413,7 +413,7 @@ command	auction	415	do_auction	Dead	1	-	auc	-	rust	stories::an_auction_ends_the_
 command	rumor	416	do_comm	Resting	1	-	rum	-	rust	stories::commands_do_the_same	-
 command	channels	417	do_channels	Dead	1	-	chan	-	unobserved	sweep	-
 command	terrain	418	do_terrain	Resting	0	-	ter	-	unobserved	sweep	-
-command	donate	419	do_donate	Standing	0	-	don	-	unobserved	sweep	-
+command	donate	419	do_donate	Standing	0	-	don	-	rust	stories::commands_do_the_same sweep	-
 command	afk	420	do_afk	Sleeping	0	-	af	-	unobserved	sweep	-
 command	allow	421	do_allow	Sleeping	0	high	allo	-	unobserved	sweep	-
 command	combust	422	do_psi_attack	Fighting	0	-	combu	-	unobserved	-	-
@@ -486,9 +486,9 @@ command	clueless	477	do_action	Resting	0	-	clu	-	unobserved	-	-
 command	mosh	478	do_action	Resting	0	-	mos	-	unobserved	-	-
 command	temple	479	do_temple	Resting	0	-	tem	-	unobserved	sweep	-
 command	rub	480	do_action	Resting	0	-	rub	-	unobserved	-	-
-command	check	481	do_mail_check	Standing	0	-	chec	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
-command	post	482	do_mail_send	Standing	0	-	post	-	characterized	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters sweep	-
-command	receive	483	do_mail_receive	Standing	0	-	rece	-	characterized	mail::mail_brings_what_was_sent sweep	-
+command	check	481	do_mail_check	Standing	0	-	chec	-	rust	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters stories::commands_do_the_same sweep	-
+command	post	482	do_mail_send	Standing	0	-	post	-	rust	mail::mail_brings_what_was_sent mail::mail_counts_only_complete_letters stories::commands_do_the_same sweep	-
+command	receive	483	do_mail_receive	Standing	0	-	rece	-	rust	mail::mail_brings_what_was_sent stories::commands_do_the_same sweep	-
 command	checkin	484	do_not_here	Standing	1	-	checki	-	rust	stories::the_other_names_do_the_same sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
 command	holler	485	do_comm	Resting	1	-	holl	-	rust	stories::the_other_names_do_the_same	-
 command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-
@@ -531,7 +531,7 @@ command	restring	525	do_restring	Standing	0	-	restr	-	unobserved	sweep	-
 command	fiddle	526	do_fiddle	Dead	0	redit	fid	-	unobserved	sweep	-
 command	deny	527	do_deny	Dead	0	transfer	den	-	unobserved	sweep	compat/0049-deny-level-compare.patch
 command	meteor	528	do_zap	Dead	0	high	met	-	unobserved	sweep	-
-command	compare	529	do_compare	Resting	0	-	compar	-	unobserved	sweep	-
+command	compare	529	do_compare	Resting	0	-	compar	-	rust	stories::commands_do_the_same sweep	-
 command	make	530	do_generate	Dead	0	general	mak	-	unobserved	sweep	-
 command	vprint	531	do_vprint	Dead	0	-	vp	-	unobserved	sweep	-
 command	mptrack	532	do_mptrackgo	Standing	0	-	mptrac	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
@@ -841,7 +841,7 @@ save	corpses	-	savecorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
 save	corpses, read	-	loadcorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
 save	calendar	-	update_time	-	-	-	-	db.c	unobserved	-	time
 save	boards	-	board_save_board	-	-	-	-	board.c	unobserved	-	NUMBER.messages
-save	mail	-	write_mail	-	-	-	-	mail.c	unobserved	-	-
+save	mail	-	write_mail	-	-	-	-	mail.c	rust	letters::said::everybody_reads_the_same_of_letters letters::letters_go_when_what_they_brought_is_saved letters::said::whatever_is_in_a_letter_and_a_save_is_told letters::letters_conform_to_their_model letters::what_is_in_a_letter_counts letters::an_item_is_read_as_it_was_written	-
 save	banned sites	-	write_ban_list	-	-	-	-	ban.c	unobserved	-	ban.list
 save	guilds	-	bootguilds	-	-	-	-	guilds.c	unobserved	-	never read: compat/README.md, known and left alone
 save	rooms by a god	-	RoomSave	-	-	-	-	utility.c	unobserved	-	-
