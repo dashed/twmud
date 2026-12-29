@@ -62,6 +62,31 @@ fn anchors<'a>(bound: &'a limits::Support) -> impl Iterator<Item = &'a Id> {
 struct Earlier {
     seen: BTreeSet<Id>,
     producers: Option<BTreeSet<String>>,
+    preceding: BTreeMap<String, Vec<Grant>>,
+}
+
+/// Restore the earlier rating and its exact support. Keep obligations
+/// accepted independently after the advance as well.
+#[derive(Clone, PartialEq)]
+struct Grant {
+    reference: (Option<u8>, bool),
+    implementation: (Option<u8>, bool),
+    open: bool,
+    checks: BTreeMap<Id, (bool, bool, Need)>,
+}
+
+fn grant(row: &Row, bound: &limits::Support, requirements: &BTreeMap<&Id, &Need>) -> Grant {
+    Grant {
+        reference: cpp(row),
+        implementation: rust(row),
+        open: bound.open,
+        checks: anchors(bound)
+            .map(|id| {
+                let roles = (bound.comparisons.contains(id), bound.controls.contains(id));
+                (id.clone(), (roles.0, roles.1, (*requirements[id]).clone()))
+            })
+            .collect(),
+    }
 }
 
 fn unsupported(before: &Tables, after: &Tables) -> Vec<String> {
@@ -69,10 +94,25 @@ fn unsupported(before: &Tables, after: &Tables) -> Vec<String> {
 }
 
 fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String> {
-    let old = before.claims();
-    let new = after.claims();
     let prior = before.requirements();
+    earlier.seen.extend(prior.keys().copied().cloned());
+    // Inventory alone can retire a name but cannot change a guarantee.
+    if before.text == after.text
+        && before.review == after.review
+        && before.evidence == after.evidence
+    {
+        return Vec::new();
+    }
+    let old = before.claims();
     let next = after.requirements();
+    let new = match checked(&after.text, &after.review, &after.evidence) {
+        Ok(claims) => claims,
+        Err(wrong) => {
+            earlier.seen.extend(next.into_keys().cloned());
+            return wrong;
+        }
+    };
+    let mut preceding = earlier.preceding.clone();
     let mut wrong = Vec::new();
     // The candidate cannot introduce a result reader by citing it a step earlier.
     let producers = earlier.producers.get_or_insert_with(|| {
@@ -94,6 +134,41 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
     }
     for (id, (now, bound)) in &new {
         let (reference, implementation) = if let Some((was, support)) = old.get(id) {
+            if level(now.goal) < level(was.goal)
+                || now.capability != was.capability
+                || bound.owner != support.owner
+            {
+                wrong.push(format!("{id}: change of scope needs a separate review"));
+                continue;
+            }
+            let closed = (support.open && !bound.open) || (now.reached && !was.reached);
+            let reference = cpp(now) > cpp(was);
+            let implementation = rust(now) > rust(was) || closed;
+            let lower =
+                cpp(now) < cpp(was) || rust(now) < rust(was) || (!support.open && bound.open);
+            if reference || implementation {
+                preceding
+                    .entry((*id).to_owned())
+                    .or_default()
+                    .push(grant(was, support, &prior));
+            } else if lower && let Some(past) = preceding.get_mut(*id) {
+                if past.last() == Some(&grant(now, bound, &next)) {
+                    past.pop();
+                    continue;
+                }
+                past.clear();
+            } else if let Some(past) = preceding.get_mut(*id)
+                && !past.is_empty()
+            {
+                // A separate revision strengthened this guarantee at the same level.
+                let mut added = grant(now, bound, &next).checks;
+                for check in anchors(support) {
+                    added.remove(check);
+                }
+                for earlier in past {
+                    earlier.checks.extend(added.clone());
+                }
+            }
             // Check every revision, including one that only changes a requirement.
             let retained = |i: &Id| bound.controls.contains(i) || bound.carried.contains(i);
             if !support.comparisons.is_subset(&bound.comparisons)
@@ -103,15 +178,7 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
                 wrong.push(format!("{id}: lost or changed prerequisite"));
                 continue;
             }
-            if level(now.goal) < level(was.goal)
-                || now.capability != was.capability
-                || bound.owner != support.owner
-            {
-                wrong.push(format!("{id}: change of scope needs a separate review"));
-                continue;
-            }
-            let closed = (support.open && !bound.open) || (now.reached && !was.reached);
-            (cpp(now) > cpp(was), rust(now) > rust(was) || closed)
+            (reference, implementation)
         } else {
             (true, now.now[1].is_some())
         };
@@ -146,7 +213,11 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
             println!("{id}: review the relevance of the newly linked evidence");
         }
     }
-    earlier.seen.extend(prior.into_keys().cloned());
+    if wrong.is_empty() {
+        earlier.preceding = preceding;
+    } else {
+        earlier.seen.extend(next.into_keys().cloned());
+    }
     wrong
 }
 
@@ -155,25 +226,33 @@ fn compare(before: &Tables, after: &Tables, earlier: &mut Earlier) -> Vec<String
 pub(super) fn requested() {
     let Some(dir) = Asked::AssuranceProposal.path() else {
         assert!(
-            !Asked::AssurancePreceding.is_set(),
+            !Asked::AssurancePreceding.is_set() && !Asked::AssuranceStart.is_set(),
             "missing final proposal"
         );
         return;
     };
-    let mut steps = Vec::new();
-    if let Some(previous) = Asked::AssurancePreceding.path() {
-        steps.extend(std::env::split_paths(&previous));
-    }
-    steps.push(dir);
     let mut earlier = Earlier::default();
-    let mut before = Tables::read(repo());
-    for path in &steps {
-        let next = Tables::read(path);
-        let wrong = compare(&before, &next, &mut earlier);
-        assert!(wrong.is_empty(), "{wrong:?}");
-        before = next;
+    let mut before = match Asked::AssuranceStart.path() {
+        Some(start) => Tables::read(&start),
+        None => Tables::read(repo()),
+    };
+    assert!(!before.claims().is_empty(), "empty starting authority");
+    let mut count: usize = 0;
+    if let Some(previous) = Asked::AssurancePreceding.path() {
+        for path in std::env::split_paths(&previous) {
+            count += 1;
+            let next = Tables::read(&path);
+            if compare(&before, &next, &mut earlier).is_empty() {
+                before = next;
+            } else {
+                println!("Rejected transition {count}. Keeping the previous authority.");
+            }
+        }
     }
-    println!("Checked {} guarantee transitions", steps.len());
+    let next = Tables::read(&dir);
+    let wrong = compare(&before, &next, &mut earlier);
+    assert!(wrong.is_empty(), "{wrong:?}");
+    println!("Checked {} guarantee transitions", count + 1);
     println!("Compared proposed guarantees with the base");
 }
 
@@ -280,6 +359,30 @@ pub(super) fn check_coordinated_edits() {
     assert_eq!(unsupported(&base, &lower), review, "lowered target");
 
     reference_check(&base);
+
+    let mut previous = Earlier::default();
+    assert!(compare(&base, &next, &mut previous).is_empty());
+    let mut swap = base.clone();
+    swap.review = swap.review.replace(one, other);
+    let change = compare(&next, &swap, &mut previous);
+    assert_eq!(change, loss, "downgrade with different support");
+    let undo = compare(&next, &base, &mut previous);
+    assert!(undo.is_empty(), "restore earlier support");
+    let missing = ["B16: no fresh support at the claimed level"];
+    let reuse = compare(&base, &next, &mut previous);
+    assert_eq!(reuse, missing, "recycled after revocation");
+
+    // Grant the refusal first, and add another comparison in a later revision.
+    // Withdrawing the grant must keep the independently added comparison.
+    let mut first = next.clone();
+    first.review = first.review.replace(&format!("{one} + {other}"), one);
+    let mut later = Earlier::default();
+    assert!(compare(&base, &first, &mut later).is_empty());
+    assert!(compare(&first, &next, &mut later).is_empty());
+    let loss_after = compare(&next, &base, &mut later);
+    assert_eq!(loss_after, loss, "lost a separate comparison on withdrawal");
+    let corrected = compare(&next, &noted, &mut later);
+    assert!(corrected.is_empty(), "restore with the later comparison");
 }
 
 fn reference_check(base: &Tables) {

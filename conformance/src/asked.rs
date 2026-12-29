@@ -47,6 +47,8 @@ macro_rules! asked {
 }
 
 asked! {
+    /// Read the original approved declarations when the reviewer has since changed.
+    AssuranceStart = "TW_ASSURANCE_START", Harmless;
     /// Also compare the guarantee tables with these earlier revisions in order.
     AssurancePreceding = "TW_ASSURANCE_PRECEDING", Harmless;
     /// Also check the guarantee tables of this proposed revision.
