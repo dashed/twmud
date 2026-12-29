@@ -7,10 +7,16 @@ use std::path::PathBuf;
 use conformance::evidence::{Kind, Need, needs};
 use conformance::repo;
 
+mod limits;
+
 /// A line of the table: a guarantee, and how well it is shown.
 struct Row<'a> {
     id: &'a str,
     capability: &'a str,
+    owner: &'a str,
+    reference: &'a str,
+    goal: &'a str,
+    partial: bool,
     /// On the C++ server, and on the Rust one.
     now: [Option<u8>; 2],
     /// Whether the Rust server is at the goal, and not in part only.
@@ -44,8 +50,12 @@ fn cells<const N: usize>(line: &str) -> Option<[&str; N]> {
 }
 
 fn rows(text: &str) -> Vec<Row<'_>> {
-    let row = |[id, _, _, capability, cpp, rust, goal, order]: [_; 8]| Row {
+    let row = |[id, _, owner, capability, cpp, rust, goal, order]: [_; 8]| Row {
         id,
+        owner,
+        reference: cpp,
+        goal,
+        partial: rust.ends_with(" part"),
         capability: capability.trim_matches('`'),
         now: [level(cpp), level(rust)],
         reached: level(rust) >= level(goal) && !rust.ends_with(" part"),
@@ -123,6 +133,7 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
         kinds.entry(&need.capability).or_default().insert(need.kind);
     }
     let mut ids = BTreeSet::new();
+    let mut reviews = limits::reviews();
     for row in rows(text) {
         let mut say = |what: &str| wrong.push(format!("{}: {what}", row.id));
         if !ids.insert(row.id) {
@@ -133,6 +144,13 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
             && !["done", "with each part"].contains(&row.order)
         {
             say("has no text");
+        }
+        let checked = reviews
+            .remove(row.id)
+            .ok_or_else(|| "no evidence review".to_owned())
+            .and_then(|review| review.check(&row, text, evidence));
+        if let Err(why) = &checked {
+            say(&format!("review: {why}"));
         }
         let Some(there) = kinds.get(row.capability) else {
             say("its capability has no evidence");
@@ -154,9 +172,12 @@ fn problems(text: &str, evidence: &[Need]) -> Vec<String> {
                 _ => {}
             }
         }
-        if row.reached != (row.order == "done") {
+        if (row.reached && checked.is_ok()) != (row.order == "done") {
             say("is done when its goal is reached, and not before");
         }
+    }
+    for id in reviews.keys() {
+        wrong.push(format!("{id}: missing guarantee"));
     }
     wrong
 }
@@ -266,6 +287,83 @@ fn a_claim_too_many_is_noticed() {
         let found = changed(from, to);
         assert!(found.contains(&expected.to_owned()), "{to}: {found:?}");
     }
+    // Even changing both the level and the order cannot finish a guarantee.
+    // The test includes partial results at goal, like A3 and B20.
+    for mut row in lines::<8>(&text) {
+        if row[7] == "done" {
+            continue;
+        }
+        let from = format!("| {} |", row.join(" | "));
+        row[5] = row[6];
+        row[7] = "done";
+        let wrong = changed(&from, &format!("| {} |", row.join(" | ")));
+        let refused = format!("{}: review:", row[0]);
+        assert!(
+            wrong.iter().any(|why| why.starts_with(&refused)),
+            "{}: {wrong:?}",
+            row[0]
+        );
+    }
+    for (from, to, why) in [
+        (
+            "| B20 | After a crash",
+            "| After a crash",
+            "B20: missing guarantee",
+        ),
+        (
+            "| `abilities` | L3 | L3 | L5 | 6 |",
+            "| `abilities` | L3 | L3 | L3 | done |",
+            "B19: review: unreviewed owner, C++ coverage or goal",
+        ),
+        (
+            "| `login` | L3 | L4 part | L5 | 4 |",
+            "| `login` | L3 | L4 | L5 | 4 |",
+            "A8: review: still open",
+        ),
+        (
+            "| `life` | L3 part | L4 part | L5 | 3 |",
+            "| `life` | L3 | L4 part | L5 | 3 |",
+            "A6: review: unreviewed owner, C++ coverage or goal",
+        ),
+        (
+            "| `client` | L3 part | - | L5 | 4 |",
+            "| `client` | L3 part | L3 part | L5 | 4 |",
+            "A10: review: the review goes only",
+        ),
+        (
+            "| `game::last_corpse`, `World` |",
+            "| `World` |",
+            "B20: review: unreviewed owner, C++ coverage or goal",
+        ),
+    ] {
+        let wrong = changed(from, to);
+        assert!(wrong.iter().any(|w| w.starts_with(why)), "{to}: {wrong:?}");
+    }
+    // Evidence from a neighbour with the same capability or a different outcome
+    // of the very same check cannot be substituted for what the review names.
+    for (id, name) in [
+        ("A1", "saves::generated_saves_are_exact"),
+        ("A3", "places::everything_is_where_it_is_in_the_server"),
+        (
+            "A11",
+            "savefile::read::a_text_that_goes_on_for_ever_is_noticed",
+        ),
+        ("B1", "rules::timers::one_look_only_is_not_in_the_model"),
+        ("B13", "turns::a_monster_has_the_same_turn_as_in_the_server"),
+        ("B20", "last_corpse - compile fail #1"),
+        ("C2", "bug_lock_held_by_tw_only"),
+    ] {
+        let mut less = evidence.clone();
+        let entry = less.iter_mut().find(|n| n.id.name == name).unwrap();
+        entry.outcome = "another".into();
+        let wrong = problems(&text, &less);
+        let refused = format!("{id}: review: missing comparison or control");
+        assert!(
+            wrong.iter().any(|why| why.starts_with(&refused)),
+            "{name}: {wrong:?}"
+        );
+    }
+
     let without: Vec<Need> = evidence
         .into_iter()
         .filter(|n| refuted_claim(&n.outcome).0 != "refuted")
