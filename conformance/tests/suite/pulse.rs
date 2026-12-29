@@ -779,6 +779,8 @@ enum Net {
 /// pulses in a row, or if too much waits, and never else.
 #[test]
 fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
+    const MAX_TEXT: usize = 1_100_000;
+    const PERIOD: usize = 256;
     const SEEN: [&str; 6] = [
         "part of a text is taken",
         "more is told while the client is behind",
@@ -798,7 +800,7 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
         (3, bytes().map(Net::Tells).boxed()),
         (
             1,
-            gens::int(700_000usize..=1_100_000).map(Net::Tells).boxed(),
+            gens::int(700_000usize..=MAX_TEXT).map(Net::Tells).boxed(),
         ),
         (3, bytes().map(Net::Types).boxed()),
         (3, bytes().map(Net::Takes).boxed()),
@@ -806,6 +808,19 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
         (1, gens::int(100u32..=130).map(Net::Pulses).boxed()),
     ]))
     .len(1..=60);
+
+    // The byte stream starts again at zero after 256 steps. Keep enough of it to take
+    // even the longest text at any offset in that cycle.
+    let mut byte = 0u8;
+    let raw: Vec<_> = (0..MAX_TEXT + PERIOD - 1)
+        .map(|_| {
+            byte = byte.wrapping_mul(5).wrapping_add(1);
+            byte
+        })
+        .collect();
+    assert_eq!(raw[PERIOD - 1], 0);
+    let letters: Vec<_> = raw.iter().map(|&byte| b'a' + byte % 26).collect();
+
     reaches(&SEEN, 2_000, acts, |acts| {
         let mut client = Client::new();
         // All that was ever told and typed, and how much of it arrived. Each byte is another one
@@ -813,28 +828,26 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
         let (mut told, mut taken) = (Vec::new(), Vec::new());
         let (mut typed, mut done) = (Vec::new(), 0);
         let mut behind = 0;
-        let mut byte = 0u8;
-        let mut text = |length| -> Vec<u8> {
-            let next = || {
-                byte = byte.wrapping_mul(5).wrapping_add(1);
-                byte
-            };
-            std::iter::repeat_with(next).take(length).collect()
+        // Typed input consumes its whole share, even when a line is turned away.
+        let mut offset = 0;
+        let mut next = |length: usize| {
+            let start = offset;
+            offset = (start + length) % PERIOD;
+            start..start + length
         };
         let mut seen = BTreeSet::new();
         'acts: for act in acts {
             match act {
                 Net::Tells(length) => {
-                    let text = text(length);
-                    client.tell(&text);
-                    told.extend(text);
+                    let text = &raw[next(length)];
+                    client.tell(text);
+                    told.extend_from_slice(text);
                     if client.is_behind() {
                         seen.insert("more is told while the client is behind");
                     }
                 }
                 Net::Types(length) => {
-                    let letters = text(length).into_iter().map(|byte| b'a' + byte % 26);
-                    for line in letters.collect::<Vec<_>>().chunks(LONGEST_LINE) {
+                    for line in letters[next(length)].chunks(LONGEST_LINE) {
                         let line = typed::line(line);
                         match client.typed(line.clone()) {
                             Ok(()) => typed.push(line),
@@ -890,8 +903,8 @@ fn what_a_client_is_sent_arrives_whole_or_it_is_given_up() {
                 }
             }
             // What arrived and what was sent is the beginning of what was told.
-            let sent = [&taken[..], client.unread()].concat();
-            assert!(told.starts_with(&sent));
+            assert!(told.starts_with(&taken));
+            assert!(told[taken.len()..].starts_with(client.unread()));
         }
         for what in SEEN {
             cover(seen.contains(what), what);
