@@ -219,6 +219,14 @@ struct Only {
     at_once: usize,
 }
 
+impl Only {
+    /// The one division used to ask for a part and to check both of its reports.
+    fn share(&self, n: usize) -> std::ops::Range<usize> {
+        let start = |part: usize| self.seeds * part / self.at_once;
+        start(n)..start(n + 1)
+    }
+}
+
 /// A `test` block, as spock lists it.
 struct Block {
     name: String,
@@ -314,6 +322,15 @@ impl Test {
     pub fn run(&self, expected: &[Expected]) -> Result<Walks, String> {
         let blocks = self.matching(expected)?;
         let at_once = self.only.as_ref().map_or(1, |only| only.at_once);
+        let split = self.only.as_ref().filter(|only| only.at_once > 1);
+        if let Some(only) = &self.only {
+            if blocks.len() != 1 || at_once == 0 || at_once > only.seeds {
+                return Err("need one block and at least one seed per part".to_owned());
+            }
+            if split.is_some() && expected[0].wrong.is_some() {
+                return Err("look for the first wrong walk in one part".to_owned());
+            }
+        }
         let folder = scratch("walks");
         let folders: Vec<PathBuf> = (0..at_once).map(|n| folder.join(n.to_string())).collect();
         let parts = std::thread::scope(|scope| {
@@ -336,7 +353,20 @@ impl Test {
         }
 
         let mut all = Walks::default();
-        let ended = folders.iter().try_for_each(|folder| all.add(folder));
+        let ended = folders.iter().enumerate().try_for_each(|(part, folder)| {
+            let Some(only) = split else {
+                return all.add(folder);
+            };
+            let args = &blocks[0].args;
+            let before = all.count(args);
+            all.add(folder)?;
+            let took = all.count(args) - before;
+            let wanted = only.share(part).len();
+            if took != wanted {
+                return Err(format!("part {part} took {took} walks, not {wanted}"));
+            }
+            Ok(())
+        });
         println!("{all}");
         // How many walks a driver with these arguments has to have done.
         let mut done: BTreeMap<&str, usize> = BTreeMap::new();
@@ -411,10 +441,9 @@ impl Test {
         fs::create_dir(folder).map_err(|why| why.to_string())?;
         let mut spock = self.command();
         if let Some(only) = &self.only {
-            let from = |part: usize| only.seeds * part / only.at_once;
-            let (first, seeds) = (from(number), from(number + 1) - from(number));
-            spock.args(["--seed-start", &first.to_string()]);
-            spock.args(["--seeds", &seeds.to_string()]);
+            let share = only.share(number);
+            spock.args(["--seed-start", &share.start.to_string()]);
+            spock.args(["--seeds", &share.len().to_string()]);
         }
         for (entry, driver) in &self.drivers {
             let link = walks::stands_for(driver, &self.relay, folder);
@@ -440,19 +469,34 @@ impl Test {
         if block.expect != actual {
             return Err(format!("the spec expects {}, not {actual}", block.expect));
         }
-        let mut seeds = 0;
+        let mut seeds = 0usize;
         let mut never: Option<BTreeSet<String>> = None;
-        for report in reports {
+        for (part, report) in reports.iter().enumerate() {
             let is = [&report["name"], &report["expected"], &report["actual"]];
             if is != [&block.name, &block.expect, actual] || report["passed"] != true {
                 let why = report["detail"].as_str().unwrap_or_default();
                 return Err(format!("it should be {actual}: {report:#}\n{why}"));
             }
-            let run = report["seeds_run"].as_u64().unwrap_or(0);
-            seeds += usize::try_from(run).map_err(|why| why.to_string())?;
-            let missing = report["missing_actions"].as_array().ok_or("which steps?")?;
-            let missing = missing.iter().filter_map(Value::as_str).map(str::to_owned);
-            let missing: BTreeSet<String> = missing.collect();
+            let run = report["seeds_run"].as_u64().ok_or("no seed count")?;
+            let run = usize::try_from(run).map_err(|why| why.to_string())?;
+            if run == 0 {
+                return Err("no seed was tried".to_owned());
+            }
+            if let Some(only) = self.only.as_ref().filter(|only| only.at_once > 1) {
+                let wanted = only.share(part).len();
+                if run != wanted {
+                    return Err(format!("part {part} reported {run} seeds, not {wanted}"));
+                }
+            }
+            seeds = seeds.checked_add(run).ok_or("too many seeds")?;
+            let listed = report["missing_actions"].as_array().ok_or("which steps?")?;
+            let mut missing = BTreeSet::new();
+            for entry in listed {
+                let name = entry.as_str().ok_or("invalid missing action")?;
+                if name.is_empty() || !missing.insert(name.to_owned()) {
+                    return Err("empty or duplicate missing action".to_owned());
+                }
+            }
             never = Some(match never {
                 Some(before) => &before & &missing,
                 None => missing,

@@ -52,6 +52,42 @@ fn a_good_report_is_not_enough() {
     refused(&list, &expected, "repeated JSON field");
     let runs = by(r#"spock "$@" | sed 's/"seeds_run": 3/"seeds_run": 1, &/'"#);
     refused(&runs, &expected, "no list of reports: repeated JSON field");
+    let invalid = by(r#"spock "$@" | sed 's/"missing_actions": \[\]/"missing_actions": [false]/'"#);
+    refused(&invalid, &expected, "invalid missing action");
+    let twice =
+        by(r#"spock "$@" | sed 's/\("missing_actions": \)\[\]/\1["State::put","State::put"]/'"#);
+    let absent = agrees("position_rust").without(&["State::put"]);
+    refused(&twice, &[absent], "empty or duplicate missing action");
+    let null = by(r#"spock "$@" | sed 's/"seeds_run": 3/"seeds_run": null/'"#);
+    refused(&null, &expected, "no seed count");
+    // The total is still seven if one worker takes the other's seed. Check the
+    // requested split independently against spock and the driver.
+    let pair = |does: &str| by(does).only("position_rust", 7, 2);
+    pair(r#"spock "$@""#).run(&expected).unwrap();
+    let reports = pair(
+        r#"case " $* " in
+        *" --seed-start 0 "*) spock "$@" | sed 's/"seeds_run": 3/"seeds_run": 4/';;
+        *) spock "$@" | sed 's/"seeds_run": 4/"seeds_run": 3/';;
+        esac"#,
+    );
+    refused(&reports, &expected, "part 0 reported 4 seeds, not 3");
+    let walks = pair(
+        r#"case " $* " in
+        *" --seed-start 0 "*) count=4; want=3;;
+        *) count=3; want=4;;
+        esac
+        for ((i=1; i<=$#; i++)); do
+            if [[ ${!i} == --seeds ]]; then
+                args=("$@")
+                args[i]=$count
+                spock "${args[@]}" | sed "s/\"seeds_run\": $count/\"seeds_run\": $want/"
+                exit
+            fi
+        done
+        exit 1"#,
+    );
+    refused(&walks, &expected, "part 0 took 4 walks, not 3");
+
     for (does, why) in [
         (r#"spock "$@"; exit 1"#, "it ended with 1, and 0 of its 1"),
         (r#"spock "$@"; exit 150"#, "it ended with 150, and 0"),
