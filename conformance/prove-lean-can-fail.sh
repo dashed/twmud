@@ -106,9 +106,10 @@ declare -A why=(
 )
 
 try() {
-  local case=$1 code=0
+  local case=$1 code=0 started=$SECONDS
   conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
     > "$work/$case/out" 2> "$work/$case/err" || code=$?
+  echo "prove-lean-can-fail: $case took $((SECONDS - started)) s" >&2
   if [ -z "${why[$case]}" ]; then
     [ "$code" = 0 ] && [ "$(wc -l < "$work/$case/out")" = 3 ] && return
   else
@@ -122,6 +123,7 @@ try() {
 bad=0
 # What Rust may call `given`, Lean may not: said before anything is built.
 if [ "$part" = 1 ]; then
+  started=$SECONDS
   mkdir -p "$work/a-word-of-lean"
   cp -r rules/src rules/Cargo.toml "$work/a-word-of-lean"
   printf '\n[workspace]\n' >> "$work/a-word-of-lean/Cargo.toml"
@@ -135,9 +137,25 @@ if [ "$part" = 1 ]; then
     tail -n 30 "$work/a-word-of-lean/err" >&2
     bad=1
   fi
+  echo "prove-lean-can-fail: a-word-of-lean took $((SECONDS - started)) s" >&2
 fi
 # Two at a time: each may take 3 GB.
-printf '%s\n' "${!why[@]}" | LC_ALL=C sort | awk -v part="$part" -v parts="$parts" 'NR % parts == part % parts' > "$work/cases"
+if [ "$parts" = 2 ]; then
+  # The first four go through the second translation. Pair those that stop at
+  # the same stage, then give alternate pairs to the two machines. Part one
+  # also tests the translator, so give it the two earliest refusals.
+  for case in "${!why[@]}"; do
+    case "$case" in
+      harmless|refuted-with-a-condition|refutes-another-claim|right) stage=1 ;;
+      refutes-what-nobody-proves|stale) stage=3 ;;
+      timeout|unchecked) stage=4 ;;
+      *) stage=2 ;;
+    esac
+    printf '%s %s\n' "$stage" "$case"
+  done | LC_ALL=C sort | awk -v part="$part" 'int((NR-1)/2) % 2 == part-1 {print $2}' > "$work/cases"
+else
+  printf '%s\n' "${!why[@]}" | LC_ALL=C sort | awk -v part="$part" -v parts="$parts" 'NR % parts == part % parts' > "$work/cases"
+fi
 [ -s "$work/cases" ]
 while mapfile -t -n 2 cases && [ "${#cases[@]}" -gt 0 ]; do
   pids=()
