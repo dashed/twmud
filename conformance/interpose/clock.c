@@ -53,6 +53,12 @@ __attribute__((constructor)) static void set_up(void)
     real_execvp = &REAL(execvp);
     REAL(clock_gettime)(INSTANT, &now);
     start = nanos(now);
+#ifdef __APPLE__
+    /* This clock belongs to tw alone. A system helper can use a
+     * different CPU subtype from the test binary that loaded it. */
+    if (unsetenv("DYLD_INSERT_LIBRARIES") != 0)
+        abort();
+#endif
 }
 
 static int my_clock_gettime(clockid_t id, struct timespec *t)
