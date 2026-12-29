@@ -467,7 +467,7 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     // be recovered as a separate save until the transfer is settled.
     machine::install::handover::resume_delivery(&lib, check_transfer, check_letter_transfer)
         .context("finishing an interrupted transfer between two files")?;
-    let _ = machine::install::collection::resume(&lib, check_player_transfer)
+    let _ = machine::install::collection::resume(&lib, check_player_transfer, check_waiting_mail)
         .context("finishing an interrupted collection of letters")?;
     let change_of_name = machine::install::rename::resume(&lib)
         .context("finishing an interrupted change of name")?;
@@ -539,6 +539,18 @@ fn check_player_transfer(who: &rules::name::FileName, player: &Path) -> io::Resu
     let saved = Whole::read(bytes).map_err(|_| invalid())?;
     let name = saved.save().character.names.name.as_bytes();
     if rules::name::FileName::of(name).as_ref() != Some(who) || !saved.notes().is_empty() {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// Only a mailbox with a whole letter could have started collection.
+/// The game counts the envelopes before unpacking any items.
+fn check_waiting_mail(path: &Path) -> io::Result<()> {
+    let invalid = || io::Error::other("no complete letter for collection");
+    let bytes = regular_bytes(path, u64::MAX)?.ok_or_else(invalid)?;
+    let found = savefile::mail::read(&bytes).map_err(|_| invalid())?;
+    if found.letters.is_empty() {
         return Err(invalid());
     }
     Ok(())

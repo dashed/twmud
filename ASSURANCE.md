@@ -1274,6 +1274,8 @@ player who goes on changing, and may promise this and no more:
   the receipt alone cannot distinguish another valid letter between the same two players.
   The C++ comparisons cover the envelope. The Lean proofs of character saves exclude it,
   as they do the separate item and corpse formats. This move changes no character theorem.
+  If collection stopped before the save was installed, the mailbox must still hold a complete
+  letter by the game’s counting rule. The receipt cannot identify a different copy of the mailbox.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

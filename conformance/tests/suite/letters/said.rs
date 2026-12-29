@@ -907,6 +907,66 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
         assert!(ready(&lib).is_err());
         disk
     };
+    let pending = lib.join("players.d/.receiving-ben");
+    drop(stage());
+    let short = &letter[..letter.len() - 1];
+    let invalid_tail = [letter, b"unreadable"].concat();
+    for (case, lost) in [
+        ("empty", &b""[..]),
+        ("ended", short),
+        ("bad", b"unreadable"),
+        ("damaged tail", invalid_tail.as_slice()),
+    ] {
+        assert!(!file::read(lost).is_ok_and(|found| !found.letters.is_empty()));
+        fs::write(&letters, lost).unwrap();
+        for _ in 0..2 {
+            let Err(why) = recover_saves(&root) else {
+                panic!(
+                    "discarded the receipt for {case} mailbox, preserved {}, previous save {}",
+                    pending.try_exists().unwrap(),
+                    fs::read(&player.name).unwrap() == old
+                );
+            };
+            assert_eq!(
+                why.to_string(),
+                "finishing an interrupted collection of letters: no complete letter for collection"
+            );
+            assert!(ready(&lib).is_err());
+            assert_eq!(fs::read(&pending).unwrap(), delivered);
+            assert_eq!(fs::read(&player.name).unwrap(), old);
+            assert_eq!(fs::read(&letters).unwrap(), lost);
+        }
+    }
+    fs::write(&letters, letter).unwrap();
+    recover_saves(&root).expect("a repaired mailbox keeps its letter");
+    ready(&lib).unwrap();
+    assert!(!pending.try_exists().unwrap());
+    assert_eq!(fs::read(&player.name).unwrap(), old);
+    assert_eq!(fs::read(&letters).unwrap(), letter);
+
+    // Collection counts whole envelopes. An older item can be damaged,
+    // a final letter incomplete, or the private save still being written.
+    let mut earlier = file::add(&[], b"Cid", b"oldname", -1, &Item::default()).unwrap();
+    let at = earlier.len() - file::read(&earlier).unwrap().letters[0].item.len();
+    earlier[at] ^= 0xff;
+    assert!(game::save::read_item(&earlier[at..]).is_err());
+    for (case, bytes) in [
+        ("older enclosure", [earlier.as_slice(), letter].concat()),
+        ("unfinished tail", [letter, b"3054"].concat()),
+        ("unfinished save", letter.to_vec()),
+    ] {
+        fs::write(&letters, &bytes).unwrap();
+        drop(stage());
+        if case == "unfinished save" {
+            fs::write(&pending, b"cut").unwrap();
+        }
+        recover_saves(&root).unwrap_or_else(|why| panic!("refused {case}: {why}"));
+        ready(&lib).unwrap();
+        assert!(!pending.try_exists().unwrap());
+        assert_eq!(fs::read(&player.name).unwrap(), old);
+        assert_eq!(fs::read(&letters).unwrap(), bytes);
+    }
+
     drop(stage());
     let _ = recover_saves(&root).unwrap();
     ready(&lib).unwrap();
@@ -918,7 +978,6 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
     disk.flush_folder().unwrap();
     assert!(ready(&lib).is_err());
     // No other candidate may supersede this save after cleanup.
-    let pending = lib.join("players.d/.receiving-ben");
     // A link proves which file moved, never that it still contains his save.
     for (fault, bytes) in [("truncated", &b"cut"[..]), ("another player", sender)] {
         fs::write(&pending, bytes).unwrap();
@@ -1017,7 +1076,7 @@ fn restart_with_a_letter(old: &[u8], sender: &[u8], letter: &[u8], delivered: &[
     // With the installed link intact, that same interrupted removal is safe.
     fs::remove_file(&player.name).unwrap();
     fs::hard_link(&pending, &player.name).unwrap();
-    recover_saves(&root).unwrap();
+    recover_saves(&root).expect("a published save settles without a mailbox");
     ready(&lib).unwrap();
     assert_eq!(fs::read(&player.name).unwrap(), delivered);
     assert!(!pending.try_exists().unwrap());

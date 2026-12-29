@@ -107,6 +107,7 @@ pub(super) fn pending(lib: &Path) -> io::Result<Option<FileName>> {
 pub fn resume(
     lib: &Path,
     check: impl FnOnce(&FileName, &Path) -> io::Result<()>,
+    check_mail: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<Option<Owner>> {
     let Some(name) = pending(lib)? else {
         return Ok(None);
@@ -125,6 +126,8 @@ pub fn resume(
         // Collection starts with a mailbox and removes it only after
         // publication. A receipt without either proof may be the last save.
         return Err(unexpected());
+    } else {
+        check_mail(&disk.mail)?;
     }
     collection::finish(&mut disk, installed)
         .map(Some)
