@@ -13,6 +13,9 @@ use rules::name::FileName;
 use super::link::{self, Candidate, unexpected};
 use super::{OnDisk, Place, regular, remove};
 
+mod corpse;
+pub use corpse::CORPSE;
+
 const PREFIX: &str = ".giving-";
 
 #[derive(Clone, Copy)]
@@ -56,8 +59,19 @@ impl Names {
     }
 }
 
-pub(super) fn order_pending(lib: &Path) -> io::Result<Option<Names>> {
-    link::marker(lib, PREFIX, Names::parse)
+pub(super) enum Order {
+    Ordinary(Names),
+    Corpse(corpse::Receipt),
+}
+
+pub(super) fn order_pending(lib: &Path) -> io::Result<Option<Order>> {
+    link::marker(lib, PREFIX, |bytes| {
+        if bytes.starts_with(b"draft-") || bytes.starts_with(b"kept-") {
+            Names::parse(bytes).map(Order::Ordinary)
+        } else {
+            corpse::Receipt::parse(bytes).map(Order::Corpse)
+        }
+    })
 }
 
 struct Hand<'a> {
@@ -247,7 +261,10 @@ pub fn deliver(
 
 /// Before any ordinary recovery. No price, contents or other decision
 /// from the original command has to be reconstructed at startup.
-pub fn resume_delivery(lib: &Path) -> io::Result<()> {
+pub fn resume_delivery(
+    lib: &Path,
+    check: impl FnOnce(&FileName, &Path, Option<&Path>) -> io::Result<()>,
+) -> io::Result<()> {
     let Some(names) = order_pending(lib)? else {
         return Ok(());
     };
@@ -255,6 +272,10 @@ pub fn resume_delivery(lib: &Path) -> io::Result<()> {
     if super::collection::pending(lib)?.is_some() {
         return Err(unexpected());
     }
+    let names = match names {
+        Order::Ordinary(names) => names,
+        Order::Corpse(receipt) => return receipt.resume(lib, check),
+    };
     let mut disk = Pair(Hand::new(lib, names.kind, &names.from, &names.to, None));
     match link::settle(&mut disk, names.decided) {
         Ok(_) => Ok(()),

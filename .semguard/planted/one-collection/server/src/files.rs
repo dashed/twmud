@@ -40,7 +40,7 @@ fn outside_delivery(
     let _ = files.keep_delivery(pair, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
     let _ = Files::keep_delivery(files, other, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
     let _ = handover::deliver(&files.lib, Target::Player, to, to, b"", b""); //~ one-collection
-    let _ = handover::resume_delivery(&files.lib); //~ one-collection
+    let _ = handover::resume_delivery(&files.lib, |_, _, _| Ok(())); //~ one-collection
 }
 
 fn forge_a_save(saves: &mut game::pulse::recording::SaveOutcomes) {

@@ -465,7 +465,7 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     // Finish any delivery first. The names of a player in a move can
     // still refer to the same file. Neither can
     // be recovered as a separate save until the transfer is settled.
-    machine::install::handover::resume_delivery(&lib)
+    machine::install::handover::resume_delivery(&lib, check_corpse_transfer)
         .context("finishing an interrupted transfer between two files")?;
     let _ = machine::install::collection::resume(&lib)
         .context("finishing an interrupted collection of letters")?;
@@ -529,6 +529,26 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
         ))?;
     }
     Ok(recovery)
+}
+
+/// Only complete saves in the ordinary formats can leave recovery.
+/// The receipt has already bound the private files to their exact links.
+fn check_corpse_transfer(
+    who: &rules::name::FileName,
+    player: &Path,
+    corpse: Option<&Path>,
+) -> io::Result<()> {
+    let invalid = || io::Error::other("invalid interrupted corpse transfer");
+    let read = |file: &Path| save_bytes(file)?.ok_or_else(invalid);
+    let saved = Whole::read(read(player)?).map_err(|_| invalid())?;
+    let name = saved.save().character.names.name.as_bytes();
+    if rules::name::FileName::of(name).as_ref() != Some(who) || !saved.notes().is_empty() {
+        return Err(invalid());
+    }
+    if let Some(file) = corpse {
+        savefile::read_corpse(&read(file)?).map_err(|_| invalid())?;
+    }
+    Ok(())
 }
 
 /// Beside `NAME`, where `tw` makes each new file that becomes `NAME`: of the mended save in step 4, and

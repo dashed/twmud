@@ -308,6 +308,7 @@ fn nothing_comes_back_twice() {
 /// one back, the new one counts.
 #[test]
 fn a_copy_that_is_not_written_changes_nothing() {
+    interrupted_copy();
     for (fault, is_there) in [
         (Fault::Fails(COPY.into()), false),
         (Fault::IsNotFlushed(COPY.into()), true),
@@ -335,6 +336,227 @@ fn a_copy_that_is_not_written_changes_nothing() {
         ours.takes(ours.one(counts), ours.room(TAKER));
         assert_eq!(ours.copy(), None, "somebody has {counts}");
         assert_eq!(ours.restarts(), None);
+    }
+}
+
+/// Recreate interruptions between directory updates. Recover through
+/// the same gate the launcher uses before starting either game.
+fn interrupted_copy() {
+    use std::fs;
+
+    use conformance::playable::{item, plain_character};
+    use game::player::away;
+    use machine::install::{Place as File, ready};
+    use tw::runtime::recover_saves;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum At {
+        Preparing,
+        Linked,
+        Published,
+        Both,
+        Retiring,
+        LastReceipt,
+        TooEarly,
+        ChangedTarget,
+        Abandoned,
+        Truncated,
+        LostLink,
+        OtherSave,
+        OtherSource,
+    }
+    use At::*;
+
+    let mut ours = Ours::default();
+    let body = ours.new_corpse(ROOM, "Ann", "a ring");
+    ours.is_kept(body).unwrap();
+    let ring = ours.copy().unwrap().clone();
+    let _ = ours.new_corpse(ROOM, "Ben", "a sword");
+    ours.takes(ours.one("a sword"), Place::Inside(body));
+    ours.is_kept(body).unwrap();
+    let full = ours.copy().unwrap().clone();
+    ours.takes(ours.one("a ring"), ours.room(TAKER));
+    ours.is_kept(body).unwrap();
+    let rest = ours.copy().unwrap();
+    let player = |name: &str, owns| {
+        let mut person = plain_character(name);
+        if owns {
+            let mut ring = item(1, -1);
+            ring.short = b"a ring".to_vec();
+            person.objects.push(ring);
+        }
+        let save = game::save::read(&person.encode())
+            .unwrap()
+            .accept_losses()
+            .0;
+        away::write(&ours.world, save).unwrap().to_bytes().unwrap()
+    };
+    let has = player("Ann", true);
+    let bare = player("Ann", false);
+    let other = player("Ben", false);
+    for (tag, before, after) in [
+        ("death", None, Some(&ring)),
+        ("taking", Some(&full), Some(rest)),
+        ("empty", Some(&ring), None),
+    ] {
+        let dying = tag == "death";
+        let (old, next) = if dying { (&has, &bare) } else { (&bare, &has) };
+        let removing = after.is_none();
+        let copy = after.map_or(&[][..], Vec::as_slice);
+        let (to, from) = if dying {
+            (copy, next.as_slice())
+        } else {
+            (next.as_slice(), copy)
+        };
+        for cut in [
+            Preparing,
+            Linked,
+            Published,
+            Both,
+            Retiring,
+            LastReceipt,
+            TooEarly,
+            ChangedTarget,
+            Abandoned,
+            Truncated,
+            LostLink,
+            OtherSave,
+            OtherSource,
+        ] {
+            let root = scratch("retained-copy");
+            let lib = root.join("lib");
+            let players = lib.join("players.d");
+            let main = File::of_player(&lib, "ann").name;
+            let file = lib.join(COPY);
+            let (source, target) = if dying {
+                (&main, &file)
+            } else {
+                (&file, &main)
+            };
+            fs::create_dir_all(main.parent().unwrap()).unwrap();
+            fs::write(&main, old).unwrap();
+            if let Some(copy) = before {
+                fs::write(&file, copy).unwrap();
+            }
+            let active = players.join(format!(".giving-{tag}-ann"));
+            let done = players.join(format!(".giving-done-{tag}-ann"));
+            let owner = players.join(".owner");
+            let staged = players.join(".residual");
+            let a = target.with_extension("taking");
+            let b = source.with_extension("leaving");
+            fs::write(&active, to).unwrap();
+            if cut != Preparing {
+                fs::hard_link(&active, &a).unwrap();
+                fs::hard_link(source, &owner).unwrap();
+                fs::write(&staged, from).unwrap();
+                fs::hard_link(&staged, &b).unwrap();
+            }
+            let committed = !matches!(cut, Preparing | Linked | Abandoned);
+            if committed {
+                fs::rename(&a, target).unwrap();
+            }
+            if matches!(cut, Both | Retiring | LastReceipt | ChangedTarget) {
+                if removing {
+                    fs::remove_file(source).unwrap();
+                } else {
+                    fs::rename(&b, source).unwrap();
+                }
+            }
+            if matches!(cut, Retiring | LastReceipt | ChangedTarget) {
+                fs::rename(&active, &done).unwrap();
+                fs::remove_file(&owner).unwrap();
+            }
+            if cut == Abandoned {
+                fs::remove_file(&owner).unwrap();
+                fs::remove_file(&b).unwrap();
+                fs::remove_file(&staged).unwrap();
+                fs::remove_file(&a).unwrap();
+            }
+            if matches!(cut, LastReceipt | ChangedTarget) {
+                if removing {
+                    fs::remove_file(&b).unwrap();
+                }
+                fs::remove_file(&staged).unwrap();
+            }
+            if matches!(cut, TooEarly | ChangedTarget) {
+                if cut == TooEarly {
+                    // A cleanup-only receipt before the source changed.
+                    fs::rename(&active, &done).unwrap();
+                } else {
+                    // The same bytes elsewhere cannot substitute for a link.
+                    let other = players.join("other");
+                    fs::copy(target, &other).unwrap();
+                    fs::rename(other, target).unwrap();
+                }
+                let public = fs::read(&main).unwrap();
+                let corpse = file.try_exists().unwrap().then(|| fs::read(&file).unwrap());
+                assert!(recover_saves(&root).is_err(), "{tag} {cut:?}");
+                assert!(ready(&lib).is_err());
+                assert!(done.try_exists().unwrap());
+                assert_eq!(fs::read(&main).unwrap(), public);
+                assert_eq!(
+                    file.try_exists().unwrap().then(|| fs::read(&file).unwrap()),
+                    corpse
+                );
+                if cut == TooEarly {
+                    assert!(owner.try_exists().unwrap() && staged.try_exists().unwrap());
+                    fs::rename(&done, &active).unwrap();
+                } else {
+                    fs::remove_file(target).unwrap();
+                    fs::hard_link(&done, target).unwrap();
+                }
+            }
+            assert!(ready(&lib).is_err());
+            let person = if dying { &staged } else { &active };
+            match cut {
+                Truncated => fs::write(&staged, [0]).unwrap(),
+                LostLink => fs::remove_file(&b).unwrap(),
+                OtherSave => fs::write(person, &other).unwrap(),
+                OtherSource => {
+                    // Same bytes from a different generation must survive.
+                    let newer = players.join("other");
+                    fs::copy(source, &newer).unwrap();
+                    fs::rename(newer, source).unwrap();
+                }
+                _ => {}
+            }
+            if matches!(cut, Truncated | LostLink | OtherSave | OtherSource) {
+                let prior = fs::read(source).unwrap();
+                assert!(recover_saves(&root).is_err(), "{tag} {cut:?}");
+                assert!(ready(&lib).is_err());
+                assert_eq!(fs::read(source).unwrap(), prior, "{tag} {cut:?}");
+                assert!(owner.try_exists().unwrap() && active.try_exists().unwrap());
+                match cut {
+                    Truncated => fs::write(&staged, from).unwrap(),
+                    LostLink => fs::hard_link(&staged, &b).unwrap(),
+                    OtherSave => fs::write(person, next).unwrap(),
+                    OtherSource => {
+                        fs::remove_file(source).unwrap();
+                        fs::hard_link(&owner, source).unwrap();
+                    }
+                    _ => unreachable!(),
+                }
+            }
+            let expected = if committed { after } else { before };
+            let saved = if committed { next } else { old };
+            for _ in 0..2 {
+                let _ = recover_saves(&root).unwrap();
+                ready(&lib).unwrap();
+                assert_eq!(&fs::read(&main).unwrap(), saved, "{tag} {cut:?}");
+                assert_eq!(
+                    file.try_exists().unwrap(),
+                    expected.is_some(),
+                    "{tag} {cut:?}"
+                );
+                if let Some(copy) = expected {
+                    assert_eq!(&fs::read(&file).unwrap(), copy);
+                }
+                for name in [&active, &done, &owner, &staged, &a, &b] {
+                    assert!(!name.try_exists().unwrap(), "{tag} {cut:?}");
+                }
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
     }
 }
 

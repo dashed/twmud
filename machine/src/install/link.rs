@@ -97,6 +97,16 @@ impl Candidate {
         Ok(matches!(self.location()?, Location::Published))
     }
 
+    /// Both links were durable before this decision. If neither the
+    /// final name nor the alias identifies it, never republish a stale file.
+    pub fn linked_or_saved(&mut self) -> io::Result<bool> {
+        match self.location()? {
+            Location::Published => Ok(true),
+            Location::Private { linked: true } => Ok(false),
+            Location::Private { linked: false } | Location::Missing => Err(unexpected()),
+        }
+    }
+
     /// May resume after a link, a swap, or its directory flush.
     pub fn publish(&mut self) -> io::Result<()> {
         match self.location()? {

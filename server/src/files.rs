@@ -27,6 +27,7 @@ use game::session::{Name, NotRenamed};
 use game::world::live::{CharacterId, Stale, World};
 use game::world::template::{self, Notice, TextFile};
 use game::world::text::Text;
+use machine::install::handover::CORPSE;
 use machine::install::{Place, collection, remove, rename};
 use rules::install::{Disk, Failed, KeptError, Step, install, keeping_previous};
 
@@ -38,7 +39,6 @@ const CRASHED: &str = "panic.d";
 const ADDRESSES: &str = "trackchar.list";
 const BANS: &str = "ban.list";
 const STATS: &str = "stats";
-const CORPSE: &str = "corpsedata.dat";
 
 /// Only the launcher supplies pathnames for an explicit recording or
 /// a replay of a particular run. A new recording cannot replace a file.
