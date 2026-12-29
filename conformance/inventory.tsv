@@ -78,9 +78,9 @@ command	time	76	do_time	Dead	0	-	ti	-	rust	calendar::a_player_sees_the_new_year_
 command	load	77	do_make	Dead	0	load	loa	-	rust	game::the_avatar_of_mallune_takes_her_three_items_or_none stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	purge	78	do_purge	Dead	0	purge	pur	-	unobserved	sweep	-
 command	shutdown	79	do_shutdown	Dead	0	shutdown	shutdown	-	unobserved	-	-
-command	idea	80	do_idea	Dead	0	-	id	-	unobserved	sweep	-
-command	typo	81	do_typo	Dead	0	-	ty	-	unobserved	sweep	-
-command	bug	82	do_bug	Dead	0	-	bug	-	unobserved	sweep	-
+command	idea	80	do_idea	Dead	0	-	id	-	rust	stories::commands_do_the_same sweep	-
+command	typo	81	do_typo	Dead	0	-	ty	-	rust	stories::commands_do_the_same sweep	-
+command	bug	82	do_bug	Dead	0	-	bug	-	rust	stories::commands_do_the_same sweep	-
 command	whisper	83	do_whisper	Resting	0	-	whi	-	unobserved	sweep	-
 command	cast	84	do_cast	Sitting	1	-	cas	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same sweep	-
 command	at	85	do_at	Dead	0	general	a	-	unobserved	sweep	-
@@ -226,7 +226,7 @@ command	pull	224	do_not_here	Standing	1	-	pul	-	rust	stories::the_other_names_do
 command	stealth	225	do_stealth	Dead	0	stealth	stealt	-	unobserved	sweep	-
 command	edit	226	do_edit	Dead	0	redit	ed	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	@set	227	do_set	Dead	0	set	@	-	rust	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
-command	rsave	228	do_rsave	Dead	0	redit	rs	-	unobserved	sweep	compat/0047-rsave-no-shell.patch compat/0048-roomsave-buffers.patch
+command	rsave	228	do_rsave	Dead	0	redit	rs	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0047-rsave-no-shell.patch compat/0048-roomsave-buffers.patch
 command	rload	229	do_rload	Dead	0	redit	rl	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	track	230	do_track	Standing	0	-	trac	-	unobserved	sweep	-
 command	wizlock	231	do_wizlock	Dead	0	high	wizlo	-	unobserved	sweep	-
@@ -350,7 +350,7 @@ command	autoexit	350	do_plrtog	Dead	0	-	au	-	rust	stories::the_other_names_do_th
 command	helptopics	351	do_helptopics	Dead	1	-	helpt	-	unobserved	sweep	-
 command	csocket	352	do_csocket	Dead	0	transfer	cs	-	unobserved	sweep	-
 command	tag	353	do_tag	Resting	1	-	tag	-	unobserved	sweep	-
-command	viewfile	354	do_viewfile	Dead	0	show	vie	-	unobserved	sweep	-
+command	viewfile	354	do_viewfile	Dead	0	show	vie	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	anvil	355	do_action	Standing	0	-	an	-	unobserved	-	-
 command	bullshit	356	do_action	Resting	0	-	bul	-	unobserved	-	-
 command	slurp	357	do_action	Resting	0	-	slu	-	unobserved	-	-
@@ -429,7 +429,7 @@ command	brainstorm	431	do_brainstorm	Fighting	0	-	bra	-	unobserved	sweep	-
 command	appraise	432	do_appraise	Sitting	0	-	appr	-	unobserved	sweep	-
 command	player	433	do_player	Sitting	0	player	play	-	unobserved	sweep	-
 command	feint	434	do_feint	Fighting	0	-	fe	-	unobserved	sweep	-
-command	wizrep	435	do_wizrep	Sitting	0	high	wizr	-	unobserved	sweep	-
+command	wizrep	435	do_wizrep	Sitting	0	high	wizr	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	limb	436	do_limb	Standing	0	-	lim	-	unobserved	-	-
 command	palm	437	do_palm	Standing	0	-	pal	-	unobserved	-	-
 command	sample	438	do_sample	Standing	0	-	sam	-	unobserved	-	-
@@ -442,8 +442,8 @@ command	autoloot	444	do_plrtog	Dead	1	-	autol	-	rust	stories::the_other_names_do
 command	slownames	445	do_slownames	Dead	0	high	slo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	absolve	446	do_absolve	Dead	0	absolve	ab	-	unobserved	sweep	-
 command	shadow	447	do_follow	Resting	0	-	shad	-	rust	stories::the_other_names_do_the_same	-
-command	ban	448	do_ban	Dead	0	ban	ban	-	unobserved	sweep	-
-command	unban	449	do_unban	Dead	0	ban	unb	-	unobserved	sweep	-
+command	ban	448	do_ban	Dead	0	ban	ban	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
+command	unban	449	do_unban	Dead	0	ban	unb	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	doh	450	do_action	Resting	0	-	doh	-	unobserved	-	-
 command	tango	451	do_action	Resting	0	-	tang	-	unobserved	-	-
 command	zerbert	452	do_action	Resting	0	-	ze	-	unobserved	-	-
@@ -494,7 +494,7 @@ command	holler	485	do_comm	Resting	1	-	holl	-	rust	stories::the_other_names_do_t
 command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-
 command	gills	487	do_gills	Resting	1	-	gil	-	unobserved	sweep	-
 command	songs	489	do_mysongs	Sleeping	1	-	son	-	unobserved	sweep	-
-command	guild	490	do_guild	Sitting	1	-	gui	-	unobserved	sweep	no guild is ever loaded: compat/README.md, known and left alone
+command	guild	490	do_guild	Sitting	1	-	gui	-	rust	stories::commands_do_the_same sweep	no guild is ever loaded: compat/README.md, known and left alone
 command	flail	492	do_flail	Fighting	1	-	flai	-	unobserved	sweep	-
 command	divert	493	do_divert	Fighting	1	-	div	-	unobserved	sweep	-
 command	gouge	494	do_gouge	Fighting	1	-	gou	-	unobserved	sweep	-
@@ -519,8 +519,8 @@ command	pkill	512	do_pkill	Sleeping	0	-	pk	-	unobserved	sweep	-
 command	questup	513	do_questup	Standing	0	redit	questu	-	unobserved	sweep	-
 command	duplicate	514	do_dup	Standing	0	redit	dup	-	unobserved	sweep	-
 command	explode	515	do_explode	Fighting	1	-	expl	-	unobserved	sweep	-
-command	fedit	516	do_fedit	Sleeping	0	redit	fed	-	unobserved	sweep	-
-command	fsave	517	do_fsave	Sleeping	0	redit	fs	-	unobserved	sweep	-
+command	fedit	516	do_fedit	Sleeping	0	redit	fed	-	rust	stories::commands_do_the_same sweep	-
+command	fsave	517	do_fsave	Sleeping	0	redit	fs	-	rust	stories::commands_do_the_same sweep	-
 command	qfunc	519	do_qfunction	Sleeping	0	-	qf	-	unobserved	sweep	-
 command	rop	520	do_action	Resting	0	-	rop	-	unobserved	-	-
 command	cad	521	do_action	Resting	0	-	cad	-	unobserved	-	-
@@ -837,16 +837,16 @@ save	character	-	SaveChar	-	-	-	-	recept.c	rust	save_trace::saves_conform_wherev
 save	character, read	-	read_player	-	-	-	-	db.player.c	rust	roundtrip::generated_saves_come_back_unchanged players::a_player_enters_and_leaves_as_in_the_cpp_server saved::a_character_is_read_exactly saved::each_damage_has_its_error saved::the_cpp_server_treats_each_fault_alike players::the_first_save_tells_what_the_second_login_hides stories::slayings_with_a_sounding_corpse_template	-
 save	characters in a crash	-	panic_save	-	-	-	-	signals.c	rust	save_trace::saves_conform_wherever_the_server_dies port::an_abort_saves_everybody_beside stories::a_crash_leaves_the_same_saves	panic.d
 save	character deleted	-	DelChar	-	-	-	-	recept.c	rust	login::logins_conform session::logins_go_the_same_way stories::whoever_is_hit_by_a_meteor_is_gone stories::things_sound_from_the_same_pulse_on	-
-save	corpses	-	savecorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
-save	corpses, read	-	loadcorpse	-	-	-	-	db.player.c	unobserved	-	corpsedata.dat
+save	corpses	-	savecorpse	-	-	-	-	db.player.c	rust	combat::corpse::nothing_comes_back_twice combat::corpse::a_copy_that_is_not_written_changes_nothing combat::corpse::a_copy_that_cannot_go_is_asked_for_again game::a_copy_of_a_corpse_rots	corpsedata.dat
+save	corpses, read	-	loadcorpse	-	-	-	-	db.player.c	rust	combat::corpse::nothing_comes_back_twice combat::corpse::a_damaged_copy_brings_nothing combat::corpse::a_copy_that_is_not_written_changes_nothing	corpsedata.dat
 save	calendar	-	update_time	-	-	-	-	db.c	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same	time
-save	boards	-	board_save_board	-	-	-	-	board.c	unobserved	-	NUMBER.messages
+save	boards	-	board_save_board	-	-	-	-	board.c	rust	boards::said::everybody_reads_the_same_of_a_board boards::a_board_is_saved_as_a_whole_or_somebody_is_told boards::a_damaged_file_costs_what_is_damaged port::a_message_stays_on_the_board boards::a_board_conforms_to_its_model_in_cpp boards::a_board_conforms_to_its_model_in_rust	NUMBER.messages
 save	mail	-	write_mail	-	-	-	-	mail.c	rust	letters::said::everybody_reads_the_same_of_letters letters::letters_go_when_what_they_brought_is_saved letters::said::whatever_is_in_a_letter_and_a_save_is_told letters::letters_conform_to_their_model letters::what_is_in_a_letter_counts letters::an_item_is_read_as_it_was_written	-
-save	banned sites	-	write_ban_list	-	-	-	-	ban.c	unobserved	-	ban.list
-save	guilds	-	bootguilds	-	-	-	-	guilds.c	unobserved	-	never read: compat/README.md, known and left alone
-save	rooms by a god	-	RoomSave	-	-	-	-	utility.c	unobserved	-	-
-save	file by a god	-	do_fsave	-	-	-	-	act.wizard.c	unobserved	-	-
-save	player reports	-	do_bug	-	-	-	-	act.other.c	unobserved	-	bugs; ideas and typos likewise
+save	banned sites	-	write_ban_list	-	-	-	-	ban.c	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again stories::a_ban_that_cannot_be_written_is_none	ban.list
+save	guilds	-	bootguilds	-	-	-	-	guilds.c	rust	stories::commands_do_the_same telling::guilds::both_files_are_kept_as_the_server_keeps_them telling::guildhall::guilds_are_kept_as_the_server_keeps_them	never read: compat/README.md, known and left alone
+save	rooms by a god	-	RoomSave	-	-	-	-	utility.c	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again stories::slayings_with_a_sounding_corpse_template	-
+save	file by a god	-	do_fsave	-	-	-	-	act.wizard.c	rust	stories::commands_do_the_same port::gods_write_the_news stories::slayings_with_a_sounding_corpse_template	-
+save	player reports	-	do_bug	-	-	-	-	act.other.c	rust	stories::commands_do_the_same telling::notes::each_note_is_in_its_file telling::notes::a_full_file_takes_no_more telling::notes::the_end_of_a_file_is_shown	bugs; ideas and typos likewise
 client	new connection	-	new_descriptor	-	-	-	-	comm.c	rust	login::logins_conform stories::comings_and_goings_are_the_same session::logins_go_the_same_way session::both_control_bodies_as_the_spec_says	-
 client	prompt	-	player_prompt	-	-	-	-	main.c	rust	stories::commands_do_the_same stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again session::the_line_editor_does_what_its_help_says	-
 client	no echo for passwords	-	nanny	-	-	-	-	interpreter.c: echo_off	rust	stories::deaths_are_the_same	-
