@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 use crate::not_in_the_model;
 
+mod cuts;
+
 struct Names {
     temporary: PathBuf,
     active: PathBuf,
@@ -413,6 +415,17 @@ fn observe(
             let _ = tw::runtime::recover_saves(&root).unwrap();
         }
         check();
+        if cut == 0 && !wrong && !cleanup {
+            let trial = cuts::Trial {
+                kind,
+                old,
+                before,
+                player,
+                after,
+                next: update.and_then(|(_, bytes)| bytes),
+            };
+            trial.sweep(&root, &events);
+        }
         fs::remove_dir_all(root).unwrap();
     }
 }
