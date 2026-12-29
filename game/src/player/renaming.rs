@@ -5,6 +5,7 @@ use std::cell::Cell;
 use rules::install::collection::Owner;
 use rules::name::FileName as Key;
 
+use super::saving::handover::Outcome;
 use super::{NotInstalled, ToWrite, away};
 
 use crate::auction::{self, Auctioning};
@@ -141,17 +142,33 @@ impl<S> HeldNames<S> {
             )
     }
 
+    /// The reservation knows whether the item has already changed hands.
+    /// After a refused post the sender still has it, and there is no
+    /// separate write of the letter. Only a completed pair changes the world.
     #[must_use]
-    pub fn delivery_settled(&mut self, from: &Key, to: &Key, commit: impl FnOnce(&Self)) -> bool {
-        if matches!(&self.0, Some((_, Operation::Giving { names, .. }))
-            if &names[0] == from && &names[1] == to)
-        {
-            commit(self);
-            self.0 = None;
-            true
-        } else {
-            false
+    pub fn delivery_settled(
+        &mut self,
+        from: &Key,
+        to: &Key,
+        owner: Owner,
+        commit: impl FnOnce(&Self),
+    ) -> Option<Outcome> {
+        let Some((_, Operation::Giving { names, recipient })) = &self.0 else {
+            return Some(Outcome::Recovering);
+        };
+        if &names[0] != from || &names[1] != to {
+            return Some(Outcome::Recovering);
         }
+        let answer = match (owner, recipient) {
+            (Owner::Transferred, _) => {
+                commit(self);
+                Some(Outcome::Written)
+            }
+            (Owner::Previous, None) => Some(Outcome::Refused),
+            (Owner::Previous, Some(_)) => None,
+        };
+        self.0 = None;
+        answer
     }
 
     fn reserve(&mut self, who: CharacterId, op: Operation<S>) -> bool {
@@ -472,9 +489,16 @@ mod proofs {
         assert!(!delivery.hold(who, &new, &other));
         delivery.answered(&Ok::<(), NotRenamed<()>>(()));
         delivery.resolve(&old, Owner::Previous, |_, _| unreachable!());
-        assert!(!delivery.delivery_settled(&bea, &ann, |_| unreachable!()));
-        assert!(!delivery.delivery_settled(&ann, &other, |_| unreachable!()));
-        assert!(!delivery.delivery_settled(&other, &bea, |_| unreachable!()));
+        let sent: bool = kani::any();
+        let owner = if sent {
+            Owner::Transferred
+        } else {
+            Owner::Previous
+        };
+        let held = Some(Outcome::Recovering);
+        assert!(delivery.delivery_settled(&bea, &ann, owner, |_| unreachable!()) == held);
+        assert!(delivery.delivery_settled(&ann, &other, owner, |_| unreachable!()) == held);
+        assert!(delivery.delivery_settled(&other, &bea, owner, |_| unreachable!()) == held);
         assert!(delivery.skips(who) && delivery.skips(partner) == hand);
         assert!(!delivery.skips(bystander));
 
@@ -490,13 +514,28 @@ mod proofs {
         assert!(delivery.may_save(&before) == may_save);
         assert!(!delivery.takes_receipt(&old) && !delivery.takes_receipt(&new));
         let mut recorded = false;
-        assert!(delivery.delivery_settled(&old, &new, |held| {
+        let pair = delivery.delivery_settled(&old, &new, owner, |held| {
             assert!(held.skips(who) && held.skips(partner) == hand);
             assert!(!held.skips(bystander));
             recorded = true;
-        }));
-        assert!(recorded);
-        assert!(!delivery.delivery_settled(&old, &new, |_| unreachable!()));
+        });
+        assert!(recorded == sent);
+        assert!(delivery.delivery_settled(&old, &new, owner, |_| unreachable!()) == held);
+
+        // A writable mailbox must not turn a refused pair into a post.
+        // Observe the actual fallback used by write_both, even when it fails.
+        let writable: bool = kani::any();
+        let mut separate = false;
+        let result = crate::player::saving::decided(pair, || {
+            separate = true;
+            writable
+        });
+        assert!(separate == (hand && !sent));
+        assert!((result == Outcome::Written) == (sent || (hand && writable)));
+        assert!((result == Outcome::Refused) == (!sent && (!hand || !writable)));
+        kani::cover!(sent && recorded && !separate);
+        kani::cover!(!sent && writable && separate == hand);
+        kani::cover!(!sent && !writable && result == Outcome::Refused);
         assert!(!delivery.skips(who) && !delivery.skips(partner));
         assert!(!delivery.skips(bystander));
         assert!(delivery.available(&after) && delivery.may_save(&after));

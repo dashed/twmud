@@ -310,8 +310,7 @@ impl Files {
         if done.prepared.is_some() || done.first.is_some() {
             *report = Some(format!("Delivery decision: {done:?}"));
         }
-        let delivered = done.owner == Owner::Transferred;
-        if delivered {
+        if done.owner == Owner::Transferred {
             let mut reports = self.of_players(now);
             for player in recipient.into_iter().chain(std::iter::once(from)) {
                 player.list_after_delivery(&mut reports);
@@ -323,21 +322,10 @@ impl Files {
             }
         }
         let (sender, recipient) = (*from.name, **to);
-        let settled = self.changing.delivery_settled(&sender, &recipient, |_| {
-            if delivered {
+        self.changing
+            .delivery_settled(&sender, &recipient, done.owner, |_| {
                 pair.record_delivery(world, apart);
-            }
-        });
-        if !settled {
-            return Some(Outcome::Recovering);
-        }
-        match (done.owner, kind) {
-            (Owner::Transferred, _) => Some(Outcome::Written),
-            // A letter waits for the decision before taking the item or the fee.
-            (Owner::Previous, Target::Letters) => Some(Outcome::Refused),
-            // These have already changed hands in the game.
-            (Owner::Previous, Target::Player) => None,
-        }
+            })
     }
 
     pub fn skips_save(&self, who: CharacterId) -> bool {

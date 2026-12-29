@@ -1239,8 +1239,11 @@ player who goes on changing, and may promise this and no more:
   A thing goes out of the world, and the price out of the purse, only when the letter is written.
   For a hand delivery or a post the Rust server can prepare both files. One durable decision
   selects which copies survive. Kani checks that each answer from the pair rules out a separate
-  write, including a refusal. A refused post leaves the sender with the item and the fee. The
-  ordinary order still applies when no pair was prepared and to a hand delivery already made
+  write, including a refusal. The reservation identifies who must answer. Kani follows its
+  decision through the same choice between paired and separate writes that the game uses.
+  It also checks that only a completed transfer runs the callback while the names are held.
+  A refused post leaves the sender with the item and the fee. The ordinary order still applies
+  when no pair was prepared and to a hand delivery already made
   in the game when the pair cannot replace either file.
   Kani checks `rules::install::handover` for one transfer on a model disk, including interrupted
   recovery and a quiet retry. The launcher story interrupts a gift and a post, checks both

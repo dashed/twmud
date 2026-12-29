@@ -193,7 +193,7 @@ pub(crate) fn write_both<G: Saving>(
 }
 
 /// Only an owner without a pair uses the two separate writes.
-fn decided(pair: Option<Outcome>, separate: impl FnOnce() -> bool) -> Outcome {
+pub(super) fn decided(pair: Option<Outcome>, separate: impl FnOnce() -> bool) -> Outcome {
     match pair {
         Some(result) => result,
         None if separate() => Outcome::Written,

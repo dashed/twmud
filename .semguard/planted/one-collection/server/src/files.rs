@@ -33,8 +33,9 @@ fn outside_delivery(
     use machine::install::handover::{self, Target};
     let (from, _) = pair.files();
     let _ = files.changing.giving(from.who, &from.name, to, None); //~ one-collection
-    let _ = files.changing.delivery_settled(&from.name, to, |_| {}); //~ one-collection
-    let _ = HeldNames::delivery_settled(&mut files.changing, &from.name, to, |_| {}); //~ one-collection
+    let owner = rules::install::collection::Owner::Previous;
+    let _ = files.changing.delivery_settled(&from.name, to, owner, |_| {}); //~ one-collection
+    let _ = HeldNames::delivery_settled(&mut files.changing, &from.name, to, owner, |_| {}); //~ one-collection
     let _ = files.changing.may_save(to);
     last.record_delivery(world, apart()); //~ one-collection
     let _ = files.keep_delivery(pair, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
