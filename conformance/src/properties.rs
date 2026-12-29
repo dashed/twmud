@@ -1,4 +1,4 @@
-//! What the tests with generated inputs leave behind: a line for each property.
+//! What the tests with generated inputs leave behind: one request and one result for each call.
 //!
 //! Such a test passes also when it had fewer cases than it asks for, or one that somebody wanted to see
 //! again: `EPHYRA_TESTS` and `EPHYRA_REPLAY` do that, wherever they come from. libtest shows nothing of it. So
@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{ErrorKind, Write};
 use std::panic::Location;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -20,12 +21,31 @@ use crate::monsters::abilities::{CASES, DOING, available, choice};
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
+pub const REQUESTS: &str = "properties.requests.jsonl";
+
+/// In so many cases an outcome comes up at least once, if the inputs give it once in a hundred: they
+/// leave it out in one run of 20,000. In 400 cases they do in one of 60, which failed on `main` on
+/// 2026-12-24.
+pub const ENOUGH: u64 = 1_000;
+
+/// How often an outcome comes up at least, in so many cases, when the inputs give it once in a
+/// hundred: four standard deviations below that, and never less than once. The seed is another one
+/// each time, so a bar of 1% itself fails every other run of inputs that give 1%. For less than
+/// [`ENOUGH`] cases this is once, which shows something only if it is reached.
+pub fn fewest(cases: u64) -> u64 {
+    let expected = cases as f64 * 0.01;
+    let deviation = (expected * 0.99).sqrt();
+    (expected - 4.0 * deviation).ceil().max(1.0) as u64
+}
+
 /// The function that runs a property, and says so here.
 const RUNS: &str = "reaches(";
 
 /// What one property did.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Property {
+    /// Unique within the suite process, even for repeated calls in one test.
+    call: u64,
     /// Where the source asks for it: a file, from the top of the checkout, and a line.
     pub at: String,
     /// The test that did, if its own thread ran the property.
@@ -43,8 +63,11 @@ pub struct Property {
 }
 
 impl Property {
-    pub fn new(at: &Location, asked: u64) -> Property {
-        Property {
+    /// Record the request before the generator, its environment or its results can change it.
+    pub fn new(at: &Location, asked: u64, labels: &[&str]) -> Property {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let mut property = Property {
+            call: NEXT.fetch_add(1, Ordering::Relaxed),
             at: format!("{}:{}", at.file(), at.line()),
             test: std::thread::current().name().unwrap_or("?").to_owned(),
             asked,
@@ -52,20 +75,33 @@ impl Property {
             replay: false,
             seeds: Vec::new(),
             took: Duration::ZERO,
-            outcomes: BTreeMap::new(),
+            outcomes: labels.iter().map(|name| (name.to_string(), 0)).collect(),
+        };
+        assert_eq!(property.outcomes.len(), labels.len(), "repeated outcome");
+        // The worker has no thread name. Its skill is already in the declared labels.
+        if let Some(name) = property.skill() {
+            property.test = name.clone();
         }
+        if let Some(log) = Asked::PropertiesLog.path() {
+            append(&log.with_file_name(REQUESTS), property.request());
+        }
+        property
     }
 
-    /// Adds its line to the log, if somebody wants one. Many tests write to it at a time, so each does that at
-    /// one go.
+    fn request(&self) -> Value {
+        json!({
+            "call": self.call,
+            "at": self.at,
+            "test": self.test,
+            "asked": self.asked,
+            "outcomes": self.outcomes.keys().collect::<Vec<_>>(),
+        })
+    }
+
     pub fn note(&self) {
-        let Some(log) = Asked::PropertiesLog.path() else {
-            return;
-        };
-        let file = fs::File::options().append(true).create(true).open(&log);
-        let line = format!("{self}\n");
-        file.and_then(|mut file| file.write_all(line.as_bytes()))
-            .unwrap_or_else(|why| panic!("{}: {why}", log.display()));
+        if let Some(log) = Asked::PropertiesLog.path() {
+            append(&log, self);
+        }
     }
 
     fn read(line: &str) -> Option<Property> {
@@ -75,6 +111,7 @@ impl Property {
         let outcomes = line["outcomes"].as_object()?.iter();
         let outcomes = outcomes.map(|(outcome, times)| Some((outcome.clone(), times.as_u64()?)));
         Some(Property {
+            call: line["call"].as_u64()?,
             at: word("at")?,
             test: word("test")?,
             asked: line["asked"].as_u64()?,
@@ -116,10 +153,27 @@ impl Property {
             ))
         } else if self.seeds.is_empty() {
             Some(format!("{at}: {test}: no seed"))
+        } else if asked.checked_mul(self.seeds.len() as u64) != Some(*ran) {
+            Some(format!("{at}: {test}: wrong number of cases for the seeds"))
+        } else if self.seeds.len() as u64 > ENOUGH.div_ceil(*asked)
+            || (self.outcomes.is_empty() && self.seeds.len() != 1)
+        {
+            Some(format!("{at}: {test}: more attempts than possible"))
         } else if self.outcomes.values().any(|count| count > ran) {
             Some(format!("{at}: {test}: an outcome in more cases than ran"))
+        } else if test == "chance::an_outcome_that_never_comes_up_is_missed" {
+            // The one deliberate failure must really have failed for the advertised reason.
+            let expected = BTreeMap::from([("always".into(), ENOUGH), ("never".into(), 0)]);
+            let correct = at.starts_with("conformance/tests/suite/chance.rs:")
+                && (*asked, *ran) == (25, ENOUGH)
+                && self.outcomes == expected;
+            (!correct).then(|| format!("{at}: {test}: the deliberate failure is missing"))
         } else {
-            None
+            let least = fewest(*ran);
+            self.outcomes
+                .iter()
+                .find(|(_, count)| **count < least)
+                .map(|(name, count)| format!("{at}: {test}: {name} in {count} cases, need {least}"))
         }
     }
 }
@@ -127,6 +181,7 @@ impl Property {
 impl fmt::Display for Property {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let line = json!({
+            "call": self.call,
             "at": self.at,
             "test": self.skill().unwrap_or(&self.test),
             "asked": self.asked,
@@ -140,15 +195,58 @@ impl fmt::Display for Property {
     }
 }
 
-/// What the log in a folder of logs says, if there is one: not everything that makes logs has properties.
+/// One append per line, as several threads write to the same file.
+fn append(log: &Path, row: impl fmt::Display) {
+    let file = fs::File::options().append(true).create(true).open(log);
+    let line = format!("{row}\n");
+    file.and_then(|mut file| file.write_all(line.as_bytes()))
+        .unwrap_or_else(|why| panic!("{}: {why}", log.display()));
+}
+
+/// Match within a single job. Two calls can ask for the very same thing, finish out
+/// of order and have different seeds. Neither can answer for the other.
 pub fn folder(folder: &Path) -> Result<Vec<Property>, String> {
-    let log = folder.join(LOG);
-    let text = match fs::read_to_string(&log) {
-        Err(why) if why.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        text => text.map_err(|why| why.to_string()),
+    let load = |name| {
+        let log = folder.join(name);
+        match fs::read_to_string(&log) {
+            Err(why) if why.kind() == ErrorKind::NotFound => Ok(String::new()),
+            text => text.map_err(|why| format!("{}: {why}", log.display())),
+        }
     };
-    let read = text.and_then(|text| read(&text));
-    read.map_err(|why| format!("{}: {why}", log.display()))
+    reconcile(&load(REQUESTS)?, &load(LOG)?).map_err(|why| format!("{}: {why}", folder.display()))
+}
+
+fn reconcile(requests: &str, results: &str) -> Result<Vec<Property>, String> {
+    let mut pending = BTreeMap::new();
+    if !requests.is_empty() && !requests.ends_with('\n') {
+        return Err("a request breaks off in a line".into());
+    }
+    for line in requests.lines() {
+        let request: Value = serde_json::from_str(line).map_err(|why| why.to_string())?;
+        let call = request["call"].as_u64().ok_or("no property call number")?;
+        if pending.insert(call, request).is_some() {
+            return Err(format!("repeated request for property {call}"));
+        }
+    }
+    // Check the numbering separately. Losing both lines of an interior call must
+    // be visible even when the remaining requests and results match one another.
+    if pending.keys().copied().ne(0..pending.len() as u64) {
+        return Err("a property call number is missing".into());
+    }
+    let rows = read(results)?;
+    for row in &rows {
+        let call = row.call;
+        let request = pending
+            .remove(&call)
+            .ok_or_else(|| format!("no request left for property {call}"))?;
+        if row.request() != request {
+            return Err(format!("property {call} does not match {request}"));
+        }
+    }
+    if let Some((_, request)) = pending.first_key_value() {
+        return Err(format!("no result for {request}"));
+    }
+    Ok(rows)
 }
 
 /// Reads such a log.
@@ -241,8 +339,14 @@ pub fn judge(
         let of_it: Vec<&Property> = of_it.flat_map(|(_, properties)| properties).collect();
         let all = &of_it;
         let ran: BTreeSet<&String> = all.iter().map(|property| &property.at).collect();
-        let cases: u64 = all.iter().map(|property| property.ran).sum();
+        let cases: u128 = all.iter().map(|property| u128::from(property.ran)).sum();
         let mut wrong: Vec<String> = all.iter().filter_map(|property| property.wrong()).collect();
+        let mut seeds = BTreeSet::new();
+        for row in all {
+            if row.seeds.iter().any(|seed| !seeds.insert(*seed)) {
+                wrong.push(format!("{}: {}: repeated seed", row.at, row.test));
+            }
+        }
         wrong.extend(missing_skills(all, needs));
         let unknown = ran.iter().filter(|at| !places.contains(**at));
         wrong.extend(

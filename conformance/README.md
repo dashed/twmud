@@ -611,14 +611,19 @@ comes to break another rule, change its line in the same commit: the job names i
 `tw` (in `runner/src/`) are not listed: they change with the code beside them. Neither are the long
 runs, which are ignored by default.
 
-**A test with generated inputs** passes with one case as with all, and a variable such as `EPHYRA_TESTS` or
-`EPHYRA_REPLAY` is enough for that. So `reaches`, which runs each such property, adds a line to
-`properties.jsonl` in the logs: its place in the source, how many cases it asks for and how many ran, the seeds,
-how often each outcome came up, the seconds, and whether it was a replay (`src/properties.rs`). The job
-Evidence looks up in the source where there is such a property, and refuses one without a line, a replay and
-too few cases. In the summary of the run it also says, without refusing it, which outcomes came up in less than
-2 % of their cases. `reaches` fails when one is far below 1 %, so the next run that is red by chance is red for
-one of these. Make a scene for it in a fixed share of the cases, about 3 % of them or more.
+**A test with generated inputs** can pass with one case even when it asks for thousands.
+Before generating anything, `reaches` records the test, source location, number of cases and
+outcome names in `properties.requests.jsonl`. In the same job, `properties.jsonl` records
+each result with the same call number. Calls of one helper can finish in any order. Each must
+have its own matching result, including each attempt of an adaptive search.
+
+The evidence job also checks call sites against the source. It rejects replays, repeated
+seeds, incomplete rounds and counts below the same threshold that `reaches` uses. The one
+deliberate failure in `chance` has to show its exact missing outcome. The summary names outcomes
+seen in fewer than 2 % of cases, even when they passed. Give rare situations a fixed share of
+the cases, about 3 % or more. A request records a call that began. To show that the producer
+made every required call, the checker still needs independent expectations such as the table
+of monster abilities in `src/properties.rs`.
 
 **A variable that has the tests do less,** or something else, or write what they should compare, is no way to
 evidence either. All of them are one table, in `src/asked.rs`, where each is a short cut or harmless, and nobody

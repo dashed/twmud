@@ -2,31 +2,17 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 use conformance::asked::Asked;
 use conformance::evidence::{Id, Kind, Need, On};
 use conformance::monsters::abilities::{CASES, available, choice};
-use conformance::properties::{self, Property};
+use conformance::properties::{self, ENOUGH, Property, fewest};
 use conformance::{repo, scratch};
 use ephyra::gens;
 
 use crate::{cover, reaches};
-
-/// In so many cases an outcome comes up at least once, if the inputs give it once in a hundred: they
-/// leave it out in one run of 20,000. In 400 cases they do in one of 60, which failed on `main` on
-/// 2026-12-24.
-pub const ENOUGH: u64 = 1_000;
-
-/// How often an outcome comes up at least, in so many cases, when the inputs give it once in a
-/// hundred: four standard deviations below that, and never less than once. The seed is another one
-/// each time, so a bar of 1% itself fails every other run of inputs that give 1%. For less than
-/// [`ENOUGH`] cases this is once, which shows something only if it is reached.
-pub fn fewest(cases: u64) -> u64 {
-    let expected = cases as f64 * 0.01;
-    let deviation = (expected * 0.99).sqrt();
-    (expected - 4.0 * deviation).ceil().max(1.0) as u64
-}
 
 /// How likely it is that less than `bar` of `cases` have an outcome which each has with `chance`.
 fn less_than(bar: u64, cases: u64, chance: f64) -> f64 {
@@ -94,8 +80,54 @@ fn left_by(name: &str, environment: &[(&str, &str)]) -> Vec<Property> {
     let said = String::from_utf8_lossy(&output.stdout);
     assert!(said.contains("running 1 test"), "{said}");
     let left = properties::folder(&folder).unwrap();
+    if environment.is_empty() {
+        one_call_cannot_answer_for_another(&folder);
+    }
     fs::remove_dir_all(folder).unwrap();
     left
+}
+
+/// Begin with a real request and result. Two tests can use one helper, and one
+/// test can call it repeatedly. Even complete results have to answer the right call.
+fn one_call_cannot_answer_for_another(folder: &Path) {
+    let requests = folder.join(properties::REQUESTS);
+    let results = folder.join(properties::LOG);
+    let request = fs::read_to_string(&requests).unwrap();
+    let result = fs::read_to_string(&results).unwrap();
+    let second = |text: &str| {
+        let mut row: serde_json::Value = serde_json::from_str(text).unwrap();
+        row["call"] = 1.into();
+        format!("{row}\n")
+    };
+    let both = format!("{request}{}", second(&request));
+    fs::write(&requests, &both).unwrap();
+    let problem = || properties::folder(folder).unwrap_err();
+    assert!(problem().contains("no result for"));
+    fs::write(&results, result.repeat(2)).unwrap();
+    assert!(problem().contains("no request left"));
+    fs::write(&results, format!("{}{result}", second(&result))).unwrap();
+    assert_eq!(properties::folder(folder).unwrap().len(), 2);
+
+    for (field, different) in [
+        ("test", serde_json::json!("another::test")),
+        ("at", serde_json::json!("here:2")),
+        ("asked", serde_json::json!(1)),
+        ("outcomes", serde_json::json!({})),
+    ] {
+        let mut row: serde_json::Value = serde_json::from_str(&second(&result)).unwrap();
+        row[field] = different;
+        fs::write(&results, format!("{result}{row}\n")).unwrap();
+        assert!(problem().contains("does not match"), "ignored {field}");
+    }
+    fs::write(&requests, second(&request)).unwrap();
+    fs::write(&results, second(&result)).unwrap();
+    assert!(problem().contains("call number is missing"));
+    fs::write(&requests, request.repeat(2)).unwrap();
+    assert!(problem().contains("repeated request"));
+    fs::write(&requests, request.trim()).unwrap();
+    assert!(problem().contains("breaks off"));
+    fs::remove_file(requests).unwrap();
+    assert!(problem().contains("no request left"));
 }
 
 /// Fewer cases than the source asks for, or one of another run, pass like all of them. What the property
@@ -176,6 +208,7 @@ fn a_property_says_what_it_did() {
         let mut row = property.clone();
         row.test = "?".into();
         (row.asked, row.ran) = (CASES, CASES);
+        row.seeds = vec![records.len() as u64];
         row.outcomes.insert(choice(what), CASES);
         records.push(row);
     }
@@ -186,6 +219,7 @@ fn a_property_says_what_it_did() {
         assert!(skills(host, &records).is_empty());
         let mut fewer = records.clone();
         fewer[0] = records[1].clone();
+        fewer[0].seeds = records[0].seeds.clone();
         let missing = skills(host, &fewer);
         assert!(matches!(missing.as_slice(), [problem] if problem.contains(&first)));
         let mut short = records.clone();
@@ -210,27 +244,65 @@ fn a_property_says_what_it_did() {
         matches!(judge(&[too_many]).as_slice(), [problem] if problem.contains("more cases than ran"))
     );
 
-    // What came up seldom is named, and is no problem.
+    let mut repeated = property.clone();
+    repeated.ran = 50;
+    repeated.seeds = vec![4, 4];
+    assert!(judge(&[repeated])[0].contains("repeated seed"));
+    let mut partial = property.clone();
+    partial.ran = 26;
+    partial.seeds = vec![4, 5];
+    assert!(judge(&[partial])[0].contains("wrong number of cases"));
+    let mut over = property.clone();
+    over.asked = u64::MAX;
+    over.ran = u64::MAX;
+    over.seeds = vec![4, 5];
+    assert!(judge(&[over])[0].contains("wrong number of cases"));
+    let mut extra = property.clone();
+    extra.asked = ENOUGH;
+    extra.ran = ENOUGH * 2;
+    extra.seeds = vec![4, 5];
+    assert!(judge(&[extra])[0].contains("more attempts"));
+    let mut never = property.clone();
+    never.outcomes.insert("rare".into(), 0);
+    assert!(judge(&[never])[0].contains("rare in 0 cases"));
+    let mut scarce = property.clone();
+    scarce.asked = 30_000;
+    scarce.ran = scarce.asked;
+    scarce.seeds = vec![4];
+    scarce
+        .outcomes
+        .insert("rare".into(), fewest(scarce.ran) - 1);
+    assert!(judge(&[scarce])[0].contains("rare in "));
+
+    // What came up seldom, but often enough, is named, and is no problem.
     let mut seldom = property.clone();
+    seldom.seeds = vec![7];
     seldom.test = "another::test".into();
     (seldom.asked, seldom.ran) = (1000, 1000);
-    let outcomes = [("never", 0), ("in 19", 19), ("in 20", 20), ("in 3", 3)];
+    let outcomes = [("once", 1), ("in 19", 19), ("in 20", 20), ("in 3", 3)];
     seldom.outcomes = outcomes
         .map(|(name, times)| (name.to_owned(), times))
         .into();
     let (wrong, report) = properties::judge(&only, &[(On::Linux, vec![seldom.clone()])], &[]);
     assert_eq!(wrong, [""; 0]);
-    let first = "3 outcomes came up in less than 2 % of their cases, the rarest in 0.00 %: never<";
+    let first = "3 outcomes came up in less than 2 % of their cases, the rarest in 0.10 %: once<";
     assert!(report.contains(first), "{report}");
     let named = report.lines().filter(|line| line.starts_with("- "));
     let named: Vec<_> = named.collect();
-    let expected = [("0.00", "never"), ("0.30", "in 3"), ("1.90", "in 19")];
+    let expected = [("0.10", "once"), ("0.30", "in 3"), ("1.90", "in 19")];
     let expected = expected.map(|(share, name)| format!("- {share} % another::test: {name}"));
     assert_eq!(named, expected);
     // Those of these tests are rare on purpose.
     seldom.test = NAME.into();
     let (_, report) = properties::judge(&only, &[(On::Linux, vec![seldom])], &[]);
     assert!(!report.contains("outcomes came up"), "{report}");
+
+    let deliberate = left_by("chance::an_outcome_that_never_comes_up_is_missed", &[]);
+    let here = BTreeSet::from([deliberate[0].at.clone()]);
+    assert!(on(On::Linux, &here, &deliberate).is_empty());
+    let mut false_failure = deliberate[0].clone();
+    false_failure.outcomes.insert("never".into(), 1);
+    assert!(on(On::Linux, &here, &[false_failure])[0].contains("deliberate failure"));
 
     let point = format!("{}:3", property.seeds[0]);
     let again = left_by(NAME, &[("EPHYRA_REPLAY", &point)]);

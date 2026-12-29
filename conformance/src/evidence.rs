@@ -490,7 +490,7 @@ pub fn folder(folder: &Path, commit: &str) -> Result<(On, Ran), String> {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
         // What the properties say is another matter: see `properties`.
-        if ![COMMIT, SYSTEM, properties::LOG].contains(&&*name) {
+        if ![COMMIT, SYSTEM, properties::LOG, properties::REQUESTS].contains(&&*name) {
             ran.extend(log(&name, &read(&path)?)?);
         }
     }

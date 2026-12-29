@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use conformance::asked::Asked;
-use conformance::properties::Property;
+use conformance::properties::{self, Property};
 use conformance::server::World;
 use conformance::{repo, spock};
 use ephyra::{Config, Gen, GenExt};
@@ -237,8 +237,8 @@ impl Differences {
 /// A property that has to hold for `cases` generated inputs or more, and that is about these
 /// outcomes, which it notes with [`cover`]. The inputs must give each once in a hundred cases or
 /// more: for one that never comes up, nothing was checked. Ephyra itself only warns of that. How few
-/// may do so by chance is for [`chance::fewest`] to say. In a few hundred cases chance alone leaves
-/// out an outcome now and then, so there are as many cases again, until [`chance::ENOUGH`] have run.
+/// may do so by chance is for [`properties::fewest`] to say. In a few hundred cases chance alone leaves
+/// out an outcome now and then, so there are as many cases again, until [`properties::ENOUGH`] have run.
 ///
 /// It leaves a line that says what it did, when somebody asks for that: see [`conformance::properties`].
 #[track_caller]
@@ -248,7 +248,7 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
     inputs: G,
     mut property: impl FnMut(G::Value),
 ) {
-    let mut did = Property::new(Location::caller(), cases);
+    let mut did = Property::new(Location::caller(), cases, outcomes);
     let began = Instant::now();
     // EPHYRA_TESTS asks for another number, and to be told how often each outcome came up.
     let asked = Asked::EphyraTests.number();
@@ -291,9 +291,9 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
         did.replay = report.replay.is_some();
         did.took = began.elapsed();
         let mut each = came_up.iter().zip(outcomes);
-        let rare = each.find(|(times, _)| **times < chance::fewest(did.ran) && !did.replay);
+        let rare = each.find(|(times, _)| **times < properties::fewest(did.ran) && !did.replay);
         // Ephyra can be told to stop before its cases are over. Then it would do so again.
-        let is_over = did.ran >= chance::ENOUGH || report.tests < cases;
+        let is_over = did.ran >= properties::ENOUGH || report.tests < cases;
         match rare {
             Some(_) if !is_over => {}
             None => return did.note(),

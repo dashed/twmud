@@ -10,8 +10,8 @@
 # begins with "running 3 tests", so their order says which name belongs to which. The examples in
 # documentation can begin more than once for one name: doc-tests.sh says these names itself.
 #
-# Each property with generated inputs adds a line to properties.jsonl beside LOG: how many cases ran, and what
-# came up in them (src/properties.rs).
+# Beside LOG, a request in properties.requests.jsonl before each property and a result in
+# properties.jsonl afterwards (src/properties.rs).
 #
 # Whoever looks for one thing sets a variable for it, and the tests then do less than they are for, or something
 # else, or write what they should compare. They pass, and that is no evidence, so it refuses to begin. The

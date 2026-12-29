@@ -10,4 +10,4 @@ case $(uname -s) in
   Darwin) echo macos ;;
   *) echo "$0: what is $(uname -s)?" >&2; exit 1 ;;
 esac > "$1/system"
-rm -f "$1/properties.jsonl" # each test adds to it
+rm -f "$1/properties.jsonl" "$1/properties.requests.jsonl" # each test adds to it
