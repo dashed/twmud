@@ -127,6 +127,44 @@ fn a_mac_knows_what_linux_has_shown() {
     assert_eq!(none, Vec::<String>::new());
     let shown = "of the list; the run on linux of the same commit has shown all of it.";
     assert!(both.contains(shown), "{both}");
+    // A copy of a shard is a second report of every proof it contains. The same models
+    // on two systems, and the same versions from several jobs, are already in order.
+    let linux = whole(&list, On::Linux);
+    let repeat = |source: &str| {
+        let copy: Ran = linux
+            .iter()
+            .filter(|(id, _)| id.source == source)
+            .cloned()
+            .collect();
+        assert!(!copy.is_empty());
+        let runs = [of(On::Macos), of(On::Linux), (On::Linux, copy.clone())];
+        let (wrong, _) = judge(&runs);
+        (copy, wrong)
+    };
+    assert!(repeat("tool").1.is_empty());
+    let sources = [
+        "lean",
+        "prove-lean.sh",
+        "translate.sh",
+        "kani",
+        "spec/abilities.spock",
+        "login",
+    ];
+    for source in sources {
+        let (copy, wrong) = repeat(source);
+        assert_eq!(wrong.len(), copy.len(), "duplicate {source} shard");
+        for (id, _) in copy {
+            let why = format!("{id}: reported more than once");
+            let named = |w: &String| w.starts_with("on linux: ") && w.ends_with(&why);
+            assert!(wrong.iter().any(named), "{why}");
+        }
+    }
+
+    let (lean, _) = repeat("lean");
+    let (wrong, _) = judge(&[of(On::Macos), of(On::Linux), (On::Macos, lean.clone())]);
+    assert_eq!(wrong.len(), lean.len(), "slean proofs on macos");
+    assert!(wrong.iter().all(|w| w.ends_with("runs on linux only")));
+
     // One of the proofs is gone from the run on Linux, and then a test on the Mac.
     let (_, mut linux) = of(On::Linux);
     let at = linux.iter().position(|(id, _)| id.source == "kani");
@@ -484,10 +522,13 @@ Some expected error codes were not found: [\"E0451\"]
 
 test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
 ";
-const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
-{"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[{"action":null}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
-{"version":1,"spec":"spec/a.spock","model":"bug_two","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"trace":[],"expected":"invariant(State::live)","expectation_matched":false,"passed":false}
+const SPOCK: &str = r#"{"version":1,"spec":"spec/a.spock","model":"design","outcome":{"kind":"ok"},"distinct":3,"generated":3,"unchecked":[],"trace":[],"expected":"ok","expectation_matched":true,"passed":true}
+{"version":1,"spec":"spec/a.spock","model":"bug_one","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"generated":3,"unchecked":[],"trace":[{"action":null,"state":{},"args":[]}],"expected":"invariant(State::safe)","expectation_matched":true,"passed":true}
+{"version":1,"spec":"spec/a.spock","model":"bug_two","outcome":{"kind":"invariant","name":"State::safe"},"distinct":3,"generated":3,"unchecked":[],"trace":[],"expected":"invariant(State::live)","expectation_matched":false,"passed":false}
 {"ended": 1}
+"#;
+const PROOF: &str = r#"{"version":1,"spec":"spec/abilities.spock","model":"any_table","outcome":{"kind":"proved"},"obligations":134,"proved":134,"failed":0,"unknown":0,"unchecked":[],"expected":"ok","expectation_matched":true,"passed":true}
+{"ended": 0}
 "#;
 const NODE: &str = "TAP version 13
 # Subtest: the map - drawn
@@ -509,10 +550,11 @@ ok 4 - never # SKIP
 # tests 4
 ";
 const LINES: &str = "login\tLogin.cfg\tok\nlogin\tBrokenTries.cfg\tinvariant(Tries)\n";
-const LOGS: [(&str, &str); 5] = [
+const LOGS: [(&str, &str); 6] = [
     ("suite.txt", CARGO),
     ("doc-tests.txt", EXAMPLES),
     ("models.jsonl", SPOCK),
+    ("proof.jsonl", PROOF),
     ("page.test.mjs.tap", NODE),
     ("login.tsv", LINES),
 ];
@@ -551,6 +593,7 @@ fn logs_are_read() {
             "spec/a.spock bug_one: invariant(State::safe)",
             "spec/a.spock bug_two: failed: invariant(State::safe), and the spec expects \
              invariant(State::live)",
+            "spec/abilities.spock any_table: proved",
             "page.test.mjs the map - drawn: ok",
             "page.test.mjs later: ignored: no time",
             "page.test.mjs wrong: failed: failed",
@@ -784,6 +827,82 @@ fn malformed_logs_are_refused() {
             SPOCK.replace("\"design\"", "null"),
             "no report of a model",
         ),
+        // Keep the successful verdict and exit status, change only its supporting counts.
+        (
+            "models.jsonl",
+            PROOF
+                .replace(r#""proved":134"#, r#""proved":0"#)
+                .replace(r#""unknown":0"#, r#""unknown":134"#),
+            "not all obligations were proved",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace("134", "0"),
+            "not all obligations were proved",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""failed":0"#, r#""failed":1"#),
+            "not all obligations were proved",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""unknown":0,"#, ""),
+            "not all obligations were proved",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""unchecked":[]"#, r#""unchecked":["rule"]"#),
+            "list of unchecked rules",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(
+                r#""expectation_matched":true"#,
+                r#""expectation_matched":false"#,
+            ),
+            "inconsistent spock verdict",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace(r#""distinct":3"#, r#""distinct":0"#),
+            "inconsistent spock exploration",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace(r#"[{"action":null,"state":{},"args":[]}]"#, "[]"),
+            "inconsistent spock exploration",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace(r#""state":{}"#, r#""state":null"#),
+            "inconsistent spock exploration",
+        ),
+        (
+            "models.jsonl",
+            SPOCK.replace(r#""generated":3"#, r#""generated":3,"unknown":1"#),
+            "inconsistent spock exploration",
+        ),
+        (
+            "models.jsonl",
+            PROOF.replace(r#""obligations":134"#, r#""obligations":134,"trace":[]"#),
+            "not all obligations were proved",
+        ),
+        (
+            "proofs.tsv",
+            "spec/abilities.spock\tany_table\tproved\n".into(),
+            "wrong kind of log",
+        ),
+        (
+            "proofs.tsv",
+            "kani\tnew\tunknown\n".into(),
+            "unexpected result",
+        ),
+        (
+            "lean.tsv",
+            "lean\tnew\trefuted()\n".into(),
+            "unexpected result",
+        ),
         ("page.test.mjs.tap", without(NODE, "1..4"), "a plan of None"),
         (
             "page.test.mjs.tap",
@@ -845,6 +964,10 @@ fn logs_of_another_commit_are_refused() {
     assert!(refused("6b0f9cc").contains("/system: "));
     fs::write(logs.join("system"), "windows\n").unwrap();
     assert!(refused("6b0f9cc").contains("\"windows\" is none of"));
+    for system in ["any\n", "linux\nmacos\n", "macos\n\n"] {
+        fs::write(logs.join("system"), system).unwrap();
+        assert!(refused("6b0f9cc").contains("expected one named system"));
+    }
     fs::write(logs.join("system"), "macos\n").unwrap();
     let (system, ran) = folder(&logs, "6b0f9cc").unwrap();
     assert_eq!((system, ran.len()), (On::Macos, 2));

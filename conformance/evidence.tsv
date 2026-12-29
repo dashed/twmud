@@ -2423,6 +2423,7 @@ checkers	live	prove-lean.sh	sorry	ok	linux
 checkers	live	prove-lean.sh	stale	ok	linux
 checkers	live	prove-lean.sh	timeout	ok	linux
 checkers	live	prove-lean.sh	unchecked	ok	linux
+checkers	live	translate.sh	a-word-of-lean	ok	linux
 spells	model	spec/casting.spock	mortal	ok	any
 spells	model	spec/casting.spock	god	ok	any
 spells	model	spec/casting.spock	any_price	proved	any

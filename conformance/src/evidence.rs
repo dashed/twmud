@@ -31,7 +31,7 @@ const COMMIT: &str = "commit";
 /// And the one that says on which system they were made: see start-logs.sh.
 const SYSTEM: &str = "system";
 /// What makes the proofs, and runs on Linux only.
-const PROVERS: [&str; 3] = ["kani", "lean", "prove-lean.sh"];
+const PROVERS: [&str; 4] = ["kani", "lean", "prove-lean.sh", "translate.sh"];
 /// What the test harness of Rust says of a test after a minute, and cannot be told to say sooner.
 const OVER_A_MINUTE: &str = " has been running for over 60 seconds";
 /// The first line of `slow.tsv`.
@@ -236,6 +236,15 @@ pub fn log(file: &str, text: &str) -> Result<Ran, String> {
     if ran.is_empty() {
         return Err(format!("{file}: nothing ran"));
     }
+    for (id, _) in &ran {
+        let source = id.source.as_str();
+        // A three-column summary cannot stand in for spock's own account of the proof.
+        if source.ends_with(".spock") != file.ends_with(".jsonl")
+            || (PROVERS.contains(&source) || source == "tool") && !file.ends_with(".tsv")
+        {
+            return Err(format!("{file}: wrong kind of log for {id}"));
+        }
+    }
     Ok(ran)
 }
 
@@ -373,26 +382,21 @@ fn models(text: &str) -> Result<Ran, String> {
     let last: Option<Value> = serde_json::from_str(last).ok();
     let ended = last.and_then(|last| i32::try_from(last["ended"].as_i64()?).ok());
     let ended = ended.ok_or("it does not say at the end how spock ended")?;
-    let model = |report: &Value| -> Option<(Id, Outcome)> {
-        let outcome = &report["outcome"];
-        let kind = outcome["kind"].as_str()?;
-        let found = match outcome["name"].as_str() {
-            Some(rule) => format!("{kind}({rule})"),
-            None => kind.to_owned(),
-        };
-        let expected = report["expected"].as_str()?;
-        let outcome = if report["passed"].as_bool()? {
+    let model = |report: &Value| {
+        let missing = || format!("no report of a model: {}", short(&report.to_string()));
+        let id = id(
+            report["spec"].as_str().ok_or_else(missing)?,
+            report["model"].as_str().ok_or_else(missing)?,
+        );
+        let expected = report["expected"].as_str().ok_or_else(missing)?;
+        let passed = report["passed"].as_bool().ok_or_else(missing)?;
+        let found = spock::model_outcome(report).map_err(|why| format!("{id}: {why}"))?;
+        let outcome = if passed {
             Outcome::As(found)
         } else {
             Outcome::Failed(format!("{found}, and the spec expects {expected}"))
         };
-        Some((
-            id(report["spec"].as_str()?, report["model"].as_str()?),
-            outcome,
-        ))
-    };
-    let model = |report: &Value| {
-        model(report).ok_or_else(|| format!("no report of a model: {}", short(&report.to_string())))
+        Ok((id, outcome))
     };
     let reports = spock::reports(reports, Some(ended))?;
     reports.iter().map(model).collect()
@@ -437,6 +441,22 @@ fn tap(source: &str, text: &str) -> Result<Ran, String> {
 fn lines(text: &str) -> Result<Ran, String> {
     let line = |line: &str| {
         let [source, name, outcome] = cells(line).map_err(|why| format!("{line:?}: {why}"))?;
+        // Even a new proof which is not yet listed cannot report an inconclusive outcome.
+        let accepted = match source {
+            "kani" => matches!(outcome, "proved" | "refuted"),
+            "lean" => {
+                matches!(outcome, "proved" | OK)
+                    || outcome
+                        .strip_prefix("refuted(")
+                        .and_then(|name| name.strip_suffix(')'))
+                        .is_some_and(|name| !name.is_empty())
+            }
+            "prove-lean.sh" | "translate.sh" => outcome == OK,
+            _ => true,
+        };
+        if !accepted {
+            return Err(format!("{source} {name}: unexpected result {outcome}"));
+        }
         Ok((id(source, name), Outcome::As(outcome.to_owned())))
     };
     if !text.is_empty() && !text.ends_with('\n') {
@@ -457,8 +477,13 @@ pub fn folder(folder: &Path, commit: &str) -> Result<(On, Ran), String> {
             about.trim()
         ));
     }
-    let system = On::parse(read(&folder.join(SYSTEM))?.trim());
-    let system = system.map_err(|why| format!("{}: {why}", folder.display()))?;
+    let host = read(&folder.join(SYSTEM))?;
+    let mut names = host.lines();
+    let system = On::parse(names.next().unwrap_or_default())
+        .map_err(|why| format!("{}: {why}", folder.display()))?;
+    if system == On::Any || names.next().is_some() {
+        return Err(format!("{}: expected one named system", folder.display()));
+    }
     let mut ran = Vec::new();
     let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
     for entry in entries {
@@ -534,6 +559,13 @@ fn judge(needs: &[Need], ran: &Ran, system: On) -> (Vec<String>, String) {
     let mut absent: BTreeMap<&str, usize> = BTreeMap::new();
     let mut shown: BTreeMap<&str, BTreeMap<Kind, usize>> = BTreeMap::new();
     let mut tools = Vec::new();
+    if system == On::Macos {
+        for id in found.keys() {
+            if PROVERS.contains(&id.source.as_str()) {
+                problems.push(format!("{id} runs on linux only"));
+            }
+        }
+    }
     for need in needs.iter().filter(|need| need.on.includes(system)) {
         if !sources.contains(need.id.source.as_str()) {
             *absent.entry(&need.id.source).or_default() += 1;
@@ -638,7 +670,17 @@ fn wrong(need: &Need, outcomes: Option<&Vec<&Outcome>>) -> Option<String> {
     let mut good = false;
     for outcome in outcomes {
         match outcome {
-            Outcome::As(found) if *found == need.outcome => good = true,
+            Outcome::As(found) if *found == need.outcome => {
+                // Proofs and models are partitioned by name. Several jobs can report the same
+                // tool version and a cargo test may be ignored before another job runs it.
+                if good
+                    && (matches!(need.kind, Kind::Proof | Kind::Model)
+                        || PROVERS.contains(&need.id.source.as_str()))
+                {
+                    return Some("reported more than once".into());
+                }
+                good = true;
+            }
             Outcome::As(found) => return Some(format!("{found}, and must be {}", need.outcome)),
             Outcome::Failed(why) => return Some(why.clone()),
             Outcome::Ignored(why) => ignored = Some(format!("was ignored: {why}")),

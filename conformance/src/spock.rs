@@ -113,6 +113,71 @@ pub fn reports(text: &str, code: Option<i32>) -> Result<Vec<Value>, String> {
     }
 }
 
+/// What spock counted must support its verdict, also when a broken rule is expected.
+/// A failed model is still reported with its actual outcome and the rule it expected.
+pub(crate) fn model_outcome(report: &Value) -> Result<String, &'static str> {
+    let outcome = &report["outcome"];
+    let kind = outcome["kind"].as_str().ok_or("no report of a model")?;
+    let found = match outcome["name"].as_str() {
+        Some(rule) => format!("{kind}({rule})"),
+        None => kind.to_owned(),
+    };
+    if report["passed"] == false {
+        return Ok(found);
+    }
+    // A symbolic model also expects "ok". Spock calls the successful outcome "proved".
+    let expected = if found == "proved" { "ok" } else { &found };
+    if report["passed"] != true
+        || report["version"] != 1
+        || report["expected"] != expected
+        || report["expectation_matched"] != true
+    {
+        return Err("inconsistent spock verdict");
+    }
+    let unchecked = report["unchecked"].as_array();
+    if unchecked.is_none_or(|a| !a.is_empty()) {
+        return Err("the list of unchecked rules is missing or not empty");
+    }
+    if found == "proved" {
+        let required = report["obligations"].as_u64().unwrap_or(0);
+        let proved = report["proved"].as_u64();
+        if required == 0
+            || proved != Some(required)
+            || report["failed"] != 0
+            || report["unknown"] != 0
+            || ["generated", "distinct", "trace"]
+                .iter()
+                .any(|key| report.get(*key).is_some())
+        {
+            return Err("not all obligations were proved");
+        }
+    } else {
+        let states = report["distinct"].as_u64().unwrap_or(0);
+        let trace = report["trace"].as_array().ok_or("missing trace")?;
+        if states == 0
+            || report["generated"].as_u64().unwrap_or(0) < states
+            || trace.is_empty() != (found == "ok")
+            || ["obligations", "proved", "failed", "unknown"]
+                .iter()
+                .any(|key| report.get(*key).is_some())
+            || !trace.iter().enumerate().all(|(i, step)| {
+                let action = step.get("action");
+                let legal = if i == 0 {
+                    action.is_some_and(Value::is_null)
+                } else {
+                    action
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.is_empty())
+                };
+                legal && step["state"].is_object() && step["args"].is_array()
+            })
+        {
+            return Err("inconsistent spock exploration");
+        }
+    }
+    Ok(found)
+}
+
 /// All the models of a spec, checked: each does what its `expect` says.
 pub fn check(spec: &str) -> Result<Vec<Value>, String> {
     let output = Command::new("spock")
@@ -124,10 +189,13 @@ pub fn check(spec: &str) -> Result<Vec<Value>, String> {
         &String::from_utf8_lossy(&output.stdout),
         output.status.code(),
     )?;
-    match reports.iter().find(|report| report["passed"] != true) {
-        Some(report) => Err(format!("{report:#}")),
-        None => Ok(reports),
+    for report in &reports {
+        if report["passed"] != true || report["spec"] != spec {
+            return Err(format!("{report:#}"));
+        }
+        model_outcome(report).map_err(|why| format!("{why}: {report:#}"))?;
     }
+    Ok(reports)
 }
 
 const START: &str = "run spock, version 0.18, which has to be on the PATH";
