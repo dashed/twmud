@@ -192,8 +192,15 @@ fn a_property_says_what_it_did() {
     other.test = "another::test".into();
     assert_eq!(paired(vec![other], need.clone()), absent);
     let mut incomplete = property.clone();
+    // A check with no named outcomes must stop after the first round.
+    // The real run above may have needed more, depending on its seed.
     incomplete.outcomes.clear();
-    assert_eq!(paired(vec![incomplete], need.clone()), absent);
+    incomplete.ran = incomplete.asked;
+    incomplete.seeds.truncate(1);
+    assert_eq!(paired(vec![incomplete.clone()], need.clone()), absent);
+    incomplete.ran *= 2;
+    incomplete.seeds = vec![2, 3];
+    assert!(judge(&[incomplete])[0].contains("more attempts"));
     let local = Need {
         on: On::Linux,
         ..need
