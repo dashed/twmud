@@ -354,10 +354,45 @@ fn every_test_is_asked_for() {
     );
 }
 
-/// And so can a model.
+/// The same command selects the statecharts here and when CI runs Everystate.
+fn chart_inputs() -> Vec<(Id, bool)> {
+    let output = Command::new(repo().join("spec/check-charts.sh"))
+        .arg("--list")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    text.lines()
+        .map(|line| {
+            let (role, path) = line.split_once('\t').unwrap();
+            let (folder, file) = path.split_once('/').unwrap();
+            let id = Id {
+                source: folder.to_owned(),
+                name: file.to_owned(),
+            };
+            match role {
+                "design" => (id, true),
+                "control" => (id, false),
+                _ => panic!("unknown role in {line}"),
+            }
+        })
+        .collect()
+}
+
+/// A new model or control must run and keep its place in the evidence on both systems.
 #[test]
 fn every_model_is_asked_for() {
-    let asked: BTreeSet<Id> = list().into_iter().map(|need| need.id).collect();
+    let mut asked = BTreeMap::new();
+    for need in list() {
+        if need.kind == conformance::evidence::Kind::Model {
+            assert_eq!(need.on, On::Any, "both systems must check {}", need.id);
+            asked.insert(need.id, need.outcome);
+        }
+    }
     let mut all = 0;
     let mut forgotten = Vec::new();
     for (file, models) in specs() {
@@ -368,10 +403,19 @@ fn every_model_is_asked_for() {
                 source: source.clone(),
                 name,
             };
-            forgotten.extend((!asked.contains(&id)).then_some(id));
+            if asked.remove(&id).is_none() {
+                forgotten.push(id);
+            }
         }
     }
     assert!(all > 390, "{all} models");
+    for (id, design) in chart_inputs() {
+        match asked.remove(&id) {
+            Some(outcome) => assert_eq!(outcome == "ok", design, "wrong expected result for {id}"),
+            None => forgotten.push(id),
+        }
+    }
+    assert!(asked.is_empty(), "models no longer checked: {asked:#?}");
     assert!(
         forgotten.is_empty(),
         "give these a line in conformance/evidence.tsv: {forgotten:#?}"

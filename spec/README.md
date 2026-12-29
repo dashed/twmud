@@ -129,8 +129,10 @@ everystate -config Original.cfg Login.tla               # exit 12: passwords rea
 everystate -config BrokenMasterPassword.cfg Login.tla   # exit 12, as do the other Broken*.cfg
 ```
 
-`conformance/evidence.tsv` lists the models that CI must have checked, with what comes of each. So a
-model that is deleted, or that comes to break another rule, needs a change there; a new one does not.
+`conformance/evidence.tsv` lists each Spock model and each statechart check with its expected result.
+Update it when adding or removing a check, or changing the rule a control breaks.
+`spec/check-charts.sh --list` names the designs and controls. Each model has its own folder.
+`Recording.cfg` is for comparing traces and `Chart.cfg` is for drawing the chart.
 
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
