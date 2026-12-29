@@ -1128,12 +1128,23 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                     let damaged = |role: &str, file: &Path, valid: &[u8], wrong: &[u8]| {
                         for bytes in [&b"cut"[..], wrong] {
                             fs::write(file, bytes).unwrap();
-                            refuses(role, "invalid player save for transfer");
+                            let other = file == staged.as_path() && bytes == wrong;
+                            let case = if other { "other recipient" } else { role };
+                            refuses(case, "invalid player save for transfer");
                             assert_eq!(fs::read(file).unwrap(), bytes);
                             assert_eq!(fs::read(&giver.name).unwrap(), before);
                             assert_eq!(fs::read(&player.name).unwrap(), old);
-                            assert_eq!(fs::read(&receipt).unwrap(), fs::read(&a).unwrap());
-                            assert_eq!(fs::read(&staged).unwrap(), fs::read(&b).unwrap());
+                            let (sent, received) = if file == receipt.as_path() {
+                                (bytes, getting)
+                            } else {
+                                (giving, bytes)
+                            };
+                            for path in [&receipt, &a] {
+                                assert_eq!(fs::read(path).unwrap(), sent);
+                            }
+                            for path in [&staged, &b] {
+                                assert_eq!(fs::read(path).unwrap(), received);
+                            }
                             if matches!(kind, Target::Letters) {
                                 assert!(!target.try_exists().unwrap());
                             }
@@ -1149,6 +1160,11 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                     // Neither the private delivery alias nor the intended primary.
                     fs::remove_file(&target).unwrap();
                     refuses("lost recipient link", "unexpected delivery receipt");
+                    assert_eq!(fs::read(&a).unwrap(), giving);
+                    assert!(!b.try_exists().unwrap());
+                    if matches!(kind, Target::Letters) {
+                        assert_eq!(fs::read(&player.name).unwrap(), old);
+                    }
                     assert!(!target.try_exists().unwrap());
                     assert_eq!(fs::read(&staged).unwrap(), getting);
                     assert_eq!(fs::read(&receipt).unwrap(), giving);
@@ -1159,6 +1175,12 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                     // The private destination can be gone now, but not the primary.
                     fs::remove_file(&target).unwrap();
                     refuses("missing final delivery", "unexpected delivery receipt");
+                    for path in [&staged, &a, &b] {
+                        assert!(!path.try_exists().unwrap());
+                    }
+                    if matches!(kind, Target::Letters) {
+                        assert_eq!(fs::read(&player.name).unwrap(), old);
+                    }
                     assert_eq!(fs::read(&receipt).unwrap(), giving);
                     assert_eq!(fs::read(&giver.name).unwrap(), giving);
                     assert!(!target.try_exists().unwrap());
