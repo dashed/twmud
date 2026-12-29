@@ -388,7 +388,16 @@ fn a_death_that_cannot_be_saved_doubles_nothing() {
 
     god.send(format!("kill {OLD}"));
     player.expect("!!!SAVE FAILED!!! The game cannot store you. Do not leave before 'save' works.");
-    let why = format!("Can't create players.d/p/{OLD}.tmp: Is a directory");
+    // The writer first unlinks the temporary file. Ask the same filesystem
+    // how it reports an attempted unlink of a directory (EISDIR or EPERM).
+    let refusal = fs::remove_file(&in_the_way).unwrap_err();
+    let code = refusal.raw_os_error().unwrap();
+    assert!(matches!(code, libc::EISDIR | libc::EPERM));
+    let reason = refusal.to_string();
+    let message = reason
+        .strip_suffix(&format!(" (os error {code})"))
+        .unwrap_or(&reason);
+    let why = format!("Can't create players.d/p/{OLD}.tmp: {message}");
     assert!(world.log().contains(&why), "{}", world.log());
     let got = shown(&mut other, "get all corpse");
     // They are in the game, with nothing, and cannot leave.
