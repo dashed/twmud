@@ -27,6 +27,11 @@ impl Cpp {
         self.many("library", count)
     }
 
+    /// The stream used by the comparison drivers on macOS, from its first draw.
+    pub fn for_drivers(&mut self, seed: u32, count: usize) -> Vec<u32> {
+        self.many(&format!("drivers {seed}"), count)
+    }
+
     /// The next numbers of the generator in xrand.c.
     pub fn second(&mut self, count: usize) -> Vec<u32> {
         self.many("second", count)

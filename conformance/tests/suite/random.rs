@@ -1,8 +1,8 @@
 //! The two generators of the C++ server, and those in `game::random::generators`, give the same
 //! numbers from the same seeds, and the game makes the same of them.
 //!
-//! The first generator is that of the GNU C library. Another library has other numbers, so on a
-//! Mac there is nothing to compare.
+//! Use the GNU C library itself as the reference for both Rust and the stream that the C++
+//! comparison drivers use on macOS.
 
 #![cfg(target_env = "gnu")]
 
@@ -30,7 +30,7 @@ fn program() -> &'static Path {
 const TIME: u32 = 1_750_000_000;
 
 /// The first and the last seeds, those around the turn to a negative number, and a real one.
-const SEEDS: [u32; 10] = [
+const SEEDS: [u32; 11] = [
     0,
     1,
     2,
@@ -40,6 +40,7 @@ const SEEDS: [u32; 10] = [
     i32::MAX as u32 - 1,
     i32::MAX as u32,
     i32::MAX as u32 + 1,
+    i32::MAX as u32 + 2, // the negative of i32::MAX as a signed seed
     u32::MAX,
 ];
 
@@ -49,7 +50,7 @@ fn first_difference(left: &[u32], right: &[u32]) -> Option<usize> {
     (0..left.len()).find(|&i| left[i] != right[i])
 }
 
-/// As many numbers as a server draws in days: 200,000 from each of ten seeds, and 500 from each of
+/// As many numbers as a server draws in days: 200,000 from each of eleven seeds, and 500 from each of
 /// 3,000 others.
 #[test]
 fn the_library_draws_the_same_numbers() {
@@ -60,7 +61,11 @@ fn the_library_draws_the_same_numbers() {
         cpp.seed(seed, UnixTime(0));
         let mut rust = Library::seeded(seed);
         let numbers: Vec<u32> = (0..count).map(|_| rust.draw()).collect();
-        let difference = first_difference(&cpp.library(count), &numbers);
+        let actual = cpp.library(count);
+        let draws = cpp.for_drivers(seed, count);
+        let difference = first_difference(&actual, &draws);
+        assert_eq!(difference, None, "Mac comparison stream at seed {seed}");
+        let difference = first_difference(&actual, &numbers);
         assert_eq!(difference, None, "seed {seed}");
     }
 }

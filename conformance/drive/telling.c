@@ -75,6 +75,7 @@
 #define main server_main
 #include "main.c"
 #undef main
+#include "draws.h"
 
 #include "act.h"
 #include "board.h"

@@ -4,6 +4,7 @@
  *
  *   seed NUMBER TIME     srandom with this number, and init_mm at this Unix time
  *   library COUNT        so many numbers from random
+ *   drivers SEED COUNT  so many draws for comparisons on a Mac
  *   second COUNT         so many from number_mm
  *   number FROM TO       number
  *   dice COUNT SIDES     dice
@@ -14,6 +15,7 @@
 #define main server_main
 #include "main.c"
 #undef main
+#include "draws.h"
 
 #ifndef __THROW
 #define __THROW
@@ -53,6 +55,10 @@ int main(void)
         } else if (!strcmp(command, "library")) {
             for (; a > 0; a--)
                 printf("%ld ", random());
+        } else if (!strcmp(command, "drivers")) {
+            ComparisonDraws draws((unsigned)a);
+            for (; b > 0; b--)
+                printf("%ld ", draws.draw());
         } else if (!strcmp(command, "second")) {
             for (; a > 0; a--)
                 printf("%d ", number_mm());
