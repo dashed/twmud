@@ -11494,7 +11494,22 @@ fn census(seed: u64) -> History {
 /// update_time is called, but leaves an earlier time file alone.
 fn early_hour(seed: u64) -> History {
     fn world(label: &str) -> World {
-        let world = world_with(label, &["M 0 545 1 3111"]);
+        let world = world_with(label, &["M 0 545 1 3111", "O 0 3010 1 3111"]);
+        // Both belong to the same room and ask for every round. The
+        // 60 pulses of the wait contain six rounds even across an hour.
+        let files = world.lib().join("progs");
+        fs::write(files.join("objprog.ini"), "3010 loaf\n").unwrap();
+        fs::write(
+            files.join("objprogs/loaf.prg"),
+            ">rand_prog(100, 1) {\n SendToRoom(\"A loaf rises.\", 3111)\n}\n",
+        )
+        .unwrap();
+        give_room_script(
+            &world,
+            ROAD,
+            "leaves",
+            ">rand_prog(100, 1) {\n SendToRoom(\"A leaf falls.\", 3111)\n}\n",
+        );
         let scripts = world.lib().join("mobprogs");
         fs::write(scripts.join("mobprog.ini"), "545 dummy").unwrap();
         let calls = ">weather_prog 1\nsay The first bell rings.\n~\n\
@@ -11545,6 +11560,8 @@ fn commands_do_the_same() {
     for telling in &bell.tellings {
         let read = &telling.read[&("one strikes".to_owned(), ANN.to_owned())];
         assert_eq!(read.matches("The first bell rings.").count(), 1);
+        assert_eq!(read.matches("A loaf rises.").count(), 6);
+        assert_eq!(read.matches("A leaf falls.").count(), 6);
         assert!(!telling.is_read("The second bell rings."));
     }
     let census = paired([&counted]);

@@ -348,6 +348,40 @@ mod proofs {
         ends_with_the_date(|_| Tick(0));
     }
 
+    /// The comparison with main.c covers every pulse of two hours. At
+    /// any later tick every periodic step still uses the hour's count.
+    fn hour_for_each_step(forget_reset: bool) {
+        let now: u64 = kani::any();
+        let index: usize = kani::any();
+        kani::assume(index < PULSE.len());
+        let Step::Every(period, _) = PULSE[index] else {
+            return;
+        };
+        assert!(period > 0);
+        let at = Tick(now).of_the_hour();
+        let within = (now % 300) as u16;
+        assert!(at.number() == within);
+        kani::cover!(period == 11 && now == 300, "poison at the next hour");
+        kani::cover!(period == 80 && now == u64::MAX, "the last tick");
+        let due = if forget_reset && now == 300 {
+            300_u16.is_multiple_of(period)
+        } else {
+            at.is_every(period)
+        };
+        assert!(due == within.is_multiple_of(period));
+    }
+
+    #[kani::proof]
+    fn each_period_starts_again_with_the_hour() {
+        hour_for_each_step(false);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn counting_through_the_first_hour_is_noticed() {
+        hour_for_each_step(true);
+    }
+
     /// There is only one way to do this right.
     #[kani::proof]
     fn an_hour_is_300_pulses() {

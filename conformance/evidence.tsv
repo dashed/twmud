@@ -1145,6 +1145,8 @@ pulse	proof	kani	game::pulse::proofs::a_timer_is_less_than_an_hour_ahead	proved	
 pulse	proof	kani	game::who::startup::proofs::both_or_neither	proved	linux
 pulse	proof	kani	game::who::startup::proofs::only_a_failed_accept_gets_another_turn	proved	linux
 pulse	proof	kani	game::pulse::proofs::an_hour_is_300_pulses	proved	linux
+pulse	proof	kani	game::pulse::proofs::each_period_starts_again_with_the_hour	proved	linux
+pulse	proof	kani	game::pulse::proofs::counting_through_the_first_hour_is_noticed	refuted	linux
 pulse	proof	kani	game::pulse::proofs::one_for_this_pulse_is_noticed	refuted	linux
 pulse	refused	doc-tests of rules	timers::Timer - compile fail #1	ok	any
 pulse	refused	doc-tests of game	world::live::begun::Lasting - compile fail #1	ok	any

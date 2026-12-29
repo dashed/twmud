@@ -853,6 +853,10 @@ player who goes on changing, and may promise this and no more:
 - **B1** Only `rules::timers` says when a timer goes off and which comes first. A `Timer` cannot be
   made or changed outside, nor `Timers` copied, and `game::pulse::timers` only gives a pulse and a
   time their types.
+  The pulse comparison checks the order against C++ through two whole hours.
+  For every periodic step in the same table, Kani checks that at any tick the
+  interval is counted from the start of its hour. Carrying the count through
+  the first hour instead already changes when poison takes effect.
   Lean proves on the code, for any number of timers and any fewer than `usize::MAX` steps in any
   order: it always answers, and as a book would that is kept by the rules (`Claims/Timers.lean`). So
   each goes off at most once, not before it is due, not after it was taken back, and not for what is
