@@ -14025,7 +14025,7 @@ fn commands_of_gods_do_the_same_again() {
 fn check_gods(seed: u64) -> Paired {
     let told = tell_with(gods, &NOT_YET_IN_GODS, &[seed]);
     let both = paired([&told]);
-    for word in ["slownames", "wizset", "edit", "rload"] {
+    for word in ["slownames", "wizset", "edit", "rload", "zreset"] {
         assert!(both.0.contains(word), "no pair for {word}");
     }
     let count = program_words().count();

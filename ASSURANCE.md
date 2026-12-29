@@ -951,6 +951,9 @@ player who goes on changing, and may promise this and no more:
   Given the indexed kind of a pending Shift, the monster limit proof checks
   that only that kind frees one place, and only until the handover.
   The visitor story checks both admissions during the reset.
+  Kani checks a reset for every saved exit flag word and every door state. Only the closed
+  and locked bits can change. An unknown state keeps both. Losing the secret bit when
+  locking a door is detected.
   Kani compares the rooms each server clears on a sweep. A sweep by hand and one
   by timer both leave the Void and other zones alone, even when boundaries overlap.
   A new room beyond the last boundary counts towards the last zone but is left alone too.

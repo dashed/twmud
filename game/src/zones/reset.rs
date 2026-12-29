@@ -458,3 +458,47 @@ fn with_state(flags: DoorFlags, state: i32) -> DoorFlags {
         _ => flags,
     }
 }
+
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// The D command in reset_zone changes only EX_CLOSED and EX_LOCKED.
+    /// Old files also give states that mean no change.
+    fn door(change: impl FnOnce(DoorFlags, i32) -> DoorFlags) {
+        let before = DoorFlags(kani::any());
+        let state: i32 = kani::any();
+        kani::cover!(state == 0 && before.0 & 6 == 6, "open a locked door");
+        kani::cover!(state == 1 && before.0 & 4 != 0, "unlock without opening");
+        kani::cover!(state == 2 && before.0 & 8 != 0, "lock a secret door");
+        kani::cover!(state < 0, "a negative state");
+        kani::cover!(state > 2, "an unknown positive state");
+        let bits = match state {
+            0 => 0,
+            1 => 2,
+            2 => 6,
+            _ => before.0 & 6,
+        };
+        let after = change(before, state);
+        assert!(after.0 & 6 == bits);
+        assert!((after.0 ^ before.0) & !6 == 0);
+    }
+
+    #[kani::proof]
+    fn resetting_a_door_changes_only_its_lock_and_closure() {
+        door(with_state);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_secret_door_shown_when_locked_is_noticed() {
+        door(|flags, state| {
+            let reset = with_state(flags, state);
+            if state == 2 {
+                reset.without(DoorFlags::SECRET)
+            } else {
+                reset
+            }
+        });
+    }
+}

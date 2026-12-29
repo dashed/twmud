@@ -1626,6 +1626,8 @@ zones	proof	kani	game::zones::clock::proofs::asking_twice_in_one_hour_is_noticed
 zones	proof	kani	game::zones::limit::proofs::a_monster_does_not_come_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	linux
+zones	proof	kani	game::zones::reset::proofs::resetting_a_door_changes_only_its_lock_and_closure	proved	linux
+zones	proof	kani	game::zones::reset::proofs::a_secret_door_shown_when_locked_is_noticed	refuted	linux
 zones	proof	kani	equal::loading::an_item_stays_after_the_same_draws	proved	linux
 zones	proof	kani	equal::loading::a_zone_tries_for_the_same_monster_and_follower	proved	linux
 zones	proof	kani	equal::loading::keeping_the_long_level_here_is_noticed	refuted	linux
