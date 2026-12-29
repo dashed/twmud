@@ -785,20 +785,20 @@ menu	choice 5: delete	-	nanny	-	-	-	-	interpreter.c: case '5':	rust	login::login
 menu	choice 6: enter in a town	-	nanny	-	-	-	-	interpreter.c: case '6':	rust	effects::coming_back_from_the_menu_is_a_new_login session::logins_go_the_same_way	-
 menu	description, line by line	-	string_add	-	-	-	-	modify.c: d->connected == CON_EXDSCR	rust	session::the_line_editor_does_what_its_help_says stories::comings_and_goings_are_the_same	to a line that ends in @
 loop	weather and calendar	-	weather_and_time	-	-	-	-	main.c	rust	calendar::every_hour_of_a_year_is_the_one_that_a_start_would_give calendar::every_hour_of_a_year_is_the_same_in_rust calendar::a_start_at_any_hour_is_the_same_in_rust calendar::both_clocks_follow_the_model calendar::any_history_is_the_same_in_rust calendar::a_start_draws_the_same_weather_in_rust stories::programs_do_the_same	each game hour, 300 pulses (compat/0071-calendar-length.patch)
-loop	healing, hunger, idle players	-	give_regens	-	-	-	-	main.c	unobserved	-	each game hour
-loop	calendar saved	-	update_time	-	-	-	-	main.c	unobserved	-	each game day
-loop	mob fight delay	-	main	-	-	-	-	main.c: mob->fight_delay--	unobserved	-	each pulse
-loop	lightning	-	beware_lightning	-	-	-	-	main.c	unobserved	-	each 25 pulses
-loop	queued events	-	event_process	-	-	-	-	main.c	characterized	pulse::every_history_is_the_same_in_rust	each pulse; see timer; `game::pulse` has it in Rust
-loop	mobs act	-	check_mobile_activity	-	-	-	-	main.c	unobserved	-	each 10 pulses
+loop	healing, hunger, idle players	-	give_regens	-	-	-	-	main.c	rust	recovery::an_hour_does_the_same_to_everybody stories::whoever_waits_goes_to_the_same_void pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each game hour
+loop	calendar saved	-	update_time	-	-	-	-	main.c	rust	stories::commands_do_the_same calendar::a_player_sees_the_new_year_and_a_restart_keeps_it pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each game day
+loop	mob fight delay	-	main	-	-	-	-	main.c: mob->fight_delay--	rust	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order fights::a_monster_waits_as_many_pulses_as_it_is_told fights::the_player_waits_who_answers_for_somebody blows::round::a_whole_round_is_as_in_the_server	each pulse
+loop	lightning	-	beware_lightning	-	-	-	-	main.c	rust	recovery::lightning_strikes_the_same_people pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each 25 pulses
+loop	queued events	-	event_process	-	-	-	-	main.c	rust	pulse::every_history_is_the_same_in_rust pulse::both_timers_follow_the_model pulse::a_timer_does_not_find_what_came_later pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each pulse; see timer; `game::pulse` has it in Rust
+loop	mobs act	-	check_mobile_activity	-	-	-	-	main.c	rust	turns::a_monster_has_the_same_turn_as_in_the_server turns::both_have_turns_as_the_model_does pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order stories::programs_do_the_same	each 10 pulses
 loop	zones age	-	zone_update	-	-	-	-	main.c	rust	zones::resets::both_servers_follow_the_model_of_zones zones::resets::every_shipped_zone_comes_back stories::whoever_waits_goes_to_the_same_void	each game hour
-loop	drain life	-	drain_life_pulse	-	-	-	-	main.c	unobserved	-	each 11 pulses
-loop	random object programs	-	oprog_random_trigger	-	-	-	-	main.c	unobserved	-	each 10 pulses
-loop	random room programs	-	rprog_random_trigger	-	-	-	-	main.c	unobserved	-	each 10 pulses
-loop	fights	-	perform_violence	-	-	-	-	main.c	unobserved	-	each 12 pulses
+loop	drain life	-	drain_life_pulse	-	-	-	-	main.c	rust	blows::round::a_whole_round_is_as_in_the_server stories::fights_are_the_same pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each 11 pulses
+loop	random object programs	-	oprog_random_trigger	-	-	-	-	main.c	rust	stories::commands_do_the_same stories::programs_do_the_same pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each 10 pulses
+loop	random room programs	-	rprog_random_trigger	-	-	-	-	main.c	rust	stories::commands_do_the_same stories::programs_do_the_same pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	each 10 pulses
+loop	fights	-	perform_violence	-	-	-	-	main.c	rust	blows::round::a_whole_round_is_as_in_the_server stories::fights_are_the_same pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order fights::people_fight_as_in_the_server	each 12 pulses
 loop	auction	-	auction_update	-	-	-	-	main.c	rust	stories::an_auction_ends_the_same stories::sales_in_any_order_end_the_same	each 80 pulses
 loop	vote	-	vote_update	-	-	-	-	main.c	rust	stories::a_vote_ends_the_same	each 80 pulses
-timer	an effect counts down and ends	-	affect_event	-	-	-	-	handler.c	characterized	effects::saved_effects_count_once_and_end_cleanly	-
+timer	an effect counts down and ends	-	affect_event	-	-	-	-	handler.c	rust	effects::saved_effects_count_once_and_end_cleanly effects::histories::every_step_does_the_same effects::histories::each_spell_and_flag_ends_as_there effects::specs::both_do_what_the_specs_say stories::things_sound_from_the_same_pulse_on	-
 timer	stun	-	stun_event	-	-	-	-	skills.c	unobserved	-	-
 timer	corpse of a mob	-	corpse_timer	-	-	-	-	fight.c	unobserved	-	-
 timer	corpse of a player	-	pc_corpse_timer	-	-	-	-	fight.c	unobserved	-	-
@@ -806,8 +806,8 @@ timer	container of a reimbursement	-	reimb_timer	-	-	-	-	act.wizard.c	unobserved
 timer	scraps	-	scraps_timer	-	-	-	-	scrap.c	unobserved	-	-
 timer	sound of a mob	-	mob_sound_proc	-	-	-	-	db.mobile.c	unobserved	-	-
 timer	sound of an object	-	obj_sound_timer	-	-	-	-	db.object.c	unobserved	-	-
-timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	characterized	pulse::a_death_ends_the_effects_that_come_next	compat/0091-timers-taken-back.patch
-timer	river	-	river_event_proc	-	-	-	-	db.relate.c	unobserved	-	-
+timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	rust	pulse::a_death_ends_the_effects_that_come_next stories::deaths_are_the_same stories::slayings_with_a_sounding_corpse_template	compat/0091-timers-taken-back.patch
+timer	river	-	river_event_proc	-	-	-	-	db.relate.c	rust	stories::deaths_are_the_same stories::slayings_with_a_sounding_corpse_template goes_round::a_river_into_its_own_room_stands_still	-
 timer	zone reset	-	zone_update_proc	-	-	-	-	db.world.c	rust	zones::resets::both_servers_follow_the_model_of_zones zones::resets::every_shipped_zone_comes_back zones::resets::the_rust_server_wakes_a_zone_as_the_model_does stories::whoever_waits_goes_to_the_same_void	-
 timer	shutdown at a time	-	shutdown_func	-	-	-	-	act.wizard.c	unobserved	-	-
 timer	ident answer is late	-	ident_timeout	-	-	-	-	ident.c	unobserved	-	-
