@@ -331,7 +331,13 @@ impl Files {
         if !settled {
             return Some(Outcome::Recovering);
         }
-        delivered.then_some(Outcome::Written)
+        match (done.owner, kind) {
+            (Owner::Transferred, _) => Some(Outcome::Written),
+            // A letter waits for the decision before taking the item or the fee.
+            (Owner::Previous, Target::Letters) => Some(Outcome::Refused),
+            // These have already changed hands in the game.
+            (Owner::Previous, Target::Player) => None,
+        }
     }
 
     pub fn skips_save(&self, who: CharacterId) -> bool {

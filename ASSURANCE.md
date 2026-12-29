@@ -1238,7 +1238,10 @@ player who goes on changing, and may promise this and no more:
   `post` goes through `write_both` since 0362: the letters of somebody are one more `Owner`.
   A thing goes out of the world, and the price out of the purse, only when the letter is written.
   For a hand delivery or a post the Rust server can prepare both files. One durable decision
-  selects which copies survive. Until that decision it can still use the ordinary write order.
+  selects which copies survive. Kani checks that each answer from the pair rules out a separate
+  write, including a refusal. A refused post leaves the sender with the item and the fee. The
+  ordinary order still applies when no pair was prepared and to a hand delivery already made
+  in the game when the pair cannot replace either file.
   Kani checks `rules::install::handover` for one transfer on a model disk, including interrupted
   recovery and a quiet retry. The launcher story interrupts a gift and a post, checks both
   files after recovery and then makes a later save. Kani also checks which file confirms

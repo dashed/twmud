@@ -8,6 +8,7 @@ use crate::channels::log::all_gods_read;
 use crate::commands::{CommandNumber, begins, first_that_counts, number};
 use crate::find::unseen::real_names;
 use crate::gold::{MOST_IN_HAND, may_give_who_has};
+use crate::player::saving::handover::Outcome;
 use crate::player::saving::{Owner, save_here, write_both};
 use crate::telling::Telling;
 use crate::world::live::guilds::log::Deed;
@@ -115,11 +116,15 @@ fn does(game: &mut impl Scene, who: CharacterId, guild: Guild, deed: Deed, amoun
         Deed::BringsExperience | Deed::BringsGold => write_both(game, &customer, &All),
         Deed::TakesGold => write_both(game, &All, &customer),
     };
-    if written.is_err() {
-        game.world_mut().undoes_at_bank(done);
-        let text = "The bank cannot write this down now, so nothing has changed hands.\n\r";
-        game.tell(who, text);
-        return true;
+    match written {
+        Outcome::Written => {}
+        Outcome::Recovering => return true,
+        Outcome::Refused => {
+            game.world_mut().undoes_at_bank(done);
+            let text = "The bank cannot write this down now, so nothing has changed hands.\n\r";
+            game.tell(who, text);
+            return true;
+        }
     }
     game.tell(who, "Thank you.\n\r");
     let world = game.world();

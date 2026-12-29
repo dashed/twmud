@@ -159,12 +159,8 @@ impl<G: Saving> Owner<G> for CharacterId {
     }
 }
 
-/// Whoever gets something could not be written, or that is not certain. The file of the other one still
-/// has it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct NotWritten;
-
-/// A recoverable pair can complete both after interruption. Otherwise
+/// A recoverable pair either decides the delivery or leaves it for recovery.
+/// A refused post leaves both owners as they were. For separate saves,
 /// two files cannot change at the same time. So whoever
 /// has it now is first, and unless that is certain the other file is left alone. Whenever the server
 /// ends, one of the two files has it, or both. It is in both for longer only if the second one cannot be
@@ -173,27 +169,36 @@ pub(crate) fn write_both<G: Saving>(
     game: &mut G,
     from: &impl Owner<G>,
     to: &impl Owner<G>,
-) -> Result<Outcome, NotWritten> {
-    if let Some(giver) = from.giver(game)
-        && let Some(delivered) = to.paired_with(game, giver)
-    {
-        return Ok(delivered);
+) -> Outcome {
+    let pair = from
+        .giver(game)
+        .and_then(|giver| to.paired_with(game, giver));
+    decided(pair, || {
+        if !to.is_written(game) {
+            return false;
+        }
+        if !from.is_written(game) && from.keeps_it(game) && to.keeps_it(game) {
+            let (from, to) = (from.name(game), to.name(game));
+            let words: [&[u8]; 5] = [
+                b"In two files until ",
+                &from,
+                b" can be saved: what went to ",
+                &to,
+                b".",
+            ];
+            all_gods_read(game, &words.concat());
+        }
+        true
+    })
+}
+
+/// Only an owner without a pair uses the two separate writes.
+fn decided(pair: Option<Outcome>, separate: impl FnOnce() -> bool) -> Outcome {
+    match pair {
+        Some(result) => result,
+        None if separate() => Outcome::Written,
+        None => Outcome::Refused,
     }
-    if !to.is_written(game) {
-        return Err(NotWritten);
-    }
-    if !from.is_written(game) && from.keeps_it(game) && to.keeps_it(game) {
-        let (from, to) = (from.name(game), to.name(game));
-        let words: [&[u8]; 5] = [
-            b"In two files until ",
-            &from,
-            b" can be saved: what went to ",
-            &to,
-            b".",
-        ];
-        all_gods_read(game, &words.concat());
-    }
-    Ok(Outcome::Written)
 }
 
 /// What goes from hand to hand in one go: see [`handing`], which alone has one.
@@ -281,12 +286,8 @@ fn save_both(game: &mut impl Saving, last: Option<Given>) -> bool {
 
 /// A refused ordinary save lets the command continue as in do_give.
 /// A reservation prevents both the next write and the next transfer.
-fn may_continue<T>(
-    held: bool,
-    last: Option<T>,
-    write: impl FnOnce(T) -> Result<Outcome, NotWritten>,
-) -> bool {
-    !held && !matches!(last.map(write), Some(Ok(Outcome::Recovering)))
+fn may_continue<T>(held: bool, last: Option<T>, write: impl FnOnce(T) -> Outcome) -> bool {
+    !held && last.map(write) != Some(Outcome::Recovering)
 }
 
 #[cfg(kani)]
@@ -302,9 +303,9 @@ mod proofs {
         let next = may_continue(held, another.then_some(()), |()| {
             called = true;
             match answer {
-                0 => Ok(Outcome::Written),
-                1 => Err(NotWritten),
-                _ => Ok(Outcome::Recovering),
+                0 => Outcome::Written,
+                1 => Outcome::Refused,
+                _ => Outcome::Recovering,
             }
         });
         assert!(called == (another && !held));
@@ -315,5 +316,27 @@ mod proofs {
         kani::cover!(called && answer == 1 && next);
         kani::cover!(called && !next);
         kani::cover!(!called && next);
+
+        // Once the pair answers, neither owner can try a separate write.
+        let pair = match answer {
+            0 => None,
+            1 => Some(Outcome::Written),
+            2 => Some(Outcome::Refused),
+            _ => Some(Outcome::Recovering),
+        };
+        let can_write: bool = kani::any();
+        let mut separate = false;
+        let result = decided(pair, || {
+            separate = true;
+            can_write
+        });
+        assert!(separate == (answer == 0));
+        assert!((result == Outcome::Refused) == (answer == 2 || (answer == 0 && !can_write)));
+        assert!((result == Outcome::Recovering) == (answer > 2));
+        assert!((result == Outcome::Written) == (answer == 1 || (answer == 0 && can_write)));
+        kani::cover!(answer == 0 && separate && can_write);
+        kani::cover!(answer == 0 && separate && !can_write);
+        kani::cover!(answer == 2 && !separate && can_write);
+        kani::cover!(answer > 2 && !separate && can_write);
     }
 }

@@ -357,6 +357,35 @@ fn cannot_be_stored(build: Build) {
     let then = Instant::now();
     let before = owns(&world, &mut sender, SENDER);
     let mut problems = Vec::new();
+    if build == Build::Port {
+        // The sender's temporary save is unavailable. The mailbox is writable.
+        // Look at both primaries before the next save can change either of them.
+        let blocked = world.save_path(SENDER).with_extension("tmp");
+        assert!(!letters(&world).try_exists().unwrap());
+        let needles = before.0.iter().filter(|o| o.name == b"needle".as_slice());
+        assert_eq!(needles.count(), 1);
+        fs::create_dir(&blocked).unwrap();
+        let said = shown(&mut sender, &format!("post needle {FRIEND}"));
+        let original = saved(&world, SENDER);
+        let letter = fs::read(letters(&world));
+        fs::remove_dir(blocked).unwrap();
+
+        assert!(
+            world
+                .log()
+                .contains("Delivery decision: Finished { owner: Previous")
+        );
+        assert_eq!(original, before);
+        assert!(
+            matches!(letter, Err(e) if e.kind() == std::io::ErrorKind::NotFound),
+            "mail appeared while the sender's save still held the needle: {said}"
+        );
+        assert!(said.contains("Sorry, I am unable to store mail at this time."));
+        assert!(!said.contains("She smiles and melts into the earth."));
+        let mut after = owns(&world, &mut sender, SENDER);
+        forget_the_hours(&mut after.0, &before.0, then);
+        assert_eq!(after, before);
+    }
     let mut refused = |why: &str| {
         let said = shown(&mut sender, &format!("post needle {FRIEND}"));
         if !said.contains("Sorry, I am unable to store mail at this time.") {

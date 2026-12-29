@@ -281,19 +281,19 @@ fn stores(
         return game.tell(who, text);
     }
     let name = short(game.world(), item);
-    let posted = waits.ok().and_then(|waits| {
+    let posted = waits.map_or(Outcome::Refused, |waits| {
         let letter = Letter {
             who,
             item,
             to,
             waits,
         };
-        write_both(game, &who, &letter).ok()
+        write_both(game, &who, &letter)
     });
-    if posted == Some(Outcome::Recovering) {
+    if posted == Outcome::Recovering {
         return;
     }
-    if posted.is_none() {
+    if posted == Outcome::Refused {
         let world = game.world();
         let sender = real_names(world, who);
         let last = format!("({}) to {}", world.level_of(who), to.as_str());

@@ -8,9 +8,14 @@ use crate::world::live::{CharacterId, ItemId, World};
 
 use super::Saving;
 
+/// The answer about the recipient's file. A missing pair is distinct from a refusal.
+#[must_use]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Written,
+    /// The recipient could not be saved. Leave the giver's previous file alone.
+    Refused,
+    /// A later decision is required before either owner can save again.
     Recovering,
 }
 
