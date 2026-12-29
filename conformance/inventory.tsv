@@ -318,7 +318,7 @@ command	die	318	do_action	Resting	0	-	die	-	unobserved	-	-
 command	punch	319	do_action	Resting	0	-	pun	-	unobserved	-	-
 command	commands	320	do_commands	Sleeping	0	-	comm	-	unobserved	sweep	-
 command	report	321	do_report	Resting	0	-	rep	-	unobserved	sweep	-
-command	zreset	322	do_zreset	Sleeping	0	redit	zr	-	unobserved	sweep	-
+command	zreset	322	do_zreset	Sleeping	0	redit	zr	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	gtell	323	do_tell_group	Resting	0	-	gt	-	unobserved	sweep	-
 command	alias	324	do_alias	Dead	0	-	ali	-	rust	stories::commands_do_the_same sweep	-
 command	unalias	325	do_unalias	Dead	0	-	una	-	rust	stories::commands_do_the_same sweep	-
@@ -732,15 +732,15 @@ room special	storeroom	-	storeroom	-	-	-	-	363	unobserved	-	-
 zone program	arena	-	zprog_arena_trigger	-	-	-	-	16 142	unobserved	-	-
 zone program	death	-	zprog_death_trigger	-	-	-	-	16 142	unobserved	-	-
 zone program	track	-	zprog_track_trigger	-	-	-	-	11	unobserved	-	-
-zone reset	C	-	reset_zone	-	-	-	-	227 times	unobserved	-	-
-zone reset	D	-	reset_zone	-	-	-	-	1945 times	unobserved	-	-
-zone reset	E	-	reset_zone	-	-	-	-	3783 times	unobserved	-	-
-zone reset	G	-	reset_zone	-	-	-	-	1370 times	unobserved	-	-
-zone reset	M	-	reset_zone	-	-	-	-	9573 times	unobserved	-	-
-zone reset	O	-	reset_zone	-	-	-	-	366 times	unobserved	-	-
-zone reset	P	-	reset_zone	-	-	-	-	396 times	unobserved	-	-
-zone reset	R	-	reset_zone	-	-	-	-	69 times	unobserved	-	-
-zone reset	X	-	reset_zone	-	-	-	-	72 times	unobserved	-	-
+zone reset	C	-	reset_zone	-	-	-	-	227 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	D	-	reset_zone	-	-	-	-	1945 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	E	-	reset_zone	-	-	-	-	3783 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	G	-	reset_zone	-	-	-	-	1370 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	M	-	reset_zone	-	-	-	-	9573 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	O	-	reset_zone	-	-	-	-	366 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	P	-	reset_zone	-	-	-	-	396 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	R	-	reset_zone	-	-	-	-	69 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
+zone reset	X	-	reset_zone	-	-	-	-	72 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
 input	line	-	process_input	-	-	-	-	comm.c	unobserved	-	cut at 254 characters (compat/0019-input-line-limit.patch)
 input	! repeats the last line	-	process_input	-	-	-	-	comm.c: strcmp(tmp, "!")	unobserved	-	-
 input	^old^new changes the last line	-	caret_fix	-	-	-	-	comm.c	unobserved	-	-
@@ -791,7 +791,7 @@ loop	mob fight delay	-	main	-	-	-	-	main.c: mob->fight_delay--	unobserved	-	each
 loop	lightning	-	beware_lightning	-	-	-	-	main.c	unobserved	-	each 25 pulses
 loop	queued events	-	event_process	-	-	-	-	main.c	characterized	pulse::every_history_is_the_same_in_rust	each pulse; see timer; `game::pulse` has it in Rust
 loop	mobs act	-	check_mobile_activity	-	-	-	-	main.c	unobserved	-	each 10 pulses
-loop	zones age	-	zone_update	-	-	-	-	main.c	unobserved	-	each game hour
+loop	zones age	-	zone_update	-	-	-	-	main.c	rust	zones::resets::both_servers_follow_the_model_of_zones zones::resets::every_shipped_zone_comes_back stories::whoever_waits_goes_to_the_same_void	each game hour
 loop	drain life	-	drain_life_pulse	-	-	-	-	main.c	unobserved	-	each 11 pulses
 loop	random object programs	-	oprog_random_trigger	-	-	-	-	main.c	unobserved	-	each 10 pulses
 loop	random room programs	-	rprog_random_trigger	-	-	-	-	main.c	unobserved	-	each 10 pulses
@@ -808,7 +808,7 @@ timer	sound of a mob	-	mob_sound_proc	-	-	-	-	db.mobile.c	unobserved	-	-
 timer	sound of an object	-	obj_sound_timer	-	-	-	-	db.object.c	unobserved	-	-
 timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	characterized	pulse::a_death_ends_the_effects_that_come_next	compat/0091-timers-taken-back.patch
 timer	river	-	river_event_proc	-	-	-	-	db.relate.c	unobserved	-	-
-timer	zone reset	-	zone_update_proc	-	-	-	-	db.world.c	unobserved	-	-
+timer	zone reset	-	zone_update_proc	-	-	-	-	db.world.c	rust	zones::resets::both_servers_follow_the_model_of_zones zones::resets::every_shipped_zone_comes_back zones::resets::the_rust_server_wakes_a_zone_as_the_model_does stories::whoever_waits_goes_to_the_same_void	-
 timer	shutdown at a time	-	shutdown_func	-	-	-	-	act.wizard.c	unobserved	-	-
 timer	ident answer is late	-	ident_timeout	-	-	-	-	ident.c	unobserved	-	-
 timer	fire trap	-	fire_trap	-	-	-	-	skills.c	unobserved	-	-
