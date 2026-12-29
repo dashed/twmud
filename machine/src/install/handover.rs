@@ -14,7 +14,7 @@ use super::link::{self, Candidate, unexpected};
 use super::{OnDisk, Place, regular, remove};
 
 mod corpse;
-pub use corpse::CORPSE;
+pub use corpse::{Blocked, CORPSE, Completion, Owed};
 
 const PREFIX: &str = ".giving-";
 
@@ -238,7 +238,7 @@ pub fn deliver(
 ) -> Result<Finished, Pending> {
     let mut disk = Pair(Hand::new(lib, kind, from, to, Some((giving, getting))));
     let allowed = disk.0.available(lib, kind, from, to);
-    attempt(disk, allowed)
+    attempt(&mut disk, allowed)
 }
 
 /// A death transfers items from the player to the copy. A pickup
@@ -258,12 +258,12 @@ pub fn save_with_corpse(
     player: &FileName,
     player_bytes: &[u8],
     body: Body<'_>,
-) -> Result<Finished, Pending> {
+) -> Result<Completion, Blocked> {
     corpse::save(lib, player, player_bytes, body)
 }
 
 fn attempt<T: Files<Error = io::Error>>(
-    mut disk: Pair<T>,
+    disk: &mut Pair<T>,
     allowed: io::Result<()>,
 ) -> Result<Finished, Pending> {
     if let Err(why) = allowed {
@@ -273,8 +273,8 @@ fn attempt<T: Files<Error = io::Error>>(
             first: None,
         });
     }
-    let prepared = collection::publish(&mut disk).err();
-    match link::settle(&mut disk, prepared.is_none()) {
+    let prepared = collection::publish(disk).err();
+    match link::settle(disk, prepared.is_none()) {
         Ok((owner, first)) => Ok(Finished {
             owner,
             prepared,

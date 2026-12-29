@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rules::install::Disk;
+use rules::install::collection::Unfinished;
 use rules::install::handover::{Files, Pair};
 use rules::name::FileName;
 
@@ -23,27 +24,43 @@ enum Change {
     Empty,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Preparing,
+    Owed,
+    Retiring,
+}
+
 pub(in crate::install) struct Receipt {
     player: FileName,
     change: Change,
-    retiring: bool,
+    phase: Phase,
 }
 
 impl Receipt {
     pub(super) fn parse(bytes: &[u8]) -> io::Result<Self> {
-        let retired = bytes.strip_prefix(b"done-");
-        let mut words = retired.unwrap_or(bytes).splitn(2, |&b| b == b'-');
+        let (phase, rest) = if let Some(rest) = bytes.strip_prefix(b"done-") {
+            (Phase::Retiring, rest)
+        } else if let Some(rest) = bytes.strip_prefix(b"owed-") {
+            (Phase::Owed, rest)
+        } else {
+            (Phase::Preparing, bytes)
+        };
+        let mut words = rest.splitn(2, |&b| b == b'-');
         let change = match words.next() {
             Some(b"death") => Change::Death,
             Some(b"taking") => Change::Taking,
             Some(b"empty") => Change::Empty,
             _ => return Err(unexpected()),
         };
+        if phase == Phase::Owed && change == Change::Death {
+            return Err(unexpected());
+        }
         let player = link::name(words.next().ok_or_else(unexpected)?)?;
         Ok(Self {
             player,
             change,
-            retiring: retired.is_some(),
+            phase,
         })
     }
 
@@ -54,14 +71,22 @@ impl Receipt {
     ) -> io::Result<()> {
         rename::no_other_saves(lib, &self.player, None)?;
         let mut files = Exchange::new(lib, &self);
-        let installed = self.retiring || files.committed()?;
+        let retiring = self.phase == Phase::Retiring;
+        let owed = self.phase == Phase::Owed;
+        // Check the whole save before a receipt can become owed.
+        let installed = retiring || owed || files.target.saved()?;
         if installed {
             // The final receipt can outlive the private source link.
             // Check the two public names in that case, the staged pair otherwise.
-            let (from, to) = if self.retiring {
-                (&files.source.place.name, &files.target.place.name)
+            let from = if retiring {
+                &files.source.place.name
             } else {
-                (&files.source.place.new, &files.target.place.new)
+                &files.source.place.new
+            };
+            let to = if retiring || owed {
+                &files.target.place.name
+            } else {
+                &files.target.place.new
             };
             match self.change {
                 Change::Death => check(&self.player, from, Some(to))?,
@@ -69,7 +94,7 @@ impl Receipt {
                 Change::Empty => check(&self.player, to, None)?,
             }
         }
-        if self.retiring {
+        if retiring {
             files.target.keep()?;
             return files.forget_decision();
         }
@@ -84,7 +109,7 @@ pub(super) fn save(
     player: &FileName,
     bytes: &[u8],
     body: Body<'_>,
-) -> Result<Finished, Pending> {
+) -> Result<Completion, Blocked> {
     let (change, source, target, previous) = match body {
         Body::Death(corpse) => (Change::Death, bytes, corpse, None),
         Body::Loot {
@@ -102,12 +127,14 @@ pub(super) fn save(
     let receipt = Receipt {
         player: *player,
         change,
-        retiring: false,
+        phase: Phase::Preparing,
     };
     let mut files = Exchange::new(lib, &receipt);
     let allowed = files.available(lib, player, previous, source, target);
     files.images = Some((source, target));
-    attempt(Pair(files), allowed)
+    let mut disk = Pair(files);
+    let result = attempt(&mut disk, allowed);
+    disk.0.completion(lib, player, result)
 }
 
 /// Byte checks are limited to the size of the image the caller supplied.
@@ -127,6 +154,7 @@ struct Exchange<'a> {
     source: Candidate,
     target: Candidate,
     previous: PathBuf,
+    owed: PathBuf,
     retired: PathBuf,
 }
 
@@ -144,10 +172,11 @@ impl Exchange<'_> {
             players.join(leaf)
         };
         let retired = mark("done-");
-        let active = if receipt.retiring {
-            retired.clone()
-        } else {
-            mark("")
+        let owed = mark("owed-");
+        let active = match receipt.phase {
+            Phase::Preparing => mark(""),
+            Phase::Owed => owed.clone(),
+            Phase::Retiring => retired.clone(),
         };
         let player = Place::player(lib, receipt.player.leaf());
         let corpse = Place::ordinary(lib.join(CORPSE));
@@ -162,6 +191,7 @@ impl Exchange<'_> {
             source: Candidate::new(source, players.join(".residual"), "leaving"),
             target: Candidate::new(target, active, "taking"),
             previous: players.join(".owner"),
+            owed,
             retired,
         }
     }
@@ -193,6 +223,9 @@ impl Exchange<'_> {
             matches_image(&self.source.place.name, copy)?;
         } else {
             regular(&self.source.place.name)?.ok_or_else(unexpected)?;
+        }
+        if self.change != Change::Death {
+            self.successor().vacant()?;
         }
         self.target.vacant()?;
         self.source.vacant()
@@ -247,6 +280,9 @@ impl Files for Exchange<'_> {
         // The link to the original source comes after the target alias.
         // Its presence rules out an unlinked, partly prepared target.
         self.target.keep()?;
+        if self.target.place.new == self.owed {
+            self.reconcile()?;
+        }
         let anchored = regular(&self.previous)?.is_some();
         let published = if anchored {
             self.target.linked_or_saved()?
@@ -259,6 +295,21 @@ impl Files for Exchange<'_> {
             }
             // No later step can invent a lost source candidate.
             self.giver_saved()?;
+            if self.change != Change::Death && self.target.place.new != self.owed {
+                // Publication is irreversible only after both directory
+                // flushes. No subsequent save is allowed before this.
+                if regular(&self.owed)?.is_some() {
+                    return Err(unexpected());
+                }
+                Place {
+                    name: self.owed.clone(),
+                    new: self.target.place.new.clone(),
+                    from: None,
+                }
+                .swap()?;
+                self.target.place.new = self.owed.clone();
+                self.target.keep()?;
+            }
         } else {
             if self.source.saved()? {
                 return Err(unexpected());
@@ -314,6 +365,9 @@ impl Files for Exchange<'_> {
                     // An abandoned attempt keeps its active receipt
                     // until the very last unlink. Recovery can still
                     // observe the old owner at every intermediate cut.
+                    if self.target.place.new == self.owed {
+                        return Err(unexpected());
+                    }
                     return self.target.keep();
                 }
                 let active = &self.target.place.new;
@@ -367,5 +421,176 @@ impl Files for Exchange<'_> {
         remove(&self.previous)?;
         self.source.retire()?;
         self.target.retire()
+    }
+}
+
+/// Owed means the new player is durable but the old source cannot yet
+/// be retired. Only the same player's next authorized save can replace it.
+#[derive(Debug)]
+#[must_use]
+pub enum Completion {
+    Settled(Finished),
+    Owed(Owed, Pending),
+}
+
+/// No transfer or new save can be acknowledged on either path. Keep
+/// the reservation until restart resolves the interruption.
+#[derive(Debug)]
+pub enum Blocked {
+    Checking(io::Error),
+    Pending(Pending),
+}
+
+impl From<io::Error> for Blocked {
+    fn from(why: io::Error) -> Self {
+        Self::Checking(why)
+    }
+}
+
+/// A linear capability for the installed player and the exact outstanding
+/// cleanup. Open files prevent reusing any of these three inode numbers.
+pub struct Owed {
+    lib: PathBuf,
+    player: FileName,
+    change: Change,
+    held: [fs::File; 3],
+}
+
+impl std::fmt::Debug for Owed {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Owed")
+    }
+}
+
+impl Owed {
+    /// The caller also holds the live character and item generations.
+    /// No earlier save can serve as confirmation for this request.
+    pub fn continue_corpse_save(
+        self,
+        player: &FileName,
+        bytes: &[u8],
+    ) -> Result<Completion, Blocked> {
+        if self.player != *player || bytes.is_empty() {
+            return Err(unexpected().into());
+        }
+        let lib = &self.lib;
+        let Some(super::Order::Corpse(receipt)) = super::order_pending(lib)? else {
+            return Err(unexpected().into());
+        };
+        if receipt.player != *player
+            || receipt.change != self.change
+            || receipt.phase != Phase::Owed
+        {
+            return Err(unexpected().into());
+        }
+        rename::no_pending_move(lib)?;
+        rename::no_other_saves(lib, player, None)?;
+        if crate::install::collection::pending(lib)?.is_some() {
+            return Err(unexpected().into());
+        }
+        let mut files = Exchange::new(lib, &receipt);
+        for (held, path) in self.held.iter().zip(files.witnesses()) {
+            let named = regular(path)?.ok_or_else(unexpected)?;
+            if inode(&held.metadata()?) != inode(&named) {
+                return Err(unexpected().into());
+            }
+        }
+        if !files.target.linked_or_saved()? || files.giver_saved()? {
+            return Err(unexpected().into());
+        }
+        let mut next = files.successor();
+        next.vacant()?;
+        let staged = next.place.new.clone();
+        files.stage_image(&staged, bytes)?;
+        next.link_from(&staged)?;
+        next.publish()?;
+        if !next.linked_or_saved()? {
+            return Err(unexpected().into());
+        }
+        files.reconcile()?;
+        let mut disk = Pair(files);
+        let done = link::settle(&mut disk, true)
+            .map(|(owner, first)| Finished {
+                owner,
+                first,
+                prepared: None,
+            })
+            .map_err(|(first, again)| Pending {
+                first,
+                again,
+                prepared: None,
+            });
+        disk.0.completion(lib, player, done)
+    }
+}
+
+impl Exchange<'_> {
+    fn witnesses(&self) -> [&Path; 3] {
+        [&self.owed, &self.previous, &self.source.place.new]
+    }
+
+    fn completion(
+        &mut self,
+        lib: &Path,
+        player: &FileName,
+        result: Result<Finished, Pending>,
+    ) -> Result<Completion, Blocked> {
+        let pending = match result {
+            Ok(done) => return Ok(Completion::Settled(done)),
+            Err(why) => why,
+        };
+        // Only a cleanup failure after an irreversible pickup can
+        // retain the authority for one further save.
+        if self.target.place.new != self.owed
+            || !matches!(&pending.again, Unfinished::Action(_))
+            || !self.target.linked_or_saved()?
+            || self.giver_saved()?
+        {
+            return Err(Blocked::Pending(pending));
+        }
+        self.target.keep()?;
+        let [a, b, c] = self.witnesses();
+        let authority = Owed {
+            lib: lib.into(),
+            player: *player,
+            change: self.change,
+            held: [fs::File::open(a)?, fs::File::open(b)?, fs::File::open(c)?],
+        };
+        Ok(Completion::Owed(authority, pending))
+    }
+
+    fn successor(&self) -> Candidate {
+        Candidate::new(
+            Place::ordinary(self.target.place.name.clone()),
+            self.owed.with_file_name(".successor"),
+            "succeeding",
+        )
+    }
+
+    fn reconcile(&mut self) -> io::Result<()> {
+        // Exactly one link must identify the current primary. An old
+        // marker never authorizes replacing a third generation.
+        let mut next = self.successor();
+        if regular(&self.owed)?.is_none() {
+            return Err(unexpected());
+        }
+        match (self.target.saved()?, next.saved()?) {
+            (true, false) => {
+                if regular(&next.place.new)?.is_some() {
+                    next.retire()?;
+                }
+            }
+            (false, true) => {
+                Place {
+                    name: self.owed.clone(),
+                    new: next.place.new,
+                    from: None,
+                }
+                .swap()?;
+                self.target.keep()?;
+            }
+            _ => return Err(unexpected()),
+        }
+        Ok(())
     }
 }

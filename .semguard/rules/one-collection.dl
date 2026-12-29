@@ -50,6 +50,10 @@ bad(From, File, Line) :- ref(From, "machine::install::handover::deliver", _, Fil
 % No ordinary save or handler may publish a corpse transfer directly.
 bad(From, File, Line) :- ref(From, "machine::install::handover::save_with_corpse", _, File, Line),
   ships(From, _), From != "server::files::Files::keep_corpse_transfer".
+continue_copy(From, File, Line) :- rust:method_call(From, "continue_corpse_save", File, Line).
+continue_copy(From, File, Line) :- ref(From, To, _, File, Line), symbol(To, function, "continue_corpse_save").
+bad(From, File, Line) :- continue_copy(From, File, Line),
+  ships(From, _), From != "server::files::Files::keep_corpse_transfer".
 bad(From, File, Line) :- ref(From, "machine::install::handover::resume_delivery", _, File, Line),
   From != "tw::runtime::recover_saves".
 bad(From, File, Line) :- ref(From, "game::player::saving::handover::Pair::with_posted_item", _, File, Line),

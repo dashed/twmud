@@ -364,6 +364,12 @@ fn interrupted_copy() {
         LostLink,
         OtherSave,
         OtherSource,
+        Waiting,
+        NextPrepared,
+        NextPublished,
+        NextConfirmed,
+        ThirdGeneration,
+        OtherPlayer,
     }
     use At::*;
 
@@ -378,8 +384,9 @@ fn interrupted_copy() {
     ours.takes(ours.one("a ring"), ours.room(TAKER));
     ours.is_kept(body).unwrap();
     let rest = ours.copy().unwrap();
-    let player = |name: &str, owns| {
+    let player = |name: &str, owns, mana| {
         let mut person = plain_character(name);
+        person.points.mana = mana;
         if owns {
             let mut ring = item(1, -1);
             ring.short = b"a ring".to_vec();
@@ -391,9 +398,11 @@ fn interrupted_copy() {
             .0;
         away::write(&ours.world, save).unwrap().to_bytes().unwrap()
     };
-    let has = player("Ann", true);
-    let bare = player("Ann", false);
-    let other = player("Ben", false);
+    let has = player("Ann", true, 11);
+    let paid = player("Ann", true, 7);
+    let bare = player("Ann", false, 11);
+    let other = player("Ben", false, 7);
+    assert_ne!(has, paid);
     for (tag, before, after) in [
         ("death", None, Some(&ring)),
         ("taking", Some(&full), Some(rest)),
@@ -404,7 +413,7 @@ fn interrupted_copy() {
         let removing = after.is_none();
         let copy = after.map_or(&[][..], Vec::as_slice);
         {
-            use machine::install::handover::{Body, save_with_corpse};
+            use machine::install::handover::{Body, Completion, save_with_corpse};
             use rules::install::collection::Owner;
             use rules::name::FileName;
 
@@ -428,7 +437,11 @@ fn interrupted_copy() {
                     previous: &earlier,
                     remaining: None,
                 };
-                let refused = save_with_corpse(&lib, &name, next, obsolete).unwrap();
+                let Completion::Settled(refused) =
+                    save_with_corpse(&lib, &name, next, obsolete).unwrap()
+                else {
+                    panic!("accepted an obsolete transfer");
+                };
                 assert_eq!(refused.owner, Owner::Previous);
                 assert!(refused.prepared.is_some());
                 assert_eq!(&fs::read(&main).unwrap(), old);
@@ -452,7 +465,11 @@ fn interrupted_copy() {
                 lib.join("panic.d/ann"),
             ] {
                 fs::write(&candidate, old).unwrap();
-                let refused = save_with_corpse(&lib, &name, next, change()).unwrap();
+                let Completion::Settled(refused) =
+                    save_with_corpse(&lib, &name, next, change()).unwrap()
+                else {
+                    panic!("accepted a competing save");
+                };
                 assert_eq!(refused.owner, Owner::Previous);
                 assert!(refused.prepared.is_some());
                 ready(&lib).unwrap();
@@ -464,7 +481,10 @@ fn interrupted_copy() {
                 }
                 fs::remove_file(candidate).unwrap();
             }
-            let saved = save_with_corpse(&lib, &name, next, change()).unwrap();
+            let Completion::Settled(saved) = save_with_corpse(&lib, &name, next, change()).unwrap()
+            else {
+                panic!("unexpected refusal of cleanup");
+            };
             assert_eq!(saved.owner, Owner::Transferred);
             assert!(saved.prepared.is_none() && saved.first.is_none());
             ready(&lib).unwrap();
@@ -495,7 +515,25 @@ fn interrupted_copy() {
             LostLink,
             OtherSave,
             OtherSource,
+            Waiting,
+            NextPrepared,
+            NextPublished,
+            NextConfirmed,
+            ThirdGeneration,
+            OtherPlayer,
         ] {
+            let owing = matches!(
+                cut,
+                Waiting
+                    | NextPrepared
+                    | NextPublished
+                    | NextConfirmed
+                    | ThirdGeneration
+                    | OtherPlayer
+            );
+            if dying && owing {
+                continue;
+            }
             let root = scratch("retained-copy");
             let lib = root.join("lib");
             let players = lib.join("players.d");
@@ -513,6 +551,9 @@ fn interrupted_copy() {
             }
             let active = players.join(format!(".giving-{tag}-ann"));
             let done = players.join(format!(".giving-done-{tag}-ann"));
+            let owed = players.join(format!(".giving-owed-{tag}-ann"));
+            let successor = players.join(".successor");
+            let alias = main.with_extension("succeeding");
             let owner = players.join(".owner");
             let staged = players.join(".residual");
             let a = target.with_extension("taking");
@@ -580,6 +621,39 @@ fn interrupted_copy() {
                 }
             }
             assert!(ready(&lib).is_err());
+            if owing {
+                fs::rename(&active, &owed).unwrap();
+                if cut != Waiting {
+                    fs::write(&successor, &paid).unwrap();
+                    fs::hard_link(&successor, &alias).unwrap();
+                }
+                if matches!(cut, NextPublished | NextConfirmed | OtherPlayer) {
+                    fs::rename(&alias, &main).unwrap();
+                }
+                if cut == NextConfirmed {
+                    fs::rename(&successor, &owed).unwrap();
+                }
+                if cut == ThirdGeneration {
+                    // Neither the old nor the staged inode, despite
+                    // having exactly the bytes of a legitimate save.
+                    fs::remove_file(&main).unwrap();
+                    fs::write(&main, &has).unwrap();
+                } else if cut == OtherPlayer {
+                    fs::write(&main, &other).unwrap();
+                }
+                if matches!(cut, ThirdGeneration | OtherPlayer) {
+                    assert!(recover_saves(&root).is_err(), "{tag} {cut:?}");
+                    assert!(ready(&lib).is_err());
+                    assert!(owed.try_exists().unwrap() && successor.try_exists().unwrap());
+                    assert_eq!(&fs::read(source).unwrap(), before.unwrap());
+                    if cut == ThirdGeneration {
+                        fs::remove_file(&main).unwrap();
+                        fs::hard_link(&owed, &main).unwrap();
+                    } else {
+                        fs::write(&main, &paid).unwrap();
+                    }
+                }
+            }
             let person = if dying { &staged } else { &active };
             match cut {
                 Truncated => fs::write(&staged, [0]).unwrap(),
@@ -611,7 +685,13 @@ fn interrupted_copy() {
                 }
             }
             let expected = if committed { after } else { before };
-            let saved = if committed { next } else { old };
+            let saved = if matches!(cut, NextPublished | NextConfirmed | OtherPlayer) {
+                &paid
+            } else if committed {
+                next
+            } else {
+                old
+            };
             for _ in 0..2 {
                 let _ = recover_saves(&root).unwrap();
                 ready(&lib).unwrap();
@@ -624,7 +704,9 @@ fn interrupted_copy() {
                 if let Some(copy) = expected {
                     assert_eq!(&fs::read(&file).unwrap(), copy);
                 }
-                for name in [&active, &done, &owner, &staged, &a, &b] {
+                for name in [
+                    &active, &done, &owner, &staged, &a, &b, &owed, &successor, &alias,
+                ] {
                     assert!(!name.try_exists().unwrap(), "{tag} {cut:?}");
                 }
             }

@@ -44,6 +44,10 @@ fn outside_delivery(
     let _ = handover::resume_delivery(&files.lib, |_, _, _| Ok(())); //~ one-collection
 }
 
+fn outside_corpse(owed: machine::install::handover::Owed, to: &FileName) {
+    let _ = owed.continue_corpse_save(to, b""); //~ one-collection
+}
+
 fn forge_a_save(saves: &mut game::pulse::recording::SaveOutcomes) {
     saves.record_save_outcome(None); //~ one-collection
     let _ = game::pulse::recording::SaveOutcomes::settled_saves(saves); //~ one-collection
