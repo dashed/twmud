@@ -42,7 +42,7 @@ fn outside_delivery(
     let _ = Files::keep_delivery(files, other, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
     let _ = handover::deliver(&files.lib, Target::Player, to, to, b"", b""); //~ one-collection
     let _ = handover::save_with_corpse(&files.lib, to, b"", handover::Body::Death(b"")); //~ one-collection
-    let _ = handover::resume_delivery(&files.lib, |_, _, _| Ok(())); //~ one-collection
+    let _ = handover::resume_delivery(&files.lib, |_, _, _| Ok(()), |_, _, _, _| Ok(())); //~ one-collection
 }
 
 fn outside_cleaning(owed: machine::install::handover::Owed, to: &FileName) {

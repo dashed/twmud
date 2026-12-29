@@ -60,6 +60,7 @@
 mod alone;
 mod corpse;
 mod items;
+pub mod mail;
 mod note;
 mod pass;
 #[cfg(kani)]

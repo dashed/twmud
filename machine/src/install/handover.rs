@@ -300,6 +300,7 @@ fn attempt<T: Files<Error = io::Error>>(
 pub fn resume_delivery(
     lib: &Path,
     check: impl Fn(&FileName, &Path, Option<&Path>) -> io::Result<()>,
+    check_letter: impl FnOnce(&FileName, &FileName, &Path, Option<&Path>) -> io::Result<()>,
 ) -> io::Result<()> {
     let Some(names) = order_pending(lib)? else {
         return Ok(());
@@ -318,10 +319,18 @@ pub fn resume_delivery(
         // Validate both images before publishing either. A draft can
         // still be incomplete and must never be treated as a decision.
         let given = disk.0.giver.linked_or_saved()?;
+        let primary = disk.0.recipient.place.name.clone();
         let getting = disk.0.recipient.delivery_image(given)?;
         check(&names.from, &disk.0.giver.place.new, None)?;
-        if matches!(names.kind, Target::Player) {
-            check(&names.to, getting, None)?;
+        match names.kind {
+            Target::Player => {
+                check(&names.to, getting, None)?;
+            }
+            Target::Letters => {
+                // The old mailbox, if any, survives only until the recipient swap.
+                let previous = (getting != primary.as_path()).then_some(primary.as_path());
+                check_letter(&names.from, &names.to, getting, previous)?;
+            }
         }
     }
     match link::settle(&mut disk, names.decided) {

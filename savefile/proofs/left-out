@@ -19,3 +19,6 @@ savefile::whole::_
 savefile::alone::_
 # The copy of a corpse. The same holds for it: it has another heading, and then the items of a save.
 savefile::corpse::_
+# The mail envelope uses the standalone item reader. The letter tests compare
+# the envelope to mail.c. It is outside the claims about character saves.
+savefile::mail::_

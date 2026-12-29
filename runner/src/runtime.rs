@@ -465,7 +465,7 @@ pub fn recover_saves(dir: &Path) -> Result<Recovery> {
     // Finish any delivery first. The names of a player in a move can
     // still refer to the same file. Neither can
     // be recovered as a separate save until the transfer is settled.
-    machine::install::handover::resume_delivery(&lib, check_transfer)
+    machine::install::handover::resume_delivery(&lib, check_transfer, check_letter_transfer)
         .context("finishing an interrupted transfer between two files")?;
     let _ = machine::install::collection::resume(&lib, check_player_transfer)
         .context("finishing an interrupted collection of letters")?;
@@ -540,6 +540,31 @@ fn check_player_transfer(who: &rules::name::FileName, player: &Path) -> io::Resu
     let name = saved.save().character.names.name.as_bytes();
     if rules::name::FileName::of(name).as_ref() != Some(who) || !saved.notes().is_empty() {
         return Err(invalid());
+    }
+    Ok(())
+}
+
+fn check_letter_transfer(
+    from: &rules::name::FileName,
+    to: &rules::name::FileName,
+    path: &Path,
+    previous: Option<&Path>,
+) -> io::Result<()> {
+    let invalid = || io::Error::other("invalid interrupted letter");
+    // A mailbox can hold many letters, including those from before this delivery.
+    let bytes = regular_bytes(path, u64::MAX)?.ok_or_else(invalid)?;
+    let letter = savefile::mail::posted(&bytes).map_err(|_| invalid())?;
+    if rules::name::FileName::of(letter.from).as_ref() != Some(from)
+        || rules::name::FileName::of(letter.to).as_ref() != Some(to)
+    {
+        return Err(invalid());
+    }
+    if let Some(previous) = previous {
+        let bytes = regular_bytes(previous, u64::MAX)?.unwrap_or_default();
+        let old = savefile::mail::read(&bytes).map_err(|_| invalid())?;
+        if letter.earlier != old.whole {
+            return Err(invalid());
+        }
     }
     Ok(())
 }
@@ -823,6 +848,10 @@ fn gather_evidence(players: &Path) -> io::Result<Evidence> {
 /// The contents of `path` if it is a file, not a link, and no longer than any save.
 /// One open and one fstat(2): recovery calls this for every save at every start.
 fn save_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    regular_bytes(path, LONGEST as u64)
+}
+
+fn regular_bytes(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     let mut file = match OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -835,10 +864,12 @@ fn save_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
         Err(e) => return Err(e),
     };
     let meta = file.metadata()?;
-    if !meta.is_file() || meta.len() > LONGEST as u64 {
+    if !meta.is_file() || meta.len() > limit {
         return Ok(None);
     }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    let mut bytes = Vec::new();
+    let size = usize::try_from(meta.len()).map_err(io::Error::other)?;
+    bytes.try_reserve_exact(size).map_err(io::Error::other)?;
     io::Read::read_to_end(&mut file, &mut bytes)?;
     Ok(Some(bytes))
 }

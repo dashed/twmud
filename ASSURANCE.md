@@ -1267,6 +1267,13 @@ player who goes on changing, and may promise this and no more:
   For a committed gift both player saves must decode without warnings and name their owners.
   A committed letter needs the same check for the sender. The recipient’s file must be present
   once its private copy is retired. The surviving name cannot prove the identity of a replacement.
+  The launcher and the game share `savefile::mail`. The last letter of a committed post must
+  name both parties and match what the writer produces from the enclosed item and date.
+  Until the mailbox changes, all earlier complete letters must match the old mailbox byte for byte.
+  The old mailbox can end in a partial letter or contain unreadable items. After publication
+  the receipt alone cannot distinguish another valid letter between the same two players.
+  The C++ comparisons cover the envelope. The Lean proofs of character saves exclude it,
+  as they do the separate item and corpse formats. This move changes no character theorem.
   The letter story exercises the launcher before and after the swap, including a mailbox
   still present with a delivered save. The file adapter assumes the library lock, hard links
   on the same filesystem and successful folder flushes. Play stops if ownership stays unresolved.

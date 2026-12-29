@@ -1050,6 +1050,7 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
     enum Cut {
         Draft,
         BothStaged,
+        EarlierLetters,
         OtherPayer,
         OtherReader,
         Recipient,
@@ -1065,12 +1066,16 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
         for cut in [
             Draft,
             BothStaged,
+            EarlierLetters,
             OtherPayer,
             OtherReader,
             Recipient,
             Retiring,
             Ordinary,
         ] {
+            if cut == EarlierLetters && matches!(kind, Target::Player) {
+                continue;
+            }
             let root = scratch("two-files");
             let lock = tw::runtime::DirLock::acquire(&root).unwrap();
             let lib = root.join("lib");
@@ -1086,6 +1091,24 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
             }
             fs::write(&giver.name, &before).unwrap();
             fs::write(&player.name, old).unwrap();
+            let mut mailbox = Vec::new();
+            if cut == EarlierLetters {
+                // A whole old letter may contain an unreadable item. It
+                // stays byte for byte. An unfinished one is left behind.
+                let first = file::add(&[], b"Cid", b"oldname", -1, &Item::default()).unwrap();
+                mailbox.extend_from_slice(&first);
+                let item = file::read(&first).unwrap().letters[0].item;
+                let at = first.len() - item.len();
+                mailbox[at] ^= 0xff;
+                assert!(game::save::read_item(&mailbox[at..]).is_err());
+                fs::write(&target, [mailbox.as_slice(), b"3054"].concat()).unwrap();
+                mailbox.extend_from_slice(getting);
+            }
+            let getting = if cut == EarlierLetters {
+                mailbox.as_slice()
+            } else {
+                getting
+            };
             if cut == Ordinary {
                 let done = handover::deliver(&lib, kind, &ann, &ben, giving, getting).unwrap();
                 assert_eq!(done.owner, Owner::Transferred);
@@ -1154,7 +1177,83 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
                     damaged("bad sender", &receipt, giving, delivered);
                     if matches!(kind, Target::Player) {
                         damaged("bad recipient", &staged, delivered, giving);
+                    } else {
+                        // Only the final letter was added by this delivery.
+                        let read = file::read(getting).unwrap();
+                        let [one] = read.letters.as_slice() else {
+                            panic!("one new letter")
+                        };
+                        let (item, _) = game::save::read_item(one.item).unwrap();
+                        let mut damaged = getting.to_vec();
+                        let at = damaged.len() - one.item.len();
+                        damaged[at] ^= 0xff;
+                        let mut short = getting.to_vec();
+                        short.pop().unwrap();
+                        // The old reader accepts a space in place of leading zero.
+                        // A new delivery always writes ten decimal digits.
+                        let mut spaced = getting.to_vec();
+                        let size = at - b"0000000000\n".len();
+                        assert_eq!(spaced[size], b'0');
+                        spaced[size] = b' ';
+                        assert_eq!(file::read(&spaced).unwrap().letters, read.letters);
+                        for (reason, image) in [
+                            ("short envelope", short),
+                            ("changed length field", spaced),
+                            ("bad enclosed item", damaged),
+                            (
+                                "wrong letter writer",
+                                file::add(&[], b"Cid", b"ben", 0, &item).unwrap(),
+                            ),
+                            (
+                                "wrong mailbox",
+                                file::add(&[], b"Ann", b"cid", 0, &item).unwrap(),
+                            ),
+                        ] {
+                            fs::write(&staged, &image).unwrap();
+                            refuses(reason, "invalid interrupted letter");
+                            assert_eq!(fs::read(&receipt).unwrap(), giving);
+                            assert_eq!(fs::read(&giver.name).unwrap(), before);
+                            assert_eq!(fs::read(&staged).unwrap(), image);
+                            assert!(!target.try_exists().unwrap());
+                        }
+                        // This previous letter even has the same two names.
+                        // A truncation exactly on its boundary still loses the new one.
+                        let prior = file::add(&[], b"Ann", b"ben", 73, &Item::default()).unwrap();
+                        fs::write(&target, &prior).unwrap();
+                        // Another well-formed earlier letter of the same length.
+                        let other = file::add(&[], b"Ann", b"ben", 74, &Item::default()).unwrap();
+                        assert_eq!(other.len(), prior.len());
+                        for (reason, image) in [
+                            ("absent last letter", prior.clone()),
+                            (
+                                "overwritten earlier letter",
+                                [other.as_slice(), getting].concat(),
+                            ),
+                            (
+                                "two new letters",
+                                [prior.as_slice(), getting, getting].concat(),
+                            ),
+                        ] {
+                            fs::write(&staged, &image).unwrap();
+                            refuses(reason, "invalid interrupted letter");
+                            assert_eq!(fs::read(&receipt).unwrap(), giving);
+                            assert_eq!(fs::read(&giver.name).unwrap(), before);
+                            assert_eq!(fs::read(&staged).unwrap(), image);
+                            assert_eq!(fs::read(&target).unwrap(), prior);
+                        }
+                        fs::remove_file(&target).unwrap();
+                        fs::write(&staged, getting).unwrap();
                     }
+                }
+                if matches!(kind, Target::Letters) && matches!(cut, Recipient | Retiring) {
+                    // After either swap, even a correctly linked public
+                    // file can have lost the end of its promised letter.
+                    let cut_off = &getting[..getting.len() - 1];
+                    fs::write(&target, cut_off).unwrap();
+                    refuses("already published", "invalid interrupted letter");
+                    assert_eq!(fs::read(&target).unwrap(), cut_off);
+                    assert_eq!(fs::read(&receipt).unwrap(), giving);
+                    fs::write(&target, getting).unwrap();
                 }
                 if cut == Recipient {
                     // Neither the private delivery alias nor the intended primary.
