@@ -1,3 +1,4 @@
+// The older, independent writes. The two-file decision is in kept.spock.
 // The copy of the last corpse of a player. Whoever dies is saved without what they had, and that is in
 // their corpse, which is in the memory of the server only. So a file has a copy of the last corpse, and the
 // corpse lies there again after the next start, with all that was in it. Nothing comes back that somebody
@@ -11,8 +12,8 @@
 // The disk can refuse to let go of the copy (`refused`). Saves are written all the same, and each of them asks
 // again, until the copy is gone. A flush that fails counts as a refusal: nobody knows then what is there.
 //
-// What is not here: a kill between the copy and the save of whoever died, as two files cannot change at the
-// same time, and a kill while the disk refuses. What goes from hand to hand or is dropped can be in an older
+// The positive models take the death writes together and assume another retry after a refusal.
+// both_saves_after_refusal removes the latter assumption. A thing handed on or dropped can be in an older
 // save of somebody else: see spec/letters.spock. How a file is replaced or removed is in spec/install.spock and
 // `rules::install`.
 //
@@ -48,7 +49,8 @@ type Fault =
     // The disk has refused, and nobody asks again.
     | NotAskedAgain
     // The folder is not flushed when the copy goes.
-    | NotFlushed;
+    | NotFlushed
+    | RestartWithBoth;
 
 const FAULT: Fault;
 
@@ -215,7 +217,7 @@ impl Game {
 
     // It was killed or lost its power, whenever that was. Everybody comes back as they were saved.
     action starts_again(self, power_is_lost: Bool) -> Game {
-        require !self.refused;
+        require !self.refused || FAULT == RestartWithBoth;
         let file = if power_is_lost { self.file | self.back } else { self.file };
         let copy = if power_is_lost { self.copy | self.back_with } else { self.copy };
         Self {
@@ -472,6 +474,14 @@ model bug_not_asked_again {
 model bug_not_flushed {
     ..last_corpse;
     const FAULT = NotFlushed;
+    invariants = [Game::is_once];
+    expect = invariant(Game::is_once);
+}
+
+// A disk error need not give the process another turn before it dies.
+model both_saves_after_refusal {
+    ..last_corpse;
+    const FAULT = RestartWithBoth;
     invariants = [Game::is_once];
     expect = invariant(Game::is_once);
 }

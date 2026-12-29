@@ -1,0 +1,342 @@
+// Driven in neither server: #15 and #18 track the connection to the file
+// operations. This is the contract for the proposed transfer. The ordinary
+// writers still make separate decisions, as in `spec/last_corpse.spock`.
+//
+// One group of persisted items. A Thing is an instance, whatever its prototype.
+// The three sets are the victim before death, the body and the next player. A
+// pickup can include a subset, including all the contents of a bag. A replacement
+// with nothing left means removal. This is a projection onto ownership, without
+// a representation of nesting or simultaneously running, independent transfers.
+//
+// A prepared pair records both final images under private names. Publishing the
+// recipient decides the transfer. From then on the source must be changed, even
+// after an error on the way out. Both names can contain the item until then, but
+// neither is admitted. No successful retry, even after a process kill, may undo
+// the decision. Releasing the lock requires finishing the two retirements.
+//
+// An interrupted operation can fail before or after its effect. Here a public
+// change stands for the observed outcome after the directory is flushed. This
+// does not model power loss. For the individual operations see install.spock.
+
+type Thing;
+
+type Stage =
+    | Ready
+    | Prepared
+    | Published
+    | Both
+    | Retiring;
+
+type Fault =
+    | NoFault
+    | RemovesFirst
+    | ForgetTooSoon
+    | OpensOnError
+    | ForgetsTheRest
+    | IgnoresRetry;
+
+const FAULT: Fault;
+
+struct Pair {
+    // The public contents at each role in a death and later pickup.
+    before: Set<Thing>,
+    corpse: Set<Thing>,
+    after: Set<Thing>,
+    // Something picked up but not yet part of a save.
+    picked: Set<Thing>,
+    // The two private images, made from the very same transfer.
+    new_corpse: Set<Thing>,
+    new_player: Set<Thing>,
+    dying: Bool,
+    stage: Stage,
+    stopped: Bool,
+    unread: Bool,
+    // Only the specification reads these. A decision changes the owner once.
+    died: Bool,
+    kept: Set<Thing>,
+}
+
+impl Pair {
+    action init() -> Pair {
+        Pair {
+            before: {t for t: Thing},
+            corpse: {},
+            after: {},
+            picked: {},
+            new_corpse: {},
+            new_player: {},
+            dying: false,
+            stage: Ready,
+            stopped: false,
+            unread: false,
+            died: false,
+            kept: {},
+        }
+    }
+
+    fn open(self) -> Bool {
+        !self.stopped && self.stage == Ready
+    }
+
+    action takes(self, t: Thing) -> Pair {
+        require self.open() && t in self.corpse && !(t in self.picked);
+        Self {
+            ..self,
+            picked: self.picked | {t},
+        }
+    }
+
+    action dies(self) -> Pair {
+        require self.open();
+        require exists t: Thing {
+            t in self.before
+        };
+        Self {
+            ..self,
+            new_corpse: self.before,
+            new_player: {},
+            dying: true,
+            stage: Prepared,
+        }
+    }
+
+    action saves(self) -> Pair {
+        require self.open();
+        require exists t: Thing {
+            t in self.picked
+        };
+        Self {
+            ..self,
+            new_corpse: if FAULT == ForgetsTheRest { {} } else { self.corpse - self.picked },
+            new_player: self.after | self.picked,
+            dying: false,
+            stage: Prepared,
+        }
+    }
+
+    // Only a new save can decide. A retry never guesses that it did.
+    action decides(self) -> Pair {
+        require self.stage == Prepared && !self.stopped;
+        Self {
+            ..self,
+            // The first publication moves ownership. Cleanup comes later.
+            before: if FAULT == RemovesFirst && self.dying { {} } else { self.before },
+            corpse: if self.dying && FAULT != RemovesFirst { self.new_corpse } else { self.corpse },
+            after: if self.dying { self.after } else { self.new_player },
+            stage: Published,
+            died: self.died || self.dying,
+            kept: if self.dying { self.kept } else { self.kept | self.picked },
+        }
+    }
+
+    fn finish_one(self) -> Pair {
+        match self.stage {
+            Ready => self,
+            Prepared => Self {
+                ..self,
+                new_corpse: {},
+                new_player: {},
+                stage: Ready,
+            },
+            Published => Self {
+                ..self,
+                before: if self.dying { self.new_player } else { self.before },
+                corpse: if self.dying { self.corpse } else { self.new_corpse },
+                stage: Both,
+            },
+            Both => Self {
+                ..self,
+                new_player: if self.dying { {} } else { self.new_player },
+                new_corpse: if self.dying { self.new_corpse } else { {} },
+                stage: Retiring,
+            },
+            Retiring => Self {
+                ..self,
+                new_player: {},
+                new_corpse: {},
+                stage: Ready,
+            },
+        }
+    }
+
+    // Live and startup retries do the same work. A private target without a
+    // decision is abandoned. The old player and corpse still own their items.
+    action advances(self) -> Pair {
+        require self.stage != Ready;
+        let done = self.finish_one();
+        Self {
+            ..done,
+            picked: if done.stage == Ready { {} } else { self.picked },
+        }
+    }
+
+    // A kill or a failed read is possible even during cleanup or recovery.
+    // The only memory lost is the selection that did not become durable.
+    action interrupted(self) -> Pair {
+        let lost = FAULT == ForgetTooSoon && self.stage == Published;
+        Self {
+            ..self,
+            picked: {},
+            stopped: true,
+            stage: if lost { Ready } else { self.stage },
+        }
+    }
+
+    action restore_fails(self) -> Pair {
+        require self.stopped;
+        Self {
+            ..self,
+            stopped: FAULT != OpensOnError,
+            unread: true,
+        }
+    }
+
+    // One uninterrupted retry is enough. Finish the source change if needed
+    // and retire the private names, leaving the decision until last.
+    fn recovered(self) -> Pair {
+        let files = self.finish_one().finish_one().finish_one();
+        Self {
+            ..files,
+            picked: {},
+            stopped: FAULT == IgnoresRetry && self.stopped,
+            unread: false,
+        }
+    }
+
+    action starts(self) -> Pair {
+        require self.stopped;
+        self.recovered()
+    }
+
+    action next(self) -> Pair {
+        any {
+            any t: Thing { self.takes(t), },
+            self.dies(),
+            self.saves(),
+            self.decides(),
+            self.advances(),
+            self.interrupted(),
+            self.restore_fails(),
+            self.starts(),
+        }
+    }
+
+    fn right_owners(self) -> Bool {
+        all t: Thing {
+            ((t in self.before) == !self.died)
+            && ((t in self.corpse) == (self.died && !(t in self.kept)))
+            && ((t in self.after) == (t in self.kept))
+            && (t in self.kept ==> self.died)
+        }
+    }
+
+    // Check exactly who gets each instance after any prefix, including the
+    // prefix that ends in an error or another failed attempt at startup.
+    fn recovery_finishes(self) -> Bool {
+        let files = self.recovered();
+        files.open() && files.right_owners()
+    }
+
+    // Even when two public names have the item, at least one must have it.
+    fn every_item_can_be_found(self) -> Bool {
+        all t: Thing {
+            t in self.before || t in self.corpse || t in self.after
+        }
+    }
+
+    fn readers_get_one_owner(self) -> Bool {
+        self.open() ==> self.right_owners()
+    }
+
+    fn the_selection_belongs_to_the_corpse(self) -> Bool {
+        self.stage == Ready
+        ==> (
+            all t: Thing {
+                t in self.picked ==> t in self.corpse
+            }
+        )
+    }
+
+    fn blocked_on_error(self) -> Bool {
+        self.unread ==> self.stopped
+    }
+
+    fn ready_to_commit(self) -> Bool {
+        self.stage == Prepared
+        && !self.stopped
+        ==> (
+            all t: Thing {
+                if self.dying {
+                    !self.died && t in self.new_corpse && !(t in self.new_player)
+                } else {
+                    self.died
+                    && (t in self.picked ==> t in self.corpse)
+                    && ((t in self.new_corpse) == (t in self.corpse && !(t in self.picked)))
+                    && ((t in self.new_player) == (t in self.after || t in self.picked))
+                }
+            }
+        )
+    }
+}
+
+model any_contents {
+    const FAULT = NoFault;
+    init = Pair::init;
+    next = Pair::next;
+    inductive = [
+        Pair::recovery_finishes,
+        Pair::every_item_can_be_found,
+        Pair::readers_get_one_owner,
+        Pair::blocked_on_error,
+        Pair::the_selection_belongs_to_the_corpse,
+        Pair::ready_to_commit,
+    ];
+    invariants = [
+        Pair::recovery_finishes,
+        Pair::every_item_can_be_found,
+        Pair::readers_get_one_owner,
+        Pair::blocked_on_error,
+    ];
+    deadlock = false;
+}
+
+model two_things {
+    ..any_contents;
+    inductive = [];
+    type Thing = {bag, ring};
+}
+
+model bug_early_cleanup {
+    ..two_things;
+    const FAULT = RemovesFirst;
+    invariants = [Pair::every_item_can_be_found];
+    expect = invariant(Pair::every_item_can_be_found);
+}
+
+model bug_lost_decision {
+    ..two_things;
+    const FAULT = ForgetTooSoon;
+    invariants = [Pair::recovery_finishes];
+    expect = invariant(Pair::recovery_finishes);
+}
+
+model bug_missing_residual {
+    ..two_things;
+    const FAULT = ForgetsTheRest;
+    invariants = [Pair::recovery_finishes];
+    expect = invariant(Pair::recovery_finishes);
+}
+
+model bug_skipped_retry {
+    ..two_things;
+    const FAULT = IgnoresRetry;
+    invariants = [Pair::recovery_finishes];
+    expect = invariant(Pair::recovery_finishes);
+}
+
+model bug_unchecked_restore {
+    ..two_things;
+    const FAULT = OpensOnError;
+    invariants = [Pair::blocked_on_error];
+    expect = invariant(Pair::blocked_on_error);
+}
