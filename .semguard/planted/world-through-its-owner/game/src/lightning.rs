@@ -105,7 +105,8 @@ fn planted_corpse(parts: &mut Parts<'_, impl Random>, corpse: Item, lost: Lost) 
     let _ = parts.world.lay_out(lost, corpse, 1, parts.random); //~ world-through-its-owner
 }
 fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
-    world.is_copied(corpse); //~ world-through-its-owner
+    world.is_copied(corpse, vec![corpse], Vec::new()); //~ world-through-its-owner
+    let _ = world.copy_image(); //~ world-through-its-owner
     let _ = world.stale_copy(); //~ world-through-its-owner
 }
 fn planted_dealer(stage: &mut impl Stage, who: CharacterId) {

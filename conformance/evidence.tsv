@@ -1048,6 +1048,13 @@ combat	live	suite	combat::gone::a_blow_ends_in_flight	ok	any
 combat	live	suite	combat::the_weapon_that_struck_snaps	ok	any
 combat	live	suite	combat::a_skill_breaks_the_weapon_that_struck	ok	any
 combat	live	suite	combat::to_consider_somebody_breaks_no_weapon	ok	any
+corpses	model	spec/continuation.spock	same_pickup	ok	any
+corpses	model	spec/continuation.spock	bug_other_holder	invariant(Save::only_that_share)	any
+corpses	model	spec/continuation.spock	bug_new_world	invariant(Save::only_that_share)	any
+corpses	model	spec/continuation.spock	bug_stale_pack	invariant(Save::only_that_share)	any
+corpses	model	spec/continuation.spock	bug_same_size	invariant(Save::only_that_share)	any
+corpses	model	spec/continuation.spock	bug_takes_more	invariant(Save::only_that_share)	any
+corpses	model	spec/continuation.spock	bug_same_name	invariant(Save::only_that_share)	any
 corpses	model	spec/last_corpse.spock	any_corpse	proved	any
 corpses	model	spec/last_corpse.spock	last_corpse	ok	any
 corpses	model	spec/last_corpse.spock	original_not_noted	invariant(Game::is_once)	any

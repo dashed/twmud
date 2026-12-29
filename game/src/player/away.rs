@@ -97,6 +97,10 @@ impl ToWrite {
         self.1.write(&self.save().items, out)
     }
 
+    pub(crate) fn packed(&self) -> Option<&crate::last_corpse::transfer::Packed> {
+        self.1.records()
+    }
+
     pub fn save(&self) -> &Save {
         self.0.save()
     }

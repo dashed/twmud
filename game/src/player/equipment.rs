@@ -5,12 +5,13 @@ use std::io::{self, Write};
 
 use super::item;
 use super::leave::NotPacked;
+use crate::last_corpse::transfer::Packed;
 use crate::save::{Holder, ItemIndex, Items, NotAdded};
 use crate::world::live::{At, Belonging, Place, Slot, World};
 use crate::world::text::Text;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Equipment(Vec<(usize, Detail)>);
+pub(super) struct Equipment(Vec<(usize, Detail)>, Option<Packed>);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Detail {
@@ -28,6 +29,14 @@ fn prefix(holder: Holder) -> &'static [u8] {
 }
 
 impl Equipment {
+    pub(super) fn for_player(world: &World, who: crate::world::live::CharacterId) -> Self {
+        Self(Vec::new(), Packed::for_player(world, who))
+    }
+
+    pub(super) fn records(&self) -> Option<&Packed> {
+        self.1.as_ref()
+    }
+
     /// putobject visits each kept container before its contents. An excluded
     /// item gets no record, but its equipment prefix or container still shows.
     pub(super) fn pack(
@@ -72,6 +81,9 @@ impl Equipment {
             }
             *lost += more;
             let index = items.add(holder, saved).map_err(NotPacked::Items)?;
+            if let Some(source) = &mut self.1 {
+                source.recorded(item);
+            }
             packed.push(Some(index));
         }
         Ok(())

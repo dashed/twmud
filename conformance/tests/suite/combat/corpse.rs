@@ -309,6 +309,7 @@ fn nothing_comes_back_twice() {
 #[test]
 fn a_copy_that_is_not_written_changes_nothing() {
     interrupted_copy();
+    the_actual_items_of_each_save();
     for (fault, is_there) in [
         (Fault::Fails(COPY.into()), false),
         (Fault::IsNotFlushed(COPY.into()), true),
@@ -782,6 +783,217 @@ fn interrupted_copy() {
             }
             fs::remove_dir_all(root).unwrap();
         }
+    }
+}
+
+/// One person takes a ring from a bag. Another takes the bag with
+/// a sword still in it. The order of their saves is independent.
+fn the_actual_items_of_each_save() {
+    use conformance::arrivals::arrival;
+    use conformance::playable::plain_character;
+    use conformance::world::{NOW, parts};
+    use game::last_corpse::transfer::pickup;
+    use game::player::{enter, save};
+    use game::random::generators::Generators;
+    use game::save::read_corpse;
+    use game::world::live::World;
+    use serde_json::json;
+    use spock_trace::{Spec, Trace};
+
+    let login = |ours: &mut Ours, name: &str| {
+        let bytes = plain_character(name).encode();
+        let file = game::save::read(&bytes).unwrap().exact().unwrap();
+        let mut rolls = Generators::at(NOW);
+        enter(
+            &mut parts(&mut ours.world, &mut rolls),
+            arrival(name.as_bytes()),
+            file,
+        )
+        .who
+    };
+    for restored in [false, true] {
+        let mut ours = Ours::default();
+        let corpse = ours.new_corpse(ROOM, "Dan", "a bag");
+        let bag = ours.one("a bag");
+        for name in ["a ring", "a sword"] {
+            let _ = ours.new_corpse(ROOM, "Other", name);
+            let item = ours.one(name);
+            ours.world.put(item, Place::Inside(bag)).unwrap();
+        }
+        ours.is_kept(corpse).unwrap();
+        if restored {
+            let _ = ours.restarts().unwrap();
+        }
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let cal = login(&mut ours, "propcal");
+        let bag = ours.one("a bag");
+        let ring = ours.one("a ring");
+        let sword = ours.one("a sword");
+        let world = &mut ours.world;
+        world.put(ring, Place::Carried(ann)).unwrap();
+        world.put(bag, Place::Carried(ben)).unwrap();
+
+        let first = save(world, ann, -2, NOW.0).unwrap().save;
+        let second = save(world, ben, -2, NOW.0).unwrap().save;
+        let unrelated = save(world, cal, -2, NOW.0).unwrap().save;
+        assert!(pickup(world, &unrelated).unwrap().is_none());
+        let a = pickup(world, &first).unwrap().unwrap();
+        let b = pickup(world, &second).unwrap().unwrap();
+        assert_eq!(a.images().0, b.images().0);
+        let rest = read_corpse(a.images().1.unwrap()).unwrap();
+        let mut entries = rest.things();
+        let (root, _, _) = entries.next().unwrap();
+        let (inside, parent, item) = entries.next().unwrap();
+        assert_eq!(parent, Some(root));
+        assert_eq!(item.short_description.as_bytes(), b"a bag");
+        let (_, parent, item) = entries.next().unwrap();
+        assert_eq!(parent, Some(inside));
+        assert_eq!(item.short_description.as_bytes(), b"a sword");
+        assert!(entries.next().is_none());
+        let rest = read_corpse(b.images().1.unwrap()).unwrap();
+        let mut entries = rest.things();
+        let (root, _, _) = entries.next().unwrap();
+        let (_, parent, item) = entries.next().unwrap();
+        assert_eq!(parent, Some(root));
+        assert_eq!(item.short_description.as_bytes(), b"a ring");
+        assert!(entries.next().is_none());
+
+        // Compare the reservation with what is being saved and what the
+        // character actually has now. The two calls after restart refer to
+        // a different snapshot even where all three numeric IDs recur.
+        let trace = Trace::new();
+        trace.init(json!({"allowed": false}));
+        let offers = |world: &World, who, origin, packed: &[ItemId], allowed: bool| {
+            let present = world.to_write_down(who);
+            let mut held = present
+                .iter()
+                .filter(|item| item.is_kept)
+                .map(|item| item.item);
+            let current =
+                held.clone().count() == packed.len() && held.all(|item| packed.contains(&item));
+            let another = packed.iter().any(|item| ![ring, bag, sword].contains(item));
+            trace.step(
+                "offers",
+                [
+                    who == ann,
+                    origin,
+                    current,
+                    packed.contains(&ring),
+                    packed.contains(&bag),
+                    packed.contains(&sword),
+                    another,
+                ],
+                json!({"allowed": allowed}),
+            );
+            allowed
+        };
+        assert!(offers(
+            world,
+            ann,
+            true,
+            &[ring],
+            a.still_theirs(world, &first)
+        ));
+        assert!(!offers(
+            world,
+            ben,
+            true,
+            &[bag, sword],
+            a.still_theirs(world, &second)
+        ));
+        let updated = save(world, ann, -2, NOW.0 + 1).unwrap().save;
+        assert!(offers(
+            world,
+            ann,
+            true,
+            &[ring],
+            a.still_theirs(world, &updated)
+        ));
+        world.put(ring, Place::Carried(ben)).unwrap();
+        world.put(bag, Place::Carried(ann)).unwrap();
+        let same_ring = save(world, ben, -2, NOW.0 + 1).unwrap().save;
+        assert!(!offers(
+            world,
+            ben,
+            true,
+            &[ring],
+            a.still_theirs(world, &same_ring)
+        ));
+        // Same actor, same number of items, different instance.
+        world.put(bag, Place::Carried(ben)).unwrap();
+        world.put(sword, Place::Carried(ann)).unwrap();
+        let other = save(world, ann, -2, NOW.0 + 1).unwrap().save;
+        assert!(!offers(
+            world,
+            ann,
+            true,
+            &[sword],
+            a.still_theirs(world, &other)
+        ));
+        world.put(sword, Place::Inside(bag)).unwrap();
+        world.put(bag, Place::Carried(ann)).unwrap();
+        world.put(ring, Place::Carried(ann)).unwrap();
+        world.put(bag, Place::Carried(ben)).unwrap();
+        world.put(sword, Place::Carried(ann)).unwrap();
+        let more = save(world, ann, -2, NOW.0 + 2).unwrap().save;
+        assert!(!offers(
+            world,
+            ann,
+            true,
+            &[ring, sword],
+            a.still_theirs(world, &more)
+        ));
+        assert!(!b.still_theirs(world, &second));
+        world.put(sword, Place::Inside(bag)).unwrap();
+        assert!(world.remove_item(ring).is_some());
+        let _ = ours.new_corpse(ROOM, "Other", "a ring");
+        let another = ours.one("a ring");
+        assert_ne!(another, ring);
+        ours.world.put(another, Place::Carried(ann)).unwrap();
+        let replacement = save(&mut ours.world, ann, -2, NOW.0 + 3).unwrap().save;
+        assert!(!offers(
+            &ours.world,
+            ann,
+            true,
+            &[another],
+            a.still_theirs(&ours.world, &replacement)
+        ));
+        assert!(!offers(
+            &ours.world,
+            ann,
+            true,
+            &[ring],
+            a.still_theirs(&ours.world, &first)
+        ));
+        let _ = ours.restarts().unwrap();
+        let new_ann = login(&mut ours, "propann");
+        let new_ring = ours.one("a ring");
+        ours.world.put(new_ring, Place::Carried(new_ann)).unwrap();
+        let after = save(&mut ours.world, new_ann, -2, NOW.0).unwrap().save;
+        if restored {
+            assert_eq!(ann, new_ann);
+            assert_eq!(ring, new_ring);
+        }
+        assert!(!offers(
+            &ours.world,
+            new_ann,
+            false,
+            &[new_ring],
+            a.still_theirs(&ours.world, &after)
+        ));
+        assert!(!offers(
+            &ours.world,
+            new_ann,
+            false,
+            &[ring],
+            a.still_theirs(&ours.world, &first)
+        ));
+        const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/continuation.spock");
+        Spec::new(SPEC, Some("same_pickup"))
+            .check(&trace)
+            .unwrap_or_else(|why| panic!("{why}\n{}", trace.text()));
+        assert!(ours.world.check().is_empty());
     }
 }
 

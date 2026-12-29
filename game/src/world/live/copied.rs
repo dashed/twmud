@@ -5,7 +5,16 @@
 //! [`AllItems`](super::all_items::AllItems), so it is noted there, whoever has moved it and why.
 //! [`last_corpse`](crate::last_corpse) has the file.
 
+use std::sync::Arc;
+
 use super::{ItemId, World};
+
+/// The file and the generation of every item in its original record order.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Snapshot {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) ids: Vec<ItemId>,
+}
 
 /// The world after a start knows of no copy: `saved_corpse` in db.player.c.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,8 +41,13 @@ pub struct Stale(());
 
 impl World {
     /// The file has a copy of this corpse now, and of nothing else.
-    pub(crate) fn is_copied(&mut self, corpse: ItemId) {
+    pub(crate) fn is_copied(&mut self, corpse: ItemId, ids: Vec<ItemId>, bytes: Vec<u8>) {
+        self.copy_image = Some(Arc::new(Snapshot { ids, bytes }));
         self.things.set_copied(Copied::Of(corpse));
+    }
+
+    pub(crate) fn copy_image(&self) -> Option<&Arc<Snapshot>> {
+        self.copy_image.as_ref()
     }
 
     /// Whether the copy has to go. So it is until [`has_tried`](World::has_tried) hears that it went.
@@ -50,7 +64,10 @@ impl World {
     /// Whoever has asked for the stale copy has tried to take it away.
     pub(crate) fn has_tried<E>(&mut self, Stale(()): Stale, done: Result<(), E>) {
         self.things.set_copied(match done {
-            Ok(()) => Copied::Nothing,
+            Ok(()) => {
+                self.copy_image = None;
+                Copied::Nothing
+            }
             Err(_) => Copied::Refused,
         });
     }

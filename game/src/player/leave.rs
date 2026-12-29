@@ -113,7 +113,7 @@ fn written(
             item
         })
     });
-    let mut list = Equipment::default();
+    let mut list = Equipment::for_player(world, who);
     let save = Save {
         character,
         items: items(world, to_save.has, &mut lost, omit, &mut list).map_err(CannotSave::Items)?,

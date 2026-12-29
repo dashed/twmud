@@ -76,6 +76,7 @@ pub use character::{
 };
 pub use character::{CurrentSkills, life, player};
 pub(crate) use character::{GuildEntry, MORGUE, Mark, Note, Nudge, lattimore, lessons};
+pub(crate) use copied::Snapshot;
 pub use copied::Stale;
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild, Team};
 pub(crate) use election::{CannotBegin, CannotNominate, CannotVote, Election};
@@ -130,6 +131,7 @@ pub struct World {
     by_number: RoomIndex,
     characters: Arena<Character>,
     things: AllItems,
+    copy_image: Option<std::sync::Arc<copied::Snapshot>>,
     places: Places,
     bodies: Bodies,
     asleep: Asleep,
@@ -335,6 +337,7 @@ impl World {
             by_number: RoomIndex::default(),
             characters: Arena::default(),
             things: AllItems::default(),
+            copy_image: None,
             places: Places::default(),
             bodies: Bodies::default(),
             away: Away::default(),

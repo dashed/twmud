@@ -36,6 +36,8 @@
 //!   have.
 //! - What somebody gave to the dead or dropped for them, and is still in their own older save.
 
+pub mod transfer;
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -130,7 +132,8 @@ pub fn keep<F: Corpses>(
     died_in: Option<RoomId>,
 ) -> Result<(), NotKept<F::Error>> {
     let Apart(()) = settle(world, files);
-    let bytes = write_corpse(&copy_of(world, corpse, died_in)?)?;
+    let (copy, ids) = copy_of(world, corpse, died_in)?;
+    let bytes = write_corpse(&copy)?;
     let done = install(&mut files.new_corpse(), &bytes);
     let is_there = match &done {
         Ok(_) => true,
@@ -142,7 +145,7 @@ pub fn keep<F: Corpses>(
         },
     };
     if is_there {
-        world.is_copied(corpse);
+        world.is_copied(corpse, ids, bytes);
     }
     done.map(drop).map_err(NotKept::Disk)
 }
@@ -151,7 +154,7 @@ fn copy_of<E>(
     world: &World,
     corpse: ItemId,
     died_in: Option<RoomId>,
-) -> Result<Corpse, NotKept<E>> {
+) -> Result<(Corpse, Vec<ItemId>), NotKept<E>> {
     let (mut saved, _) = item::to_save(world, corpse).ok_or(NotKept::Gone)?;
     saved.rent = RENT_IN_THE_COPY;
     let whose = world.item(corpse).and_then(|is| is.remains.as_ref());
@@ -162,10 +165,13 @@ fn copy_of<E>(
     let index = items.add(Holder::Carried, saved);
     let index = index.map_err(NotPacked::Items)?;
     let inside = world.kept_in(Place::Inside(corpse));
+    let mut ids = vec![corpse];
+    ids.extend(inside.iter().filter(|one| one.is_kept).map(|one| one.item));
     // Of a text that is too long for a save the rest is lost, as in every other.
     pack(world, inside, |_| Holder::In(index), &mut items, &mut 0)?;
     let room = room.map_or(NOWHERE, |room| room.number().0 as i32);
-    Corpse::new(room, name.unwrap_or_default(), items).ok_or(NotKept::Gone)
+    let corpse = Corpse::new(room, name.unwrap_or_default(), items).ok_or(NotKept::Gone)?;
+    Ok((corpse, ids))
 }
 
 /// Why no corpse comes back.
@@ -222,9 +228,10 @@ pub fn comes_back<F: Corpses>(
         let item = known_item(item, place, parts).map_err(NotBack::NoPlace)?;
         came.insert(index, item);
     }
-    let corpse = came.into_values().next();
+    let ids: Vec<_> = came.into_values().collect();
+    let corpse = ids.first().copied();
     if let Some(corpse) = corpse {
-        parts.world.is_copied(corpse);
+        parts.world.is_copied(corpse, ids, bytes);
     }
     Ok(corpse)
 }

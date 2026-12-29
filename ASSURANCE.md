@@ -1344,6 +1344,13 @@ player who goes on changing, and may promise this and no more:
   the lock and the identity checks. The launcher checks interrupted pairs on real files in
   `combat::corpse::a_copy_that_is_not_written_changes_nothing`. These checks do not prove
   the filesystem implementation, power loss or the game actions that produce the two files.
+  For the proposed pickup, the player save records the instances it serialized.
+  `spec/continuation.spock` checks permission to save the same share again. The
+  Rust comparison follows the actual holder, the saved copy and the set of items
+  through transfers and a restart. Item counts and descriptions alone cannot
+  identify the share. This check covers membership. It does not check whether an
+  item moved between bags or changed fields after packing. Play still uses the
+  original separate writes.
   The Everystate chart in `spec/custody` follows a death, a pickup with another
   item left behind, or an empty corpse. It keeps readers out while both files
   claim the same item. It requires a return to service given fair progress of
