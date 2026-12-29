@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -717,8 +717,31 @@ fn lines(text: &str) -> Result<Ran, String> {
     text.lines().map(line).collect()
 }
 
+/// The same host can make a number of separate reports for one commit.
+pub fn read_all(folders: &[PathBuf], commit: &str) -> Result<Vec<(On, Ran)>, String> {
+    let mut places = BTreeSet::new();
+    let mut books = BTreeSet::new();
+    let mut all = Vec::new();
+    for dir in folders {
+        let path = dir.canonicalize().map_err(|why| why.to_string())?;
+        if !places.insert(path) {
+            return Err(format!("{}: same folder twice", dir.display()));
+        }
+        all.push(read_folder(dir, commit, &mut books)?);
+    }
+    Ok(all)
+}
+
 /// Every log in `folder`, which must be about `commit`, and the system that they are from.
 pub fn folder(folder: &Path, commit: &str) -> Result<(On, Ran), String> {
+    read_folder(folder, commit, &mut BTreeSet::new())
+}
+
+fn read_folder(
+    folder: &Path,
+    commit: &str,
+    books: &mut BTreeSet<(On, String)>,
+) -> Result<(On, Ran), String> {
     let read =
         |path: &Path| fs::read_to_string(path).map_err(|why| format!("{}: {why}", path.display()));
     let about = read(&folder.join(COMMIT))?;
@@ -737,13 +760,29 @@ pub fn folder(folder: &Path, commit: &str) -> Result<(On, Ran), String> {
         return Err(format!("{}: expected one named system", folder.display()));
     }
     let mut ran = Vec::new();
+    let mut versions = BTreeSet::new();
     let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
     for entry in entries {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
         // What the properties say is another matter: see `properties`.
         if ![COMMIT, SYSTEM, properties::LOG, properties::REQUESTS].contains(&&*name) {
-            ran.extend(log(&name, &read(&path)?)?);
+            let observed = log(&name, &read(&path)?)?;
+            let mut here = BTreeSet::new();
+            for (id, _) in &observed {
+                if id.source == "tool" && !versions.insert(id.name.clone()) {
+                    return Err(format!("two versions of {} in one job", id.name));
+                }
+                // Rustdoc can emit several batches but each crate has a single
+                // ordinal series on each platform. A second log starts at #1 again.
+                if let Some(of) = id.source.strip_prefix(EXAMPLES)
+                    && here.insert(of.to_owned())
+                    && !books.insert((system, of.to_owned()))
+                {
+                    return Err(format!("more than one log for {of} on {system}"));
+                }
+            }
+            ran.extend(observed);
         }
     }
     Ok((system, ran))

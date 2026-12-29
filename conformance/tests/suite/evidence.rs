@@ -202,6 +202,30 @@ fn a_mac_knows_what_linux_has_shown() {
     let (wrong, _) = judge(&[(On::Macos, mac), of(On::Linux)]);
     assert_eq!(wrong.len(), 1, "{wrong:?}");
     assert!(wrong[0].contains(&test.name) && !wrong[0].contains("on linux"));
+
+    // Identical cargo results from two different systems are independent.
+    // On either system an ignored result never replaces a second execution.
+    let head = conformance::evidence::COLUMNS;
+    let text = format!("{head}\ncase\tlive\tsuite\tone\tok\tany\n");
+    let list = needs(&text).unwrap();
+    let pass = |host| (host, log("suite.txt", ONE).unwrap());
+    let skip = ONE.replace("one ... ok", "one ... ignored").replace(
+        "1 passed; 0 failed; 0 ignored",
+        "0 passed; 0 failed; 1 ignored",
+    );
+    for here in [On::Macos, On::Linux] {
+        let mut both = vec![pass(On::Linux), pass(On::Macos)];
+        for repeated in [On::Linux, On::Macos] {
+            both.push((repeated, log("suite.txt", &skip).unwrap()));
+            assert!(judge_all(&list, &both, here).0.is_empty());
+            both.push(pass(repeated));
+            let (wrong, _) = judge_all(&list, &both, here);
+            assert_eq!(wrong.len(), 1, "duplicate on {repeated} from {here}");
+            assert!(wrong[0].ends_with("suite one: reported more than once"));
+            assert_eq!(wrong[0].starts_with("on "), repeated != here);
+            let _ = both.pop();
+        }
+    }
 }
 
 /// No log on Linux shows what needs a Mac, so that it is still there at all is read from the source.
@@ -1244,6 +1268,36 @@ fn logs_of_another_commit_are_refused() {
     assert!(refused("6b0f9cc-dirty").contains("is about 6b0f9cc, and this"));
     fs::write(logs.join("notes"), "all went well").unwrap();
     assert!(refused("6b0f9cc").contains("notes: no log has a name like that"));
+    fs::remove_file(logs.join("notes")).unwrap();
+
+    // rustdoc numbers its examples within one log per crate on each system.
+    let other = scratch("logs");
+    let pair = [logs.clone(), other.clone()];
+    let read = |dirs: &[std::path::PathBuf]| conformance::evidence::read_all(dirs, "6b0f9cc");
+    let tool = "tool\tspock\t0.18.0\n";
+    for folder in &pair {
+        fs::write(folder.join("commit"), "6b0f9cc\n").unwrap();
+        fs::write(folder.join("tools.tsv"), tool).unwrap();
+        fs::write(folder.join("doc-tests.txt"), REFUSALS).unwrap();
+    }
+    fs::write(other.join("system"), "linux\n").unwrap();
+    assert_eq!(read(&pair).unwrap().len(), 2);
+    let changed = REFUSALS.replace("Id (line", "Other (line");
+    fs::write(other.join("doc-tests.txt"), &changed).unwrap();
+    fs::write(other.join("system"), "macos\n").unwrap();
+    let wrong = read(&pair).expect_err("split ordinal series");
+    assert!(wrong.contains("more than one log for game on macos"));
+    fs::write(logs.join("extra.txt"), &changed).unwrap();
+    assert!(refused("6b0f9cc").contains("more than one log for game on macos"));
+    fs::remove_file(logs.join("extra.txt")).unwrap();
+    fs::remove_file(other.join("doc-tests.txt")).unwrap();
+    assert_eq!(read(&pair).unwrap().len(), 2);
+    let wrong = read(&[other.clone(), other.clone()]).expect_err("same folder twice");
+    assert!(wrong.contains("same folder twice"));
+    fs::write(other.join("tools.tsv"), tool.repeat(2)).unwrap();
+    let wrong = read(&pair).expect_err("repeated tool in one job");
+    assert!(wrong.contains("two versions of spock in one job"));
+    fs::remove_dir_all(other).unwrap();
     fs::remove_dir_all(logs).unwrap();
 }
 

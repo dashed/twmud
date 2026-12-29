@@ -8,7 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use conformance::evidence::{On, folder, from_inventory, judge_all, may_be_slow, needs, too_slow};
+use conformance::evidence::{
+    On, from_inventory, judge_all, may_be_slow, needs, read_all, too_slow,
+};
 use conformance::{inventory, properties, repo};
 
 fn main() -> ExitCode {
@@ -54,8 +56,7 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     };
 
     let commit = commit()?;
-    let runs = folders.iter().map(|logs| folder(logs, &commit));
-    let runs = runs.collect::<Result<Vec<_>, _>>()?;
+    let runs = read_all(folders, &commit)?;
     let system = On::here();
     let (mut problems, report) = if let Some(path) = package {
         conformance::evidence::rehearsal::review(path, &commit, &rows, &needs, &runs)?
