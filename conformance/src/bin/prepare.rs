@@ -80,7 +80,7 @@ fn transfer(input: &Path, dir: &Path) {
         std::io::stdout().flush().unwrap();
         let reply = match bytes {
             Some(bytes) => token.continue_corpse_save(&next, &bytes),
-            None => unreachable!(),
+            None => token.finish_corpse_save(&next),
         };
         if next != name {
             assert!(matches!(

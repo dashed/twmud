@@ -470,7 +470,20 @@ impl Owed {
         player: &FileName,
         bytes: &[u8],
     ) -> Result<Completion, Blocked> {
-        if self.player != *player || bytes.is_empty() {
+        if bytes.is_empty() {
+            return Err(unexpected().into());
+        }
+        self.finish(player, Some(bytes))
+    }
+
+    /// The player has already been published. This cannot install
+    /// another save or acknowledge a new transfer.
+    pub fn finish_corpse_save(self, player: &FileName) -> Result<Completion, Blocked> {
+        self.finish(player, None)
+    }
+
+    fn finish(self, player: &FileName, successor: Option<&[u8]>) -> Result<Completion, Blocked> {
+        if self.player != *player {
             return Err(unexpected().into());
         }
         let lib = &self.lib;
@@ -500,14 +513,16 @@ impl Owed {
         }
         let mut next = files.successor();
         next.vacant()?;
-        let staged = next.place.new.clone();
-        files.stage_image(&staged, bytes)?;
-        next.link_from(&staged)?;
-        next.publish()?;
-        if !next.linked_or_saved()? {
-            return Err(unexpected().into());
+        if let Some(bytes) = successor {
+            let staged = next.place.new.clone();
+            files.stage_image(&staged, bytes)?;
+            next.link_from(&staged)?;
+            next.publish()?;
+            if !next.linked_or_saved()? {
+                return Err(unexpected().into());
+            }
+            files.reconcile()?;
         }
-        files.reconcile()?;
         let mut disk = Pair(files);
         let done = link::settle(&mut disk, true)
             .map(|(owner, first)| Finished {

@@ -45,6 +45,10 @@ fn outside_delivery(
     let _ = handover::resume_delivery(&files.lib, |_, _, _| Ok(())); //~ one-collection
 }
 
+fn outside_cleaning(owed: machine::install::handover::Owed, to: &FileName) {
+    let _ = owed.finish_corpse_save(to); //~ one-collection
+}
+
 fn outside_corpse(owed: machine::install::handover::Owed, to: &FileName) {
     let _ = owed.continue_corpse_save(to, b""); //~ one-collection
 }

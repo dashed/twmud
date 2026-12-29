@@ -306,7 +306,7 @@ fn observe(
             if wrong {
                 assert_eq!(next, None);
             } else if cleanup {
-                assert_eq!(next, Some("Clean"));
+                assert_eq!(next, Some("Clean"), "only cleanup may follow release");
                 steps.lines.insert(
                     i,
                     json!({"action": "Release", "state": {"refused": "none"}}),
@@ -434,6 +434,8 @@ fn every_handoff_reopens_with_one_owner() {
         None,
         Some(("Ann", Some(&t.paid[..]))),
         Some(("Ben", Some(&t.paid[..]))),
+        Some(("Ann", None)),
+        Some(("Ben", None)),
     ] {
         observe("empty", &t.bare, Some(ring), &t.has, None, update);
     }

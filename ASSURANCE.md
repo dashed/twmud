@@ -1328,7 +1328,9 @@ player who goes on changing, and may promise this and no more:
   claim the same item. It requires a return to service given fair progress of
   enabled recovery steps. The test `combat::corpse::custody::every_handoff_reopens_with_one_owner`
   compares actual file operations with this chart. It interrupts each publication
-  and checks the contents after recovery twice. For a further save it assumes
+  and checks the contents after recovery twice. After a refused cleanup, the holder
+  can finish it without issuing a new save. The trace distinguishes that permission
+  from permission to publish another save. For a further save it assumes
   the same player still holds the item. These checks cover one transfer under
   the library lock and process restart. They leave the surrounding game open.
   Why this is a part only: a thing can still be there a second time if somebody

@@ -52,6 +52,8 @@ bad(From, File, Line) :- ref(From, "machine::install::handover::save_with_corpse
   ships(From, _), From != "server::files::Files::keep_corpse_transfer".
 continue_copy(From, File, Line) :- rust:method_call(From, "continue_corpse_save", File, Line).
 continue_copy(From, File, Line) :- ref(From, To, _, File, Line), symbol(To, function, "continue_corpse_save").
+continue_copy(From, File, Line) :- rust:method_call(From, "finish_corpse_save", File, Line).
+continue_copy(From, File, Line) :- ref(From, To, _, File, Line), symbol(To, function, "finish_corpse_save").
 bad(From, File, Line) :- continue_copy(From, File, Line),
   ships(From, _), From != "server::files::Files::keep_corpse_transfer".
 bad(From, File, Line) :- ref(From, "machine::install::handover::resume_delivery", _, File, Line),
