@@ -1274,55 +1274,126 @@ fn a_hide_says_what_it_is_of() {
 /// there any more.
 #[test]
 fn a_copy_of_a_corpse_rots() {
-    let world = quiet_world("copies");
-    person(&world, MORTAL, |save| skilled(save, 0x7ff, 0..11, 50));
-    god(&world);
-    // A corpse lies there for five hours, which are 1,500 pulses.
-    let mut server = world.launch(Build::Normal, |command| World::hurry(command, 2_000));
-    assert!(server.wait_until_ready(), "{}", world.log());
-    let mut god = enter(&server, GOD);
+    use conformance::compare::START;
+    use conformance::lockstep::{Held, Outside};
 
-    // One spell in twenty makes a copy, which they hold then.
-    let clone = |god: &mut Client| {
-        for _ in 0..200 {
-            for command in ["purge", "load mob 3065", "slay beggar"] {
-                shown(god, command);
+    fn hear(held: &mut Held, who: usize, pulses: usize) -> String {
+        let mut said = String::new();
+        for _ in 0..pulses {
+            let report = held.pulse();
+            assert_eq!(report.ended, None);
+            said += &String::from_utf8_lossy(&report.heard[who].as_ref().unwrap().text);
+        }
+        said
+    }
+
+    fn watch(held: &mut Held, expected: [usize; 5]) {
+        const DISSOLVES: &str = "The corpse of a beggar dissolves.";
+        for (hour, count) in expected.into_iter().enumerate() {
+            let said = hear(held, 0, 300);
+            assert_eq!(
+                said.matches(DISSOLVES).count(),
+                count,
+                "hour {}: {said}",
+                hour + 1
+            );
+        }
+    }
+
+    fn login(held: &mut Held, who: usize, name: &str) {
+        held.connect(false);
+        expect(held, who, "wish to be known? ");
+        for (line, reply) in [
+            (name, "Password: "),
+            (PASSWORD, "PRESS RETURN: "),
+            ("", "Pick one: "),
+        ] {
+            held.send(who, line);
+            expect(held, who, reply);
+        }
+        answer(held, who, "1");
+    }
+
+    fn expect(held: &mut Held, who: usize, reply: &str) -> String {
+        let mut said = String::new();
+        for _ in 0..100 {
+            said += &hear(held, who, 1);
+            if said.contains(reply) {
+                return said;
             }
-            shown(god, &format!("restore {GOD}"));
-            let said = shown(god, "cast 'clone' corpse");
+        }
+        panic!("missing {reply}: {said}");
+    }
+
+    fn answer(held: &mut Held, who: usize, command: &str) -> String {
+        held.send(who, command);
+        held.send(who, "save");
+        expect(held, who, "Saving.")
+    }
+
+    // One spell in twenty makes a copy. Use the same draws and pulses each time.
+    fn clone(held: &mut Held) {
+        for _ in 0..200 {
+            for line in [
+                "purge",
+                "load mob 3065",
+                "slay beggar",
+                &format!("restore {GOD}"),
+            ] {
+                held.send(0, line);
+            }
+            let said = answer(held, 0, "cast 'clone' corpse");
             if said.contains("You clone") {
                 return;
             }
             assert!(said.contains("You fail to clone"), "{said}");
         }
         panic!("200 spells have failed");
+    }
+
+    let world = quiet_world("copies");
+    // Keep every room and load just the beggars below.
+    fs::write(
+        world.lib().join("tinyworld.zon"),
+        b"#1\nCopies~\n49999 30 6\nS\n$~\n",
+    )
+    .unwrap();
+    person(&world, MORTAL, |save| skilled(save, 0x7ff, 0..11, 50));
+    god(&world);
+    let outside = Outside {
+        time: START,
+        seed: 1,
     };
-    clone(&mut god);
-    let rots = |god: &mut Client, which: &str| {
-        let text = "The corpse of a beggar dissolves.";
-        let gone = god.wait_for(&[text], Duration::from_secs(60));
-        assert!(gone.is_some(), "{which} is still there");
-    };
-    rots(&mut god, "the first");
-    rots(&mut god, "the copy");
-    let has = shown(&mut god, "inventory");
+    let (mut held, _) = Held::start(&world, World::START_BUILD, outside, None);
+    login(&mut held, 0, GOD);
+    clone(&mut held);
+    // Each has its own timer. The carried copy also ages with the
+    // caster's belongings, so it dissolves two hours before the original.
+    watch(&mut held, [0, 0, 1, 0, 1]);
+    let has = answer(&mut held, 0, "inventory");
     assert!(!has.contains("corpse"), "{has}");
 
-    clone(&mut god);
-    shown(&mut god, "drop corpse");
-    let mut paladin = enter(&server, MORTAL);
-    until(&mut paladin, "aura decompose", &["You create a "]);
-    paladin.expect("breaks down all of the dead matter");
-    let seen = shown(&mut god, "look");
+    clone(&mut held);
+    answer(&mut held, 0, "drop corpse");
+    login(&mut held, 1, MORTAL);
+    let mut aura = answer(&mut held, 1, "aura decompose");
+    assert!(aura.contains("You create a "), "{aura}");
+    aura += &hear(&mut held, 1, 20);
+    assert!(
+        aura.contains("breaks down all of the dead matter"),
+        "{aura}"
+    );
+    let seen = answer(&mut held, 0, "look");
     assert!(!seen.contains("corpse"), "{seen}");
-    shown(&mut paladin, "aura decompose");
+    let off = answer(&mut held, 1, "aura decompose");
+    assert!(off.contains("De-activating decompose aura."), "{off}");
     // When this one goes, those two would have gone as well.
-    for command in ["load mob 3065", "slay beggar"] {
-        shown(&mut god, command);
-    }
-    rots(&mut god, "the last");
-    shown(&mut god, "look");
-    drop(server);
+    held.send(0, "load mob 3065");
+    answer(&mut held, 0, "slay beggar");
+    watch(&mut held, [0, 0, 0, 0, 1]);
+    let seen = answer(&mut held, 0, "look");
+    assert!(!seen.contains("corpse"), "{seen}");
+    held.stop();
     world.shows_commands("game::a_copy_of_a_corpse_rots");
     world.delete();
 }
