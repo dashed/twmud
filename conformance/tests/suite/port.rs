@@ -179,7 +179,7 @@ fn an_abort_saves_everybody_beside() {
             client
         });
         // An alarm is different. The game reports it and carries on.
-        server.signal(libc::SIGALRM);
+        ring_alarm(&server, build);
         clients[0].send("say these are my last words");
         clients[1].expect("my last words");
         let saves = || PLAYERS.map(|name| fs::read(world.save_path(name)).unwrap());
@@ -202,13 +202,27 @@ fn an_abort_saves_everybody_beside() {
         }
         assert_eq!(saves(), last, "{build:?}");
         let log = world.log();
-        assert!(log.contains("Signal received. Ignoring."), "{build:?}");
+        assert!(log.contains(ALARM), "{build:?}");
         assert!(
             log.contains("my last words"),
             "{build:?}: {}",
             tail(&log, 60)
         );
     });
+}
+
+const ALARM: &str = "Signal received. Ignoring.";
+
+// A pulse can read a command after it has already checked for alarms. Before asking the
+// server to end, let it take the alarm and show that it still takes commands afterwards.
+fn ring_alarm(server: &Server<'_>, build: Build) {
+    assert!(!server.world.log().contains(ALARM), "{build:?}");
+    server.signal(libc::SIGALRM);
+    let start = Instant::now();
+    while !server.world.log().contains(ALARM) {
+        assert!(start.elapsed() < Duration::from_secs(30), "{build:?}");
+        sleep(Duration::from_millis(50));
+    }
 }
 
 /// Whoever does no pulse any more is ended. Whoever does goes on, however long the processor works.
