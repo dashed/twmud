@@ -834,6 +834,10 @@ fn entries(dir: &Path) -> Result<Vec<String>> {
 }
 
 #[cfg(test)]
+#[path = "../tests/support/older.rs"]
+mod older;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::saves::tests::{end, file as file_of, first, item, set, tester};
@@ -1385,24 +1389,20 @@ mod tests {
 
     #[test]
     fn a_run_dir_made_by_an_older_tw_keeps_every_shipped_save() {
-        // What tw serve made before recovery existed: lib/ with the shipped players.d and
-        // gods.d (14 letter folders), no panic.d and no character-backups.
-        let repo_lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lib");
+        // Before recovery there were only 14 god folders and no backups.
         let tmp = TempDir::new("oldrun");
-        let run = tmp.path().join("run");
+        let run = tmp.path().join("game");
         fs::create_dir_all(run.join("logs")).unwrap();
-        fs::create_dir(run.join("lib")).unwrap();
-        for dir in ["players.d", "gods.d"] {
-            copy_tree(&repo_lib.join(dir), &run.join("lib").join(dir), false).unwrap();
-        }
+        older::populate(&run.join("lib"));
+        assert!(!run.join("lib/gods.d/z").exists());
         fs::write(run.join(LOCK_FILE), "tw 1\nserver 2\n").unwrap();
         let before = tree(&run.join("lib"));
-        assert!(before.len() > 1000, "the shipped saves are there");
+        assert_eq!(before.len(), 1391 + 14);
         // One leftover that an unpatched server leaves: killed just before its last unlink.
         let (name, bytes) = before
             .iter()
             .find(|(name, bytes)| name.starts_with("players.d/") && saves::check(bytes).is_ok())
-            .expect("a readable shipped save");
+            .expect("a readable generated save");
         let bak = run.join("lib").join(format!("{name}.bak"));
         fs::write(&bak, bytes).unwrap();
 
@@ -1414,7 +1414,7 @@ mod tests {
             .keys()
             .filter(|f| after.get(*f) != before.get(*f))
             .collect();
-        let cut = ["players.d/k/krin", "players.d/m/maxx"];
+        let cut = ["players.d/k/kestrel", "players.d/m/maple"];
         assert!(
             changed == cut && after.len() == before.len(),
             "changed: {changed:?}"
@@ -1435,11 +1435,11 @@ mod tests {
         assert_eq!(
             said,
             [
-                "k/krin: 58 of its 67 items are back; 9 items and any aliases it had are lost. \
+                "k/kestrel: 58 of its 67 items are back; 9 items and any aliases it had are lost. \
                  The item that the cut went through, a scroll of recall, is completed from the \
                  919 whole items in players.d that begin the same way, and is in the inventory: \
                  where it was is not known",
-                "m/maxx: 45 of its 48 items are back; 3 items and any aliases it had are lost. \
+                "m/maple: 45 of its 48 items are back; 3 items and any aliases it had are lost. \
                  The item that the cut went through, A Golden crown, is completed from the 1 \
                  whole item in players.d that begins the same way, and is in the inventory: \
                  where it was is not known",

@@ -1,7 +1,7 @@
 //! Players on the real server, through `tw serve` and its telnet port: a new character is
 //! played, saved and found as it was after a restart, whether the next server has the C++
-//! rules or those of rules/, and an old character plays with `--no-passwords`. They build
-//! the server and copy the game data, so they are ignored by default:
+//! rules or those of rules/, and a returning character plays with `--no-passwords`.
+//! They build the server and generate the saves, so they are ignored by default:
 //!
 //! ```sh
 //! cargo test -p tw --test play -- --ignored
@@ -12,6 +12,8 @@
 
 #[path = "support/fresh_world.rs"]
 mod fresh_world;
+#[path = "support/older.rs"]
+mod older;
 
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -21,13 +23,12 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use older::OLD_CHARACTER;
+use tw::saves::Whole;
 use tw::telnet::{Parser, encode_input};
 
 /// Far longer than anything here takes; reaching it means something hangs.
 const PATIENCE: Duration = Duration::from_secs(60);
-
-/// A mortal from the original game whose save is sound.
-const OLD_CHARACTER: &str = "Aahz";
 
 fn port(offset: u16) -> u16 {
     let base = std::env::var("TW_PLAY_PORT").map_or(6398, |p| p.parse().unwrap());
@@ -453,12 +454,17 @@ fn a_new_character_is_found_as_it_was_after_a_restart() {
 #[ignore = "builds and runs the real server: cargo test -p tw --test play -- --ignored"]
 fn an_old_character_plays_without_its_password() {
     let runtime = Runtime::new("old", port(2));
-    let server = runtime.serve(&["--no-passwords"]);
+    let lib = runtime.dir().join("lib");
+    fresh_world::create(&lib);
+    older::populate(&lib);
     let password = |save: Vec<u8>| {
-        let save = tw::saves::Whole::read(save).unwrap();
+        let save = Whole::read(save).unwrap();
         save.save().character.password.clone()
     };
     let old = password(fs::read(runtime.save(OLD_CHARACTER)).unwrap());
+    assert!(!old.0.as_bytes().is_empty());
+    let server = runtime.serve(&["--no-passwords"]);
+    assert!(password(fs::read(runtime.save(OLD_CHARACTER)).unwrap()) == old);
 
     let mut player = Player::connect(runtime.port);
     player.private = Some("connected from");
@@ -478,6 +484,12 @@ fn an_old_character_plays_without_its_password() {
         "{}",
         player.shown()
     );
+    // Confirm that the game rewrote the fixture before the character left.
+    let saved = Whole::read(fs::read(runtime.save(OLD_CHARACTER)).unwrap()).unwrap();
+    let written = &saved.save().character;
+    let host = written.host.0.as_bytes();
+    assert!(!host.is_empty() && host != older::LAST_HOST.as_bytes());
+    assert!(written.password == old);
     player.leave();
     server.stop();
 
@@ -488,7 +500,9 @@ fn an_old_character_plays_without_its_password() {
         .find_map(|l| l.split_once("Last connected from: "))
         .map(|(_, host)| host.trim().to_owned())
         .expect("the game names the host the character last came from");
-    let log = read(&runtime.dir().join("logs/server.log"));
+    assert_eq!(host, older::LAST_HOST);
+    let bytes = fs::read(runtime.dir().join("logs/server.log")).unwrap();
+    let log = String::from_utf8_lossy(&bytes);
     assert!(
         !host.is_empty() && !log.contains(&host),
         "the server's log names the host the character last came from"
@@ -507,14 +521,20 @@ fn an_old_character_plays_without_its_password() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{stdout}");
+    for (name, count) in [("Kestrel", 58), ("Maple", 45)] {
+        let repaired = Whole::read(fs::read(runtime.save(name)).unwrap()).unwrap();
+        assert_eq!(repaired.save().items.len(), count);
+    }
 }
 
-/// The original data has two damaged saves, and `tw check-saves` names exactly those.
-/// `tw serve` mends them in its copy, which `an_old_character_plays_without_its_password`
-/// checks.
+/// Recreate two historical cuts. The checker names both before recovery, and
+/// `an_old_character_plays_without_its_password` checks both after it.
 #[test]
 fn check_saves_finds_the_two_damaged_historical_saves() {
-    let players = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lib/players.d");
+    let runtime = Runtime::new("damaged", port(2));
+    let lib = runtime.dir().join("lib");
+    older::populate(&lib);
+    let players = lib.join("players.d");
     let out = Command::new(env!("CARGO_BIN_EXE_tw"))
         .arg("check-saves")
         .arg(&players)
@@ -526,7 +546,7 @@ fn check_saves_finds_the_two_damaged_historical_saves() {
         .filter_map(|l| l.strip_prefix("BAD   "))
         .map(|l| l.split(':').next().unwrap())
         .collect();
-    assert_eq!(bad, ["k/krin", "m/maxx"], "{stdout}");
-    assert!(stdout.contains(" 2 bad"), "{stdout}");
+    assert_eq!(bad, ["k/kestrel", "m/maple"], "{stdout}");
+    assert!(stdout.contains("1391 saves, 1389 exact, 2 bad"), "{stdout}");
     assert_eq!(out.status.code(), Some(1), "{stdout}");
 }
