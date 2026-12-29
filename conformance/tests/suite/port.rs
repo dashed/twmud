@@ -64,32 +64,41 @@ fn types(client: &mut Client, line: &str, expected: &str) -> String {
     client.expect(expected)
 }
 
-/// SIGUSR2 asks the server to end, as SIGTERM does. Whoever is in the game then is saved.
+/// Each of the four requests to end closes the game and saves whoever is playing.
+/// The log tells a request from an interruption.
 #[test]
 fn a_request_to_end_saves_everybody() {
     const ANN: &str = "propann";
-    both("ends", |world, build| {
-        fs::write(world.save_path(ANN), plain_character(ANN).encode()).unwrap();
-        let mut server = ready(world, build, |_| ());
-        let mut client = server.connect();
-        client.log_in(ANN, PASSWORD);
-        client.enter_game();
-        fs::remove_file(world.save_path(ANN)).unwrap();
-        server.signal(libc::SIGUSR2);
-        let ended = server.wait(Duration::from_secs(30));
-        let code = ended.unwrap_or_else(|| panic!("{build:?} goes on")).code();
-        assert_eq!(code, Some(0), "{build:?}");
-        save_of(world, ANN);
-        let log = world.log();
-        assert!(
-            log.contains("Received USR2 - shutdown request"),
-            "{build:?}"
-        );
-        assert!(
-            !log.contains("Received SIGHUP, SIGINT, or SIGTERM. Shutting down"),
-            "{build:?}"
-        );
-    });
+    const REQUEST: &str = "Received USR2 - shutdown request";
+    const INTERRUPTED: &str = "Received SIGHUP, SIGINT, or SIGTERM. Shutting down";
+    for (signal, notice, absent) in [
+        (libc::SIGUSR2, REQUEST, INTERRUPTED),
+        (libc::SIGTERM, INTERRUPTED, REQUEST),
+        (libc::SIGINT, INTERRUPTED, REQUEST),
+        (libc::SIGHUP, INTERRUPTED, REQUEST),
+    ] {
+        both(&format!("ends-{signal}"), |world, build| {
+            fs::write(world.save_path(ANN), plain_character(ANN).encode()).unwrap();
+            let mut server = ready(world, build, |_| ());
+            let mut client = server.connect();
+            client.log_in(ANN, PASSWORD);
+            client.enter_game();
+            if signal == libc::SIGUSR2 {
+                ring_alarm(&server, build);
+                client.send("inventory");
+                client.expect("You are carrying:");
+            }
+            fs::remove_file(world.save_path(ANN)).unwrap();
+            server.signal(signal);
+            let ended = server.wait(Duration::from_secs(30));
+            let code = ended.unwrap_or_else(|| panic!("{build:?} goes on")).code();
+            assert_eq!(code, Some(0), "{build:?} {signal}");
+            save_of(world, ANN);
+            let log = world.log();
+            assert!(log.contains(notice), "{build:?} {signal}");
+            assert!(!log.contains(absent), "{build:?} {signal}");
+        });
+    }
 }
 
 /// The effects of a save are over for whoever was away for 24 hours, and go on for whoever comes back
