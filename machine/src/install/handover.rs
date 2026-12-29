@@ -237,7 +237,36 @@ pub fn deliver(
     getting: &[u8],
 ) -> Result<Finished, Pending> {
     let mut disk = Pair(Hand::new(lib, kind, from, to, Some((giving, getting))));
-    if let Err(why) = disk.0.available(lib, kind, from, to) {
+    let allowed = disk.0.available(lib, kind, from, to);
+    attempt(disk, allowed)
+}
+
+/// A death transfers items from the player to the copy. A pickup
+/// transfers them in the other direction, possibly leaving some behind.
+pub enum Body<'a> {
+    Death(&'a [u8]),
+    Loot {
+        previous: &'a [u8],
+        remaining: Option<&'a [u8]>,
+    },
+}
+
+/// Both images come from one save under the library lock. Pending
+/// keeps both names reserved until the launcher can settle the pair.
+pub fn save_with_corpse(
+    lib: &Path,
+    player: &FileName,
+    player_bytes: &[u8],
+    body: Body<'_>,
+) -> Result<Finished, Pending> {
+    corpse::save(lib, player, player_bytes, body)
+}
+
+fn attempt<T: Files<Error = io::Error>>(
+    mut disk: Pair<T>,
+    allowed: io::Result<()>,
+) -> Result<Finished, Pending> {
+    if let Err(why) = allowed {
         return Ok(Finished {
             owner: Owner::Previous,
             prepared: Some(why),

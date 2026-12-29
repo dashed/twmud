@@ -403,6 +403,79 @@ fn interrupted_copy() {
         let (old, next) = if dying { (&has, &bare) } else { (&bare, &has) };
         let removing = after.is_none();
         let copy = after.map_or(&[][..], Vec::as_slice);
+        {
+            use machine::install::handover::{Body, save_with_corpse};
+            use rules::install::collection::Owner;
+            use rules::name::FileName;
+
+            let root = scratch("pair-of-saves");
+            let lib = root.join("lib");
+            let main = File::of_player(&lib, "ann").name;
+            let file = lib.join(COPY);
+            let name = FileName::of(b"Ann").unwrap();
+            fs::create_dir_all(main.parent().unwrap()).unwrap();
+            fs::write(&main, old).unwrap();
+            if let Some(image) = before {
+                fs::write(&file, image).unwrap();
+                // Another generation, even of this corpse, must not
+                // lose something because of an old transfer.
+                let mut elsewhere = savefile::read_corpse(image).unwrap();
+                elsewhere.room = 3101;
+                let earlier = savefile::write_corpse(&elsewhere).unwrap();
+                assert_eq!(earlier.len(), image.len());
+                assert_ne!(&earlier, image);
+                let obsolete = Body::Loot {
+                    previous: &earlier,
+                    remaining: None,
+                };
+                let refused = save_with_corpse(&lib, &name, next, obsolete).unwrap();
+                assert_eq!(refused.owner, Owner::Previous);
+                assert!(refused.prepared.is_some());
+                assert_eq!(&fs::read(&main).unwrap(), old);
+                assert_eq!(&fs::read(&file).unwrap(), image);
+                ready(&lib).unwrap();
+            }
+            let change = || match before {
+                None => Body::Death(copy),
+                Some(image) => Body::Loot {
+                    previous: image,
+                    remaining: after.map(Vec::as_slice),
+                },
+            };
+            // Ordinary crash recovery could publish any of these later.
+            // A transfer must leave such a save intact and keep the old pair.
+            fs::create_dir(lib.join("panic.d")).unwrap();
+            for candidate in [
+                main.with_extension("tmp"),
+                main.with_extension("bak"),
+                main.with_extension("mended"),
+                lib.join("panic.d/ann"),
+            ] {
+                fs::write(&candidate, old).unwrap();
+                let refused = save_with_corpse(&lib, &name, next, change()).unwrap();
+                assert_eq!(refused.owner, Owner::Previous);
+                assert!(refused.prepared.is_some());
+                ready(&lib).unwrap();
+                assert_eq!(&fs::read(&candidate).unwrap(), old);
+                assert_eq!(&fs::read(&main).unwrap(), old);
+                assert_eq!(file.try_exists().unwrap(), before.is_some());
+                if let Some(image) = before {
+                    assert_eq!(&fs::read(&file).unwrap(), image);
+                }
+                fs::remove_file(candidate).unwrap();
+            }
+            let saved = save_with_corpse(&lib, &name, next, change()).unwrap();
+            assert_eq!(saved.owner, Owner::Transferred);
+            assert!(saved.prepared.is_none() && saved.first.is_none());
+            ready(&lib).unwrap();
+            let _ = recover_saves(&root).unwrap();
+            assert_eq!(&fs::read(&main).unwrap(), next);
+            assert_eq!(file.try_exists().unwrap(), after.is_some());
+            if let Some(image) = after {
+                assert_eq!(&fs::read(&file).unwrap(), image);
+            }
+            fs::remove_dir_all(root).unwrap();
+        }
         let (to, from) = if dying {
             (copy, next.as_slice())
         } else {

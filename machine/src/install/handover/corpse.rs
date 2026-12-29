@@ -1,6 +1,7 @@
 //! The new destination is the decision. Its receipt and the previous
 //! source remain linked to the exact files until ownership is settled.
 
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -8,8 +9,9 @@ use rules::install::Disk;
 use rules::install::handover::{Files, Pair};
 use rules::name::FileName;
 
-use super::{Candidate, OnDisk, PREFIX, Place, link, regular, remove, unexpected};
-use crate::install::{inode, rename};
+use super::{Body, Candidate, Finished, OnDisk, PREFIX, Pending, Place, link, regular, remove};
+use super::{attempt, unexpected};
+use crate::install::{flush_folder_of, inode, ready, rename};
 
 /// The copy shared with the original game.
 pub const CORPSE: &str = "corpsedata.dat";
@@ -77,7 +79,50 @@ impl Receipt {
     }
 }
 
-struct Exchange {
+pub(super) fn save(
+    lib: &Path,
+    player: &FileName,
+    bytes: &[u8],
+    body: Body<'_>,
+) -> Result<Finished, Pending> {
+    let (change, source, target, previous) = match body {
+        Body::Death(corpse) => (Change::Death, bytes, corpse, None),
+        Body::Loot {
+            previous,
+            remaining,
+        } => {
+            let change = if remaining.is_some() {
+                Change::Taking
+            } else {
+                Change::Empty
+            };
+            (change, remaining.unwrap_or_default(), bytes, Some(previous))
+        }
+    };
+    let receipt = Receipt {
+        player: *player,
+        change,
+        retiring: false,
+    };
+    let mut files = Exchange::new(lib, &receipt);
+    let allowed = files.available(lib, player, previous, source, target);
+    files.images = Some((source, target));
+    attempt(Pair(files), allowed)
+}
+
+/// Byte checks are limited to the size of the image the caller supplied.
+/// The links establish which file won.
+fn matches_image(file: &Path, image: &[u8]) -> io::Result<()> {
+    let actual = regular(file)?.ok_or_else(unexpected)?;
+    if actual.len() == image.len() as u64 && fs::read(file)? == image {
+        Ok(())
+    } else {
+        Err(unexpected())
+    }
+}
+
+struct Exchange<'a> {
+    images: Option<(&'a [u8], &'a [u8])>,
     change: Change,
     source: Candidate,
     target: Candidate,
@@ -85,7 +130,7 @@ struct Exchange {
     retired: PathBuf,
 }
 
-impl Exchange {
+impl Exchange<'_> {
     fn new(lib: &Path, receipt: &Receipt) -> Self {
         let players = lib.join("players.d");
         let tag = match receipt.change {
@@ -113,11 +158,54 @@ impl Exchange {
         };
         Self {
             change: receipt.change,
+            images: None,
             source: Candidate::new(source, players.join(".residual"), "leaving"),
             target: Candidate::new(target, active, "taking"),
             previous: players.join(".owner"),
             retired,
         }
+    }
+
+    fn temporary(&self) -> PathBuf {
+        self.previous.with_file_name(".copying")
+    }
+
+    fn available(
+        &mut self,
+        lib: &Path,
+        player: &FileName,
+        previous: Option<&[u8]>,
+        source: &[u8],
+        target: &[u8],
+    ) -> io::Result<()> {
+        ready(lib)?;
+        rename::no_other_saves(lib, player, None)?;
+        if target.is_empty()
+            || source.is_empty() != (self.change == Change::Empty)
+            || regular(&self.previous)?.is_some()
+            || regular(&Place::ordinary(lib.join(CORPSE)).new)?.is_some()
+        {
+            return Err(unexpected());
+        }
+        let _ = regular(&self.temporary())?;
+        let _ = regular(&self.target.place.name)?;
+        if let Some(copy) = previous {
+            matches_image(&self.source.place.name, copy)?;
+        } else {
+            regular(&self.source.place.name)?.ok_or_else(unexpected)?;
+        }
+        self.target.vacant()?;
+        self.source.vacant()
+    }
+
+    fn stage_image(&self, name: &Path, bytes: &[u8]) -> io::Result<()> {
+        let _ = Place {
+            name: name.to_owned(),
+            new: self.temporary(),
+            from: None,
+        }
+        .install(bytes)?;
+        matches_image(name, bytes)
     }
 
     fn same_source(&self) -> io::Result<()> {
@@ -130,15 +218,29 @@ impl Exchange {
     }
 }
 
-impl Files for Exchange {
+impl Files for Exchange<'_> {
     type Error = io::Error;
 
     fn stage(&mut self) -> io::Result<()> {
-        Err(unexpected())
+        let (source, target) = self.images.take().ok_or_else(unexpected)?;
+        let marker = self.target.place.new.clone();
+        self.stage_image(&marker, target)?;
+        self.target.link_from(&marker)?;
+        fs::hard_link(&self.source.place.name, &self.previous)?;
+        flush_folder_of(&self.previous)?;
+        let replacement = self.source.place.new.clone();
+        self.stage_image(&replacement, source)?;
+        self.source.link_from(&replacement)
     }
 
     fn commit(&mut self) -> io::Result<()> {
-        Err(unexpected())
+        self.same_source()?;
+        if self.source.linked_or_saved()? || self.target.linked_or_saved()? {
+            return Err(unexpected());
+        }
+        // The target swap itself is the decision. committed flushes
+        // and checks its inode even when the rename reported failure.
+        self.target.publish()
     }
 
     fn committed(&mut self) -> io::Result<bool> {
@@ -261,6 +363,7 @@ impl Files for Exchange {
         } else if sent || received {
             return Err(unexpected());
         }
+        remove(&self.temporary())?;
         remove(&self.previous)?;
         self.source.retire()?;
         self.target.retire()
