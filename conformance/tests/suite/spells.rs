@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use conformance::compile::{Build, driver};
 use conformance::drive::{Program, numbers};
+use conformance::properties::search::takes_things;
 use conformance::spells::{
     At, Body, Cast, Event, Kinds, Most, On, Person, Place, Scene, Seen, Thing, UNDEAD, against,
     start,
@@ -185,14 +186,6 @@ pub(super) const fn change(on: i8, by: i64, flags: u64) -> Change {
         by,
         flags: flags.cast_signed(),
     }
-}
-
-/// Whether it can be cast on a thing, by the list of the server.
-fn takes_things(spell: Skill) -> bool {
-    let targets = spell.terms().targets;
-    [Targets::OBJ_INV, Targets::OBJ_ROOM, Targets::OBJ_EQUIP]
-        .into_iter()
-        .any(|things| targets.has(things))
 }
 
 fn is_only_for_things(spell: Skill) -> bool {
