@@ -276,6 +276,12 @@ pub enum Body<'a> {
         previous: &'a [u8],
         remaining: Option<&'a [u8]>,
     },
+    /// A pickup and delivery to the same player, in one save.
+    Collecting {
+        previous: &'a [u8],
+        remaining: Option<&'a [u8]>,
+        letters: &'a [u8],
+    },
 }
 
 /// Both images come from one save under the library lock. Pending

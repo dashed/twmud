@@ -26,6 +26,12 @@ bad(From, File, Line) :- ref(From, "machine::install::collection::settle", _, Fi
   From != "server::files::Files::ends_collection".
 % No second route through the reservation held privately by Files.
 reservation("collecting", "server::files::Files::starts_collection").
+reservation("collecting_mail", "server::files::Files::starts_collection").
+reservation("collecting_pickup", "server::files::Files::keep_corpse_transfer").
+reservation("pickup_answer", "server::files::Files::keep_corpse_transfer").
+reservation("has_pickup_receipt", "server::files::Files::ends_collection").
+bad(From, File, Line) :- ref(From, "machine::install::collection::settle_pickup", _, File, Line),
+  From != "server::files::Files::ends_collection".
 reservation("takes_receipt", "new_save").
 reservation("awaiting_collection", "server::files::Files::ends_collection").
 reservation("resolve_collection", "server::files::Files::ends_collection").

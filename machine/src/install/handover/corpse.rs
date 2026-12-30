@@ -154,11 +154,20 @@ pub(super) fn save(
     bytes: &[u8],
     body: Body<'_>,
 ) -> Result<Completion, Blocked> {
+    let letters = match &body {
+        Body::Collecting { letters, .. } => Some(*letters),
+        _ => None,
+    };
     let (change, source, target, previous) = match body {
         Body::Death(corpse) => (Change::Death, bytes, corpse, None),
         Body::Loot {
             previous,
             remaining,
+        }
+        | Body::Collecting {
+            previous,
+            remaining,
+            ..
         } => {
             let change = if remaining.is_some() {
                 Change::Taking
@@ -172,7 +181,7 @@ pub(super) fn save(
         player: *player,
         change,
         phase: Phase::Preparing,
-        collecting: false,
+        collecting: letters.is_some(),
     };
     // A pending receipt still owns the files. A failed check cannot
     // grant permission to continue with the previous owners.
@@ -180,6 +189,7 @@ pub(super) fn save(
     let mut files = Exchange::new(lib, &receipt)?;
     let allowed = files.available(lib, player, previous, source, target);
     files.images = Some((source, target));
+    files.letters = letters;
     let mut disk = Pair(files);
     let result = attempt(&mut disk, allowed);
     disk.0.completion(lib, player, result)
@@ -198,6 +208,7 @@ fn matches_image(file: &Path, image: &[u8]) -> io::Result<()> {
 
 struct Exchange<'a> {
     images: Option<(&'a [u8], &'a [u8])>,
+    letters: Option<&'a [u8]>,
     change: Change,
     source: Candidate,
     target: Candidate,
@@ -242,6 +253,7 @@ impl Exchange<'_> {
         Ok(Self {
             change: receipt.change,
             images: None,
+            letters: None,
             source,
             target: Candidate::new(target, active, "taking"),
             previous: players.join(".owner"),
@@ -319,11 +331,18 @@ impl Files for Exchange<'_> {
         flush_folder_of(&self.previous)?;
         let replacement = self.source.place.new.clone();
         self.stage_image(&replacement, source)?;
-        self.source.link_from(&replacement)
+        self.source.link_from(&replacement)?;
+        if let Some(mail) = &mut self.mail {
+            mail.stage(self.letters.take().ok_or_else(unexpected)?)?;
+        }
+        Ok(())
     }
 
     fn commit(&mut self) -> io::Result<()> {
         self.same_source()?;
+        if let Some(mail) = &self.mail {
+            mail.before_handoff(true)?;
+        }
         if self.source.linked_or_saved()? || self.target.linked_or_saved()? {
             return Err(unexpected());
         }

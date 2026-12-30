@@ -1,6 +1,7 @@
 //! The order in RenameChar. The command has already checked the target and the god.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use rules::install::collection::Owner;
 use rules::name::FileName as Key;
@@ -112,6 +113,14 @@ impl<S> Default for HeldNames<S> {
 
 // A reservation compares the same canonical keys as the recovery
 // record. It never needs a second copy of their display text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Collecting {
+    Ready,
+    Ordinary,
+    WritingPickup,
+    InstalledPickup,
+}
+
 enum Operation<S> {
     Rename([Key; 2]),
     Giving {
@@ -120,7 +129,8 @@ enum Operation<S> {
     },
     Collect {
         to: Key,
-        may_save: Cell<bool>,
+        path: Cell<Collecting>,
+        letters: Option<Arc<[u8]>>,
         uncertain: Option<S>,
     },
 }
@@ -294,11 +304,25 @@ impl<S> HeldNames<S> {
 
     #[must_use]
     pub fn collecting(&mut self, who: CharacterId, to: &Key) -> bool {
+        self.reserve_mail(who, to, None)
+    }
+
+    #[must_use]
+    pub fn collecting_mail(
+        &mut self,
+        who: CharacterId,
+        request: &crate::mail::Collection<'_>,
+    ) -> bool {
+        self.reserve_mail(who, request.to(), Some(request.original()))
+    }
+
+    fn reserve_mail(&mut self, who: CharacterId, to: &Key, letters: Option<Arc<[u8]>>) -> bool {
         self.reserve(
             who,
             Operation::Collect {
                 to: *to,
-                may_save: Cell::new(true),
+                path: Cell::new(Collecting::Ready),
+                letters,
                 uncertain: None,
             },
         )
@@ -306,20 +330,68 @@ impl<S> HeldNames<S> {
 
     #[must_use]
     pub fn takes_receipt(&self, player: &Key) -> bool {
-        match &self.0 {
-            Some((_, Operation::Collect { to, may_save, .. })) if to == player => {
-                may_save.replace(false)
-            }
-            _ => false,
+        let Some((_, Operation::Collect { to, path, .. })) = &self.0 else {
+            return false;
+        };
+        if player != to || path.get() != Collecting::Ready {
+            return false;
         }
+        path.set(Collecting::Ordinary);
+        true
+    }
+
+    /// Either the ordinary writer or this pickup may spend the grant.
+    /// The latter needs the exact player instance and the letters read.
+    pub fn collecting_pickup(&self, who: CharacterId, name: &Key) -> Option<&[u8]> {
+        let (
+            owner,
+            Operation::Collect {
+                to,
+                path,
+                letters: Some(file),
+                ..
+            },
+        ) = self.0.as_ref()?
+        else {
+            return None;
+        };
+        if *owner != who || to != name || path.get() != Collecting::Ready {
+            return None;
+        }
+        path.set(Collecting::WritingPickup);
+        Some(file)
+    }
+
+    #[must_use]
+    pub fn pickup_answer(&self, who: CharacterId, name: &Key, answer: Owner) -> bool {
+        let Some((owner, Operation::Collect { to, path, .. })) = &self.0 else {
+            return false;
+        };
+        if *owner != who || to != name || path.get() != Collecting::WritingPickup {
+            return false;
+        }
+        path.set(match answer {
+            Owner::Transferred => Collecting::InstalledPickup,
+            Owner::Previous => Collecting::Ordinary,
+        });
+        true
+    }
+
+    pub fn has_pickup_receipt(&self) -> bool {
+        matches!(&self.0, Some((_, Operation::Collect { path, .. }))
+            if path.get() == Collecting::InstalledPickup)
     }
 
     /// The save may have failed before it even reached the disk.
     pub fn awaiting_collection(&mut self) -> Option<Key> {
-        let (_, Operation::Collect { to, may_save, .. }) = self.0.as_mut()? else {
+        let (_, Operation::Collect { to, path, .. }) = self.0.as_mut()? else {
             return None;
         };
-        may_save.set(false);
+        match path.get() {
+            Collecting::WritingPickup => return None,
+            Collecting::Ready => path.set(Collecting::Ordinary),
+            Collecting::Ordinary | Collecting::InstalledPickup => {}
+        }
         Some(*to)
     }
 
@@ -329,11 +401,12 @@ impl<S> HeldNames<S> {
                 _,
                 Operation::Collect {
                     to,
-                    may_save,
+                    path,
                     uncertain,
+                    ..
                 },
             )) = &mut self.0
-            && !may_save.get()
+            && path.get() == Collecting::Ordinary
             && Key::of(spelling(&save)).as_ref() == Some(to)
         {
             *uncertain = Some(save);
@@ -345,14 +418,20 @@ impl<S> HeldNames<S> {
             _,
             Operation::Collect {
                 to,
-                may_save,
+                path,
                 uncertain,
+                ..
             },
         )) = self.0.as_mut()
         else {
             return;
         };
-        if &*to != name || may_save.get() {
+        let settled = match path.get() {
+            Collecting::Ready | Collecting::WritingPickup => false,
+            Collecting::Ordinary => true,
+            Collecting::InstalledPickup => owner == Owner::Transferred,
+        };
+        if &*to != name || !settled {
             return;
         }
         let report = if let Some(save) = uncertain.take()
@@ -547,6 +626,58 @@ mod proofs {
         kani::cover!(answer == 5);
         kani::cover!(answer == 6);
         kani::cover!(!free);
+    }
+
+    /// One save grant, whether or not a pickup shares the collection.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn only_the_same_pickup_can_answer_a_collection() {
+        let (who, other) = CharacterId::two_for_proof();
+        let [name, wrong, _, same, _] = spellings();
+        let mut held = HeldNames::<u8>::default();
+        let mail = || Some(Arc::<[u8]>::from(&[7_u8][..]));
+
+        assert!(held.collecting(who, &name));
+        assert!(held.collecting_pickup(who, &name).is_none());
+        assert!(held.takes_receipt(&same));
+        held.resolve(&name, Owner::Previous, |_, _| {});
+
+        assert!(held.reserve_mail(who, &name, mail()));
+        assert!(held.takes_receipt(&name));
+        assert!(held.collecting_pickup(who, &same).is_none());
+        held.resolve(&name, Owner::Previous, |_, _| {});
+
+        assert!(held.reserve_mail(who, &name, mail()));
+        assert!(!held.pickup_answer(who, &same, Owner::Transferred));
+        assert!(held.collecting_pickup(other, &same).is_none());
+        assert!(held.collecting_pickup(who, &wrong).is_none());
+        assert!(held.collecting_pickup(who, &same) == Some(&[7_u8][..]));
+        assert!(held.collecting_pickup(who, &name).is_none());
+        assert!(!held.takes_receipt(&same));
+        assert!(held.awaiting_collection().is_none());
+        held.resolve(&name, Owner::Previous, |_, _| unreachable!());
+        assert!(!held.pickup_answer(other, &same, Owner::Transferred));
+        assert!(!held.pickup_answer(who, &wrong, Owner::Transferred));
+
+        let sent = kani::any::<bool>();
+        let answer = if sent {
+            Owner::Transferred
+        } else {
+            Owner::Previous
+        };
+        assert!(held.pickup_answer(who, &same, answer));
+        assert!(!held.pickup_answer(who, &same, answer));
+        assert!(held.has_pickup_receipt() == sent);
+        if sent {
+            held.resolve(&name, Owner::Previous, |_, _| unreachable!());
+        }
+        assert!(held.awaiting_collection().as_ref() == Some(&same));
+        assert!(!held.takes_receipt(&name));
+        assert!(held.collecting_pickup(who, &same).is_none());
+        held.resolve(&same, answer, |_, save| assert!(save.is_none()));
+        assert!(!held.reserved());
+        kani::cover!(sent);
+        kani::cover!(!sent);
     }
 
     /// Settlement releases exactly the reader. Equality includes all sixteen bytes.

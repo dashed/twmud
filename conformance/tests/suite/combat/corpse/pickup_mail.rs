@@ -255,4 +255,170 @@ fn the_same_player_receipt_finishes_both_transfers() {
     run(Offered, ForeignPlayer);
     run(Offered, OtherName);
     run(Staged, NoLetter);
+    use Work::*;
+    for work in [
+        Receive,
+        Half,
+        Changed,
+        Restart,
+        RefusePickup,
+        RefuseSource,
+        RefuseMail,
+    ] {
+        transfer(&parent.join(format!("{work:?}")), work, &data);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Work {
+    Receive,
+    Half,
+    Changed,
+    Restart,
+    RefusePickup,
+    RefuseSource,
+    RefuseMail,
+}
+
+fn transfer(root: &Path, work: Work, [old, new, ring, letter]: &[Vec<u8>; 4]) {
+    use Work::*;
+    use machine::install::collection::settle_pickup;
+    use machine::install::handover::{Blocked, Body, Completion, save_with_corpse};
+    use rules::install::collection::Owner;
+    use std::os::unix::fs::PermissionsExt;
+
+    let _locked = DirLock::acquire(root).unwrap();
+    let lib = root.join("lib");
+    let name = FileName::of(b"propann").unwrap();
+    let player = Place::of_player(&lib, name.as_str()).name;
+    let mail = lib.join(name.mail());
+    let corpse = lib.join(COPY);
+    let home = lib.join("players.d");
+    fs::create_dir_all(player.parent().unwrap()).unwrap();
+    fs::create_dir_all(mail.parent().unwrap()).unwrap();
+    fs::write(&player, old).unwrap();
+    fs::write(&mail, letter).unwrap();
+    let mut previous = ring.clone();
+    let mut remaining = None;
+    if work == Half {
+        let mut world = Ours::default();
+        let body = world.new_corpse(1, "Propben", "a ring");
+        let _ = world.new_corpse(1, "Propcid", "a sword");
+        world.takes(world.one("a sword"), game::world::live::Place::Inside(body));
+        world.is_kept(body).unwrap();
+        previous = world.copy().unwrap().clone();
+        world.takes(world.one("a ring"), world.room(2));
+        world.is_kept(body).unwrap();
+        remaining = world.copy().cloned();
+        assert!(remaining.is_some());
+    }
+    fs::write(&corpse, &previous).unwrap();
+    let mut proposed = letter.clone();
+    if work == Changed {
+        // Even a differing trailing byte cannot authorize the other file.
+        *proposed.last_mut().unwrap() ^= 1;
+    }
+    let body = Body::Collecting {
+        previous: &previous,
+        remaining: remaining.as_deref(),
+        letters: &proposed,
+    };
+    let chmod =
+        |dir: &Path, mode| fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap();
+    let denied = match work {
+        RefusePickup => Some(player.parent().unwrap()),
+        RefuseSource => Some(lib.as_path()),
+        _ => None,
+    };
+    if let Some(dir) = denied {
+        chmod(dir, 0o555);
+    }
+    let took = save_with_corpse(&lib, &name, new, body);
+    if let Some(dir) = denied {
+        chmod(dir, 0o755);
+    }
+    let published = !matches!(work, Changed | RefusePickup);
+    let pin = home.join(".collected-mail");
+    let incoming = home.join(".receiving-pickup-propann");
+    if work == RefuseSource {
+        assert!(
+            matches!(took, Err(Blocked::Pending(_))),
+            "an unfinished pickup is not a successor"
+        );
+        assert!(
+            home.join(".giving-collect-empty-propann")
+                .try_exists()
+                .unwrap()
+        );
+        assert!(!incoming.try_exists().unwrap());
+        assert_eq!(&fs::read(&mail).unwrap(), letter);
+        assert_eq!(&fs::read(&player).unwrap(), new);
+        assert_eq!(fs::read(&corpse).unwrap(), previous);
+        assert!(ready(&lib).is_err());
+    } else {
+        let Completion::Settled(done) = took.unwrap() else {
+            panic!("no owed role during receive")
+        };
+        if published {
+            assert_eq!(done.owner, Owner::Transferred);
+            assert!(done.prepared.is_none() && done.first.is_none());
+            assert!(ready(&lib).is_err());
+            assert_eq!(
+                fs::metadata(&mail).unwrap().ino(),
+                fs::metadata(&pin).unwrap().ino()
+            );
+            assert_eq!(
+                fs::metadata(&player).unwrap().ino(),
+                fs::metadata(&incoming).unwrap().ino()
+            );
+            assert_eq!(&fs::read(&player).unwrap(), new);
+            assert_eq!(&fs::read(&mail).unwrap(), letter);
+            if work != Restart {
+                let folder = mail.parent().unwrap();
+                if work == RefuseMail {
+                    chmod(folder, 0o555);
+                }
+                let done = settle_pickup(&lib, &name);
+                if work == RefuseMail {
+                    chmod(folder, 0o755);
+                    let (first, last) = done.unwrap_err();
+                    assert!(matches!(
+                        first,
+                        rules::install::collection::Unfinished::Action(_)
+                    ));
+                    assert!(matches!(
+                        last,
+                        rules::install::collection::Unfinished::Action(_)
+                    ));
+                    assert!(ready(&lib).is_err());
+                    assert!(incoming.try_exists().unwrap() && pin.try_exists().unwrap());
+                } else {
+                    assert_eq!(done.unwrap().0, Owner::Transferred);
+                    ready(&lib).unwrap();
+                }
+            }
+        } else {
+            assert_eq!(done.owner, Owner::Previous);
+            assert!(done.prepared.is_some());
+            ready(&lib).unwrap();
+        }
+    }
+    for _ in 0..2 {
+        let _ = recover_saves(root).unwrap();
+        ready(&lib).unwrap();
+        assert_eq!(
+            &fs::read(&player).unwrap(),
+            if published { new } else { old }
+        );
+        assert!(!pin.try_exists().unwrap() && !incoming.try_exists().unwrap());
+        assert_eq!(mail.try_exists().unwrap(), !published);
+        if !published {
+            assert_eq!(&fs::read(&mail).unwrap(), letter);
+            assert_eq!(fs::read(&corpse).unwrap(), previous);
+        } else if let Some(rest) = &remaining {
+            assert_eq!(&fs::read(&corpse).unwrap(), rest);
+        } else {
+            assert!(!corpse.try_exists().unwrap());
+        }
+    }
 }

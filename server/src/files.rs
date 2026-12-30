@@ -298,7 +298,14 @@ impl Files {
             }
             CopyJob::Retire(due) => (due.who(), due.name(), CopyWrite::Continuing),
         };
-        if self.is_crash || !self.changing.starts_corpse_transfer(who, name, action) {
+        if self.is_crash {
+            return ResultOf::Previous(held());
+        }
+        let collecting = match action {
+            CopyWrite::Pickup => self.changing.collecting_pickup(who, name),
+            _ => None,
+        };
+        if collecting.is_none() && !self.changing.starts_corpse_transfer(who, name, action) {
             return ResultOf::Previous(held());
         }
 
@@ -318,9 +325,17 @@ impl Files {
                         previous,
                         remaining,
                     } => {
-                        let loot = Body::Loot {
-                            previous,
-                            remaining: *remaining,
+                        let remaining = *remaining;
+                        let loot = match collecting {
+                            Some(letters) => Body::Collecting {
+                                previous,
+                                remaining,
+                                letters,
+                            },
+                            None => Body::Loot {
+                                previous,
+                                remaining,
+                            },
                         };
                         handover::save_with_corpse(&self.lib, name, bytes, loot)
                     }
@@ -366,7 +381,17 @@ impl Files {
                 (release, ResultOf::Previous(why))
             }
         };
-        if !self.changing.ends_corpse_transfer(who, name, release) {
+        let resolved = if collecting.is_some() {
+            let answer = match &outcome {
+                ResultOf::Settled => Owner::Transferred,
+                ResultOf::Previous(_) => Owner::Previous,
+                _ => return ResultOf::Interrupted(held()),
+            };
+            self.changing.pickup_answer(who, name, answer)
+        } else {
+            self.changing.ends_corpse_transfer(who, name, release)
+        };
+        if !resolved {
             return ResultOf::Interrupted(held());
         }
         outcome
@@ -433,8 +458,8 @@ impl Files {
         self.changing.skips(who)
     }
 
-    pub fn starts_collection(&mut self, who: CharacterId, to: &FileName) -> bool {
-        !self.is_crash && self.changing.collecting(who, to)
+    pub fn starts_collection(&mut self, who: CharacterId, request: &mail::Collection<'_>) -> bool {
+        !self.is_crash && self.changing.collecting_mail(who, request)
     }
 
     pub fn unconfirmed_save(&mut self, failed: game::player::NotInstalled<io::Error>) {
@@ -457,7 +482,17 @@ impl Files {
             ));
         };
         let saved = receipt.installed().is_some_and(|saved| to.eq(saved.of()));
-        let result = collection::settle(&self.lib, &to, saved);
+        let result = if self.changing.has_pickup_receipt() {
+            if !saved {
+                return Err((
+                    collection::Cause::MissingReceipt,
+                    collection::Cause::MissingReceipt,
+                ));
+            }
+            collection::settle_pickup(&self.lib, &to)
+        } else {
+            collection::settle(&self.lib, &to, saved)
+        };
         if let Ok((owner, _)) = &result
             && let Some(list) = self
                 .changing

@@ -12628,6 +12628,124 @@ fn both_notices_remain(mixed: &Record, text: impl Fn(&str) -> String) {
     assert_eq!(bytes, game::boards::file::write(&found.messages));
 }
 
+/// Both games must return the chart once, carry the same bag through
+/// restart and leave no second copy on disk when pickup and collection
+/// share one save.
+#[test]
+fn the_same_save_takes_the_bag_and_the_post() {
+    let mut ann = in_room(GUARDS, ANN);
+    // Cover the postage so she still carries the original gold when she dies.
+    ann.points.gold = 1_500;
+    let sack = bag();
+    let inside = Object {
+        owner: sack.ident,
+        ident: 5,
+        ..key()
+    };
+    let chart = Object {
+        name: b"chart".to_vec(),
+        short: b"chart".to_vec(),
+        description: b"A chart lies here.".to_vec(),
+        ..item(2, -1)
+    };
+    ann.objects = vec![sack, inside, chart];
+    let mut god = Save {
+        trust: 10,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, GOD)
+    };
+    god.points.gold = 1_000;
+    let history = History::new("one-save", SEEDS[0], city)
+        .counting_saves()
+        .player(ANN, ann, false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .step("outward post", &[(ANN, "post chart propgod")], 3)
+        .log_in(GOD)
+        .step(
+            "the body",
+            &[(GOD, "kill propann"), (GOD, "look in corpse")],
+            5,
+        )
+        .restart()
+        .log_in(GOD)
+        .step(
+            "return post",
+            &[
+                (GOD, "get bag corpse"),
+                (GOD, "look in bag"),
+                (GOD, "check"),
+                (GOD, "receive"),
+                (GOD, "receive"),
+                (GOD, "post chart propann"),
+            ],
+            9,
+        )
+        .restart()
+        .log_in(GOD)
+        .step("one bag", &[(GOD, "look"), (GOD, "look in bag")], 5)
+        .log_in(ANN)
+        .step("ann comes too", &[(GOD, "transfer propann")], 3)
+        .step(
+            "home with the chart",
+            &[(ANN, "check"), (ANN, "receive"), (ANN, "receive")],
+            5,
+        )
+        .stop();
+
+    names_nobody_by_half(&history);
+    let original = record(&history, &Side::of(REFERENCE));
+    let mixed = record(&history, &Side::changing_back(REFERENCE, Build::Port));
+    if let Some(first) = findings(&original, &mixed).first() {
+        panic!("{first}");
+    }
+    // C++ reports the counter in the position rule. The Rust executable
+    // reports the commands it carried out instead.
+    let mut cpp: Vec<_> = mixed.calls.iter().map(|one| one.cpp.is_some()).collect();
+    cpp.dedup();
+    assert_eq!(cpp, [true, false, true]);
+    assert!(mixed.calls.iter().all(|one| one.rust.is_none()));
+    assert!(!mixed.seen.called.is_empty());
+    assert!(mixed.seen.missing.is_empty());
+    let copies: Vec<_> = mixed
+        .observed
+        .iter()
+        .filter_map(|(at, result)| {
+            if at.field != conformance::corpse::COPY
+                || !matches!(
+                    at.step_name.as_str(),
+                    "the body" | "the server starts again" | "return post" | "one bag"
+                )
+            {
+                return None;
+            }
+            match result {
+                Ok(Value::Said(state)) => Some(state.as_str()),
+                _ => None,
+            }
+        })
+        .collect();
+    assert_eq!(copies, ["a copy", "a copy", "none", "none", "none"]);
+    let heard = |who: &str, step: &str| {
+        let at = history
+            .steps
+            .iter()
+            .position(|one| one.name == step)
+            .unwrap();
+        mixed.text_of(who, at)
+    };
+    let text = |step: &str| heard(GOD, step);
+    the_chart_comes_back(&mixed, &heard);
+    assert!(text("return post").contains(" from the corpse of "));
+    for step in ["return post", "one bag"] {
+        assert!(text(step).contains("thing 0"), "{step}");
+    }
+    assert!(!text("one bag").contains("The corpse of Propann is lying here."));
+    original.world.delete();
+    mixed.world.delete();
+}
+
 fn the_chart_comes_back(mixed: &Record, heard: &impl Fn(&str, &str) -> String) {
     for (who, sent, got, from) in [
         (ANN, "outward post", "home with the chart", "Propgod"),

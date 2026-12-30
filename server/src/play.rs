@@ -1085,7 +1085,7 @@ impl<P> Mailing for Play<'_, P> {
 
         let to = request.to().clone();
         let owner = request.owner(&self.game.world);
-        if !self.game.files.starts_collection(owner, &to) {
+        if !self.game.files.starts_collection(owner, &request) {
             return Recovering;
         }
         let installed = request.save(self);

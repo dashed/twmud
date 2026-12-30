@@ -320,7 +320,7 @@ impl Letter<'_> {
         let world = game.world();
         let (is, _) = to_save(world, self.item)?;
         Some(file::add(
-            &self.waits.whole,
+            self.waits.whole(),
             real_names(world, self.who),
             self.to.as_str().as_bytes(),
             game.now().0,
