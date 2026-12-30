@@ -39,24 +39,21 @@ pub enum CannotSave {
 ///
 /// See `was_saved` in [`live::player`](crate::world::live::player) for what changes with a save.
 pub fn save(world: &mut World, who: CharacterId, room: i32, now: i64) -> Result<Saved, CannotSave> {
-    let (save, lost) = write_down(world, who, room, now)?;
-    Ok(Saved { save, lost })
+    let (save, mut list, lost) = world
+        .was_saved(who, now, |world| written(world, who, room, now, None))
+        .ok_or(CannotSave::NoPlayer)??;
+    list.after_save(world);
+    Ok(Saved {
+        save: ToWrite::new(save, list),
+        lost,
+    })
 }
 
 /// What the lists of the gods have of somebody who is in the world, as they are now.
 pub fn standing_of(world: &World, who: CharacterId) -> Option<Standing> {
     let logon = world.player_of(who)?.account.logon;
-    let (save, _) = written(world, who, 0, logon, None).ok()?;
+    let (save, _, _) = written(world, who, 0, logon, None).ok()?;
     Some(standing(save.save()))
-}
-
-/// The save, and how much of it is lost.
-type WrittenDown = Result<(ToWrite, usize), CannotSave>;
-
-fn write_down(world: &mut World, who: CharacterId, room: i32, now: i64) -> WrittenDown {
-    world
-        .was_saved(who, now, |world| written(world, who, room, now, None))
-        .ok_or(CannotSave::NoPlayer)?
 }
 
 /// A proposed player save does not yet change the clock, rent or worn
@@ -84,8 +81,8 @@ pub(super) fn proposed(
     } else {
         None
     };
-    let (save, _) = written(world, who, room, now, Some(Preview { rent, sent })).ok()?;
-    Some(save)
+    let (save, list, _) = written(world, who, room, now, Some(Preview { rent, sent })).ok()?;
+    Some(ToWrite::new(save, list))
 }
 
 /// What a save has of somebody, who is only looked at.
@@ -95,7 +92,7 @@ fn written(
     room: i32,
     now: i64,
     preview: Option<Preview>,
-) -> WrittenDown {
+) -> Result<(Writable, Equipment, usize), CannotSave> {
     let to_save = world.to_save(who, UnixTime(now));
     let to_save = to_save.ok_or(CannotSave::NoPlayer)?;
     let ToSave { login, player, .. } = to_save;
@@ -119,7 +116,7 @@ fn written(
         items: items(world, to_save.has, &mut lost, omit, &mut list).map_err(CannotSave::Items)?,
         aliases: player.settings.aliases.to_save(),
     };
-    Ok((ToWrite::new(Writable::of_the_world(save), list), lost))
+    Ok((Writable::of_the_world(save), list, lost))
 }
 
 fn names(about: &About, login: &Login, player: &Player, lost: &mut usize) -> Names {

@@ -811,6 +811,153 @@ fn the_actual_items_of_each_save() {
         )
         .who
     };
+
+    let pickup_pack = || {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let body = ours.new_corpse(ROOM, "Dan", "a bag");
+        let _ = ours.new_corpse(ROOM, "Other", "a ring");
+        let bag = ours.one("a bag");
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Inside(bag));
+        ours.is_kept(body).unwrap();
+        ours.takes(bag, Place::Carried(ann));
+        (ours, ann, bag, ring)
+    };
+    let prepare = |ours: &mut Ours, who| save(&mut ours.world, who, -2, NOW.0).unwrap().save;
+    let path = conformance::mail::save_of("propann");
+    let restored = |ours: &mut Ours, expected: &[u8]| {
+        for _ in 0..2 {
+            assert!(ours.restarts().is_none());
+            assert_eq!(ours.files.all[&path].as_slice(), expected);
+            let _ = game::save::read(expected).unwrap().exact().unwrap();
+        }
+    };
+
+    // The disk can disagree even when the actor and all instances agree.
+    {
+        let (mut ours, ann, _, _) = pickup_pack();
+        let old = prepare(&mut ours, ann);
+        let original = ours.copy().unwrap().clone();
+        let mut copy = read_corpse(&original).unwrap();
+        copy.room = if copy.room == 3101 { 3102 } else { 3101 };
+        let other = game::save::write_corpse(&copy).unwrap();
+        assert_eq!(original.len(), other.len());
+        assert_ne!(original, other);
+        ours.files.all.insert(COPY.to_owned(), other);
+        let before = ours.files.all.clone();
+        let failed = old.install(&mut ours.world, &mut ours.files).unwrap_err();
+        assert_eq!(failed.why, game::save::Why::Refused("Input/output error"));
+        assert_eq!(failed.file, game::save::InFile::Last);
+        assert_eq!(ours.files.all, before);
+        ours.files.all.insert(COPY.to_owned(), original);
+        let fresh = prepare(&mut ours, ann);
+        let expected = fresh.to_bytes().unwrap();
+        let _ = fresh.install(&mut ours.world, &mut ours.files).unwrap();
+        restored(&mut ours, &expected);
+    }
+
+    // Only the order of the two siblings changed.
+    {
+        let (mut ours, ann, bag, ring) = pickup_pack();
+        ours.takes(ring, Place::Carried(ann));
+        let old = prepare(&mut ours, ann);
+        ours.takes(bag, Place::Carried(ann));
+        let newer = prepare(&mut ours, ann);
+        assert_ne!(old.save().items, newer.save().items);
+        let expected = old.to_bytes().unwrap();
+        let _ = old.install(&mut ours.world, &mut ours.files).unwrap();
+        restored(&mut ours, &expected);
+    }
+
+    // The waiting body's gear was worn in the file but comes back carried.
+    // The shape's own gear is still worn although the file has it carried.
+    {
+        use game::save::Holder;
+        use game::world::live::Slot;
+
+        let (mut ours, ann, bag, ring) = pickup_pack();
+        let kind = ours.world.monster_kinds().iter().next().unwrap().number;
+        let shape = ours
+            .world
+            .new_monster(kind, NOW, &mut conformance::places::Lowest)
+            .unwrap();
+        let _ = ours.world.take_shape(ann, shape, NOW).unwrap();
+        ours.takes(bag, Place::Worn(shape, Slot::Wielded));
+        ours.takes(ring, Place::Worn(ann, Slot::Held));
+        let fresh = prepare(&mut ours, shape);
+        let mut items = fresh.save().items.iter();
+        let (_, holder, one) = items.next().unwrap();
+        assert_eq!(one.short_description.as_bytes(), b"a ring");
+        assert_eq!(holder, Holder::Worn(Slot::Held));
+        let (_, holder, two) = items.next().unwrap();
+        assert_eq!(two.short_description.as_bytes(), b"a bag");
+        assert_eq!(holder, Holder::Carried);
+        assert!(items.next().is_none());
+        assert_eq!(ours.world.place(ring), Some(Place::Carried(shape)));
+        assert_eq!(
+            ours.world.place(bag),
+            Some(Place::Worn(shape, Slot::Wielded))
+        );
+        let expected = fresh.to_bytes().unwrap();
+        let _ = fresh.install(&mut ours.world, &mut ours.files).unwrap();
+        restored(&mut ours, &expected);
+    }
+
+    // A change of shape alone must not undo the player's claim.
+    {
+        let (mut ours, ann, bag, ring) = pickup_pack();
+        let earlier = prepare(&mut ours, ann);
+        let kind = ours.world.monster_kinds().iter().next().unwrap().number;
+        let shape = ours
+            .world
+            .new_monster(kind, NOW, &mut conformance::places::Lowest)
+            .unwrap();
+        let _ = ours.world.take_shape(ann, shape, NOW).unwrap();
+        assert_eq!(ours.world.place(bag), Some(Place::Carried(shape)));
+        assert_eq!(ours.world.place(ring), Some(Place::Inside(bag)));
+        let expected = earlier.to_bytes().unwrap();
+        let _ = earlier.install(&mut ours.world, &mut ours.files).unwrap();
+        restored(&mut ours, &expected);
+    }
+
+    // The same instances and the same recipient. A newly packed successor
+    // remains legitimate even if the first publication still owes cleanup.
+    for owed in [false, true] {
+        for moving in [true, false] {
+            let (mut ours, ann, _, ring) = pickup_pack();
+            if owed {
+                ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+                let first = prepare(&mut ours, ann);
+                let _ = first.install(&mut ours.world, &mut ours.files).unwrap();
+            }
+            assert_eq!(ours.files.all.contains_key(&path), owed);
+            let before = ours.files.all.clone();
+            let old = prepare(&mut ours, ann);
+            let claim = pickup(&ours.world, &old).unwrap().unwrap();
+            assert_eq!(claim.images(), (before[COPY].as_slice(), None));
+            if moving {
+                ours.takes(ring, Place::Carried(ann));
+            } else {
+                ours.world.item_mut(ring).unwrap().short_description = "a ruby ring".into();
+            }
+            let fresh = prepare(&mut ours, ann);
+            assert_eq!(old.save().items.len(), 2);
+            assert_eq!(fresh.save().items.len(), 2);
+            assert_ne!(old.save().items, fresh.save().items);
+            assert!(claim.still_theirs(&ours.world, &fresh));
+            let stale = old.install(&mut ours.world, &mut ours.files).unwrap_err();
+            assert_eq!(stale.why, game::save::Why::Pending);
+            assert_eq!(stale.file, game::save::InFile::Last);
+            assert_eq!(ours.files.all, before);
+            assert!(!claim.still_theirs(&ours.world, &stale.save));
+            let expected = fresh.to_bytes().unwrap();
+            let _ = fresh.install(&mut ours.world, &mut ours.files).unwrap();
+            ours.files.fault = None;
+            restored(&mut ours, &expected);
+        }
+    }
+
     for restored in [false, true] {
         let mut ours = Ours::default();
         let corpse = ours.new_corpse(ROOM, "Dan", "a bag");

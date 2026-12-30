@@ -11,7 +11,7 @@ use crate::save::{Corpse, Holder, Items, read_corpse, write_corpse};
 use crate::save::{FileName, Route, Why};
 use crate::session::Name;
 use crate::world::live::Claim;
-use crate::world::live::{CharacterId, ItemId, Snapshot, World};
+use crate::world::live::{CharacterId, ItemId, Place, Snapshot, World};
 
 /// Only a live player's save made during a transfer needs this evidence.
 /// The shared copy identifies this world even if a fresh one issues
@@ -20,7 +20,7 @@ use crate::world::live::{CharacterId, ItemId, Snapshot, World};
 pub(crate) struct Packed {
     source: Arc<Snapshot>,
     who: CharacterId,
-    items: Vec<ItemId>,
+    items: Vec<(ItemId, Option<Holder<ItemId>>)>,
 }
 
 impl Packed {
@@ -34,7 +34,47 @@ impl Packed {
     }
 
     pub(crate) fn recorded(&mut self, item: ItemId) {
-        self.items.push(item);
+        self.items.push((item, None));
+    }
+
+    /// Only a player's own body and its shape can carry the same pack.
+    /// Keep a worn slot or a container's identity across a change of body.
+    fn held(world: &World, body: CharacterId, item: ItemId) -> Option<Holder<ItemId>> {
+        match world.place(item)? {
+            Place::Carried(who) if who == body => Some(Holder::Carried),
+            Place::Worn(who, slot) if who == body => Some(Holder::Worn(slot)),
+            Place::Inside(bag) => Some(Holder::In(bag)),
+            _ => None,
+        }
+    }
+
+    /// The waiting body's gear can change hands after the file has been
+    /// prepared. Remember where each instance ended up before play resumes.
+    pub(crate) fn after_save(&mut self, world: &World) {
+        let body = world.has_theirs(self.who);
+        for (item, place) in &mut self.items {
+            *place = Self::held(world, body, *item);
+        }
+    }
+
+    fn current(&self, world: &World, saved: &Items) -> Result<BTreeSet<ItemId>, Changed> {
+        let body = world.has_theirs(self.who);
+        let mut records = saved.iter();
+        let mut all = BTreeSet::new();
+        for &(item, place) in &self.items {
+            if place.is_none() || Self::held(world, body, item) != place || !all.insert(item) {
+                return Err(Changed);
+            }
+            let (_, _, written) = records.next().ok_or(Changed)?;
+            let (now, _) = crate::player::item::to_save(world, item).ok_or(Changed)?;
+            if &now != written {
+                return Err(Changed);
+            }
+        }
+        if records.next().is_some() {
+            return Err(Changed);
+        }
+        Ok(all)
     }
 }
 
@@ -97,8 +137,8 @@ fn selection<'a>(world: &World, save: &'a ToWrite) -> Result<Taken<'a>, Changed>
     let kept = now.iter().filter(|one| one.is_kept).map(|one| one.item);
     // A shape can hand a waiting pack back after serialization.
     // The order can change there, while every instance must remain.
-    let all: BTreeSet<_> = packed.items.iter().copied().collect();
-    if all.len() != packed.items.len() || kept.collect::<BTreeSet<_>>() != all {
+    let all = packed.current(world, &save.save().items)?;
+    if kept.collect::<BTreeSet<_>>() != all {
         return Err(Changed);
     }
     let mut selected = BTreeSet::new();

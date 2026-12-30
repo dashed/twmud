@@ -37,6 +37,12 @@ impl Equipment {
         )
     }
 
+    pub(super) fn after_save(&mut self, world: &World) {
+        if let Some(recorded) = &mut self.1 {
+            recorded.after_save(world);
+        }
+    }
+
     pub(super) fn writer(&self) -> Option<&Writer> {
         self.2.as_ref()
     }
