@@ -169,8 +169,9 @@ fn rust_library(build: Build) -> String {
 
 /// `drive/NAME.c`, a program that calls the server's own functions: linked with the objects
 /// of the server, and with the server's `main.c`, which it includes, for the rest. That takes seconds, so
-/// whoever asks again in this process gets the same one. A driver that spock starts is another process each
-/// time: its test hands it the program.
+/// whoever asks again in this process gets the same one, and a build under `target/conformance/` is
+/// reused across processes while its sources and flags match. A driver that spock starts is another
+/// process each time: its test hands it the program.
 pub fn driver(name: &str, build: Build) -> PathBuf {
     type Linked = BTreeMap<(String, Build), Arc<OnceLock<PathBuf>>>;
     static LINKED: Mutex<Linked> = Mutex::new(BTreeMap::new());
@@ -178,7 +179,7 @@ pub fn driver(name: &str, build: Build) -> PathBuf {
     let program = linked.entry((name.to_owned(), build)).or_default().clone();
     // Others are linked meanwhile.
     drop(linked);
-    let link = || link_driver(name, build, &rust_library(build));
+    let link = || cached_driver(name, build);
     program.get_or_init(link).clone()
 }
 
@@ -193,13 +194,54 @@ pub fn driver_with_rules_of(checkout: &Path, name: &str, build: Build) -> PathBu
         .build(&dir, &fs::File::create(&log).unwrap());
     made.unwrap_or_else(|e| panic!("{e}\n{}", fs::read_to_string(&log).unwrap()));
     let library = dir.join(rules::LIBRARY);
-    link_driver(name, build, &format!(" {}", library.display()))
+    let server = server(build);
+    link_driver(
+        &server,
+        name,
+        build,
+        &format!(" {}", library.display()),
+        crate::scratch_for_process(name).join(name),
+    )
 }
 
-fn link_driver(name: &str, build: Build, rust_library: &str) -> PathBuf {
+fn cached_driver(name: &str, build: Build) -> PathBuf {
     let server = server(build);
+    let dir = server.parent().unwrap();
     let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("drive");
-    let program = crate::scratch_for_process(name).join(name);
+    let rust_library = rust_library(build);
+    let variables = variables(build);
+    let mut hash = DefaultHasher::new();
+    (name, build, &variables, &rust_library).hash(&mut hash);
+    for file in list(&sources, &["c", "h", "mk"]) {
+        file.file_name().hash(&mut hash);
+        fs::read(&file).unwrap().hash(&mut hash);
+    }
+    let done = dir.join(format!("driver-{name}-{:016x}", hash.finish()));
+    if done.is_file() {
+        return done;
+    }
+    let staging = dir.join(format!("driver-staging-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&staging);
+    fs::create_dir_all(&staging).unwrap();
+    let built = link_driver(&server, name, build, &rust_library, staging.join(name));
+    match fs::hard_link(&built, &done) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => panic!("{}: {e}", done.display()),
+    }
+    let _ = fs::remove_dir_all(&staging);
+    assert!(done.is_file(), "{} disappeared", done.display());
+    done
+}
+
+fn link_driver(
+    server: &Path,
+    name: &str,
+    build: Build,
+    rust_library: &str,
+    program: PathBuf,
+) -> PathBuf {
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("drive");
     let path = |name: &str, path: &Path| format!("{name}={}", path.display());
     let mut make = Command::new("make");
     make.arg("-f")
