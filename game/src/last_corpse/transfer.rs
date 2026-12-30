@@ -335,7 +335,12 @@ fn install<'a, S: Saves>(
             owner,
             source,
             items,
+            name: held,
+            ..
         }) if *owner == who => {
+            if held != name {
+                return Err(Why::Pending);
+            }
             let taking = next.as_ref().ok_or(Why::Pending)?;
             if !Arc::ptr_eq(&taking.source, source) || taking.selected != *items {
                 return Err(Why::Pending);
@@ -370,12 +375,86 @@ fn install<'a, S: Saves>(
         ResultOf::Owed => world.holds_copy(Claim::Owed {
             owner: who,
             source: taking.source,
+            remaining: taking.remaining.map(Arc::new),
+            name: name.clone(),
             items: taking.selected,
         }),
         ResultOf::Previous(why) => return Err(Why::Refused(why)),
         ResultOf::Interrupted(why) => return Err(Why::Interrupted(why)),
     }
     Ok(Route::written_together(name))
+}
+
+/// Permission to retry the source side only. No replacement player
+/// bytes, command or unrelated recipient can be attached.
+pub struct Cleanup {
+    who: CharacterId,
+    name: FileName,
+}
+
+impl Cleanup {
+    pub fn who(&self) -> CharacterId {
+        self.who
+    }
+
+    pub fn name(&self) -> &FileName {
+        &self.name
+    }
+}
+
+#[must_use]
+#[derive(Debug, PartialEq, Eq)]
+pub enum Readiness<E> {
+    Clear,
+    Due,
+    Changed,
+    Failed(E),
+}
+
+/// Try only at a boundary that requires a free writer. Preserve
+/// ordinary delayed retries between commands. This never renews a save.
+pub fn retire<S: Saves>(world: &mut World, files: &mut S) -> Readiness<S::Error> {
+    let Some(claim) = world.copy_in_flight() else {
+        return Readiness::Clear;
+    };
+    let Claim::Owed {
+        owner,
+        name,
+        items,
+        source,
+        remaining,
+    } = claim
+    else {
+        return Readiness::Changed;
+    };
+    let present = world.character(*owner).is_some();
+    if present && world.name_of(*owner).and_then(FileName::of).as_ref() != Some(name) {
+        return Readiness::Changed;
+    }
+    let retained = |&item| {
+        if present {
+            world.holder(item) == Some(world.has_theirs(*owner))
+        } else {
+            // After a successful logout only the installed image has it.
+            world.item(item).is_none()
+        }
+    };
+    if !items.iter().all(retained)
+        || world
+            .copy_image()
+            .is_none_or(|copy| !Arc::ptr_eq(copy, source))
+    {
+        return Readiness::Changed;
+    }
+    let request = Cleanup {
+        who: *owner,
+        name: name.clone(),
+    };
+    let ready = files.retire_corpse_transfer(request);
+    if matches!(&ready, Readiness::Clear) {
+        world.completed_copy(remaining.clone());
+    }
+    ready
 }
 
 #[cfg(kani)]

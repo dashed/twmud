@@ -156,6 +156,32 @@ impl Files {
         Ok(())
     }
 
+    pub(crate) fn finish_owed(
+        &mut self,
+        due: game::last_corpse::transfer::Cleanup,
+    ) -> game::last_corpse::transfer::Readiness<Reason> {
+        use game::last_corpse::transfer::Readiness;
+
+        let Some(order) = self.copy_receipt.as_ref() else {
+            return Readiness::Changed;
+        };
+        let Some(name) = order.target.strip_prefix("save/") else {
+            return Readiness::Changed;
+        };
+        if !order.published
+            || order.source != COPY
+            || name != due.name().as_str()
+            || order.consistent(self).is_err()
+        {
+            return Readiness::Changed;
+        }
+        match Pending(self).settle(true) {
+            Ok(Owner::Transferred) => Readiness::Clear,
+            Err(Unfinished::Action(_)) => Readiness::Due,
+            _ => Readiness::Failed(BROKEN),
+        }
+    }
+
     pub(crate) fn resume_corpse(&mut self) -> Result<(), Reason> {
         if self.copy_receipt.is_some() {
             Pending(self).settle(false).map_err(|_| BROKEN)?;

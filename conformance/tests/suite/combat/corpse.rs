@@ -1407,6 +1407,8 @@ fn after_a_refusal() {
 
     // The disk has committed Ann. Ben cannot take over that receipt.
     ours.takes(ring, Place::Carried(ben));
+    use game::last_corpse::transfer::{Readiness, retire};
+    assert_eq!(retire(&mut ours.world, &mut ours.files), Readiness::Changed);
     assert_eq!(
         put(&mut ours, ben, 3).unwrap_err().why,
         game::save::Why::Pending
@@ -1437,7 +1439,41 @@ fn after_a_refusal() {
     assert!(blocked.comes_back().is_err());
     assert_eq!(blocked.files.all, files);
 
+    // Ann controls both bodies. The monster's things only belong
+    // to her save when she takes its shape.
+    let kind = ours.world.monster_kinds().iter().next().unwrap().number;
+    let borrowed = ours
+        .world
+        .new_monster(kind, NOW, &mut conformance::places::Lowest)
+        .unwrap();
+    ours.world.borrow(ann, borrowed).unwrap();
+    ours.takes(ring, Place::Carried(borrowed));
+    assert_eq!(ours.world.who_is(borrowed), ann);
+    assert_eq!(ours.world.holder(ring), Some(borrowed));
+    assert!(proposed(&mut ours, ann, 4).save().items.is_empty());
+    assert_eq!(
+        retire(&mut ours.world, &mut ours.files),
+        Readiness::Changed,
+        "the borrowed monster holds the ring"
+    );
+    ours.takes(ring, Place::Carried(ann));
+    assert_eq!(proposed(&mut ours, ann, 4).save().items.len(), 1);
+    assert_eq!(retire(&mut ours.world, &mut ours.files), Readiness::Due);
+    let _ = ours.world.come_back(borrowed, NOW).unwrap();
+    let _ = ours.world.take_shape(ann, borrowed, NOW).unwrap();
+    assert_eq!(ours.world.holder(ring), Some(borrowed));
+    assert_eq!(proposed(&mut ours, borrowed, 4).save().items.len(), 1);
+    assert_eq!(
+        retire(&mut ours.world, &mut ours.files),
+        Readiness::Due,
+        "the ring goes with Ann in her new shape"
+    );
+    let _ = ours.world.come_back(borrowed, NOW).unwrap();
+    assert_eq!(ours.files.all, files);
     ours.files.fault = None;
+    assert_eq!(retire(&mut ours.world, &mut ours.files), Readiness::Clear);
+    assert!(ours.copy().is_none());
+    assert_eq!(ours.files.all[&save_of("propann")], kept);
     let _ = put(&mut ours, ann, 5).unwrap();
     assert!(ours.copy().is_none());
     let current = ours.files.all[&save_of("propann")].clone();

@@ -49,6 +49,8 @@ pub(crate) enum Claim {
     Owed {
         owner: CharacterId,
         source: Arc<Snapshot>,
+        remaining: Option<Arc<Snapshot>>,
+        name: crate::save::FileName,
         items: std::collections::BTreeSet<ItemId>,
     },
 }

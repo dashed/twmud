@@ -39,6 +39,10 @@ pub trait Saves {
     ) -> transfer::ResultOf<Self::Error> {
         transfer::ResultOf::Unsupported
     }
+    /// Retry the outstanding source without changing the saved player.
+    fn retire_corpse_transfer(&mut self, _: transfer::Cleanup) -> transfer::Readiness<Self::Error> {
+        transfer::Readiness::Changed
+    }
     /// A readable list, if the operator keeps one. It is never read back into a save.
     fn saved_equipment(&mut self, _who: &FileName, _save: &ToWrite) {}
     /// Takes it away, and what else there is of this player. If there is none, that is done.
@@ -68,6 +72,13 @@ impl<S: Saves> Saves for &mut S {
         order: transfer::Request<'_>,
     ) -> transfer::ResultOf<Self::Error> {
         (**self).write_corpse_transfer(order)
+    }
+
+    fn retire_corpse_transfer(
+        &mut self,
+        due: transfer::Cleanup,
+    ) -> transfer::Readiness<Self::Error> {
+        (**self).retire_corpse_transfer(due)
     }
 
     fn saved_equipment(&mut self, who: &FileName, save: &ToWrite) {
