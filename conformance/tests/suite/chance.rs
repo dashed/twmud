@@ -273,6 +273,7 @@ fn a_property_says_what_it_did() {
     program_comparisons();
     skill_comparisons();
     property_job(property);
+    adaptive_comparisons();
 
     // A replay token needs its seed, and no outcome can occur in more cases than ran.
     let mut broken = property.clone();
@@ -686,4 +687,63 @@ fn property_job(row: &Property) {
     let mut skipped = this;
     skipped[0].1 = Outcome::Ignored("not on this machine".into());
     properties::scenarios(rows, &skipped).expect_err("an ignored comparison");
+}
+
+/// One host may finish in one round while the other needs several. A
+/// valid final round is still insufficient if an earlier one is missing.
+fn adaptive_comparisons() {
+    use properties::search::{MORE, STORMS, ids, initial, label};
+
+    let test = "spells::families::storms";
+    let at = "conformance/tests/suite/seldom.rs:1";
+    let ran = completed(&[test]);
+    let judge = |rows: &[Property]| properties::scenarios(rows, &ran);
+    let all = ids(&STORMS.spells());
+    let round = |number: usize, of: &[u16], left: &[u16]| {
+        let cases = if number == 1 { initial(of.len()) } else { MORE };
+        let mark = label(STORMS.name, number, of);
+        let row = serde_json::json!({
+            "at": at, "test": test, "call": number - 1, "asked": cases, "ran": cases,
+            "seconds": 1.0, "seeds": [number - 1], "replay": false,
+            "outcomes": {(mark): cases}, "remaining": left,
+        });
+        properties::read(&format!("{row}\n"))
+            .unwrap()
+            .pop()
+            .unwrap()
+    };
+    let once = [round(1, &all, &[])];
+    let still = &all[1..];
+    let last = &all[2..];
+    let three = [
+        round(1, &all, still),
+        round(2, still, last),
+        round(3, last, &[]),
+    ];
+    judge(&once).unwrap();
+    judge(&three).unwrap();
+    let mut reversed = three.clone();
+    reversed.reverse();
+    judge(&reversed).unwrap();
+    let places = BTreeSet::from([at.to_owned()]);
+    let both = [(On::Linux, three.to_vec()), (On::Macos, once.to_vec())];
+    let (issues, _) = properties::judge(&places, &both, &[]);
+    assert!(issues.is_empty(), "{issues:?}");
+
+    judge(&three[..1]).expect_err("unfinished search");
+    let gap = [three[0].clone(), another(&three[2], 1)];
+    judge(&gap).expect_err("lost the middle round");
+    let mut changed = three.clone();
+    changed[1] = round(2, &all[..2], last);
+    judge(&changed).expect_err("same count but another target");
+    let mut missing = once.clone();
+    missing[0].remaining = None;
+    judge(&missing).expect_err("no last reply");
+    let mut too_many = three.clone();
+    too_many[0].remaining = Some(Vec::new());
+    judge(&too_many).expect_err("continued after the last reply");
+    let mut wrong = three.clone();
+    wrong[1] = round(2, still, &all[..1]);
+    wrong[2] = round(3, &all[..1], &[]);
+    judge(&wrong).expect_err("an answered skill returned");
 }

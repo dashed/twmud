@@ -4,12 +4,13 @@
 use std::collections::BTreeMap;
 
 use conformance::drive::Program;
+use conformance::places::Lowest;
+use conformance::properties::{craft::CASES, search};
 use conformance::spells::{
     At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Passes, Person, Place, Scene,
     Seen, Shield, Thing, against,
 };
 use conformance::world::{NOW, Seeded};
-use conformance::{places::Lowest, properties::craft::CASES};
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::effects::change::Change;
@@ -64,16 +65,15 @@ const WEIGHT: i8 = 10;
 /// What somebody can also do to those who are too badly hurt to fight back.
 const LEAVES_THEM_DOWN: [Skill; 4] = [Skill::Bind, Skill::Contract, Skill::Pinch, Skill::Stun];
 
-/// All that are in the table, with their commands.
-fn feats() -> Vec<(Skill, &'static Feat, &'static str)> {
-    let commands = game::commands::Command::all().filter_map(|command| {
-        Some((
-            Skill::of(command)?,
-            feat(Skill::of(command)?)?,
-            command.name(),
-        ))
-    });
-    commands.collect()
+/// Which skills can answer with one of the messages in the table.
+fn replies_of(offered: &[search::Offered]) -> impl Iterator<Item = (Skill, &'static str)> {
+    let taught = offered
+        .iter()
+        .filter_map(|&(skill, feat, _)| Some((skill, feat?)));
+    taught.flat_map(|(skill, feat)| {
+        let texts = texts_of(feat).into_iter();
+        texts.map(move |text| (skill, text))
+    })
 }
 
 /// They know this skill, have the class and the level for it, the mana and the peace of mind, or
@@ -1894,19 +1894,8 @@ fn skills_do_what_they_do_in_the_server() {
         ),
         Brings::These(&[Skill::WarCry], &["paralyses somebody"]),
     ];
-    let feats = feats();
-    let texts = { feats.iter() }.flat_map(|(skill, feat, _)| {
-        let texts = texts_of(feat).into_iter();
-        texts.map(move |text| (*skill, text))
-    });
-    let mut offered: Vec<_> = feats
-        .iter()
-        .map(|&(skill, feat, name)| (skill, Some(feat), name))
-        .collect();
-    offered.push((Skill::Cannibalize, None, "canibalize"));
-    offered.push((Skill::GreaterGate, None, "ggate"));
-    offered.push((Skill::LesserGate, None, "lgate"));
-    offered.push((Skill::Scry, None, "scry"));
+    let offered = search::offered();
+    let texts = replies_of(&offered);
     let all: Vec<Skill> = offered.iter().map(|(skill, ..)| *skill).collect();
     let cases = |of: Vec<Skill>| {
         let of = offered.iter().filter(|(skill, ..)| of.contains(skill));

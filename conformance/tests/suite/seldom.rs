@@ -4,10 +4,11 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fmt::{self, Debug};
 
+use conformance::properties::{Reply, search};
 use ephyra::Gen;
 use game::skills::Skill;
 
-use crate::reaches;
+use crate::{cover, reaches};
 
 /// Which skills bring these outcomes, by the code of the server. They are used again until each
 /// outcome has come up, so whoever adds one says of whom it is.
@@ -128,9 +129,6 @@ impl Seldom {
         cases: impl Fn(Vec<Skill>) -> G,
         mut compare: impl FnMut(&mut Seldom, G::Value),
     ) {
-        const OF_EACH: u64 = 100;
-        const LEAST: u64 = 1_500;
-        const MORE: u64 = 300;
         for (what, outcome) in &self.outcomes {
             let mut by = outcome.by.unwrap_or(all).iter();
             let absent = by.find(|skill| !all.contains(skill));
@@ -139,23 +137,44 @@ impl Seldom {
                 "{what} is of {absent:?}, who is not in {name}"
             );
         }
-        let least = LEAST.max(OF_EACH * u64::try_from(all.len()).unwrap());
+        let least = search::initial(all.len());
         let done = Cell::new(0);
         let mut next = (least, all.to_vec());
+        let wanted = |survey: &Self| {
+            let skills = all.iter().copied();
+            skills
+                .filter(|skill| survey.is_wanted(*skill))
+                .collect::<Vec<_>>()
+        };
         // One after another they come up, so it hardly ever needs more than half of these.
-        for _ in 0..=40 {
+        for number in 1..=search::ROUNDS {
             let (cases_now, of) = next;
-            reaches(&[], cases_now, cases(of), |case| {
+            let label = search::label(name, number, &search::ids(&of));
+            let end = done.get() + cases_now;
+            let mut left = None;
+            reaches(&[&label], cases_now, cases(of), |case| {
                 compare(&mut self, case);
                 done.set(done.get() + 1);
+                cover(true, label.as_str());
+                if done.get() != end {
+                    return Reply::Compared;
+                }
+                let pending = wanted(&self);
+                let ids = search::ids(&pending);
+                left = Some(pending);
+                Reply::StillDue(ids)
             });
-            let again = all.iter().copied();
-            let again: Vec<_> = again.filter(|skill| self.is_wanted(*skill)).collect();
+            // An unlogged run can request more or fewer cases than the plan.
+            let again = if done.get() == end {
+                left.unwrap()
+            } else {
+                wanted(&self)
+            };
             // Whoever asked for fewer cases, or for one again, gets no others.
             if again.is_empty() || done.get() < least {
                 break;
             }
-            next = (MORE, again);
+            next = (search::MORE, again);
         }
         // For who measures it, with `--nocapture`.
         eprintln!("{name}: {} cases\n{self}", done.get());

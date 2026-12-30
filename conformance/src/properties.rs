@@ -23,6 +23,7 @@ pub mod craft;
 pub mod hours;
 pub mod magic;
 mod programs;
+pub mod search;
 pub mod skills;
 pub mod turns;
 
@@ -111,6 +112,8 @@ pub struct Property {
     pub outcomes: BTreeMap<String, u64>,
     /// For a shipped trigger, whether it acted in each successive paired case.
     pub actions: Vec<bool>,
+    /// Some after a search round. Empty only when no reply is still due.
+    pub remaining: Option<Vec<u16>>,
 }
 
 /// Most comparisons return (). A search also sends back the observation
@@ -118,6 +121,7 @@ pub struct Property {
 pub enum Reply {
     Compared,
     Trigger(crate::programs::host::Reached),
+    StillDue(Vec<u16>),
 }
 
 impl From<()> for Reply {
@@ -135,6 +139,7 @@ impl Property {
                 assert!(!reached.full);
                 self.actions.push(reached.did_something());
             }
+            Reply::StillDue(left) => assert!(self.remaining.replace(left).is_none()),
         }
     }
 
@@ -152,6 +157,7 @@ impl Property {
             took: Duration::ZERO,
             outcomes: labels.iter().map(|name| (name.to_string(), 0)).collect(),
             actions: Vec::new(),
+            remaining: None,
         };
         assert_eq!(property.outcomes.len(), labels.len(), "repeated outcome");
         // The worker has no thread name. Its skill is already in the declared labels.
@@ -197,6 +203,14 @@ impl Property {
             seeds: seeds.collect::<Option<_>>()?,
             took: Duration::try_from_secs_f64(line["seconds"].as_f64()?).ok()?,
             outcomes: outcomes.collect::<Option<_>>()?,
+            remaining: match line.get("remaining") {
+                Some(list) => {
+                    let numbers = list.as_array()?.iter();
+                    let numbers = numbers.map(|n| u16::try_from(n.as_u64()?).ok());
+                    Some(numbers.collect::<Option<_>>()?)
+                }
+                None => None,
+            },
             actions: match line.get("actions") {
                 Some(actions) => {
                     let cases = actions.as_array()?;
@@ -283,6 +297,9 @@ impl fmt::Display for Property {
         if !self.actions.is_empty() {
             line["actions"] = json!(self.actions);
         }
+        if let Some(left) = &self.remaining {
+            line["remaining"] = json!(left);
+        }
         line.fmt(f)
     }
 }
@@ -312,6 +329,7 @@ pub fn folder(folder: &Path) -> Result<Vec<Property>, String> {
 /// combining jobs or hosts. The evidence list requires the tests themselves.
 pub fn scenarios(rows: &[Property], ran: &Ran) -> Result<(), String> {
     skills::check(rows, ran)?;
+    search::check(rows, ran)?;
     for plan in fixed() {
         plan.check(rows, ran)?;
     }
@@ -389,6 +407,9 @@ pub fn registered(needs: &[Need]) -> Result<(), String> {
     };
     for plan in fixed() {
         require(plan.test, plan.capability, On::Any)?;
+    }
+    for test in search::tests() {
+        require(&test, "spells", On::Any)?;
     }
     for (test, capability, on) in [
         (skills::PEACE, "abilities", On::Any),
@@ -545,6 +566,9 @@ fn missing_on_mac(runs: &[(On, Vec<Property>)], needs: &[Need]) -> Vec<String> {
                 let labels = p.outcomes.keys().map(|key| {
                     if p.test == crate::programs::shipped::TEST {
                         crate::programs::shipped::scenario(key)
+                    } else if p.remaining.is_some() {
+                        // Each system has already finished its own ordered search.
+                        p.test.as_str()
                     } else {
                         key.as_str()
                     }

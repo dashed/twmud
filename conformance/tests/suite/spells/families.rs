@@ -7,10 +7,11 @@
 
 use std::collections::BTreeMap;
 
+use conformance::properties::search;
 use conformance::spells::{At, Body, Cast, KINDS, Person, Scene, Shield, UNDEAD, against};
 use ephyra::Source;
 use game::class::{Class, Classes, Levels};
-use game::skills::{Skill, Targets};
+use game::skills::Skill;
 use game::slot::Slot;
 use game::spells::working::{self, Doing};
 use game::world::flags::{AffectFlags, Immunities, MonsterFlags, MoreAffectFlags, RoomFlags};
@@ -20,68 +21,45 @@ use rules::experience::for_next;
 
 use super::{
     CHARMED, all_that_is_read, around, change, company, copies, first_hurt, forms,
-    gives_each_flag_once, moves, noted, rarely, rig, scene, sings, takes_things,
+    gives_each_flag_once, moves, noted, rarely, rig, scene, sings,
 };
 use crate::seldom::{Brings, Seldom};
 
 /// Spells whose scenes have in them what it takes to see all that they do. One spell can be in
 /// several.
 struct Family {
-    has: fn(Skill, Doing) -> bool,
     /// What is different in most of their scenes.
     likely: fn(&mut Source, &mut Scene),
     /// What has to come up, besides each text of each spell.
     leads_to: &'static [Brings],
 }
 
-/// It leaves an effect on somebody.
-fn gives_somebody(doing: Doing) -> bool {
-    matches!(
-        doing,
-        Doing::Gives(_) | Doing::Wards(_) | Doing::ForTheGroup(_)
-    )
-}
-
-fn is_for_a_group(doing: Doing) -> bool {
-    matches!(doing, Doing::ForTheGroup(_))
-}
-
-fn is_violent(spell: Skill) -> bool {
-    spell.terms().targets.has(Targets::VIOLENT)
-}
-
 /// Each is a test of its own, so that they run side by side.
-static FAMILIES: [(&str, Family); 17] = [
+static FAMILIES: [(search::Members, Family); 17] = [
     (
-        "harm",
+        search::HARM,
         Family {
-            has: |_, doing| matches!(doing, Doing::Harms(_)),
             likely: |_, _| (),
             leads_to: &[Brings::Each(&["dies", "lies dying", "hurt"])],
         },
     ),
     (
-        "gifts",
+        search::GIFTS,
         Family {
-            has: |spell, doing| {
-                gives_somebody(doing) && !is_for_a_group(doing) && !is_violent(spell)
-            },
             likely: some_songs,
             leads_to: &[Brings::Each(&["given", "nothing read"])],
         },
     ),
     (
-        "gifts_to_a_group",
+        search::GIFTS_TO_A_GROUP,
         Family {
-            has: |spell, doing| is_for_a_group(doing) && !is_violent(spell),
             likely: some_songs,
             leads_to: &[Brings::Each(&["given", "nothing read"])],
         },
     ),
     (
-        "curses",
+        search::CURSES,
         Family {
-            has: |spell, doing| gives_somebody(doing) && is_violent(spell),
             likely: |_, _| (),
             leads_to: &[
                 Brings::Each(&["given", "nothing read"]),
@@ -104,9 +82,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "storms",
+        search::STORMS,
         Family {
-            has: |spell, _| matches!(spell, Skill::IceStorm | Skill::WindStorm | Skill::PoisonGas),
             likely: |g, scene| {
                 for person in &mut scene.people {
                     if rarely(g, 2) {
@@ -133,9 +110,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "things",
+        search::THINGS,
         Family {
-            has: |spell, _| takes_things(spell),
             likely: |g, scene| {
                 if rarely(g, 2) {
                     scene.people[0].alignment = *g.pick(&[-1000, -350, -349, 349, 350, 1000]);
@@ -177,9 +153,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "makes",
+        search::MAKES,
         Family {
-            has: |_, doing| matches!(doing, Doing::Makes(_) | Doing::Creates | Doing::Locates),
             likely: |g, scene| {
                 if rarely(g, 2) {
                     sings(&mut scene.people[0]);
@@ -232,16 +207,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "songs",
+        search::SONGS,
         Family {
-            has: |spell, _| {
-                use Skill::*;
-                const SUNG: [Skill; 11] = [
-                    Fly, Blur, Silence, Unweave, Paralyze, Sleep, Lullabye, Inspire, Slow, Haste,
-                    Despair,
-                ];
-                SUNG.contains(&spell)
-            },
             likely: a_song,
             leads_to: &[
                 Brings::These(
@@ -301,9 +268,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "undead_and_wind",
+        search::UNDEAD_AND_WIND,
         Family {
-            has: |spell, _| matches!(spell, Skill::Turn | Skill::Gust),
             likely: |g, scene| {
                 for person in &mut scene.people {
                     person.race = if rarely(g, 3) { 0 } else { UNDEAD };
@@ -320,22 +286,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "healing",
+        search::HEALING,
         Family {
-            has: |_, doing| {
-                matches!(
-                    doing,
-                    Doing::Heals(_)
-                        | Doing::ForTheGroup(Skill::Heal | Skill::CureLight)
-                        | Doing::Refreshes
-                        | Doing::GivesMana
-                        | Doing::TakesWounds
-                        | Doing::Drains
-                        | Doing::Feasts
-                        | Doing::Webs
-                        | Doing::Blesses
-                )
-            },
             likely: who_heals,
             leads_to: &[
                 Brings::These(
@@ -387,9 +339,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "endings",
+        search::ENDINGS,
         Family {
-            has: |_, doing| matches!(doing, Doing::Dispels | Doing::Unweaves | Doing::Reveals),
             likely: under_much,
             leads_to: &[
                 Brings::These(
@@ -402,9 +353,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "moves",
+        search::MOVES,
         Family {
-            has: |_, doing| matches!(doing, Doing::Moves(_)),
             likely: moves::on_the_way,
             leads_to: &[
                 Brings::Each(&["looks around", "the mount stays"]),
@@ -430,12 +380,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "moods",
+        search::MOODS,
         Family {
-            has: |spell, _| {
-                use Skill::*;
-                matches!(spell, Fear | Terror | Calm | Friends | Charm)
-            },
             likely: of_any_mood,
             leads_to: &[
                 Brings::These(&[Skill::Fear, Skill::Terror], &["flees"]),
@@ -447,9 +393,8 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "surroundings",
+        search::SURROUNDINGS,
         Family {
-            has: |_, doing| matches!(doing, Doing::Unlocks | Doing::ChangesTheSky),
             likely: around::likely,
             leads_to: &[
                 Brings::These(&[Skill::Knock], &around::OF_LOCKS),
@@ -458,49 +403,34 @@ static FAMILIES: [(&str, Family); 17] = [
         },
     ),
     (
-        "company",
+        search::COMPANY,
         Family {
-            has: |_, doing| {
-                use Doing::*;
-                matches!(
-                    doing,
-                    Raises(_) | BringsBack | Conjures | Summons(_) | Assembles | Mounts
-                )
-            },
             likely: company::likely,
             leads_to: &company::LEADS_TO,
         },
     ),
     (
-        "forms",
+        search::FORMS,
         Family {
-            has: |_, doing| matches!(doing, Doing::Polymorphs | Doing::BecomesATree),
             likely: forms::likely,
             leads_to: forms::LEADS_TO,
         },
     ),
     (
-        "copies",
+        search::COPIES,
         Family {
-            has: |_, doing| matches!(doing, Doing::Copies),
             likely: copies::likely,
             leads_to: &copies::LEADS_TO,
         },
     ),
 ];
 
-impl Family {
-    fn has(&self, spell: Skill) -> bool {
-        working::doing(spell).is_some_and(|doing| (self.has)(spell, doing))
-    }
-}
-
 /// Where somebody has to read each text of a spell: in the last family that has it, where most is done
 /// to see all of it.
 fn own_family(spell: Skill) -> Option<&'static str> {
     let all = FAMILIES.iter().rev();
-    let mut own = all.filter(|(_, family)| family.has(spell));
-    own.next().map(|(name, _)| *name)
+    let mut own = all.filter(|(group, _)| group.has(spell));
+    own.next().map(|(group, _)| group.name)
 }
 
 /// Nothing but a text comes of these until others cast the same: `telling::together` compares what they do,
@@ -521,8 +451,17 @@ fn no_spell_is_left_out() {
             "\n#[test]\nfn {name}() {{\n    compare(\"{name}\");\n"
         ))
     };
-    let idle = { FAMILIES.iter() }.find(|(name, _)| !is_run(name));
-    assert_eq!(idle.map(|(name, _)| *name), None);
+    let groups = FAMILIES.each_ref().map(|(group, _)| group.name);
+    assert_eq!(
+        groups,
+        search::ALL.map(|group| group.name),
+        "the family order used to assign messages"
+    );
+    for group in search::ALL {
+        assert!(!group.spells().is_empty(), "{} has no spells", group.name);
+    }
+    let idle = groups.into_iter().find(|name| !is_run(name));
+    assert_eq!(idle, None);
 }
 
 /// What somebody casts, and by how much the first blow takes whom it hits below nothing, if at all.
@@ -547,12 +486,10 @@ fn cases(family: &'static Family, of: Vec<Skill>) -> impl Fn(&mut Source) -> Cas
 /// level to the next, which chance seldom meets, so the case of each in which most came about is there
 /// at every level as well.
 fn compare(name: &str) {
-    let (_, family) = { FAMILIES.iter() }
-        .find(|(other, _)| *other == name)
+    let (group, family) = { FAMILIES.iter() }
+        .find(|(other, _)| other.name == name)
         .unwrap();
-    let all: Vec<Skill> = { Skill::ALL.iter().copied() }
-        .filter(|spell| family.has(*spell))
-        .collect();
+    let all = group.spells();
     let own: Vec<Skill> = { all.iter().copied() }
         .filter(|spell| own_family(*spell) == Some(name))
         .collect();
