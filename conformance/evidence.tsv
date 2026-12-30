@@ -1245,6 +1245,12 @@ corpses	model	custody	BrokenSource.cfg	invariant(RightSource)	any
 corpses	model	custody	BrokenSuccessor.cfg	invariant(SuccessorSettled)	any
 corpses	model	custody	BrokenClaim.cfg	invariant(LiveClaim)	any
 corpses	model	custody	BrokenSuccess.cfg	invariant(SuccessMeansInstalled)	any
+corpses	model	pickup-mail	PickupMail.cfg	ok	any
+corpses	model	pickup-mail	BrokenEarly.cfg	invariant(SourceFirst)	any
+corpses	model	pickup-mail	BrokenGap.cfg	invariant(NoMarkerGap)	any
+corpses	model	pickup-mail	BrokenRelease.cfg	invariant(ExactlyOneAtAdmission)	any
+corpses	model	pickup-mail	BrokenUnbound.cfg	invariant(PinUntilCollected)	any
+corpses	model	pickup-mail	BrokenUnpin.cfg	invariant(PinUntilCollected)	any
 pulse	model	pulse	Pulse.cfg	ok	any
 pulse	model	pulse	BrokenAllWaitForOne.cfg	invariant(NobodyWaitsForAnother)	any
 pulse	model	pulse	BrokenBehindMayAct.cfg	invariant(NobodyActsBlind)	any
