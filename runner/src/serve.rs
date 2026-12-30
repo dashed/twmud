@@ -690,6 +690,10 @@ impl Server {
         if run > 1 {
             report_recovery(&runtime::recover_saves(&self.rt.dir)?);
         }
+        // A child need not understand interruption receipts. Under the
+        // inherited lock, require a settled directory before taking a
+        // recording or starting either server.
+        machine::install::ready(&self.rt.lib).context("checking the library before startup")?;
         // The server's options that change what the game does. A recording keeps them, so
         // that its replay runs the same game; where the server listens and its directory do
         // not change the game.
@@ -1136,6 +1140,63 @@ fn timestamp() -> String {
 mod tests {
     use super::*;
     use crate::testutil::TempDir;
+
+    #[test]
+    fn a_child_never_inherits_a_pending_transfer() {
+        let scratch = TempDir::new("admission");
+        let dir = scratch.path();
+        let lock = DirLock::acquire(dir).unwrap();
+        let lib = dir.join("lib");
+        fs::create_dir(&lib).unwrap();
+        let rt = runtime::prepare(&lib, dir, runtime::Use::Serve).unwrap();
+        let server = Server {
+            binary: dir.join("absent"),
+            rt,
+            bind: Ipv4Addr::LOCALHOST,
+            port: 0,
+            lock,
+            confinement: None,
+            passwords: true,
+            max_memory: None,
+            env: Vec::new(),
+            travel: Travel::default(),
+        };
+        // Put a receipt back after preparation without releasing the lock.
+        // Reaching the log or attempting to run even the absent executable
+        // is already too late.
+        let log = dir.join("attempted");
+        for (name, reason) in [
+            (
+                "players.d/.giving-kept-save-ann-ben",
+                "a delivery needs recovery before startup",
+            ),
+            (
+                "players.d/.giving-owed-empty-ann",
+                "a delivery needs recovery before startup",
+            ),
+            (
+                "players.d/.receiving-ann",
+                "a collection needs recovery before startup",
+            ),
+            ("players.d/.deleting", "unexpected delivery receipt"),
+            ("corpsedata.leaving", "unexpected delivery receipt"),
+            (".name-change", "unexpected files during a name change"),
+        ] {
+            let file = lib.join(name);
+            fs::write(&file, b"").unwrap();
+            let Err(why) = server.start(1, &log, None) else {
+                panic!("started with {name}")
+            };
+            assert_eq!(
+                why.to_string(),
+                format!("checking the library before startup: {reason}"),
+                "{name}"
+            );
+            assert_eq!(fs::read(&file).unwrap(), b"");
+            assert!(!log.try_exists().unwrap());
+            fs::remove_file(file).unwrap();
+        }
+    }
 
     #[test]
     fn exit_codes_follow_autorun() {
