@@ -65,9 +65,14 @@ pub fn text(rows: &[Row]) -> String {
 
 /// The older language is for monsters only, in `lib/mobprogs`. The newer one is in `lib/progs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Language {
+pub(crate) enum Language {
     Old,
     New,
+}
+
+/// A new trigger counts even when it is missing from the reserved names.
+pub fn new_trigger(name: &[u8]) -> bool {
+    name.ends_with(b"_prog")
 }
 
 /// A program as the server has loaded it.
@@ -439,7 +444,7 @@ fn argument_word(pieces: &[Piece], wanted: usize) -> Option<&str> {
 fn count_new(program: &Program, owners: &Owners, uses: &mut Uses, tables: &Tables) {
     for (owner, number) in owners {
         let one = BTreeSet::from([(owner.clone(), *number)]);
-        if program.name.ends_with("_prog") {
+        if new_trigger(program.name.as_bytes()) {
             uses.add("new trigger", &program.name.to_ascii_lowercase(), &one);
         }
     }

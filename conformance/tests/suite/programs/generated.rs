@@ -11,6 +11,7 @@ use conformance::asked::Asked;
 use conformance::programs::both::both;
 use conformance::programs::host::Reached;
 use conformance::programs::play::{Fire, Hex, Owner, Place, Request};
+use conformance::programs::shipped::{self, BLUE, Code, NEVER, RED, Trial};
 use conformance::programs::tables;
 use game::world::template;
 
@@ -523,64 +524,35 @@ fn items_that_double_come_to_an_end() {
     assert!(reached.full && reached.calls > 300, "{reached:?}");
 }
 
-/// The scripts of the shipped files, and whose they are.
-fn scripts(texts: &template::Programs) -> Vec<(Owner, i64, &template::Script)> {
-    let monsters = texts.monsters.iter();
-    let monsters = monsters.map(|(n, script)| (Owner::Mob, i64::from(n.0), script));
-    let items = texts.items.iter();
-    let items = items.map(|(n, script)| (Owner::Object, i64::from(n.0), script));
-    let rooms = texts.rooms.iter();
-    let rooms = rooms.map(|(n, script)| (Owner::Room, n.0, script));
-    let zones = texts.zones.iter();
-    let zones = zones.map(|(n, script)| (Owner::Zone, n.0 as i64, script));
-    monsters.chain(items).chain(rooms).chain(zones).collect()
-}
-
-/// Whether [`the_flag_game_is_the_same`] is for it.
-fn is_played_by_hand(alone: &Alone) -> bool {
-    match alone.owner {
-        (Owner::Zone, number) => number == zone_of(RED.0),
-        (Owner::Mob, number) => {
-            // What the hunters hear is an order of a god, or a call for help from a fight.
-            [RED.2, BLUE.2].contains(&number) && alone.name.starts_with("speech_prog")
-        }
-        (_, number) => [RED.0, BLUE.0].contains(&number),
-    }
-}
-
-/// Plays scenes that suit these hints, each with `first` in front, until a program does something:
-/// so many at most. The same has to happen in all of them.
-fn does_something(
-    (owner, number): (Owner, i64),
-    first: &[Request],
-    hints: &Hints,
-    most: u64,
-) -> bool {
-    let mut has_done_something = false;
-    let (first, hints) = (first.to_vec(), hints.clone());
+/// Keep trying until one case acts. Even then finish comparing the batch.
+fn does_something(alone: &Alone) -> bool {
+    let (owner, number) = alone.trial.owner;
+    let (first, hints) = (alone.first.clone(), alone.hints.clone());
     let inputs = move |g: &mut Source| {
         let scene = scene(g, owner, number, &hints, &both().tables);
         (g.int(0..u64::MAX), [&first[..], &scene].concat())
     };
-    for _ in 0..most {
-        reaches(&[], cases(2), inputs.clone(), |(seed, history)| {
+    let cases = cases(shipped::CASES);
+    for attempt in 1..=alone.trial.limit() {
+        let label = alone.trial.label(attempt);
+        let mut acted = false;
+        reaches(&[&label], cases, inputs.clone(), |(seed, history)| {
             let reached = both().same_or_nothing(seed, &history);
-            has_done_something |= reached.did_something();
-            // Nothing is compared from there on.
-            assert!(!reached.full);
+            cover(true, label.as_str());
+            acted |= reached.did_something();
+            conformance::properties::Reply::Trigger(reached)
         });
-        if has_done_something {
-            break;
+        if acted {
+            return true;
         }
     }
-    has_done_something
+    false
 }
 
-/// A shipped program by itself: the name of its trigger and what it waits for, what makes its owner
-/// have no other one, and what suits it.
+/// A shipped trigger by itself, what makes its owner have no other one,
+/// and what suits it.
 struct Alone {
-    owner: (Owner, i64),
-    name: String,
+    trial: Trial,
     first: Vec<Request>,
     hints: Hints,
 }
@@ -588,48 +560,42 @@ struct Alone {
 fn each_alone() -> Vec<Alone> {
     let mut both = both();
     let mut all = Vec::new();
-    for (owner, number, script) in scripts(&both.texts) {
-        let is_started = |function: &template::Function| {
-            function.is_trigger() || function.name.as_bytes().eq_ignore_ascii_case(b"track_prog")
-        };
-        let triggers = script.functions.iter().filter(|other| is_started(other));
-        for trigger in triggers {
-            // It can call the others that are no triggers.
-            let functions = script.functions.iter();
-            let functions = functions.filter(|other| *other == trigger || !is_started(other));
-            let script = template::Script {
-                functions: functions.cloned().collect(),
-                constants: script.constants.clone(),
-            };
-            let mut hints = Hints::default();
-            hints.script(&both.tables, &script);
-            let mut first = vec![Request::Program(owner, number, written(&script))];
-            if owner == Owner::Mob {
-                first.insert(0, Request::Bare(number));
+    let flags = both.tables.rooms[&RED.0].zone;
+    assert_eq!(flags, shipped::flag_zone());
+    let trials = shipped::trials(&both.texts);
+    shipped::check_inventory(&both.original.tables, &trials, flags);
+    for (trial, code) in trials {
+        let (owner, number) = trial.owner;
+        let mut hints = Hints::default();
+        let mut first = Vec::new();
+        if owner == Owner::Mob {
+            first.push(Request::Bare(number));
+        }
+        match code {
+            Code::New(script, trigger) => {
+                // It can call the others that are no triggers.
+                let functions = script.functions.iter();
+                let functions =
+                    functions.filter(|f| std::ptr::eq(*f, trigger) || !shipped::started(f));
+                let script = template::Script {
+                    functions: functions.cloned().collect(),
+                    constants: script.constants.clone(),
+                };
+                hints.script(&both.tables, &script);
+                first.push(Request::Program(owner, number, written(&script)));
             }
-            all.push(Alone {
-                owner: (owner, number),
-                name: format!("{}({})", trigger.name, trigger.parameters),
-                first,
-                hints,
-            });
+            Code::Old(program) => {
+                hints.old(&both.tables, program);
+                let [argument, commands] = [&program.argument, &program.commands].map(plain);
+                let old = Request::Old(number, program.trigger.name(), argument, commands);
+                first.push(old);
+            }
         }
-    }
-    for (number, programs) in &both.texts.old {
-        let number = i64::from(number.0);
-        for program in programs {
-            let mut hints = Hints::default();
-            hints.old(&both.tables, program);
-            let [argument, commands] = [&program.argument, &program.commands].map(plain);
-            let name = format!("{} {}", program.trigger.name(), argument.trim());
-            let old = Request::Old(number, program.trigger.name(), argument, commands);
-            all.push(Alone {
-                owner: (Owner::Mob, number),
-                name,
-                first: vec![Request::Bare(number), old],
-                hints,
-            });
-        }
+        all.push(Alone {
+            trial,
+            first,
+            hints,
+        });
     }
     // What is written is what is read again.
     for alone in &all {
@@ -773,43 +739,16 @@ fn school_and_flag_room() {
 fn each_shipped_program_does_the_same() {
     school_and_flag_room();
     let mut never = Vec::new();
+    let flags = shipped::flag_zone();
     for alone in each_alone() {
-        let (owner, number) = alone.owner;
-        if is_played_by_hand(&alone) {
+        if alone.trial.by_hand(flags) {
             continue;
         }
-        let name = format!("{owner:?} {number}: {}", alone.name);
-        // Why these never do anything is known, and scenes add nothing to that.
-        let most = if NEVER.contains(&&*name) { 10 } else { 300 };
-        if !does_something(alone.owner, &alone.first, &alone.hints, most) {
-            never.push(name);
+        if !does_something(&alone) {
+            never.push(alone.trial.key().to_owned());
         }
     }
     assert_eq!(never, NEVER);
-}
-
-/// What builders wrote that never does anything in the server either.
-const NEVER: [&str; 7] = [
-    // Only monster 1808 would answer, and it has no programs.
-    "Mob 1807: speech_prog(heal, ch=$n, mob=$t)",
-    // A chance of 1 is none: a number from 1 to 100 has to be smaller.
-    "Mob 699: rand_prog 1",
-    // An item would have to be called "100".
-    "Mob 3160: give_prog 100",
-    // These ask what `$n` is. It is the monster itself, and nobody for an entry_prog.
-    "Mob 4007: rand_prog 20",
-    "Mob 4131: entry_prog 80",
-    "Mob 30007: rand_prog 20",
-    "Mob 32201: rand_prog 50",
-];
-
-/// The room of each team in the game with the flags, its name, and its hunters.
-const RED: (i64, &str, i64) = (33300, "red", 32402);
-const BLUE: (i64, &str, i64) = (33338, "blue", 32403);
-
-/// The place of a room's zone among all zones.
-fn zone_of(room: i64) -> i64 {
-    both().tables.rooms[&room].zone.into()
 }
 
 /// The programs of the game with the flags do nothing but for a player who is in a team, and with

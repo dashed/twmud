@@ -242,11 +242,11 @@ impl Differences {
 ///
 /// It leaves a line that says what it did, when somebody asks for that: see [`conformance::properties`].
 #[track_caller]
-pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
+pub fn reaches<G: Gen<Value: Clone + Debug> + 'static, R: Into<properties::Reply>>(
     outcomes: &[&str],
     cases: u64,
     inputs: G,
-    mut property: impl FnMut(G::Value),
+    mut property: impl FnMut(G::Value) -> R,
 ) {
     let mut did = Property::new(Location::caller(), cases, outcomes);
     let began = Instant::now();
@@ -259,7 +259,7 @@ pub fn reaches<G: Gen<Value: Clone + Debug> + 'static>(
     loop {
         let report = ephyra::check(&Config::default().tests(cases), inputs.clone(), |input| {
             OUTCOMES.take();
-            differences.case(|| property(input));
+            differences.case(|| did.record(property(input)));
             let seen = OUTCOMES.take();
             for outcome in &seen {
                 assert!(

@@ -684,6 +684,15 @@ The typed spell and the item spell share one call site. The evidence job checks 
 successful test in its own job against its plan in `src/properties/magic.rs`. Those
 plans also supply the case counts and the outcome names for both comparisons.
 
+For each shipped script, the reader rebuilds the trial list from the world definitions in
+the checkout. A trigger is identified by its language, owner kind and number, trigger name
+and occurrence in that list. Each attempt has its own request and two paired cases.
+The result gives the action of each case in order. Even when the first case acts, the
+second must agree too. A call, a script message or a change counts. A random draw alone
+does not. Stop at the first successful attempt within 300 tries. The seven known silent
+triggers require ten quiet attempts each. The report names those and the flag-game
+exceptions. The separate flag-game test checks the team scenarios as a group.
+
 **A variable that has the tests do less,** or something else, or write what they should compare, is no way to
 evidence either. All of them are one table, in `src/asked.rs`, where each is a short cut or harmless, and nobody
 else may read one (`asked-in-one-place`). `log-tests.sh` does not begin while a short cut is set, and
