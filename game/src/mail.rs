@@ -18,6 +18,7 @@
 //! What is in letters counts for the limits of the zones.
 
 use std::fmt;
+use std::sync::Arc;
 
 use crate::channels::log::{Entry, Gods, Subject, all_gods_read, failure, logs, the_file_has};
 use crate::find::unseen::real_names;
@@ -114,6 +115,11 @@ impl<'a> Collection<'a> {
         &self.to
     }
 
+    /// The exact bytes read, also when a partial envelope follows.
+    pub(crate) fn original(&self) -> Arc<[u8]> {
+        self.waits.file.clone()
+    }
+
     /// Unpack once, after reserving the save. Only the result can undo this.
     pub fn save(self, game: &mut impl Mailing) -> Receipt<'a> {
         *self.brought = brings(game, self.who, &self.to, self.waits);
@@ -167,10 +173,17 @@ pub fn file_name(to: &FileName) -> String {
 /// What waits for somebody.
 #[derive(Default)]
 struct Waiting {
-    /// The bytes of the letters that are whole.
-    whole: Vec<u8>,
+    file: Arc<[u8]>,
+    /// Length of the prefix containing complete letters.
+    end: usize,
     count: usize,
     has_half: bool,
+}
+
+impl Waiting {
+    fn whole(&self) -> &[u8] {
+        &self.file[..self.end]
+    }
 }
 
 /// Their file is damaged, and it is in the log. Nobody knows how many letters there are, and nobody
@@ -198,7 +211,8 @@ fn waiting(game: &mut impl Mailing, to: &FileName, name: &[u8]) -> Result<Waitin
     Ok(Waiting {
         count: found.letters.len(),
         has_half: found.has_half,
-        whole: found.whole.to_vec(),
+        end: found.whole.len(),
+        file: file.into(),
     })
 }
 
@@ -301,7 +315,7 @@ fn brings(
     waits: &Waiting,
 ) -> Vec<(Vec<u8>, Option<ItemId>)> {
     // It was read before.
-    let letters = file::read(&waits.whole).unwrap_or_default().letters;
+    let letters = file::read(waits.whole()).unwrap_or_default().letters;
     let brought = letters.into_iter().map(|letter| {
         let item = match save::read_item(letter.item) {
             Ok((item, notes)) => {

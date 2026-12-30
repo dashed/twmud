@@ -4,6 +4,7 @@
 //! save that has the items, even if removing the letters was interrupted.
 //! The caller holds the library lock from the start until settlement.
 
+use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,24 @@ impl Receipt {
 
     pub(super) fn after_pickup(lib: &Path, name: &FileName) -> Self {
         Self::at(lib, name, true)
+    }
+
+    /// Only a new handoff can pin this mailbox. A partial trailing
+    /// envelope is still part of the exact bytes that were read.
+    pub(super) fn stage(&mut self, letters: &[u8]) -> io::Result<()> {
+        self.player.vacant()?;
+        let pin = self.pin.as_ref().ok_or_else(unexpected)?;
+        let prior = regular(&self.mail)?.ok_or_else(unexpected)?;
+        if letters.is_empty() || prior.nlink() != 1 || prior.len() != letters.len() as u64 {
+            return Err(unexpected());
+        }
+        fs::hard_link(&self.mail, pin)?;
+        super::flush_folder_of(pin)?;
+        self.pinned(false)?;
+        if fs::read(pin)? != letters {
+            return Err(unexpected());
+        }
+        Ok(())
     }
 
     /// The public name can disappear only after the handoff. A
@@ -198,6 +217,16 @@ pub fn settle(
 ) -> Result<(Owner, Option<Cause>), (Cause, Cause)> {
     let mut disk = Receipt::for_player(lib, name);
     collection::settle(&mut disk, installed).map_err(collection::Failures::into_causes)
+}
+
+/// Only a confirmed transfer of this player's receipt can authorize
+/// this route. Neither a missing marker nor a different save can win.
+pub fn settle_pickup(
+    lib: &Path,
+    name: &FileName,
+) -> Result<(Owner, Option<Cause>), (Cause, Cause)> {
+    let mut disk = Receipt::after_pickup(lib, name);
+    collection::settle(&mut disk, true).map_err(collection::Failures::into_causes)
 }
 
 pub(super) fn pending(lib: &Path) -> io::Result<Option<(FileName, Receipt)>> {

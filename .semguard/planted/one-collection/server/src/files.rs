@@ -9,8 +9,12 @@ fn unconfirmed_outside_a_save(
     HeldNames::unconfirmed_save(&mut files.changing, d); //~ one-collection
 }
 
-fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut World, receipt: mail::Receipt) {
-    let _ = files.starts_collection(who, to); //~ one-collection
+fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut World, receipt: mail::Receipt, request: &mail::Collection) {
+    let _ = files.starts_collection(who, request); //~ one-collection
+    let _ = files.changing.collecting_mail(who, request); //~ one-collection
+    let _ = files.changing.collecting_pickup(who, to); //~ one-collection
+    let _ = files.changing.has_pickup_receipt(); //~ one-collection
+    let _ = machine::install::collection::settle_pickup(&files.lib, to); //~ one-collection
     let _ = Files::ends_collection(files, receipt, world, UnixTime(0)); //~ one-collection
     let _ = files.changing.collecting(who, to); //~ one-collection
     let _ = files.changing.takes_receipt(to); //~ one-collection
@@ -18,6 +22,8 @@ fn out_of_turn(files: &mut Files, who: CharacterId, to: &FileName, world: &mut W
     let _ = files.changing.awaiting_collection(); //~ one-collection
     let _ = files.changing.available(to);
     let owner = rules::install::collection::Owner::Transferred;
+    let _ = files.changing.pickup_answer(who, to, owner); //~ one-collection
+    let _ = HeldNames::collecting_pickup(&files.changing, who, to); //~ one-collection
     let _ = files.changing.resolve_collection(to, owner, world, |_| {}); //~ one-collection
     let _ = HeldNames::resolve_collection(&mut files.changing, to, owner, world, |_| {}); //~ one-collection
     let _ = machine::install::collection::settle(&files.lib, to, false); //~ one-collection

@@ -196,6 +196,7 @@ saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	pro
 saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
 saves	proof	kani	game::player::renaming::proofs::neither_name_can_be_used_while_in_doubt	proved	linux
 saves	proof	kani	game::player::renaming::proofs::the_reader_gets_only_one_receipt	proved	linux
+saves	proof	kani	game::player::renaming::proofs::only_the_same_pickup_can_answer_a_collection	proved	linux
 saves	proof	kani	game::player::renaming::proofs::only_the_winning_receipt_reports_a_change	proved	linux
 saves	proof	kani	game::player::renaming::proofs::a_delivery_keeps_both_names_until_it_settles	proved	linux
 saves	proof	kani	game::player::renaming::proofs::a_letter_only_reserves_the_senders_save	proved	linux
@@ -395,6 +396,7 @@ fights	proof	kani	equal::flee::it_costs_as_much_to_run_away	proved	linux
 fights	proof	kani	equal::flee::one_wrong_level_here_is_noticed	refuted	linux
 fights	proof	kani	equal::flee::a_half_for_a_third_there_is_noticed	refuted	linux
 saves	live	suite	stories::a_crash_leaves_the_same_saves	ok	any
+saves	live	suite	stories::the_same_save_takes_the_bag_and_the_post	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
