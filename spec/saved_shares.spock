@@ -1,0 +1,219 @@
+// Driven in neither server: #15 and #18 will need to check publication
+// and recovery against actual saves. C++ has no such debt record.
+//
+// Purses show only gains from one pile, with no later movement.
+// Either owner may save first or repeatedly. Installation means
+// observed publication. A refusal here is definite.
+//
+// A pending debit records coins still in the source but already owned
+// by that player. This is a liability, independent of the file format.
+type Person =
+    | Taker
+    | Member;
+
+type Fault =
+    | Sound
+    | EarlyRemoval
+    | WrongRemainder
+    | DoubleDebit
+    | WholePile
+    | LostReceipt
+    | CrossedClaims;
+
+const AMOUNT: Int;
+const FAULT: Fault;
+
+struct Shares {
+    shared: Bool,
+    pile: Int,
+    // No installation is different from installing a gain of zero.
+    purse: Map<Person, Option<Int>>,
+    due: Set<Person>,
+    // The publications observed at the action boundary. The algorithm
+    // cannot use this history to infer a balance or excuse a lost write.
+    #paid: Set<Person>,
+}
+
+impl Shares {
+    action init() -> Shares {
+        any shared: Bool {
+            Shares {
+                shared,
+                pile: AMOUNT,
+                purse: {Taker -> None, Member -> None},
+                due: {},
+                #paid: {},
+            }
+        }
+    }
+
+    fn saved(self, who: Person) -> Int {
+        match self.purse[who] {
+            Some(coins) => coins,
+            None => 0,
+        }
+    }
+
+    fn debit(self, who: Person) -> Int {
+        if who in self.due { self.saved(who) } else { 0 }
+    }
+
+    action saves(self, who: Person, installed: Bool) -> Shares {
+        let coins = if FAULT == WrongRemainder { AMOUNT + 1 } else { AMOUNT };
+        let other = if self.shared { coins / 2 } else { 0 };
+        let amount = if who == Taker { AMOUNT - other } else { other };
+        let first = self.purse[who] == None;
+        let new_claim = installed && amount > 0 && (first || FAULT == DoubleDebit);
+        let claims = if FAULT == CrossedClaims { {who} } else { self.due | {who} };
+        Self {
+            ..self,
+            pile: if !installed && FAULT == EarlyRemoval { 0 } else { self.pile },
+            purse: if installed { self.purse.update(who, Some(amount)) } else { self.purse },
+            due: if new_claim { claims } else { self.due },
+            #paid: if installed { self.#paid | {who} } else { self.#paid },
+        }
+    }
+
+    fn settled(self, who: Person) -> Shares {
+        let less = self.debit(who);
+        let left = if FAULT == WholePile && less > 0 { 0 } else { self.pile - less };
+        Self {
+            ..self,
+            pile: left,
+            due: self.due - {who},
+        }
+    }
+
+    action retries(self, who: Person, works: Bool) -> Shares {
+        if works {
+            self.settled(who)
+        } else if FAULT == LostReceipt {
+            Self {
+                ..self,
+                due: self.due - {who},
+            }
+        } else {
+            self
+        }
+    }
+
+    action next(self) -> Shares {
+        any who: Person, worked: Bool { self.saves(who, worked), self.retries(who, worked), }
+    }
+
+    fn once(self) -> Bool {
+        let owed = self.debit(Taker) + self.debit(Member);
+        0 <= owed
+        && owed <= self.pile
+        && self.pile <= AMOUNT
+        && self.pile - owed + self.saved(Taker) + self.saved(Member) == AMOUNT
+    }
+
+    // Characterize the shares independently of the division.
+    fn right_owners(self) -> Bool {
+        let a = self.saved(Taker);
+        let b = self.saved(Member);
+        ((Taker in self.#paid) == (self.purse[Taker] != None))
+        && ((Member in self.#paid) == (self.purse[Member] != None))
+        && (
+            !(Taker in self.#paid)
+            || (if self.shared { AMOUNT <= 2 * a && 2 * a <= AMOUNT + 1 } else { a == AMOUNT })
+        )
+        && (
+            !(Member in self.#paid)
+            || (if self.shared { AMOUNT - 1 <= 2 * b && 2 * b <= AMOUNT } else { b == 0 })
+        )
+        && (Taker in self.due ==> a > 0)
+        && (Member in self.due ==> b > 0)
+    }
+
+    // With both cleanups available, either order has to preserve the
+    // exact published amounts and leave only the unclaimed coins.
+    fn admitted(self, opened: Shares) -> Bool {
+        opened.shared == self.shared
+        && opened.purse == self.purse
+        && opened.#paid == self.#paid
+        && opened.pile + self.saved(Taker) + self.saved(Member) == AMOUNT
+        && opened.due == {}
+    }
+
+    fn can_reopen(self) -> Bool {
+        self.admitted(self.settled(Taker).settled(Member))
+        && self.admitted(self.settled(Member).settled(Taker))
+    }
+}
+
+fn one_pile() -> Bool {
+    AMOUNT > 0 && AMOUNT <= 2147483647
+}
+
+model any_saved_shares {
+    const FAULT = Sound;
+    init = Shares::init;
+    next = Shares::next;
+    assumptions = [one_pile];
+    inductive = [
+        Shares::once,
+        Shares::right_owners,
+        Shares::can_reopen,
+    ];
+    invariants = [
+        Shares::once,
+        Shares::right_owners,
+        Shares::can_reopen,
+    ];
+    deadlock = false;
+}
+
+model saved_shares {
+    ..any_saved_shares;
+    const AMOUNT = 37;
+    inductive = [];
+}
+
+model single_coin {
+    ..saved_shares;
+    const AMOUNT = 1;
+}
+
+model bug_lost_on_refusal {
+    ..saved_shares;
+    const FAULT = EarlyRemoval;
+    invariants = [Shares::once];
+    expect = invariant(Shares::once);
+}
+
+model bug_wrong_remainder {
+    ..saved_shares;
+    const FAULT = WrongRemainder;
+    invariants = [Shares::right_owners];
+    expect = invariant(Shares::right_owners);
+}
+
+model bug_repeated_debit {
+    ..saved_shares;
+    const FAULT = DoubleDebit;
+    invariants = [Shares::once];
+    expect = invariant(Shares::once);
+}
+
+model bug_lost_share {
+    ..saved_shares;
+    const FAULT = WholePile;
+    invariants = [Shares::can_reopen];
+    expect = invariant(Shares::can_reopen);
+}
+
+model bug_lost_receipt {
+    ..saved_shares;
+    const FAULT = LostReceipt;
+    invariants = [Shares::once];
+    expect = invariant(Shares::once);
+}
+
+model bug_crossed_claims {
+    ..saved_shares;
+    const FAULT = CrossedClaims;
+    invariants = [Shares::once];
+    expect = invariant(Shares::once);
+}
