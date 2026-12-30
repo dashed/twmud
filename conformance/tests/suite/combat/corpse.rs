@@ -1767,6 +1767,134 @@ fn after_a_refusal() {
         assert!(ours.restarts().is_none());
     }
 
+    // A previous pickup is waiting. Ben dies with a shield before Ann
+    // can publish the ring. Cal can loot the second corpse immediately.
+    for owed in [false, true] {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let cal = login(&mut ours, "propcal");
+        let second = ours.new_corpse(ROOM, "propben", "a shield");
+        let shield = ours.one("a shield");
+        ours.takes(shield, Place::Carried(ben));
+        let _ = put(&mut ours, ben, 0).unwrap();
+        let before = ours.files.all[&save_of("propben")].clone();
+        let first = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(first).unwrap();
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Carried(ann));
+        if owed {
+            ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+            let _ = put(&mut ours, ann, 1).unwrap();
+        }
+        let older = ours.copy().cloned().unwrap();
+        ours.takes(shield, Place::Inside(second));
+        assert!(ours.is_kept(second).is_err());
+        assert_eq!(
+            put(&mut ours, ben, 2).unwrap_err().why,
+            game::save::Why::Pending,
+            "a bare save would lose the shield"
+        );
+        assert_eq!(ours.files.all[&save_of("propben")], before);
+        assert_eq!(ours.copy(), Some(&older));
+        let _ = put(&mut ours, cal, 3).unwrap();
+        let empty = ours.files.all[&save_of("propcal")].clone();
+        ours.takes(shield, Place::Carried(cal));
+        let frozen = proposed(&mut ours, cal, 4);
+        assert_eq!(
+            put(&mut ours, cal, 5).unwrap_err().why,
+            game::save::Why::Pending
+        );
+        assert_eq!(ours.files.all[&save_of("propcal")], empty);
+        ours.takes(shield, Place::Inside(second));
+        assert!(frozen.install(&mut ours.world, &mut ours.files).is_err());
+        assert_eq!(ours.files.all[&save_of("propcal")], empty);
+
+        ours.files.fault = None;
+        if owed {
+            assert_eq!(retire(&mut ours.world, &mut ours.files), Readiness::Clear);
+        } else {
+            let _ = put(&mut ours, ann, 6).unwrap();
+        }
+        // The earlier generation is gone. Nothing now records which
+        // live items the player file would contain except this save.
+        assert!(ours.copy().is_none());
+        let key = FileName::of(b"propben").unwrap();
+        let key_letters = letters_of(key.as_str());
+        ours.files.all.insert(key_letters.clone(), Vec::new());
+        assert!(away::delete(&mut ours.world, &key, &mut ours.files).is_err());
+        assert!(ours.files.all.contains_key(&key_letters));
+        ours.takes(shield, Place::Carried(cal));
+        let stale = proposed(&mut ours, cal, 7);
+        ours.takes(shield, Place::Inside(second));
+        assert_eq!(
+            stale
+                .install(&mut ours.world, &mut ours.files)
+                .unwrap_err()
+                .why,
+            game::save::Why::Pending
+        );
+        assert_eq!(ours.files.all[&save_of("propcal")], empty);
+        let _ = put(&mut ours, ben, 7).unwrap();
+        let (_, back) = ours.restarts().unwrap();
+        assert_eq!(ours.within(back).items.len(), 1);
+        assert_eq!(ours.within(back).items[0].short, "a shield");
+        for (person, expected) in [
+            ("propann", Some(b"a ring".as_slice())),
+            ("propben", None),
+            ("propcal", None),
+        ] {
+            let bytes = &ours.files.all[&save_of(person)];
+            let loaded = game::save::read(bytes).unwrap().exact().unwrap();
+            let mut items = loaded.save().items.iter();
+            assert_eq!(
+                items
+                    .next()
+                    .map(|(_, _, item)| item.short_description.as_bytes()),
+                expected
+            );
+            assert!(items.next().is_none());
+        }
+    }
+
+    // An attempted second death of the same player cannot silently
+    // replace an unconfirmed first one. Restart keeps the old save.
+    {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let cal = login(&mut ours, "propcal");
+        let first = ours.new_corpse(ROOM, "propben", "a bag");
+        let _ = ours.new_corpse(ROOM, "Eve", "a shield");
+        let bag = ours.one("a bag");
+        let shield = ours.one("a shield");
+        ours.takes(shield, Place::Inside(bag));
+        ours.takes(bag, Place::Carried(ben));
+        let _ = put(&mut ours, ben, 0).unwrap();
+        let original = ours.files.all[&save_of("propben")].clone();
+        let outstanding = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(outstanding).unwrap();
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Carried(ann));
+        ours.takes(bag, Place::Inside(first));
+        assert!(ours.is_kept(first).is_err());
+        assert!(put(&mut ours, ben, 1).is_err());
+        let later = ours.new_corpse(ROOM, "propben", "a cap");
+        let cap = ours.one("a cap");
+        assert!(ours.is_kept(later).is_err());
+        let _ = put(&mut ours, ann, 2).unwrap();
+        assert!(put(&mut ours, ben, 3).is_err());
+        for item in [shield, cap] {
+            let from = ours.world.place(item).unwrap();
+            ours.takes(item, Place::Carried(cal));
+            assert!(put(&mut ours, cal, 4).is_err());
+            assert!(!ours.files.all.contains_key(&save_of("propcal")));
+            ours.takes(item, from);
+        }
+        assert!(ours.restarts().is_none());
+        assert_eq!(ours.files.all[&save_of("propben")], original);
+    }
+
     // The first player can take just a bag, or just what was in it.
     // The other one gets exactly the part that was left behind.
     for bag_first in [false, true] {

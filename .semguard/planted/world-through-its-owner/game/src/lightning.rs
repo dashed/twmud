@@ -1,4 +1,9 @@
-fn planted_sale(world: &mut crate::world::live::World, who: CharacterId, item: crate::world::live::ItemId, least: rules::auction::Asked) {
+fn planted_sale(
+    world: &mut crate::world::live::World,
+    who: CharacterId,
+    item: crate::world::live::ItemId,
+    least: rules::auction::Asked,
+) {
     let _ = world.offers(who, item, least); //~ world-through-its-owner
     world.leaves_the_rod_unclaimed(who, item); //~ world-through-its-owner
     let _ = world.bids(who, 900); //~ world-through-its-owner
@@ -8,7 +13,12 @@ fn planted_hero(world: &mut crate::world::live::World, name: Name) {
     let _ = world.election_mut(); //~ world-through-its-owner
     let _ = world.owes_a_hero_point(name); //~ world-through-its-owner
 }
-fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom: CharacterId, room: RoomId) {
+fn planted_owners(
+    world: &mut crate::world::live::World,
+    who: CharacterId,
+    whom: CharacterId,
+    room: RoomId,
+) {
     let _ = world.makes_a_room(planted()); //~ world-through-its-owner
     let _ = world.room_mut(room); //~ world-through-its-owner
     let shift = world.begins_shift(who); //~ world-through-its-owner
@@ -75,7 +85,12 @@ fn planted_owners(world: &mut crate::world::live::World, who: CharacterId, whom:
 fn planted_teleport(world: &mut crate::world::live::World, timer: crate::world::live::RoomTimer) {
     world.finish_room_timer(timer, None); //~ world-through-its-owner
 }
-fn planted_tinkering(world: &mut crate::world::live::World, who: CharacterId, item: ItemId, room: RoomId) {
+fn planted_tinkering(
+    world: &mut crate::world::live::World,
+    who: CharacterId,
+    item: ItemId,
+    room: RoomId,
+) {
     world.resembles(who, planted()); //~ world-through-its-owner
     world.remodels(item, |_| {}); //~ world-through-its-owner
     let _ = world.remove_room(room); //~ world-through-its-owner
@@ -90,7 +105,9 @@ fn planted_item(stage: &mut impl Stage, item: Item, room: RoomId) {
 fn planted_parts(parts: &mut Parts<'_, impl Random>, item: Item, room: RoomId) {
     let _ = parts.world.add_item(item, Place::Room(room)); //~ world-through-its-owner
 }
-struct PlantedBox { world: crate::world::live::World }
+struct PlantedBox {
+    world: crate::world::live::World,
+}
 impl PlantedBox {
     fn puts(&mut self, item: Item, room: RoomId) {
         let _ = self.world.add_item(item, Place::Room(room)); //~ world-through-its-owner
@@ -106,8 +123,22 @@ fn planted_corpse(parts: &mut Parts<'_, impl Random>, corpse: Item, lost: Lost) 
 }
 fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
     use crate::world::live::{Claim, Snapshot};
-    let copy = Snapshot { ids: vec![corpse], bytes: Vec::new(), protected: false };
+    let copy = Snapshot {
+        ids: vec![corpse],
+        bytes: Vec::new(),
+        protected: false,
+    };
     let _ = world.copy_generation(); //~ world-through-its-owner
+    let _ = world.death_waits(); //~ world-through-its-owner
+    if let Some(player) = world.holder(corpse) {
+        let Some(name) = crate::save::FileName::of(b"Ann") else {
+            return;
+        };
+        let _ = world.has_unsettled_name(&name); //~ world-through-its-owner
+        let _ = world.has_unsettled_item(player); //~ world-through-its-owner
+        world.defer_death(player, corpse, None); //~ world-through-its-owner
+        let _ = world.resume_death(player, &name); //~ world-through-its-owner
+    }
     let _ = world.copy_in_flight(); //~ world-through-its-owner
     world.completed_copy(None); //~ world-through-its-owner
     if let Some(owner) = world.holder(corpse) {
@@ -128,7 +159,11 @@ fn planted_dealer(stage: &mut impl Stage, who: CharacterId) {
 fn planted_gift(stage: &mut impl Stage, item: ItemId, to: CharacterId) {
     let _ = stage.world_mut().give_item(item, to); //~ world-through-its-owner
 }
-fn planted_prize(world: &mut crate::world::live::World, who: CharacterId, random: &mut impl Random) {
+fn planted_prize(
+    world: &mut crate::world::live::World,
+    who: CharacterId,
+    random: &mut impl Random,
+) {
     let _ = world.gains_a_level(who, Class::Mage, random); //~ world-through-its-owner
 }
 fn planted_path(who: CharacterId) -> Option<Trace> {
@@ -143,7 +178,10 @@ fn planted_allowed(door: &mut Door, world: &mut crate::world::live::World, who: 
 fn planted_newcomer(number: ItemNumber, place: Place, parts: &mut Parts<'_, impl Random>) {
     let _ = crate::newcomers::item(number, place, parts);
 }
-fn planted_another(door: &mut Door) { door.enter(); door.follow(); }
+fn planted_another(door: &mut Door) {
+    door.enter();
+    door.follow();
+}
 fn planted_team(world: &mut crate::world::live::World, who: CharacterId) {
     use crate::program::{Owner, Value};
     let owner = Owner::Character(who);
@@ -155,7 +193,12 @@ fn planted_note(world: &mut crate::world::live::World, who: CharacterId) {
     let _ = world.character(who).map(|who| who.program_state());
 }
 
-fn planted_teacher(world: &mut crate::world::live::World, who: CharacterId, item: ItemId, random: &mut impl Random) {
+fn planted_teacher(
+    world: &mut crate::world::live::World,
+    who: CharacterId,
+    item: ItemId,
+    random: &mut impl Random,
+) {
     world.first_request(who, planted(), random); //~ world-through-its-owner
     world.another_request(who, planted(), random); //~ world-through-its-owner
     let _ = world.paid_lesson(who, who, item); //~ world-through-its-owner

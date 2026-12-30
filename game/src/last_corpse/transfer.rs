@@ -222,6 +222,7 @@ pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> 
 pub(crate) struct Writer {
     actor: CharacterId,
     at: Option<Arc<()>>,
+    held_back: bool,
 }
 
 impl Writer {
@@ -229,10 +230,14 @@ impl Writer {
         Self {
             actor: world.who_is(who),
             at: world.copy_generation().cloned(),
+            held_back: world.has_unsettled_item(world.who_is(who)),
         }
     }
 
     fn current(&self, world: &World) -> bool {
+        if self.held_back || world.has_unsettled_item(self.actor) {
+            return false;
+        }
         match (self.at.as_ref(), world.copy_generation()) {
             (None, None) => true,
             (Some(before), Some(now)) => Arc::ptr_eq(before, now),
@@ -283,7 +288,23 @@ pub enum ResultOf<E> {
     Interrupted(E),
 }
 
+/// A name with an outstanding death must not be reassigned or removed.
+pub fn deferred(world: &World, name: &FileName) -> bool {
+    world.has_unsettled_name(name)
+        || match world.copy_in_flight() {
+            Some(Claim::Death { owner, .. }) => {
+                world.name_of(*owner).and_then(FileName::of).as_ref() == Some(name)
+            }
+            Some(Claim::Owed { name: held, .. }) => held == name,
+            None => false,
+        }
+}
+
 pub(super) fn protects(world: &World) -> bool {
+    world.death_waits() || prior_unsettled(world)
+}
+
+fn prior_unsettled(world: &World) -> bool {
     if world.copy_in_flight().is_some() {
         return true;
     }
@@ -343,6 +364,12 @@ fn install<'a, S: Saves>(
     let actor = save.writer().map(|one| one.actor);
     if actor != current {
         return Err(Why::Pending);
+    }
+    if world.has_unsettled_name(name) {
+        let who = actor.ok_or(Why::Pending)?;
+        if prior_unsettled(world) || !world.resume_death(who, name) {
+            return Err(Why::Pending);
+        }
     }
     let Some(who) = actor else {
         // An offline edit cannot contain live handles. Held names are

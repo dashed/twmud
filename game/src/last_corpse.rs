@@ -153,27 +153,34 @@ pub fn keep<F: Corpses>(
     died_in: Option<RoomId>,
 ) -> Result<(), NotKept<F::Error>> {
     let protected = files.coordinated();
-    if protected && who.is_some() {
-        // A second death may itself have taken items from the first
-        // corpse. The new copy replaces the old one only at commit.
-        if transfer::protects(world) {
-            return Err(NotKept::Pending);
-        }
-    } else {
+    let player = who.filter(|_| protected).map(|who| world.who_is(who));
+    if player.is_none() {
         let _ = settle(world, files).ok_or(NotKept::Pending)?;
     }
-    let (copy, ids) = copy_of(world, corpse, died_in)?;
-    let bytes = write_corpse(&copy)?;
-    if protected && let Some(who) = who {
-        let owner = world.who_is(who);
-        let image = Arc::new(Snapshot {
+    let prepared = copy_of(world, corpse, died_in).and_then(|(copy, ids)| {
+        let bytes = write_corpse(&copy)?;
+        Ok(Snapshot {
             bytes,
             ids,
             protected,
-        });
+        })
+    });
+    if let Some(owner) = player {
+        let image = match prepared {
+            Ok(image) => Arc::new(image),
+            Err(why) => {
+                world.defer_death(owner, corpse, None);
+                return Err(why);
+            }
+        };
+        if transfer::protects(world) {
+            world.defer_death(owner, corpse, Some(image));
+            return Err(NotKept::Pending);
+        }
         world.holds_copy(Claim::Death { owner, image });
         return Ok(());
     }
+    let Snapshot { bytes, ids, .. } = prepared?;
     let done = install(&mut files.new_corpse(), &bytes);
     let is_there = match &done {
         Ok(_) => true,

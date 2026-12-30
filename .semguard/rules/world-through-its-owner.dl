@@ -94,6 +94,11 @@ owner("perishes_in", "game::decay"). owner("lets_perish", "game::decay").
 % The copy of the last corpse (B20): whoever asks whether it has to go takes it away, and nobody is told twice.
 owner("copy_image", "game::last_corpse").
 owner("copy_generation", "game::last_corpse").
+owner("death_waits", "game::last_corpse").
+owner("has_unsettled_name", "game::last_corpse").
+owner("has_unsettled_item", "game::last_corpse").
+owner("defer_death", "game::last_corpse").
+owner("resume_death", "game::last_corpse").
 owner("copy_in_flight", "game::last_corpse").
 owner("holds_copy", "game::last_corpse").
 owner("completed_copy", "game::last_corpse").

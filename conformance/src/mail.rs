@@ -100,6 +100,10 @@ impl Saves for Files {
         }
     }
 
+    fn pending_save() -> Self::Error {
+        "unconfirmed death"
+    }
+
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
         self.free_name(&save_of(gone.of().as_str()))?;
         Files::delete(self, &save_of(gone.of().as_str()))

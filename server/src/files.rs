@@ -1099,6 +1099,10 @@ impl Saves for OfPlayers<'_> {
             .recorded(self.now, LISTS, written.map_err(AppendError::Write));
     }
 
+    fn pending_save() -> Self::Error {
+        held()
+    }
+
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         let name = gone.of();
         self.files.available(name)?;

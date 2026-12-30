@@ -45,11 +45,22 @@ pub trait Saves {
     }
     /// A readable list, if the operator keeps one. It is never read back into a save.
     fn saved_equipment(&mut self, _who: &FileName, _save: &ToWrite) {}
+    /// Explain why a name that the game still needs cannot change hands.
+    fn pending_save() -> Self::Error;
     /// Takes it away, and what else there is of this player. If there is none, that is done.
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), Self::Error>;
     /// Takes the copy of the [last corpse](crate::last_corpse) away, so that not even a loss of power brings
     /// it back. If that cannot be done, the log says so, and the game goes on.
     fn remove_corpse(&mut self, gone: &Stale) -> Result<(), Self::Error>;
+}
+
+/// The game can reserve a name before any file is opened. The disk
+/// also checks its own outstanding writes at each read and removal.
+fn available<S: Saves>(world: &World, name: &FileName) -> Result<(), S::Error> {
+    if transfer::deferred(world, name) {
+        return Err(S::pending_save());
+    }
+    Ok(())
 }
 
 impl<S: Saves> Saves for &mut S {
@@ -83,6 +94,10 @@ impl<S: Saves> Saves for &mut S {
 
     fn saved_equipment(&mut self, who: &FileName, save: &ToWrite) {
         (**self).saved_equipment(who, save);
+    }
+
+    fn pending_save() -> S::Error {
+        S::pending_save()
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), S::Error> {
@@ -419,6 +434,7 @@ pub fn delete<L: Letters>(
     name: &FileName,
     files: &mut L,
 ) -> Result<Deleted, L::Error> {
+    available::<L>(world, name)?;
     mail::delete_all(world, files, name)?;
     let deleted = files.delete_save(ToDelete(name.clone()));
     if deleted.is_ok() || matches!(files.save_of(name), Ok(None)) {

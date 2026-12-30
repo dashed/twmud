@@ -578,7 +578,21 @@ impl<P> strings::Scene for Play<'_, P> {
     }
 
     fn renaming(&mut self, to: CharacterId, text: &[u8]) -> Result<(), NotRenamed<String>> {
+        if self
+            .game
+            .world
+            .name_of(to)
+            .and_then(game::save::FileName::of)
+            .is_some_and(|name| game::last_corpse::transfer::deferred(&self.game.world, &name))
+        {
+            return Err(NotRenamed::Files(
+                "An earlier death has not been saved.".into(),
+            ));
+        }
         let request = Request::check(&self.game.world, self.sessions, to, text, |file| {
+            if game::last_corpse::transfer::deferred(&self.game.world, file) {
+                return Ok(true);
+            }
             // PlayerFileExists only offers a name known to be free.
             let used = match self.game.files.has_player_file(file) {
                 Ok(used) => used,

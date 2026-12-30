@@ -829,6 +829,10 @@ impl Saves for Paper {
         self
     }
 
+    fn pending_save() -> Self::Error {
+        "unconfirmed death"
+    }
+
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
         panic!("nobody deletes {:?}", gone.of());
     }

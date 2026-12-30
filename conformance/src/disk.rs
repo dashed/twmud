@@ -203,6 +203,10 @@ impl Saves for Folder {
         self.save(who)
     }
 
+    fn pending_save() -> Self::Error {
+        io::Error::other("unconfirmed death")
+    }
+
     fn delete_save(&mut self, gone: ToDelete) -> io::Result<()> {
         fs::remove_file(self.save(gone.of()).name)
     }
