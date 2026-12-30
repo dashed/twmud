@@ -39,6 +39,18 @@ impl Candidate {
         }
     }
 
+    /// A tombstone is never renamed over the source. Keep its two
+    /// links together so staging needs no permission to delete the
+    /// old copy. An earlier interrupted write used the ordinary alias.
+    pub(super) fn for_removal(&mut self, private: PathBuf) -> io::Result<()> {
+        if regular(&self.alias)?.is_none() {
+            self.alias = private;
+        } else if regular(&private)?.is_some() {
+            return Err(unexpected());
+        }
+        Ok(())
+    }
+
     pub fn create(&mut self) -> io::Result<()> {
         self.vacant()?;
         self.place.create()
@@ -57,7 +69,7 @@ impl Candidate {
     /// decision binds the server to publish it.
     pub fn link_from(&mut self, source: &Path) -> io::Result<()> {
         fs::hard_link(source, &self.alias)?;
-        self.place.flush_folder()
+        flush_folder_of(&self.alias)
     }
 
     pub fn keep(&self) -> io::Result<()> {

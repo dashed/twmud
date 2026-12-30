@@ -73,13 +73,15 @@ pub(super) enum Order {
 }
 
 pub(super) fn order_pending(lib: &Path) -> io::Result<Option<Order>> {
-    link::marker(lib, PREFIX, |bytes| {
+    let order = link::marker(lib, PREFIX, |bytes| {
         if bytes.starts_with(b"draft-") || bytes.starts_with(b"kept-") {
             Names::parse(bytes).map(Order::Ordinary)
         } else {
             corpse::Receipt::parse(bytes).map(Order::Corpse)
         }
-    })
+    })?;
+    corpse::check_aliases(lib, order.as_ref())?;
+    Ok(order)
 }
 
 struct Hand<'a> {

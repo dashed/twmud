@@ -36,6 +36,27 @@ pub(in crate::install) struct Receipt {
     phase: Phase,
 }
 
+fn deletion(lib: &Path) -> PathBuf {
+    lib.join("players.d/.deleting")
+}
+
+// Only a matching receipt can explain a leftover source alias.
+pub(super) fn check_aliases(lib: &Path, order: Option<&super::Order>) -> io::Result<()> {
+    let change = match order {
+        Some(super::Order::Corpse(r)) => Some(r.change),
+        _ => None,
+    };
+    if change != Some(Change::Empty) && regular(&deletion(lib))?.is_some() {
+        return Err(unexpected());
+    }
+    if !matches!(change, Some(Change::Empty | Change::Taking))
+        && regular(&lib.join(CORPSE).with_extension("leaving"))?.is_some()
+    {
+        return Err(unexpected());
+    }
+    Ok(())
+}
+
 impl Receipt {
     pub(super) fn parse(bytes: &[u8]) -> io::Result<Self> {
         let (phase, rest) = if let Some(rest) = bytes.strip_prefix(b"done-") {
@@ -69,11 +90,17 @@ impl Receipt {
         check: impl FnOnce(&FileName, &Path, Option<&Path>) -> io::Result<()>,
     ) -> io::Result<()> {
         rename::no_other_saves(lib, &self.player, None)?;
-        let mut files = Exchange::new(lib, &self);
+        let mut files = Exchange::new(lib, &self)?;
         let retiring = self.phase == Phase::Retiring;
         let owed = self.phase == Phase::Owed;
         // Check the whole save before a receipt can become owed.
         let installed = retiring || owed || files.target.saved()?;
+        if !installed
+            && self.change == Change::Empty
+            && regular(&files.source.place.new)?.is_some_and(|file| file.len() != 0)
+        {
+            return Err(unexpected());
+        }
         if installed {
             // The final receipt can outlive the private source link.
             // Check the two public names in that case, the staged pair otherwise.
@@ -92,6 +119,12 @@ impl Receipt {
                 Change::Taking => check(&self.player, to, Some(from))?,
                 Change::Empty => check(&self.player, to, None)?,
             }
+        }
+        // Reconciliation can consume a later save. First establish
+        // that this receipt still owns the original cleanup.
+        if owed {
+            regular(&files.previous)?.ok_or_else(unexpected)?;
+            files.giver_saved()?;
         }
         if retiring {
             files.target.keep()?;
@@ -128,10 +161,10 @@ pub(super) fn save(
         change,
         phase: Phase::Preparing,
     };
-    let mut files = Exchange::new(lib, &receipt);
     // A pending receipt still owns the files. A failed check cannot
     // grant permission to continue with the previous owners.
     ready(lib)?;
+    let mut files = Exchange::new(lib, &receipt)?;
     let allowed = files.available(lib, player, previous, source, target);
     files.images = Some((source, target));
     let mut disk = Pair(files);
@@ -161,7 +194,7 @@ struct Exchange<'a> {
 }
 
 impl Exchange<'_> {
-    fn new(lib: &Path, receipt: &Receipt) -> Self {
+    fn new(lib: &Path, receipt: &Receipt) -> io::Result<Self> {
         let players = lib.join("players.d");
         let tag = match receipt.change {
             Change::Death => "death",
@@ -187,15 +220,19 @@ impl Exchange<'_> {
         } else {
             (corpse, player)
         };
-        Self {
+        let mut source = Candidate::new(source, players.join(".residual"), "leaving");
+        if receipt.change == Change::Empty {
+            source.for_removal(deletion(lib))?;
+        }
+        Ok(Self {
             change: receipt.change,
             images: None,
-            source: Candidate::new(source, players.join(".residual"), "leaving"),
+            source,
             target: Candidate::new(target, active, "taking"),
             previous: players.join(".owner"),
             owed,
             retired,
-        }
+        })
     }
 
     fn temporary(&self) -> PathBuf {
@@ -488,7 +525,7 @@ impl Owed {
         if crate::install::collection::pending(lib)?.is_some() {
             return Err(unexpected().into());
         }
-        let mut files = Exchange::new(lib, &receipt);
+        let mut files = Exchange::new(lib, &receipt)?;
         for (held, path) in self.held.handles().iter().zip(files.witnesses()) {
             let named = regular(path)?.ok_or_else(unexpected)?;
             if inode(&held.metadata()?) != inode(&named) {

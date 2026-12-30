@@ -2,6 +2,7 @@
 //! The caller has already made the exact images from a world and a player.
 
 use std::fs;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -16,7 +17,7 @@ mod cuts;
 
 // A child of another test can briefly inherit every open lock between
 // fork and exec. Let a fresh launcher own the lock for each recovery.
-fn restart(root: &Path) {
+fn reopen(root: &Path) -> std::process::Output {
     let lib = root.join("lib");
     let child = Command::new(env!("CARGO_BIN_EXE_prepare"))
         .arg(&lib)
@@ -28,15 +29,20 @@ fn restart(root: &Path) {
         .unwrap();
     let pid = child.id();
     let reply = child.wait_with_output().unwrap();
-    assert!(
-        reply.status.success(),
-        "restart: {}",
-        String::from_utf8_lossy(&reply.stderr)
-    );
     assert_eq!(
         fs::read_to_string(root.join(tw::runtime::LOCK_FILE)).unwrap(),
         format!("tw {pid}\n"),
         "the launcher must have locked the tested directory"
+    );
+    reply
+}
+
+fn restart(root: &Path) {
+    let reply = reopen(root);
+    assert!(
+        reply.status.success(),
+        "restart: {}",
+        String::from_utf8_lossy(&reply.stderr)
     );
 }
 
@@ -75,7 +81,11 @@ impl Names {
             source: source.to_owned(),
             target: target.to_owned(),
             taking: target.with_extension("taking"),
-            leaving: source.with_extension("leaving"),
+            leaving: if kind == "empty" {
+                players.join(".deleting")
+            } else {
+                source.with_extension("leaving")
+            },
         }
     }
 
@@ -124,6 +134,45 @@ impl Names {
             _ => None,
         }
     }
+}
+
+// A disputed receipt cannot authorize even the disposal of a newer save.
+fn refuses(root: &Path, names: &Names) {
+    let lib = root.join("lib");
+    let old = lib.join(CORPSE).with_extension("leaving");
+    let new = lib.join("players.d/.deleting");
+    let snapshot = || {
+        names
+            .private()
+            .into_iter()
+            .chain([&names.source, &names.target, &old, &new].map(PathBuf::as_path))
+            .map(|path| {
+                path.try_exists().unwrap().then(|| {
+                    let file = fs::metadata(path).unwrap();
+                    (
+                        file.dev(),
+                        file.ino(),
+                        file.nlink(),
+                        fs::read(path).unwrap(),
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = snapshot();
+    assert!(ready(&lib).is_err(), "direct start admitted the receipt");
+    let reply = reopen(root);
+    assert_eq!(
+        reply.status.code(),
+        Some(1),
+        "launcher admitted the receipt"
+    );
+    let why = String::from_utf8_lossy(&reply.stderr);
+    assert!(
+        why.contains("finishing an interrupted transfer between two files"),
+        "{why}"
+    );
+    assert!(snapshot() == before, "refusal changed the disputed files");
 }
 
 struct Recording<'a> {
@@ -194,6 +243,9 @@ impl Recording<'_> {
             if let Some(action) = self.names.event(op, a, b) {
                 if a == self.names.temporary {
                     assert!(std::mem::take(&mut self.synced), "{row}");
+                }
+                if self.kind == "empty" && matches!(action, "Publish" | "Discard") {
+                    assert!(self.folder.is_none(), "unconfirmed link before {action}");
                 }
                 if action == "Publish" {
                     assert!(self.publish.replace(index + 1).is_none());
@@ -304,7 +356,18 @@ fn observe(
         if cut > 0 {
             fileops::Fault::Dies(at + cut - 1).give(&mut child);
         }
-        let reply = child.output().unwrap();
+        // The player folder is writable even if removing the body is
+        // forbidden. The recorder forces the same refusal for privileged runs.
+        let protected = wrong && cleanup;
+        let mode = fs::metadata(&lib).unwrap().permissions();
+        if protected {
+            fs::set_permissions(&lib, fs::Permissions::from_mode(0o555)).unwrap();
+        }
+        let result = child.output();
+        if protected {
+            fs::set_permissions(&lib, mode).unwrap();
+        }
+        let reply = result.unwrap();
         let status = reply.status;
         assert!(
             status.success() || status.signal() == Some(libc::SIGKILL),
@@ -370,6 +433,34 @@ fn observe(
             // The child returned only after checking the name rejection.
             assert_eq!(fs::read(&main).unwrap(), player);
             assert!(!steps.names.successor.try_exists().unwrap());
+            if let Some((_, Some(next))) = update {
+                let names = &steps.names;
+                // Two plausible locations, even with just one correct pair.
+                let legacy = body.with_extension("leaving");
+                fs::write(&legacy, []).unwrap();
+                refuses(&root, names);
+                fs::remove_file(&legacy).unwrap();
+                fs::rename(&names.leaving, &legacy).unwrap();
+                fs::write(&names.leaving, []).unwrap();
+                refuses(&root, names);
+                fs::remove_file(&names.leaving).unwrap();
+                fs::rename(&legacy, &names.leaving).unwrap();
+
+                // A fresh copy of the exact old bytes is a different body.
+                fs::write(&names.successor, next).unwrap();
+                fs::hard_link(&names.successor, &names.succeeding).unwrap();
+                fs::remove_file(&body).unwrap();
+                fs::write(&body, before.unwrap()).unwrap();
+                refuses(&root, names);
+                fs::remove_file(&body).unwrap();
+                let held = root.join("held");
+                fs::rename(&names.owner, &held).unwrap();
+                refuses(&root, names);
+                fs::rename(&held, &names.owner).unwrap();
+                fs::hard_link(&names.owner, &body).unwrap();
+                fs::remove_file(&names.succeeding).unwrap();
+                fs::remove_file(&names.successor).unwrap();
+            }
             steps.interrupt();
         }
         if cut != 0 || wrong {
@@ -406,6 +497,17 @@ fn observe(
                 assert!(steps.names.owner.try_exists().unwrap());
                 steps.interrupt();
             }
+            if kind == "empty" && cut == 1 && update.is_none() {
+                fs::write(&steps.names.residual, [1]).unwrap();
+                refuses(&root, &steps.names);
+                fs::write(&steps.names.residual, []).unwrap();
+            }
+            if kind == "taking" && cut == 2 {
+                let stray = lib.join("players.d/.deleting");
+                fs::write(&stray, []).unwrap();
+                refuses(&root, &steps.names);
+                fs::remove_file(stray).unwrap();
+            }
             let resumed = root.join("restart");
             let status = program(&lib, "serve", &resumed).status().unwrap();
             assert!(status.success(), "{status}");
@@ -438,6 +540,14 @@ fn observe(
         steps.check(cut == 0 && !wrong);
         restart(&root);
         check();
+        if wrong && cleanup {
+            for stray in [steps.names.leaving.clone(), body.with_extension("leaving")] {
+                fs::write(&stray, []).unwrap();
+                refuses(&root, &steps.names);
+                fs::remove_file(stray).unwrap();
+                check();
+            }
+        }
         if cut == 0 && !wrong && !cleanup {
             let trial = cuts::Trial {
                 kind,
