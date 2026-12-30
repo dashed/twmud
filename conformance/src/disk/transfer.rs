@@ -145,6 +145,17 @@ impl Exchange for Pending<'_> {
 }
 
 impl Files {
+    pub(crate) fn free_name(&self, key: &str) -> Result<(), Reason> {
+        if self
+            .copy_receipt
+            .as_ref()
+            .is_some_and(|pending| pending.target == key || pending.source == key)
+        {
+            return Err(BROKEN);
+        }
+        Ok(())
+    }
+
     pub(crate) fn resume_corpse(&mut self) -> Result<(), Reason> {
         if self.copy_receipt.is_some() {
             Pending(self).settle(false).map_err(|_| BROKEN)?;

@@ -86,6 +86,7 @@ impl Saves for Files {
     }
 
     fn delete_save(&mut self, gone: ToDelete) -> Result<(), &'static str> {
+        self.free_name(&save_of(gone.of().as_str()))?;
         Files::delete(self, &save_of(gone.of().as_str()))
     }
 
@@ -120,6 +121,7 @@ impl Letters for Files {
     }
 
     fn delete(&mut self, letters: Done) -> Result<(), &'static str> {
+        self.free_name(&save_of(letters.of().as_str()))?;
         Files::delete(self, &letters_of(letters.of().as_str()))
     }
 }

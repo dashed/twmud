@@ -1238,6 +1238,7 @@ fn a_copy_that_cannot_go_is_asked_for_again() {
             cover(refusals != 0 && !retry, "restart before retry");
         },
     );
+    after_a_refusal();
 }
 
 #[derive(Clone, Copy)]
@@ -1355,5 +1356,148 @@ fn restored_ring(cut: Cut, refusals: u8) -> (usize, usize, bool) {
         (pack, copy, committed)
     } else {
         (copy, pack, committed)
+    }
+}
+
+/// A later save must still belong to this player and these instances.
+/// An interrupted transfer does not license a second writer.
+fn after_a_refusal() {
+    use conformance::arrivals::arrival;
+    use conformance::mail::{letters_of, save_of};
+    use conformance::playable::plain_character;
+    use conformance::world::{NOW, parts};
+    use game::player::{away, enter, save};
+    use game::random::generators::Generators;
+    use game::save::FileName;
+
+    let login = |ours: &mut Ours, name: &str| {
+        let bytes = plain_character(name).encode();
+        let file = game::save::read(&bytes).unwrap().exact().unwrap();
+        let mut rolls = Generators::at(NOW);
+        enter(
+            &mut parts(&mut ours.world, &mut rolls),
+            arrival(name.as_bytes()),
+            file,
+        )
+        .who
+    };
+    let proposed = |ours: &mut Ours, who, later: i64| {
+        save(&mut ours.world, who, -2, NOW.0 + later).unwrap().save
+    };
+    let put = |ours: &mut Ours, who, later| {
+        proposed(ours, who, later).install(&mut ours.world, &mut ours.files)
+    };
+
+    let mut ours = Ours::default();
+    let ann = login(&mut ours, "propann");
+    let ben = login(&mut ours, "propben");
+    let cal = login(&mut ours, "propcal");
+    let body = ours.new_corpse(ROOM, "Dan", "a ring");
+    ours.is_kept(body).unwrap();
+    let original = ours.copy().cloned().unwrap();
+    let ring = ours.one("a ring");
+    ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+    ours.takes(ring, Place::Carried(ann));
+    let before = proposed(&mut ours, ann, 0);
+    let _ = put(&mut ours, ann, 1).unwrap();
+    let kept = ours.files.all[&save_of("propann")].clone();
+    assert!(before.install(&mut ours.world, &mut ours.files).is_err());
+    let _ = put(&mut ours, cal, 2).unwrap();
+    assert_eq!(ours.copy(), Some(&original));
+
+    // The disk has committed Ann. Ben cannot take over that receipt.
+    ours.takes(ring, Place::Carried(ben));
+    assert_eq!(
+        put(&mut ours, ben, 3).unwrap_err().why,
+        game::save::Why::Pending
+    );
+    assert_eq!(
+        put(&mut ours, ann, 4).unwrap_err().why,
+        game::save::Why::Pending
+    );
+    assert!(!ours.files.all.contains_key(&save_of("propben")));
+    assert_eq!(ours.files.all[&save_of("propann")], kept);
+    let other = ours.new_corpse(ROOM, "Eve", "a shield");
+    assert!(ours.is_kept(other).is_err());
+    assert_eq!(ours.copy(), Some(&original));
+    ours.takes(ring, Place::Carried(ann));
+
+    // A held name cannot be reused. Even its letters stay in place.
+    let key = FileName::of(b"PropaNN").unwrap();
+    let letters = letters_of(key.as_str());
+    ours.files.all.insert(letters.clone(), Vec::new());
+    let files = ours.files.all.clone();
+    assert!(away::delete(&mut ours.world, &key, &mut ours.files).is_err());
+    assert!(ours.files.all.contains_key(&letters));
+    assert_eq!(files, ours.files.all);
+
+    // A second interruption must still bar a public start.
+    let mut blocked = Ours::default();
+    blocked.files = ours.files.clone();
+    assert!(blocked.comes_back().is_err());
+    assert_eq!(blocked.files.all, files);
+
+    ours.files.fault = None;
+    let _ = put(&mut ours, ann, 5).unwrap();
+    assert!(ours.copy().is_none());
+    let current = ours.files.all[&save_of("propann")].clone();
+    assert_ne!(current, kept);
+    assert!(ours.restarts().is_none());
+    assert_eq!(ours.files.all[&save_of("propann")], current);
+
+    let mut ours = Ours::default();
+    let ann = login(&mut ours, "propann");
+    let body = ours.new_corpse(ROOM, "propann", "a ring");
+    let ring = ours.one("a ring");
+    ours.takes(ring, Place::Carried(ann));
+    let _ = put(&mut ours, ann, 0).unwrap();
+    let stale = proposed(&mut ours, ann, 1);
+    ours.takes(ring, Place::Inside(body));
+    ours.is_kept(body).unwrap();
+    assert!(stale.install(&mut ours.world, &mut ours.files).is_err());
+    let _ = put(&mut ours, ann, 2).unwrap();
+    let (_, back) = ours.restarts().unwrap();
+    assert_eq!(ours.within(back).items[0].short, "a ring");
+
+    // The first player can take just a bag, or just what was in it.
+    // The other one gets exactly the part that was left behind.
+    for bag_first in [false, true] {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let body = ours.new_corpse(ROOM, "Dan", "a bag");
+        let _ = ours.new_corpse(ROOM, "Eve", "a ring");
+        let bag = ours.one("a bag");
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Inside(bag));
+        ours.is_kept(body).unwrap();
+        ours.takes(ring, Place::Carried(ann));
+        ours.takes(bag, Place::Carried(ben));
+        let (first, last, remains) = if bag_first {
+            (ben, ann, b"a ring".as_slice())
+        } else {
+            (ann, ben, b"a bag".as_slice())
+        };
+        let early = proposed(&mut ours, last, 1);
+        let _ = put(&mut ours, first, 2).unwrap();
+        let copy = game::save::read_corpse(ours.copy().unwrap()).unwrap();
+        let mut rest = copy.things().skip(1);
+        let (_, holder, one) = rest.next().unwrap();
+        assert!(holder.is_some());
+        assert_eq!(one.short_description.as_bytes(), remains);
+        assert!(rest.next().is_none());
+        assert!(early.install(&mut ours.world, &mut ours.files).is_err());
+        let _ = put(&mut ours, last, 3).unwrap();
+        let players = ours.files.all.clone();
+        assert!(ours.restarts().is_none());
+        assert_eq!(ours.files.all, players);
+        for (person, item) in [("propann", "a ring"), ("propben", "a bag")] {
+            let bytes = &ours.files.all[&save_of(person)];
+            let save = game::save::read(bytes).unwrap().exact().unwrap();
+            let mut things = save.save().items.iter();
+            let (_, _, one) = things.next().unwrap();
+            assert_eq!(one.short_description.as_bytes(), item.as_bytes());
+            assert!(things.next().is_none());
+        }
     }
 }
