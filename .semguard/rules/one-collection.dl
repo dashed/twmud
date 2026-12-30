@@ -30,6 +30,8 @@ reservation("takes_receipt", "new_save").
 reservation("awaiting_collection", "server::files::Files::ends_collection").
 reservation("resolve_collection", "server::files::Files::ends_collection").
 reservation("giving", "server::files::Files::keep_delivery").
+reservation("starts_corpse_transfer", "server::files::Files::keep_corpse_transfer").
+reservation("ends_corpse_transfer", "server::files::Files::keep_corpse_transfer").
 reservation("delivery_settled", "server::files::Files::keep_delivery").
 uses(From, Owner, File, Line) :- reservation(Name, Owner), rust:method_call(From, Name, File, Line).
 uses(From, Owner, File, Line) :- reservation(Name, Owner), symbol(To, function, Name),

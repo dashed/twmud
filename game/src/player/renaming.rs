@@ -73,11 +73,40 @@ impl AfterPayments {
 /// save, and only once. Failure to settle keeps the name reserved until
 /// the launcher has consulted the durable record.
 /// The reservation owns the pending save until its receipt is settled.
-pub struct HeldNames<S = Box<ToWrite>>(Option<(CharacterId, Operation<S>)>);
+pub struct HeldNames<S = Box<ToWrite>>(Option<(CharacterId, Operation<S>)>, Cell<Option<CopyHold>>);
+
+/// The first two cases can start with no reservation. Only a
+/// failed death or a confirmed pickup can be resumed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CopyWrite {
+    Death,
+    Pickup,
+    Continuing,
+}
+
+pub enum CopyResult {
+    Settled,
+    RetryDeath,
+    Cleanup,
+}
+
+#[derive(Clone, Copy)]
+enum CopyPhase {
+    Writing(CopyWrite),
+    RetryDeath,
+    Cleanup,
+}
+
+#[derive(Clone, Copy)]
+struct CopyHold {
+    owner: CharacterId,
+    name: Key,
+    phase: CopyPhase,
+}
 
 impl<S> Default for HeldNames<S> {
     fn default() -> Self {
-        Self(None)
+        Self(None, Cell::new(None))
     }
 }
 
@@ -97,11 +126,81 @@ enum Operation<S> {
 }
 
 impl<S> HeldNames<S> {
+    /// A reported failure during a publication can leave the outcome
+    /// unknown. Stop in that case, as for the other two-file transfers.
+    /// A confirmed retry keeps its names but lets the game go on.
     pub fn who(&self) -> Option<CharacterId> {
+        if let Some(copy) = self.1.get()
+            && matches!(copy.phase, CopyPhase::Writing(_))
+        {
+            return Some(copy.owner);
+        }
         self.0.as_ref().map(|(who, _)| *who)
     }
 
+    pub fn reserved(&self) -> bool {
+        self.0.is_some() || self.1.get().is_some()
+    }
+
+    #[must_use]
+    pub fn starts_corpse_transfer(
+        &self,
+        owner: CharacterId,
+        name: &Key,
+        action: CopyWrite,
+    ) -> bool {
+        if self.0.is_some() {
+            return false;
+        }
+        let allowed = match self.1.get() {
+            None => action != CopyWrite::Continuing,
+            Some(past) if past.owner == owner && past.name == *name => match past.phase {
+                CopyPhase::Cleanup => action == CopyWrite::Continuing,
+                CopyPhase::RetryDeath => action == CopyWrite::Death,
+                CopyPhase::Writing(_) => false,
+            },
+            Some(_) => false,
+        };
+        if allowed {
+            self.1.set(Some(CopyHold {
+                owner,
+                name: *name,
+                phase: CopyPhase::Writing(action),
+            }));
+        }
+        allowed
+    }
+
+    /// Do not release a reservation merely because the caller has
+    /// returned. The result belongs to this actor, file and operation.
+    #[must_use]
+    pub fn ends_corpse_transfer(&self, owner: CharacterId, name: &Key, result: CopyResult) -> bool {
+        let Some(mut past) = self.1.get() else {
+            return false;
+        };
+        if past.owner != owner || past.name != *name {
+            return false;
+        }
+        let CopyPhase::Writing(action) = past.phase else {
+            return false;
+        };
+        past.phase = match result {
+            CopyResult::Settled => {
+                self.1.set(None);
+                return true;
+            }
+            CopyResult::RetryDeath if action == CopyWrite::Death => CopyPhase::RetryDeath,
+            CopyResult::Cleanup if action != CopyWrite::Death => CopyPhase::Cleanup,
+            _ => return false,
+        };
+        self.1.set(Some(past));
+        true
+    }
+
     pub fn available(&self, name: &Key) -> bool {
+        if self.1.get().is_some_and(|copy| &copy.name == name) {
+            return false;
+        }
         self.0.as_ref().is_none_or(|(_, op)| match op {
             Operation::Rename(names) | Operation::Giving { names, .. } => {
                 let [from, to] = names;
@@ -120,6 +219,7 @@ impl<S> HeldNames<S> {
 
     pub fn skips(&self, who: CharacterId) -> bool {
         self.who() == Some(who)
+            || self.1.get().is_some_and(|copy| copy.owner == who)
             || matches!(&self.0, Some((_, Operation::Giving { recipient: Some(to), .. }))
                 if *to == who)
     }
@@ -172,7 +272,7 @@ impl<S> HeldNames<S> {
     }
 
     fn reserve(&mut self, who: CharacterId, op: Operation<S>) -> bool {
-        if self.0.is_some() {
+        if self.reserved() {
             return false;
         }
         self.0 = Some((who, op));
@@ -321,6 +421,63 @@ mod proofs {
         let ann = Key::of(b"ANN").unwrap();
         let bea = Key::of(b"bea").unwrap();
         [old, new, other, ann, bea]
+    }
+
+    /// A refusal before a death publication is distinct from a
+    /// confirmed pickup that needs only the outstanding cleanup.
+    #[kani::proof]
+    #[kani::unwind(18)]
+    fn a_corpse_reservation_belongs_to_one_player() {
+        let [first, _, other, same, _] = spellings();
+        let (owner, stranger) = CharacterId::two_for_proof();
+        let mut held = HeldNames::<u8>::default();
+        let death = kani::any::<bool>();
+        let (start, retry, wrong, remains, inverse) = if death {
+            (
+                CopyWrite::Death,
+                CopyWrite::Death,
+                CopyWrite::Continuing,
+                CopyResult::RetryDeath,
+                CopyResult::Cleanup,
+            )
+        } else {
+            (
+                CopyWrite::Pickup,
+                CopyWrite::Continuing,
+                CopyWrite::Death,
+                CopyResult::Cleanup,
+                CopyResult::RetryDeath,
+            )
+        };
+        assert!(!held.starts_corpse_transfer(owner, &first, CopyWrite::Continuing));
+        assert!(held.starts_corpse_transfer(owner, &first, start));
+        assert!(held.who() == Some(owner) && held.reserved());
+        assert!(!held.starts_corpse_transfer(owner, &same, start));
+        assert!(!held.ends_corpse_transfer(owner, &same, inverse));
+        assert!(!held.ends_corpse_transfer(stranger, &same, CopyResult::Settled));
+        assert!(!held.ends_corpse_transfer(owner, &other, CopyResult::Settled));
+        assert!(held.who() == Some(owner));
+        assert!(held.ends_corpse_transfer(owner, &same, remains));
+        assert!(held.who().is_none() && held.reserved());
+        assert!(held.skips(owner) && !held.skips(stranger));
+        assert!(!held.available(&first) && !held.may_save(&same));
+        assert!(held.available(&other) && held.may_save(&other));
+        assert!(!held.hold(owner, &first, &other));
+        assert!(!held.collecting(owner, &first));
+        assert!(!held.giving(owner, &first, &other, Some(stranger)));
+        assert!(!held.ends_corpse_transfer(owner, &same, CopyResult::Settled));
+        assert!(!held.starts_corpse_transfer(owner, &same, wrong));
+        assert!(!held.starts_corpse_transfer(owner, &same, CopyWrite::Pickup));
+        assert!(!held.starts_corpse_transfer(stranger, &same, retry));
+        assert!(!held.starts_corpse_transfer(owner, &other, retry));
+        assert!(held.starts_corpse_transfer(owner, &same, retry));
+        assert!(held.who() == Some(owner));
+        assert!(held.ends_corpse_transfer(owner, &first, CopyResult::Settled));
+        assert!(!held.reserved() && held.available(&first) && held.may_save(&same));
+        assert!(held.collecting(stranger, &same));
+        assert!(!held.starts_corpse_transfer(owner, &first, start));
+        kani::cover!(death);
+        kani::cover!(!death);
     }
 
     /// A rename holds both spellings. Equality includes all sixteen bytes.

@@ -37,6 +37,9 @@ fn outside_delivery(
     let _ = files.changing.delivery_settled(&from.name, to, owner, |_| {}); //~ one-collection
     let _ = HeldNames::delivery_settled(&mut files.changing, &from.name, to, owner, |_| {}); //~ one-collection
     let _ = files.changing.may_save(to);
+    use game::player::renaming::{CopyResult, CopyWrite};
+    let _ = files.changing.starts_corpse_transfer(from.who, to, CopyWrite::Death); //~ one-collection
+    let _ = files.changing.ends_corpse_transfer(from.who, to, CopyResult::Settled); //~ one-collection
     last.record_delivery(world, apart()); //~ one-collection
     let _ = files.keep_delivery(pair, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection
     let _ = Files::keep_delivery(files, other, world, apart(), UnixTime(0), &mut None, &mut Vec::new()); //~ one-collection

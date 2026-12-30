@@ -159,6 +159,7 @@ saves	proof	kani	game::player::renaming::proofs::the_reader_gets_only_one_receip
 saves	proof	kani	game::player::renaming::proofs::only_the_winning_receipt_reports_a_change	proved	linux
 saves	proof	kani	game::player::renaming::proofs::a_delivery_keeps_both_names_until_it_settles	proved	linux
 saves	proof	kani	game::player::renaming::proofs::a_letter_only_reserves_the_senders_save	proved	linux
+corpses	proof	kani	game::player::renaming::proofs::a_corpse_reservation_belongs_to_one_player	proved	linux
 saves	proof	kani	rules::name::proofs::a_bad_spelling_gets_no_file	proved	linux
 saves	proof	kani	rules::name::proofs::every_good_name_is_lowercase	proved	linux
 saves	proof	kani	rules::name::proofs::the_letters_and_their_folder	proved	linux
