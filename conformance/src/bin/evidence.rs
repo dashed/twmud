@@ -45,6 +45,7 @@ fn main() -> ExitCode {
 
 fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     let mut needs = list("evidence.tsv", needs)?;
+    properties::registered(&needs)?;
     let may_be_slow = list("slow.tsv", may_be_slow)?;
     let rows = inventory::list();
     let (package, folders) = match folders {
@@ -66,7 +67,13 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     };
     let places = properties::places(repo(), "conformance/tests/suite")?;
     let generated = folders.iter().zip(&runs);
-    let generated = generated.map(|(logs, (from, _))| Ok((*from, properties::folder(logs)?)));
+    let generated = generated.map(|(logs, (from, tests))| {
+        let rows = properties::folder(logs)?;
+        if let Err(why) = properties::scenarios(&rows, tests) {
+            problems.push(format!("{}: {why}", logs.display()));
+        }
+        Ok((*from, rows))
+    });
     let generated = generated.collect::<Result<Vec<_>, String>>()?;
     let (wrong, inputs) = properties::judge(&places, &generated, &needs);
     println!("### Evidence for {commit} on {system}\n\n{report}\n{inputs}");

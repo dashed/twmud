@@ -16,8 +16,10 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::asked::Asked;
-use crate::evidence::{Need, On};
+use crate::evidence::{Kind, Need, On, Outcome, Ran};
 use crate::monsters::abilities::{CASES, DOING, available, choice};
+
+pub mod magic;
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
@@ -257,6 +259,114 @@ pub fn folder(folder: &Path) -> Result<Vec<Property>, String> {
         }
     };
     reconcile(&load(REQUESTS)?, &load(LOG)?).map_err(|why| format!("{}: {why}", folder.display()))
+}
+
+/// Bind shared generators to the test results in their own job, before
+/// combining jobs or hosts. The evidence list requires the tests themselves.
+pub fn scenarios(rows: &[Property], ran: &Ran) -> Result<(), String> {
+    for plan in fixed() {
+        plan.check(rows, ran)?;
+    }
+    Ok(())
+}
+
+/// The replies and other outcomes each comparison checks in both games.
+pub struct Messages {
+    pub test: &'static str,
+    pub cases: u64,
+    pub texts: &'static [(&'static str, &'static str)],
+    others: &'static [&'static str],
+}
+
+impl Messages {
+    pub fn labels(&self) -> Vec<&'static str> {
+        let texts = self.texts.iter().map(|(name, _)| *name);
+        texts.chain(self.others.iter().copied()).collect()
+    }
+}
+
+/// The comparison that one successful suite test asks a shared helper for.
+/// The helper may start the generator again to meet its existing thresholds.
+pub struct Fixed {
+    capability: &'static str,
+    what: &'static str,
+    pub file: &'static str,
+    pub test: &'static str,
+    pub cases: u64,
+    pub labels: Vec<&'static str>,
+}
+
+pub fn fixed() -> impl Iterator<Item = Fixed> {
+    magic::plans().into_iter()
+}
+
+/// The expected tests come from the comparisons themselves. Check the
+/// actual evidence list before adding incidental inventory references.
+/// A Linux comparison can be required on both platforms.
+pub fn registered(needs: &[Need]) -> Result<(), String> {
+    let mut listed: BTreeMap<_, _> = needs
+        .iter()
+        .filter(|n| n.id.source == "suite")
+        .map(|n| (n.id.name.as_str(), n))
+        .collect();
+    let mut require = |test: &str, capability: &str, on| {
+        let Some(need) = listed.remove(test) else {
+            return Err(format!(
+                "{test}: missing registration or repeated comparison"
+            ));
+        };
+        if need.kind != Kind::Live
+            || need.outcome != "ok"
+            || need.capability != capability
+            || (need.on != On::Any && need.on != on)
+        {
+            return Err(format!("{test}: wrong registration in evidence.tsv"));
+        }
+        Ok(())
+    };
+    for plan in fixed() {
+        require(plan.test, plan.capability, On::Any)?;
+    }
+    Ok(())
+}
+
+impl Fixed {
+    fn check(mut self, rows: &[Property], ran: &Ran) -> Result<(), String> {
+        let (test, what) = (self.test, self.what);
+        let calls = calls(test, rows, ran)?;
+        let row = match calls.as_slice() {
+            [] => return Ok(()),
+            [row] => row,
+            _ => return Err(format!("{test}: repeated {what} comparison")),
+        };
+        let site = format!("conformance/tests/suite/{}:", self.file);
+        self.labels.sort_unstable();
+        let seen = row.outcomes.keys().map(String::as_str);
+        if !row.at.starts_with(&site) || row.asked != self.cases || seen.ne(self.labels) {
+            return Err(format!("{test}: wrong {what} comparison"));
+        }
+        Ok(())
+    }
+}
+
+fn completed(test: &str, ran: &Ran) -> bool {
+    ran.iter().any(|(id, result)| {
+        id.source == "suite" && id.name == test && matches!(result, Outcome::As(s) if s == "ok")
+    })
+}
+
+/// The test and its generated work must appear together. This includes a
+/// Linux-listed test when a Mac actually runs it. Ignore other jobs.
+fn calls<'a>(test: &str, rows: &'a [Property], ran: &Ran) -> Result<Vec<&'a Property>, String> {
+    let compared = completed(test, ran);
+    let calls: Vec<_> = rows.iter().filter(|row| row.test == test).collect();
+    if compared && calls.is_empty() {
+        return Err(format!("{test}: no generated comparisons"));
+    }
+    if !compared && !calls.is_empty() {
+        return Err(format!("{test}: no successful comparison in this job"));
+    }
+    Ok(calls)
 }
 
 fn reconcile(requests: &str, results: &str) -> Result<Vec<Property>, String> {

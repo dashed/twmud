@@ -5,6 +5,7 @@
 
 use std::ops::Range;
 
+use conformance::properties::{Messages, magic};
 use conformance::spells::{At, Body, Event, Kinds, Person, Place, Scene, Seen, Thing};
 use ephyra::Source;
 use game::class::{Class, Classes};
@@ -311,15 +312,12 @@ fn a_use(g: &mut Source) -> (Scene, String, u64) {
 
 /// Everybody goes the same way in both servers, and each of these texts is read by somebody.
 fn agree(
-    cases: u64,
-    texts: &'static [(&'static str, &'static str)],
-    others: &'static [&'static str],
+    plan: &Messages,
     lines: fn(&mut Source) -> (Scene, String, u64),
     came: fn(&Scene, &Seen) -> Vec<&'static str>,
 ) {
     let mut server = rig();
-    let outcomes = texts.iter().map(|(outcome, _)| *outcome);
-    let outcomes: Vec<&str> = outcomes.chain(others.iter().copied()).collect();
+    let outcomes = plan.labels();
     let scenes = move |g: &mut Source| {
         let (mut scene, line, seed) = lines(g);
         // The server forgets that somebody has a flag of their own when an effect ends that gave it as
@@ -332,9 +330,9 @@ fn agree(
         }
         (scene, line, seed)
     };
-    reaches(&outcomes, cases, scenes, |(scene, line, seed)| {
+    reaches(&outcomes, plan.cases, scenes, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(&mut server, &line, seed);
-        for (outcome, text) in texts {
+        for (outcome, text) in plan.texts {
             let is_read = |event: &Event| match event {
                 Event::Reads { text: read, .. } | Event::Logged(read) => read.contains(text),
                 _ => false,
@@ -354,21 +352,7 @@ fn agree(
 #[test]
 fn a_typed_spell_goes_as_in_the_server() {
     stops_paying();
-    let texts = &[
-        ("cast", "Ok."),
-        ("lost", "You lost your concentration"),
-        ("faded", "The magic fades away"),
-        ("too quiet", "silence"),
-        ("no peace", "banned here"),
-        ("no mana", "enough energy"),
-        ("not learned", "Sorry, you can't do that"),
-        ("a page goes blank", "The page goes blank"),
-        ("hands full", "Cast without a hand free"),
-        ("heard by name", "utters the words, '"),
-        ("nobody", "Nobody here by that name"),
-    ];
-    let others = &["pays", "a page is read", "waits", "a program", "dies of it"];
-    agree(6_000, texts, others, a_cast, |scene, seen| {
+    agree(&magic::TYPED, a_cast, |scene, seen| {
         let (before, after) = (&scene.people[0], &seen.people[0]);
         let is_book = |thing: &&Thing| thing.at == At::Worn(0, Slot::Held);
         let book = scene.things.iter().rfind(is_book);
@@ -585,30 +569,7 @@ fn whoever_casts_learns_as_in_the_server() {
 /// is left of them.
 #[test]
 fn magic_comes_out_of_things_as_in_the_server() {
-    let texts = &[
-        ("not there", "You do not have that item"),
-        ("not held", "You do not hold that item"),
-        ("no potion", "You can only quaff potions"),
-        ("no scroll", "Recite is normally used for scrolls"),
-        ("no stick", "Use is normally only for"),
-        ("drunk", "You quaff"),
-        ("smashed", "*SMASH*"),
-        ("read", "You recite"),
-        ("not understood", "You can't understand this"),
-        ("too quiet", "way to quiet"),
-        ("tapped", "You tap"),
-        ("pointed", "You point"),
-        ("an empty staff", "The staff seems powerless"),
-        ("an empty wand", "The wand seems powerless"),
-        ("no spell in a potion", "Illegal Potion Spell"),
-        ("no spell in a staff", "Illegal Staff Spell"),
-        ("no spell elsewhere", "Illegal spell"),
-        ("faded", "The magic fades away"),
-        ("no peace", "banned here"),
-        ("whom", "should this be done to"),
-    ];
-    let others = &["ridden", "used up", "a charge less", "waits"];
-    agree(4_000, texts, others, a_use, |scene, seen| {
+    agree(&magic::ITEM, a_use, |scene, seen| {
         let charges = |values: &[i64]| values[2];
         let had = scene.things.last().unwrap();
         let had = charges(&had.values.map(i64::from));

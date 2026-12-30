@@ -679,6 +679,10 @@ the cases, about 3 % or more. A request records a call that began. To show that 
 made every required call, the checker still needs independent expectations such as the table
 of monster abilities in `src/properties.rs`.
 
+The typed spell and the item spell share one call site. The evidence job checks each
+successful test in its own job against its plan in `src/properties/magic.rs`. Those
+plans also supply the case counts and the outcome names for both comparisons.
+
 **A variable that has the tests do less,** or something else, or write what they should compare, is no way to
 evidence either. All of them are one table, in `src/asked.rs`, where each is a short cut or harmless, and nobody
 else may read one (`asked-in-one-place`). `log-tests.sh` does not begin while a short cut is set, and

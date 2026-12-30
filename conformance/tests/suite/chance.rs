@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use conformance::asked::Asked;
-use conformance::evidence::{Id, Kind, Need, On};
+use conformance::evidence::{Id, Kind, Need, On, Outcome, Ran};
 use conformance::monsters::abilities::{CASES, available, choice};
 use conformance::properties::{self, ENOUGH, Property, fewest};
 use conformance::{repo, scratch};
@@ -266,6 +266,10 @@ fn a_property_says_what_it_did() {
     let read = properties::read(&format!("{}\n", records[0])).unwrap();
     assert_eq!(read[0].test, first);
 
+    registrations(&all);
+    spell_comparisons();
+    fixed_comparisons();
+
     // A replay token needs its seed, and no outcome can occur in more cases than ran.
     let mut broken = property.clone();
     broken.seeds.clear();
@@ -361,4 +365,114 @@ fn a_property_says_what_it_did() {
     ] {
         assert!(properties::read(&text).unwrap_err().contains(why));
     }
+}
+
+/// Synthetic results go only to the same reader as the actual comparisons.
+fn completed(tests: &[&str]) -> Ran {
+    tests
+        .iter()
+        .map(|&test| {
+            let item = Id {
+                source: "suite".into(),
+                name: test.into(),
+            };
+            (item, Outcome::As("ok".into()))
+        })
+        .collect()
+}
+
+fn spell_comparisons() {
+    use properties::magic::{ITEM, TYPED};
+
+    let mut rows = Vec::new();
+    for plan in [TYPED, ITEM] {
+        let cases = plan.cases;
+        let mut outcomes = serde_json::Map::new();
+        for name in plan.labels() {
+            outcomes.insert(name.into(), cases.into());
+        }
+        let call = rows.len();
+        let row = serde_json::json!({
+            "at": "conformance/tests/suite/magic.rs:1", "test": plan.test, "call": call,
+            "asked": cases, "ran": cases, "seeds": [call], "seconds": 1.0,
+            "replay": false, "outcomes": outcomes,
+        });
+        rows.extend(properties::read(&format!("{row}\n")).unwrap());
+    }
+    let both = completed(&[TYPED.test, ITEM.test]);
+    let judge = |rows: &[Property]| properties::scenarios(rows, &both);
+    judge(&rows).unwrap();
+    judge(&rows[1..]).expect_err("lost the typed spell");
+    judge(&rows[..1]).expect_err("lost the item spell");
+    judge(&[]).expect_err("lost both spell comparisons");
+    properties::scenarios(&rows[..1], &completed(&[TYPED.test])).unwrap();
+    properties::scenarios(&rows, &completed(&[ITEM.test])).expect_err("moved to another job");
+
+    let mut changed = rows.clone();
+    changed[0].asked = ITEM.cases;
+    judge(&changed).expect_err("asked for too few casts");
+    changed[0] = rows[0].clone();
+    changed[0].outcomes.remove("dies of it").unwrap();
+    judge(&changed).expect_err("dropped a required spell outcome");
+    rows.push(another(&rows[1], rows.len()));
+    judge(&rows).expect_err("counted an item comparison twice");
+}
+
+/// A fresh call number and seed must not disguise an extra comparison.
+fn another(row: &Property, call: usize) -> Property {
+    let mut extra: serde_json::Value = serde_json::from_str(&row.to_string()).unwrap();
+    extra["call"] = call.into();
+    extra["seeds"] = serde_json::json!([call]);
+    properties::read(&format!("{extra}\n"))
+        .unwrap()
+        .pop()
+        .unwrap()
+}
+
+/// The calls of a shared helper can land in different jobs. Each successful
+/// caller must have its own full comparison in the job which reported it.
+fn fixed_comparisons() {
+    for plan in properties::fixed() {
+        let test = plan.test;
+        let cases = plan.cases;
+        let mut outcomes = serde_json::Map::new();
+        for label in plan.labels {
+            assert!(outcomes.insert(label.into(), cases.into()).is_none());
+        }
+        let row = serde_json::json!({
+            "at": format!("conformance/tests/suite/{}:1", plan.file),
+            "test": test, "call": 0, "asked": cases, "ran": cases, "seconds": 1.0,
+            "seeds": [1], "replay": false, "outcomes": outcomes,
+        });
+        let mut rows = properties::read(&format!("{row}\n")).unwrap();
+        let ran = completed(&[test]);
+        let judge = |rows: &[Property]| properties::scenarios(rows, &ran);
+        judge(&rows).unwrap();
+        judge(&[]).expect_err(test);
+        rows[0].asked -= 1;
+        judge(&rows).expect_err(test);
+        rows[0].asked = cases;
+        let (_, count) = rows[0].outcomes.pop_first().unwrap();
+        judge(&rows).expect_err(test);
+        rows[0].outcomes.insert("a different reply".into(), count);
+        judge(&rows).expect_err(test);
+    }
+}
+
+fn registrations(all: &[Need]) {
+    use properties::magic::TYPED;
+
+    properties::registered(all).unwrap();
+    let with = |test: &str, change: fn(&mut Need)| {
+        let mut list = all.to_vec();
+        let need = list
+            .iter_mut()
+            .find(|n| n.id.source == "suite" && n.id.name == test)
+            .unwrap();
+        change(need);
+        properties::registered(&list)
+    };
+    with(TYPED.test, |n| n.on = On::Linux).expect_err("lost the Mac spells");
+    with(TYPED.test, |n| n.capability = "commands".into()).expect_err("wrong capability");
+    with(TYPED.test, |n| n.kind = Kind::Trace).expect_err("unearned trace");
 }
