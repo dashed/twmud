@@ -133,22 +133,12 @@ fn alike(
 
 #[test]
 fn a_shifter_takes_the_same_samples_as_in_the_server() {
-    const TEXTS: [(&str, &str); 6] = [
-        ("nothing like that", "do not see a corpse by that name"),
-        ("too tough", "much too tough"),
-        ("no corpse", "only get samples from corpses"),
-        ("used up", "no more good samples"),
-        ("badly", "You fail at your attempt"),
-        ("well", "cut out a clean wafer"),
-    ];
-    let outcomes = [
-        &TEXTS.map(|(outcome, _)| outcome)[..],
-        &["of a player", "the fourth one"],
-    ]
-    .concat();
+    use conformance::properties::craft::SAMPLE;
+
+    let outcomes = SAMPLE.labels();
     let sample = (Skill::Sample, "sample");
     alike(&outcomes, sample, line, |scene, theirs, reads| {
-        for (outcome, text) in TEXTS {
+        for &(outcome, text) in SAMPLE.texts {
             cover(reads(text), outcome);
         }
         if let Some(new) = theirs.things.get(scene.things.len()) {
@@ -163,21 +153,12 @@ fn a_shifter_takes_the_same_samples_as_in_the_server() {
 
 #[test]
 fn a_ranger_carves_the_same_rations_as_in_the_server() {
-    const TEXTS: [(&str, &str); 5] = [
-        ("nothing like that", "That's not here."),
-        ("no corpse", "You can't carve that!"),
-        ("too light", "There is no good meat left on it.\n\r"),
-        ("badly", "can't seem to locate"),
-        ("well", "You carve up a fat ration."),
-    ];
-    let outcomes = [
-        &TEXTS.map(|(outcome, _)| outcome)[..],
-        &["a bad one", "one with a flag"],
-    ]
-    .concat();
+    use conformance::properties::craft::RATION;
+
+    let outcomes = RATION.labels();
     let ration = (Skill::Ration, "ration");
     alike(&outcomes, ration, line, |scene, theirs, reads| {
-        for (outcome, text) in TEXTS {
+        for &(outcome, text) in RATION.texts {
             cover(reads(text), outcome);
         }
         if let Some(new) = theirs.things.get(scene.things.len()) {
@@ -189,12 +170,8 @@ fn a_ranger_carves_the_same_rations_as_in_the_server() {
 
 #[test]
 fn a_hide_is_tanned_as_in_the_server() {
-    const TEXTS: [(&str, &str); 4] = [
-        ("nothing like that", "The following are your choices:"),
-        ("no corpse", "You need a corpse to tan hides"),
-        ("badly", "You botch the effort"),
-        ("well", "You ply your trade"),
-    ];
+    use conformance::properties::craft::TAN;
+
     let line = |g: &mut Source, _: &Scene, command: &str| {
         let what = *g.pick(&[
             "leggings",
@@ -214,19 +191,10 @@ fn a_hide_is_tanned_as_in_the_server() {
             _ => command.to_owned(),
         }
     };
-    let outcomes = [
-        &TEXTS.map(|(outcome, _)| outcome)[..],
-        &[
-            "a whip",
-            "a whip of a beginner",
-            "with a property",
-            "one that they carry",
-        ],
-    ]
-    .concat();
+    let outcomes = TAN.labels();
     let tan = (Skill::Tan, "tan");
     alike(&outcomes, tan, line, |scene, theirs, reads| {
-        for (outcome, text) in TEXTS {
+        for &(outcome, text) in TAN.texts {
             cover(reads(text), outcome);
         }
         // The corpse is gone, so the new one is the last.

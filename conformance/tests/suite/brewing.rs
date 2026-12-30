@@ -44,16 +44,10 @@ fn all() -> Vec<Brew> {
 
 #[test]
 fn a_druid_brews_the_same_as_in_the_server() {
-    const TEXTS: [(&str, &str); 6] = [
-        ("the list", "The following brews are available"),
-        ("nothing like that", "Try typing \"brew help\""),
-        ("too good for them", "You can't make that potion yet."),
-        ("no reagent", "You lack the proper reagent"),
-        ("badly", "you really messed it up this time"),
-        ("it blows up", "blows up right in your face"),
-    ];
+    use conformance::properties::craft::BREW;
+
     let brews = all();
-    let outcomes = TEXTS.map(|(outcome, _)| outcome);
+    let outcomes = BREW.labels();
     let mut server = rig();
     // Check every row on both sides of the thresholds. Level twelve is
     // the first at which a trained druid can use the skill.
@@ -145,7 +139,7 @@ fn a_druid_brews_the_same_as_in_the_server() {
         }
     };
     goes_alike(&mut server, &outcomes, scenes, |scene, theirs, reads| {
-        for (outcome, text) in TEXTS {
+        for &(outcome, text) in BREW.texts {
             cover(reads(text), outcome);
         }
         // An explosion stuns the brewer before the final message. They still have the bottle.

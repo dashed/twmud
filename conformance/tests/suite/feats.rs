@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 
 use conformance::drive::Program;
-use conformance::places::Lowest;
 use conformance::spells::{
     At, BareHands, Body, COCOON, Event, Grown, KINDS, Kinds, POOL, Passes, Person, Place, Scene,
     Seen, Shield, Thing, against,
 };
 use conformance::world::{NOW, Seeded};
+use conformance::{places::Lowest, properties::craft::CASES};
 use ephyra::Source;
 use game::class::{Class, Levels};
 use game::effects::change::Change;
@@ -826,7 +826,7 @@ pub(super) fn goes_alike(
     scenes: impl Fn(&mut Source) -> (Scene, String, u64) + Send + Sync + 'static,
     mut notes: impl FnMut(&Scene, &Seen, &dyn Fn(&str) -> bool),
 ) {
-    reaches(outcomes, 1_500, scenes, |(scene, line, seed)| {
+    reaches(outcomes, CASES, scenes, |(scene, line, seed)| {
         let (theirs, _) = scene.server_reads(server, &line, seed);
         assert_eq!(scene.ours_reads(&line, seed), theirs, "{line}");
         let reads = |what: &str| {

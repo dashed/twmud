@@ -271,6 +271,8 @@ fn a_property_says_what_it_did() {
     spell_comparisons();
     fixed_comparisons();
     program_comparisons();
+    skill_comparisons();
+    property_job(property);
 
     // A replay token needs its seed, and no outcome can occur in more cases than ran.
     let mut broken = property.clone();
@@ -632,4 +634,56 @@ fn program_comparisons() {
     judge(&rows).expect("results may arrive backwards");
     rows.push(another(&rows[0], rows.len()));
     judge(&rows).expect_err("an extra trial after the last trigger");
+}
+
+/// The two skill tests need their own choices. Within one comparison the
+/// marker records the skill and the remaining labels say what was required.
+fn skill_comparisons() {
+    use properties::skills::{FIGHT, PEACE, choices, expected};
+
+    let (peace, fight) = choices();
+    let split = peace.len();
+    let mut rows = Vec::new();
+    for skill in peace.into_iter().chain(fight) {
+        let call = rows.len();
+        let name = choice(skill);
+        let mut outcomes = serde_json::Map::new();
+        outcomes.insert(name.clone(), CASES.into());
+        for &label in expected(skill) {
+            outcomes.insert(label.into(), CASES.into());
+        }
+        let row = serde_json::json!({
+            "at": "conformance/tests/suite/abilities/doing.rs:1", "test": name, "call": call,
+            "asked": CASES, "ran": CASES, "seeds": [call], "seconds": 1.0,
+            "replay": false, "outcomes": outcomes,
+        });
+        rows.extend(properties::read(&format!("{row}\n")).unwrap());
+    }
+    let judge = |rows: &[Property], tests: &[&str]| properties::scenarios(rows, &completed(tests));
+    judge(&rows[..split], &[PEACE]).unwrap();
+    judge(&rows[split..], &[FIGHT]).unwrap();
+    judge(&rows[..split], &[FIGHT]).expect_err("wrong worker group");
+    let both = [PEACE, FIGHT];
+    rows.reverse();
+    judge(&rows, &both).unwrap();
+    judge(&rows[1..], &both).expect_err("lost a skill");
+    rows.push(another(&rows[0], rows.len()));
+    judge(&rows, &both).expect_err("compared the same skill twice");
+    rows.pop().unwrap();
+    let row = rows.iter_mut().find(|row| row.outcomes.len() > 1).unwrap();
+    let marker = &row.test;
+    row.outcomes.retain(|name, _| name == marker);
+    judge(&rows, &both).expect_err("lost a skill response");
+}
+
+/// The line is genuine. A different test in this same job cannot claim it.
+fn property_job(row: &Property) {
+    let rows = std::slice::from_ref(row);
+    let this = completed(&[&row.test]);
+    properties::scenarios(rows, &this).unwrap();
+    let other = completed(&["chance::chance_alone_fails_no_test"]);
+    properties::scenarios(rows, &other).expect_err("property in another job");
+    let mut skipped = this;
+    skipped[0].1 = Outcome::Ignored("not on this machine".into());
+    properties::scenarios(rows, &skipped).expect_err("an ignored comparison");
 }
