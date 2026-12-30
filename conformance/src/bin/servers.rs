@@ -1,8 +1,8 @@
-//! Builds the C++ servers for a full suite before its first test. Otherwise
-//! whichever tests come first wait a minute for it, and look as slow as one that does too much: see
-//! "How long a test may take" in README.md.
+//! Builds the C++ servers and heavy drivers for a full suite before its first test. Otherwise
+//! whichever tests come first wait a minute for them, and look as slow as one that does too much:
+//! see "How long a test may take" in README.md.
 
-use conformance::compile::{Build, server};
+use conformance::compile::{Build, driver, server};
 
 fn main() -> Result<(), &'static str> {
     let mut args = std::env::args_os().skip(1);
@@ -13,6 +13,11 @@ fn main() -> Result<(), &'static str> {
     };
     for &build in builds {
         eprintln!("{}", server(build).display());
+    }
+    if builds.contains(&Build::Sanitize) {
+        for build in [Build::Normal, Build::Sanitize] {
+            eprintln!("{}", driver("telling", build).display());
+        }
     }
     Ok(())
 }
