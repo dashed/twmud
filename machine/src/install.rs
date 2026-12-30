@@ -38,6 +38,7 @@ pub fn ready(lib: &Path) -> io::Result<()> {
     if handover::order_pending(lib)?.is_some() {
         return Err(io::Error::other("a delivery needs recovery before startup"));
     }
+    collection::no_pin(lib)?;
     if collection::pending(lib)?.is_some() {
         return Err(io::Error::other(
             "a collection needs recovery before startup",

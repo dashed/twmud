@@ -330,6 +330,7 @@ pub fn resume_delivery(
     lib: &Path,
     check: impl Fn(&FileName, &Path, Option<&Path>) -> io::Result<()>,
     check_letter: impl FnOnce(&FileName, &FileName, &Path, Option<&Path>) -> io::Result<()>,
+    check_mail: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let Some(names) = order_pending(lib)? else {
         return Ok(());
@@ -340,8 +341,9 @@ pub fn resume_delivery(
     }
     let names = match names {
         Order::Ordinary(names) => names,
-        Order::Corpse(receipt) => return receipt.resume(lib, check),
+        Order::Corpse(receipt) => return receipt.resume(lib, check, check_mail),
     };
+    super::collection::no_pin(lib)?;
     let mut disk = Pair(Hand::new(lib, names.kind, &names.from, &names.to, None));
     if names.decided {
         names.kind.unopposed(lib, &names.from, &names.to)?;

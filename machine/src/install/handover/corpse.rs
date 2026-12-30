@@ -11,6 +11,7 @@ use rules::name::FileName;
 
 use super::{Blocked, attempt, unexpected};
 use super::{Body, Candidate, Finished, OnDisk, PREFIX, Pending, Place, link, regular, remove};
+use crate::install::collection as receiving;
 use crate::install::{flush_folder_of, inode, ready, rename};
 
 /// The copy shared with the original game.
@@ -34,6 +35,7 @@ pub(in crate::install) struct Receipt {
     player: FileName,
     change: Change,
     phase: Phase,
+    collecting: bool,
 }
 
 fn deletion(lib: &Path) -> PathBuf {
@@ -66,14 +68,17 @@ impl Receipt {
         } else {
             (Phase::Preparing, bytes)
         };
-        let mut words = rest.splitn(2, |&b| b == b'-');
+        let mail = rest.strip_prefix(b"collect-");
+        let mut words = mail.unwrap_or(rest).splitn(2, |&b| b == b'-');
         let change = match words.next() {
             Some(b"death") => Change::Death,
             Some(b"taking") => Change::Taking,
             Some(b"empty") => Change::Empty,
             _ => return Err(unexpected()),
         };
-        if phase == Phase::Owed && change == Change::Death {
+        if (phase == Phase::Owed && change == Change::Death)
+            || (mail.is_some() && (phase == Phase::Owed || change == Change::Death))
+        {
             return Err(unexpected());
         }
         let player = link::name(words.next().ok_or_else(unexpected)?)?;
@@ -81,6 +86,7 @@ impl Receipt {
             player,
             change,
             phase,
+            collecting: mail.is_some(),
         })
     }
 
@@ -88,6 +94,7 @@ impl Receipt {
         self,
         lib: &Path,
         check: impl FnOnce(&FileName, &Path, Option<&Path>) -> io::Result<()>,
+        check_mail: impl FnOnce(&Path) -> io::Result<()>,
     ) -> io::Result<()> {
         rename::no_other_saves(lib, &self.player, None)?;
         let mut files = Exchange::new(lib, &self)?;
@@ -95,6 +102,11 @@ impl Receipt {
         let owed = self.phase == Phase::Owed;
         // Check the whole save before a receipt can become owed.
         let installed = retiring || owed || files.target.saved()?;
+        if let Some(mail) = &files.mail {
+            check_mail(mail.before_handoff(installed)?)?;
+        } else {
+            receiving::no_pin(lib)?;
+        }
         if !installed
             && self.change == Change::Empty
             && regular(&files.source.place.new)?.is_some_and(|file| file.len() != 0)
@@ -160,6 +172,7 @@ pub(super) fn save(
         player: *player,
         change,
         phase: Phase::Preparing,
+        collecting: false,
     };
     // A pending receipt still owns the files. A failed check cannot
     // grant permission to continue with the previous owners.
@@ -191,6 +204,7 @@ struct Exchange<'a> {
     previous: PathBuf,
     owed: PathBuf,
     retired: PathBuf,
+    mail: Option<receiving::Receipt>,
 }
 
 impl Exchange<'_> {
@@ -202,7 +216,8 @@ impl Exchange<'_> {
             Change::Empty => "empty",
         };
         let mark = |state: &str| {
-            let mut leaf = std::ffi::OsString::from(format!("{PREFIX}{state}{tag}-"));
+            let mail = if receipt.collecting { "collect-" } else { "" };
+            let mut leaf = std::ffi::OsString::from(format!("{PREFIX}{state}{mail}{tag}-"));
             leaf.push(receipt.player.leaf());
             players.join(leaf)
         };
@@ -232,6 +247,9 @@ impl Exchange<'_> {
             previous: players.join(".owner"),
             owed,
             retired,
+            mail: receipt
+                .collecting
+                .then(|| receiving::Receipt::after_pickup(lib, &receipt.player)),
         })
     }
 
@@ -333,7 +351,10 @@ impl Files for Exchange<'_> {
             }
             // No later step can invent a lost source candidate.
             self.giver_saved()?;
-            if self.change != Change::Death && self.target.place.new != self.owed {
+            if self.change != Change::Death
+                && self.mail.is_none()
+                && self.target.place.new != self.owed
+            {
                 // Publication is irreversible only after both directory
                 // flushes. No subsequent save is allowed before this.
                 if regular(&self.owed)?.is_some() {
@@ -458,6 +479,12 @@ impl Files for Exchange<'_> {
         remove(&self.temporary())?;
         remove(&self.previous)?;
         self.source.retire()?;
+        if let Some(mail) = &mut self.mail {
+            if self.target.place.new == self.retired && (received || mail.offered()?) {
+                return mail.inherit(&mut self.target);
+            }
+            mail.abandoned()?;
+        }
         self.target.retire()
     }
 }
