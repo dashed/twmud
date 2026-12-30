@@ -199,7 +199,7 @@ command	worship	197	do_action	Resting	0	-	wor	-	rust	stories::the_other_names_do
 command	yodel	198	do_action	Resting	0	-	yo	-	rust	stories::the_other_names_do_the_same	-
 command	brief	199	do_plrtog	Dead	0	-	br	-	rust	stories::the_other_names_do_the_same sweep	-
 command	wizlist	200	do_wizlistnew	Dead	0	-	wiz	-	unobserved	sweep	-
-command	consider	201	do_consider	Resting	0	-	con	-	unobserved	sweep	-
+command	consider	201	do_consider	Resting	0	-	con	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	group	202	do_group	Resting	1	-	grou	-	unobserved	sweep	-
 command	restore	203	do_restore	Dead	0	restore	resto	-	unobserved	sweep	-
 command	return	204	do_return	Standing	0	-	ret	-	unobserved	sweep	-
@@ -306,7 +306,7 @@ command	ponder	306	do_action	Resting	0	-	pon	-	rust	stories::the_other_names_do_
 command	bleed	307	do_action	Resting	0	-	ble	-	rust	stories::the_other_names_do_the_same	-
 command	beep	308	do_action	Resting	0	-	bee	-	rust	stories::the_other_names_do_the_same	-
 command	apologize	309	do_action	Resting	0	-	apo	-	rust	stories::the_other_names_do_the_same	-
-command	melt	310	do_melt	Resting	0	-	me	-	unobserved	-	-
+command	melt	310	do_melt	Resting	0	-	me	-	rust	stories::monsters_and_other_bodies_do_the_same	-
 command	ack	311	do_action	Resting	0	-	ack	-	rust	stories::the_other_names_do_the_same	-
 command	bite	312	do_action	Resting	0	-	bi	-	rust	stories::the_other_names_do_the_same	-
 command	boggle	313	do_action	Resting	0	-	bog	-	rust	stories::the_other_names_do_the_same	-
@@ -376,7 +376,7 @@ command	circle	376	do_backstab	Fighting	0	-	ci	-	unobserved	-	-
 command	search	377	do_search	Standing	0	-	sea	-	unobserved	sweep	-
 command	more	378	do_more	Dead	0	-	mor	-	rust	stories::commands_do_the_same sweep	-
 command	levitate	379	do_levitate	Standing	0	-	levi	-	unobserved	sweep	-
-command	cocoon	380	do_cocoon	Standing	0	-	coc	-	unobserved	-	-
+command	cocoon	380	do_cocoon	Standing	0	-	coc	-	rust	stories::monsters_and_other_bodies_do_the_same	-
 command	shift	381	do_shift	Standing	0	-	shif	-	unobserved	sweep	-
 command	drain	382	do_drain_mana	Fighting	0	-	dra	-	unobserved	sweep	-
 command	lgate	383	do_gateway	Standing	0	-	lg	-	unobserved	-	-
@@ -558,7 +558,7 @@ command	lose	553	do_lose	Standing	0	-	los	-	unobserved	sweep	-
 command	opstat	554	do_opstat	Dead	0	-	ops	-	unobserved	sweep	-
 command	rpstat	555	do_rpstat	Dead	0	-	rpst	-	unobserved	sweep	-
 command	gold	556	do_gold	Sleeping	0	-	gol	-	rust	stories::an_auction_ends_the_same sweep	-
-command	affects	557	do_affect	Dead	0	-	aff	-	unobserved	sweep	-
+command	affects	557	do_affect	Dead	0	-	aff	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	summon	558	do_plrtog	Dead	0	-	sum	-	rust	stories::the_other_names_do_the_same	-
 command	find	559	do_find	Dead	0	general	fin	-	unobserved	sweep	-
 command	autoassist	560	do_plrtog	Dead	1	-	autoa	-	rust	stories::the_other_names_do_the_same	-
