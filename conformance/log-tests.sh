@@ -24,10 +24,14 @@ if found=$(compgen -e | grep -xE "$short_cuts"); then
   echo "log-tests: no evidence comes of tests with these set: ${found//$'\n'/ }" >&2
   exit 2
 fi
-PROPERTIES_LOG=$(realpath "$(dirname "$log")")/properties.jsonl
-export PROPERTIES_LOG
+logs=$(realpath "$(dirname "$log")")
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+PROPERTIES_LOG=$(realpath "$dir")/properties.jsonl
+export PROPERTIES_LOG
+: > "$dir/properties.started"
+: > "$dir/properties.requests.jsonl"
+: > "$PROPERTIES_LOG"
 
 code=0
 { "$@" 2>&1 >&3 3>&- | tee "$dir/err" >&2; } 3>&1 | tee "$dir/out" || code=$?
@@ -46,4 +50,39 @@ awk '
       exit 1
     }
   }' "$dir/err" "$dir/out" > "$log" || code=$((code ? code : 1))
-exit "$code"
+# One invocation owns the suite log and both journals, including the
+# separate board pass. A later command for the server has neither.
+if ! grep -q '^ *Running tests/suite/main\.rs (' "$log"; then
+  [[ ! -s "$dir/properties.started" ]] || { echo "log-tests: properties outside the suite" >&2; exit 1; }
+  exit "$code"
+fi
+for name in properties.complete properties.requests.jsonl properties.jsonl; do
+  if [[ -e "$logs/$name" || -L "$logs/$name" ]]; then
+    echo "log-tests: use a fresh folder for another suite" >&2
+    exit 1
+  fi
+done
+# Keep failed runs for diagnosis. Only a successful producer closes its logs.
+cp "$dir/properties.requests.jsonl" "$PROPERTIES_LOG" "$logs/"
+((code == 0)) || exit "$code"
+calls=$(awk 'END { print NR }' "$dir/properties.started")
+for file in "$dir/properties.requests.jsonl" "$PROPERTIES_LOG"; do
+  if ! awk -v calls="$calls" 'END { exit (NR != calls) }' "$file"; then
+    echo "log-tests: expected $calls property calls in each journal" >&2
+    exit 1
+  fi
+done
+sha=(sha256sum)
+if [[ $(uname -s) == Darwin ]]; then sha=(shasum -a 256); fi
+{
+  cat "$logs/commit" "$logs/system"
+  echo "$calls"
+  for file in "$log" "$dir/properties.requests.jsonl" "$PROPERTIES_LOG"; do
+    if [[ -s "$file" ]]; then
+      "${sha[@]}" < "$file" | awk '{ print "sha256:" $1 }'
+    else
+      echo empty
+    fi
+  done
+} > "$dir/properties.complete"
+mv "$dir/properties.complete" "$logs/"

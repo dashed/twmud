@@ -665,6 +665,12 @@ outcome names in `properties.requests.jsonl`. In the same job, `properties.jsonl
 each result with the same call number. Calls of one helper can finish in any order. Each must
 have its own matching result, including each attempt of an adaptive search.
 
+Each suite job counts the calls as they begin. After a successful run, `log-tests.sh`
+writes that count, the commit, the system and the SHA-256 digests of the suite log and
+both journals to `properties.complete`. Losing the last request and result together
+changes the count. Editing either file without changing the count changes its digest.
+Keep the files together and give each rerun a fresh folder.
+
 The evidence job also checks call sites against the source. It rejects replays, repeated
 seeds, incomplete rounds and counts below the same threshold that `reaches` uses. The one
 deliberate failure in `chance` has to show its exact missing outcome. The summary names outcomes

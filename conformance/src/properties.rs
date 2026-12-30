@@ -22,6 +22,48 @@ use crate::monsters::abilities::{CASES, DOING, available, choice};
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
 pub const REQUESTS: &str = "properties.requests.jsonl";
+pub(crate) const COMPLETE: &str = "properties.complete";
+
+/// The two lists can agree even if both lost their last call. Require the
+/// producer's independent count and the exact files it closed, once per job.
+pub(crate) fn check_close(
+    dir: &Path,
+    commit: &str,
+    on: On,
+    suite: Option<&Path>,
+) -> Result<(), String> {
+    let bad = || format!("{}: missing or changed property record", dir.display());
+    let Some(suite) = suite else {
+        for name in [REQUESTS, LOG, COMPLETE] {
+            if dir.join(name).try_exists().map_err(|err| err.to_string())? {
+                return Err(format!("{} without a suite", bad()));
+            }
+        }
+        return Ok(());
+    };
+
+    let read = |file: &Path| {
+        fs::read_to_string(file).map_err(|err| format!("{}: {}: {err}", bad(), file.display()))
+    };
+    let journal = |name| {
+        let path = dir.join(name);
+        let lines = read(&path)?.lines().count();
+        let sum = if lines == 0 {
+            "empty".to_owned()
+        } else {
+            crate::evidence::rehearsal::digest(&path)?
+        };
+        Ok::<_, String>((lines, sum))
+    };
+    let (asked, requests) = journal(REQUESTS)?;
+    let (answered, results) = journal(LOG)?;
+    let tests = crate::evidence::rehearsal::digest(suite)?;
+    let expected = format!("{commit}\n{on}\n{asked}\n{tests}\n{requests}\n{results}\n");
+    if asked != answered || read(&dir.join(COMPLETE))? != expected {
+        return Err(bad());
+    }
+    Ok(())
+}
 
 /// In so many cases an outcome comes up at least once, if the inputs give it once in a hundred: they
 /// leave it out in one run of 20,000. In 400 cases they do in one of 60, which failed on `main` on
@@ -83,6 +125,8 @@ impl Property {
             property.test = name.clone();
         }
         if let Some(log) = Asked::PropertiesLog.path() {
+            // Only the producer sees this tally, before it copies out the two journals.
+            append(&log.with_file_name("properties.started"), property.call);
             append(&log.with_file_name(REQUESTS), property.request());
         }
         property

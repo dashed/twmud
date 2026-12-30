@@ -768,13 +768,19 @@ fn read_folder(
     }
     let mut ran = Vec::new();
     let mut versions = BTreeSet::new();
+    let mut suite = None;
     let entries = fs::read_dir(folder).map_err(|why| format!("{}: {why}", folder.display()))?;
     for entry in entries {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
         // What the properties say is another matter: see `properties`.
-        if ![COMMIT, SYSTEM, properties::LOG, properties::REQUESTS].contains(&&*name) {
+        if ![COMMIT, SYSTEM].contains(&&*name)
+            && ![properties::LOG, properties::REQUESTS, properties::COMPLETE].contains(&&*name)
+        {
             let observed = log(&name, &read(&path)?)?;
+            if observed.iter().any(|(id, _)| id.source == SUITE) && suite.replace(path).is_some() {
+                return Err(format!("{}: two suite logs in one job", folder.display()));
+            }
             let mut here = BTreeSet::new();
             for (id, _) in &observed {
                 if id.source == "tool" && !versions.insert(id.name.clone()) {
@@ -792,6 +798,7 @@ fn read_folder(
             ran.extend(observed);
         }
     }
+    properties::check_close(folder, commit, system, suite.as_deref())?;
     Ok((system, ran))
 }
 

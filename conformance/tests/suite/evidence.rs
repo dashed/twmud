@@ -1478,9 +1478,64 @@ fn malformed_logs_are_refused() {
     }
 }
 
+/// A whole last call can vanish from both journals without leaving a gap
+/// in either list of call numbers. Use the real property that always takes
+/// 1,000 cases and reports its deliberate failure before libtest accepts it.
+fn the_last_call_counts() {
+    let dir = scratch("last-call");
+    let log = dir.join("suite.txt");
+    fs::write(dir.join("commit"), "6b0f9cc\n").unwrap();
+    fs::write(dir.join("system"), format!("{}\n", On::here())).unwrap();
+    let run = log_tests()
+        .arg(&log)
+        .args(["bash", "-c"])
+        .arg(
+            r#"echo 'Running tests/suite/main.rs (target/debug/deps/suite-0c8d)' >&2
+               exec "$0" --exact chance::an_outcome_that_never_comes_up_is_missed"#,
+        )
+        .arg(std::env::current_exe().unwrap())
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let read = || folder(&dir, "6b0f9cc");
+    assert_eq!(read().unwrap().1.len(), 1);
+    let requests = dir.join(conformance::properties::REQUESTS);
+    let results = dir.join(conformance::properties::LOG);
+    let asked = fs::read_to_string(&requests).unwrap();
+    let answered = fs::read_to_string(&results).unwrap();
+    assert_eq!(conformance::properties::folder(&dir).unwrap().len(), 1);
+
+    let refused = |why: &str| {
+        let problem = read().expect_err(why);
+        assert!(problem.contains("property record"), "{problem}");
+    };
+    fs::write(&requests, "").unwrap();
+    fs::write(&results, "").unwrap();
+    refused("lost the last pair");
+    fs::write(&requests, &asked).unwrap();
+    fs::write(&results, &answered).unwrap();
+
+    // All three edits preserve the number of calls and leave valid logs.
+    for (file, why) in [
+        (&requests, "changed request"),
+        (&results, "changed result"),
+        (&log, "another suite"),
+    ] {
+        let text = fs::read_to_string(file).unwrap();
+        fs::write(file, format!(" {text}")).unwrap();
+        refused(why);
+        fs::write(file, text).unwrap();
+    }
+    read().unwrap();
+    fs::remove_file(dir.join("properties.complete")).unwrap();
+    refused("no completion");
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// Logs count for the commit that they are about, and for no other.
 #[test]
 fn logs_of_another_commit_are_refused() {
+    the_last_call_counts();
     let logs = scratch("logs");
     let refused = |commit: &str| folder(&logs, commit).unwrap_err();
     fs::write(logs.join("login.tsv"), LINES).unwrap();
