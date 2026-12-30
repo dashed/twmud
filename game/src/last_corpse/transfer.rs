@@ -372,7 +372,9 @@ fn install<'a, S: Saves>(
             return Err(Why::DeathNeedsRecovery);
         }
         let who = actor.ok_or(Why::Pending)?;
-        if matches!(world.copy_in_flight(), Some(Claim::Owed { owner, .. }) if *owner == who) {
+        // Retry the same cleanup offered when the corpse was laid out.
+        // Only the original claimant's own corpse can stand for their pack.
+        if matches!(world.copy_in_flight(), Some(Claim::Owed { .. })) {
             let image = world.waiting_copy(who, name).ok_or(Why::Pending)?;
             match retire_prior(world, files, Some((who, &image))) {
                 Readiness::Clear => {}

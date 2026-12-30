@@ -1057,6 +1057,13 @@ corpses	model	spec/continuation.spock	bug_stale_pack	invariant(Save::only_that_s
 corpses	model	spec/continuation.spock	bug_same_size	invariant(Save::only_that_share)	any
 corpses	model	spec/continuation.spock	bug_takes_more	invariant(Save::only_that_share)	any
 corpses	model	spec/continuation.spock	bug_same_name	invariant(Save::only_that_share)	any
+corpses	model	spec/waiting_deaths.spock	pending_pickup	ok	any
+corpses	model	spec/waiting_deaths.spock	bug_bare_death	invariant(Line::paired)	any
+corpses	model	spec/waiting_deaths.spock	bug_new_signer	invariant(Line::original_owner)	any
+corpses	model	spec/waiting_deaths.spock	bug_skip_moved	invariant(Line::in_order)	any
+corpses	model	spec/waiting_deaths.spock	bug_others_corpse	invariant(Line::original_owner)	any
+corpses	model	spec/waiting_deaths.spock	bug_same_name_cleanup	invariant(Line::original_owner)	any
+corpses	model	spec/waiting_deaths.spock	bug_await_departed	property(Line::all_possible_saves)	any
 corpses	model	spec/last_corpse.spock	any_corpse	proved	any
 corpses	model	spec/last_corpse.spock	last_corpse	ok	any
 corpses	model	spec/last_corpse.spock	original_not_noted	invariant(Game::is_once)	any

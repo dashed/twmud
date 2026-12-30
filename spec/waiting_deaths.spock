@@ -1,0 +1,274 @@
+// A published pickup still needs to retire its old source. A death
+// has just been deferred after an unsuccessful cleanup. A second,
+// independent victim may follow it. Assume one protected pickup,
+// no residual contents and an unchanged source receipt. See
+// transfer::{install,retire_prior} and World::{ready_death,resume_death}.
+// The file protocol is in kept.spock and custody/.
+//
+// Driven in neither server: C++ has no such queue. Rust supplies
+// the decisions on a simulated disk in
+// `combat::corpse::a_copy_that_cannot_go_is_asked_for_again`.
+//
+// Each victim owns one distinct saved item. The last corpse replaces
+// its predecessor only on success. A changed image can be restored.
+// An isolated image has no safe retry and still protects its old save.
+// There is no progress assumption for a disputed name, a missing item
+// or a failed disk. No recovery of an uncertain installation is modeled.
+
+type Ring =
+    Pack
+    | Departed
+    | Reoccupied
+    | OwnBody
+    | OtherBody;
+
+type Earlier =
+    NoneYet
+    | Complete
+    | Moved
+    | Isolated;
+
+type Fault =
+    Sound
+    | BareSave
+    | Reassign
+    | Jump
+    | OtherPack
+    | Namesake
+    | NoRetry;
+
+const FAULT: Fault;
+
+struct Line {
+    old: Bool,
+    first: Bool,
+    second: Bool,
+    first_copy: Bool,
+    second_copy: Bool,
+    ring: Ring,
+    image: Earlier,
+    another: Bool,
+    steady: Bool,
+    #wrong: Bool,
+}
+
+impl Line {
+    action init() -> Line {
+        Line {
+            old: true,
+            first: false,
+            second: false,
+            first_copy: false,
+            second_copy: false,
+            ring: Pack,
+            image: NoneYet,
+            another: false,
+            steady: false,
+            #wrong: false,
+        }
+    }
+
+    // Only the pickup claimant's own corpse can stand for their pack.
+    action waits(self, gone: Bool, own: Bool, taken: Bool) -> Line {
+        require self.image == NoneYet;
+        require !(gone && (own || taken)) && !(own && taken);
+        let ring = if gone {
+            Departed
+        } else if own {
+            OwnBody
+        } else if taken {
+            OtherBody
+        } else {
+            Pack
+        };
+        Self {
+            ..self,
+            ring: ring,
+            image: Complete,
+        }
+    }
+
+    // A replacement may have the departed player's name.
+    action replacement(self) -> Line {
+        require self.old && !self.steady && self.ring in {Departed, Reoccupied};
+        Self {
+            ..self,
+            ring: if self.ring == Departed { Reoccupied } else { Departed },
+        }
+    }
+
+    // Still owed after the later death's initial cleanup attempt.
+    action arrives(self) -> Line {
+        require self.old && !self.steady && self.image != NoneYet && !self.another;
+        Self {
+            ..self,
+            another: true,
+        }
+    }
+
+    action move_item(self) -> Line {
+        require self.old && !self.steady && self.image in {Complete, Moved};
+        Self {
+            ..self,
+            image: if self.image == Moved { Complete } else { Moved },
+        }
+    }
+
+    // Missing handle or disputed victim. No bytes may be chosen for it.
+    action isolate(self) -> Line {
+        require self.old && !self.steady && self.image in {Complete, Moved};
+        Self {
+            ..self,
+            image: Isolated,
+        }
+    }
+
+    // Request a fresh save. The two results are cleanup and publication.
+    // Once cleanup succeeds, a refused write leaves the same death first.
+    action retry(self, later: Bool, same: Bool, clear: Bool, written: Bool) -> Line {
+        require self.image != NoneYet;
+        require !self.steady || (clear && written);
+        require if later { self.another && !self.second } else { !self.first };
+        let turn = if later {
+            self.first || self.image == Isolated || (FAULT == Jump && self.image == Moved)
+        } else {
+            self.image == Complete
+        };
+        let valid = turn && same;
+        let owns = self.ring in {Pack, Departed}
+        || (!later && self.ring == OwnBody)
+        || (FAULT == OtherPack && self.ring == OtherBody)
+        || (FAULT == Namesake && self.ring == Reoccupied);
+        let release = self.old
+        && valid
+        && owns
+        && clear
+        && (FAULT != NoRetry || self.ring != Departed);
+        let commit = valid && (!self.old || release) && written;
+        let recipient = if FAULT == Reassign && self.another { !later } else { later };
+        Self {
+            ..self,
+            old: self.old && !release,
+            first: self.first || (commit && !recipient),
+            second: self.second || (commit && recipient),
+            first_copy: if commit { !later && FAULT != BareSave } else { self.first_copy },
+            second_copy: if commit { later } else { self.second_copy },
+            #wrong: self.#wrong || (commit && (!same || recipient != later)),
+        }
+    }
+
+    // No new deaths or movements, working disk, matching claim and writers.
+    action stable(self) -> Line {
+        require !self.steady && self.image in {Complete, Isolated};
+        require !self.old
+        || self.ring in {Pack, Departed}
+        || (self.ring == OwnBody && self.image == Complete);
+        Self {
+            ..self,
+            steady: true,
+        }
+    }
+
+    action next(self) -> Line {
+        any {
+            any gone: Bool,
+            own: Bool,
+            taken: Bool {
+                self.waits(gone, own, taken)
+            },
+            self.arrives(),
+            self.move_item(),
+            self.isolate(),
+            self.replacement(),
+            self.stable(),
+            any later: Bool,
+            same: Bool,
+            clear: Bool,
+            written: Bool {
+                self.retry(later, same, clear, written)
+            },
+        }
+    }
+
+    fn paired(self) -> Bool {
+        (self.first_copy == (self.first && !self.second))
+        && (self.second_copy == self.second)
+        && ((self.first || self.second) ==> !self.old)
+    }
+
+    fn original_owner(self) -> Bool {
+        !self.#wrong && (!self.old ==> !(self.ring in {Reoccupied, OtherBody}))
+    }
+
+    fn in_order(self) -> Bool {
+        (self.image == Isolated ==> !self.first)
+        && (self.second ==> self.first || self.image == Isolated)
+    }
+
+    fn all_possible_saves() -> Temporal {
+        leads_to(
+            fn(s: Line) {
+                s.steady
+            },
+            fn(s: Line) {
+                (s.first || s.image == Isolated) && (!s.another || s.second)
+            },
+        )
+    }
+}
+
+model pending_pickup {
+    const FAULT = Sound;
+    init = Line::init;
+    next = Line::next;
+    invariants = [
+        Line::paired,
+        Line::original_owner,
+        Line::in_order,
+    ];
+    properties = [Line::all_possible_saves];
+    fairness = [
+        weakly_fair(fn(s: Line) { s.retry(false, true, true, true) }),
+        weakly_fair(fn(s: Line) { s.retry(true, true, true, true) }),
+    ];
+    deadlock = false;
+}
+
+model bug_bare_death {
+    ..pending_pickup;
+    const FAULT = BareSave;
+    properties = [];
+    fairness = [];
+    expect = invariant(Line::paired);
+}
+
+model bug_new_signer {
+    ..bug_bare_death;
+    const FAULT = Reassign;
+    invariants = [Line::original_owner];
+    expect = invariant(Line::original_owner);
+}
+
+model bug_skip_moved {
+    ..bug_bare_death;
+    const FAULT = Jump;
+    expect = invariant(Line::in_order);
+}
+
+model bug_others_corpse {
+    ..bug_bare_death;
+    const FAULT = OtherPack;
+    expect = invariant(Line::original_owner);
+}
+
+model bug_same_name_cleanup {
+    ..bug_bare_death;
+    const FAULT = Namesake;
+    expect = invariant(Line::original_owner);
+}
+
+model bug_await_departed {
+    ..pending_pickup;
+    const FAULT = NoRetry;
+    expect = property(Line::all_possible_saves);
+}

@@ -1994,6 +1994,168 @@ fn after_a_refusal() {
         assert_eq!(ours.files.all[&save_of("propben")], original);
     }
 
+    // Ann has already been saved. Ben's retry may finish her cleanup,
+    // but his corpse cannot account for an item still owed by Ann.
+    for departed in [false, true] {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let second = ours.new_corpse(ROOM, "propben", "a shield");
+        let shield = ours.one("a shield");
+        ours.takes(shield, Place::Carried(ben));
+        let _ = put(&mut ours, ben, 0).unwrap();
+        let first = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(first).unwrap();
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Carried(ann));
+        ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+        let installed = put(&mut ours, ann, 1).unwrap();
+        if departed {
+            let _ = ours.world.extract_saved(ann, installed).unwrap();
+        } else {
+            ours.takes(ring, Place::Inside(second));
+        }
+        let held = ours.files.all.clone();
+        ours.takes(shield, Place::Inside(second));
+        assert!(ours.is_kept(second).is_err());
+        assert_eq!(
+            put(&mut ours, ben, 2).unwrap_err().why,
+            game::save::Why::Pending
+        );
+        assert_eq!(ours.files.all, held);
+
+        // Cleanup can succeed again. A new save of Ann would fail.
+        let key = save_of("propann");
+        ours.files.fault = Some(Fault::Fails(key.clone()));
+        if !departed {
+            assert_eq!(
+                put(&mut ours, ben, 3).unwrap_err().why,
+                game::save::Why::Pending
+            );
+            assert_eq!(ours.files.all, held);
+            continue;
+        }
+        let another = login(&mut ours, "propann");
+        assert_ne!(another, ann);
+        assert_eq!(
+            put(&mut ours, ben, 4).unwrap_err().why,
+            game::save::Why::Pending
+        );
+        assert_eq!(ours.files.all, held);
+        let _ = ours
+            .world
+            .extract_unsaved(another, game::world::live::Things::Go)
+            .unwrap();
+        let _ = put(&mut ours, ben, 5).expect("retry cleans only the confirmed pickup");
+        assert_eq!(ours.files.all[&key], held[&key]);
+        let ben = game::save::read(&ours.files.all[&save_of("propben")])
+            .unwrap()
+            .exact()
+            .unwrap();
+        assert_eq!(ben.save().items.len(), 0);
+        ours.files.fault = None;
+        for _ in 0..2 {
+            let (_, back) = ours.restarts().unwrap();
+            let kept = ours.within(back);
+            assert_eq!(kept.items.len(), 1);
+            assert_eq!(kept.items[0].short, "a shield");
+            assert_eq!(ours.files.all[&key], held[&key]);
+        }
+    }
+
+    // The earlier victim still has a complete image, even while the
+    // shield is away. Neither a later save nor the order of the retries
+    // may choose which of the two deaths is committed first.
+    {
+        use serde_json::json;
+        use spock_trace::{Spec, Trace};
+
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let ben = login(&mut ours, "propben");
+        let cal = login(&mut ours, "propcal");
+        let earlier = ours.new_corpse(ROOM, "propben", "a shield");
+        let later = ours.new_corpse(ROOM, "propcal", "a broom");
+        let shield = ours.one("a shield");
+        let broom = ours.one("a broom");
+        ours.takes(shield, Place::Carried(ben));
+        ours.takes(broom, Place::Carried(cal));
+        let _ = put(&mut ours, ben, 0).unwrap();
+        let _ = put(&mut ours, cal, 0).unwrap();
+        let source = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(source).unwrap();
+        ours.takes(ours.one("a ring"), Place::Carried(ann));
+        ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+        let _ = put(&mut ours, ann, 1).unwrap();
+        let held = ours.files.all.clone();
+
+        // Observe the two player files and the one surviving corpse
+        // independently, without using the queue to predict the result.
+        let observed = |ours: &Ours| {
+            let all = &ours.files.all;
+            assert_eq!(all[&save_of("propann")], held[&save_of("propann")]);
+            let written = |name| {
+                let key = save_of(name);
+                let file = game::save::read(&all[&key]).unwrap().exact().unwrap();
+                let prior = game::save::read(&held[&key]).unwrap().exact().unwrap();
+                assert_eq!(
+                    file.save().character.names.name.as_bytes(),
+                    prior.save().character.names.name.as_bytes()
+                );
+                let empty = file.save().items.is_empty();
+                if !empty {
+                    assert_eq!(all[&key], held[&key]);
+                }
+                empty
+            };
+            let copy = ours
+                .copy()
+                .map(|bytes| game::save::read_corpse(bytes).unwrap());
+            let pair = |name: &[u8], thing: &[u8]| {
+                copy.as_ref().is_some_and(|copy| {
+                    let mut kept = copy.things().skip(1);
+                    let (_, holder, item) = kept.next().unwrap();
+                    assert!(holder.is_some() && kept.next().is_none());
+                    copy.name.as_bytes() == name && item.short_description.as_bytes() == thing
+                })
+            };
+            json!({
+                "old": pair(b"Dan", b"a ring"),
+                "first": written("propben"),
+                "second": written("propcal"),
+                "first_copy": pair(b"propben", b"a shield"),
+                "second_copy": pair(b"propcal", b"a broom"),
+            })
+        };
+        let trace = Trace::new();
+        trace.init(observed(&ours));
+        ours.takes(shield, Place::Inside(earlier));
+        assert!(ours.is_kept(earlier).is_err());
+        trace.step("waits", [false, false, false], observed(&ours));
+        ours.takes(broom, Place::Inside(later));
+        assert!(ours.is_kept(later).is_err());
+        trace.step("arrives", (), observed(&ours));
+
+        // From here cleanup works but another save of Ann would fail.
+        ours.files.fault = Some(Fault::Fails(save_of("propann")));
+        for place in [ours.room(TAKER), Place::Inside(earlier)] {
+            ours.takes(shield, place);
+            trace.step("move_item", (), observed(&ours));
+            let why = put(&mut ours, cal, 2).unwrap_err().why;
+            assert_eq!(why, game::save::Why::Pending);
+            assert_eq!(ours.files.all, held);
+            trace.step("retry", [true, true, true, true], observed(&ours));
+        }
+        let _ = put(&mut ours, ben, 3).unwrap();
+        trace.step("retry", [false, true, true, true], observed(&ours));
+        let _ = put(&mut ours, cal, 4).unwrap();
+        trace.step("retry", [true, true, true, true], observed(&ours));
+        const SPEC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/waiting_deaths.spock");
+        Spec::new(SPEC, Some("pending_pickup"))
+            .check(&trace)
+            .unwrap_or_else(|why| panic!("{why}\n{}", trace.text()));
+    }
+
     // The first player can die after publication but before cleanup.
     // The ring is already in the new corpse when the copy is requested.
     for retry in [false, true] {
