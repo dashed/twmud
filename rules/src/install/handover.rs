@@ -81,9 +81,10 @@ impl<H> Retained<H> {
 /// old source still present can retain the right to continue this save.
 pub fn retain_pickup<C: Cleanup, A>(
     disk: &mut C,
-    again: &super::collection::Unfinished<C::Error, A>,
+    failed: &super::collection::Failures<C::Error, A>,
     owed: bool,
 ) -> Result<Option<Retained<C::Handles>>, C::Error> {
+    let again = &failed.again;
     if !owed || !matches!(again, super::collection::Unfinished::Action(_)) {
         return Ok(None);
     }

@@ -96,7 +96,7 @@ pub fn settle(
     installed: bool,
 ) -> Result<(Owner, Option<Cause>), (Cause, Cause)> {
     let mut disk = Receipt::for_player(lib, name);
-    link::settle(&mut disk, installed)
+    collection::settle(&mut disk, installed).map_err(collection::Failures::into_causes)
 }
 
 pub(super) fn pending(lib: &Path) -> io::Result<Option<FileName>> {

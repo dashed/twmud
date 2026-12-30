@@ -51,21 +51,22 @@ def waitingForCleanup : View := ⟨⟨true, true, .active⟩, .blocked⟩
 def stoppedAtSource : Answer :=
   ok (.Err (.Action ()), [.giverStep, .recipientStep, .readGiver, .readDecision])
 
-/-- The Rust operation returns the indicated result and error, in order.
+/-- The Rust operation uses the second failure for any first cause.
+It returns the indicated result and error, in order.
 Following the translated retry, a grant requires a decision for the receiver
 and a failure to complete, never a failure merely to retire the receipt.
 Whenever the two reads describe a reachable one-item state, a grant still
 excludes ordinary access. An uninterrupted restart admits the new owner.
 Two successive refusals of source cleanup give a concrete grant. -/
 def OnlyAPendingPickupCanContinue : Prop :=
-  (∀ (E H : Type) (why : Unfinished E E) owed published released stop (err : E) (pin : H),
-    retain_pickup (rechecked published released stop err pin) [] why owed =
+  (∀ (E H : Type) (first why : Unfinished E E) owed published released stop (err : E) (pin : H),
+    retain_pickup (rechecked published released stop err pin) [] ⟨first, why⟩ owed =
       grant why owed published released stop err pin) ∧
   (∀ (H : Type) (pin : Retained H), Retained.handles pin = ok pin) ∧
   (∀ marked saved installed stop first failure calls log v owed cut checks,
     collection.retry (actual marked saved stop) [] installed first = ok (.Err failure, calls) →
     History log v →
-    retain_pickup (rechecked v.files.target (!v.files.source) cut () ()) [] failure owed =
+    retain_pickup (rechecked v.files.target (!v.files.source) cut () ()) [] ⟨first, failure⟩ owed =
       ok (.Ok (some ()), checks) →
     marked = true ∧ (∀ owner, first ≠ .Receipt owner ()) ∧ failure = .Action () ∧
     owed = true ∧ cut = .clear ∧ checks = [.pin, .source, .player] ∧
@@ -75,7 +76,7 @@ def OnlyAPendingPickupCanContinue : Prop :=
       waitingForCleanup ∧
     collection.finish (actual true false .giverStep) [] true = stoppedAtSource ∧
     collection.retry (actual true false .giverStep) [] true (.Action ()) = stoppedAtSource ∧
-    retain_pickup (rechecked true false .clear () ()) [] (.Action ()) true =
+    retain_pickup (rechecked true false .clear () ()) [] ⟨.Action (), .Action ()⟩ true =
       ok (.Ok (some ()), [.pin, .source, .player]))
 
 end rules.install.handover

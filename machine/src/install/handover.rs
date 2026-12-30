@@ -220,6 +220,7 @@ impl Files for Hand<'_> {
 }
 
 type Cause = Unfinished<io::Error, io::Error>;
+type Failures = collection::Failures<io::Error, io::Error>;
 
 #[derive(Debug)]
 pub struct Finished {
@@ -231,8 +232,7 @@ pub struct Finished {
 #[derive(Debug)]
 pub struct Pending {
     pub prepared: Option<io::Error>,
-    pub first: Cause,
-    pub again: Cause,
+    pub failures: Failures,
 }
 
 /// No transfer or new save can be acknowledged on either path. Keep
@@ -301,18 +301,27 @@ fn attempt<T: Files<Error = io::Error>>(
         });
     }
     let prepared = collection::publish(disk).err();
-    match link::settle(disk, prepared.is_none()) {
+    settle(disk, prepared)
+}
+
+/// A new transfer and a continuation have the same retry boundary.
+fn settle<T: Files<Error = io::Error>>(
+    disk: &mut Pair<T>,
+    prepared: Option<io::Error>,
+) -> Result<Finished, Pending> {
+    match collection::settle(disk, prepared.is_none()) {
         Ok((owner, first)) => Ok(Finished {
             owner,
             prepared,
             first,
         }),
-        Err((first, again)) => Err(Pending {
-            prepared,
-            first,
-            again,
-        }),
+        Err(failures) => Err(Pending { prepared, failures }),
     }
+}
+
+fn explain(failures: Failures) -> io::Error {
+    let (first, again) = failures.into_causes();
+    io::Error::other(format!("{first:?}, then {again:?}"))
 }
 
 /// Before any ordinary recovery. No price, contents or other decision
@@ -353,8 +362,7 @@ pub fn resume_delivery(
             }
         }
     }
-    match link::settle(&mut disk, names.decided) {
-        Ok(_) => Ok(()),
-        Err((first, again)) => Err(io::Error::other(format!("{first:?}, then {again:?}"))),
-    }
+    collection::settle(&mut disk, names.decided)
+        .map(drop)
+        .map_err(explain)
 }

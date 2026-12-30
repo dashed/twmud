@@ -76,6 +76,38 @@ pub fn retry<T: Transfer>(
     finish(disk, installed)
 }
 
+/// Only a failed retry can supply both causes. They stay in order
+/// until the caller has decided whether a pickup can continue.
+#[derive(Debug)]
+pub struct Failures<E, A> {
+    first: Unfinished<E, A>,
+    pub(super) again: Unfinished<E, A>,
+}
+
+impl<E, A> Failures<E, A> {
+    pub fn into_causes(self) -> (Unfinished<E, A>, Unfinished<E, A>) {
+        (self.first, self.again)
+    }
+}
+
+pub type Settlement<T> = Result<
+    (Owner, Option<ErrorOf<T>>),
+    Failures<<T as Transfer>::Error, <T as Transfer>::ActionError>,
+>;
+
+/// Retry at most once on the very same disk, with the original
+/// publication status and the cause of the failed attempt.
+pub fn settle<T: Transfer>(disk: &mut T, installed: bool) -> Settlement<T> {
+    let first = match finish(disk, installed) {
+        Ok(owner) => return Ok((owner, None)),
+        Err(why) => why,
+    };
+    match retry(disk, installed, &first) {
+        Ok(owner) => Ok((owner, Some(first))),
+        Err(again) => Err(Failures { first, again }),
+    }
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;

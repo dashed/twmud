@@ -130,9 +130,9 @@ impl Receipt {
             files.target.keep()?;
             return files.forget_decision();
         }
-        link::settle(&mut Pair(files), installed)
+        rules::install::collection::settle(&mut Pair(files), installed)
             .map(drop)
-            .map_err(|(a, b)| io::Error::other(format!("{a:?}, then {b:?}")))
+            .map_err(super::explain)
     }
 }
 
@@ -548,17 +548,7 @@ impl Owed {
             files.reconcile()?;
         }
         let mut disk = Pair(files);
-        let done = link::settle(&mut disk, true)
-            .map(|(owner, first)| Finished {
-                owner,
-                first,
-                prepared: None,
-            })
-            .map_err(|(first, again)| Pending {
-                first,
-                again,
-                prepared: None,
-            });
+        let done = super::settle(&mut disk, None);
         disk.0.completion(lib, player, done)
     }
 }
@@ -598,7 +588,7 @@ impl Exchange<'_> {
             Err(why) => why,
         };
         let owed = self.target.place.new == self.owed;
-        let Some(held) = handover::retain_pickup(self, &pending.again, owed)? else {
+        let Some(held) = handover::retain_pickup(self, &pending.failures, owed)? else {
             return Err(Blocked::Pending(pending));
         };
         let authority = Owed {
