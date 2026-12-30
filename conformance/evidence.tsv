@@ -1122,6 +1122,15 @@ corpses	model	spec/kept.spock	bug_lost_decision	invariant(Pair::recovery_finishe
 corpses	model	spec/kept.spock	bug_missing_residual	invariant(Pair::recovery_finishes)	any
 corpses	model	spec/kept.spock	bug_skipped_retry	invariant(Pair::recovery_finishes)	any
 corpses	model	spec/kept.spock	bug_unchecked_restore	invariant(Pair::blocked_on_error)	any
+corpses	model	spec/saved_shares.spock	any_saved_shares	proved	any
+corpses	model	spec/saved_shares.spock	saved_shares	ok	any
+corpses	model	spec/saved_shares.spock	single_coin	ok	any
+corpses	model	spec/saved_shares.spock	bug_lost_on_refusal	invariant(Shares::once)	any
+corpses	model	spec/saved_shares.spock	bug_wrong_remainder	invariant(Shares::right_owners)	any
+corpses	model	spec/saved_shares.spock	bug_repeated_debit	invariant(Shares::once)	any
+corpses	model	spec/saved_shares.spock	bug_lost_share	invariant(Shares::can_reopen)	any
+corpses	model	spec/saved_shares.spock	bug_lost_receipt	invariant(Shares::once)	any
+corpses	model	spec/saved_shares.spock	bug_crossed_claims	invariant(Shares::once)	any
 corpses	proof	kani	game::last_corpse::transfer::proofs::a_missing_bag_passes_its_parent_to_its_children	proved	linux
 corpses	proof	kani	rules::install::proofs::what_is_removed_stays_away	proved	linux
 corpses	proof	kani	rules::install::proofs::whoever_does_not_flush_the_folder_is_noticed	refuted	linux
