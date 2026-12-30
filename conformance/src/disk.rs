@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::{fs, io};
 
 use game::last_corpse::Apart;
-use game::player::away::{Saves, ToDelete};
+use game::player::away::{Saves, ToDelete, ToRead};
 use game::save::FileName;
 use game::world::live::Stale;
 use machine::install::Place;
@@ -192,8 +192,8 @@ impl Saves for Folder {
     type Error = io::Error;
     type Disk<'a> = Place;
 
-    fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
-        match fs::read(self.save(who).name) {
+    fn save_of(&mut self, who: ToRead<'_>) -> io::Result<Option<Vec<u8>>> {
+        match fs::read(self.save(who.of()).name) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             file => file.map(Some),
         }

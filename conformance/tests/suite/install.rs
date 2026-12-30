@@ -23,7 +23,7 @@ use conformance::{fileops, scratch};
 use ephyra::Source;
 use game::last_corpse::Apart;
 use game::player::NotInstalled;
-use game::player::away::{self, Saves, ToDelete};
+use game::player::away::{self, Saves, ToDelete, ToRead};
 use game::save::{FileName, InFile, Why};
 use game::world::live::{self, Stale};
 use game::world::number::ItemNumber;
@@ -820,7 +820,7 @@ impl Saves for Paper {
     type Error = &'static str;
     type Disk<'a> = &'a mut Paper;
 
-    fn save_of(&mut self, _: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
+    fn save_of(&mut self, _: ToRead<'_>) -> Result<Option<Vec<u8>>, &'static str> {
         Ok(self.file.clone())
     }
 

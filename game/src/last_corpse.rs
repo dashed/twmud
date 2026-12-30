@@ -166,6 +166,10 @@ pub fn keep<F: Corpses>(
         })
     });
     if let Some(owner) = player {
+        let Some(name) = world.name_of(owner).and_then(crate::save::FileName::of) else {
+            world.defer_death(owner, corpse, None);
+            return Err(NotKept::Pending);
+        };
         let image = match prepared {
             Ok(image) => Arc::new(image),
             Err(why) => {
@@ -178,7 +182,7 @@ pub fn keep<F: Corpses>(
             world.defer_death(owner, corpse, Some(image));
             return Err(NotKept::Pending);
         }
-        world.holds_copy(Claim::Death { owner, image });
+        world.holds_copy(Claim::Death { owner, name, image });
         return Ok(());
     }
     let Snapshot { bytes, ids, .. } = prepared?;

@@ -19,7 +19,7 @@ use game::guilds;
 use game::last_corpse::{Apart, Corpses, transfer};
 use game::mail::{self, Done, Letters};
 use game::notes::{End, Full, Line, Note};
-use game::player::away::{Saves, ToDelete};
+use game::player::away::{Saves, ToDelete, ToRead};
 use game::player::readings;
 use game::player::renaming::HeldNames;
 use game::save::{FileName, Installed};
@@ -524,12 +524,6 @@ impl Files {
 
     fn discard_list(&self, name: &FileName) -> io::Result<()> {
         remove(&self.equipment_list(name)).map(drop)
-    }
-
-    /// The file of this player, if there is one.
-    pub fn load(&self, name: &FileName) -> io::Result<Option<Vec<u8>>> {
-        self.available(name)?;
-        there(fs::read(self.place(name).name))
     }
 
     /// The one file of this player, which each save of theirs goes to.
@@ -1048,8 +1042,10 @@ impl Saves for OfPlayers<'_> {
     where
         Self: 'a;
 
-    fn save_of(&mut self, who: &FileName) -> io::Result<Option<Vec<u8>>> {
-        self.files.load(who)
+    fn save_of(&mut self, who: ToRead<'_>) -> io::Result<Option<Vec<u8>>> {
+        let who = who.of();
+        self.files.available(who)?;
+        there(fs::read(self.files.place(who).name))
     }
 
     fn new_save(&mut self, who: &FileName, _: Apart) -> PlayerFile {

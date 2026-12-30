@@ -6,7 +6,7 @@ use std::path::Path;
 
 use game::last_corpse::Apart;
 use game::mail::{self, Done, Letters, Mailing};
-use game::player::away::{Saves, ToDelete};
+use game::player::away::{Saves, ToDelete, ToRead};
 use game::player::saving::{IN_THE_GAME, Saving, handing};
 use game::player::{self, Saved, ToWrite};
 use game::save::{FileName, InFile, Installed};
@@ -66,8 +66,8 @@ impl Saves for Files {
     type Error = &'static str;
     type Disk<'a> = New<'a>;
 
-    fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
-        let name = save_of(who.as_str());
+    fn save_of(&mut self, who: ToRead<'_>) -> Result<Option<Vec<u8>>, &'static str> {
+        let name = save_of(who.of().as_str());
         self.free_name(&name)?;
         if self.unreadable.contains(&name) {
             return Err("unreadable");

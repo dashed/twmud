@@ -10,7 +10,7 @@ use crate::commands::first_that_counts;
 use crate::find::unseen::{self, real_names};
 use crate::find::{self, Things, Wanted};
 use crate::last_corpse::settle_for_a_letter;
-use crate::player::away::Saves;
+use crate::player::away::delivery_address;
 use crate::player::item::to_save;
 use crate::player::saving::handover::{Outcome, Pair};
 use crate::player::saving::{Owner, handing, write_both};
@@ -58,7 +58,7 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
     };
     let there = unseen::player(game.world(), &name);
     let to = FileName::of(&name);
-    if there.is_none() && !to.as_ref().is_some_and(|to| has_a_save(game, to)) {
+    if there.is_none() && !to.as_ref().is_some_and(|to| delivery_address(game, to)) {
         let text = [
             b"Hey... who are you trying to kid... ",
             &name[..],
@@ -113,15 +113,6 @@ pub fn sends(game: &mut impl Mailing, who: CharacterId, argument: &[u8]) {
     if let Some(to) = to {
         stores(game, who, there, item, &to, is_god);
     }
-}
-
-fn has_a_save(game: &mut impl Mailing, who: &FileName) -> bool {
-    let save = game.letters().save_of(who);
-    save.is_ok_and(|save| {
-        save.is_some_and(|bytes| {
-            crate::player::readings::look_up(game, who, &bytes, |_, _| ()).is_some()
-        })
-    })
 }
 
 /// Why the elf does not take something.

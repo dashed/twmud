@@ -288,16 +288,16 @@ pub enum ResultOf<E> {
     Interrupted(E),
 }
 
-/// A name with an outstanding death must not be reassigned or removed.
+/// Keep the key even when the actor disappears before either file
+/// has been opened. A replacement character cannot resume that claim.
+fn reserved(world: &World) -> Option<(CharacterId, &FileName)> {
+    match world.copy_in_flight()? {
+        Claim::Death { owner, name, .. } | Claim::Owed { owner, name, .. } => Some((*owner, name)),
+    }
+}
+
 pub fn deferred(world: &World, name: &FileName) -> bool {
-    world.has_unsettled_name(name)
-        || match world.copy_in_flight() {
-            Some(Claim::Death { owner, .. }) => {
-                world.name_of(*owner).and_then(FileName::of).as_ref() == Some(name)
-            }
-            Some(Claim::Owed { name: held, .. }) => held == name,
-            None => false,
-        }
+    world.has_unsettled_name(name) || reserved(world).is_some_and(|(_, held)| held == name)
 }
 
 pub(super) fn protects(world: &World) -> bool {
@@ -362,7 +362,9 @@ fn install<'a, S: Saves>(
         save.save().character.names.name.as_bytes().to_vec(),
     ));
     let actor = save.writer().map(|one| one.actor);
-    if actor != current {
+    if actor != current
+        || reserved(world).is_some_and(|(owner, held)| (held == name) != (actor == Some(owner)))
+    {
         return Err(Why::Pending);
     }
     if world.has_unsettled_name(name) {
@@ -389,7 +391,7 @@ fn install<'a, S: Saves>(
     };
 
     let pending = world.copy_in_flight();
-    if let Some(Claim::Death { owner, image }) = pending
+    if let Some(Claim::Death { owner, image, .. }) = pending
         && *owner == who
     {
         if !world.retains_all(image) {
@@ -504,6 +506,21 @@ pub enum Readiness<E> {
     Failed(E),
 }
 
+/// Only the exact file already published can prompt a cleanup on read.
+/// The caller still checks the name after this attempt.
+pub(crate) fn before_read<S: Saves>(
+    world: &mut World,
+    files: &mut S,
+    name: &FileName,
+) -> Result<(), S::Error> {
+    if matches!(world.copy_in_flight(), Some(Claim::Owed { name: held, .. }) if held == name)
+        && let Readiness::Failed(why) = retire(world, files)
+    {
+        return Err(why);
+    }
+    Ok(())
+}
+
 /// Try only at a boundary that requires a free writer. Preserve
 /// ordinary delayed retries between commands. This never renews a save.
 pub fn retire<S: Saves>(world: &mut World, files: &mut S) -> Readiness<S::Error> {
@@ -531,7 +548,10 @@ pub(super) fn retire_prior<S: Saves>(
         return Readiness::Changed;
     };
     let present = world.character(*owner).is_some();
-    if present && world.name_of(*owner).and_then(FileName::of).as_ref() != Some(name) {
+    let used = Name::saved(name.as_str().as_bytes().to_vec());
+    if world.find_player(&used) != present.then_some(*owner)
+        || (present && world.name_of(*owner).and_then(FileName::of).as_ref() != Some(name))
+    {
         return Readiness::Changed;
     }
     let laid = death

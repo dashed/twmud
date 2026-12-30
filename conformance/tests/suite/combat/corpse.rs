@@ -1593,8 +1593,11 @@ fn after_a_refusal() {
             denied,
             "mail, death {death}"
         );
+        // A fresh reader knows no pending live claim and cannot settle
+        // this transfer. The disk itself must still protect the name.
+        let mut reader = Ours::default();
         assert_eq!(
-            ours.files.save_of(&key).map(drop),
+            away::open_player(&mut reader.world, &mut ours.files, &key).map(drop),
             denied,
             "save, death {death}"
         );
@@ -1616,16 +1619,19 @@ fn after_a_refusal() {
         let other = FileName::of(b"propanna").unwrap();
         let different = plain_character(other.as_str()).encode();
         assert_eq!(ours.files.read(&other).unwrap(), None);
-        assert_eq!(ours.files.save_of(&other).unwrap(), None);
+        let read = |ours: &mut Ours, name: &FileName| {
+            away::open_player(&mut ours.world, &mut ours.files, name).unwrap()
+        };
+        assert_eq!(read(&mut ours, &other), None);
         let _ = install(&mut ours.files.disk(&other, other_mail), &[]).unwrap();
         let _ = install(&mut ours.files.new_save(&other, other_save), &different).unwrap();
         assert_eq!(ours.files.read(&other).unwrap(), Some(Vec::new()));
-        assert_eq!(ours.files.save_of(&other).unwrap(), Some(different));
+        assert_eq!(read(&mut ours, &other), Some(different));
 
         for _ in 0..2 {
             assert_eq!(ours.restarts().is_some(), death);
             assert_eq!(ours.files.read(&key).unwrap(), Some(Vec::new()));
-            assert_eq!(ours.files.save_of(&key).unwrap().as_ref(), Some(&expected));
+            assert_eq!(read(&mut ours, &key).as_ref(), Some(&expected));
         }
         let _ = install(&mut ours.files.disk(&key, later_mail), &[]).unwrap();
         let _ = install(&mut ours.files.new_save(&key, later_save), &expected).unwrap();
@@ -1738,6 +1744,77 @@ fn after_a_refusal() {
     let (_, back) = ours.restarts().unwrap();
     assert_eq!(ours.within(back).items[0].short, "a ring");
 
+    // Lose the live body before the staged death has opened a writer.
+    // The old save still owns the original shield.
+    {
+        let mut ours = Ours::default();
+        let ben = login(&mut ours, "propben");
+        let body = ours.new_corpse(ROOM, "propben", "a shield");
+        let shield = ours.one("a shield");
+        ours.takes(shield, Place::Carried(ben));
+        let _ = put(&mut ours, ben, 0).unwrap();
+        let old = ours.files.all[&save_of("propben")].clone();
+        ours.takes(shield, Place::Inside(body));
+        ours.is_kept(body).unwrap();
+        let _ = ours
+            .world
+            .extract_unsaved(ben, game::world::live::Things::Go)
+            .unwrap();
+        let key = FileName::of(b"propben").unwrap();
+        assert!(away::open_player(&mut ours.world, &mut ours.files, &key).is_err());
+        let another = login(&mut ours, "propben");
+        assert_ne!(another, ben);
+        assert_eq!(
+            put(&mut ours, another, 1).unwrap_err().why,
+            game::save::Why::Pending
+        );
+        let cal = login(&mut ours, "propcal");
+        let _ = put(&mut ours, cal, 2).unwrap();
+        assert_eq!(ours.files.all[&save_of("propben")], old);
+        assert!(ours.copy().is_none());
+    }
+
+    // After leaving, only the published file owns the ring. A new
+    // reader can finish the pending cleanup, never replace the owner.
+    for reused in [false, true] {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let body = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(body).unwrap();
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Carried(ann));
+        ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+        let installed = put(&mut ours, ann, 0).unwrap();
+        let left = ours.files.all[&save_of("propann")].clone();
+        let _ = ours.world.extract_saved(ann, installed).unwrap();
+        let key = FileName::of(b"propann").unwrap();
+        assert!(away::open_player(&mut ours.world, &mut ours.files, &key).is_err());
+        assert!(ours.copy().is_some());
+        ours.files.fault = None;
+        let other = FileName::of(b"propben").unwrap();
+        assert_eq!(
+            away::open_player(&mut ours.world, &mut ours.files, &other),
+            Ok(None)
+        );
+        assert!(ours.copy().is_some());
+        if reused {
+            let another = login(&mut ours, "propann");
+            assert_ne!(another, ann);
+            assert!(away::open_player(&mut ours.world, &mut ours.files, &key).is_err());
+            assert!(ours.copy().is_some());
+            assert_eq!(retire(&mut ours.world, &mut ours.files), Readiness::Changed);
+            assert_eq!(
+                put(&mut ours, another, 1).unwrap_err().why,
+                game::save::Why::Pending
+            );
+        } else {
+            let read = away::open_player(&mut ours.world, &mut ours.files, &key);
+            assert_eq!(read.as_ref().unwrap().as_ref(), Some(&left));
+            assert!(ours.copy().is_none());
+        }
+        assert_eq!(ours.files.all[&save_of("propann")], left);
+    }
+
     // This save was prepared while Ann carried the ring. A failed
     // unlink leaves the same receipt and generation, but the ring is
     // now on the floor, just as on a successful unlink.
@@ -1797,6 +1874,11 @@ fn after_a_refusal() {
         );
         assert_eq!(ours.files.all[&save_of("propben")], before);
         assert_eq!(ours.copy(), Some(&older));
+        let waiting = FileName::of(b"propben").unwrap();
+        assert!(
+            away::open_player(&mut ours.world, &mut ours.files, &waiting).is_err(),
+            "a second arrival must not bring back the same shield"
+        );
         let _ = put(&mut ours, cal, 3).unwrap();
         let empty = ours.files.all[&save_of("propcal")].clone();
         ours.takes(shield, Place::Carried(cal));
@@ -1836,6 +1918,8 @@ fn after_a_refusal() {
         );
         assert_eq!(ours.files.all[&save_of("propcal")], empty);
         let _ = put(&mut ours, ben, 7).unwrap();
+        let seen = away::open_player(&mut ours.world, &mut ours.files, &waiting).unwrap();
+        assert_eq!(seen.as_ref(), ours.files.all.get(&save_of("propben")));
         let (_, back) = ours.restarts().unwrap();
         assert_eq!(ours.within(back).items.len(), 1);
         assert_eq!(ours.within(back).items[0].short, "a shield");

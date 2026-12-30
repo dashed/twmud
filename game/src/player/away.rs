@@ -21,6 +21,21 @@ use crate::session::{Arrival, Change, Name};
 use crate::world::live::money::{Outside, Purse, hand_or_pile};
 use crate::world::live::{CharacterId, Item, Known, LotId, Place, Slot, Stale, World};
 
+/// Only this module checks a reader or needs raw readback of an interrupted write.
+///
+/// ```compile_fail,E0423
+/// # let name = game::save::FileName::of(b"Ann").unwrap();
+/// # use game::player::away::ToRead;
+/// let _ = ToRead(&name);
+/// ```
+pub struct ToRead<'a>(&'a FileName);
+
+impl<'a> ToRead<'a> {
+    pub fn of(self) -> &'a FileName {
+        self.0
+    }
+}
+
 /// Where the saves of players are, one file for each name. Nobody else changes them at the same time.
 pub trait Saves {
     type Error: fmt::Debug + fmt::Display + 'static;
@@ -29,7 +44,7 @@ pub trait Saves {
         Self: 'a;
 
     /// The bytes of the last save, or none if there is no file.
-    fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, Self::Error>;
+    fn save_of(&mut self, who: ToRead<'_>) -> Result<Option<Vec<u8>>, Self::Error>;
     /// To put a new one in its place, which cannot have what is in the copy of the last corpse.
     fn new_save(&mut self, who: &FileName, apart: Apart) -> Self::Disk<'_>;
     /// A private transfer can open neither ordinary writer on a failure.
@@ -54,6 +69,29 @@ pub trait Saves {
     fn remove_corpse(&mut self, gone: &Stale) -> Result<(), Self::Error>;
 }
 
+/// The bytes available to a new reader. An interrupted writer has its
+/// own readback of exactly what was published.
+pub fn open_player<S: Saves>(
+    world: &mut World,
+    files: &mut S,
+    name: &FileName,
+) -> Result<Option<Vec<u8>>, S::Error> {
+    transfer::before_read(world, files, name)?;
+    available::<S>(world, name)?;
+    files.save_of(ToRead(name))
+}
+
+/// Mail verifies only that the destination exists. No bytes or
+/// permission to load the player escape this check.
+pub(crate) fn delivery_address(game: &mut impl mail::Mailing, who: &FileName) -> bool {
+    let save = game.letters().save_of(ToRead(who));
+    save.is_ok_and(|save| {
+        save.is_some_and(|bytes| {
+            crate::player::readings::look_up(game, who, &bytes, |_, _| ()).is_some()
+        })
+    })
+}
+
 /// The game can reserve a name before any file is opened. The disk
 /// also checks its own outstanding writes at each read and removal.
 fn available<S: Saves>(world: &World, name: &FileName) -> Result<(), S::Error> {
@@ -70,7 +108,7 @@ impl<S: Saves> Saves for &mut S {
     where
         Self: 'a;
 
-    fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, S::Error> {
+    fn save_of(&mut self, who: ToRead<'_>) -> Result<Option<Vec<u8>>, S::Error> {
         (**self).save_of(who)
     }
 
@@ -200,7 +238,7 @@ impl ToWrite {
             // It may have changed its name all the same.
             Step::Swap => {
                 let name = FileName::of(self.save().character.names.name.as_bytes());
-                match name.map(|name| files.save_of(&name)) {
+                match name.map(|name| files.save_of(ToRead(&name))) {
                     Some(Ok(file)) if file == self.to_bytes().ok() => InFile::This,
                     Some(Ok(_)) => InFile::Last,
                     Some(Err(_)) | None => InFile::Unknown,
@@ -437,7 +475,7 @@ pub fn delete<L: Letters>(
     available::<L>(world, name)?;
     mail::delete_all(world, files, name)?;
     let deleted = files.delete_save(ToDelete(name.clone()));
-    if deleted.is_ok() || matches!(files.save_of(name), Ok(None)) {
+    if deleted.is_ok() || matches!(files.save_of(ToRead(name)), Ok(None)) {
         world.save_is_gone(name.as_str().as_bytes());
     }
     deleted.map(|()| Deleted(name.clone()))

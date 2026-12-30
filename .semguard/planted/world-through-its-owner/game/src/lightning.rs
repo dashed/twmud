@@ -145,7 +145,10 @@ fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
     world.completed_copy(None); //~ world-through-its-owner
     if let Some(owner) = world.holder(corpse) {
         let image = std::sync::Arc::new(copy);
-        world.holds_copy(Claim::Death { owner, image }); //~ world-through-its-owner
+        let Some(name) = crate::save::FileName::of(b"Ann") else {
+            return;
+        };
+        world.holds_copy(Claim::Death { owner, name, image }); //~ world-through-its-owner
     } else {
         world.is_copied(corpse, copy); //~ world-through-its-owner
     }

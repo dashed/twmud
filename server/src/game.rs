@@ -288,7 +288,12 @@ impl<P> Play<'_, P> {
     }
 
     fn bytes_at(&mut self, name: &Name, file: &FileName) -> Result<Option<Vec<u8>>, Unreadable> {
-        let read = self.game.files.load(file);
+        let now = self.game.heart.now();
+        let read = away::open_player(
+            &mut self.game.world,
+            &mut self.game.files.of_players(now),
+            file,
+        );
         self.bytes_for(name, read)
     }
 

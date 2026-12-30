@@ -44,6 +44,7 @@ pub struct Stale(());
 pub(crate) enum Claim {
     Death {
         owner: CharacterId,
+        name: crate::save::FileName,
         image: Arc<Snapshot>,
     },
     Owed {
@@ -305,7 +306,11 @@ impl World {
         };
         let image = image.clone();
         let _ = self.waiting_deaths.remove(slot);
-        self.holds_copy(Claim::Death { owner: who, image });
+        self.holds_copy(Claim::Death {
+            owner: who,
+            name: name.clone(),
+            image,
+        });
         true
     }
 }
