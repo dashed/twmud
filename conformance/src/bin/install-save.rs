@@ -11,9 +11,8 @@ use std::io::Write;
 use std::path::Path;
 
 use conformance::places::definitions;
-use conformance::saved::to_write;
 use conformance::world::NOW;
-use game::player::NotInstalled;
+use game::player::{NotInstalled, away};
 use game::save::{FileName, Why, read};
 use game::world::live::World;
 use serde_json::json;
@@ -25,8 +24,6 @@ fn main() {
     let lib = Path::new(lib);
     let _lock = tw::runtime::DirLock::acquire(lib.parent().unwrap()).unwrap();
     let saves = Files::of(lib);
-    // Nobody plays here.
-    let mut world = World::new(definitions().clone());
     limit(
         std::env::var("LIMIT")
             .ok()
@@ -34,9 +31,11 @@ fn main() {
     );
     let tell_early = std::env::var("TELL_EARLY").is_ok_and(|value| value == "1");
     for (number, file) in files.iter().enumerate() {
+        // Nobody plays here; each CLI input is an independent synthetic file.
+        let mut world = World::new(definitions().clone());
         let save = read(&std::fs::read(file).unwrap()).unwrap();
         let save = save.exact().expect("a save without a fault");
-        let mut save = to_write(save);
+        let mut save = away::write(&world, save).expect("nobody plays");
         let early = tell_early && number == 1;
         if early {
             let name = FileName::of(save.save().character.names.name.as_bytes()).unwrap();

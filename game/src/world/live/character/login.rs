@@ -144,6 +144,7 @@ impl World {
             // Even a change of capitals reaches the lists with the next save.
             self.known.forget(old.as_bytes());
         }
+        self.note_player_renamed(who, old.as_bytes());
         // Only the owner changes. The words people use to look at the corpse stay.
         let theirs: Vec<_> = self
             .items()

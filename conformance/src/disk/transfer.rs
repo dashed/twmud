@@ -13,7 +13,7 @@ use crate::mail::save_of;
 
 type Reason = &'static str;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Receipt {
     target: String,
     next: Vec<u8>,

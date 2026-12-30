@@ -162,6 +162,12 @@ owner("hands_over_what_is_owed", "game::auction"). owner("is_in_their_save", "ga
 owner("election_mut", "game::votes"). owner("election_mut", "game::auction::is_gone").
 owner("owes_a_hero_point", "game::votes").
 owner("expects_to_see", "game::player::away"). owner("sees_payment", "game::player::away").
+owner("save_world_id", "game::player::away").
+owner("live_save_revision", "game::player::away").
+owner("file_save_version", "game::player::away").
+owner("file_save_digest", "game::player::away").
+owner("record_save_published", "game::player::away").
+owner("record_save_uncertain", "game::player::away").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
 owner("enter_player", "game::player").
 % A level (A7): for nothing to whoever begins to play, and for their experience with a guild master. All read of it.

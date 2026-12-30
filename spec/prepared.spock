@@ -1,0 +1,409 @@
+// Driven in neither server: save_char in recept.c writes as it reads the
+// player. There is no delayed ToWrite in C++. For the Rust API see #15,
+// #18 and `combat::corpse::prepared::a_delayed_save_keeps_the_right_owner`.
+//
+// One file after a pickup has settled. Change one item before
+// anybody saves, or finish a transfer of an item to another player. Only
+// completed transfers are represented here. The steps that make a pair
+// durable belong to kept.spock and custody/Custody.tla.
+//
+// Thing is an instance. A difference in fields or normalized holder is
+// independent of sibling order. Each mark represents the rest of an image.
+// A publication supersedes a draft even when all its bytes are unchanged.
+// A refusal here is known to have had no effect. A rename, deletion or
+// uncertain write retires the same name. An offline save has no live
+// actor or kept handles and must still match that name and revision.
+// Decisions resolving an uncertain write belong to install.spock.
+
+type Thing;
+
+type Change =
+    | AnotherWorld
+    | AnotherPlayer
+    | AnotherFile
+    | AnotherSource
+    | Different
+    | Published
+    | Deleted
+    | Renamed
+    | Uncertain;
+
+type Mark =
+    | Initially
+    | Proposed
+    | Later
+    | Missing;
+
+struct Files {
+    player: Set<Thing>,
+    other: Set<Thing>,
+    first: Mark,
+    second: Mark,
+    corpse: Mark,
+}
+
+type Response =
+    | Waiting
+    | Written
+    | Rejected
+    | Refused;
+
+type Fault =
+    | NoneWrong
+    | SkipChecks
+    | IgnorePublication
+    | AllowPartial
+    | RefusalWrites
+    | WrongWorld
+    | WrongActor
+    | AssumeLast
+    | RetireOnFailure
+    | AllWriters;
+
+const FAULT: Fault;
+
+struct Save {
+    files: Files,
+    held: Set<Thing>,
+    pack: Set<Thing>,
+    changed: Set<Change>,
+    unrelated: Bool,
+    result: Response,
+    ready: Bool,
+    steps: Int,
+}
+
+impl Save {
+    action init() -> Save {
+        let all_items = {i for i: Thing};
+        Save {
+            files:
+                Files {
+                    player: all_items,
+                    other: {},
+                    first: Initially,
+                    second: Initially,
+                    corpse: Initially,
+                },
+            held: all_items,
+            pack: all_items,
+            changed: {},
+            unrelated: false,
+            result: Waiting,
+            ready: true,
+            steps: 0,
+        }
+    }
+
+    fn pending(self) -> Bool {
+        self.result != Written
+    }
+
+    fn next_step(self) -> Save {
+        Self {
+            ..self,
+            result: Waiting,
+            steps: self.steps + 1,
+        }
+    }
+
+    // Only preparation binds a fresh proposal to what the player has now.
+    action prepare(self) -> Save {
+        Self {
+            ..self.next_step(),
+            pack: self.held,
+            changed: {},
+            unrelated: false,
+        }
+    }
+
+    action drop(self, i: Thing) -> Save {
+        require self.pending() && i in self.held;
+        Self {
+            ..self.next_step(),
+            held: self.held - {i},
+        }
+    }
+
+    action take(self, i: Thing) -> Save {
+        require self.pending() && !(i in self.held) && !(i in self.files.other);
+        Self {
+            ..self.next_step(),
+            held: self.held | {i},
+        }
+    }
+
+    action replace(self, c: Change) -> Save {
+        require self.pending();
+        // Published here includes another publication of the same bytes.
+        // On uncertainty take the branch where the old file remained.
+        // The other outcome is the same as newer.
+        Self {
+            ..self.next_step(),
+            changed: self.changed | {c},
+            files:
+                if c == Deleted || c == Renamed {
+                    Files {
+                        ..self.files,
+                        player: {},
+                        first: Missing,
+                    }
+                } else {
+                    self.files
+                },
+        }
+    }
+
+    action newer(self) -> Save {
+        require self.pending();
+        Self {
+            ..self.next_step(),
+            files:
+                Files {
+                    ..self.files,
+                    player: self.held,
+                    first: Later,
+                },
+            changed: self.changed | {Published},
+        }
+    }
+
+    // Preparing a second image or permuting siblings changes no authority.
+    action still_current(self) -> Save {
+        require self.pending();
+        self.next_step()
+    }
+
+    action somebody_else(self) -> Save {
+        require self.pending();
+        Self {
+            ..self.next_step(),
+            files:
+                Files {
+                    ..self.files,
+                    second: Later,
+                },
+            unrelated: true,
+        }
+    }
+
+    action transfer(self, i: Thing) -> Save {
+        require self.pending() && i in self.held && self.held == self.files.player;
+        Self {
+            ..self.next_step(),
+            files:
+                Files {
+                    ..self.files,
+                    player: self.held - {i},
+                    other: self.files.other | {i},
+                    first: Later,
+                    second: Later,
+                },
+            held: self.held - {i},
+            changed: self.changed | {Published},
+        }
+    }
+
+    fn allowed(self) -> Bool {
+        let changes = if FAULT == IgnorePublication {
+            self.changed - {Published}
+        } else if FAULT == WrongWorld {
+            self.changed - {AnotherWorld}
+        } else if FAULT == WrongActor {
+            self.changed - {AnotherPlayer}
+        } else if FAULT == AssumeLast {
+            self.changed - {Uncertain}
+        } else {
+            self.changed
+        };
+        let overlap = exists i: Thing {
+            i in self.pack && i in self.held
+        };
+        FAULT == SkipChecks
+        || (
+            changes == {} && (self.pack == self.held || (FAULT == AllowPartial && overlap))
+            && !(FAULT == AllWriters && self.unrelated)
+        )
+    }
+
+    action offer(self, disk_ready: Bool) -> Save {
+        require self.pending();
+        let reply = if !self.allowed() { Rejected } else if disk_ready { Written } else { Refused };
+        Self {
+            ..self.next_step(),
+            result: reply,
+            ready: disk_ready,
+            changed:
+                if FAULT == RetireOnFailure && reply == Refused {
+                    self.changed | {Published}
+                } else {
+                    self.changed
+                },
+            files:
+                if reply == Written {
+                    Files {
+                        ..self.files,
+                        player: self.pack,
+                        first: Proposed,
+                    }
+                } else if FAULT == RefusalWrites {
+                    Files {
+                        ..self.files,
+                        corpse: Later,
+                    }
+                } else {
+                    self.files
+                },
+        }
+    }
+
+    action next(self) -> Save {
+        any {
+            self.prepare(),
+            any i: Thing { self.drop(i), },
+            any i: Thing { self.take(i), },
+            any c: Change { self.replace(c), },
+            self.newer(),
+            self.somebody_else(),
+            self.still_current(),
+            any i: Thing { self.transfer(i), },
+            self.offer(true),
+            self.offer(false),
+        }
+    }
+
+    fn one_owner(self) -> Bool {
+        all i: Thing {
+            i in self.files.other ==> !(i in self.files.player) && !(i in self.held)
+        }
+    }
+
+    fn correct_decision(self, after: Save) -> Bool {
+        after.result != Waiting
+        ==> (
+            if self.changed != {} || self.pack != self.held {
+                after.result == Rejected
+            } else if after.ready {
+                after.result == Written
+            } else {
+                after.result == Refused
+            }
+        )
+    }
+
+    fn a_refusal_leaves_all_files(self, after: Save) -> Bool {
+        (after.result == Rejected || after.result == Refused) ==> after.files == self.files
+    }
+
+    fn can_try_again(self, after: Save) -> Bool {
+        after.result == Refused
+        ==> (
+            after.pack == self.pack
+            && after.held == self.held
+            && after.changed == self.changed
+            && after.unrelated == self.unrelated
+            && after.pending()
+        )
+    }
+
+    fn exact_publication(self, after: Save) -> Bool {
+        after.result == Written
+        ==> (
+            after.files == Files {
+                ..self.files,
+                player: self.held,
+                first: Proposed,
+            }
+        )
+    }
+
+    // This restricts only the finite search.
+    fn small(self) -> Bool {
+        self.steps <= 4
+    }
+}
+
+model any_pack {
+    const FAULT = NoneWrong;
+    init = Save::init;
+    next = Save::next;
+    inductive = [Save::one_owner];
+    invariants = [Save::one_owner];
+    step_properties = [
+        Save::correct_decision,
+        Save::a_refusal_leaves_all_files,
+        Save::can_try_again,
+        Save::exact_publication,
+    ];
+    deadlock = false;
+}
+
+model two_items {
+    ..any_pack;
+    inductive = [];
+    type Thing = {bag, ring};
+    constraints = [Save::small];
+}
+
+model bug_late_transfer {
+    ..two_items;
+    const FAULT = SkipChecks;
+    step_properties = [];
+    expect = invariant(Save::one_owner);
+}
+
+model bug_same_pack {
+    ..two_items;
+    const FAULT = IgnorePublication;
+    step_properties = [Save::correct_decision];
+    expect = step_property(Save::correct_decision);
+}
+
+model bug_only_one_item {
+    ..two_items;
+    const FAULT = AllowPartial;
+    step_properties = [Save::correct_decision];
+    expect = step_property(Save::correct_decision);
+}
+
+model bug_wrong_world {
+    ..two_items;
+    const FAULT = WrongWorld;
+    step_properties = [Save::correct_decision];
+    expect = step_property(Save::correct_decision);
+}
+
+model bug_unrelated_writer {
+    ..two_items;
+    const FAULT = AllWriters;
+    step_properties = [Save::correct_decision];
+    expect = step_property(Save::correct_decision);
+}
+
+model bug_writes_before_refusing {
+    ..two_items;
+    const FAULT = RefusalWrites;
+    step_properties = [Save::a_refusal_leaves_all_files];
+    expect = step_property(Save::a_refusal_leaves_all_files);
+}
+
+model bug_wrong_actor {
+    ..two_items;
+    const FAULT = WrongActor;
+    step_properties = [Save::correct_decision];
+    expect = step_property(Save::correct_decision);
+}
+
+model bug_uncertain_swap {
+    ..two_items;
+    const FAULT = AssumeLast;
+    step_properties = [Save::correct_decision];
+    expect = step_property(Save::correct_decision);
+}
+
+model bug_refusal_retires {
+    ..two_items;
+    const FAULT = RetireOnFailure;
+    step_properties = [Save::can_try_again];
+    expect = step_property(Save::can_try_again);
+}

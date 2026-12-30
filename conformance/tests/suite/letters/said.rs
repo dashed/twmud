@@ -1462,3 +1462,126 @@ fn restart_with_both(old: &[u8], giving: &[u8], letter: &[u8], delivered: &[u8])
         "mixed restore admitted (destination, save, copies): {admitted:?}"
     );
 }
+
+/// The delay here belongs to the observer. The full payment and handoff in
+/// between use ordinary game code. Both player files, or player and letters,
+/// must already be correct before a delayed proposal is offered.
+fn delayed_at_post(online: bool, together: bool, previous: usize) {
+    use game::player::saving::IN_THE_GAME;
+
+    let scene = with_a_ring(online);
+    let mut game = Ours::with_goods(&scene, &goods());
+    game.is_saved_as("ben");
+    game.has_coins(0, 1000);
+    game.has_coins(1, 41);
+    game.carries(0, &RING);
+    let who = game.land.characters[previous];
+    let earlier = game::player::save(&mut game.land.world, who, IN_THE_GAME, NOW.0)
+        .unwrap()
+        .save;
+    assert_eq!(earlier.save().items.len(), usize::from(previous == 0));
+    game.mail.check_pair = together;
+    let sent = game.mails(0, Mails::Post, b" ring ben");
+    assert_eq!(game.mail.at_delivery.is_some(), together, "{sent:?}");
+    let before = game.mail.files.clone();
+    let ann = Save::decode(&before.all["save/ann"]).unwrap();
+    assert_eq!((ann.points.gold, ann.objects.len()), (500, 0));
+    if online {
+        let ben = Save::decode(&before.all["save/ben"]).unwrap();
+        assert_eq!((ben.points.gold, ben.objects.len()), (41, 1));
+        assert!(!before.all.contains_key("mail/ben"));
+    } else {
+        let mail = file::read(&before.all["mail/ben"]).unwrap();
+        assert_eq!(mail.letters.len(), 1);
+    }
+    let live = game.wares();
+    assert_eq!((live[0].0, live[0].1.len()), (500, 0));
+    assert_eq!(live[1].1.len(), usize::from(online));
+    let refused = earlier.install(&mut game.land.world, &mut game.mail.files);
+    assert!(
+        game.mail.files == before,
+        "the older image changed the delivery"
+    );
+    let failed = refused.expect_err("the completed post supersedes the earlier save");
+    assert_eq!(failed.file, InFile::Last);
+    assert!(matches!(failed.why, game::save::Why::Pending));
+    assert_eq!(game.wares(), live);
+    let fresh = game::player::save(&mut game.land.world, who, IN_THE_GAME, NOW.0).unwrap();
+    let _ = fresh
+        .save
+        .install(&mut game.land.world, &mut game.mail.files)
+        .unwrap();
+    let key = ["save/ann", "save/ben"][previous];
+    let now = Save::decode(&game.mail.files.all[key]).unwrap();
+    assert_eq!(now.objects.len(), previous);
+    assert_eq!(now.points.gold, [500, 41][previous]);
+}
+
+#[test]
+fn post_to_a_live_player_supersedes_both_earlier_saves() {
+    delayed_at_post(true, false, 0);
+    delayed_at_post(true, false, 1);
+}
+
+#[test]
+fn paired_post_to_a_live_player_supersedes_both_earlier_saves() {
+    delayed_at_post(true, true, 0);
+    delayed_at_post(true, true, 1);
+}
+
+#[test]
+fn the_senders_prior_image_must_not_recreate_a_posted_item() {
+    delayed_at_post(false, false, 0);
+    delayed_at_post(false, true, 0);
+}
+
+/// A paired gold gift leaves both players' item packs unchanged, so only
+/// the delivery's publication revision bump supersedes earlier drafts.
+#[test]
+fn paired_gold_gift_supersedes_both_earlier_saves() {
+    use game::player::saving::IN_THE_GAME;
+
+    for previous in [0, 1] {
+        let scene = with_a_ring(true);
+        let mut game = Ours::with_goods(&scene, &goods());
+        game.is_saved_as("ben");
+        game.has_coins(0, 1000);
+        game.has_coins(1, 41);
+        game.carries(0, &RING);
+        let [ann, ben] = [0, 1].map(|i| game.land.characters[i]);
+        let who = game.land.characters[previous];
+        let earlier = game::player::save(&mut game.land.world, who, IN_THE_GAME, NOW.0)
+            .unwrap()
+            .save;
+        game.mail.check_pair = true;
+        game::player::saving::handing(&mut game, |game, hands| {
+            hands.pay(game, (ann, ben), 100, false).unwrap();
+        });
+        assert!(!game.mail.check_pair);
+        let before = game.mail.files.clone();
+        assert_eq!(
+            Save::decode(&before.all["save/ann"]).unwrap().points.gold,
+            900
+        );
+        assert_eq!(
+            Save::decode(&before.all["save/ben"]).unwrap().points.gold,
+            141
+        );
+        let failed = earlier
+            .install(&mut game.land.world, &mut game.mail.files)
+            .expect_err("paired gold delivery supersedes both earlier saves");
+        assert_eq!(game.mail.files, before);
+        assert_eq!(failed.file, InFile::Last);
+        assert!(matches!(failed.why, game::save::Why::Pending));
+        let fresh = game::player::save(&mut game.land.world, who, IN_THE_GAME, NOW.0).unwrap();
+        let _ = fresh
+            .save
+            .install(&mut game.land.world, &mut game.mail.files)
+            .unwrap();
+        let key = ["save/ann", "save/ben"][previous];
+        assert_eq!(
+            Save::decode(&game.mail.files.all[key]).unwrap().points.gold,
+            [900, 141][previous]
+        );
+    }
+}

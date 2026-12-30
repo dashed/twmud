@@ -1,6 +1,6 @@
 //! A save as it was read.
 
-use super::{Damage, Note, Save};
+use super::{Damage, Digest, Note, Save};
 
 /// A save as it was read, and what of the file is not in it.
 #[derive(Debug, PartialEq)]
@@ -8,6 +8,7 @@ use super::{Damage, Note, Save};
 pub struct Reading {
     pub(super) save: Save,
     pub(super) notes: Vec<Note>,
+    pub(super) origin: Digest,
 }
 
 impl Reading {
@@ -30,7 +31,11 @@ impl Reading {
 #[expect(clippy::disallowed_methods, reason = "this is the door")]
 pub fn read(file: &[u8]) -> Result<Reading, Damage> {
     let (save, notes) = savefile::read(file)?;
-    Ok(Reading { save, notes })
+    Ok(Reading {
+        save,
+        notes,
+        origin: Digest::of(file),
+    })
 }
 
 /// No `Reading` can come from these parts.

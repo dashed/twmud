@@ -3,6 +3,7 @@
 
 use std::io::{self, Write};
 
+use super::away::Authority;
 use super::item;
 use super::leave::NotPacked;
 use crate::last_corpse::transfer::{Packed, Writer};
@@ -11,7 +12,12 @@ use crate::world::live::{At, Belonging, Place, Slot, World};
 use crate::world::text::Text;
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(super) struct Equipment(Vec<(usize, Detail)>, Option<Packed>, Option<Writer>);
+pub(super) struct Equipment(
+    Vec<(usize, Detail)>,
+    Option<Packed>,
+    Option<Writer>,
+    Option<Authority>,
+);
 
 #[derive(Debug, PartialEq, Eq)]
 enum Detail {
@@ -29,12 +35,30 @@ fn prefix(holder: Holder) -> &'static [u8] {
 }
 
 impl Equipment {
-    pub(super) fn for_player(world: &World, who: crate::world::live::CharacterId) -> Self {
+    pub(super) fn for_player(
+        world: &World,
+        who: crate::world::live::CharacterId,
+        name: &[u8],
+    ) -> Self {
         Self(
             Vec::new(),
-            Packed::for_player(world, who),
+            Some(Packed::for_player(world, who)),
             Some(Writer::for_player(world, who)),
+            Some(Authority::live(world, who, name)),
         )
+    }
+
+    pub(super) fn with_authority(mut self, authority: Authority) -> Self {
+        self.3 = Some(authority);
+        self
+    }
+
+    pub(super) fn authority(&self) -> Option<&Authority> {
+        self.3.as_ref()
+    }
+
+    pub(super) fn authority_mut(&mut self) -> Option<&mut Authority> {
+        self.3.as_mut()
     }
 
     pub(super) fn after_save(&mut self, world: &World) {

@@ -3,7 +3,7 @@
 
 use crate::last_corpse::Apart;
 use crate::player::{ToWrite, away, leave};
-use crate::save::FileName;
+use crate::save::{Digest, FileName};
 use crate::world::live::{CharacterId, ItemId, World};
 
 use super::Saving;
@@ -51,7 +51,8 @@ impl PlayerFile {
         world.is_asked_for(self.who, self.save.save().character.rent);
         let still_here = world.was_saved(self.who, now, |_| ());
         debug_assert!(still_here.is_some());
-        away::found(world, self.save.save());
+        let digest = Digest::of(&self.bytes);
+        away::found(world, self.save.save(), Some(digest));
     }
 }
 

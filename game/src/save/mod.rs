@@ -8,10 +8,12 @@
 //!
 //! No file is opened here.
 
+mod digest;
 mod install;
 mod reading;
 mod writable;
 
+pub(crate) use digest::Digest;
 pub(crate) use install::Route;
 pub use install::{FileName, InFile, Installed, Why};
 pub(crate) use reading::inspect;

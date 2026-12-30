@@ -13,24 +13,27 @@ use crate::session::Name;
 use crate::world::live::Claim;
 use crate::world::live::{CharacterId, ItemId, Place, Snapshot, World};
 
-/// Only a live player's save made during a transfer needs this evidence.
-/// The shared copy identifies this world even if a fresh one issues
-/// the same handles after restart.
+/// Every live player's save records its exact serialized instances and
+/// holders. When a stale corpse exists, it also binds the corpse snapshot.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Packed {
-    source: Arc<Snapshot>,
+    source: Option<Arc<Snapshot>>,
     who: CharacterId,
     items: Vec<(ItemId, Option<Holder<ItemId>>)>,
 }
 
 impl Packed {
-    pub(crate) fn for_player(world: &World, who: CharacterId) -> Option<Self> {
-        let _ = world.stale_copy()?;
-        Some(Self {
-            source: world.copy_image()?.clone(),
+    pub(crate) fn for_player(world: &World, who: CharacterId) -> Self {
+        let source = world.stale_copy().and_then(|_| world.copy_image().cloned());
+        Self {
+            source,
             who: world.who_is(who),
             items: Vec::new(),
-        })
+        }
+    }
+
+    pub(crate) fn source_protected(&self) -> bool {
+        self.source.as_ref().is_some_and(|copy| copy.protected)
     }
 
     pub(crate) fn recorded(&mut self, item: ItemId) {
@@ -76,6 +79,28 @@ impl Packed {
         }
         Ok(all)
     }
+
+    /// Revalidate complete kept instance membership, normalized holders on the
+    /// serialized body, and serialized item fields. Sibling order may change
+    /// (for instance after shape handback), while every instance must match.
+    pub(crate) fn verify_live(
+        &self,
+        world: &World,
+        saved: &Items,
+    ) -> Result<BTreeSet<ItemId>, Changed> {
+        let body = world.has_theirs(self.who);
+        let now = world.to_write_down(body);
+        let kept: BTreeSet<_> = now
+            .iter()
+            .filter(|one| one.is_kept)
+            .map(|one| one.item)
+            .collect();
+        let all = self.current(world, saved)?;
+        if kept != all {
+            return Err(Changed);
+        }
+        Ok(all)
+    }
 }
 
 /// A proposed pickup, still subject to the live authority check at install.
@@ -101,10 +126,10 @@ impl Pickup {
     /// A later save may have different numbers, but it cannot silently
     /// take more items, forget an item, or substitute another player.
     pub fn still_theirs(&self, world: &World, save: &ToWrite) -> bool {
-        let Ok(Some((from, selected))) = selection(world, save) else {
+        let Ok(Some((from, source, selected))) = selection(world, save) else {
             return false;
         };
-        self.matches_claim(from.who, &from.source, &selected)
+        self.matches_claim(from.who, source, &selected)
     }
 
     fn matches_claim(
@@ -117,7 +142,7 @@ impl Pickup {
     }
 }
 
-type Taken<'a> = Option<(&'a Packed, BTreeSet<ItemId>)>;
+type Taken<'a> = Option<(&'a Packed, &'a Arc<Snapshot>, BTreeSet<ItemId>)>;
 
 fn selection<'a>(world: &World, save: &'a ToWrite) -> Result<Taken<'a>, Changed> {
     let Some(packed) = save.packed() else {
@@ -127,27 +152,23 @@ fn selection<'a>(world: &World, save: &'a ToWrite) -> Result<Taken<'a>, Changed>
             Ok(None)
         };
     };
+    if world.stale_copy().is_none() {
+        return Ok(None);
+    }
     let copy = world.copy_image().ok_or(Changed)?;
+    let source = packed.source.as_ref().ok_or(Changed)?;
     let name = Name::saved(save.save().character.names.name.as_bytes().to_vec());
-    if !Arc::ptr_eq(&packed.source, copy) || world.find_player(&name) != Some(packed.who) {
+    if !Arc::ptr_eq(source, copy) || world.find_player(&name) != Some(packed.who) {
         return Err(Changed);
     }
-    let body = world.has_theirs(packed.who);
-    let now = world.to_write_down(body);
-    let kept = now.iter().filter(|one| one.is_kept).map(|one| one.item);
-    // A shape can hand a waiting pack back after serialization.
-    // The order can change there, while every instance must remain.
-    let all = packed.current(world, &save.save().items)?;
-    if kept.collect::<BTreeSet<_>>() != all {
-        return Err(Changed);
-    }
+    let all = packed.verify_live(world, &save.save().items)?;
     let mut selected = BTreeSet::new();
     for &id in copy.ids.iter().skip(1) {
         if all.contains(&id) {
             selected.insert(id);
         }
     }
-    Ok((!selected.is_empty()).then_some((packed, selected)))
+    Ok((!selected.is_empty()).then_some((packed, source, selected)))
 }
 
 /// Map one original index to the nearest surviving container for its
@@ -170,10 +191,9 @@ fn keep_or_pass_on<I: Copy>(
 /// everything left. If a bag leaves, its contents move to the nearest
 /// remaining container. Holder indices may therefore change.
 pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> {
-    let Some((packed, selected)) = selection(world, save)? else {
+    let Some((packed, source, selected)) = selection(world, save)? else {
         return Ok(None);
     };
-    let source = &packed.source;
     let original = read_corpse(&source.bytes).map_err(|_| Changed)?;
     let mut parents = BTreeMap::new();
     let mut items = Items::default();
@@ -325,29 +345,31 @@ fn prior_unsettled(world: &World) -> bool {
 
 type Prepared<'a, S> = Result<Route<<S as Saves>::Disk<'a>>, Why<<S as Saves>::Error>>;
 
-/// Check the generation and try ordinary cleanup before even encoding
-/// the save. Only the proposed image gets one chance to use that decision.
-/// Both the world and the file owner stay borrowed in the meantime.
+/// Revalidate save authority, live pack identity and corpse transfer
+/// generation before any file or corpse side effect. Only the proposed
+/// image gets one chance to use that decision. Both the world and the
+/// file owner stay borrowed in the meantime.
 pub(crate) fn prepare<'a, S: Saves>(
     world: &'a mut World,
     files: &'a mut S,
     save: &'a ToWrite,
 ) -> impl FnOnce(&FileName, &[u8]) -> Prepared<'a, S> {
-    let apart: Result<_, Why<S::Error>> = if save.writer().is_some_and(|writer| !writer.current(world))
-        // With no transfer to protect a dropped item, an earlier pack
-        // must not reach an ordinary save. A refused unlink can leave
-        // the file generation unchanged.
-        || (save.packed().is_some_and(|pack| pack.source.protected)
-            && !protects(world)
-            && !matches!(selection(world, save), Ok(None)))
-    {
-        Err(Why::Pending)
-    } else {
-        Ok(super::settle(world, files))
-    };
-    move |name, bytes| match apart? {
-        Some(apart) => Ok(Route::Ordinary(files.new_save(name, apart))),
-        None => install(world, files, save, name, bytes),
+    move |name, bytes| {
+        if !save.is_current(world, files, name)
+            || save.writer().is_some_and(|writer| !writer.current(world))
+            // With no transfer to protect a dropped item, an earlier pack
+            // must not reach an ordinary save. A refused unlink can leave
+            // the file generation unchanged.
+            || (save.packed().is_some_and(Packed::source_protected)
+                && !protects(world)
+                && !matches!(selection(world, save), Ok(None)))
+        {
+            return Err(Why::Pending);
+        }
+        match super::settle(world, files) {
+            Some(apart) => Ok(Route::Ordinary(files.new_save(name, apart))),
+            None => install(world, files, save, name, bytes),
+        }
     }
 }
 

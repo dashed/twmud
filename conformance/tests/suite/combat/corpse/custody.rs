@@ -37,7 +37,7 @@ fn reopen(root: &Path) -> std::process::Output {
     reply
 }
 
-fn restart(root: &Path) {
+pub(super) fn restart(root: &Path) {
     let reply = reopen(root);
     assert!(
         reply.status.success(),

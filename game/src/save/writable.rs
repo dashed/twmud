@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use super::{Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
+use super::{Digest, Items, LongText, Note, Private, Reading, Save, ShortText, TooLong};
 use crate::session::{Change, Name};
 
 /// A save that may be written over the last one: nothing of that was lost without a word.
@@ -46,14 +46,26 @@ use crate::session::{Change, Name};
 /// # let save = game::save::read(&[]).unwrap().exact().unwrap();
 /// let another = save.clone();
 /// ```
-#[derive(Debug, PartialEq, Eq)]
-pub struct Writable(Save);
+#[derive(Debug)]
+pub struct Writable(Save, Option<Digest>);
+
+impl PartialEq for Writable {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Eq for Writable {}
 
 impl Writable {
     /// All that the world has of somebody who came into it with their whole save, or all that
     /// there is of somebody new.
     pub(crate) fn of_the_world(save: Save) -> Writable {
-        Writable(save)
+        Writable(save, None)
+    }
+
+    pub(crate) fn origin(&self) -> Option<Digest> {
+        self.1
     }
 
     pub fn save(&self) -> &Save {
@@ -160,7 +172,7 @@ impl Reading {
     /// notes.
     pub fn exact(self) -> Result<Writable, Box<Reading>> {
         if self.is_exact() {
-            Ok(Writable(self.save))
+            Ok(Writable(self.save, Some(self.origin)))
         } else {
             Err(Box::new(self))
         }
@@ -170,6 +182,6 @@ impl Reading {
     /// goes with it: they are for a log, or for whoever has to be asked.
     #[must_use = "the notes say what is lost"]
     pub fn accept_losses(self) -> (Writable, Vec<Note>) {
-        (Writable(self.save), self.notes)
+        (Writable(self.save, Some(self.origin)), self.notes)
     }
 }

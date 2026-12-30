@@ -222,3 +222,15 @@ fn planted_hours(world: &mut crate::world::live::World, who: CharacterId) {
     let _ = world.finishes_idle_hour(who); //~ world-through-its-owner
     world.learns_by_waiting(who); //~ world-through-its-owner
 }
+
+fn planted_save_authority(world: &mut crate::world::live::World, who: CharacterId) {
+    let _ = world.save_world_id(); //~ world-through-its-owner
+    let _ = world.live_save_revision(who); //~ world-through-its-owner
+    let Some(name) = crate::save::FileName::of(b"Ann") else {
+        return;
+    };
+    let _ = world.file_save_version(&name); //~ world-through-its-owner
+    let _ = world.file_save_digest(&name); //~ world-through-its-owner
+    let _ = world.record_save_published(&name, None); //~ world-through-its-owner
+    world.record_save_uncertain(&name); //~ world-through-its-owner
+}

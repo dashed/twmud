@@ -16,10 +16,85 @@ use crate::last_corpse::{Apart, transfer};
 use crate::mail::{self, Letters};
 use crate::newcomers::{self, Parts};
 use crate::random::Random;
-use crate::save::{FileName, Holder, InFile, Installed, Save, TooLong, Why, Writable};
+use crate::save::{Digest, FileName, Holder, InFile, Installed, Save, TooLong, Why, Writable};
 use crate::session::{Arrival, Change, Name};
 use crate::world::live::money::{Outside, Purse, hand_or_pile};
-use crate::world::live::{CharacterId, Item, Known, LotId, Place, Slot, Stale, World};
+use crate::world::live::{
+    CharacterId, FileVersion, Item, Known, LotId, Place, Slot, Stale, World, WorldId,
+};
+
+/// Authority binding one prepared [`ToWrite`] to the exact world, canonical
+/// file name, live actor or offline state, publication revision and (for
+/// offline reads) input provenance.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Authority {
+    world: WorldId,
+    name: Option<FileName>,
+    kind: AuthorityKind,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum AuthorityKind {
+    Live {
+        actor: CharacterId,
+        revision: u64,
+    },
+    Offline {
+        version: FileVersion,
+        source: Option<Digest>,
+    },
+}
+
+impl Authority {
+    pub(super) fn live(world: &World, who: CharacterId, name: &[u8]) -> Self {
+        let actor = world.who_is(who);
+        Self {
+            world: world.save_world_id(),
+            name: FileName::of(name),
+            kind: AuthorityKind::Live {
+                actor,
+                revision: world.live_save_revision(actor),
+            },
+        }
+    }
+
+    pub(super) fn offline(world: &World, save: &Writable) -> Self {
+        let name = FileName::of(save.save().character.names.name.as_bytes());
+        let version = name
+            .as_ref()
+            .map_or(FileVersion::Absent(0), |of| world.file_save_version(of));
+        Self {
+            world: world.save_world_id(),
+            name,
+            kind: AuthorityKind::Offline {
+                version,
+                source: save.origin(),
+            },
+        }
+    }
+
+    fn after_published(
+        &mut self,
+        version: FileVersion,
+        live_revision: Option<u64>,
+        digest: Option<Digest>,
+    ) {
+        match &mut self.kind {
+            AuthorityKind::Live { revision, .. } => {
+                if let Some(next) = live_revision {
+                    *revision = next;
+                }
+            }
+            AuthorityKind::Offline {
+                version: current,
+                source,
+            } => {
+                *current = version;
+                *source = digest;
+            }
+        }
+    }
+}
 
 /// Only this module checks a reader or needs raw readback of an interrupted write.
 ///
@@ -200,10 +275,55 @@ impl ToWrite {
         self.0.to_bytes()
     }
 
+    /// Revalidate world identity, canonical name, live actor or offline state,
+    /// publication revision, complete kept live inventory, and offline input
+    /// provenance before any file or corpse side effect.
+    pub(crate) fn is_current<S: Saves>(
+        &self,
+        world: &World,
+        files: &mut S,
+        name: &FileName,
+    ) -> bool {
+        let Some(auth) = self.1.authority() else {
+            return false;
+        };
+        if auth.world != world.save_world_id() || auth.name.as_ref() != Some(name) {
+            return false;
+        }
+        let player = Name::saved(name.as_str().as_bytes().to_vec());
+        match auth.kind {
+            AuthorityKind::Live { actor, revision } => {
+                if world.find_player(&player) != Some(actor)
+                    || world.live_save_revision(actor) != revision
+                {
+                    return false;
+                }
+                self.packed()
+                    .is_some_and(|packed| packed.verify_live(world, &self.save().items).is_ok())
+            }
+            AuthorityKind::Offline { version, source } => {
+                if world.find_player(&player).is_some() || world.file_save_version(name) != version
+                {
+                    return false;
+                }
+                if let Some(origin) = source
+                    && let Some(known) = world.file_save_digest(name)
+                    && known != origin
+                {
+                    return matches!(
+                        files.save_of(ToRead(name)),
+                        Ok(Some(bytes)) if Digest::of(&bytes) == origin
+                    );
+                }
+                true
+            }
+        }
+    }
+
     /// Puts it in the place of the player's last save. The world knows afterwards what the file has,
     /// whatever fails.
     pub fn install<S: Saves>(
-        self,
+        mut self,
         world: &mut World,
         files: &mut S,
     ) -> Result<Installed, NotInstalled<S::Error>> {
@@ -212,11 +332,23 @@ impl ToWrite {
             Ok(installed) => (InFile::This, Ok(installed)),
             Err(why) => (self.after(&why, files), Err(why)),
         };
+        let name = FileName::of(self.save().character.names.name.as_bytes());
         if file == InFile::This {
-            found(world, self.save());
-            if let Some(name) = FileName::of(self.save().character.names.name.as_bytes()) {
+            let digest = self.to_bytes().ok().as_deref().map(Digest::of);
+            let updated = found(world, self.save(), digest);
+            if let Some((version, live)) = updated
+                && done.is_err()
+                && let Some(auth) = self.1.authority_mut()
+            {
+                auth.after_published(version, live, digest);
+            }
+            if let Some(name) = name {
                 files.saved_equipment(&name, &self);
             }
+        } else if file == InFile::Unknown
+            && let Some(name) = name
+        {
+            world.record_save_uncertain(&name);
         }
         done.map_err(|why| NotInstalled {
             save: Box::new(self),
@@ -267,7 +399,7 @@ pub fn read(
 ) -> Result<crate::save::Reading, crate::save::Damage> {
     let reading = crate::save::read(bytes)?;
     if world.sees_payment(name, reading.save()) {
-        found(world, reading.save());
+        found(world, reading.save(), Some(Digest::of(bytes)));
     }
     Ok(reading)
 }
@@ -293,9 +425,15 @@ pub(super) fn count_items<'a>(
 }
 
 /// Their file has this. It was just read, or written.
-pub(super) fn found(world: &mut World, is: &Save) {
-    count_in(world, is.character.names.name.as_bytes(), is);
+pub(super) fn found(
+    world: &mut World,
+    is: &Save,
+    digest: Option<Digest>,
+) -> Option<(FileVersion, Option<u64>)> {
+    let raw = is.character.names.name.as_bytes();
+    count_in(world, raw, is);
     world.save_says(is);
+    FileName::of(raw).map(|name| world.record_save_published(&name, digest))
 }
 
 /// The server has read all saves, at its start or because a god wants it: `boot_players`. Nobody else is
@@ -319,7 +457,8 @@ fn with_equipment(world: &World, save: Writable, equipment: Equipment) -> Result
     if world.find_player(&Name::saved(name.to_vec())).is_some() {
         return Err(Plays);
     }
-    Ok(ToWrite::new(save, equipment))
+    let authority = Authority::offline(world, &save);
+    Ok(ToWrite::new(save, equipment.with_authority(authority)))
 }
 
 /// LoadChar before SaveUnplayedChar. The last effect read is first again.

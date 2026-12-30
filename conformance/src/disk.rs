@@ -33,7 +33,7 @@ pub enum Fault {
 
 /// Files by their names. While the disk is full, there is no room for a new one, but one that is there
 /// can get another name.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Files {
     pub all: BTreeMap<String, Vec<u8>>,
     pub is_full: bool,

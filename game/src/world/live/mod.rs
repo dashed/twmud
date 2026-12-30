@@ -64,6 +64,7 @@ use room_timers::RoomTimers;
 pub use crate::slot::Slot;
 pub use arena::{Arena, Full, Id};
 pub use asleep::sweep_clears;
+pub(crate) use away::{FileVersion, WorldId};
 pub use begun::{Lasting, Timer};
 use bodies::Moved;
 pub use bodies::{Back, CannotChange, Reformed, Shaped, ToSave};
@@ -605,6 +606,7 @@ impl World {
         player: Player,
     ) -> CharacterId {
         self.save_counts(login.name().as_bytes(), false);
+        self.note_player_entered(login.name().as_bytes());
         let who = Who::Player(login, Box::new(player));
         self.enter_character(who, newcomer, Outside::Save)
     }
@@ -755,6 +757,7 @@ impl World {
         self.remove_belongings(id);
         let too_few = self.disarm_leaver(id);
         let character = self.characters.remove(id)?;
+        self.note_character_ended(id);
         self.variables.forget(Owner::Character(id));
         self.monsters.loses(&character);
         let to = match character.kind() {

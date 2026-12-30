@@ -16,7 +16,6 @@ use std::time::{Duration, SystemTime};
 use conformance::hour::Hour;
 use conformance::playable::{character, item, name, named, plain_character};
 use conformance::save::Save;
-use conformance::saved::to_write;
 use conformance::server::World;
 use conformance::world::{NOW, shipped_items};
 use conformance::{fileops, scratch};
@@ -855,13 +854,13 @@ fn whoever_fails_has_the_save_back() {
     ];
     let things = shipped_items(&[]);
     let nobody = || live::World::new(things.clone());
-    let of = |name: &str| {
+    let of = |world: &live::World, name: &str| {
         let mut save = plain_character(NAME);
         save.name = name.into();
         save.objects = vec![item(1, -1)];
         let bytes = save.encode();
         let save = game::save::read(&bytes).unwrap().exact().unwrap();
-        (bytes, to_write(save))
+        (bytes, away::write(world, save).expect("nobody plays"))
     };
     let kind = ItemNumber(item(1, -1).vnum.into());
     let failing = STEPS.map(|step| (Some(step), step == Step::FlushFolder));
@@ -869,8 +868,8 @@ fn whoever_fails_has_the_save_back() {
         .into_iter()
         .chain([(Some(Step::Swap), true), (None, true)])
     {
-        let (bytes, save) = of("Propinstall");
         let mut world = nobody();
+        let (bytes, save) = of(&world, "Propinstall");
         let mut paper = Paper {
             fails,
             did_it,
@@ -913,9 +912,10 @@ fn whoever_fails_has_the_save_back() {
         "b0b",
         "abcdefghijklmnopq",
     ] {
-        let (_, save) = of(name);
+        let mut world = nobody();
+        let (_, save) = of(&world, name);
         let mut paper = Paper::default();
-        let done = save.install(&mut nobody(), &mut paper);
+        let done = save.install(&mut world, &mut paper);
         assert_eq!(done.unwrap_err().why, Why::Name, "{name:?}");
         assert_eq!(paper.asked, []);
     }
@@ -949,7 +949,8 @@ fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
             fs::set_permissions(&lists, fs::Permissions::from_mode(0o644)).unwrap();
         }
         let save = game::save::read(&save.encode()).unwrap().exact().unwrap();
-        let installed = to_write(save).install(&mut world, &mut disk.of_players(NOW));
+        let save = away::write(&world, save).expect("nobody plays");
+        let installed = save.install(&mut world, &mut disk.of_players(NOW));
         assert_eq!(installed.unwrap().of(), &name);
         assert!(world.known().has(NAME.as_bytes()));
         if in_the_way != &lists {
