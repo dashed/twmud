@@ -468,16 +468,37 @@ mod proofs {
         assert!(!held.ends_corpse_transfer(owner, &same, CopyResult::Settled));
         assert!(!held.starts_corpse_transfer(owner, &same, wrong));
         assert!(!held.starts_corpse_transfer(owner, &same, CopyWrite::Pickup));
+        assert!(!held.starts_corpse_transfer(stranger, &other, CopyWrite::Death));
         assert!(!held.starts_corpse_transfer(stranger, &same, retry));
         assert!(!held.starts_corpse_transfer(owner, &other, retry));
         assert!(held.starts_corpse_transfer(owner, &same, retry));
         assert!(held.who() == Some(owner));
+        // The victim of another death cannot take a reservation even
+        // when the first retry has finished and the game can go on.
+        let again = kani::any::<bool>();
+        if again {
+            let due = if death {
+                CopyResult::RetryDeath
+            } else {
+                CopyResult::Cleanup
+            };
+            assert!(held.ends_corpse_transfer(owner, &first, due));
+            assert!(held.reserved() && held.who().is_none());
+            assert!(!held.starts_corpse_transfer(stranger, &other, CopyWrite::Death));
+            assert!(!held.may_save(&first) && held.may_save(&other));
+            assert!(held.starts_corpse_transfer(owner, &first, retry));
+            assert!(held.who() == Some(owner));
+        }
         assert!(held.ends_corpse_transfer(owner, &first, CopyResult::Settled));
         assert!(!held.reserved() && held.available(&first) && held.may_save(&same));
         assert!(held.collecting(stranger, &same));
         assert!(!held.starts_corpse_transfer(owner, &first, start));
         kani::cover!(death);
         kani::cover!(!death);
+        kani::cover!(death && again);
+        kani::cover!(!death && again);
+        kani::cover!(death && !again);
+        kani::cover!(!death && !again);
     }
 
     /// A rename holds both spellings. Equality includes all sixteen bytes.
