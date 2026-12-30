@@ -588,6 +588,54 @@ every input and not for samples. Write `equal/src/NAME.c`, which calls the C++ f
 proves it, or prints an input for which they differ: see [equal/README.md](equal/README.md). It is
 for rules that reckon with integers, flags and small tables.
 
+## Reviewing a guarantee
+
+On a pull request CI compares the proposed merge with the history of the
+target branch. It follows the first parent at each merge, so changes on a
+side branch enter together. A fast-forward keeps the steps on the source
+branch as well. If the proposed merge and the head are the same tree and
+the target is on the head's first-parent path, CI checks both histories.
+Before a fast-forward, look for the successful comparison of the current
+merge and the separate approval of that exact head. Retargeting a pull
+request needs a comparison against its new base.
+
+On a main push CI checks that the previous main is still in that history.
+A manual run checks the requested revision.
+The original starting point and the separately reviewed checker must both
+be in the history. Missing history stops the job.
+
+The checker reads `ASSURANCE.md`, `guarantees.tsv`, `evidence.tsv` and
+`inventory.tsv` as data. It considers each distinct change in order from the
+original starting point. Changing a guarantee, its boundary, its callers or
+its supporting checks needs a separate review of the exact change even at
+the same level. This includes adding a comparison, replacing a proof or a
+negative control and changing the reason for omitting a compiler refusal.
+Listing another result in the ledger alone grants no credit.
+
+Keep each comparison and control under its guarantee, with the same
+capability, producer, name, kind, expected outcome and platform. Separate
+links with ` + `. A higher level or a new claim of completion also needs fresh
+support. At L3, including on the C++ side, add a comparison. At L4 add a
+compiler refusal. At L5 or L6 add the proof and its own negative control.
+L6 also needs the refinement theorem. An observation already required
+anywhere in the reviewed history, even through the command inventory,
+cannot earn another advance. A Mac-only result cannot establish an advance
+on Linux.
+
+A rejected claim leaves the earlier obligation in force. The latest
+declarations must pass against that obligation. To withdraw a promotion,
+restore its earlier level and exact support. Retain checks added in later
+reviews, even when one result serves two purposes. Retired checks keep
+their history. A change that cannot preserve those obligations needs a
+separate migration.
+
+The comparison checks declarations. The Evidence job checks the run.
+Reviewers still decide whether the evidence covers the stated scope,
+whether differently named checks are independent and whether the wording
+matches the programs. Review the checker, its pins and the workflow
+separately. Before updating the checker, compare how both versions treat
+all earlier changes, including rejected claims.
+
 ## What must have run
 
 A test that is deleted, renamed, ignored or left out of the build does not fail, nor does a model

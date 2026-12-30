@@ -4,9 +4,11 @@ name: CI
 on:
   push:
     branches: [main]
-  # Only those from a fork run here. A branch of this repository runs what its change touches through
-  # try.yml, which shows among the checks of its pull request, and all of this once it is on main.
+  # Every pull request gets the comparison. Branches here use try.yml for
+  # focused checks and get the full suite once on main.
   pull_request:
+    # Retargeting a stack can change the proposed merge without another head push.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +36,178 @@ env:
   SEMGUARD_SHA256: 5689f73c8351928634df1c2d0d3bec90dbe1f6509ef04c1c5a6f7450b4d11148
 
 jobs:
+  # Only the reviewed revision is built here. Proposed changes are read as data.
+  guarantees:
+    name: Compare guarantee claims
+    outputs:
+      checked: ${{ steps.review.outputs.checked }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      # Keep the original declarations when updating the separately reviewed checker.
+      FLOOR: e49c19d7e8bc6ec558d536d1d09f0220cbfabb95
+      REVIEWER: d385196e62e665f5539edc9a087da28d89a759ec
+      REVIEWED_TREE: 3a3ca9051303edbc7010f4e63b05cf389ff79e0f
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      PRIOR_MAIN: ${{ github.event.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: proposal
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ASSURANCE.md
+            /conformance/guarantees.tsv
+            /conformance/evidence.tsv
+            /conformance/inventory.tsv
+      - name: Check history from ${{ github.event.pull_request.base.sha || github.sha }}
+        id: versions
+        working-directory: proposal
+        env:
+          CHECK_LANDING: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          [[ $FLOOR =~ ^[0-9a-f]{40}$ && $REVIEWER =~ ^[0-9a-f]{40}$ && $REVIEWED_TREE =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse --is-shallow-repository)" = false
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              [[ $GITHUB_REF =~ ^refs/pull/[0-9]+/merge$ ]]
+              [[ $PR_BASE =~ ^[0-9a-f]{40}$ && $PR_HEAD =~ ^[0-9a-f]{40}$ ]]
+              test "$(git show -s --format=%P "$GITHUB_SHA")" = "$PR_BASE $PR_HEAD"
+              prior=$PR_BASE ;;
+            push)
+              test "$GITHUB_REF" = refs/heads/main
+              prior=$PRIOR_MAIN ;;
+            workflow_dispatch) prior=$GITHUB_SHA ;;
+            *) exit 1 ;;
+          esac
+          [[ $prior =~ ^[0-9a-f]{40}$ ]]
+
+          # A merge compares the net change. A fast-forward also preserves the
+          # head branch's intermediate declarations in main's first-parent history.
+          collect() {
+            local tip=$1 d=$2 key=$3 sha count previous blobs name proposed reviewed old target
+            local -a files
+            sed "/^$FLOOR\$/q" "$d/history" | tac > "$d/commits"
+            test "$(head -1 "$d/commits")" = "$FLOOR"
+            grep -Fxq "$prior" "$d/commits"
+            sed "/^$prior\$/q" "$d/commits" > "$d/previous"
+            grep -Fxq "$REVIEWER" "$d/previous"
+            test "$(git rev-parse "$REVIEWER^{tree}")" = "$REVIEWED_TREE"
+            old=conformance/tests/suite/assurance/retired.tsv
+            reviewed=$(git rev-parse --verify "$REVIEWER:$old")
+            proposed=$(git rev-parse --verify "$tip:$old")
+            test "$reviewed" = "$proposed"
+            for sha in "$REVIEWER" "$tip"; do
+              [[ $(git ls-tree --full-tree "$sha" -- "$old") == "100644 blob $reviewed"$'\t'"$old" ]]
+            done
+
+            files=(ASSURANCE.md conformance/{guarantees,evidence,inventory}.tsv)
+            count=-1
+            previous=
+            while read -r sha; do
+              blobs=$(git ls-tree --full-tree "$sha" -- "${files[@]}")
+              test "$(grep -c '^100644 blob ' <<<"$blobs")" = "${#files[@]}"
+              [[ $blobs != "$previous" ]] || continue
+              previous=$blobs
+              count=$((count + 1))
+              echo "Review $count at $sha"
+              mkdir -p "$d/$count/conformance"
+              for name in "${files[@]}"; do
+                git cat-file blob "$sha:$name" > "$d/$count/$name"
+              done
+            done < "$d/commits"
+            test "$count" -gt 0
+            if [[ $key == count ]]; then
+              count_merge=$count
+              target=$(git ls-tree --full-tree "$prior" -- "${files[@]}")
+              if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+                echo "Retesting declarations at $GITHUB_SHA"
+              elif [[ $blobs == "$target" ]]; then
+                echo "Same declarations at $GITHUB_SHA and $prior"
+              else
+                echo "Declarations changed from $prior to $GITHUB_SHA"
+              fi
+            else
+              count_landing=$count
+            fi
+          }
+
+          count_landing=
+          d="$RUNNER_TEMP/claims"
+          mkdir "$d"
+          git rev-list --first-parent "$GITHUB_SHA" > "$d/history"
+          collect "$GITHUB_SHA" "$d" count
+          if [[ $GITHUB_EVENT_NAME == pull_request && ${CHECK_LANDING:-} == true ]]; then
+            d="$RUNNER_TEMP/landing"
+            mkdir "$d"
+            git rev-list --first-parent "$PR_HEAD" > "$d/history"
+            if grep -Fxq "$prior" "$d/history"; then
+              test "$(git rev-parse "$PR_HEAD^{tree}")" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
+              collect "$PR_HEAD" "$d" landing
+            fi
+          fi
+          echo "count=$count_merge" >> "$GITHUB_OUTPUT"
+          if [[ -n $count_landing ]]; then echo "landing=$count_landing" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: reviewed
+          ref: ${{ env.REVIEWER }}
+          persist-credentials: false
+      - name: Compare guarantees at ${{ github.sha }}
+        id: review
+        working-directory: reviewed
+        env:
+          COUNT: ${{ steps.versions.outputs.count }}
+          LANDING: ${{ steps.versions.outputs.landing }}
+          CARGO_TERM_COLOR: never
+          CARGO_PROFILE_TEST_DEBUG: "0"
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          test "$(git rev-parse HEAD)" = "$REVIEWER"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$REVIEWED_TREE"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          compare() {
+            local d=$1 COUNT=$2 out=$3 i token status named
+            [[ $COUNT =~ ^[1-9][0-9]*$ ]]
+            export TW_ASSURANCE_START="$d/0"
+            unset TW_ASSURANCE_PRECEDING
+            for ((i=1; i<COUNT; i++)); do
+              export TW_ASSURANCE_PRECEDING="${TW_ASSURANCE_PRECEDING:+$TW_ASSURANCE_PRECEDING:}$d/$i"
+            done
+            export TW_ASSURANCE_PROPOSAL="$d/$COUNT"
+            named=assurance::each_level_has_its_evidence
+            token=$(cat /proc/sys/kernel/random/uuid)
+            echo "::stop-commands::$token"
+            status=0
+            cargo test --locked -p conformance --test suite -- --exact "$named" --show-output \
+              2>&1 | tee "$out" || status=$?
+            echo "::$token::"
+            test "$status" = 0
+            once() { test "$(grep -Fxc "$1" "$out")" = 1; }
+            once "test $named ... ok"
+            once "Reserved names retired through $FLOOR"
+            once "Checked $COUNT guarantee transitions"
+            once 'Compared proposed guarantees with the base'
+            test "$(grep -c '^test result:' "$out")" = 1
+            grep -q '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$out"
+            if grep -Fq 'has been running for over 60 seconds' "$out"; then exit 1; fi
+          }
+          compare "$RUNNER_TEMP/claims" "$COUNT" "$RUNNER_TEMP/guarantee-check"
+          if [[ -n ${LANDING:-} ]]; then
+            compare "$RUNNER_TEMP/landing" "$LANDING" "$RUNNER_TEMP/landing-check"
+          fi
+          echo "checked=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - name: Allow fast-forward to ${{ github.event.pull_request.head.sha }}
+        if: ${{ steps.versions.outputs.landing != '' }}
+        env:
+          CHECKED: ${{ steps.review.outputs.checked }}
+        run: test "$CHECKED" = "$GITHUB_SHA"
+
   rust:
     name: Rust (fmt, clippy, tw tests)
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
@@ -149,8 +323,10 @@ jobs:
   # The only job that may write anything, so it runs none of this repository's code.
   publish:
     name: Publish the container image
-    needs: [rust, server, image, models, proofs, lean, lean-savefile, lean-can-fail, conformance, evidence]
-    if: github.ref == 'refs/heads/main'
+    needs: [guarantees, rust, server, image, models, proofs, lean, lean-savefile, lean-can-fail, conformance, evidence]
+    if: >-
+      success() && github.ref == 'refs/heads/main' &&
+      needs.guarantees.result == 'success' && needs.guarantees.outputs.checked == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

@@ -540,18 +540,17 @@ latin-1 files are fine.
 
 ## Continuous integration
 
-GitHub runs [.github/workflows/ci.yml](.github/workflows/ci.yml) on every push
-to `main` and on every pull request from a fork, on its Linux machines
-(Ubuntu 24.04). On `main` every run finishes; elsewhere a newer push cancels the
-run before it.
+GitHub runs the full checks in [.github/workflows/ci.yml](.github/workflows/ci.yml)
+on pushes to `main` and on pull requests from forks, on Linux (Ubuntu 24.04).
+**Compare guarantee claims** also runs on pull requests from this repository,
+including drafts. It checks [the evidence for changes to a guarantee](conformance/README.md#reviewing-a-guarantee).
 
-A pull request from a branch of this repository is a **draft** while somebody
-works on it. It is **ready** when it has been read, and `cargo clippy` and the
-tests that it touches are green on GitHub
-([try.yml](.github/workflows/try.yml), which shows among its checks): then it
-only waits to be merged. All of the below runs once it is on `main`, and
-nothing is published unless all of it passes. `gh workflow run ci.yml --ref
-BRANCH` runs all of it on a branch.
+A pull request from a branch here is a **draft** while somebody works on it.
+It is **ready** when it has been read and the comparison, `cargo clippy`
+and the tests it touches are green on GitHub. The focused checks use
+[try.yml](.github/workflows/try.yml). The full checks run once it reaches
+`main`. Publication requires all checks to pass. To run the full checks on a
+branch, use `gh workflow run ci.yml --ref BRANCH`.
 
 Most jobs run side by side, and the last one looks at what they ran:
 
