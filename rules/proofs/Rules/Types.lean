@@ -520,6 +520,46 @@ structure handles.Handles (T : Type _) where
   things : table.Table T
   next : Std.U64
 
+/-- [rules::install::authority::FileVersion]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.authority.FileVersion where
+| Absent : Std.U64 → install.authority.FileVersion
+| Revision : Std.U64 → install.authority.FileVersion
+
+/-- [rules::install::authority::Draft]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.authority.Draft where
+| Live : Std.U64 → install.authority.Draft
+| Offline : install.authority.FileVersion → install.authority.Draft
+
+/-- [rules::install::authority::Current]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.authority.Current where
+| Live : Bool → Std.U64 → Bool → install.authority.Current
+| Offline :
+  Bool →
+  install.authority.FileVersion →
+  Bool →
+  install.authority.Current
+
+/-- [rules::install::authority::Outcome]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.authority.Outcome where
+| Unchanged : install.authority.Outcome
+| Published :
+  install.authority.FileVersion →
+  Option Std.U64 →
+  install.authority.Outcome
+| Uncertain : install.authority.Outcome
+
 /-- [rules::install::collection::Owner]
 
     Visibility: public -/

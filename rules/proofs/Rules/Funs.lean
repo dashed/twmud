@@ -10076,6 +10076,391 @@ def handles.Handles.Insts.CoreDefaultDefault (T : Type _) :
   default := handles.Handles.Insts.CoreDefaultDefault.default T
 }
 
+/-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::FileVersion}::clone]:
+
+    Visibility: public -/
+def install.authority.FileVersion.Insts.CoreCloneClone.clone
+  (self : install.authority.FileVersion) :
+  Result install.authority.FileVersion
+  := do
+  ok self
+
+/-- Trait implementation: [rules::install::authority::{impl core::clone::Clone for rules::install::authority::FileVersion}]
+ -/
+@[reducible]
+def install.authority.FileVersion.Insts.CoreCloneClone : core.clone.Clone
+  install.authority.FileVersion := {
+  clone := install.authority.FileVersion.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::Copy for rules::install::authority::FileVersion}]
+ -/
+@[reducible]
+def install.authority.FileVersion.Insts.CoreMarkerCopy : core.marker.Copy
+  install.authority.FileVersion := {
+  cloneInst := install.authority.FileVersion.Insts.CoreCloneClone
+}
+
+/-- [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::FileVersion}::fmt]:
+
+    Visibility: public -/
+def install.authority.FileVersion.Insts.CoreFmtDebug.fmt
+  (self : install.authority.FileVersion) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.authority.FileVersion.Absent __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Absent") __self_01
+  | install.authority.FileVersion.Revision __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Revision")
+      __self_01
+
+/-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::FileVersion}]
+ -/
+@[reducible]
+def install.authority.FileVersion.Insts.CoreFmtDebug : core.fmt.Debug
+  install.authority.FileVersion := {
+  fmt := install.authority.FileVersion.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::FileVersion> for rules::install::authority::FileVersion}::eq]:
+
+    Visibility: public -/
+def install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
+  (self : install.authority.FileVersion)
+  (other : install.authority.FileVersion) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | install.authority.FileVersion.Absent __self_0 =>
+      match other with
+      | install.authority.FileVersion.Absent __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | install.authority.FileVersion.Revision _ => fail panic
+    | install.authority.FileVersion.Revision __self_0 =>
+      match other with
+      | install.authority.FileVersion.Absent _ => fail panic
+      | install.authority.FileVersion.Revision __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::FileVersion> for rules::install::authority::FileVersion}]
+ -/
+@[reducible]
+impl_def install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion :
+  core.cmp.PartialEq install.authority.FileVersion
+  install.authority.FileVersion := {
+  eq := install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::StructuralPartialEq for rules::install::authority::FileVersion}]
+ -/
+@[reducible]
+def install.authority.FileVersion.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.authority.FileVersion := {
+}
+
+/-- [rules::install::authority::{impl core::cmp::Eq for rules::install::authority::FileVersion}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def install.authority.FileVersion.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : install.authority.FileVersion) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::Eq for rules::install::authority::FileVersion}]
+ -/
+@[reducible]
+def install.authority.FileVersion.Insts.CoreCmpEq : core.cmp.Eq
+  install.authority.FileVersion := {
+  partialEqInst :=
+    install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion
+  assert_fields_are_eq :=
+    install.authority.FileVersion.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Draft}::clone]:
+
+    Visibility: public -/
+def install.authority.Draft.Insts.CoreCloneClone.clone
+  (self : install.authority.Draft) : Result install.authority.Draft := do
+  ok self
+
+/-- Trait implementation: [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Draft}]
+ -/
+@[reducible]
+def install.authority.Draft.Insts.CoreCloneClone : core.clone.Clone
+  install.authority.Draft := {
+  clone := install.authority.Draft.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::Copy for rules::install::authority::Draft}]
+ -/
+@[reducible]
+def install.authority.Draft.Insts.CoreMarkerCopy : core.marker.Copy
+  install.authority.Draft := {
+  cloneInst := install.authority.Draft.Insts.CoreCloneClone
+}
+
+/-- [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Draft}::fmt]:
+
+    Visibility: public -/
+def install.authority.Draft.Insts.CoreFmtDebug.fmt
+  (self : install.authority.Draft) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.authority.Draft.Live __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Live revision")
+      __self_01
+  | install.authority.Draft.Offline __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared
+        install.authority.FileVersion.Insts.CoreFmtDebug) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Offline version")
+      __self_01
+
+/-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Draft}]
+ -/
+@[reducible]
+def install.authority.Draft.Insts.CoreFmtDebug : core.fmt.Debug
+  install.authority.Draft := {
+  fmt := install.authority.Draft.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::Draft> for rules::install::authority::Draft}::eq]:
+
+    Visibility: public -/
+def install.authority.Draft.Insts.CoreCmpPartialEqDraft.eq
+  (self : install.authority.Draft) (other : install.authority.Draft) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | install.authority.Draft.Live __self_0 =>
+      match other with
+      | install.authority.Draft.Live __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | install.authority.Draft.Offline _ => fail panic
+    | install.authority.Draft.Offline __self_0 =>
+      match other with
+      | install.authority.Draft.Live _ => fail panic
+      | install.authority.Draft.Offline __arg1_0 =>
+        install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
+          __self_0 __arg1_0
+  else ok false
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::Draft> for rules::install::authority::Draft}]
+ -/
+@[reducible]
+impl_def install.authority.Draft.Insts.CoreCmpPartialEqDraft :
+  core.cmp.PartialEq install.authority.Draft install.authority.Draft := {
+  eq := install.authority.Draft.Insts.CoreCmpPartialEqDraft.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.authority.Draft.Insts.CoreCmpPartialEqDraft
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::StructuralPartialEq for rules::install::authority::Draft}]
+ -/
+@[reducible]
+def install.authority.Draft.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.authority.Draft := {
+}
+
+/-- [rules::install::authority::{impl core::cmp::Eq for rules::install::authority::Draft}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def install.authority.Draft.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : install.authority.Draft) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::Eq for rules::install::authority::Draft}]
+ -/
+@[reducible]
+def install.authority.Draft.Insts.CoreCmpEq : core.cmp.Eq
+  install.authority.Draft := {
+  partialEqInst := install.authority.Draft.Insts.CoreCmpPartialEqDraft
+  assert_fields_are_eq :=
+    install.authority.Draft.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Current}::clone]:
+
+    Visibility: public -/
+def install.authority.Current.Insts.CoreCloneClone.clone
+  (self : install.authority.Current) : Result install.authority.Current := do
+  ok self
+
+/-- Trait implementation: [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Current}]
+ -/
+@[reducible]
+def install.authority.Current.Insts.CoreCloneClone : core.clone.Clone
+  install.authority.Current := {
+  clone := install.authority.Current.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::Copy for rules::install::authority::Current}]
+ -/
+@[reducible]
+def install.authority.Current.Insts.CoreMarkerCopy : core.marker.Copy
+  install.authority.Current := {
+  cloneInst := install.authority.Current.Insts.CoreCloneClone
+}
+
+/-- [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Current}::fmt]:
+
+    Visibility: public -/
+def install.authority.Current.Insts.CoreFmtDebug.fmt
+  (self : install.authority.Current) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.authority.Current.Live __self_0 __self_1 __self_2 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
+    let __self_11 := Dyn.mk _ core.fmt.DebugU64 __self_1
+    let __self_21 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_2
+    core.fmt.Formatter.debug_struct_field3_finish f (toStr
+      "Live same_actor revision inventory_matches") __self_01 __self_11
+      __self_21
+  | install.authority.Current.Offline __self_0 __self_1 __self_2 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugBool __self_0
+    let __self_11 :=
+      Dyn.mk _ install.authority.FileVersion.Insts.CoreFmtDebug __self_1
+    let __self_21 :=
+      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_2
+    core.fmt.Formatter.debug_struct_field3_finish f (toStr
+      "Offline player_absent version origin_matches") __self_01 __self_11
+      __self_21
+
+/-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Current}]
+ -/
+@[reducible]
+def install.authority.Current.Insts.CoreFmtDebug : core.fmt.Debug
+  install.authority.Current := {
+  fmt := install.authority.Current.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Outcome}::clone]:
+
+    Visibility: public -/
+def install.authority.Outcome.Insts.CoreCloneClone.clone
+  (self : install.authority.Outcome) : Result install.authority.Outcome := do
+  ok self
+
+/-- Trait implementation: [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Outcome}]
+ -/
+@[reducible]
+def install.authority.Outcome.Insts.CoreCloneClone : core.clone.Clone
+  install.authority.Outcome := {
+  clone := install.authority.Outcome.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::Copy for rules::install::authority::Outcome}]
+ -/
+@[reducible]
+def install.authority.Outcome.Insts.CoreMarkerCopy : core.marker.Copy
+  install.authority.Outcome := {
+  cloneInst := install.authority.Outcome.Insts.CoreCloneClone
+}
+
+/-- [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Outcome}::fmt]:
+
+    Visibility: public -/
+def install.authority.Outcome.Insts.CoreFmtDebug.fmt
+  (self : install.authority.Outcome) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.authority.Outcome.Unchanged =>
+    core.fmt.Formatter.write_str f (toStr "Unchanged")
+  | install.authority.Outcome.Published __self_0 __self_1 =>
+    let __self_01 :=
+      Dyn.mk _ install.authority.FileVersion.Insts.CoreFmtDebug __self_0
+    let __self_11 :=
+      Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+        core.fmt.DebugU64)) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr
+      "Published version live_revision") __self_01 __self_11
+  | install.authority.Outcome.Uncertain =>
+    core.fmt.Formatter.write_str f (toStr "Uncertain")
+
+/-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Outcome}]
+ -/
+@[reducible]
+def install.authority.Outcome.Insts.CoreFmtDebug : core.fmt.Debug
+  install.authority.Outcome := {
+  fmt := install.authority.Outcome.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::authority::is_current]:
+
+    Visibility: public -/
+def install.authority.is_current
+  (same_world : Bool) (same_name : Bool) (draft : install.authority.Draft)
+  (current : install.authority.Current) :
+  Result Bool
+  := do
+  if same_world
+  then
+    if same_name
+    then
+      match draft with
+      | install.authority.Draft.Live revision =>
+        match current with
+        | install.authority.Current.Live same_actor now inventory_matches =>
+          if same_actor
+          then if revision = now
+               then ok inventory_matches
+               else ok false
+          else ok false
+        | install.authority.Current.Offline _ _ _ => ok false
+      | install.authority.Draft.Offline version =>
+        match current with
+        | install.authority.Current.Live _ _ _ => ok false
+        | install.authority.Current.Offline player_absent now origin_matches =>
+          if player_absent
+          then
+            let b ←
+              install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
+                version now
+            if b
+            then ok origin_matches
+            else ok false
+          else ok false
+    else ok false
+  else ok false
+
+/-- [rules::install::authority::after_attempt]:
+
+    Visibility: public -/
+def install.authority.after_attempt
+  (draft : install.authority.Draft) (outcome : install.authority.Outcome) :
+  Result install.authority.Draft
+  := do
+  match outcome with
+  | install.authority.Outcome.Unchanged => ok draft
+  | install.authority.Outcome.Published version live_revision =>
+    match draft with
+    | install.authority.Draft.Live _ =>
+      match live_revision with
+      | none => ok draft
+      | some next => ok (install.authority.Draft.Live next)
+    | install.authority.Draft.Offline _ =>
+      ok (install.authority.Draft.Offline version)
+  | install.authority.Outcome.Uncertain => ok draft
+
 /-- [rules::install::collection::{impl core::clone::Clone for rules::install::collection::Owner}::clone]:
 
     Visibility: public -/

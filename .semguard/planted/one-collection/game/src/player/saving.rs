@@ -19,3 +19,11 @@ fn outside_the_save<S: crate::player::away::Saves>(world: &mut World, files: &mu
 fn without_writing(name: &crate::save::FileName) -> crate::save::Route<()> {
     crate::save::Route::written_together(name) //~ one-collection
 }
+
+fn outside_save_authority(
+    draft: rules::install::authority::Draft,
+    current: rules::install::authority::Current,
+) {
+    let _ = rules::install::authority::is_current(true, true, draft, current); //~ one-collection
+    let _ = rules::install::authority::after_attempt(draft, rules::install::authority::Outcome::Unchanged); //~ one-collection
+}

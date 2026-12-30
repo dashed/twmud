@@ -37,15 +37,7 @@ impl PartialEq for WorldId {
 
 impl Eq for WorldId {}
 
-/// Observed publication state of one canonical player file in a world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FileVersion {
-    /// No publication for this name was known when prepared; valid until
-    /// created or until any deletion/rename advances the world floor.
-    Absent(u64),
-    /// Exact monotonic revision of the latest known publication or uncertain swap.
-    Revision(u64),
-}
+pub(crate) use rules::install::authority::FileVersion;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct FileRecord {
