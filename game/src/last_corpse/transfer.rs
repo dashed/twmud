@@ -64,7 +64,16 @@ impl Pickup {
         let Ok(Some((from, selected))) = selection(world, save) else {
             return false;
         };
-        from.who == self.who && Arc::ptr_eq(&from.source, &self.source) && selected == self.selected
+        self.matches_claim(from.who, &from.source, &selected)
+    }
+
+    fn matches_claim(
+        &self,
+        owner: CharacterId,
+        source: &Arc<Snapshot>,
+        items: &BTreeSet<ItemId>,
+    ) -> bool {
+        owner == self.who && Arc::ptr_eq(source, &self.source) && *items == self.selected
     }
 }
 
@@ -348,7 +357,7 @@ fn install<'a, S: Saves>(
                 return Err(Why::Pending);
             }
             let taking = next.as_ref().ok_or(Why::Pending)?;
-            if !Arc::ptr_eq(&taking.source, source) || taking.selected != *items {
+            if !taking.matches_claim(*owner, source, items) {
                 return Err(Why::Pending);
             }
             true
