@@ -94,6 +94,7 @@ saves	model	saving	BrokenUncertain.cfg	invariant(CurrentOnly)	any
 saves	model	saving	BrokenUnrelated.cfg	invariant(CurrentPermitted)	any
 saves	model	saving	Original.cfg	invariant(OneOwner)	any
 saves	trace	suite	combat::corpse::prepared::a_delayed_save_keeps_the_right_owner	ok	any
+corpses	live	suite	combat::corpse::pickup_mail::the_same_player_receipt_finishes_both_transfers	ok	any
 saves	live	suite	combat::corpse::order::same_description_different_record_after_two_new_saves	ok	any
 saves	live	suite	combat::corpse::order::different_live_instances_before_either_new_save	ok	any
 saves	live	suite	combat::corpse::order::returning_the_original_instance_does_not_restore_an_old_authority	ok	any

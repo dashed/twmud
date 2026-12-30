@@ -342,6 +342,7 @@ fn a_copy_that_is_not_written_changes_nothing() {
 
 mod custody;
 mod order;
+mod pickup_mail;
 mod prepared;
 
 struct Transfers {
