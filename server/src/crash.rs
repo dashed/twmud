@@ -52,7 +52,7 @@ impl<H: Host> Server<H> {
 
     pub(crate) fn saves_beside(&mut self) {
         self.game.files.saves_beside();
-        if self.game.files.reserved_player().is_some() {
+        if self.game.files.has_reservation() {
             self.game
                 .log(b"A player file needs recovery. Only the other players go in panic.d.");
         } else {

@@ -58,6 +58,10 @@ bad(From, File, Line) :- ref(From, "game::save::install::Route::written_together
 % Only the exchange that just retried can retain its pinned handles.
 bad(From, File, Line) :- ref(From, "rules::install::handover::retain_pickup", _, File, Line),
   ships(From, _), From != "machine::install::handover::corpse::Exchange::completion".
+% There is one place to rule out ordinary access to a held copy or
+% primary access during a panic save.
+bad(From, File, Line) :- ref(From, "machine::install::handover::corpse::CORPSE", Kind, File, Line),
+  Kind != "use", runs(From, "server"), From != "server::files::OfPlayers::corpse_place".
 % No ordinary save or handler may publish a corpse transfer directly.
 bad(From, File, Line) :- ref(From, "machine::install::handover::save_with_corpse", _, File, Line),
   ships(From, _), From != "server::files::Files::keep_corpse_transfer".

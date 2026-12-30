@@ -60,3 +60,7 @@ fn forge_a_save(saves: &mut game::pulse::recording::SaveOutcomes) {
     saves.record_save_outcome(None); //~ one-collection
     let _ = game::pulse::recording::SaveOutcomes::settled_saves(saves); //~ one-collection
 }
+
+fn ordinary_access(files: &Files) {
+    let _ = files.place_of(CORPSE); //~ one-collection
+}

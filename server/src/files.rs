@@ -16,7 +16,7 @@ use game::calendar::UnixTime;
 use game::channels::log::not_written;
 use game::gods::building::{Leaf, Source};
 use game::guilds;
-use game::last_corpse::{Apart, Corpses};
+use game::last_corpse::{Apart, Corpses, transfer};
 use game::mail::{self, Done, Letters};
 use game::notes::{End, Full, Line, Note};
 use game::player::away::{Saves, ToDelete};
@@ -27,7 +27,7 @@ use game::session::{Name, NotRenamed};
 use game::world::live::{CharacterId, Stale, World};
 use game::world::template::{self, Notice, TextFile};
 use game::world::text::Text;
-use machine::install::handover::CORPSE;
+use machine::install::handover::{self, CORPSE};
 use machine::install::{Place, collection, remove, rename};
 use rules::install::{Disk, Failed, KeptError, Step, install, keeping_previous};
 
@@ -106,6 +106,7 @@ impl Listed {
 
 pub struct Files {
     changing: HeldNames,
+    owed: Cell<Option<handover::Owed>>,
     lib: PathBuf,
     /// Say once when a report cannot be written, then once at the next failure after recovery.
     failed_reports: Cell<BTreeSet<&'static str>>,
@@ -151,6 +152,7 @@ impl Files {
             failed_reports: Cell::default(),
             is_crash: false,
             changing: HeldNames::default(),
+            owed: Cell::new(None),
         }
     }
 
@@ -248,11 +250,7 @@ impl Files {
         returning: &machine::install::timeline::Folder,
         prepared: Option<(machine::install::timeline::Candidate, UnixTime)>,
     ) -> io::Result<machine::recording::Exchanged> {
-        if self.is_crash
-            || next.is_crash
-            || self.changing.who().is_some()
-            || next.changing.who().is_some()
-        {
+        if self.is_crash || next.is_crash || self.changing.reserved() || next.changing.reserved() {
             return Err(held());
         }
         active.check(&self.lib)?;
@@ -267,8 +265,111 @@ impl Files {
         Ok(receipt)
     }
 
+    /// Includes a confirmed player whose old source still needs cleanup.
+    pub(crate) fn has_reservation(&self) -> bool {
+        self.changing.reserved()
+    }
+
     pub fn reserved_player(&self) -> Option<CharacterId> {
         self.changing.who()
+    }
+
+    /// One reservation covers the publication, any unconfirmed directory
+    /// writes and the final handoff. A failed cleanup can retain an exact
+    /// receipt while the same player continues to save.
+    fn keep_corpse_transfer(
+        &self,
+        now: UnixTime,
+        job: CopyJob<'_>,
+    ) -> transfer::ResultOf<io::Error> {
+        use game::player::renaming::{CopyResult, CopyWrite};
+        use handover::{Blocked, Body, Completion};
+        use rules::install::collection::Owner;
+        use transfer::{Movement, ResultOf};
+
+        let (who, name, action) = match &job {
+            CopyJob::Save(save) => {
+                let action = match save.movement() {
+                    Movement::Death(_) => CopyWrite::Death,
+                    Movement::Pickup { .. } => CopyWrite::Pickup,
+                    Movement::Continue => CopyWrite::Continuing,
+                };
+                (save.who(), save.image().0, action)
+            }
+            CopyJob::Retire(due) => (due.who(), due.name(), CopyWrite::Continuing),
+        };
+        if self.is_crash || !self.changing.starts_corpse_transfer(who, name, action) {
+            return ResultOf::Previous(held());
+        }
+
+        let prior = || self.owed.take().ok_or_else(|| Blocked::Checking(held()));
+        let result = match &job {
+            CopyJob::Retire(_) => match prior() {
+                Ok(receipt) => receipt.finish_corpse_save(name),
+                Err(why) => Err(why),
+            },
+            CopyJob::Save(save) => {
+                let (_, bytes) = save.image();
+                match save.movement() {
+                    Movement::Death(image) => {
+                        handover::save_with_corpse(&self.lib, name, bytes, Body::Death(image))
+                    }
+                    Movement::Pickup {
+                        previous,
+                        remaining,
+                    } => {
+                        let loot = Body::Loot {
+                            previous,
+                            remaining: *remaining,
+                        };
+                        handover::save_with_corpse(&self.lib, name, bytes, loot)
+                    }
+                    Movement::Continue => match prior() {
+                        Ok(receipt) => receipt.continue_corpse_save(name, bytes),
+                        Err(why) => Err(why),
+                    },
+                }
+            }
+        };
+        let (release, outcome) = match result {
+            Err(why) => {
+                // Leave the reservation in Writing. The launcher must
+                // determine the decision before either name is touched.
+                let why = io::Error::other(format!("Corpse transfer needs recovery: {why:?}"));
+                log(now, why.to_string().as_bytes());
+                return ResultOf::Interrupted(why);
+            }
+            Ok(Completion::Owed(receipt, why)) => {
+                self.owed.set(Some(receipt));
+                log(
+                    now,
+                    format!("Corpse cleanup still required: {why:?}").as_bytes(),
+                );
+                (CopyResult::Cleanup, ResultOf::Owed)
+            }
+            Ok(Completion::Settled(done)) if done.owner == Owner::Transferred => {
+                if done.prepared.is_some() || done.first.is_some() {
+                    log(
+                        now,
+                        format!("Corpse transfer completed: {done:?}").as_bytes(),
+                    );
+                }
+                (CopyResult::Settled, ResultOf::Settled)
+            }
+            Ok(Completion::Settled(done)) => {
+                let release = match action {
+                    CopyWrite::Death => CopyResult::RetryDeath,
+                    CopyWrite::Pickup => CopyResult::Settled,
+                    CopyWrite::Continuing => return ResultOf::Interrupted(held()),
+                };
+                let why = io::Error::other(format!("Corpse transfer refused: {done:?}"));
+                (release, ResultOf::Previous(why))
+            }
+        };
+        if !self.changing.ends_corpse_transfer(who, name, release) {
+            return ResultOf::Interrupted(held());
+        }
+        outcome
     }
 
     /// Only the online pair owner has both final images and a corpse
@@ -934,6 +1035,12 @@ impl Disk for PlayerFile {
     }
 }
 
+/// Only the game can make these requests. Neither case accepts a path.
+enum CopyJob<'a> {
+    Save(transfer::Request<'a>),
+    Retire(transfer::Cleanup),
+}
+
 impl Saves for OfPlayers<'_> {
     type Error = io::Error;
     type Disk<'a>
@@ -958,6 +1065,34 @@ impl Saves for OfPlayers<'_> {
         )
     }
 
+    fn write_corpse_transfer(
+        &mut self,
+        order: transfer::Request<'_>,
+    ) -> transfer::ResultOf<io::Error> {
+        if !self.coordinated() {
+            return transfer::ResultOf::Unsupported;
+        }
+        self.files
+            .keep_corpse_transfer(self.now, CopyJob::Save(order))
+    }
+
+    fn retire_corpse_transfer(&mut self, due: transfer::Cleanup) -> transfer::Readiness<io::Error> {
+        use transfer::{Readiness, ResultOf};
+
+        if !self.coordinated() {
+            return Readiness::Changed;
+        }
+        match self
+            .files
+            .keep_corpse_transfer(self.now, CopyJob::Retire(due))
+        {
+            ResultOf::Settled => Readiness::Clear,
+            ResultOf::Owed => Readiness::Due,
+            ResultOf::Previous(why) | ResultOf::Interrupted(why) => Readiness::Failed(why),
+            ResultOf::Unsupported => Readiness::Changed,
+        }
+    }
+
     fn saved_equipment(&mut self, who: &FileName, save: &game::player::ToWrite) {
         let written = self.files.write_equipment_list(who, save);
         self.files
@@ -976,7 +1111,8 @@ impl Saves for OfPlayers<'_> {
     }
 
     fn remove_corpse(&mut self, _: &Stale) -> io::Result<()> {
-        let done = remove(&self.files.place_of(CORPSE).name).map(drop);
+        let place = self.corpse_place().ok_or_else(held)?;
+        let done = remove(&place.name).map(drop);
         if let Err(why) = &done {
             let line = format!("{CORPSE} cannot be removed, and has what somebody took: {why}");
             log(self.now, line.as_bytes());
@@ -987,15 +1123,22 @@ impl Saves for OfPlayers<'_> {
 
 impl Corpses for OfPlayers<'_> {
     fn corpse(&mut self) -> io::Result<Option<Vec<u8>>> {
-        there(fs::read(self.files.place_of(CORPSE).name))
+        let place = self.corpse_place().ok_or_else(held)?;
+        there(fs::read(place.name))
     }
 
     fn new_corpse(&mut self) -> PlayerFile {
-        PlayerFile::ordinary(Some(self.files.place_of(CORPSE)))
+        PlayerFile::ordinary(self.corpse_place())
     }
 }
 
 impl OfPlayers<'_> {
+    /// An ordinary read, write or removal cannot get ahead of a receipt.
+    /// A panic save never changes the primary copy.
+    fn corpse_place(&self) -> Option<Place> {
+        (!self.files.is_crash && !self.files.has_reservation()).then(|| self.files.place_of(CORPSE))
+    }
+
     /// What DelChar announces, keeping the result of each actual unlink.
     pub fn removed(self, has_copy: bool) -> Vec<(String, bool)> {
         let copy = self.copy.filter(|_| has_copy);

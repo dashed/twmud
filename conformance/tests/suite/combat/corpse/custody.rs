@@ -563,8 +563,54 @@ fn observe(
     }
 }
 
+// A panic can ask for saves while a previous image is the only one
+// recoverable. The panic writer never owns that image.
+fn panic_leaves_the_copy_alone() {
+    use conformance::{corpse::Ours, world::NOW};
+    use game::last_corpse::{self, Corpses, NotKept};
+    use game::world::live::Place as At;
+    use server::files::Files;
+
+    let root = scratch("panic-copy").canonicalize().unwrap();
+    let lock = tw::runtime::DirLock::acquire(&root).unwrap();
+    let dir = root.join("lib");
+    fs::create_dir(&dir).unwrap();
+    let mut files = Files::of(&dir);
+    let mut ours = Ours::default();
+    let first = ours.new_corpse(1, "Dan", "the first ring");
+    let other = ours.new_corpse(1, "Sam", "the second ring");
+    let At::Room(room) = ours.room(1) else {
+        unreachable!()
+    };
+    last_corpse::keep(
+        &mut ours.world,
+        &mut files.of_players(NOW),
+        None,
+        first,
+        Some(room),
+    )
+    .unwrap();
+    let path = dir.join(CORPSE);
+    let prior = fs::read(&path).unwrap();
+    files.saves_beside();
+    let mut panic = files.of_players(NOW);
+    assert!(panic.corpse().is_err());
+    let ring = ours.one("the first ring");
+    ours.world.put(ring, At::Room(room)).unwrap();
+    let _ = last_corpse::settle(&mut ours.world, &mut panic);
+    assert_eq!(fs::read(&path).unwrap(), prior);
+    assert!(matches!(
+        last_corpse::keep(&mut ours.world, &mut panic, None, other, Some(room)),
+        Err(NotKept::Disk(_))
+    ));
+    assert_eq!(fs::read(&path).unwrap(), prior);
+    drop(lock);
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn every_handoff_reopens_with_one_owner() {
+    panic_leaves_the_copy_alone();
     let t = super::transfers();
     let ring = t.ring.as_slice();
     observe("death", &t.has, None, &t.bare, Some(ring), None);

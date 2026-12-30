@@ -323,15 +323,20 @@ impl<H: Host> Server<H> {
         how
     }
 
+    /// An end can start an irreversible save when the auction closes or a
+    /// player loses the connection. Stop at the first uncertain decision.
+    fn end_for_recovery(&mut self) -> Option<End> {
+        self.game.files.reserved_player()?;
+        self.saves_beside();
+        Some(self.game.end.unwrap_or(End::StartsAgain))
+    }
+
     fn finish(&mut self, why: Closing) -> End {
         if self.host.alarm() {
             self.alarm(self.game.heart.now());
         }
-        if self.game.files.reserved_player().is_some() {
-            // Neither the auction nor a departure can use a disputed name.
-            // Keep the other players beside their saves and ask for recovery.
-            self.saves_beside();
-            return self.game.end.unwrap_or(End::StartsAgain);
+        if let Some(end) = self.end_for_recovery() {
+            return end;
         }
         match why {
             Closing::Game if self.is_over() => {}
@@ -342,9 +347,15 @@ impl<H: Host> Server<H> {
         }
         // Whoever is the first to lose the connection would count as somebody who runs away from it.
         auction::game_ends(&mut self.play());
+        if let Some(end) = self.end_for_recovery() {
+            return end;
+        }
         self.game.log(b"Closing all sockets.");
         for id in self.newest_first() {
             self.loses(id);
+            if let Some(end) = self.end_for_recovery() {
+                return end;
+            }
         }
         self.who
             .finish(&mut self.host, &mut self.game.play(&mut self.sessions));

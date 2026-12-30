@@ -1012,7 +1012,7 @@ impl<P> Notes for Play<'_, P> {
 
 impl<P> saving::Saving for Play<'_, P> {
     fn transfer_pending(&self) -> bool {
-        self.game.files.reserved_player().is_some()
+        self.game.files.has_reservation()
     }
 
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {
