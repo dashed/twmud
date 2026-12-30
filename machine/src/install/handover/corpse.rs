@@ -6,8 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use rules::install::Disk;
-use rules::install::collection::Unfinished;
-use rules::install::handover::{Files, Pair};
+use rules::install::handover::{self, Files, Pair};
 use rules::name::FileName;
 
 use super::{Blocked, attempt, unexpected};
@@ -441,7 +440,7 @@ pub struct Owed {
     lib: PathBuf,
     player: FileName,
     change: Change,
-    held: [fs::File; 3],
+    held: handover::Retained<[fs::File; 3]>,
 }
 
 impl std::fmt::Debug for Owed {
@@ -490,7 +489,7 @@ impl Owed {
             return Err(unexpected().into());
         }
         let mut files = Exchange::new(lib, &receipt);
-        for (held, path) in self.held.iter().zip(files.witnesses()) {
+        for (held, path) in self.held.handles().iter().zip(files.witnesses()) {
             let named = regular(path)?.ok_or_else(unexpected)?;
             if inode(&held.metadata()?) != inode(&named) {
                 return Err(unexpected().into());
@@ -527,6 +526,25 @@ impl Owed {
     }
 }
 
+impl handover::Cleanup for Exchange<'_> {
+    type Error = io::Error;
+    type Handles = [fs::File; 3];
+
+    fn player_is_published(&mut self) -> io::Result<bool> {
+        self.target.linked_or_saved()
+    }
+
+    fn source_is_released(&mut self) -> io::Result<bool> {
+        self.giver_saved()
+    }
+
+    fn pin_cleanup(&mut self) -> io::Result<Self::Handles> {
+        self.target.keep()?;
+        let [a, b, c] = self.witnesses();
+        Ok([fs::File::open(a)?, fs::File::open(b)?, fs::File::open(c)?])
+    }
+}
+
 impl Exchange<'_> {
     fn witnesses(&self) -> [&Path; 3] {
         [&self.owed, &self.previous, &self.source.place.new]
@@ -542,22 +560,15 @@ impl Exchange<'_> {
             Ok(done) => return Ok(Completion::Settled(done)),
             Err(why) => why,
         };
-        // Only a cleanup failure after an irreversible pickup can
-        // retain the authority for one further save.
-        if self.target.place.new != self.owed
-            || !matches!(&pending.again, Unfinished::Action(_))
-            || !self.target.linked_or_saved()?
-            || self.giver_saved()?
-        {
+        let owed = self.target.place.new == self.owed;
+        let Some(held) = handover::retain_pickup(self, &pending.again, owed)? else {
             return Err(Blocked::Pending(pending));
-        }
-        self.target.keep()?;
-        let [a, b, c] = self.witnesses();
+        };
         let authority = Owed {
             lib: lib.into(),
             player: *player,
             change: self.change,
-            held: [fs::File::open(a)?, fs::File::open(b)?, fs::File::open(c)?],
+            held,
         };
         Ok(Completion::Owed(authority, pending))
     }

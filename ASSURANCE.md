@@ -1344,6 +1344,13 @@ player who goes on changing, and may promise this and no more:
   the lock and the identity checks. The launcher checks interrupted pairs on real files in
   `combat::corpse::a_copy_that_is_not_written_changes_nothing`. These checks do not prove
   the filesystem implementation, power loss or the game actions that produce the two files.
+  For unfinished pickups, `only_a_pending_pickup_can_continue` checks the
+  translated decision after retry, including unsuccessful reads and failure to
+  pin the files. A grant requires the published player image and the old
+  source. In the one-item history both images then remain closed to ordinary
+  access until recovery. Treating an already removed source as outstanding
+  refutes this claim. The proof assumes truthful successful checks under the
+  same lock. It does not verify the Unix calls or later live item selection.
   For the proposed pickup, the player save records the instances it serialized.
   `spec/continuation.spock` checks permission to save the same share again. The
   Rust comparison follows the actual holder, the saved copy and the set of items

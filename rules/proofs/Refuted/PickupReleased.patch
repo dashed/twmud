@@ -1,0 +1,11 @@
+--- a/src/install/handover.rs
++++ b/src/install/handover.rs
+@@ -87,7 +87,7 @@
+     if !owed || !matches!(again, super::collection::Unfinished::Action(_)) {
+         return Ok(None);
+     }
+-    if !disk.player_is_published()? || disk.source_is_released()? {
++    if !disk.player_is_published()? || !disk.source_is_released()? {
+         return Ok(None);
+     }
+     Ok(Some(Retained(disk.pin_cleanup()?)))

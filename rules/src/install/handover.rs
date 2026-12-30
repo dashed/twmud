@@ -55,6 +55,44 @@ impl<T: Files> Transfer for Pair<T> {
     }
 }
 
+/// Recheck the exact two images under the same library lock. A refused
+/// cleanup may have changed the source even when it returned an error.
+pub trait Cleanup {
+    type Error;
+    type Handles;
+
+    fn player_is_published(&mut self) -> Result<bool, Self::Error>;
+    fn source_is_released(&mut self) -> Result<bool, Self::Error>;
+    /// Flush the receipt and pin the files for the lifetime of the grant.
+    fn pin_cleanup(&mut self) -> Result<Self::Handles, Self::Error>;
+}
+
+/// Evidence that the pickup still needs cleanup. The player name stays
+/// reserved. This grants no new transfer and does not certify cleanup.
+pub struct Retained<H>(H);
+
+impl<H> Retained<H> {
+    pub fn handles(&self) -> &H {
+        &self.0
+    }
+}
+
+/// Use the last failure, after retry. Only a published pickup with its
+/// old source still present can retain the right to continue this save.
+pub fn retain_pickup<C: Cleanup, A>(
+    disk: &mut C,
+    again: &super::collection::Unfinished<C::Error, A>,
+    owed: bool,
+) -> Result<Option<Retained<C::Handles>>, C::Error> {
+    if !owed || !matches!(again, super::collection::Unfinished::Action(_)) {
+        return Ok(None);
+    }
+    if !disk.player_is_published()? || disk.source_is_released()? {
+        return Ok(None);
+    }
+    Ok(Some(Retained(disk.pin_cleanup()?)))
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;

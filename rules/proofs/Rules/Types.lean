@@ -588,6 +588,24 @@ structure install.handover.Files (Self : Type _) (Self_Error : Type _) where
 @[reducible]
 def install.handover.Pair (T : Type _) := T
 
+/-- Trait declaration: [rules::install::handover::Cleanup]
+
+    Visibility: public -/
+structure install.handover.Cleanup (Self : Type _) (Self_Error : Type _)
+  (Self_Handles : Type _) where
+  player_is_published : Self → Result ((core.result.Result Bool Self_Error)
+    × Self)
+  source_is_released : Self → Result ((core.result.Result Bool Self_Error) ×
+    Self)
+  pin_cleanup : Self → Result ((core.result.Result Self_Handles Self_Error)
+    × Self)
+
+/-- [rules::install::handover::Retained]
+
+    Visibility: public -/
+@[reducible]
+def install.handover.Retained (H : Type _) := H
+
 /-- Trait declaration: [rules::install::Disk]
 
     Visibility: public -/

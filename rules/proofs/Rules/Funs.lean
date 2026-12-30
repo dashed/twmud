@@ -10625,6 +10625,74 @@ def install.handover.Pair.Insts.RulesInstallCollectionTransfer {T : Type _}
     FilesInst
 }
 
+/-- [rules::install::handover::{rules::install::handover::Retained<H>}::handles]:
+
+    Visibility: public -/
+def install.handover.Retained.handles
+  {H : Type _} (self : install.handover.Retained H) : Result H := do
+  ok self
+
+/-- [rules::install::handover::retain_pickup]:
+
+    Visibility: public -/
+def install.handover.retain_pickup
+  {C : Type _} {A : Type _} {Clause0_Error : Type _} {Clause0_Handles : Type _}
+  (CleanupInst : install.handover.Cleanup C Clause0_Error Clause0_Handles)
+  (disk : C) (again : install.collection.Unfinished Clause0_Error A)
+  (owed : Bool) :
+  Result ((core.result.Result (Option (install.handover.Retained
+    Clause0_Handles)) Clause0_Error) × C)
+  := do
+  if owed
+  then
+    let b ←
+      match again with
+      | install.collection.Unfinished.Checking _ => ok false
+      | install.collection.Unfinished.MissingReceipt => ok false
+      | install.collection.Unfinished.Action _ => ok true
+      | install.collection.Unfinished.Receipt _ _ => ok false
+    if b
+    then
+      let (r, disk1) ← CleanupInst.player_is_published disk
+      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        if val
+        then
+          let (r1, disk2) ← CleanupInst.source_is_released disk1
+          let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue val1 =>
+            if val1
+            then ok (core.result.Result.Ok none, disk2)
+            else
+              let (r2, disk3) ← CleanupInst.pin_cleanup disk2
+              let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+              match cf2 with
+              | core.ops.control_flow.ControlFlow.Continue val2 =>
+                ok (core.result.Result.Ok (some val2), disk3)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r3 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    (Option (install.handover.Retained Clause0_Handles))
+                    (core.convert.FromSame Clause0_Error) residual
+                ok (r3, disk3)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r2 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                (Option (install.handover.Retained Clause0_Handles))
+                (core.convert.FromSame Clause0_Error) residual
+            ok (r2, disk2)
+        else ok (core.result.Result.Ok none, disk1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (Option (install.handover.Retained Clause0_Handles))
+            (core.convert.FromSame Clause0_Error) residual
+        ok (r1, disk1)
+    else ok (core.result.Result.Ok none, disk)
+  else ok (core.result.Result.Ok none, disk)
+
 /-- [rules::install::{impl core::fmt::Debug for rules::install::Installed}::fmt]:
 
     Visibility: public -/
