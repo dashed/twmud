@@ -1495,6 +1495,35 @@ fn after_a_refusal() {
     let (_, back) = ours.restarts().unwrap();
     assert_eq!(ours.within(back).items[0].short, "a ring");
 
+    // This save was prepared while Ann carried the ring. A failed
+    // unlink leaves the same receipt and generation, but the ring is
+    // now on the floor, just as on a successful unlink.
+    for refused in [false, true] {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let body = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(body).unwrap();
+        let ring = ours.one("a ring");
+        ours.takes(ring, Place::Carried(ann));
+        let frozen = proposed(&mut ours, ann, 0);
+        if refused {
+            ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+        }
+        let floor = ours.room(TAKER);
+        ours.takes(ring, floor);
+        assert!(!ours.files.all.contains_key(&save_of("propann")));
+        let lost = frozen
+            .install(&mut ours.world, &mut ours.files)
+            .unwrap_err();
+        assert_eq!(lost.why, game::save::Why::Pending);
+        assert!(!ours.files.all.contains_key(&save_of("propann")));
+        assert_eq!(ours.copy().is_some(), refused);
+        assert_eq!(ours.world.place(ring), Some(floor));
+        ours.files.fault = None;
+        let _ = put(&mut ours, ann, 1).unwrap();
+        assert!(ours.restarts().is_none());
+    }
+
     // The first player can take just a bag, or just what was in it.
     // The other one gets exactly the part that was left behind.
     for bag_first in [false, true] {

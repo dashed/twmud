@@ -263,12 +263,18 @@ pub(crate) fn prepare<'a, S: Saves>(
     files: &'a mut S,
     save: &'a ToWrite,
 ) -> impl FnOnce(&FileName, &[u8]) -> Prepared<'a, S> {
-    let apart: Result<_, Why<S::Error>> =
-        if save.writer().is_some_and(|writer| !writer.current(world)) {
-            Err(Why::Pending)
-        } else {
-            Ok(super::settle(world, files))
-        };
+    let apart: Result<_, Why<S::Error>> = if save.writer().is_some_and(|writer| !writer.current(world))
+        // With no transfer to protect a dropped item, an earlier pack
+        // must not reach an ordinary save. A refused unlink can leave
+        // the file generation unchanged.
+        || (save.packed().is_some_and(|pack| pack.source.protected)
+            && !protects(world)
+            && !matches!(selection(world, save), Ok(None)))
+    {
+        Err(Why::Pending)
+    } else {
+        Ok(super::settle(world, files))
+    };
     move |name, bytes| match apart? {
         Some(apart) => Ok(Route::Ordinary(files.new_save(name, apart))),
         None => install(world, files, save, name, bytes),
