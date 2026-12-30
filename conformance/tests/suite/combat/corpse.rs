@@ -1891,8 +1891,70 @@ fn after_a_refusal() {
             assert!(!ours.files.all.contains_key(&save_of("propcal")));
             ours.takes(item, from);
         }
-        assert!(ours.restarts().is_none());
+        // A separate death still has its own live body and its own save.
+        let unrelated = ours.new_corpse(ROOM, "propcal", "a broom");
+        let broom = ours.one("a broom");
+        ours.takes(broom, Place::Carried(cal));
+        let _ = put(&mut ours, cal, 5).unwrap();
+        ours.takes(broom, Place::Inside(unrelated));
+        let _ = ours.is_kept(unrelated);
+        let _ = put(&mut ours, cal, 6).expect("a different confirmed death must make progress");
+        assert_eq!(
+            put(&mut ours, ben, 7).unwrap_err().why,
+            game::save::Why::DeathNeedsRecovery
+        );
+        let (_, remains) = ours.restarts().unwrap();
+        let latest = ours.within(remains);
+        assert_eq!(latest.items.len(), 1);
+        assert_eq!(latest.items[0].short, "a broom");
         assert_eq!(ours.files.all[&save_of("propben")], original);
+    }
+
+    // The first player can die after publication but before cleanup.
+    // The ring is already in the new corpse when the copy is requested.
+    for retry in [false, true] {
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let body = ours.new_corpse(ROOM, "Dan", "a ring");
+        ours.is_kept(body).unwrap();
+        let ring = ours.one("a ring");
+        ours.files.fault = Some(Fault::Fails(COPY.to_owned()));
+        ours.takes(ring, Place::Carried(ann));
+        let _ = put(&mut ours, ann, 0).unwrap();
+        let next = ours.new_corpse(ROOM, "propann", "a shield");
+        ours.takes(ring, Place::Inside(next));
+        assert_eq!(retire(&mut ours.world, &mut ours.files), Readiness::Changed);
+        if retry {
+            let original = ours.files.all[&save_of("propann")].clone();
+            assert!(ours.is_kept(next).is_err());
+            assert!(put(&mut ours, ann, 1).is_err());
+            assert_eq!(ours.files.all[&save_of("propann")], original);
+            ours.files.fault = None;
+            let cal = login(&mut ours, "propcal");
+            ours.takes(ring, Place::Carried(cal));
+            assert!(put(&mut ours, cal, 2).is_err());
+            assert!(put(&mut ours, ann, 3).is_err());
+            assert_eq!(ours.files.all[&save_of("propann")], original);
+            ours.takes(ring, Place::Inside(next));
+        } else {
+            ours.files.fault = None;
+            ours.is_kept(next)
+                .expect("the old cleanup now has its exact successor");
+        }
+        let _ = put(&mut ours, ann, 4).expect("the same player can finish this death");
+        let file = &ours.files.all[&save_of("propann")];
+        let saved = game::save::read(file).unwrap().exact().unwrap();
+        assert_eq!(saved.save().items.iter().count(), 0);
+        let (_, remains) = ours.restarts().unwrap();
+        let copy = ours.within(remains);
+        assert_eq!(copy.items.len(), 2);
+        assert_eq!(
+            copy.items
+                .iter()
+                .filter(|item| item.short == "a ring")
+                .count(),
+            1
+        );
     }
 
     // The first player can take just a bag, or just what was in it.

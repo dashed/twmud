@@ -104,6 +104,9 @@ pub enum Why<E> {
     Disk(Failed<E>),
     /// A different or still unresolved transfer holds these items.
     Pending,
+    /// These generations cannot be reconciled by writing a newer file.
+    /// The last confirmed owner remains authoritative across restart.
+    DeathNeedsRecovery,
     /// Neither primary changed.
     Refused(E),
     /// A durable receipt now decides the owner before the next start.

@@ -173,6 +173,7 @@ pub fn keep<F: Corpses>(
                 return Err(why);
             }
         };
+        let _ = transfer::retire_prior(world, files, Some((owner, &image)));
         if transfer::protects(world) {
             world.defer_death(owner, corpse, Some(image));
             return Err(NotKept::Pending);

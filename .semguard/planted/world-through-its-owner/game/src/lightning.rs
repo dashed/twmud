@@ -135,8 +135,10 @@ fn planted_copy(world: &mut crate::world::live::World, corpse: ItemId) {
             return;
         };
         let _ = world.has_unsettled_name(&name); //~ world-through-its-owner
+        let _ = world.death_needs_recovery(&name); //~ world-through-its-owner
         let _ = world.has_unsettled_item(player); //~ world-through-its-owner
         world.defer_death(player, corpse, None); //~ world-through-its-owner
+        let _ = world.waiting_copy(player, &name); //~ world-through-its-owner
         let _ = world.resume_death(player, &name); //~ world-through-its-owner
     }
     let _ = world.copy_in_flight(); //~ world-through-its-owner

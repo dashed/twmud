@@ -169,6 +169,40 @@ impl World {
         })
     }
 
+    /// Keep at most one image per victim and only for a live corpse
+    /// with all of its original items. A vanished handle cannot be reused.
+    /// An isolated claim needs no serialized bytes, just the exact objects
+    /// still in play and the name of the last confirmed save.
+    fn isolate_missing(&mut self) {
+        for index in 0..self.waiting_deaths.len() {
+            let old = &self.waiting_deaths[index];
+            let evidence = match &old.image {
+                Some(image)
+                    if self.character(old.who).is_some()
+                        && image.ids.iter().all(|&item| self.item(item).is_some()) =>
+                {
+                    continue;
+                }
+                Some(image) => image.ids.iter().copied().collect(),
+                None => old.disputed.clone(),
+            };
+            let live = evidence
+                .into_iter()
+                .filter(|&id| self.item(id).is_some())
+                .collect();
+            let entry = &mut self.waiting_deaths[index];
+            entry.image = None;
+            entry.disputed = live;
+        }
+    }
+
+    pub(crate) fn death_needs_recovery(&mut self, name: &crate::save::FileName) -> bool {
+        self.isolate_missing();
+        self.waiting_deaths
+            .iter()
+            .any(|entry| entry.name.as_ref() == Some(name) && entry.image.is_none())
+    }
+
     /// Keep one entry per victim. A second unresolved death cannot overwrite
     /// the first. Its contents are still visible to live looters.
     pub(crate) fn defer_death(
@@ -178,6 +212,7 @@ impl World {
         image: Option<Arc<Snapshot>>,
     ) {
         self.copy_generation = Some(Arc::new(()));
+        self.isolate_missing();
         let name = self.name_of(owner).and_then(crate::save::FileName::of);
         let active =
             matches!(&self.copy_claim, Some(Claim::Death { owner: old, .. }) if *old == owner);
@@ -185,7 +220,18 @@ impl World {
             .waiting_deaths
             .iter()
             .position(|old| old.who == owner || name.is_some() && old.name == name);
-        if index.is_none() && !active && image.is_some() {
+        let conflicts = image.as_ref().is_some_and(|copy| {
+            self.waiting_deaths.iter().any(|entry| {
+                copy.ids.iter().any(|item| {
+                    entry.disputed.contains(item)
+                        || entry
+                            .image
+                            .as_ref()
+                            .is_some_and(|old| old.ids.contains(item))
+                })
+            })
+        });
+        if index.is_none() && !active && !conflicts && image.is_some() {
             self.waiting_deaths.push_back(Waiting {
                 who: owner,
                 name,
@@ -225,22 +271,40 @@ impl World {
         }
     }
 
-    /// Only the earliest outstanding death may replace the old copy.
-    /// A later death may supersede this one once this pair has completed.
+    /// Recheck the same victim, name, corpse and contents on every
+    /// request. An isolated death has no image that a retry could use.
+    fn ready_death(
+        &self,
+        who: CharacterId,
+        name: &crate::save::FileName,
+    ) -> Option<(usize, &Arc<Snapshot>)> {
+        let slot = self
+            .waiting_deaths
+            .iter()
+            .position(|old| old.image.is_some())?;
+        let front = self.waiting_deaths.get(slot)?;
+        let image = front.image.as_ref()?;
+        (front.who == who && front.name.as_ref() == Some(name) && self.retains_all(image))
+            .then_some((slot, image))
+    }
+
+    pub(crate) fn waiting_copy(
+        &self,
+        who: CharacterId,
+        name: &crate::save::FileName,
+    ) -> Option<Arc<Snapshot>> {
+        self.ready_death(who, name).map(|(_, image)| image.clone())
+    }
+
     pub(crate) fn resume_death(&mut self, who: CharacterId, name: &crate::save::FileName) -> bool {
-        let Some(front) = self.waiting_deaths.front() else {
-            return false;
-        };
-        if self.copy_claim.is_some() || front.who != who || front.name.as_ref() != Some(name) {
+        if self.copy_claim.is_some() {
             return false;
         }
-        let Some(image) = front.image.clone() else {
+        let Some((slot, image)) = self.ready_death(who, name) else {
             return false;
         };
-        if !self.retains_all(&image) {
-            return false;
-        }
-        self.waiting_deaths.pop_front();
+        let image = image.clone();
+        let _ = self.waiting_deaths.remove(slot);
         self.holds_copy(Claim::Death { owner: who, image });
         true
     }

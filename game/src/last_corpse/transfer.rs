@@ -366,7 +366,18 @@ fn install<'a, S: Saves>(
         return Err(Why::Pending);
     }
     if world.has_unsettled_name(name) {
+        if world.death_needs_recovery(name) {
+            return Err(Why::DeathNeedsRecovery);
+        }
         let who = actor.ok_or(Why::Pending)?;
+        if matches!(world.copy_in_flight(), Some(Claim::Owed { owner, .. }) if *owner == who) {
+            let image = world.waiting_copy(who, name).ok_or(Why::Pending)?;
+            match retire_prior(world, files, Some((who, &image))) {
+                Readiness::Clear => {}
+                Readiness::Due | Readiness::Changed => return Err(Why::Pending),
+                Readiness::Failed(why) => return Err(Why::Interrupted(why)),
+            }
+        }
         if prior_unsettled(world) || !world.resume_death(who, name) {
             return Err(Why::Pending);
         }
@@ -496,6 +507,16 @@ pub enum Readiness<E> {
 /// Try only at a boundary that requires a free writer. Preserve
 /// ordinary delayed retries between commands. This never renews a save.
 pub fn retire<S: Saves>(world: &mut World, files: &mut S) -> Readiness<S::Error> {
+    retire_prior(world, files, None)
+}
+
+/// When a claimant dies, the items have already left their pack.
+/// Only the same player and the exact laid-out corpse can account for them.
+pub(super) fn retire_prior<S: Saves>(
+    world: &mut World,
+    files: &mut S,
+    death: Option<(CharacterId, &Snapshot)>,
+) -> Readiness<S::Error> {
     let Some(claim) = world.copy_in_flight() else {
         return Readiness::Clear;
     };
@@ -513,9 +534,13 @@ pub fn retire<S: Saves>(world: &mut World, files: &mut S) -> Readiness<S::Error>
     if present && world.name_of(*owner).and_then(FileName::of).as_ref() != Some(name) {
         return Readiness::Changed;
     }
+    let laid = death
+        .filter(|(who, copy)| who == owner && present && world.retains_all(copy))
+        .map(|(_, copy)| copy.ids.iter().copied().collect::<BTreeSet<_>>());
     let retained = |&item| {
         if present {
             world.holder(item) == Some(world.has_theirs(*owner))
+                || laid.as_ref().is_some_and(|ids| ids.contains(&item))
         } else {
             // After a successful logout only the installed image has it.
             world.item(item).is_none()
