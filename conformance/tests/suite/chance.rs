@@ -8,6 +8,7 @@ use std::process::Command;
 use conformance::asked::Asked;
 use conformance::evidence::{Id, Kind, Need, On, Outcome, Ran};
 use conformance::monsters::abilities::{CASES, available, choice};
+use conformance::programs::shipped::{Code, Trial};
 use conformance::properties::{self, ENOUGH, Property, fewest};
 use conformance::{repo, scratch};
 use ephyra::gens;
@@ -269,6 +270,7 @@ fn a_property_says_what_it_did() {
     registrations(&all);
     spell_comparisons();
     fixed_comparisons();
+    program_comparisons();
 
     // A replay token needs its seed, and no outcome can occur in more cases than ran.
     let mut broken = property.clone();
@@ -460,6 +462,7 @@ fn fixed_comparisons() {
 }
 
 fn registrations(all: &[Need]) {
+    use conformance::programs::shipped::{FLAGS, TEST, WORLD};
     use properties::magic::TYPED;
 
     properties::registered(all).unwrap();
@@ -472,7 +475,161 @@ fn registrations(all: &[Need]) {
         change(need);
         properties::registered(&list)
     };
+    with(WORLD, |n| n.on = On::Linux).expect_err("lost the original world");
+    with(TEST, |n| n.on = On::Any).unwrap();
+    with(TEST, |n| n.on = On::Macos).expect_err("lost the Linux programs");
+    with(FLAGS, |n| n.id.name.push('x')).expect_err("lost the flag game");
     with(TYPED.test, |n| n.on = On::Linux).expect_err("lost the Mac spells");
     with(TYPED.test, |n| n.capability = "commands".into()).expect_err("wrong capability");
     with(TYPED.test, |n| n.kind = Kind::Trace).expect_err("unearned trace");
+}
+
+/// Check the plan against the actual definitions. Using that same plan to
+/// drive and read the cases alone would let an omitted owner go unnoticed.
+fn all_triggers(trials: &[(Trial, Code<'_>)]) {
+    use conformance::programs::play::Owner;
+    use conformance::programs::shipped::started;
+    use game::world::template::Script;
+
+    let texts = &conformance::world::shipped().programs;
+    let mut next = trials.iter();
+    let mut check = |owner, number, script: &Script| {
+        for trigger in &script.functions {
+            if !started(trigger) {
+                let name = &trigger.name;
+                assert!(
+                    !conformance::program_list::new_trigger(name.as_bytes()),
+                    "missing inventory trigger {name} of {owner:?} {number}"
+                );
+                continue;
+            }
+            let Some((trial, Code::New(source, function))) = next.next() else {
+                panic!("missing trigger of {owner:?} {number}");
+            };
+            assert_eq!(trial.owner, (owner, number), "wrong owner");
+            assert!(std::ptr::eq(*source, script) && std::ptr::eq(*function, trigger));
+        }
+    };
+    for (n, script) in &texts.monsters {
+        check(Owner::Mob, i64::from(n.0), script);
+    }
+    for (n, script) in &texts.items {
+        check(Owner::Object, i64::from(n.0), script);
+    }
+    for (n, script) in &texts.rooms {
+        check(Owner::Room, n.0, script);
+    }
+    for (n, script) in &texts.zones {
+        check(Owner::Zone, i64::from(n.0), script);
+    }
+    for (n, list) in &texts.old {
+        for program in list {
+            let Some((trial, Code::Old(source))) = next.next() else {
+                panic!("missing old trigger of {n:?}");
+            };
+            assert_eq!(trial.owner, (Owner::Mob, i64::from(n.0)), "wrong owner");
+            assert!(std::ptr::eq(*source, program));
+        }
+    }
+    assert!(next.next().is_none(), "extra shipped trigger");
+}
+
+/// One record from the right site cannot answer for another trigger.
+/// Use different request numbers and seeds, and let results arrive backwards.
+fn program_comparisons() {
+    use conformance::programs::host::Reached;
+    use conformance::programs::shipped::{self, CASES, TEST};
+    use properties::Reply;
+
+    let ran = completed(&[TEST]);
+    let judge = |rows: &[Property]| properties::scenarios(rows, &ran);
+    let mut rows = Vec::new();
+    let mut search = None;
+    let mut silent = None;
+    let flags = shipped::flag_zone();
+    let trials = shipped::trials(&conformance::world::shipped().programs);
+    all_triggers(&trials);
+    for (trial, _) in trials {
+        if trial.by_hand(flags) {
+            continue;
+        }
+        let limit = if trial.quiet() {
+            silent = Some(rows.len());
+            trial.limit()
+        } else if search.is_none() {
+            search = Some(rows.len());
+            2
+        } else {
+            1
+        };
+        for number in 1..=limit {
+            let call = rows.len();
+            let label = trial.label(number);
+            let acts = !trial.quiet() && number == limit;
+            let row = serde_json::json!({
+                "at": "conformance/tests/suite/programs/generated.rs:1",
+                "test": TEST, "call": call, "asked": CASES, "ran": CASES, "seconds": 1.0,
+                "seeds": [call], "replay": false, "outcomes": {(label): CASES},
+                "actions": [false, acts],
+            });
+            rows.extend(properties::read(&format!("{row}\n")).unwrap());
+        }
+    }
+    judge(&rows).unwrap();
+    let again = properties::read(&format!("{}\n", rows[0])).unwrap();
+    assert_eq!(again, rows[..1]);
+    judge(&rows[..1]).expect_err("one attempt stood for all shipped programs");
+    let start = search.unwrap();
+    let end = start + 1;
+    // A complaint alone is silent. A call, a message or a write counts
+    // even on the second scene, after the first one did nothing.
+    let mut replies = rows[end].clone();
+    for action in [
+        Reached {
+            calls: 1,
+            ..Reached::default()
+        },
+        Reached {
+            said: vec![b"hello".to_vec()],
+            ..Reached::default()
+        },
+        Reached {
+            changes: 1,
+            ..Reached::default()
+        },
+    ] {
+        replies.actions.clear();
+        replies.record(Reply::Trigger(Reached {
+            complaints: vec![1],
+            ..Reached::default()
+        }));
+        replies.record(Reply::Trigger(action));
+        assert_eq!(replies.actions, [false, true], "typed trigger replies");
+    }
+    rows[end].actions = vec![true];
+    judge(&rows).expect_err("lost one case after the first acted");
+    rows[end].actions = vec![false, true];
+    rows[start].actions[0] = true;
+    judge(&rows).expect_err("kept trying after an action");
+    rows[start].actions[0] = false;
+    rows[end].actions[1] = false;
+    judge(&rows).expect_err("lost the terminal action");
+    rows[end].actions[1] = true;
+    let silent = silent.unwrap();
+    rows[silent].actions[0] = true;
+    judge(&rows).expect_err("a silent program acted");
+    rows[silent].actions[0] = false;
+    let first = rows[start].outcomes.clone();
+    let second = rows[end].outcomes.clone();
+    rows[start].outcomes = second.clone();
+    judge(&rows).expect_err("repeated a completed attempt");
+    rows[end].outcomes = first.clone();
+    judge(&rows).expect_err("attempts in the wrong order");
+    rows[start].outcomes = first;
+    rows[end].outcomes = second;
+    rows[end].actions = vec![true, false];
+    rows.reverse();
+    judge(&rows).expect("results may arrive backwards");
+    rows.push(another(&rows[0], rows.len()));
+    judge(&rows).expect_err("an extra trial after the last trigger");
 }

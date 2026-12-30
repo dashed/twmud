@@ -20,6 +20,7 @@ use crate::evidence::{Kind, Need, On, Outcome, Ran};
 use crate::monsters::abilities::{CASES, DOING, available, choice};
 
 pub mod magic;
+mod programs;
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
@@ -104,9 +105,35 @@ pub struct Property {
     pub took: Duration,
     /// In how many cases each outcome came up.
     pub outcomes: BTreeMap<String, u64>,
+    /// For a shipped trigger, whether it acted in each successive paired case.
+    pub actions: Vec<bool>,
+}
+
+/// Most comparisons return (). A search also sends back the observation
+/// that decides whether to try again, after both games have agreed.
+pub enum Reply {
+    Compared,
+    Trigger(crate::programs::host::Reached),
+}
+
+impl From<()> for Reply {
+    fn from((): ()) -> Self {
+        Self::Compared
+    }
 }
 
 impl Property {
+    pub fn record(&mut self, reply: impl Into<Reply>) {
+        match reply.into() {
+            Reply::Compared => {}
+            Reply::Trigger(reached) => {
+                // After the cap, the programs are no longer compared.
+                assert!(!reached.full);
+                self.actions.push(reached.did_something());
+            }
+        }
+    }
+
     /// Record the request before the generator, its environment or its results can change it.
     pub fn new(at: &Location, asked: u64, labels: &[&str]) -> Property {
         static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -120,6 +147,7 @@ impl Property {
             seeds: Vec::new(),
             took: Duration::ZERO,
             outcomes: labels.iter().map(|name| (name.to_string(), 0)).collect(),
+            actions: Vec::new(),
         };
         assert_eq!(property.outcomes.len(), labels.len(), "repeated outcome");
         // The worker has no thread name. Its skill is already in the declared labels.
@@ -165,6 +193,16 @@ impl Property {
             seeds: seeds.collect::<Option<_>>()?,
             took: Duration::try_from_secs_f64(line["seconds"].as_f64()?).ok()?,
             outcomes: outcomes.collect::<Option<_>>()?,
+            actions: match line.get("actions") {
+                Some(actions) => {
+                    let cases = actions.as_array()?;
+                    if cases.is_empty() {
+                        return None;
+                    }
+                    cases.iter().map(Value::as_bool).collect::<Option<_>>()?
+                }
+                None => Vec::new(),
+            },
         })
     }
 
@@ -188,7 +226,9 @@ impl Property {
             ran,
             ..
         } = self;
-        if self.replay {
+        if !self.actions.is_empty() && test != crate::programs::shipped::TEST {
+            Some(format!("{at}: {test}: unexpected trigger replies"))
+        } else if self.replay {
             Some(format!("{at}: {test}: a case of another run, done again"))
         } else if *asked == 0 {
             Some(format!("{at}: {test}: no cases requested"))
@@ -225,7 +265,7 @@ impl Property {
 
 impl fmt::Display for Property {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let line = json!({
+        let mut line = json!({
             "call": self.call,
             "at": self.at,
             "test": self.skill().unwrap_or(&self.test),
@@ -236,6 +276,9 @@ impl fmt::Display for Property {
             "seconds": self.took.as_secs_f64(),
             "outcomes": self.outcomes,
         });
+        if !self.actions.is_empty() {
+            line["actions"] = json!(self.actions);
+        }
         line.fmt(f)
     }
 }
@@ -267,7 +310,7 @@ pub fn scenarios(rows: &[Property], ran: &Ran) -> Result<(), String> {
     for plan in fixed() {
         plan.check(rows, ran)?;
     }
-    Ok(())
+    programs::check(rows, ran)
 }
 
 /// The replies and other outcomes each comparison checks in both games.
@@ -304,6 +347,8 @@ pub fn fixed() -> impl Iterator<Item = Fixed> {
 /// actual evidence list before adding incidental inventory references.
 /// A Linux comparison can be required on both platforms.
 pub fn registered(needs: &[Need]) -> Result<(), String> {
+    use crate::programs::shipped;
+
     let mut listed: BTreeMap<_, _> = needs
         .iter()
         .filter(|n| n.id.source == "suite")
@@ -326,6 +371,13 @@ pub fn registered(needs: &[Need]) -> Result<(), String> {
     };
     for plan in fixed() {
         require(plan.test, plan.capability, On::Any)?;
+    }
+    for (test, capability, on) in [
+        (shipped::WORLD, "world", On::Any),
+        (shipped::TEST, "programs", On::Linux),
+        (shipped::FLAGS, "programs", On::Linux),
+    ] {
+        require(test, capability, on)?;
     }
     Ok(())
 }
@@ -469,7 +521,16 @@ fn missing_on_mac(runs: &[(On, Vec<Property>)], needs: &[Need]) -> Vec<String> {
     let seen = |system| {
         let here = runs.iter().filter(|(from, _)| *from == system);
         here.flat_map(|(_, rows)| rows)
-            .map(|p| (&p.at, &p.test, p.outcomes.keys().collect::<Vec<_>>()))
+            .map(|p| {
+                let labels = p.outcomes.keys().map(|key| {
+                    if p.test == crate::programs::shipped::TEST {
+                        crate::programs::shipped::scenario(key)
+                    } else {
+                        key.as_str()
+                    }
+                });
+                (&p.at, &p.test, labels.collect::<Vec<_>>())
+            })
             .collect::<BTreeSet<_>>()
     };
     let (linux, mac) = (seen(On::Linux), seen(On::Macos));
@@ -527,6 +588,12 @@ pub fn judge(
             problems.push(format!("on {system}: {why}"));
         }
         report += &seldom(&of_it);
+        if of_it
+            .iter()
+            .any(|row| row.test == crate::programs::shipped::TEST)
+        {
+            report += &programs::exemptions();
+        }
     }
     (problems, report)
 }

@@ -59,7 +59,7 @@ impl Owner {
         found.unwrap_or_else(|| panic!("{name}?")).0
     }
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         Owner::ALL[self as usize].1
     }
 }

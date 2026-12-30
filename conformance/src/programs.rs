@@ -4,6 +4,7 @@ pub mod both;
 mod complaint;
 pub mod host;
 pub mod play;
+pub mod shipped;
 pub mod tables;
 mod thing;
 
