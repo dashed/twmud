@@ -39,14 +39,18 @@ pub fn digest(file: &Path) -> Result<String, String> {
 
 /// Each phase must have run on these exact files. Linux keeps both the candidate
 /// and the image it went back to. Archive and registry manifest digests differ.
-fn package(folder: &Path, commit: &str, on: On) -> Result<String, String> {
+fn package(folder: &Path, commit: &str, on: On) -> Result<(String, String), String> {
     let read = |file: &str| {
         let path = folder.join(file);
         digest(&path).map_err(|why| format!("{file}: {why}"))
     };
     let launcher = read(&format!("{on}/tw"))?;
     let server = read(&format!("{on}/server"))?;
+    if server == launcher {
+        return Err("the server and the launcher must differ".into());
+    }
     let mut what = format!("{commit} tw={launcher} server={server}");
+    let mut reference = String::new();
     if on == On::Linux {
         let image = read("image.tar.zst")?;
         let rollback = read("rollback.tar.zst")?;
@@ -54,8 +58,16 @@ fn package(folder: &Path, commit: &str, on: On) -> Result<String, String> {
             return Err("the candidate and the rollback use the same image".into());
         }
         what += &format!(" image={image} rollback={rollback}");
+        let cpp = read("linux/thievesworld")?;
+        if cpp == server {
+            return Err("the candidate and the rollback use the same server".into());
+        }
+        if cpp == launcher {
+            return Err("the rollback server and the launcher must differ".into());
+        }
+        reference = format!(" return-tw={launcher} return-server={cpp}");
     }
-    Ok(what)
+    Ok((what, reference))
 }
 
 /// The same log reader, tool checks and outcome judgements as for an ordinary run.
@@ -100,14 +112,18 @@ pub fn review(
         if !runs.iter().any(|(system, _)| *system == on) {
             missing.push(format!("no {on} rehearsal"));
         }
-        let what = package(folder, commit, on)?;
-        files += &format!("\n- {on} {what}");
+        let (what, reference) = package(folder, commit, on)?;
+        files += &format!("\n- {on} {what}{reference}");
         for phase in phases {
+            let mut outcome = what.clone();
+            if *phase == "rollback" {
+                outcome += &reference;
+            }
             required.push(Need {
                 capability: "rehearsal".into(),
                 kind: Kind::Live,
                 id: id("rehearsal", &format!("{on}/{phase}")),
-                outcome: what.clone(),
+                outcome,
                 on,
             });
         }

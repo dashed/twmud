@@ -95,6 +95,9 @@ play_copy() {
     said "moved players.d/d/dockhand.tmp, which was not needed, to $dir/character-backups/dockhand.1"
   fi
   held=$(owner "$dir" "$expected")
+  if [[ -n $rehearsal && $phase == kept && -z $action ]]; then
+    check_delivery "$dir" "$expected" "$held"
+  fi
   if [[ $phase == change || $phase == kept ]]; then
     # Another launcher must refuse the directory before even checking the port.
     refused=$(docker run --rm --network "container:$name-game" "${locked[@]}" \
@@ -186,6 +189,7 @@ if [[ -n $rehearsal ]]; then
   prepare_reboot
   play_copy trial kept candidate crash
   play_copy trial kept candidate reboot
+  interrupt_delivery
 else
   play_copy trial change
 fi
