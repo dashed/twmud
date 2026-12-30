@@ -19,8 +19,12 @@ use crate::asked::Asked;
 use crate::evidence::{Kind, Need, On, Outcome, Ran};
 use crate::monsters::abilities::{CASES, DOING, available, choice};
 
+pub mod craft;
+pub mod hours;
 pub mod magic;
 mod programs;
+pub mod skills;
+pub mod turns;
 
 /// The file with these lines, in a folder of logs.
 pub const LOG: &str = "properties.jsonl";
@@ -307,10 +311,20 @@ pub fn folder(folder: &Path) -> Result<Vec<Property>, String> {
 /// Bind shared generators to the test results in their own job, before
 /// combining jobs or hosts. The evidence list requires the tests themselves.
 pub fn scenarios(rows: &[Property], ran: &Ran) -> Result<(), String> {
+    skills::check(rows, ran)?;
     for plan in fixed() {
         plan.check(rows, ran)?;
     }
-    programs::check(rows, ran)
+    programs::check(rows, ran)?;
+    for row in rows {
+        if !row.test.starts_with(DOING) && !completed(&row.test, ran) {
+            return Err(format!(
+                "{}: no successful comparison in this job",
+                row.test
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The replies and other outcomes each comparison checks in both games.
@@ -340,7 +354,11 @@ pub struct Fixed {
 }
 
 pub fn fixed() -> impl Iterator<Item = Fixed> {
-    magic::plans().into_iter()
+    magic::plans()
+        .into_iter()
+        .chain(hours::plans())
+        .chain(craft::plans())
+        .chain(turns::plans())
 }
 
 /// The expected tests come from the comparisons themselves. Check the
@@ -373,6 +391,8 @@ pub fn registered(needs: &[Need]) -> Result<(), String> {
         require(plan.test, plan.capability, On::Any)?;
     }
     for (test, capability, on) in [
+        (skills::PEACE, "abilities", On::Any),
+        (skills::FIGHT, "abilities", On::Any),
         (shipped::WORLD, "world", On::Any),
         (shipped::TEST, "programs", On::Linux),
         (shipped::FLAGS, "programs", On::Linux),

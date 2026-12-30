@@ -9,6 +9,7 @@ use conformance::compile::{self, Build};
 use conformance::land::{self, Character, Land, Room, Vitals};
 use conformance::movement::flag::{ACT_ISNPC, PLR_STEALTH};
 use conformance::places::Place;
+use conformance::properties::hours::{CASES, ENDS, SEEN};
 use conformance::recovery::{Ours, Scene, Server, Shield, Storm, Thing};
 use conformance::telling;
 use conformance::world::{NOW, Seeded};
@@ -405,19 +406,6 @@ fn some_remains(g: &mut Source) -> Scene {
     scene
 }
 
-/// What the hours of a scene have to come to in some of the cases.
-const SEEN: [(&str, &str); 9] = [
-    ("idles", ""),
-    ("read", "You are hungry."),
-    ("read", "You are thirsty."),
-    ("read", "You are now sober."),
-    ("read", "Being in your natural environment"),
-    ("read", "You no longer follow"),
-    ("read", "You stop following"),
-    ("read", "no longer follows you!"),
-    ("read", "stops following"),
-];
-
 /// Storms of all kinds: most of them strike, some only thunder, and some do nothing.
 fn some_storm(g: &mut Source) -> Storm {
     /// So often is a storm of each kind known.
@@ -519,16 +507,6 @@ fn note<const N: usize>(said: &[String], seen: [(&'static str, &'static str); N]
         cover(said.iter().any(has), words);
     }
 }
-
-const ENDS: [(&str, &str); 7] = [
-    ("item", "gone"),
-    ("read", "dissolves."),
-    ("read", "falls apart in your hands."),
-    ("read", "falls apart."),
-    ("read", "begins to fade."),
-    ("read", "fades away in your hands."),
-    ("read", "fades away."),
-];
 
 #[test]
 fn an_hour_does_the_same_to_everybody() {
@@ -646,7 +624,7 @@ fn three_hours_are_the_same<const N: usize>(
     seen: [(&'static str, &'static str); N],
     scenes: impl Gen<Value = Scene> + 'static,
 ) {
-    reaches(&seen.map(|(_, words)| words), 1_000, scenes, |scene| {
+    reaches(&seen.map(|(_, words)| words), CASES, scenes, |scene| {
         server.lay_out(&scene);
         let mut ours = Ours::new(&scene);
         let mut said = Vec::new();

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use conformance::properties::turns::{self, CAST, SENT};
 use conformance::spells::{
     At, Body, CORPSE, Event, FELLOWS, KINDS, Kinds, Person, Place, Scene, Seen, Shield, Thing,
 };
@@ -638,18 +639,6 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         .collect();
     assert_eq!(here.len() + 1, Compiled::ALL.len());
     assert_eq!(here.len(), HERE);
-    let expected = [
-        "it does something to its enemy",
-        "more than one fights it",
-        "it does not fight",
-        "it attacks somebody of its own will",
-        "it lies on the ground",
-        "a player in its shape lies on the ground",
-        "it cannot move",
-        "it dies of it",
-        "its enemy dies",
-        "it calls what does not exist",
-    ];
     let druid = (
         Compiled::DruidGuildmasters,
         all[&Compiled::DruidGuildmasters],
@@ -716,7 +705,7 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         (chosen, (scene, seed))
     };
     let ordinary = draw.clone();
-    let mut turns = agree(&expected, 6000, move |g| ordinary(g, None));
+    let mut turns = agree(turns::EACH, move |g| ordinary(g, None));
 
     // Keep every broad draw and its checks. If a kind is still short,
     // ask for more of that kind on a fixed stream of ordinary scenes.
@@ -1325,18 +1314,6 @@ fn a_guard_does_what_it_does_in_the_server() {
     drop(server);
 
     rescue();
-    let expected = [
-        "it goes for the undead",
-        "it goes for a killer",
-        "it saves the good",
-        "it calls whoever listens",
-        "it calls those in the room",
-        "whoever hunts already stays",
-        SENT[0],
-        SENT[1],
-        SENT[2],
-        SENT[3],
-    ];
     let all = all();
     let guards = [
         Compiled::Cityguard,
@@ -1344,7 +1321,7 @@ fn a_guard_does_what_it_does_in_the_server() {
         Compiled::MordGuard,
     ];
     let guards = guards.map(|guard| (guard, all[&guard]));
-    agree(&expected, 2000, move |g| {
+    agree(turns::GUARD, move |g| {
         let (mut scene, seed) = occasion(g);
         if rarely(g, 2) {
             scene.people[0].fights = None;
@@ -1370,30 +1347,6 @@ fn a_guard_does_what_it_does_in_the_server() {
         (*g.pick(&guards), (scene, seed))
     });
 }
-
-/// What comes up when one of [`FELLOWS`] is sent out.
-const SENT: [&str; 4] = [
-    "the first guard of Sanctuary comes",
-    "the second guard of Sanctuary comes",
-    "the first guard of the sultan comes",
-    "the second guard of the sultan comes",
-];
-
-/// What a mage of this kind casts, by the number that is drawn up to its level: `magic_user2`.
-const CAST: [&str; 12] = [
-    "'Chill Touch'",
-    "'Shocking Grasp'",
-    "'Frost Cloud'",
-    "'Burning Hands'",
-    "'Dispel Magic'",
-    "'Acid Blast'",
-    "'electrocute'",
-    "'Fire Wind'",
-    "'Electric Fire'",
-    "'Flamestrike'",
-    "'Fireball'",
-    "'Lava Storm'",
-];
 
 /// The other mage, with its own spells and a turn even in peace.
 fn old_mage() {
@@ -1666,7 +1619,7 @@ fn a_mage_casts_what_it_casts_in_the_server() {
     crystal_ball();
     old_mage();
     let mage = (Compiled::MagicUser2, all()[&Compiled::MagicUser2]);
-    agree(&CAST, 2000, move |g| {
+    agree(turns::MAGE, move |g| {
         let (mut scene, seed) = occasion(g);
         has_a_level(&mut scene.people[0], g.int(6..=40));
         for enemy in &mut scene.people[1..] {
@@ -2391,8 +2344,7 @@ fn a_caster_casts_what_its_level_lets_it_in_the_server() {
     ];
     let all = all();
     let casters = casters.map(|caster| (caster, all[&caster]));
-    let expected = ["more than one fights it", "it does something to its enemy"];
-    agree(&expected, 1500, move |g| {
+    agree(turns::CASTER, move |g| {
         let (mut scene, seed) = occasion(g);
         has_a_level(&mut scene.people[0], g.int(1..=60));
         for other in &mut scene.people[1..] {
@@ -2415,13 +2367,8 @@ fn has_a_level(own: &mut Person, level: u8) {
 /// Among all the others hardly any thief is noticed.
 #[test]
 fn a_thief_takes_what_it_takes_in_the_server() {
-    let expected = [
-        "it takes gold",
-        "it is noticed",
-        "it has no room for more gold",
-    ];
     let thief = (Compiled::Thief, all()[&Compiled::Thief]);
-    agree(&expected, 1000, move |g| {
+    agree(turns::THIEF, move |g| {
         let (mut scene, seed) = occasion(g);
         let own = &mut scene.people[0];
         own.fights = None;
@@ -3929,13 +3876,8 @@ fn a_dog_eats_what_it_eats_in_the_server() {
     trapper();
     rust_monster();
     cook();
-    let expected = [
-        "it eats a corpse",
-        "something was in the corpse",
-        "there is no corpse",
-    ];
     let dog = (Compiled::Fido, all()[&Compiled::Fido]);
-    agree(&expected, 1000, move |g| {
+    agree(turns::DOG, move |g| {
         let (mut scene, seed) = occasion(g);
         for _ in 0..g.int(0..=2) {
             let place = *g.weighted(&[(4, Place::Here), (1, Place::Near)]);
@@ -3953,20 +3895,19 @@ type Occasion = ((Compiled, MonsterNumber), (Scene, u64));
 
 /// Every turn agrees with the server. Count how often each procedure had one.
 fn agree(
-    expected: &[&str],
-    cases: u64,
+    plan: turns::Turns,
     occasions: impl Fn(&mut Source) -> Occasion + Send + Sync + 'static,
 ) -> BTreeMap<Compiled, u32> {
     let mut server = rig();
     let mut turns: BTreeMap<Compiled, u32> = BTreeMap::new();
     reaches(
-        expected,
-        cases,
+        plan.labels,
+        plan.cases,
         occasions,
         |((procedure, kind), (scene, seed))| {
             let theirs = compared_turn(&mut server, (procedure, kind), &scene, seed);
             for outcome in what_came(&scene, &theirs) {
-                if expected.contains(&outcome) {
+                if plan.labels.contains(&outcome) {
                     cover(true, outcome);
                 }
             }

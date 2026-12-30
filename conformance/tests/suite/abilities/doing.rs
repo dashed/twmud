@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use conformance::monsters::abilities::{ALL, CASES, available, choice};
+use conformance::monsters::abilities::{CASES, choice};
+use conformance::properties::skills::{choices, expected};
 use conformance::spells::{At, Body, Event, KINDS, Person, Place, Scene, Seen};
 use ephyra::Source;
 use game::class::Class;
@@ -16,13 +17,6 @@ use game::world::flags::{AffectFlags, MoreAffectFlags};
 
 use crate::spells::{gives_each_flag_once, rarely, rig};
 use crate::{cover, reaches, two_at_once};
-
-fn choices() -> (Vec<Skill>, Vec<Skill>) {
-    let all = available();
-    let peaceful = ALL.iter().flat_map(|(_, with)| with.in_peace);
-    all.into_iter()
-        .partition(|what| peaceful.clone().any(|set| set.contains(what)))
-}
 
 /// A monster that can do this, whoever else is around, and for whom it is.
 fn occasion(g: &mut Source, what: Skill) -> (Scene, usize, u64) {
@@ -164,21 +158,7 @@ fn compare(here: Vec<Skill>, expected: &[&str]) {
 
 fn both_do_the_same(what: Skill, cases: u64, outcomes: &mut BTreeMap<&'static str, u64>) {
     let mut server = rig();
-    // Three things that a druid can do say nothing.
-    let is_silent = [Skill::Sunray, Skill::CreepingDoom, Skill::Geyser].contains(&what);
-    let expected: &[_] = match what {
-        // Whatever is read of a stab belongs to the blow.
-        Skill::Backstab => &["it names whom it attacks"],
-        Skill::LayHands => &[
-            "somebody sees it do something",
-            "it heals itself",
-            "the god behind it is not in the room",
-        ],
-        // The damage of a cry is what makes it known, unless it also paralyses somebody.
-        Skill::WarCry => &["it names whom it attacks"],
-        _ if is_silent => &[],
-        _ => &["somebody sees it do something"],
-    };
+    let expected = expected(what);
     let occasions = move |g: &mut Source| occasion(g, what);
     let compared = choice(what);
     let mut labels = expected.to_vec();
