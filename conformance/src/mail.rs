@@ -21,8 +21,15 @@ use crate::telling::{self, Event, Server};
 /// The room of whoever is saved while they play: `AUTO_RENT`.
 pub const NO_ROOM: i32 = -2;
 
+const MAIL: &str = "mail/";
+
 pub fn letters_of(name: &str) -> String {
-    format!("mail/{name}")
+    format!("{MAIL}{name}")
+}
+
+/// The player's mailbox shares the reservation on their save.
+pub(crate) fn save_for_mailbox(path: &str) -> Option<String> {
+    path.strip_prefix(MAIL).map(save_of)
 }
 
 pub fn save_of(name: &str) -> String {
@@ -61,6 +68,7 @@ impl Saves for Files {
 
     fn save_of(&mut self, who: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
         let name = save_of(who.as_str());
+        self.free_name(&name)?;
         if self.unreadable.contains(&name) {
             return Err("unreadable");
         }
@@ -120,7 +128,9 @@ pub fn whose(world: &World, save: &ToWrite) -> CharacterId {
 
 impl Letters for Files {
     fn read(&mut self, to: &FileName) -> Result<Option<Vec<u8>>, &'static str> {
-        Ok(self.all.get(&letters_of(to.as_str())).cloned())
+        let name = letters_of(to.as_str());
+        self.free_name(&name)?;
+        Ok(self.all.get(&name).cloned())
     }
 
     fn disk(&mut self, to: &FileName, _: Apart) -> New<'_> {

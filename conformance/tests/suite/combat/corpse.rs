@@ -1388,6 +1388,102 @@ fn after_a_refusal() {
         proposed(ours, who, later).install(&mut ours.world, &mut ours.files)
     };
 
+    // Save and mail permissions issued before the receipt must not
+    // survive it, whether the player is the giver or the recipient.
+    for death in [false, true] {
+        use game::last_corpse::settle;
+        use game::mail::Letters;
+        use game::player::away::Saves;
+        use rules::install::{Disk, install};
+
+        let mut ours = Ours::default();
+        let ann = login(&mut ours, "propann");
+        let key = FileName::of(b"PropaNN").unwrap();
+        let player = save_of(key.as_str());
+        let letters = letters_of(key.as_str());
+        ours.files.all.insert(letters, Vec::new());
+        let [mail, save, other_mail, other_save, later_mail, later_save] =
+            std::array::from_fn(|_| settle(&mut ours.world, &mut ours.files).unwrap());
+        let body = ours.new_corpse(ROOM, if death { "propann" } else { "Dan" }, "a ring");
+        let ring = ours.one("a ring");
+        if death {
+            ours.takes(ring, Place::Carried(ann));
+            let _ = put(&mut ours, ann, 0).unwrap();
+            ours.takes(ring, Place::Inside(body));
+        }
+        ours.is_kept(body).unwrap();
+        if !death {
+            ours.takes(ring, Place::Carried(ann));
+        }
+        let block = if death {
+            player.clone()
+        } else {
+            COPY.to_owned()
+        };
+        ours.files.fault = Some(Fault::Fails(block));
+        let next = proposed(&mut ours, ann, 1);
+        let expected = next.to_bytes().unwrap();
+        let result = next.install(&mut ours.world, &mut ours.files);
+        if death {
+            let failed = result.unwrap_err();
+            assert_eq!(
+                failed.why,
+                game::save::Why::Interrupted("Input/output error")
+            );
+            assert_eq!(failed.file, game::save::InFile::Unknown);
+            assert_ne!(ours.files.all[&player], expected);
+        } else {
+            let _ = result.unwrap();
+            assert_eq!(ours.files.all[&player], expected);
+        }
+        assert!(ours.copy().is_some());
+        // Remove the injected fault. Only the reservation can refuse access.
+        ours.files.fault = None;
+        let before = ours.files.all.clone();
+        let denied = Err("Input/output error");
+        assert_eq!(
+            ours.files.read(&key).map(drop),
+            denied,
+            "mail, death {death}"
+        );
+        assert_eq!(
+            ours.files.save_of(&key).map(drop),
+            denied,
+            "save, death {death}"
+        );
+        let refused = |mut disk: conformance::disk::New<'_>, file| {
+            let steps = [
+                disk.create(),
+                disk.write(b"wrong"),
+                disk.flush(),
+                disk.swap(),
+                disk.flush_folder(),
+            ];
+            assert_eq!(steps, [denied; 5], "{file}, death {death}");
+        };
+        refused(ours.files.disk(&key, mail), "mail");
+        refused(ours.files.new_save(&key, save), "save");
+        assert_eq!(ours.files.all, before);
+
+        // A shared prefix is insufficient to hold another player.
+        let other = FileName::of(b"propanna").unwrap();
+        let different = plain_character(other.as_str()).encode();
+        assert_eq!(ours.files.read(&other).unwrap(), None);
+        assert_eq!(ours.files.save_of(&other).unwrap(), None);
+        let _ = install(&mut ours.files.disk(&other, other_mail), &[]).unwrap();
+        let _ = install(&mut ours.files.new_save(&other, other_save), &different).unwrap();
+        assert_eq!(ours.files.read(&other).unwrap(), Some(Vec::new()));
+        assert_eq!(ours.files.save_of(&other).unwrap(), Some(different));
+
+        for _ in 0..2 {
+            assert_eq!(ours.restarts().is_some(), death);
+            assert_eq!(ours.files.read(&key).unwrap(), Some(Vec::new()));
+            assert_eq!(ours.files.save_of(&key).unwrap().as_ref(), Some(&expected));
+        }
+        let _ = install(&mut ours.files.disk(&key, later_mail), &[]).unwrap();
+        let _ = install(&mut ours.files.new_save(&key, later_save), &expected).unwrap();
+    }
+
     let mut ours = Ours::default();
     let ann = login(&mut ours, "propann");
     let ben = login(&mut ours, "propben");

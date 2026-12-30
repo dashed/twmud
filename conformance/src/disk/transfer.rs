@@ -146,11 +146,12 @@ impl Exchange for Pending<'_> {
 
 impl Files {
     pub(crate) fn free_name(&self, key: &str) -> Result<(), Reason> {
-        if self
-            .copy_receipt
-            .as_ref()
-            .is_some_and(|pending| pending.target == key || pending.source == key)
-        {
+        let Some(pending) = &self.copy_receipt else {
+            return Ok(());
+        };
+        let save = crate::mail::save_for_mailbox(key);
+        let key = save.as_deref().unwrap_or(key);
+        if pending.target == key || pending.source == key {
             return Err(BROKEN);
         }
         Ok(())

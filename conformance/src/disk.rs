@@ -99,6 +99,15 @@ pub struct New<'a> {
 }
 
 impl New<'_> {
+    /// An ordinary writer can be requested with permission obtained
+    /// before the transfer. Only the receipt writes its marked images.
+    fn available(&self) -> Result<(), &'static str> {
+        if self.mark.is_none() {
+            self.files.free_name(&self.name)?;
+        }
+        Ok(())
+    }
+
     fn replace(&mut self) {
         self.files.all.insert(self.name.clone(), self.new.clone());
         if let Some(mark) = self.mark {
@@ -116,6 +125,7 @@ impl Disk for New<'_> {
     type Error = &'static str;
 
     fn create(&mut self) -> Result<(), &'static str> {
+        self.available()?;
         self.files.begins(&self.name)?;
         if self.files.is_full {
             Err(FULL)
@@ -125,15 +135,17 @@ impl Disk for New<'_> {
     }
 
     fn write(&mut self, save: &[u8]) -> Result<(), &'static str> {
+        self.available()?;
         self.new = save.to_vec();
         Ok(())
     }
 
     fn flush(&mut self) -> Result<(), &'static str> {
-        Ok(())
+        self.available()
     }
 
     fn swap(&mut self) -> Result<(), &'static str> {
+        self.available()?;
         if let Some(Fault::SwapReported(of, swapped)) = &self.files.fault
             && self.name == *of
         {
@@ -159,6 +171,7 @@ impl Disk for New<'_> {
     }
 
     fn flush_folder(&mut self) -> Result<(), &'static str> {
+        self.available()?;
         match &self.files.fault {
             Some(Fault::IsNotFlushed(of)) if self.name.starts_with(of) => Err(BROKEN),
             _ => Ok(()),
