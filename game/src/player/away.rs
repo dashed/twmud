@@ -8,7 +8,7 @@
 
 use std::fmt;
 
-use rules::install::{Disk, Failed, Step};
+use rules::install::{Disk, Failed, Step, authority};
 
 use super::equipment::Equipment;
 use super::item;
@@ -30,19 +30,9 @@ use crate::world::live::{
 pub(super) struct Authority {
     world: WorldId,
     name: Option<FileName>,
-    kind: AuthorityKind,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum AuthorityKind {
-    Live {
-        actor: CharacterId,
-        revision: u64,
-    },
-    Offline {
-        version: FileVersion,
-        source: Option<Digest>,
-    },
+    draft: authority::Draft,
+    actor: Option<CharacterId>,
+    source: Option<Digest>,
 }
 
 impl Authority {
@@ -51,10 +41,11 @@ impl Authority {
         Self {
             world: world.save_world_id(),
             name: FileName::of(name),
-            kind: AuthorityKind::Live {
-                actor,
+            draft: authority::Draft::Live {
                 revision: world.live_save_revision(actor),
             },
+            actor: Some(actor),
+            source: None,
         }
     }
 
@@ -66,10 +57,9 @@ impl Authority {
         Self {
             world: world.save_world_id(),
             name,
-            kind: AuthorityKind::Offline {
-                version,
-                source: save.origin(),
-            },
+            draft: authority::Draft::Offline { version },
+            actor: None,
+            source: save.origin(),
         }
     }
 
@@ -79,19 +69,15 @@ impl Authority {
         live_revision: Option<u64>,
         digest: Option<Digest>,
     ) {
-        match &mut self.kind {
-            AuthorityKind::Live { revision, .. } => {
-                if let Some(next) = live_revision {
-                    *revision = next;
-                }
-            }
-            AuthorityKind::Offline {
-                version: current,
-                source,
-            } => {
-                *current = version;
-                *source = digest;
-            }
+        self.draft = authority::after_attempt(
+            self.draft,
+            authority::Outcome::Published {
+                version,
+                live_revision,
+            },
+        );
+        if matches!(self.draft, authority::Draft::Offline { .. }) {
+            self.source = digest;
         }
     }
 }
@@ -287,35 +273,68 @@ impl ToWrite {
         let Some(auth) = self.1.authority() else {
             return false;
         };
-        if auth.world != world.save_world_id() || auth.name.as_ref() != Some(name) {
-            return false;
-        }
+        let same_world = auth.world == world.save_world_id();
+        let same_name = auth.name.as_ref() == Some(name);
         let player = Name::saved(name.as_str().as_bytes().to_vec());
-        match auth.kind {
-            AuthorityKind::Live { actor, revision } => {
-                if world.find_player(&player) != Some(actor)
-                    || world.live_save_revision(actor) != revision
-                {
+        match auth.draft {
+            authority::Draft::Live { .. } => {
+                let found = world.find_player(&player);
+                let same_actor = auth.actor.is_some() && found == auth.actor;
+                let revision = found.map_or(0, |who| world.live_save_revision(who));
+                let pre = authority::Current::Live {
+                    same_actor,
+                    revision,
+                    inventory_matches: true,
+                };
+                if !authority::is_current(same_world, same_name, auth.draft, pre) {
                     return false;
                 }
-                self.packed()
-                    .is_some_and(|packed| packed.verify_live(world, &self.save().items).is_ok())
+                let inventory_matches = self
+                    .packed()
+                    .is_some_and(|packed| packed.verify_live(world, &self.save().items).is_ok());
+                authority::is_current(
+                    same_world,
+                    same_name,
+                    auth.draft,
+                    authority::Current::Live {
+                        same_actor,
+                        revision,
+                        inventory_matches,
+                    },
+                )
             }
-            AuthorityKind::Offline { version, source } => {
-                if world.find_player(&player).is_some() || world.file_save_version(name) != version
-                {
+            authority::Draft::Offline { .. } => {
+                let player_absent = world.find_player(&player).is_none();
+                let version = world.file_save_version(name);
+                let pre = authority::Current::Offline {
+                    player_absent,
+                    version,
+                    origin_matches: true,
+                };
+                if !authority::is_current(same_world, same_name, auth.draft, pre) {
                     return false;
                 }
-                if let Some(origin) = source
+                let origin_matches = if let Some(origin) = auth.source
                     && let Some(known) = world.file_save_digest(name)
                     && known != origin
                 {
-                    return matches!(
+                    matches!(
                         files.save_of(ToRead(name)),
                         Ok(Some(bytes)) if Digest::of(&bytes) == origin
-                    );
-                }
-                true
+                    )
+                } else {
+                    true
+                };
+                authority::is_current(
+                    same_world,
+                    same_name,
+                    auth.draft,
+                    authority::Current::Offline {
+                        player_absent,
+                        version,
+                        origin_matches,
+                    },
+                )
             }
         }
     }

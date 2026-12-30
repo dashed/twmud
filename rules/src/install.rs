@@ -152,6 +152,7 @@ pub trait Removal {
     fn flush_unlinked(&mut self) -> Result<(), Self::Error>;
 }
 
+pub mod authority;
 pub mod collection;
 pub mod handover;
 

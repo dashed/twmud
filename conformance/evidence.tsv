@@ -1383,6 +1383,8 @@ corpses	proof	lean	rules::install::handover::every_attempt_keeps_the_owner	prove
 corpses	proof	lean	rules::install::handover::skipping_the_source_change_is_noticed	refuted(rules::install::handover::every_attempt_keeps_the_owner)	linux
 saves	proof	lean	rules::install::collection::each_attempt_keeps_its_cause	proved	linux
 saves	proof	lean	rules::install::collection::swapping_the_two_causes_is_noticed	refuted(rules::install::collection::each_attempt_keeps_its_cause)	linux
+saves	proof	lean	rules::install::authority::only_current_draft_is_authorized	proved	linux
+saves	proof	lean	rules::install::authority::ignoring_the_revision_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
 corpses	proof	lean	rules::install::handover::only_a_pending_pickup_can_continue	proved	linux
 corpses	proof	lean	rules::install::handover::retaining_a_released_source_is_noticed	refuted(rules::install::handover::only_a_pending_pickup_can_continue)	linux
 letters	proof	kani	game::player::saving::proofs::one_recipient_at_a_time	proved	linux
