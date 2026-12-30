@@ -18,7 +18,7 @@ command	score	16	do_score	Dead	0	-	sc	-	rust	game::a_race_that_is_not_for_player
 command	say	17	do_say	Resting	0	-	sa	-	rust	stories::commands_do_the_same sweep	-
 command	shout	18	do_comm	Resting	2	-	sh	-	rust	stories::the_other_names_do_the_same sweep	-
 command	tell	19	do_tell	Resting	0	-	t	-	rust	stories::commands_do_the_same sweep	-
-command	inventory	20	do_inventory	Dead	0	-	i	-	unobserved	sweep	-
+command	inventory	20	do_inventory	Dead	0	-	i	-	rust	stories::an_auction_ends_the_same sweep	-
 command	qui	21	do_qui	Dead	0	-	q	-	rust	stories::commands_do_the_same sweep	-
 command	bounce	22	do_action	Standing	0	-	b	-	rust	stories::the_other_names_do_the_same	-
 command	smile	23	do_action	Resting	0	-	sm	-	rust	stories::the_other_names_do_the_same	-
@@ -61,7 +61,7 @@ command	list	59	do_not_here	Standing	0	-	li	-	rust	stories::the_other_names_do_t
 command	drop	60	do_drop	Resting	0	-	dro	-	rust	game::the_avatar_of_mallune_takes_her_three_items_or_none stories::commands_do_the_same sweep	-
 command	goto	61	do_goto	Sleeping	0	general	go	-	rust	game::a_god_creates_rooms_only_inside_the_world stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	weather	62	do_weather	Resting	0	-	weat	-	rust	stories::commands_do_the_same sweep	-
-command	read	63	do_read	Resting	0	-	rea	-	unobserved	sweep	-
+command	read	63	do_read	Resting	0	-	rea	-	rust	stories::commands_do_the_same sweep	-
 command	pour	64	do_pour	Standing	0	-	po	-	unobserved	sweep	-
 command	grab	65	do_grab	Resting	0	-	gra	-	rust	stories::commands_do_the_same sweep	-
 command	remove	66	do_remove	Resting	0	-	rem	-	rust	effects::a_flag_stays_while_something_gives_it stories::commands_do_the_same sweep	-
@@ -147,7 +147,7 @@ command	wiggle	145	do_action	Standing	0	-	wig	-	rust	stories::the_other_names_do
 command	wink	146	do_action	Resting	0	-	win	-	rust	stories::the_other_names_do_the_same	-
 command	yawn	147	do_action	Resting	0	-	y	-	rust	stories::the_other_names_do_the_same	-
 command	snowball	148	do_action	Standing	0	-	snow	-	rust	stories::the_other_names_do_the_same	-
-command	write	149	do_write	Standing	1	-	wr	-	unobserved	sweep	-
+command	write	149	do_write	Standing	1	-	wr	-	rust	stories::commands_do_the_same sweep	-
 command	hold	150	do_grab	Resting	1	-	ho	-	rust	stories::commands_do_the_same	-
 command	flee	151	do_flee	Fighting	1	-	fle	-	unobserved	sweep	-
 command	sneak	152	do_sneak	Standing	1	-	snea	-	unobserved	sweep	-
@@ -170,7 +170,7 @@ command	info	168	do_info	Sleeping	0	-	inf	-	unobserved	sweep	-
 command	'	169	do_say	Resting	0	-	'	-	rust	stories::the_other_names_do_the_same	-
 command	practise	170	do_practice	Resting	1	-	practis	-	unobserved	-	-
 command	curse	171	do_action	Resting	0	-	curs	-	rust	stories::the_other_names_do_the_same	-
-command	use	172	do_use	Sitting	1	-	us	-	unobserved	sweep	-
+command	use	172	do_use	Sitting	1	-	us	-	rust	stories::commands_do_the_same stories::skills_do_the_same sweep	-
 command	where	173	do_where	Dead	1	-	whe	-	unobserved	sweep	-
 command	levels	174	do_levels	Dead	0	-	lev	-	unobserved	sweep	-
 command	reroll	175	do_reroll	Dead	0	high	rer	-	unobserved	sweep	-
@@ -204,8 +204,8 @@ command	group	202	do_group	Resting	1	-	grou	-	unobserved	sweep	-
 command	restore	203	do_restore	Dead	0	restore	resto	-	unobserved	sweep	-
 command	return	204	do_return	Standing	0	-	ret	-	unobserved	sweep	-
 command	switch	205	do_switch	Dead	0	switch	sw	-	unobserved	sweep	-
-command	quaff	206	do_quaff	Resting	0	-	qua	-	unobserved	sweep	-
-command	recite	207	do_recite	Standing	0	-	rec	-	unobserved	sweep	-
+command	quaff	206	do_quaff	Resting	0	-	qua	-	rust	stories::commands_do_the_same sweep	-
+command	recite	207	do_recite	Standing	0	-	rec	-	rust	stories::commands_do_the_same sweep	-
 command	users	208	do_users	Dead	0	general	user	-	unobserved	sweep	-
 command	pose	209	do_pose	Standing	0	-	pos	-	unobserved	sweep	-
 command	noshout	210	do_noshout	Sleeping	0	noshout	nos	-	unobserved	sweep	-
@@ -557,7 +557,7 @@ command	mkick	552	do_mkick	Fighting	0	-	mk	-	unobserved	sweep	-
 command	lose	553	do_lose	Standing	0	-	los	-	unobserved	sweep	-
 command	opstat	554	do_opstat	Dead	0	-	ops	-	unobserved	sweep	-
 command	rpstat	555	do_rpstat	Dead	0	-	rpst	-	unobserved	sweep	-
-command	gold	556	do_gold	Sleeping	0	-	gol	-	unobserved	sweep	-
+command	gold	556	do_gold	Sleeping	0	-	gol	-	rust	stories::an_auction_ends_the_same sweep	-
 command	affects	557	do_affect	Dead	0	-	aff	-	unobserved	sweep	-
 command	summon	558	do_plrtog	Dead	0	-	sum	-	rust	stories::the_other_names_do_the_same	-
 command	find	559	do_find	Dead	0	general	fin	-	unobserved	sweep	-
