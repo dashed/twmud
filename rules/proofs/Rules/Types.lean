@@ -567,6 +567,13 @@ def install.collection.retry.closure (T : Type _) (Clause0_Error : Type _)
   (Clause0_ActionError : Type _) :=
   install.collection.Owner
 
+/-- [rules::install::collection::Failures]
+
+    Visibility: public -/
+structure install.collection.Failures (E : Type _) (A : Type _) where
+  first : install.collection.Unfinished E A
+  again : install.collection.Unfinished E A
+
 /-- Trait declaration: [rules::install::handover::Files]
 
     Visibility: public -/

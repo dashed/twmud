@@ -7,7 +7,6 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use rules::install::Disk;
-use rules::install::collection::{self, ErrorOf, Owner, Transfer};
 use rules::name::FileName;
 
 use super::{Place, flush_folder_of, inode, regular, remove};
@@ -152,19 +151,6 @@ impl Candidate {
         // A previous attempt can have stopped before flushing either folder.
         remove(&self.alias)?;
         remove(&self.place.new).map(drop)
-    }
-}
-
-pub(super) type ResultOf<T> = Result<(Owner, Option<ErrorOf<T>>), (ErrorOf<T>, ErrorOf<T>)>;
-
-pub(super) fn settle<T: Transfer>(disk: &mut T, installed: bool) -> ResultOf<T> {
-    let first = match collection::finish(disk, installed) {
-        Ok(owner) => return Ok((owner, None)),
-        Err(why) => why,
-    };
-    match collection::retry(disk, installed, &first) {
-        Ok(owner) => Ok((owner, Some(first))),
-        Err(why) => Err((first, why)),
     }
 }
 

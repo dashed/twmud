@@ -8,11 +8,11 @@ namespace rules.install.handover
 -- operation pins the files even though there is nothing left to clean.
 theorem retaining_a_released_source_is_noticed : ¬ OnlyAPendingPickupCanContinue := by
   intro keeps
-  have wrong : retain_pickup (rechecked true true .clear () ()) [] (.Action ()) true =
+  have wrong : retain_pickup (rechecked true true .clear () ()) [] ⟨.Checking (), .Action ()⟩ true =
       (ok (.Ok (some ()), [.pin, .source, .player]) : Checked Unit Unit) := by
     simp only [retain_pickup, rechecked, checkAt]
     follow_pair <;> rfl
-  have bad := wrong.symm.trans (keeps.1 Unit Unit (.Action ()) true true true .clear () ())
+  have bad := wrong.symm.trans (keeps.1 Unit Unit (.Checking ()) (.Action ()) true true true .clear () ())
   have impossible := Result.ok_injective bad
   cases impossible
 

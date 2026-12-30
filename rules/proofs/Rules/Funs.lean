@@ -10511,6 +10511,69 @@ def install.collection.retry
           residual
       ok (r2, disk1)
 
+/-- [rules::install::collection::{impl core::fmt::Debug for rules::install::collection::Failures<E, A>}::fmt]:
+
+    Visibility: public -/
+def install.collection.Failures.Insts.CoreFmtDebug.fmt
+  {E : Type _} {A : Type _} (corefmtDebugInst : core.fmt.Debug E)
+  (corefmtDebugInst1 : core.fmt.Debug A)
+  (self : install.collection.Failures E A) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (install.collection.Unfinished.Insts.CoreFmtDebug corefmtDebugInst
+      corefmtDebugInst1) self.first
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared
+      (install.collection.Unfinished.Insts.CoreFmtDebug corefmtDebugInst
+      corefmtDebugInst1)) self.again
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Failures first again") dyn dyn1
+
+/-- Trait implementation: [rules::install::collection::{impl core::fmt::Debug for rules::install::collection::Failures<E, A>}]
+ -/
+@[reducible]
+def install.collection.Failures.Insts.CoreFmtDebug {E : Type _} {A : Type _}
+  (corefmtDebugInst : core.fmt.Debug E) (corefmtDebugInst1 : core.fmt.Debug A)
+  : core.fmt.Debug (install.collection.Failures E A) := {
+  fmt := install.collection.Failures.Insts.CoreFmtDebug.fmt corefmtDebugInst
+    corefmtDebugInst1
+}
+
+/-- [rules::install::collection::{rules::install::collection::Failures<E, A>}::into_causes]:
+
+    Visibility: public -/
+def install.collection.Failures.into_causes
+  {E : Type _} {A : Type _} (self : install.collection.Failures E A) :
+  Result ((install.collection.Unfinished E A) × (install.collection.Unfinished
+    E A))
+  := do
+  ok (self.first, self.again)
+
+/-- [rules::install::collection::settle]:
+
+    Visibility: public -/
+def install.collection.settle
+  {T : Type _} {Clause0_Error : Type _} {Clause0_ActionError : Type _}
+  (TransferInst : install.collection.Transfer T Clause0_Error
+  Clause0_ActionError) (disk : T) (installed : Bool) :
+  Result ((core.result.Result (install.collection.Owner × (Option
+    (install.collection.Unfinished Clause0_Error Clause0_ActionError)))
+    (install.collection.Failures Clause0_Error Clause0_ActionError)) × T)
+  := do
+  let (r, disk1) ← install.collection.finish TransferInst disk installed
+  match r with
+  | core.result.Result.Ok owner =>
+    ok (core.result.Result.Ok (owner, none), disk1)
+  | core.result.Result.Err why =>
+    let (r1, disk2) ←
+      install.collection.retry TransferInst disk1 installed why
+    match r1 with
+    | core.result.Result.Ok owner =>
+      ok (core.result.Result.Ok (owner, some why), disk2)
+    | core.result.Result.Err again =>
+      ok (core.result.Result.Err { first := why, again }, disk2)
+
 /-- [rules::install::handover::{impl rules::install::collection::Transfer<Clause0_Error, Clause0_Error> for rules::install::handover::Pair<T>}::retire]:
 
     Visibility: public -/
@@ -10638,7 +10701,7 @@ def install.handover.Retained.handles
 def install.handover.retain_pickup
   {C : Type _} {A : Type _} {Clause0_Error : Type _} {Clause0_Handles : Type _}
   (CleanupInst : install.handover.Cleanup C Clause0_Error Clause0_Handles)
-  (disk : C) (again : install.collection.Unfinished Clause0_Error A)
+  (disk : C) (failed : install.collection.Failures Clause0_Error A)
   (owed : Bool) :
   Result ((core.result.Result (Option (install.handover.Retained
     Clause0_Handles)) Clause0_Error) × C)
@@ -10646,7 +10709,7 @@ def install.handover.retain_pickup
   if owed
   then
     let b ←
-      match again with
+      match failed.again with
       | install.collection.Unfinished.Checking _ => ok false
       | install.collection.Unfinished.MissingReceipt => ok false
       | install.collection.Unfinished.Action _ => ok true

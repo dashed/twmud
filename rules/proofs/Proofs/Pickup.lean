@@ -7,9 +7,9 @@ namespace rules.install.handover
 
 -- Reduce the Rust checks only. The previous decision is proved separately
 -- by the translation of Pair, and the two public names are checked afresh.
-private theorem reads (E H : Type) (why : Unfinished E E) (owed published released : Bool)
+private theorem reads (E H : Type) (first why : Unfinished E E) (owed published released : Bool)
     (stop : Check) (err : E) (pin : H) :
-    retain_pickup (rechecked published released stop err pin) [] why owed =
+    retain_pickup (rechecked published released stop err pin) [] ⟨first, why⟩ owed =
       grant why owed published released stop err pin := by
   cases why with
   | Action _ =>

@@ -78,7 +78,8 @@ fn transfer(input: &Path, dir: &Path, retry: bool) {
             panic!("the transfer did not retain the player");
         };
         assert!(pending.prepared.is_none());
-        for cause in [pending.first, pending.again] {
+        let (first, again) = pending.failures.into_causes();
+        for cause in [first, again] {
             let Unfinished::Action(error) = cause else {
                 panic!("expected an error changing the source");
             };

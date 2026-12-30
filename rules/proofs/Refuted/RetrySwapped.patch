@@ -1,0 +1,9 @@
+--- a/src/install/collection.rs
++++ b/src/install/collection.rs
+@@ -105,5 +105,5 @@
+     match retry(disk, installed, &first) {
+         Ok(owner) => Ok((owner, Some(first))),
+-        Err(again) => Err(Failures { first, again }),
++        Err(again) => Err(Failures { first: again, again: first }),
+     }
+ }
