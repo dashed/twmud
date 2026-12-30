@@ -58,6 +58,36 @@ locked=(--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges
 check_template() {
   docker run --rm --network none "${locked[@]}" -i --workdir /game --entrypoint sh "$1" -s \
     < container/check-template.sh
+  # Check the package before any trial data is mounted. A normal lookup
+  # must discard a draft. An incomplete decision must stop before lookup.
+  [[ $(docker image inspect -f '{{json .Config.Entrypoint}}' "$1") == '["tw"]' ]]
+  docker run --rm --network none "${locked[@]}" --entrypoint sh "$1" -euc '
+    test "$(command -v tw)" = /usr/local/bin/tw
+    lookup() {
+      status=0
+      reason=$(tw make-god Nobody --dir "$root" 2>&1) || status=$?
+      test "$status" = 1
+      test "$reason" = "tw: $1"
+    }
+    for leaf in .giving-draft-save-ann-ben .giving-kept-save-ann-ben .deleting; do
+      root=$(mktemp -d /tmp/tw-handoff.XXXXXXXX)
+      players=$root/lib/players.d
+      mkdir -p "$players/a" "$players/b"
+      file=$players/$leaf
+      : > "$file"
+      if test "$leaf" = .giving-draft-save-ann-ben; then
+        lookup "there is no character called nobody in $players"
+        if test -e "$file" || test -L "$file"; then
+          echo "the draft is still pending" >&2
+          exit 1
+        fi
+      else
+        before=$(stat -c %d:%i:%h:%s "$file")
+        lookup "finishing an interrupted transfer between two files: unexpected delivery receipt"
+        test "$(stat -c %d:%i:%h:%s "$file")" = "$before"
+      fi
+    done
+  '
 }
 check_template "$image"
 if [[ -n $rehearsal ]]; then check_template "$trial"; fi

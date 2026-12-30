@@ -19,6 +19,30 @@ played_pair() {
     "$revision" "$1" "$2" "$archive" "$rollback"
 }
 
+# The same launcher recovers the directory before either game can read it.
+# Require the packaged entry point and the expected child before mounting
+# a volume. The process check below repeats the comparison on the live pair.
+read_launcher() {
+  local game=$1 child=$2
+  [[ $(docker image inspect -f '{{json .Config.Entrypoint}}' "$game") == '["tw"]' ]] || return 1
+  docker run --rm --network none "${locked[@]}" --entrypoint sh "$game" -euc '
+    test "$(command -v tw)" = /usr/local/bin/tw
+    test "$TW_SERVER" = "$1"
+    test -x "$1"
+    exec cat /usr/local/bin/tw
+  ' sh "$child"
+}
+
+check_executables() {
+  local role=$1 launcher=$2 child=$3
+  [[ $(sha256sum < "$package/linux/tw") == "$launcher  -" ]] || return 1
+  case $role in
+    reference) [[ $child == "$cpp_game" ]] ;;
+    candidate) [[ $(sha256sum < "$package/linux/server") == "$child  -" ]] ;;
+    *) return 1 ;;
+  esac
+}
+
 prepare_rehearsal() {
   [[ $(uname -s) == Linux && -z ${PYTHONOPTIMIZE:-} ]]
   [[ $(docker image inspect -f '{{.Id}}' "$image") == "$image" ]]
@@ -39,9 +63,15 @@ prepare_rehearsal() {
   rollback=$(sha256sum < "$package/rollback.tar.zst")
   rollback=${rollback%% *}
   [[ $archive != "$rollback" ]]
-  local -a unpack=(docker run --rm --network none "${locked[@]}" --entrypoint cat "$trial")
-  "${unpack[@]}" /usr/local/bin/tw > "$package/linux/tw"
-  "${unpack[@]}" /usr/local/bin/rust-server > "$package/linux/server"
+  read_launcher "$trial" /usr/local/bin/rust-server > "$package/linux/tw"
+  read_launcher "$image" /usr/local/bin/thievesworld | cmp - "$package/linux/tw"
+  local -a unpack=(docker run --rm --network none "${locked[@]}" --entrypoint cat)
+  "${unpack[@]}" "$trial" /usr/local/bin/rust-server > "$package/linux/server"
+  "${unpack[@]}" "$image" /usr/local/bin/thievesworld > "$package/linux/thievesworld"
+  [[ -s $package/linux/thievesworld ]]
+  cpp_game=$(sha256sum < "$package/linux/thievesworld")
+  cpp_game=${cpp_game%% *}
+  [[ $cpp_game =~ ^[0-9a-f]{64}$ && $(sha256sum < "$package/linux/server") != "$cpp_game  -" ]]
   chmod 755 "$package/linux/tw" "$package/linux/server"
   [[ -s $package/linux/tw && -s $package/linux/server ]]
   # Identify the role of each fresh game and keep its actual container ID for the report.
@@ -51,6 +81,9 @@ prepare_rehearsal() {
   replacement=
   paired=no
   crashed=no
+  handoff=
+  recovered=
+  checked_return=
 }
 
 # The owner check gives us exactly the two PIDs holding the synthetic trial's lock.
@@ -68,10 +101,9 @@ observe_game() {
   second=${actual#*$'\n'}
   second=${second%% *}
   [[ $first =~ ^[0-9a-f]{64}$ && $second =~ ^[0-9a-f]{64}$ ]]
-  if [[ $image == "$trial" ]]; then
-    role=candidate
-    [[ $(sha256sum < "$package/linux/tw") == "$first  -" ]]
-    [[ $(sha256sum < "$package/linux/server") == "$second  -" ]]
+  if [[ $image == "$trial" ]]; then role=candidate; fi
+  check_executables "$role" "$first" "$second"
+  if [[ $role == candidate ]]; then
     case $phase in
       change) replacement=$container ;;
       crash|reboot|returned|again|generated|continued|new|reopened)
@@ -82,8 +114,73 @@ observe_game() {
     esac
     receipts+=("$(played_pair "$first" "$second")")
   fi
+  if [[ $role == reference && $phase == kept ]]; then
+    [[ $recovered == "$held" ]]
+    checked_return="return-tw=sha256:$first return-server=sha256:$second"
+  fi
   stages+=("$role/$phase")
   printf '%s\t%s\t%s\t%s\t%s\n' "$role/$phase" "$container" "$image" "$first" "$second" >> "$rehearsal/images"
+}
+
+# Recreate the step between installing two saves, using only the two
+# players just saved by the candidate on the disposable volume. The
+# earlier copy of Dockhand still has the old alias.
+interrupt_delivery() {
+  local image=$trial
+  handoff=$(offline '
+    exec 9</data/trial/tw.lock
+    flock -n 9
+    exec 8</data/seed/tw.lock
+    flock -n 8
+    cd /data/trial/lib/players.d
+    old=/data/seed/lib/players.d/d/dockhand
+    first=d/dockhand
+    second=d/dockbell
+    kept=.giving-kept-save-dockhand-dockbell
+    for save in "$old" "$first" "$second"; do
+      test -s "$save"
+      test ! -L "$save"
+      test "$(stat -c %h "$save")" = 1
+    done
+    test "$(sha256sum < "$first")" != "$(sha256sum < "$old")"
+    sha256sum "$first" "$second"
+    for path in "$first.prior" "$first.giving" "$kept" .incoming; do
+      test ! -e "$path"
+      test ! -L "$path"
+    done
+    cp -p "$old" "$first.prior"
+    ln "$first" "$kept"
+    ln "$kept" "$first.giving"
+    ln "$second" .incoming
+    mv -T "$first.prior" "$first"
+    test "$kept" -ef "$first.giving"
+    test .incoming -ef "$second"
+    cmp -s "$old" "$first"
+    sync -f .
+  ')
+  [[ -n $handoff ]]
+}
+
+# Before the first login on the reference. The same two processes must
+# still hold the directory as when the game reported ready.
+check_delivery() {
+  local dir=$1 child=$2 held=$3 opened
+  [[ $dir == /data/trial && $image != "$trial" && -z $recovered ]]
+  opened=$(docker exec "$name-game" sh -euc '
+    cd "$1/lib/players.d"
+    for file in .giving-kept-save-dockhand-dockbell d/dockhand.giving .incoming; do
+      test ! -e "$file"
+      test ! -L "$file"
+    done
+    for save in d/dockhand d/dockbell; do
+      test ! -L "$save"
+      test "$(stat -c %h "$save")" = 1
+    done
+    sha256sum d/dockhand d/dockbell
+  ' sh "$dir")
+  [[ $opened == "$handoff" && -n $opened ]]
+  [[ $(owner "$dir" "$child") == "$held" ]]
+  recovered=$held
 }
 
 # Only in the stopped copy on the trial volume. The second player was just
@@ -145,7 +242,7 @@ complete_rehearsal() {
     candidate/new candidate/reopened
   )
   [[ "${stages[*]}" == "${expected[*]}" ]]
-  [[ ${#receipts[@]} == 10 && $crashed == yes ]]
+  [[ ${#receipts[@]} == 10 && $crashed == yes && -n $recovered ]]
   local observation
   for observation in "${receipts[@]}"; do
     [[ $observation == "${receipts[0]}" ]]
@@ -155,7 +252,8 @@ complete_rehearsal() {
   [[ $(< "$pending/commit") == "$revision" && $(< "$pending/system") == linux ]]
   printf 'rehearsal\tlinux/launch\t%s\n' "${receipts[0]}" > "$pending/played.tsv"
   printf 'rehearsal\tlinux/replacement\t%s\n' "${receipts[3]}" >> "$pending/played.tsv"
-  printf 'rehearsal\tlinux/rollback\t%s\n' "${receipts[4]}" >> "$pending/played.tsv"
+  [[ -n $checked_return ]]
+  printf 'rehearsal\tlinux/rollback\t%s %s\n' "${receipts[4]}" "$checked_return" >> "$pending/played.tsv"
   [[ $paused_status == 75 && $paused == /data/restored.partial.* ]]
   printf 'rehearsal\tlinux/resume\t%s\n' "${receipts[5]}" >> "$pending/played.tsv"
   printf 'rehearsal\tlinux/future\t%s\n' "${receipts[5]}" >> "$pending/played.tsv"

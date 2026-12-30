@@ -80,9 +80,8 @@ timing_identity() {
   second=${actual#*$'\n'}
   second=${second%% *}
   [[ $first =~ ^[0-9a-f]{64}$ && $second =~ ^[0-9a-f]{64}$ ]]
+  check_executables "$role" "$first" "$second"
   if [[ $role == candidate ]]; then
-    [[ $(sha256sum < "$package/linux/tw") == "$first  -" ]]
-    [[ $(sha256sum < "$package/linux/server") == "$second  -" ]]
     [[ "${receipts[0]}" == "$(played_pair "$first" "$second")" ]]
   fi
   local stamp="$game $container $ids $first $second"
