@@ -461,13 +461,19 @@ fn a_rehearsal_needs_the_package_that_was_played() {
     fs::write(files.join("image.tar.zst"), b"abc").unwrap();
     fs::write(files.join("rollback.tar.zst"), b"previous").unwrap();
 
+    let fallback = files.join("linux/thievesworld");
+    fs::write(&fallback, b"reference game").unwrap();
+    let cpp = digest(&fallback).unwrap();
     let receipts = |system: On, phases: &[&str], suffix: &str| {
         let dir = files.join(system.to_string());
         let tw = digest(&dir.join("tw")).unwrap();
         let server = digest(&dir.join("server")).unwrap();
         let mut text = String::new();
         for phase in phases {
-            let what = format!("{commit} tw={tw} server={server}{suffix}");
+            let mut what = format!("{commit} tw={tw} server={server}{suffix}");
+            if *phase == "rollback" {
+                what += &format!(" return-tw={tw} return-server={cpp}");
+            }
             text += &format!("rehearsal\t{system}/{phase}\t{what}\n");
         }
         let mut ran = log("rehearsal.tsv", &text).unwrap();
@@ -515,6 +521,27 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         review(&files, commit, rows, &[], runs).unwrap().0
     };
     assert_eq!(check(&pair, &both), Vec::<String>::new());
+    // A successful return to Rust cannot stand in for the preceding
+    // launch. That launch must have used the same supervisor.
+    let index = both[0]
+        .1
+        .iter()
+        .position(|(id, _)| id.name == "linux/rollback")
+        .unwrap();
+    let Outcome::As(played) = &both[0].1[index].1 else {
+        panic!()
+    };
+    let (prior, _) = played.split_once(" return-tw=").unwrap();
+    for incomplete in [
+        prior.to_owned(),
+        format!("{prior} return-tw={archive} return-server={cpp}"),
+    ] {
+        let mut bad = both.clone();
+        bad[0].1[index].1 = Outcome::As(incomplete);
+        let wrong = check(&pair, &bad);
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert!(wrong[0].contains("linux/rollback"), "{wrong:?}");
+    }
     let mut twice = both.clone();
     twice[0].1.push(both[0].1[0].clone());
     let wrong = check(&pair, &twice);
@@ -547,6 +574,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         ("linux/tw", "linux/reboot"),
         ("image.tar.zst", "linux/replacement"),
         ("rollback.tar.zst", "linux/rollback"),
+        ("linux/thievesworld", "linux/rollback"),
         ("macos/tw", "macos/recording"),
         ("macos/server", "macos/launch"),
     ] {
@@ -556,6 +584,21 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         assert!(wrong.iter().any(|why| why.contains(phase)), "{wrong:?}");
         fs::write(files.join(file), original).unwrap();
     }
+    for target in ["linux/thievesworld", "linux/server", "macos/server"] {
+        let path = files.join(target);
+        let original = fs::read(&path).unwrap();
+        fs::copy(path.with_file_name("tw"), &path).unwrap();
+        let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
+        assert!(refusal.contains("launcher must differ"), "{refusal}");
+        fs::write(&path, original).unwrap();
+    }
+    fs::copy(files.join("linux/server"), &fallback).unwrap();
+    let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
+    assert!(refusal.contains("same server"), "{refusal}");
+    fs::remove_file(&fallback).unwrap();
+    let absent = review(&files, commit, &pair, &[], &both).unwrap_err();
+    assert!(absent.contains("linux/thievesworld"), "{absent}");
+    fs::write(&fallback, b"reference game").unwrap();
     fs::write(files.join("rollback.tar.zst"), b"abc").unwrap();
     let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
     assert!(refusal.contains("same image"), "{refusal}");
