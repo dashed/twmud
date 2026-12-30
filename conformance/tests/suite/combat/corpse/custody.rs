@@ -182,17 +182,40 @@ struct Recording<'a> {
     folder: Option<PathBuf>,
     publish: Option<usize>,
     replace: Option<usize>,
+    clean: Option<usize>,
+    refused: Option<usize>,
     synced: bool,
 }
 
-impl Recording<'_> {
+impl<'a> Recording<'a> {
+    fn begin(lib: &Path, kind: &'a str, main: &Path, body: &Path) -> Self {
+        Self {
+            kind,
+            names: Names::new(lib, kind, main, body),
+            lines: vec![
+                json!({"state": {"mode": "open", "kind": kind}}),
+                json!({"action": "Begin", "state": {"mode": "writing"}}),
+            ],
+            folder: None,
+            publish: None,
+            replace: None,
+            clean: None,
+            refused: None,
+            synced: false,
+        }
+    }
+
     fn interrupt(&mut self) {
         self.lines
             .push(json!({"action": "Interrupt", "state": {"mode": "recovery"}}));
     }
 
     fn read(&mut self, ops: &[Value]) {
-        for (index, row) in ops.iter().enumerate() {
+        self.after(ops, 0);
+    }
+
+    fn after(&mut self, ops: &[Value], consumed: usize) {
+        for (index, row) in ops.iter().enumerate().skip(consumed) {
             assert_eq!(row["n"], index + 1);
             let op = match row["op"].as_str().unwrap() {
                 "unlinkat" => "unlink",
@@ -206,7 +229,16 @@ impl Recording<'_> {
                 return;
             }
             if !row["ok"].as_bool().unwrap() {
-                if op == "unlink" && a == self.names.source {
+                if self.names.event(op, a, b) == Some("Clean") {
+                    assert_eq!(
+                        op,
+                        match self.kind {
+                            "empty" => "unlink",
+                            "taking" => "rename",
+                            _ => panic!("unexpected failure on death"),
+                        }
+                    );
+                    self.refused = Some(index + 1);
                     self.lines.push(json!({"action": "Refusal", "state": {
                         "removed": false, "owed": true,
                     }}));
@@ -249,6 +281,9 @@ impl Recording<'_> {
                 }
                 if action == "Publish" {
                     assert!(self.publish.replace(index + 1).is_none());
+                }
+                if action == "Clean" {
+                    assert!(self.clean.replace(index + 1).is_none());
                 }
                 if action == "Replace" {
                     assert!(self.replace.replace(index + 1).is_none());
@@ -317,7 +352,16 @@ fn observe(
     let wrong = update.is_some_and(|(name, _)| name != "Ann");
     let cleanup = matches!(update, Some((_, None)));
     let mut at = 0;
-    for cut in 0..if wrong || cleanup { 1 } else { 3 } {
+    // Fail the same operation that actually changed the source in the
+    // uninterrupted run. Exercise both an ordinary partial pickup and
+    // the final unlink after the holder asks for cleanup alone.
+    let mut clean_at = None;
+    let probe = kind == "taking" || (cleanup && !wrong);
+    let count = if wrong || cleanup { 1 } else { 3 };
+    for (cut, retry) in (0..count)
+        .map(|cut| (cut, false))
+        .chain(probe.then_some((0, true)))
+    {
         let root = scratch("handover").canonicalize().unwrap();
         let lib = root.join("lib");
         let main = Place::of_player(&lib, "ann").name;
@@ -330,18 +374,7 @@ fn observe(
         if let Some(initial) = before {
             fs::write(&body, initial).unwrap();
         }
-        let mut steps = Recording {
-            kind,
-            names: Names::new(&lib, kind, &main, &body),
-            lines: vec![
-                json!({"state": {"mode": "open", "kind": kind}}),
-                json!({"action": "Begin", "state": {"mode": "writing"}}),
-            ],
-            folder: None,
-            publish: None,
-            replace: None,
-            synced: false,
-        };
+        let mut steps = Recording::begin(&lib, kind, &main, &body);
         let program = |source: &Path, mode: &str, events: &Path| {
             let mut child = Command::new(env!("CARGO_BIN_EXE_prepare"));
             child.args([source, &root]).arg(mode).current_dir(&lib);
@@ -349,7 +382,10 @@ fn observe(
             child.env("FILEOPS_LINKS", "1");
             child
         };
-        let mut child = program(&sample, "transfer", &log);
+        let mut child = program(&sample, if retry { "retry" } else { "transfer" }, &log);
+        if retry {
+            fileops::Fault::Fails(clean_at.unwrap()).give(&mut child);
+        }
         if update.is_some() {
             child.env("FILEOPS_REFUSE_PAIR", &body);
         }
@@ -374,40 +410,86 @@ fn observe(
             "{status}: {}",
             String::from_utf8_lossy(&reply.stderr)
         );
-        let claim: &[u8] = if update.is_some() { b"held\n" } else { b"" };
-        assert_eq!(reply.stdout, claim);
         let events = fileops::read(&log);
-        steps.read(&events);
+        let mut replies = std::str::from_utf8(&reply.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| {
+                let (reply, count) = line.split_once(' ').unwrap();
+                (reply, count.parse::<usize>().unwrap())
+            });
+        let mut consumed = 0;
+        if update.is_some() {
+            let ("held", n) = replies.next().unwrap() else {
+                panic!("no cleanup grant")
+            };
+            consumed = n;
+            steps.read(&events[..consumed]);
+            assert_eq!(steps.lines.last().unwrap()["action"], "Refusal");
+            steps
+                .lines
+                .push(json!({"action": "Grant", "state": {"refused": "held"}}));
+            if cleanup && !wrong {
+                let ("release", n) = replies.next().unwrap() else {
+                    panic!("no cleanup call")
+                };
+                assert!(n >= consumed);
+                steps.after(&events[..n], consumed);
+                assert_eq!(steps.lines.last().unwrap()["action"], "Grant");
+                consumed = n;
+                steps
+                    .lines
+                    .push(json!({"action": "Release", "state": {"refused": "none"}}));
+            }
+        }
+        let start = steps.lines.len();
+        steps.after(&events, consumed);
+        if update.is_some() {
+            let next = steps.lines.get(start).and_then(|v| v["action"].as_str());
+            if wrong {
+                assert_eq!(next, None);
+            } else if cleanup {
+                assert_eq!(
+                    next,
+                    Some(if retry { "Refusal" } else { "Clean" }),
+                    "only cleanup may follow release"
+                );
+            } else {
+                assert_eq!(next, Some("Propose"));
+            }
+        }
+        // Every returned result follows the last file operation. In
+        // particular a killed writer cannot have reported settlement.
+        let (reported, retried) = if status.success() {
+            let (outcome, n) = replies.next().unwrap();
+            assert_eq!(n, events.len());
+            assert_eq!(
+                outcome,
+                if wrong {
+                    "denied"
+                } else if retry {
+                    "retried"
+                } else {
+                    "transferred"
+                }
+            );
+            (outcome != "denied", outcome == "retried")
+        } else {
+            (false, false)
+        };
+        assert_eq!(replies.next(), None);
         let changed = update.is_some() && cut != 1 && !wrong && !cleanup;
         let published = update.is_some() || cut != 1;
         assert_eq!(steps.publish.is_some(), published);
         assert_eq!(steps.replace.is_some(), changed);
         let called = steps.lines.iter().filter(|v| v["action"] == "Refusal");
-        assert_eq!(called.count(), if update.is_some() { 2 } else { 0 });
-        if !reply.stdout.is_empty() {
-            // The grant is observed by the caller. It follows the last
-            // refused unlink and precedes any further file mutation.
-            let i = steps
-                .lines
-                .iter()
-                .rposition(|v| v["action"] == "Refusal")
-                .unwrap()
-                + 1;
-            let next = steps.lines.get(i).and_then(|v| v["action"].as_str());
-            if wrong {
-                assert_eq!(next, None);
-            } else if cleanup {
-                assert_eq!(next, Some("Clean"), "only cleanup may follow release");
-                steps.lines.insert(
-                    i,
-                    json!({"action": "Release", "state": {"refused": "none"}}),
-                );
-            } else {
-                assert_eq!(next, Some("Propose"));
-            }
-            steps
-                .lines
-                .insert(i, json!({"action": "Grant", "state": {"refused": "held"}}));
+        let initial = if update.is_some() { 2 } else { 0 };
+        assert_eq!(called.count(), initial + usize::from(retry));
+        if retry {
+            assert_eq!(steps.refused.unwrap(), clean_at.unwrap());
+            assert!(steps.clean.unwrap() > clean_at.unwrap());
+        } else if probe && cut == 0 {
+            clean_at = Some(steps.clean.unwrap());
         }
         if cut == 0 {
             assert!(status.success(), "{status}");
@@ -534,10 +616,28 @@ fn observe(
         };
         check();
         steps.lines.push(json!({"action": "Finish", "state": {
-            "mode": "open", "reported": cut == 0 && !wrong, "published": published,
+            "mode": "open", "reported": reported, "published": published,
             "removed": published, "changed": changed, "ticket": false, "sealed": false,
         }}));
+        if retried {
+            // The writer retained one EIO since taking or releasing the
+            // claim. Its report must agree with the recorded operations.
+            steps.lines.last_mut().unwrap()["state"]["refused"] = json!("once");
+        }
         steps.check(cut == 0 && !wrong);
+        if retried {
+            let mut missing = steps.lines.clone();
+            let at = missing
+                .iter()
+                .rposition(|v| v["action"] == "Refusal")
+                .unwrap();
+            missing.remove(at);
+            assert_eq!(missing[at]["action"], "Clean");
+            assert_eq!(
+                not_in_the_model("custody/Custody", &[], &missing),
+                Some(missing.len())
+            );
+        }
         restart(&root);
         check();
         if wrong && cleanup {
@@ -548,7 +648,7 @@ fn observe(
                 check();
             }
         }
-        if cut == 0 && !wrong && !cleanup {
+        if cut == 0 && !wrong && !cleanup && !retry {
             let trial = cuts::Trial {
                 kind,
                 old,

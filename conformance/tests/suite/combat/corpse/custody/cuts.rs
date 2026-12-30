@@ -274,18 +274,7 @@ fn confirmed(root: &Path, writer: &[Value], launcher: &[Value], next: &[Value], 
     let lib = root.join("lib");
     let main = Place::of_player(&lib, "ann").name;
     let body = lib.join(CORPSE);
-    let mut observed = Recording {
-        kind: "empty",
-        names: Names::new(&lib, "empty", &main, &body),
-        lines: vec![
-            json!({"state": {"mode": "open", "kind": "empty"}}),
-            json!({"action": "Begin", "state": {"mode": "writing"}}),
-        ],
-        folder: None,
-        publish: None,
-        replace: None,
-        synced: false,
-    };
+    let mut observed = Recording::begin(&lib, "empty", &main, &body);
     observed.read(writer);
     observed.read(launcher);
     assert_eq!(observed.folder.as_deref(), observed.names.active.parent());

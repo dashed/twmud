@@ -1,5 +1,6 @@
 //! `prepare SOURCE_LIB DIR serve|reset|sandbox`: one start of `tw`, up to where it would run the
 //! server. `prepare SAMPLE DIR transfer` performs one transfer under the same lock.
+//! Use `retry` for a transfer expected to retain one failed cleanup.
 //! A separate program, so that a test can kill it at any file operation.
 
 use std::path::Path;
@@ -11,12 +12,12 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [source, dir, mode] = &args[..] else {
         eprintln!(
-            "usage: prepare SOURCE_LIB DIR serve|reset|sandbox or prepare SAMPLE DIR transfer"
+            "usage: prepare SOURCE_LIB DIR serve|reset|sandbox or prepare SAMPLE DIR transfer|retry"
         );
         return ExitCode::from(2);
     };
-    if mode == "transfer" {
-        transfer(Path::new(source), Path::new(dir));
+    if mode == "transfer" || mode == "retry" {
+        transfer(Path::new(source), Path::new(dir), mode == "retry");
         return ExitCode::SUCCESS;
     }
     let purpose = match mode.as_str() {
@@ -37,9 +38,21 @@ fn main() -> ExitCode {
     }
 }
 
+/// File operations and replies come from the same single-threaded writer.
+/// The recorder closes each row before the operation returns. An ordinary
+/// read of its log is itself unrecorded.
+fn mark(reply: &str) {
+    use std::io::Write;
+    if let Some(log) = std::env::var_os("FILEOPS_LOG") {
+        let n = std::fs::read_to_string(log).unwrap().lines().count();
+        println!("{reply} {n}");
+        std::io::stdout().flush().unwrap();
+    }
+}
+
 /// A fixture and two exact images in a process the file recorder can stop.
 /// Only the test program reads this input. No world is loaded.
-fn transfer(input: &Path, dir: &Path) {
+fn transfer(input: &Path, dir: &Path, retry: bool) {
     use machine::install::handover::{Blocked, Body, Completion, save_with_corpse};
     use rules::install::collection::{Owner, Unfinished};
     use rules::name::FileName;
@@ -71,22 +84,37 @@ fn transfer(input: &Path, dir: &Path) {
             };
             assert_eq!(error.raw_os_error(), Some(libc::EIO));
         }
-        assert!(machine::install::ready(&lib).is_err());
-        // A killed child can still tell the parent that it actually
-        // received the typed permission, independently of the files.
-        use std::io::Write;
+        mark("held");
+        // Neither the observer's own check nor a later retry can
+        // supply the missing evidence of publication at this return.
+        let saved = machine::install::Place::of_player(&lib, "ann");
+        assert_eq!(std::fs::read(&saved.name).unwrap(), player);
+        let source = lib.join(machine::install::handover::CORPSE);
+        assert_eq!(
+            std::fs::read(source).unwrap().as_slice(),
+            before.as_deref().unwrap()
+        );
+        let blocked = machine::install::ready(&lib).unwrap_err();
+        assert_eq!(
+            blocked.to_string(),
+            "a delivery needs recovery before startup"
+        );
         let next = FileName::of(actor.as_bytes()).unwrap();
-        println!("held");
-        std::io::stdout().flush().unwrap();
         let reply = match bytes {
             Some(bytes) => token.continue_corpse_save(&next, &bytes),
-            None => token.finish_corpse_save(&next),
+            None => {
+                if next == name {
+                    mark("release");
+                }
+                token.finish_corpse_save(&next)
+            }
         };
         if next != name {
             assert!(matches!(
                 reply,
                 Err(Blocked::Checking(e)) if e.kind() == std::io::ErrorKind::InvalidData
             ));
+            mark("denied");
             return;
         }
         result = reply.unwrap();
@@ -95,5 +123,15 @@ fn transfer(input: &Path, dir: &Path) {
         panic!("the transfer is still pending");
     };
     assert_eq!(done.owner, Owner::Transferred);
-    assert!(done.prepared.is_none() && done.first.is_none());
+    assert!(done.prepared.is_none());
+    if retry {
+        let Some(Unfinished::Action(first)) = done.first else {
+            panic!("a successful retry lost the first cleanup failure");
+        };
+        assert_eq!(first.raw_os_error(), Some(libc::EIO));
+        mark("retried");
+    } else {
+        assert!(done.first.is_none());
+        mark("transferred");
+    }
 }
