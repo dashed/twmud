@@ -289,14 +289,25 @@ fn a_server_that_hangs_ends() {
     world.delete();
 }
 
-/// The disk of the log is full. The game goes on all the same.
+/// A failed write of the log must not stop play. Linux has a full disk
+/// for this. On macOS give the server a read-only descriptor instead.
 #[test]
 fn the_game_goes_on_without_a_log() {
+    use std::io::Write;
+
     both("full", |world, build| {
-        let full = || fs::File::options().write(true).open("/dev/full").unwrap();
         let mut server = world.launch(build, |command| {
             World::hurry(command, QUICK);
-            command.stdout(full()).stderr(full());
+            let (mut log, why) = if cfg!(target_os = "macos") {
+                (fs::File::open("/dev/null").unwrap(), libc::EBADF)
+            } else {
+                (
+                    fs::File::options().write(true).open("/dev/full").unwrap(),
+                    libc::ENOSPC,
+                )
+            };
+            assert_eq!(log.write_all(b"x").unwrap_err().raw_os_error(), Some(why));
+            command.stdout(log.try_clone().unwrap()).stderr(log);
         });
         // It cannot say when it is ready.
         let start = Instant::now();
@@ -320,8 +331,10 @@ fn the_game_goes_on_without_a_log() {
     });
 }
 
-/// No more files than these can be open: enough to load the world and for some connections.
-const FEW_FILES: libc::rlim_t = 12;
+/// On macOS the server can run out of files during startup at twelve.
+/// The limit and the number of callers rise together, so even after a
+/// successful startup the last caller must wait for a free descriptor.
+const FEW_FILES: libc::rlim_t = if cfg!(target_os = "macos") { 32 } else { 12 };
 
 fn has_few_files(command: &mut Command) {
     let few = || {
@@ -356,12 +369,30 @@ fn whoever_cannot_be_let_in_waits() {
         types(&mut first, "1", "Illegal name, please try another.Name: ");
     }
     assert!(!last.poll(), "there was room for all");
-    let refused = || world.log().matches("Nobody can be let in: ").count();
-    assert_eq!(refused(), 1, "{}", world.log());
+    let log = world.log();
+    let why = io::Error::from_raw_os_error(libc::EMFILE);
+    assert_eq!(log.matches("Nobody can be let in: ").count(), 1, "{log}");
+    assert!(
+        log.contains(&format!("Nobody can be let in: {why}")),
+        "{log}"
+    );
 
-    first.hang_up();
-    drop(clients);
-    last.expect(GREETING);
+    // On Linux, EMFILE leaves the waiting connection in the listen queue.
+    // On macOS, XNU aborts queued connections on EMFILE, so drop the other
+    // clients, wait one confirmed turn for Phase::Input to free their
+    // descriptors, and verify a fresh visitor is greeted.
+    let mut visitor = if cfg!(target_os = "macos") {
+        drop(last);
+        drop(clients);
+        types(&mut first, "1", "Illegal name, please try another.Name: ");
+        first.hang_up();
+        server.dial(false)
+    } else {
+        first.hang_up();
+        drop(clients);
+        last
+    };
+    visitor.expect(GREETING);
     server.stop();
     world.delete();
 }
