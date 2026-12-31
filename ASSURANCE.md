@@ -38,14 +38,14 @@ parts. `capability` is the name in `evidence.tsv`.
 | A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
 | A7 | Experience and levels are neither lost nor doubled | `rules::progress`, `Life` in `World` | `experience` | L3 part | L5 part | L5 | 3 |
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
-| A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
+| A9 | What a player types is text, and never a code | `game::telling`, `rules::phrase` | `telling` | L3 part | L5 part | L5 | 4 |
 | A10 | Nothing that a client or a file sends stops the game | each reader | `client` | L3 part | - | L5 | 4 |
 | A11 | Reading a save ends and never panics, whatever is in the file | `savefile` | `saves` | L3 | L5 | L5 | done |
 | A12 | A player is in one body, and what is theirs is in one place | `World`, `Bodies` | `bodies` | L3 | L4 | L4 | done |
 | A13 | Who is gone cannot be used by a program | `moment`, `game::program` | `programs` | L3 | L4 part | L4 | 4 |
 | B1 | A timer goes off once, and not for who is gone | `rules::timers` | `pulse` | L3 | L6 | L6 | done |
 | B2 | What effects and items give ends with them | `rules::effects` | `effects` | L3 part | L5 part | L5 | 6 |
-| B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web` | `client` | - | L3 | L5 | 6 |
+| B3 | Only the owner's browser, or who signed in, gets to `tw web` | `runner::web`, `rules::web` | `client` | - | L5 | L5 | done |
 | B4 | The date follows from the time alone, so that a restart at any pulse keeps it, as long as the server keeps its pace | `calendar` | `calendar` | L3 | L5 | L5 | done |
 | B5 | A random number is within its bounds, and each one can come, of up to 2^24 where the second generator draws | `random` | `random` | L3 | L5 | L5 | done |
 | B6 | Who may use a command | `commands::actor` | `commands` | L3 | L5 | L5 | done |
@@ -271,8 +271,10 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1`, `gold::Gold - compile fail #2` |
 | A7 | `rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels`, `rules::progress::proofs::a_robber_gives_nothing`, `rules::progress::proofs::what_was_given_can_come_back`, `rules::progress::proofs::a_death_costs_once`, `rules::progress::proofs::a_level_is_one_of_one_class`, `rules::progress::proofs::a_level_costs_its_experience`, `rules::progress::proofs::experience_comes_home_and_no_level_does`, `game::world::live::character::reward::proofs::nobody_loses_by_a_kill` | `rules::progress::proofs::a_death_that_costs_twice_is_noticed`, `rules::progress::proofs::a_level_for_nothing_is_noticed`, `game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed` | `progress - compile fail #1`, `progress::Given - compile fail #1`, `progress::Given - compile fail #2` |
+| A9 | `rules::phrase::typed_text_is_verbatim`, `rules::phrase::proofs::typed_text_never_emits_a_code` | `rules::phrase::reading_typed_dollar_as_code_is_noticed`, `rules::phrase::proofs::reading_a_typed_dollar_as_a_code_is_noticed` | `telling::Phrase - compile fail #1`, `telling::Phrase - compile fail #2`, `world::template::deed::WithCodes - compile fail #1` |
 | B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask`, `rules::timers::each_step_is_one_of_the_model`, `rules::timers::a_pulse_ends`, `rules::timers::what_is_due_goes_off_in_the_end` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed`, `rules::timers::one_look_only_is_not_in_the_model`, `rules::timers::one_look_only_forgets` | `timers::Timer - compile fail #1`, `timers::Timers - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours`, `rules::effects::proofs::a_save_keeps_signed_words_and_omits_upkeep`, `rules::effects::only_effects_without_upkeep_are_written_in_order`, `game::session::menu::proofs::only_a_remaining_hour_waits_at_the_menu` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed`, `rules::effects::proofs::an_unsigned_word_in_a_save_is_noticed`, `rules::effects::reversing_the_effects_in_a_save_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
+| B3 | `rules::web::web_admission_is_sound`, `rules::web::proofs::admit_enforces_host_origin_and_fetch_site`, `rules::web::proofs::admit_game_requires_our_origin_and_mode_credentials` | `rules::web::admitting_unauthenticated_local_game_is_noticed`, `rules::web::proofs::admitting_a_game_without_origin_is_noticed` | nothing is kept that somebody could write: private admission witnesses and web-through-admit gate every response and WebSocket |
 | B4 | `game::calendar::proofs::a_date_adds_up`, `game::calendar::proofs::dates_begin_with_the_epoch`, `game::calendar::proofs::an_hour_later_is_the_next_date`, `game::calendar::proofs::the_moon_has_28_stages`, `game::pulse::proofs::the_first_hour_ends_with_the_date` | `game::calendar::proofs::one_wrong_number_is_noticed`, `game::pulse::proofs::a_whole_hour_from_the_start_is_noticed` | `calendar::Date - compile fail #1` |
 | B5 | `game::random::generators::proofs::a_number_is_between_its_bounds`, `game::random::generators::proofs::every_number_can_come`, `game::random::generators::proofs::the_second_generator_draws_24_bits`, `game::random::generators::proofs::the_second_generator_finds_each_number` | `game::random::generators::proofs::one_too_many_is_noticed`, `game::random::generators::proofs::a_number_that_never_comes_is_noticed` | nothing is kept that somebody could write: a number is drawn and used |
 | B6 | `game::commands::actor::proofs::who_may_use_a_command` | `game::commands::actor::proofs::one_wrong_level_is_noticed` | nothing is kept that somebody could write: it is asked for each command |
@@ -293,9 +295,11 @@ for review. `proved-is-used` also looks for callers of public functions in `rule
 | A4 | `Arena` and `AllItems` give each new arrival a typed handle. `one-behind-each-handle` checks constructors and swaps where those tables are kept |
 | A5 | Transfers go through `rules::gold::Gold::pay`. `gold-for-a-reason` lists where gold can enter or leave. The caller must check how much a mortal can carry and bank |
 | A7 | The fields of `Progress` are private. `levels-in-one-place` limits who can start a new one |
+| A9 | `Phrase` keeps player-typed bytes in `Part::Typed` (`Source::Typed`) and expands every part through `rules::phrase::tokenize`. `typed-is-not-ours` forbids leaking typed strings into `'static` source |
 | A11 | The readers of saves have the same limits as in A1 |
 | B1 | `rules::timers` owns the timers. `one-list-of-what-waits` checks that the heart schedules them through `Heart::hears` |
 | B2 | `World` changes the effects through `rules::effects`. Clippy restricts calls to `Effects::of_save`. `read-the-save` bars the server from skipping the saved effects at the menu. It also checks who may put the effects of a temporary copy in a save and bars direct writes from the menu change and resurrection. Kani checks the next hour and the end of one or two saved effects. The two servers compare the list and the wear-off message, entry and quitting |
+| B3 | `runner::web::Guard` delegates all HTTP and WebSocket admission decisions to `rules::web::{admit, admit_game}` and mints private `Admitted` / `AdmittedGame` witnesses. `web-through-admit` ensures every response and WebSocket game session passes through those choke points |
 | B4 | The number of a `Date` is private. `one-clock` limits clock readings to `server::host::machine` |
 | B5 | `same-every-time` checks that the server starts the one stream of random numbers |
 | B6 | `commands-through-interpret` checks the entry to commands. A reader checks whose authority a script or order uses |
@@ -650,16 +654,17 @@ player who goes on changing, and may promise this and no more:
   could end the server; patch 0126 mends them, and each has a test. A `Phrase` of `game::telling`
   keeps what is typed apart from what our source says, and other text does not compile as codes.
   Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
-  is read sign by sign to its end and not past it.
+  is read sign by sign to its end and not past it, and that `rules::phrase::tokenize(Source::Typed, ..)`
+  never emits a code. Lean proves on the Aeneas-translated `rules::phrase` (`typed_text_is_verbatim`)
+  that any `Source::Typed` byte slice of arbitrary length is emitted verbatim byte-for-byte with zero
+  `Sign::Code` or `Sign::Color` tokens, while `reading_typed_dollar_as_code_is_noticed` refutes a
+  planted mutation that parses typed `$N` as a code.
   The texts with codes that come from files, for socials and fights, are `WithCodes`, which only the
   readers of these files make. What a keeper says to a customer is a format in the file of shops:
   here a `Message`, which has a place for the name and one for the price and no other, or the file is
   refused with its line.
-- **Missing:** the commands that tell what somebody typed. Of those with text only the socials are in
-  Rust.
-- **How:** Lean: what a reader gets of any typed words is those words.
-- **Must fail:** a typed part whose `$` is read.
-- **Done when:** proved for a text of any length, and `Phrase` has no other door.
+- **Done:** proved in Lean for texts of any length (`rules::phrase::typed_text_is_verbatim`), with
+  compile-fail doors on `Phrase` and `WithCodes` and `typed-is-not-ours` preventing leaks.
 
 ### A10 Nothing that a client or a file sends stops the game
 
@@ -923,7 +928,11 @@ player who goes on changing, and may promise this and no more:
   and the patches after it mended. Continual light and continual darkness take each other away when somebody
   comes into a room: `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to
   `Telling`, or the build warns, which CI refuses.
-- **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
+- **B3** `rules::web::{admit, admit_game}` owns the pure admission policy for `tw web`. Kani and Lean
+  (`rules::web::web_admission_is_sound`) prove every combination of `Mode`, `Host`, `Origin`,
+  `Sec-Fetch-Site`, navigation, local token, and proxy user header, with refutation controls for
+  missing origin and unauthenticated local WebSocket access. `runner::web` gates every response and
+  game session behind private `Admitted` / `AdmittedGame` witnesses enforced by `web-through-admit`.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
   server starts, its first hour ends when the date changes. That the date is then the one that a restart

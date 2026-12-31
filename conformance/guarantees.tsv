@@ -9,14 +9,14 @@ A5	rules::gold	L3 part	L5	live/any/suite/gold::gold_comes_and_goes_for_a_reason	
 A6	Life	L3 part	L5	live/any/suite/life::both_do_what_the_spec_says	-	doc-tests of rules/life::Living - compile fail #1	all causes of death pass through one decision
 A7	rules::progress	L3 part	L5	live/any/suite/experience::everybody_learns_and_forgets_as_in_the_server	kani/rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels	rules::progress::proofs::a_death_that_costs_twice_is_noticed	all callers award or charge the intended amount once
 A8	game::session	L3	L5	trace/any/suite/login::logins_conform	-	doc-tests of game/session::player::Seat - compile fail #1	the complete sequence of admission and takeover
-A9	game::telling	L3 part	L5	trace/any/suite/telling::both_tell_as_the_model_does	-	doc-tests of game/telling::Phrase - compile fail #1	each source of player text reaches the same renderer
+A9	game::telling	L3 part	L5	trace/any/suite/telling::both_tell_as_the_model_does	lean/rules::phrase::typed_text_is_verbatim	rules::phrase::reading_typed_dollar_as_code_is_noticed + doc-tests of game/telling::Phrase - compile fail #1	each source of player text reaches the same renderer
 A10	each reader	L3 part	L5	live/any/suite/telnet::arbitrary_bytes_are_safe	-	-	all client and file readers
 A11	savefile	L3	L5	live/any/suite/saves::both_readers_agree_on_damaged_files	lean/savefile::read::always_answers	savefile::read::a_text_that_goes_on_for_ever_is_noticed	-
 A12	Bodies	L3	L4	live/any/suite/players::bodies::a_save_has_nothing_of_a_borrowed_monster	-	doc-tests of game/world::live::bodies - compile fail #1	-
 A13	game::program	L3	L4	live/linux/suite/programs::a_program_goes_on_when_somebody_has_left	-	doc-tests of game/program - compile fail #1	each continuation of a running program
 B1	rules::timers	L3	L6	trace/any/suite/pulse::both_timers_follow_the_model	lean/rules::timers::each_step_is_one_of_the_model	rules::timers::one_look_only_is_not_in_the_model	-
 B2	rules::effects	L3 part	L5	live/any/suite/effects::histories::every_step_does_the_same	kani/rules::effects::proofs::it_ends_after_its_hours	rules::effects::proofs::an_hour_too_few_is_noticed	all ways of installing and ending an effect
-B3	runner::web	-	L5	live/any/web/behind_a_proxy_whoever_signed_in_plays_and_nobody_else	-	web/other_hosts_sites_origins_and_tokens_are_refused	-
+B3	runner::web	-	L5	live/any/web/behind_a_proxy_whoever_signed_in_plays_and_nobody_else	lean/rules::web::web_admission_is_sound	rules::web::admitting_unauthenticated_local_game_is_noticed + web/other_hosts_sites_origins_and_tokens_are_refused	-
 B4	calendar	L3	L5	trace/any/suite/calendar::both_clocks_follow_the_model	kani/game::calendar::proofs::a_date_adds_up	game::calendar::proofs::one_wrong_number_is_noticed	-
 B5	random	L3	L5	live/linux/suite/random::every_draw_is_the_same_in_rust	kani/game::random::generators::proofs::a_number_is_between_its_bounds	game::random::generators::proofs::one_too_many_is_noticed	-
 B6	commands::actor	L3	L5	trace/any/suite/commands::both_do_what_the_spec_says	kani/game::commands::actor::proofs::who_may_use_a_command	game::commands::actor::proofs::one_wrong_level_is_noticed	-
