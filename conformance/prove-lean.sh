@@ -289,7 +289,20 @@ finish() {
 export -f say fail run_lean slean official_lean finish_one_with finish_one check_again_with check_again
 export SLEAN LEAN LEAN_LIBRARIES
 
-# Seed unchanged clean `.olean`/`.ir` outputs from a verified bundle into `out` when a file and all of
+# Copy all compiled outputs for one module (`.olean`, `.olean.server`, `.olean.private`, `.ir`, etc.),
+# excluding `.checked` markers, and set writable permissions in the destination workspace.
+copy_module_outputs() {
+  local src_dir=$1 dst_dir=$2 mod=$3 f
+  mkdir -p "$(dirname "$dst_dir/$mod")"
+  for f in "$src_dir/$mod".olean* "$src_dir/$mod".ir* "$src_dir/$mod".ilean; do
+    [ -f "$f" ] || continue
+    cp "$f" "$dst_dir/$(dirname "$mod")/"
+    chmod u+w "$dst_dir/$(dirname "$mod")/$(basename "$f")"
+  done
+  touch "$dst_dir/$mod.olean"
+}
+
+# Seed unchanged clean `.olean*`/`.ir*` outputs from a verified bundle into `out` when a file and all of
 # its transitive local imports match `bundle/sources.sha256`.
 seed_unchanged() {
   local bundle=$1 from=$2 out=$3
@@ -317,9 +330,7 @@ seed_unchanged() {
     done
     if [ "$ok" = 1 ]; then
       clean_ok[$mod]=1
-      mkdir -p "$(dirname "$out/$mod")"
-      cp "$bundle/built/$mod".* "$out/$(dirname "$mod")/"
-      touch "$out/$mod.olean"
+      copy_module_outputs "$bundle/built" "$out" "$mod"
     fi
   done
 }
@@ -479,19 +490,9 @@ refute() {
   mkdir -p "$work/$name/out"
   # Reuse read-only verified clean Types/FunsExternal into the isolated mutant output dir when byte-identical.
   if cmp -s "$proofs/$Crate/Types.lean" "$work/$name/lean/$Crate/Types.lean" && [ -f "$built/$Crate/Types.olean" ]; then
-    mkdir -p "$work/$name/out/$Crate"
-    local ext
-    for ext in olean ir ilean; do
-      [ -f "$built/$Crate/Types.$ext" ] && cp "$built/$Crate/Types.$ext" "$work/$name/out/$Crate/"
-    done
-    chmod u+w "$work/$name/out/$Crate/Types".*
-    touch "$work/$name/out/$Crate/Types.olean"
+    copy_module_outputs "$built" "$work/$name/out" "$Crate/Types"
     if [ -f "$built/$Crate/FunsExternal.olean" ]; then
-      for ext in olean ir ilean; do
-        [ -f "$built/$Crate/FunsExternal.$ext" ] && cp "$built/$Crate/FunsExternal.$ext" "$work/$name/out/$Crate/"
-      done
-      chmod u+w "$work/$name/out/$Crate/FunsExternal".*
-      touch "$work/$name/out/$Crate/FunsExternal.olean"
+      copy_module_outputs "$built" "$work/$name/out" "$Crate/FunsExternal"
     fi
   fi
   finish checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
