@@ -1,6 +1,6 @@
 --- a/rules/src/session.rs
 +++ b/rules/src/session.rs
-@@ -29,6 +29,9 @@ pub fn is_hash(bytes: &[u8]) -> bool {
+@@ -30,6 +30,9 @@ pub fn is_hash(bytes: &[u8]) -> bool {
  
  /// Whether two hashes are of the same password. Of something that is no hash, nothing is.
  pub fn same_password(kept: &[u8], made: &[u8]) -> bool {

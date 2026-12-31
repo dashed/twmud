@@ -9,6 +9,7 @@ pub const COUNTED: usize = 10;
 pub const TRIES: u8 = 3;
 
 /// Whether a single byte belongs to the `crypt(3)` alphabet (`.`, `/`, `0-9`, `A-Z`, `a-z`).
+#[allow(clippy::manual_range_contains)]
 pub fn is_hash_byte(byte: u8) -> bool {
     (b'.' <= byte && byte <= b'9')
         || (b'A' <= byte && byte <= b'Z')
