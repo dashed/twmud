@@ -33,21 +33,27 @@ theorem only_current_draft_is_authorized : OnlyCurrentDraftIsAuthorized := by
           cases absent
           · simp [is_current]
           · cases kind <;> cases disk
-            · cases ver <;> cases now
-              · by_cases h : _ = _
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
-              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                  FileVersion.read_discriminant]
-              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                  FileVersion.read_discriminant]
-              · by_cases h : _ = _
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
+            · cases ver with
+              | Absent a =>
+                cases now with
+                | Absent b =>
+                  by_cases h : a = b <;>
+                    simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                      FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h,
+                      eq_comm]
+                | Revision b =>
+                  simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant]
+              | Revision a =>
+                cases now with
+                | Absent b =>
+                  simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant]
+                | Revision b =>
+                  by_cases h : a = b <;>
+                    simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                      FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h,
+                      eq_comm]
             · cases ver <;> cases now <;>
                 simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                   FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
@@ -60,21 +66,27 @@ theorem only_current_draft_is_authorized : OnlyCurrentDraftIsAuthorized := by
             · cases ver <;> cases now <;>
                 simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                   FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
-            · cases ver <;> cases now
-              · by_cases h : _ = _
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
-              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                  FileVersion.read_discriminant]
-              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                  FileVersion.read_discriminant]
-              · by_cases h : _ = _
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
-                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
+            · cases ver with
+              | Absent a =>
+                cases now with
+                | Absent b =>
+                  by_cases h : a = b <;>
+                    simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                      FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h,
+                      eq_comm]
+                | Revision b =>
+                  simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant]
+              | Revision a =>
+                cases now with
+                | Absent b =>
+                  simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant]
+                | Revision b =>
+                  by_cases h : a = b <;>
+                    simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                      FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h,
+                      eq_comm]
             · cases ver <;> cases now <;>
                 simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                   FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
