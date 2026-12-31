@@ -176,9 +176,10 @@ no iterator chains, no unsafe code. Whatever is convenient but needs no proof st
 few numbers. What has no largest size, such as any number of items or a text of any length, is proved
 in [Lean](https://lean-lang.org): [Aeneas](https://github.com/AeneasVerif/aeneas) translates the
 crate to Lean on each run of CI, so the proof is of the code that is there and not of a copy.
-[slean](https://github.com/vjeux/slean) builds the clean proofs once and shares the digest-bound
-outputs with isolated mutation shards, while the pinned official Lean 4.36.0 independently compiles
-every positive proof from source and replays it through the official `leanchecker`.
+The pinned official Lean 4.36.0 independently compiles every positive proof from source, replays it
+through the official `leanchecker`, and exports the digest-bound clean outputs for isolated
+[slean](https://github.com/vjeux/slean) mutation shards (while `slean` also checks the clean build
+in parallel).
 
 **Spock keeps the design and the sequences**: who does what in which order, with every step that can
 come between. The theorem in Lean and the rule in Spock have the same name, so that one can be read
@@ -316,9 +317,9 @@ something in are about one with fewer than `usize::MAX` entries.
 `slean` is not trusted on its own for positive proofs: pinned official Lean 4.36.0 (verified by
 SHA-256 content digest over `bin/lean`, `bin/leanchecker`, and `lib/lean/*.so`, using its own
 `LEAN_SYSROOT`) independently compiles and checks every positive proof in `rules` and `savefile` from
-source and replays it through official `leanchecker`. Mutation shards reuse the clean `slean` build
-only after verifying the artifact's binding to workflow run ID, commit SHA, crate, source inputs,
-toolchain digests, and per-file output digests.
+source and replays it through official `leanchecker`. Isolated `slean` mutation shards reuse that
+clean official Lean 4.36.0 build only after verifying the artifact's binding to workflow run ID,
+commit SHA, crate, source inputs, toolchain digests, and per-file output digests.
 
 ## Each guarantee
 
