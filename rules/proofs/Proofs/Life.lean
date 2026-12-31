@@ -46,7 +46,7 @@ private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
     · simp only [hge, ite_true, spec_ok]
     · simp only [hge, ite_false]
       step as ⟨i5, hi5⟩
-      simp only [spec_ok]
+      trivial
 
 private theorem restored_total (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
     ∃ res, restored has gain most = ok res := by

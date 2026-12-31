@@ -9,14 +9,15 @@ namespace rules.session
 connections controlling one body), violating `SessionInvariants`. -/
 theorem leaving_old_controller_is_noticed : ¬ SessionInvariants := by
   intro h
-  let plays : Slice Bool := ⟨[true], by decide⟩
+  let plays : Slice Bool := .from [true] (by scalar_tac)
   have hspec := h.2.2.2.2.2.1 plays
   have hbug : how_many_end plays ⦃ ends => ends = 0#usize ⦄ := by
     unfold how_many_end how_many_end_loop
     apply loop.spec_decr_nat (measure := fun _ => 0) (inv := fun at_ => at_ = 0#usize)
     · rintro at_ rfl
       unfold how_many_end_loop.body
-      have hlt : 0#usize < Slice.len plays := by decide
+      have hlen1 : (Slice.len plays).val = 1 := by simp [plays]
+      have hlt : 0#usize < Slice.len plays := by scalar_tac
       simp only [hlt, ite_true]
       step as ⟨b, hb⟩
       have hbt : b = true := by simpa [plays] using hb
@@ -28,7 +29,7 @@ theorem leaving_old_controller_is_noticed : ¬ SessionInvariants := by
   rw [hres] at hres'
   cases Result.ok_injective hres'
   subst heq0
-  have hlen : (0#usize).val < plays.val.length := by decide
+  have hlen : (0#usize).val < plays.val.length := by simp [plays]
   rcases hprops.2.2 hlen with ⟨hpos, _⟩
   exact Nat.lt_irrefl 0 hpos
 
