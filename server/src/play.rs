@@ -1025,8 +1025,13 @@ impl<P> Notes for Play<'_, P> {
 }
 
 impl<P> saving::Saving for Play<'_, P> {
+    fn is_paired(&self) -> bool {
+        true
+    }
+
     fn transfer_pending(&self) -> bool {
         self.game.files.has_reservation()
+            || game::last_corpse::transfer::has_pending(&self.game.world)
     }
 
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile> {

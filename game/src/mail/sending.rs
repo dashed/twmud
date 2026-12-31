@@ -13,7 +13,7 @@ use crate::last_corpse::settle_for_a_letter;
 use crate::player::away::delivery_address;
 use crate::player::item::to_save;
 use crate::player::saving::handover::{Outcome, Pair};
-use crate::player::saving::{Owner, handing, write_both};
+use crate::player::saving::{Owner, handing_outcome, write_both};
 use crate::save::FileName;
 use crate::sight::is_immortal;
 use crate::sounds::silence;
@@ -196,31 +196,47 @@ fn can_take(game: &mut impl Mailing, from: CharacterId, to: CharacterId, item: I
 /// They have it at once.
 fn hands_over(game: &mut impl Mailing, who: CharacterId, to: CharacterId, item: ItemId) {
     let name = short(game.world(), item);
-    let has_come = handing(game, |game, hands| {
-        let has_come = hands.give(game, item, to).is_ok();
-        if has_come {
+    let paired = game.is_paired();
+    let (moved, outcome) = handing_outcome(game, |game, hands| {
+        let moved = hands.give(game, item, to).is_ok();
+        if moved {
             pays(game.world_mut(), who);
-            tells_of_the_elf(game, who, to, item, &name);
+            if !paired {
+                tells_of_the_elf(game, who, to, item, &name);
+            }
         }
-        has_come
+        moved
     });
-    if has_come {
-        let world = game.world();
-        let sender = real_names(world, who);
-        let level = format!("({}) SENDS ", world.level_of(who));
-        let recipient = real_names(world, to);
-        let mut line = [
-            sender,
-            level.as_bytes(),
-            &name,
-            b" to ",
-            recipient,
-            b" ONLINE.",
-        ]
-        .concat();
-        line.truncate(4095); // mail.c's MAX_STRING_LENGTH, less a zero
-        the_file_has(game, &line);
+    if !moved || outcome == Outcome::Refused {
+        if moved {
+            refunds(game.world_mut(), who);
+        }
+        if paired {
+            game.tell(who, "Sorry, I am unable to store mail at this time.\n\r");
+        }
+        return;
     }
+    if outcome == Outcome::Recovering {
+        return;
+    }
+    if paired {
+        tells_of_the_elf(game, who, to, item, &name);
+    }
+    let world = game.world();
+    let sender = real_names(world, who);
+    let level = format!("({}) SENDS ", world.level_of(who));
+    let recipient = real_names(world, to);
+    let mut line = [
+        sender,
+        level.as_bytes(),
+        &name,
+        b" to ",
+        recipient,
+        b" ONLINE.",
+    ]
+    .concat();
+    line.truncate(4095); // mail.c's MAX_STRING_LENGTH, less a zero
+    the_file_has(game, &line);
 }
 
 fn tells_of_the_elf(
@@ -399,4 +415,10 @@ fn pays(world: &mut World, who: CharacterId) {
     let (from, to) = (Purse::Hand(who), Purse::Outside(Outside::Spent));
     // They had it when they asked her, and nothing has happened since.
     let _paid = world.pay(from, to, PRICE);
+}
+
+/// Gives the postage back when an online delivery is refused before committing.
+fn refunds(world: &mut World, who: CharacterId) {
+    let (from, to) = (Purse::Outside(Outside::Spent), Purse::Hand(who));
+    let _refunded = world.pay(from, to, PRICE);
 }

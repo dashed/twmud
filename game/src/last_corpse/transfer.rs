@@ -376,6 +376,11 @@ pub fn deferred(world: &World, name: &FileName) -> bool {
     world.has_unsettled_name(name) || reserved(world).is_some_and(|(_, held)| held == name)
 }
 
+/// Whether a coordinated corpse death or pickup is still unsettled in memory.
+pub fn has_pending(world: &World) -> bool {
+    protects(world)
+}
+
 pub(super) fn protects(world: &World) -> bool {
     world.death_waits() || prior_unsettled(world)
 }

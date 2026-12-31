@@ -7,7 +7,8 @@ use super::using::{Able, Drawn, Scene};
 use crate::channels::{self, Channel, Listening};
 use crate::fight::Blow;
 use crate::find::{Things, Wanted, item};
-use crate::player::saving::handing;
+use crate::player::saving::handing_outcome;
+use crate::player::saving::handover::Outcome;
 use crate::random::Random;
 use crate::sight::can_see;
 use crate::spells::working::is_god;
@@ -147,12 +148,22 @@ fn worn(position: Option<Position>, seen: impl FnOnce() -> bool) -> (i64, &'stat
 fn coins(stage: &mut impl Played, me: CharacterId, other: CharacterId) {
     let percent = stage.random().number(1, 50);
     let amount = crate::gold::stolen(stage.world(), me, other, percent);
-    handing(stage, |stage, hands| {
+    let paired = stage.is_paired();
+    let (paid, outcome) = handing_outcome(stage, |stage, hands| {
         if amount == 0 || hands.pay(stage, (other, me), amount, false).is_err() {
-            return stage.tell(me, "You couldn't get any gold...\n\r");
+            return false;
         }
-        stage.tell(me, &format!("Bingo! You got {amount} gold coins.\n\r"));
+        if !paired {
+            stage.tell(me, &format!("Bingo! You got {amount} gold coins.\n\r"));
+        }
+        true
     });
+    if !paid || outcome != Outcome::Written {
+        return stage.tell(me, "You couldn't get any gold...\n\r");
+    }
+    if paired {
+        stage.tell(me, &format!("Bingo! You got {amount} gold coins.\n\r"));
+    }
 }
 
 /// A thief needs room to spare, even a god. Only a god can take what is on a head, for example.
@@ -209,33 +220,42 @@ fn take(
     ) {
         return stage.tell(me, why);
     }
-    handing(stage, |stage, hands| {
-        if let Some(slot) = slot {
-            stage.world_mut().take_off(other, &[slot]);
+    let paired = stage.is_paired();
+    let (taken, outcome) = handing_outcome(stage, |stage, hands| {
+        let ok = hands.take_from(stage, thing, me, slot).is_ok();
+        if ok && !paired {
+            announce_steal(stage, me, other, thing);
         }
-        if hands.give(stage, thing, me).is_err() {
-            return;
-        }
-        let world = stage.world();
-        if let (Some(one), Some(two), Some(taken)) = (
-            world.character(me),
-            world.character(other),
-            world.item(thing),
-        ) && two.is_player()
-        {
-            let words: [&[u8]; 7] = [
-                b"PLAYER STEAL: ",
-                one.name(),
-                b" stole ",
-                taken.name.as_bytes(),
-                b" from ",
-                two.name(),
-                b".",
-            ];
-            channels::log::all_gods_read(stage, &words.concat());
-        }
-        stage.tell(me, "Got it!\n\r");
+        ok
     });
+    if !taken || outcome != Outcome::Written {
+        return;
+    }
+    if paired {
+        announce_steal(stage, me, other, thing);
+    }
+}
+
+fn announce_steal(stage: &mut impl Played, me: CharacterId, other: CharacterId, thing: ItemId) {
+    let world = stage.world();
+    if let (Some(one), Some(two), Some(taken)) = (
+        world.character(me),
+        world.character(other),
+        world.item(thing),
+    ) && two.is_player()
+    {
+        let words: [&[u8]; 7] = [
+            b"PLAYER STEAL: ",
+            one.name(),
+            b" stole ",
+            taken.name.as_bytes(),
+            b" from ",
+            two.name(),
+            b".",
+        ];
+        channels::log::all_gods_read(stage, &words.concat());
+    }
+    stage.tell(me, "Got it!\n\r");
 }
 
 /// `FailSteal`. Whether the victim wakes depends on the full skill. Everybody else sees

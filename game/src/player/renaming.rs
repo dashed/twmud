@@ -253,8 +253,8 @@ impl<S> HeldNames<S> {
     }
 
     /// The reservation knows whether the item has already changed hands.
-    /// After a refused post the sender still has it, and there is no
-    /// separate write of the letter. Only a completed pair changes the world.
+    /// After a refused delivery neither owner's file changed, and there is no
+    /// fallback to separate writes. Only a completed pair changes the world.
     #[must_use]
     pub fn delivery_settled(
         &mut self,
@@ -263,19 +263,18 @@ impl<S> HeldNames<S> {
         owner: Owner,
         commit: impl FnOnce(&Self),
     ) -> Option<Outcome> {
-        let Some((_, Operation::Giving { names, recipient })) = &self.0 else {
+        let Some((_, Operation::Giving { names, .. })) = &self.0 else {
             return Some(Outcome::Recovering);
         };
         if &names[0] != from || &names[1] != to {
             return Some(Outcome::Recovering);
         }
-        let answer = match (owner, recipient) {
-            (Owner::Transferred, _) => {
+        let answer = match owner {
+            Owner::Transferred => {
                 commit(self);
                 Some(Outcome::Written)
             }
-            (Owner::Previous, None) => Some(Outcome::Refused),
-            (Owner::Previous, Some(_)) => None,
+            Owner::Previous => Some(Outcome::Refused),
         };
         self.0 = None;
         answer
@@ -832,19 +831,19 @@ mod proofs {
         assert!(recorded == sent);
         assert!(delivery.delivery_settled(&old, &new, owner, |_| unreachable!()) == held);
 
-        // A writable mailbox must not turn a refused pair into a post.
-        // Observe the actual fallback used by write_both, even when it fails.
+        // Neither a refused post nor a refused player gift falls back to
+        // separate writes.
         let writable: bool = kani::any();
         let mut separate = false;
         let result = crate::player::saving::decided(pair, || {
             separate = true;
             writable
         });
-        assert!(separate == (hand && !sent));
-        assert!((result == Outcome::Written) == (sent || (hand && writable)));
-        assert!((result == Outcome::Refused) == (!sent && (!hand || !writable)));
+        assert!(!separate);
+        assert!((result == Outcome::Written) == sent);
+        assert!((result == Outcome::Refused) == !sent);
         kani::cover!(sent && recorded && !separate);
-        kani::cover!(!sent && writable && separate == hand);
+        kani::cover!(!sent && writable && result == Outcome::Refused);
         kani::cover!(!sent && !writable && result == Outcome::Refused);
         assert!(!delivery.skips(who) && !delivery.skips(partner));
         assert!(!delivery.skips(bystander));
