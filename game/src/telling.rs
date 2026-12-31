@@ -11,7 +11,7 @@
 
 use crate::channels::entry::{LogLine, file_only};
 pub use crate::color::colored;
-use crate::color::sign::{Sign, sign};
+use crate::color::sign::{Sign, Source, tokenize};
 use crate::color::{NORMAL, code_in_act};
 use crate::find::first_letters;
 use crate::moment::{LastWords, Reported};
@@ -545,24 +545,18 @@ fn expanded<'a>(
     let mut out = Vec::new();
     let mut has_colors = false;
     for part in &phrase.0 {
-        let text = match part {
-            Part::Coded(text) => *text,
-            Part::Loaded(text) => text.as_bytes(),
-            Part::Programmed(text) => text,
+        let (source, text) = match part {
+            Part::Coded(text) => (Source::Coded, *text),
+            Part::Loaded(text) => (Source::Coded, text.as_bytes()),
+            Part::Programmed(text) => (Source::Coded, text.as_slice()),
             Part::Kind(number) => {
                 let words = code(Substitution::Kind(*number)).unwrap_or(b"something");
                 out.extend_from_slice(words);
                 continue;
             }
-            Part::Typed(words) => {
-                out.extend_from_slice(words);
-                continue;
-            }
+            Part::Typed(words) => (Source::Typed, words.as_slice()),
         };
-        let mut at = 0;
-        while at < text.len() {
-            let (sign, next) = sign(text, at);
-            at = next;
+        for sign in tokenize(source, text) {
             match sign {
                 Sign::Byte(byte) => out.push(byte),
                 Sign::Code(letter) => match code(Substitution::Letter(letter)) {

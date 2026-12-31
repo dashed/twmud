@@ -650,16 +650,17 @@ player who goes on changing, and may promise this and no more:
   could end the server; patch 0126 mends them, and each has a test. A `Phrase` of `game::telling`
   keeps what is typed apart from what our source says, and other text does not compile as codes.
   Both servers tell the same in generated scenes in which people type codes; Kani proves that a text
-  is read sign by sign to its end and not past it.
+  is read sign by sign to its end and not past it, and that `rules::phrase::tokenize(Source::Typed, ..)`
+  never emits a code. Lean proves on the Aeneas-translated `rules::phrase` (`typed_text_is_verbatim`)
+  that any `Source::Typed` byte slice of arbitrary length is emitted verbatim byte-for-byte with zero
+  `Sign::Code` or `Sign::Color` tokens, while `reading_typed_dollar_as_code_is_noticed` refutes a
+  planted mutation that parses typed `$N` as a code.
   The texts with codes that come from files, for socials and fights, are `WithCodes`, which only the
   readers of these files make. What a keeper says to a customer is a format in the file of shops:
   here a `Message`, which has a place for the name and one for the price and no other, or the file is
   refused with its line.
-- **Missing:** the commands that tell what somebody typed. Of those with text only the socials are in
-  Rust.
-- **How:** Lean: what a reader gets of any typed words is those words.
-- **Must fail:** a typed part whose `$` is read.
-- **Done when:** proved for a text of any length, and `Phrase` has no other door.
+- **Done:** proved in Lean for texts of any length (`rules::phrase::typed_text_is_verbatim`), with
+  compile-fail doors on `Phrase` and `WithCodes` and `typed-is-not-ours` preventing leaks.
 
 ### A10 Nothing that a client or a file sends stops the game
 
@@ -923,7 +924,11 @@ player who goes on changing, and may promise this and no more:
   and the patches after it mended. Continual light and continual darkness take each other away when somebody
   comes into a room: `cuts::meet` says whose, `World::enter` does it, and what it gives back has to go to
   `Telling`, or the build warns, which CI refuses.
-- **B3** `admit` in `tw web` is a function of the request alone: Kani for its cases, and one door.
+- **B3** `rules::web::{admit, admit_game}` owns the pure admission policy for `tw web`. Kani and Lean
+  (`rules::web::web_admission_is_sound`) prove every combination of `Mode`, `Host`, `Origin`,
+  `Sec-Fetch-Site`, navigation, local token, and proxy user header, with refutation controls for
+  missing origin and unauthenticated local WebSocket access. `runner::web` gates every response and
+  game session behind private `Admitted` / `AdmittedGame` witnesses enforced by `web-through-admit`.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
   server starts, its first hour ends when the date changes. That the date is then the one that a restart

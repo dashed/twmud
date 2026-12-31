@@ -13359,6 +13359,308 @@ def name.FileName.mailbox
       { «end» := i1 }
   ok (s11, path5)
 
+/-- [rules::phrase::{impl core::clone::Clone for rules::phrase::Source}::clone]:
+
+    Visibility: public -/
+def phrase.Source.Insts.CoreCloneClone.clone
+  (self : phrase.Source) : Result phrase.Source := do
+  ok self
+
+/-- Trait implementation: [rules::phrase::{impl core::clone::Clone for rules::phrase::Source}]
+ -/
+@[reducible]
+def phrase.Source.Insts.CoreCloneClone : core.clone.Clone phrase.Source := {
+  clone := phrase.Source.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::phrase::{impl core::marker::Copy for rules::phrase::Source}]
+ -/
+@[reducible]
+def phrase.Source.Insts.CoreMarkerCopy : core.marker.Copy phrase.Source := {
+  cloneInst := phrase.Source.Insts.CoreCloneClone
+}
+
+/-- [rules::phrase::{impl core::fmt::Debug for rules::phrase::Source}::fmt]:
+
+    Visibility: public -/
+def phrase.Source.Insts.CoreFmtDebug.fmt
+  (self : phrase.Source) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | phrase.Source.Coded => core.fmt.Formatter.write_str f (toStr "Coded")
+  | phrase.Source.Typed => core.fmt.Formatter.write_str f (toStr "Typed")
+
+/-- Trait implementation: [rules::phrase::{impl core::fmt::Debug for rules::phrase::Source}]
+ -/
+@[reducible]
+def phrase.Source.Insts.CoreFmtDebug : core.fmt.Debug phrase.Source := {
+  fmt := phrase.Source.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::phrase::{impl core::cmp::PartialEq<rules::phrase::Source> for rules::phrase::Source}::eq]:
+
+    Visibility: public -/
+def phrase.Source.Insts.CoreCmpPartialEqSource.eq
+  (self : phrase.Source) (other : phrase.Source) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::phrase::{impl core::cmp::PartialEq<rules::phrase::Source> for rules::phrase::Source}]
+ -/
+@[reducible]
+impl_def phrase.Source.Insts.CoreCmpPartialEqSource : core.cmp.PartialEq
+  phrase.Source phrase.Source := {
+  eq := phrase.Source.Insts.CoreCmpPartialEqSource.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    phrase.Source.Insts.CoreCmpPartialEqSource
+}
+
+/-- Trait implementation: [rules::phrase::{impl core::marker::StructuralPartialEq for rules::phrase::Source}]
+ -/
+@[reducible]
+def phrase.Source.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq phrase.Source := {
+}
+
+/-- Trait implementation: [rules::phrase::{impl core::cmp::Eq for rules::phrase::Source}]
+ -/
+@[reducible]
+impl_def phrase.Source.Insts.CoreCmpEq : core.cmp.Eq phrase.Source := {
+  partialEqInst := phrase.Source.Insts.CoreCmpPartialEqSource
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    phrase.Source.Insts.CoreCmpEq
+}
+
+/-- [rules::phrase::{impl core::clone::Clone for rules::phrase::Sign}::clone]:
+
+    Visibility: public -/
+def phrase.Sign.Insts.CoreCloneClone.clone
+  (self : phrase.Sign) : Result phrase.Sign := do
+  ok self
+
+/-- Trait implementation: [rules::phrase::{impl core::clone::Clone for rules::phrase::Sign}]
+ -/
+@[reducible]
+def phrase.Sign.Insts.CoreCloneClone : core.clone.Clone phrase.Sign := {
+  clone := phrase.Sign.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::phrase::{impl core::marker::Copy for rules::phrase::Sign}]
+ -/
+@[reducible]
+def phrase.Sign.Insts.CoreMarkerCopy : core.marker.Copy phrase.Sign := {
+  cloneInst := phrase.Sign.Insts.CoreCloneClone
+}
+
+/-- [rules::phrase::{impl core::fmt::Debug for rules::phrase::Sign}::fmt]:
+
+    Visibility: public -/
+def phrase.Sign.Insts.CoreFmtDebug.fmt
+  (self : phrase.Sign) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | phrase.Sign.Byte __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Byte") __self_01
+  | phrase.Sign.Code __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Code") __self_01
+  | phrase.Sign.Color __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugU8 __self_0
+    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr "Color") __self_01
+      __self_11
+  | phrase.Sign.CutOff => core.fmt.Formatter.write_str f (toStr "CutOff")
+
+/-- Trait implementation: [rules::phrase::{impl core::fmt::Debug for rules::phrase::Sign}]
+ -/
+@[reducible]
+def phrase.Sign.Insts.CoreFmtDebug : core.fmt.Debug phrase.Sign := {
+  fmt := phrase.Sign.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::phrase::{impl core::cmp::PartialEq<rules::phrase::Sign> for rules::phrase::Sign}::eq]:
+
+    Visibility: public -/
+def phrase.Sign.Insts.CoreCmpPartialEqSign.eq
+  (self : phrase.Sign) (other : phrase.Sign) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | phrase.Sign.Byte __self_0 =>
+      match other with
+      | phrase.Sign.Byte __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+      | phrase.Sign.Code _ => ok true
+      | phrase.Sign.Color _ _ => ok true
+      | phrase.Sign.CutOff => ok true
+    | phrase.Sign.Code __self_0 =>
+      match other with
+      | phrase.Sign.Byte _ => ok true
+      | phrase.Sign.Code __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+      | phrase.Sign.Color _ _ => ok true
+      | phrase.Sign.CutOff => ok true
+    | phrase.Sign.Color __self_0 __self_1 =>
+      match other with
+      | phrase.Sign.Byte _ => ok true
+      | phrase.Sign.Code _ => ok true
+      | phrase.Sign.Color __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU8.eq __self_0 __arg1_0)
+        if b
+        then lift (core.cmp.impls.PartialEqU8.eq __self_1 __arg1_1)
+        else ok false
+      | phrase.Sign.CutOff => ok true
+    | phrase.Sign.CutOff => ok true
+  else ok false
+
+/-- Trait implementation: [rules::phrase::{impl core::cmp::PartialEq<rules::phrase::Sign> for rules::phrase::Sign}]
+ -/
+@[reducible]
+impl_def phrase.Sign.Insts.CoreCmpPartialEqSign : core.cmp.PartialEq
+  phrase.Sign phrase.Sign := {
+  eq := phrase.Sign.Insts.CoreCmpPartialEqSign.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    phrase.Sign.Insts.CoreCmpPartialEqSign
+}
+
+/-- Trait implementation: [rules::phrase::{impl core::marker::StructuralPartialEq for rules::phrase::Sign}]
+ -/
+@[reducible]
+def phrase.Sign.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq phrase.Sign := {
+}
+
+/-- [rules::phrase::{impl core::cmp::Eq for rules::phrase::Sign}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def phrase.Sign.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : phrase.Sign) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::phrase::{impl core::cmp::Eq for rules::phrase::Sign}]
+ -/
+@[reducible]
+def phrase.Sign.Insts.CoreCmpEq : core.cmp.Eq phrase.Sign := {
+  partialEqInst := phrase.Sign.Insts.CoreCmpPartialEqSign
+  assert_fields_are_eq := phrase.Sign.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::phrase::next_sign]:
+
+    Visibility: public -/
+def phrase.next_sign
+  (source : phrase.Source) (text : Slice Std.U8) («at» : Std.Usize) :
+  Result (Option (phrase.Sign × Std.Usize))
+  := do
+  let i := Slice.len text
+  if «at» >= i
+  then ok none
+  else
+    let byte ← Slice.index_usize text «at»
+    match source with
+    | phrase.Source.Coded =>
+      if byte != 36#u8
+      then let i1 ← «at» + 1#usize
+           ok (some (phrase.Sign.Byte byte, i1))
+      else
+        let i1 := Slice.len text
+        let i2 ← i1 - «at»
+        if i2 < 2#usize
+        then let i3 ← «at» + 1#usize
+             ok (some (phrase.Sign.Byte byte, i3))
+        else
+          let i3 ← «at» + 1#usize
+          let letter ← Slice.index_usize text i3
+          if letter = 36#u8
+          then
+            let i4 ← «at» + 2#usize
+            ok (some (phrase.Sign.Byte 36#u8, i4))
+          else
+            if letter != 67#u8
+            then
+              if letter != 99#u8
+              then
+                let i4 ← «at» + 2#usize
+                ok (some (phrase.Sign.Code letter, i4))
+              else
+                let i4 := Slice.len text
+                let i5 ← i4 - «at»
+                if i5 < 3#usize
+                then
+                  let i6 ← «at» + 2#usize
+                  ok (some (phrase.Sign.CutOff, i6))
+                else
+                  let i6 ← «at» + 2#usize
+                  let i7 ← Slice.index_usize text i6
+                  let i8 ← «at» + 3#usize
+                  ok (some (phrase.Sign.Color letter i7, i8))
+            else
+              let i4 := Slice.len text
+              let i5 ← i4 - «at»
+              if i5 < 3#usize
+              then
+                let i6 ← «at» + 2#usize
+                ok (some (phrase.Sign.CutOff, i6))
+              else
+                let i6 ← «at» + 2#usize
+                let i7 ← Slice.index_usize text i6
+                let i8 ← «at» + 3#usize
+                ok (some (phrase.Sign.Color letter i7, i8))
+    | phrase.Source.Typed =>
+      let i1 ← «at» + 1#usize
+      ok (some (phrase.Sign.Byte byte, i1))
+
+/-- [rules::phrase::tokenize]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def phrase.tokenize_loop.body
+  (source : phrase.Source) (text : Slice Std.U8)
+  (out : alloc.vec.Vec phrase.Sign) («at» : Std.Usize) :
+  Result (ControlFlow ((alloc.vec.Vec phrase.Sign) × Std.Usize) (alloc.vec.Vec
+    phrase.Sign))
+  := do
+  let i := Slice.len text
+  if «at» < i
+  then
+    let o ← phrase.next_sign source text «at»
+    match o with
+    | none => ok (done out)
+    | some p =>
+      let (sign, next) := p
+      let out1 ← alloc.vec.Vec.push out sign
+      ok (cont (out1, next))
+  else ok (done out)
+
+/-- [rules::phrase::tokenize]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def phrase.tokenize_loop
+  (source : phrase.Source) (text : Slice Std.U8)
+  (out : alloc.vec.Vec phrase.Sign) («at» : Std.Usize) :
+  Result (alloc.vec.Vec phrase.Sign)
+  := do
+  loop
+    (fun (out1, at1) => phrase.tokenize_loop.body source text out1 at1)
+    (out, «at»)
+
+/-- [rules::phrase::tokenize]:
+
+    Visibility: public -/
+@[reducible]
+def phrase.tokenize
+  (source : phrase.Source) (text : Slice Std.U8) :
+  Result (alloc.vec.Vec phrase.Sign)
+  := do
+  phrase.tokenize_loop source text (alloc.vec.Vec.new phrase.Sign) 0#usize
+
 /-- [rules::position::{impl core::clone::Clone for rules::position::Position}::clone]:
 
     Visibility: public -/
@@ -18532,6 +18834,566 @@ def votes.leader
   Result (Option Std.Usize)
   := do
   votes.leader_loop totals lead number 0#usize
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::Mode}::clone]:
+
+    Visibility: public -/
+def web.Mode.Insts.CoreCloneClone.clone
+  (self : web.Mode) : Result web.Mode := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::Mode}]
+ -/
+@[reducible]
+def web.Mode.Insts.CoreCloneClone : core.clone.Clone web.Mode := {
+  clone := web.Mode.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::Mode}]
+ -/
+@[reducible]
+def web.Mode.Insts.CoreMarkerCopy : core.marker.Copy web.Mode := {
+  cloneInst := web.Mode.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::Mode}::fmt]:
+
+    Visibility: public -/
+def web.Mode.Insts.CoreFmtDebug.fmt
+  (self : web.Mode) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | web.Mode.Local => core.fmt.Formatter.write_str f (toStr "Local")
+  | web.Mode.Proxied => core.fmt.Formatter.write_str f (toStr "Proxied")
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::Mode}]
+ -/
+@[reducible]
+def web.Mode.Insts.CoreFmtDebug : core.fmt.Debug web.Mode := {
+  fmt := web.Mode.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::Mode> for rules::web::Mode}::eq]:
+
+    Visibility: public -/
+def web.Mode.Insts.CoreCmpPartialEqMode.eq
+  (self : web.Mode) (other : web.Mode) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::Mode> for rules::web::Mode}]
+ -/
+@[reducible]
+impl_def web.Mode.Insts.CoreCmpPartialEqMode : core.cmp.PartialEq web.Mode
+  web.Mode := {
+  eq := web.Mode.Insts.CoreCmpPartialEqMode.eq
+  ne := core.cmp.PartialEq.ne.trait_default web.Mode.Insts.CoreCmpPartialEqMode
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::Mode}]
+ -/
+@[reducible]
+def web.Mode.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.Mode := {
+}
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::Mode}]
+ -/
+@[reducible]
+impl_def web.Mode.Insts.CoreCmpEq : core.cmp.Eq web.Mode := {
+  partialEqInst := web.Mode.Insts.CoreCmpPartialEqMode
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    web.Mode.Insts.CoreCmpEq
+}
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::Origin}::clone]:
+
+    Visibility: public -/
+def web.Origin.Insts.CoreCloneClone.clone
+  (self : web.Origin) : Result web.Origin := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::Origin}]
+ -/
+@[reducible]
+def web.Origin.Insts.CoreCloneClone : core.clone.Clone web.Origin := {
+  clone := web.Origin.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::Origin}]
+ -/
+@[reducible]
+def web.Origin.Insts.CoreMarkerCopy : core.marker.Copy web.Origin := {
+  cloneInst := web.Origin.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::Origin}::fmt]:
+
+    Visibility: public -/
+def web.Origin.Insts.CoreFmtDebug.fmt
+  (self : web.Origin) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | web.Origin.Absent => core.fmt.Formatter.write_str f (toStr "Absent")
+  | web.Origin.Ours => core.fmt.Formatter.write_str f (toStr "Ours")
+  | web.Origin.Other => core.fmt.Formatter.write_str f (toStr "Other")
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::Origin}]
+ -/
+@[reducible]
+def web.Origin.Insts.CoreFmtDebug : core.fmt.Debug web.Origin := {
+  fmt := web.Origin.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::Origin> for rules::web::Origin}::eq]:
+
+    Visibility: public -/
+def web.Origin.Insts.CoreCmpPartialEqOrigin.eq
+  (self : web.Origin) (other : web.Origin) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::Origin> for rules::web::Origin}]
+ -/
+@[reducible]
+impl_def web.Origin.Insts.CoreCmpPartialEqOrigin : core.cmp.PartialEq
+  web.Origin web.Origin := {
+  eq := web.Origin.Insts.CoreCmpPartialEqOrigin.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.Origin.Insts.CoreCmpPartialEqOrigin
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::Origin}]
+ -/
+@[reducible]
+def web.Origin.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.Origin := {
+}
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::Origin}]
+ -/
+@[reducible]
+impl_def web.Origin.Insts.CoreCmpEq : core.cmp.Eq web.Origin := {
+  partialEqInst := web.Origin.Insts.CoreCmpPartialEqOrigin
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    web.Origin.Insts.CoreCmpEq
+}
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::FetchSite}::clone]:
+
+    Visibility: public -/
+def web.FetchSite.Insts.CoreCloneClone.clone
+  (self : web.FetchSite) : Result web.FetchSite := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::FetchSite}]
+ -/
+@[reducible]
+def web.FetchSite.Insts.CoreCloneClone : core.clone.Clone web.FetchSite := {
+  clone := web.FetchSite.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::FetchSite}]
+ -/
+@[reducible]
+def web.FetchSite.Insts.CoreMarkerCopy : core.marker.Copy web.FetchSite := {
+  cloneInst := web.FetchSite.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::FetchSite}::fmt]:
+
+    Visibility: public -/
+def web.FetchSite.Insts.CoreFmtDebug.fmt
+  (self : web.FetchSite) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | web.FetchSite.Absent => core.fmt.Formatter.write_str f (toStr "Absent")
+  | web.FetchSite.SameOrigin =>
+    core.fmt.Formatter.write_str f (toStr "SameOrigin")
+  | web.FetchSite.None => core.fmt.Formatter.write_str f (toStr "None")
+  | web.FetchSite.Other => core.fmt.Formatter.write_str f (toStr "Other")
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::FetchSite}]
+ -/
+@[reducible]
+def web.FetchSite.Insts.CoreFmtDebug : core.fmt.Debug web.FetchSite := {
+  fmt := web.FetchSite.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::FetchSite> for rules::web::FetchSite}::eq]:
+
+    Visibility: public -/
+def web.FetchSite.Insts.CoreCmpPartialEqFetchSite.eq
+  (self : web.FetchSite) (other : web.FetchSite) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::FetchSite> for rules::web::FetchSite}]
+ -/
+@[reducible]
+impl_def web.FetchSite.Insts.CoreCmpPartialEqFetchSite : core.cmp.PartialEq
+  web.FetchSite web.FetchSite := {
+  eq := web.FetchSite.Insts.CoreCmpPartialEqFetchSite.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.FetchSite.Insts.CoreCmpPartialEqFetchSite
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::FetchSite}]
+ -/
+@[reducible]
+def web.FetchSite.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.FetchSite := {
+}
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::FetchSite}]
+ -/
+@[reducible]
+impl_def web.FetchSite.Insts.CoreCmpEq : core.cmp.Eq web.FetchSite := {
+  partialEqInst := web.FetchSite.Insts.CoreCmpPartialEqFetchSite
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    web.FetchSite.Insts.CoreCmpEq
+}
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::Refusal}::clone]:
+
+    Visibility: public -/
+def web.Refusal.Insts.CoreCloneClone.clone
+  (self : web.Refusal) : Result web.Refusal := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::Refusal}]
+ -/
+@[reducible]
+def web.Refusal.Insts.CoreCloneClone : core.clone.Clone web.Refusal := {
+  clone := web.Refusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::Refusal}]
+ -/
+@[reducible]
+def web.Refusal.Insts.CoreMarkerCopy : core.marker.Copy web.Refusal := {
+  cloneInst := web.Refusal.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::Refusal}::fmt]:
+
+    Visibility: public -/
+def web.Refusal.Insts.CoreFmtDebug.fmt
+  (self : web.Refusal) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | web.Refusal.Host =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Host Origin Site Token User") 0#usize
+  | web.Refusal.Origin =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Host Origin Site Token User") 5#usize
+  | web.Refusal.Site =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Host Origin Site Token User") 12#usize
+  | web.Refusal.Token =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Host Origin Site Token User") 17#usize
+  | web.Refusal.User =>
+    core.fmt.Formatter.debug_c_like_enum_write_str f (toStr
+      "Host Origin Site Token User") 23#usize
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::Refusal}]
+ -/
+@[reducible]
+def web.Refusal.Insts.CoreFmtDebug : core.fmt.Debug web.Refusal := {
+  fmt := web.Refusal.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::Refusal> for rules::web::Refusal}::eq]:
+
+    Visibility: public -/
+def web.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+  (self : web.Refusal) (other : web.Refusal) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::Refusal> for rules::web::Refusal}]
+ -/
+@[reducible]
+impl_def web.Refusal.Insts.CoreCmpPartialEqRefusal : core.cmp.PartialEq
+  web.Refusal web.Refusal := {
+  eq := web.Refusal.Insts.CoreCmpPartialEqRefusal.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.Refusal.Insts.CoreCmpPartialEqRefusal
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::Refusal}]
+ -/
+@[reducible]
+def web.Refusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.Refusal := {
+}
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::Refusal}]
+ -/
+@[reducible]
+impl_def web.Refusal.Insts.CoreCmpEq : core.cmp.Eq web.Refusal := {
+  partialEqInst := web.Refusal.Insts.CoreCmpPartialEqRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    web.Refusal.Insts.CoreCmpEq
+}
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::Request}::clone]:
+
+    Visibility: public -/
+def web.Request.Insts.CoreCloneClone.clone
+  (self : web.Request) : Result web.Request := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::Request}]
+ -/
+@[reducible]
+def web.Request.Insts.CoreCloneClone : core.clone.Clone web.Request := {
+  clone := web.Request.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::Request}]
+ -/
+@[reducible]
+def web.Request.Insts.CoreMarkerCopy : core.marker.Copy web.Request := {
+  cloneInst := web.Request.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::Request}::fmt]:
+
+    Visibility: public -/
+def web.Request.Insts.CoreFmtDebug.fmt
+  (self : web.Request) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.host_is_us
+  let dyn1 := Dyn.mk _ web.Origin.Insts.CoreFmtDebug self.origin
+  let dyn2 := Dyn.mk _ web.FetchSite.Insts.CoreFmtDebug self.fetch_site
+  let dyn3 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.opens_the_page
+  core.fmt.Formatter.debug_struct_field4_finish f (toStr
+    "Request host_is_us origin fetch_site opens_the_page") dyn dyn1 dyn2 dyn3
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::Request}]
+ -/
+@[reducible]
+def web.Request.Insts.CoreFmtDebug : core.fmt.Debug web.Request := {
+  fmt := web.Request.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::Request> for rules::web::Request}::eq]:
+
+    Visibility: public -/
+def web.Request.Insts.CoreCmpPartialEqRequest.eq
+  (self : web.Request) (other : web.Request) : Result Bool := do
+  if self.host_is_us = other.host_is_us
+  then
+    if self.opens_the_page = other.opens_the_page
+    then
+      let b ←
+        web.Origin.Insts.CoreCmpPartialEqOrigin.eq self.origin other.origin
+      if b
+      then
+        web.FetchSite.Insts.CoreCmpPartialEqFetchSite.eq self.fetch_site
+          other.fetch_site
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::Request> for rules::web::Request}]
+ -/
+@[reducible]
+impl_def web.Request.Insts.CoreCmpPartialEqRequest : core.cmp.PartialEq
+  web.Request web.Request := {
+  eq := web.Request.Insts.CoreCmpPartialEqRequest.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.Request.Insts.CoreCmpPartialEqRequest
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::Request}]
+ -/
+@[reducible]
+def web.Request.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.Request := {
+}
+
+/-- [rules::web::{impl core::cmp::Eq for rules::web::Request}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def web.Request.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : web.Request) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::Request}]
+ -/
+@[reducible]
+def web.Request.Insts.CoreCmpEq : core.cmp.Eq web.Request := {
+  partialEqInst := web.Request.Insts.CoreCmpPartialEqRequest
+  assert_fields_are_eq := web.Request.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::GameCredentials}::clone]:
+
+    Visibility: public -/
+def web.GameCredentials.Insts.CoreCloneClone.clone
+  (self : web.GameCredentials) : Result web.GameCredentials := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::GameCredentials}]
+ -/
+@[reducible]
+def web.GameCredentials.Insts.CoreCloneClone : core.clone.Clone
+  web.GameCredentials := {
+  clone := web.GameCredentials.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::GameCredentials}]
+ -/
+@[reducible]
+def web.GameCredentials.Insts.CoreMarkerCopy : core.marker.Copy
+  web.GameCredentials := {
+  cloneInst := web.GameCredentials.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::GameCredentials}::fmt]:
+
+    Visibility: public -/
+def web.GameCredentials.Insts.CoreFmtDebug.fmt
+  (self : web.GameCredentials) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugBool self.token_matches
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.has_user
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "GameCredentials token_matches has_user") dyn dyn1
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::GameCredentials}]
+ -/
+@[reducible]
+def web.GameCredentials.Insts.CoreFmtDebug : core.fmt.Debug web.GameCredentials
+  := {
+  fmt := web.GameCredentials.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::GameCredentials> for rules::web::GameCredentials}::eq]:
+
+    Visibility: public -/
+def web.GameCredentials.Insts.CoreCmpPartialEqGameCredentials.eq
+  (self : web.GameCredentials) (other : web.GameCredentials) :
+  Result Bool
+  := do
+  if self.token_matches = other.token_matches
+  then ok (self.has_user = other.has_user)
+  else ok false
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::GameCredentials> for rules::web::GameCredentials}]
+ -/
+@[reducible]
+impl_def web.GameCredentials.Insts.CoreCmpPartialEqGameCredentials :
+  core.cmp.PartialEq web.GameCredentials web.GameCredentials := {
+  eq := web.GameCredentials.Insts.CoreCmpPartialEqGameCredentials.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.GameCredentials.Insts.CoreCmpPartialEqGameCredentials
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::GameCredentials}]
+ -/
+@[reducible]
+def web.GameCredentials.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.GameCredentials := {
+}
+
+/-- [rules::web::{impl core::cmp::Eq for rules::web::GameCredentials}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def web.GameCredentials.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : web.GameCredentials) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::GameCredentials}]
+ -/
+@[reducible]
+def web.GameCredentials.Insts.CoreCmpEq : core.cmp.Eq web.GameCredentials := {
+  partialEqInst := web.GameCredentials.Insts.CoreCmpPartialEqGameCredentials
+  assert_fields_are_eq :=
+    web.GameCredentials.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::web::admit]:
+
+    Visibility: public -/
+def web.admit
+  (mode : web.Mode) (request : web.Request) :
+  Result (core.result.Result Unit web.Refusal)
+  := do
+  if request.host_is_us
+  then
+    let b ←
+      match request.origin with
+      | web.Origin.Absent => ok false
+      | web.Origin.Ours => ok false
+      | web.Origin.Other => ok true
+    if b
+    then ok (core.result.Result.Err web.Refusal.Origin)
+    else
+      match request.fetch_site with
+      | web.FetchSite.Absent => ok (core.result.Result.Ok ())
+      | web.FetchSite.SameOrigin => ok (core.result.Result.Ok ())
+      | web.FetchSite.None => ok (core.result.Result.Ok ())
+      | web.FetchSite.Other =>
+        let b1 ←
+          match mode with
+          | web.Mode.Local => ok false
+          | web.Mode.Proxied => ok true
+        if b1
+        then
+          if request.opens_the_page
+          then ok (core.result.Result.Ok ())
+          else ok (core.result.Result.Err web.Refusal.Site)
+        else ok (core.result.Result.Err web.Refusal.Site)
+  else ok (core.result.Result.Err web.Refusal.Host)
+
+/-- [rules::web::admit_game]:
+
+    Visibility: public -/
+def web.admit_game
+  (mode : web.Mode) (request : web.Request) (credentials : web.GameCredentials)
+  :
+  Result (core.result.Result Unit web.Refusal)
+  := do
+  let r ← web.admit mode request
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ←
+      match request.origin with
+      | web.Origin.Absent => ok false
+      | web.Origin.Ours => ok true
+      | web.Origin.Other => ok false
+    if b
+    then
+      match mode with
+      | web.Mode.Local =>
+        if credentials.token_matches
+        then ok (core.result.Result.Ok ())
+        else ok (core.result.Result.Err web.Refusal.Token)
+      | web.Mode.Proxied =>
+        if credentials.has_user
+        then ok (core.result.Result.Ok ())
+        else ok (core.result.Result.Err web.Refusal.User)
+    else ok (core.result.Result.Err web.Refusal.Origin)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame web.Refusal) residual
 
 /-- [rules::within::{impl core::clone::Clone for rules::within::Holder}::clone]:
 

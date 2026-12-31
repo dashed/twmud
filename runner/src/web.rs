@@ -58,6 +58,8 @@ use crate::error::{Context, Error, Result};
 use crate::telnet;
 use crate::telnet::page::from_page;
 
+use rules::web::{self as policy, Refusal};
+
 /// The game on 6000, its `who` service on 6001, the page on 6002.
 pub const DEFAULT_PORT: u16 = 6002;
 
@@ -137,19 +139,13 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 }
 
 /// Why a request was refused.
+/// Witness that an ordinary request passed [`Guard::admit`].
 #[derive(Debug, PartialEq, Eq)]
-enum Refusal {
-    /// `Host` is not this server: another name pointed at 127.0.0.1, or none.
-    Host,
-    /// `Origin` is another site, or missing from a WebSocket.
-    Origin,
-    /// `Sec-Fetch-Site` says another site asked.
-    Site,
-    /// The WebSocket did not carry the token.
-    Token,
-    /// The proxy did not say who signed in.
-    User,
-}
+struct Admitted;
+
+/// Witness that a WebSocket game request passed [`Guard::admit_game`].
+#[derive(Debug, PartialEq, Eq)]
+struct AdmittedGame<'h>(Option<&'h str>);
 
 /// Who may use this server: the policy, apart from the serving.
 enum Guard {
@@ -224,47 +220,84 @@ impl Guard {
         origin.strip_prefix(scheme).is_some_and(|a| self.is_us(a))
     }
 
+    fn mode(&self) -> policy::Mode {
+        match self {
+            Guard::Local { .. } => policy::Mode::Local,
+            Guard::Proxied(_) => policy::Mode::Proxied,
+        }
+    }
+
+    fn classify(&self, head: &Head) -> policy::Request {
+        let host_is_us = matches!(head.only("host"), Some(Some(host)) if self.is_us(host));
+        let origin = match head.only("origin") {
+            None => policy::Origin::Absent,
+            Some(Some(origin)) if self.is_our_origin(origin) => policy::Origin::Ours,
+            _ => policy::Origin::Other,
+        };
+        let fetch_site = match head.only("sec-fetch-site") {
+            None => policy::FetchSite::Absent,
+            Some(Some("same-origin")) => policy::FetchSite::SameOrigin,
+            Some(Some("none")) => policy::FetchSite::None,
+            _ => policy::FetchSite::Other,
+        };
+        let opens_the_page = head.path == "/"
+            && head.only("sec-fetch-mode") == Some(Some("navigate"))
+            && head.only("sec-fetch-dest") == Some(Some("document"));
+        policy::Request {
+            host_is_us,
+            origin,
+            fetch_site,
+            opens_the_page,
+        }
+    }
+
     /// Any request: it must name this server, and if it says where it comes from, come
     /// from this server's page (or from the address bar: `Sec-Fetch-Site: none`). People come
     /// to a public page from elsewhere, though: from the site where they signed in, or by a
     /// link. The page itself holds nothing secret and cannot be framed.
     fn admit(&self, head: &Head) -> std::result::Result<(), Refusal> {
-        match head.only("host") {
-            Some(Some(host)) if self.is_us(host) => {}
-            _ => return Err(Refusal::Host),
-        }
-        match head.only("origin") {
-            None => {}
-            Some(Some(origin)) if self.is_our_origin(origin) => {}
-            _ => return Err(Refusal::Origin),
-        }
-        let opens_the_page = head.path == "/"
-            && head.only("sec-fetch-mode") == Some(Some("navigate"))
-            && head.only("sec-fetch-dest") == Some(Some("document"));
-        match (self, head.only("sec-fetch-site")) {
-            (_, None | Some(Some("same-origin" | "none"))) => Ok(()),
-            (Guard::Proxied(_), Some(Some(_))) if opens_the_page => Ok(()),
-            _ => Err(Refusal::Site),
-        }
+        policy::admit(self.mode(), self.classify(head))
+    }
+
+    /// Admit an ordinary request and mint the [`Admitted`] witness required to serve assets.
+    fn admit_request(&self, head: &Head) -> std::result::Result<Admitted, Refusal> {
+        self.admit(head).map(|()| Admitted)
     }
 
     /// The WebSocket to the game: also its `Origin`, which browsers always send, and the
     /// token or the name of who signed in. Returns that name, for the log.
     fn admit_game<'h>(&self, head: &'h Head) -> std::result::Result<Option<&'h str>, Refusal> {
-        self.admit(head)?;
-        if head.only("origin").is_none() {
-            return Err(Refusal::Origin);
-        }
-        match self {
-            Guard::Local { token, .. } => match head.query_value("k") {
-                Some(given) if token.is(given) => Ok(None),
-                _ => Err(Refusal::Token),
-            },
-            Guard::Proxied(public) => match head.only(&public.user_header.to_ascii_lowercase()) {
-                Some(Some(user)) if !user.is_empty() => Ok(Some(user)),
-                _ => Err(Refusal::User),
-            },
-        }
+        let (credentials, user) = match self {
+            Guard::Local { token, .. } => (
+                policy::GameCredentials {
+                    token_matches: head.query_value("k").is_some_and(|given| token.is(given)),
+                    has_user: false,
+                },
+                None,
+            ),
+            Guard::Proxied(public) => {
+                let user = match head.only(&public.user_header.to_ascii_lowercase()) {
+                    Some(Some(user)) if !user.is_empty() => Some(user),
+                    _ => None,
+                };
+                (
+                    policy::GameCredentials {
+                        token_matches: false,
+                        has_user: user.is_some(),
+                    },
+                    user,
+                )
+            }
+        };
+        policy::admit_game(self.mode(), self.classify(head), credentials)?;
+        Ok(user)
+    }
+
+    fn admit_game_witness<'h>(
+        &self,
+        head: &'h Head,
+    ) -> std::result::Result<AdmittedGame<'h>, Refusal> {
+        self.admit_game(head).map(AdmittedGame)
     }
 
     /// The Content-Security-Policy of every response: scripts and styles only from the
@@ -476,6 +509,17 @@ fn reason(status: u16) -> &'static str {
 }
 
 /// Send a whole response and close: no request shares a connection with another.
+fn respond_admitted(
+    stream: &mut TcpStream,
+    guard: &Guard,
+    status: u16,
+    kind: &str,
+    body: &[u8],
+    _admitted: Admitted,
+) {
+    respond(stream, guard, status, kind, body);
+}
+
 fn respond(stream: &mut TcpStream, guard: &Guard, status: u16, kind: &str, body: &[u8]) {
     let mut head = format!(
         "HTTP/1.1 {status} {}\r\n\
@@ -553,28 +597,42 @@ impl Server {
             }
             Request::Gone => return,
         };
-        if self.guard.admit(&head).is_err() {
+        let Ok(admitted) = self.guard.admit_request(&head) else {
             return refuse(&mut stream, &self.guard, 403, "Refused");
-        }
+        };
         if head.method != "GET" {
             return refuse(&mut stream, &self.guard, 405, "Only GET");
         }
         if head.path == "/ws" {
-            return self.upgrade(stream, &head, rest);
+            return self.upgrade(stream, &head, rest, admitted);
         }
         if head.path == "/access.js" {
             let script = self.guard.script();
-            return respond(&mut stream, &self.guard, 200, SCRIPT, script.as_bytes());
+            return respond_admitted(
+                &mut stream,
+                &self.guard,
+                200,
+                SCRIPT,
+                script.as_bytes(),
+                admitted,
+            );
         }
         match ASSETS.iter().find(|a| a.path == head.path) {
-            Some(asset) => respond(&mut stream, &self.guard, 200, asset.kind, asset.body),
+            Some(asset) => respond_admitted(
+                &mut stream,
+                &self.guard,
+                200,
+                asset.kind,
+                asset.body,
+                admitted,
+            ),
             None => refuse(&mut stream, &self.guard, 404, "Not found"),
         }
     }
 
     /// The WebSocket to the game (RFC 6455), and the game behind it.
-    fn upgrade(&self, mut stream: TcpStream, head: &Head, rest: Vec<u8>) {
-        let Ok(user) = self.guard.admit_game(head) else {
+    fn upgrade(&self, mut stream: TcpStream, head: &Head, rest: Vec<u8>, _admitted: Admitted) {
+        let Ok(admitted_game) = self.guard.admit_game_witness(head) else {
             return refuse(&mut stream, &self.guard, 403, "Refused");
         };
         let key = match head.only("sec-websocket-key") {
@@ -599,12 +657,13 @@ impl Server {
             return;
         }
         // What a proxy says is a name still must not write lines of its own in the log.
-        let user = user.map(|u| u.chars().filter(|c| !c.is_control()).take(64).collect());
-        let user: Option<String> = user;
+        let user: Option<String> = admitted_game
+            .0
+            .map(|u| u.chars().filter(|c| !c.is_control()).take(64).collect());
         if let Some(user) = &user {
             status!("{user} opened a game");
         }
-        play(stream, rest, self.game, &self.guard);
+        play(stream, rest, self.game, &self.guard, admitted_game);
         if let Some(user) = &user {
             status!("{user} left");
         }
@@ -612,7 +671,13 @@ impl Server {
 }
 
 /// The game, between the page and the server, until either ends it.
-fn play(stream: TcpStream, rest: Vec<u8>, game: SocketAddrV4, guard: &Guard) {
+fn play(
+    stream: TcpStream,
+    rest: Vec<u8>,
+    game: SocketAddrV4,
+    guard: &Guard,
+    _admitted: AdmittedGame<'_>,
+) {
     let config = WebSocketConfig::default()
         .read_buffer_size(16 * 1024)
         .write_buffer_size(0)

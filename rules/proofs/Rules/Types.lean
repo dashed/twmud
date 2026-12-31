@@ -808,6 +808,24 @@ structure name.FileName where
   letters : Array Std.U8 16#usize
   used : Std.Usize
 
+/-- [rules::phrase::Source]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive phrase.Source where
+| Coded : phrase.Source
+| Typed : phrase.Source
+
+/-- [rules::phrase::Sign]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive phrase.Sign where
+| Byte : Std.U8 → phrase.Sign
+| Code : Std.U8 → phrase.Sign
+| Color : Std.U8 → Std.U8 → phrase.Sign
+| CutOff : phrase.Sign
+
 /-- [rules::progress::Progress]
 
     Visibility: public -/
@@ -1103,5 +1121,59 @@ structure timers.Timers (T : Type _) where
 structure votes.Lead where
   votes : Std.U32
   shared_by : Std.U32
+
+/-- [rules::web::Mode]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive web.Mode where
+| Local : web.Mode
+| Proxied : web.Mode
+
+/-- [rules::web::Origin]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive web.Origin where
+| Absent : web.Origin
+| Ours : web.Origin
+| Other : web.Origin
+
+/-- [rules::web::FetchSite]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive web.FetchSite where
+| Absent : web.FetchSite
+| SameOrigin : web.FetchSite
+| None : web.FetchSite
+| Other : web.FetchSite
+
+/-- [rules::web::Refusal]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive web.Refusal where
+| Host : web.Refusal
+| Origin : web.Refusal
+| Site : web.Refusal
+| Token : web.Refusal
+| User : web.Refusal
+
+/-- [rules::web::Request]
+
+    Visibility: public -/
+structure web.Request where
+  host_is_us : Bool
+  origin : web.Origin
+  fetch_site : web.FetchSite
+  opens_the_page : Bool
+
+/-- [rules::web::GameCredentials]
+
+    Visibility: public -/
+structure web.GameCredentials where
+  token_matches : Bool
+  has_user : Bool
 
 end rules
