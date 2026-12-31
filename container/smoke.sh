@@ -50,7 +50,8 @@ clean_up() {
 trap clean_up EXIT
 
 if [[ -z $trial ]]; then
-  docker build --build-arg "REVISION=$(git rev-parse HEAD)" --build-arg "RULES=${RULES:-}" \
+  docker build --build-arg "REVISION=$(git rev-parse HEAD)" \
+    ${GAME:+--build-arg "GAME=$GAME"} --build-arg "RULES=${RULES:-}" \
     --tag "$image" .
 fi
 
@@ -92,12 +93,20 @@ check_template() {
 check_template "$image"
 if [[ -n $rehearsal ]]; then check_template "$trial"; fi
 
-# The server has what counts the calls of the rules that were asked for, and of no others.
-has() { docker run --rm --entrypoint grep "$image" -qF "$1" /usr/local/bin/thievesworld; }
-rules=
-if has cpp_position_calls; then rules=cpp; fi
-if has RULES_POSITION_ANSWERS; then rules=${rules:+both}; rules=${rules:-rust}; fi
-[ "$rules" = "${RULES:-cpp}" ] || { echo "the image has the rules '$rules'"; exit 1; }
+# Verify the packaged server binary: standalone Rust by default, or C++ rules when GAME=thievesworld.
+if docker run --rm --network none "${locked[@]}" --entrypoint test "$image" -x /usr/local/bin/rust-server; then
+  [ -z "${RULES:-}" ] || { echo "RULES is for the C++ build, not rust-server"; exit 1; }
+  docker run --rm --network none "${locked[@]}" --entrypoint sh "$image" -euc '
+    test "$TW_SERVER" = /usr/local/bin/rust-server
+    test ! -e /usr/local/bin/thievesworld
+  '
+else
+  has() { docker run --rm --entrypoint grep "$image" -qF "$1" /usr/local/bin/thievesworld; }
+  rules=
+  if has cpp_position_calls; then rules=cpp; fi
+  if has RULES_POSITION_ANSWERS; then rules=${rules:+both}; rules=${rules:-rust}; fi
+  [ "$rules" = "${RULES:-cpp}" ] || { echo "the image has the rules '$rules'"; exit 1; }
+fi
 
 serve=() page=() selected=()
 # start [IMAGE]

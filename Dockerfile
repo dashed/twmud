@@ -1,13 +1,17 @@
 # The game and its web page for a container platform: one image, run as two containers that
 # share a network, `serve` (the default) and `web`. See "In containers" in README.md.
 
-# The usual image still serves the C++ game. An explicit trial selects the standalone server.
-ARG GAME=thievesworld
+# The default production image serves the standalone Rust server.
+# Pass --build-arg GAME=thievesworld to build the C++ reference/rollback image.
+ARG GAME=rust-server
 
 FROM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819 AS build
-RUN apt-get update \
- && apt-get install -y --no-install-recommends g++ make libcrypt-dev \
- && rm -rf /var/lib/apt/lists/*
+ARG GAME
+RUN if [ "$GAME" = "thievesworld" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends g++ make libcrypt-dev \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 WORKDIR /game
 COPY . .
 RUN sh container/check-template.sh

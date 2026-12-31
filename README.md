@@ -12,11 +12,12 @@ Thieves' World is a text multiplayer game (a MUD). The game server is the C++
 program in `src/` and the world and player data are in `lib/`. The `tw` tool in
 `runner/` builds the server, runs it on your machine and connects you to it.
 
-The whole server is being ported to Rust. [`game/`](game/README.md) is where it
-goes, and says how; until it is done, you play on the C++ server. One rule in
-Rust can already decide there if you [ask for it](#who-decides-the-rules): what
-hit points make of a character's position, from dead to standing. The tests in
-`conformance/` check that the game is the same either way.
+The server has been ported to Rust ([`game/`](game/README.md) and `server/`),
+with all 865 behaviors in `conformance/inventory.tsv` accounted for and
+verified against the original C++ server. The default container image built by
+[Dockerfile](Dockerfile) now runs the standalone Rust server (`rust-server`),
+while the C++ reference server remains reproducible for regression comparisons
+and rollback (`--build-arg GAME=thievesworld`).
 
 You need the Xcode command line tools (`xcode-select --install`, for `make` and
 the C++ compiler) and Rust 1.89 or newer. `tw sandbox` also uses Homebrew's
@@ -238,11 +239,22 @@ written but for `/data`. The image holds the finished server and no compiler,
 and starts without the old players' characters: anyone can read the hashes of
 their passwords in this repository, and some of them are gods.
 
-`container/smoke.sh` builds the image and plays on it, with docker. `docker
-build --build-arg RULES=rust .` makes one in which the
-[rules in Rust](#who-decides-the-rules) decide, and `RULES=rust
-container/smoke.sh IMAGE` plays on that. The finished server has the rules that
-it was built with, so `--rules` is refused there.
+`container/smoke.sh` builds the default standalone Rust image (`GAME=rust-server`)
+and plays on it with Docker, including crash recovery and rollback to the
+pinned historical C++ image and back again. To build the C++ reference/rollback
+image instead, pass `--build-arg GAME=thievesworld` (or run
+`GAME=thievesworld container/smoke.sh IMAGE`).
+
+**Rollback and operator actions:** Both images use the same `tw` launcher and
+save format (`version 33`). To roll back a container deployment to C++, stop
+the game container cleanly (allowing 40 seconds for character saves), then
+start either a previously pinned C++ image (such as
+`ghcr.io/dashed/thieves-world:0e456de3199b118d1144b96af70f31b2dc788488`) or an
+image built with `--build-arg GAME=thievesworld` against the same `/data`
+volume. On startup, `tw` finishes or rolls back any interrupted paired save or
+`.tmp` file automatically before the game opens. To verify a full packaged
+migration and rollback rehearsal on disposable volumes, run
+`container/smoke.sh --rehearse <ref-image-id> <rust-image-id> <out-dir>`.
 
 The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
