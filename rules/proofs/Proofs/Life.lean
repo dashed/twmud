@@ -45,6 +45,18 @@ private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
     by_cases hge : gain ≥ IScalar.hcast .U64 room
     · simp only [hge, ite_true, spec_ok]
     · simp only [hge, ite_false]
+      have hroom_u64 : (IScalar.hcast .U64 room).val = room.val.toNat := by
+        obtain ⟨y, hy, is⟩ :=
+          rules.table.answer (IScalar.hcast_inBounds_spec .U64 room ⟨by scalar_tac, by scalar_tac⟩)
+        simp only [lift, ok.injEq] at hy
+        subst hy
+        omega
+      have hgain_i64 : (UScalar.hcast .I64 gain).val = gain.val := by
+        obtain ⟨z, hz, iz⟩ :=
+          rules.table.answer (UScalar.hcast_inBounds_spec .I64 gain (by scalar_tac))
+        simp only [lift, ok.injEq] at hz
+        subst hz
+        exact iz
       step as ⟨i5, hi5⟩
       trivial
 
