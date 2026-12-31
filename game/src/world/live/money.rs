@@ -312,6 +312,21 @@ impl World {
         Ok(Given { from, to })
     }
 
+    /// Reverses a tentative [`give_gold`] when a paired delivery is refused before committing.
+    pub(crate) fn undo_give_gold(
+        &mut self,
+        from: CharacterId,
+        to: CharacterId,
+        coins: u32,
+        made: bool,
+    ) {
+        let back = match made {
+            true => Purse::Outside(Outside::New),
+            false => Purse::Hand(from),
+        };
+        let _ = self.pay(Purse::Hand(to), back, coins);
+    }
+
     /// What the casino has, or owes.
     pub fn casino_gold(&self) -> i32 {
         // An outside account exists from the start. Only outstanding hands can

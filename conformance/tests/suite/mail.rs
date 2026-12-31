@@ -542,3 +542,66 @@ fn waits(build: Build) {
     assert!(problems.is_empty(), "{problems:#?}");
     world.delete();
 }
+
+/// If a player-to-player gift or online mail handoff cannot be written to disk,
+/// the server refuses it cleanly and leaves both players' inventories, purses,
+/// and saved files unchanged.
+#[test]
+fn a_refused_gift_or_online_post_leaves_both_players_unchanged() {
+    let world = world("gift-refused", Build::Port);
+    person(&world, FRIEND, |save| {
+        save.points.gold = 41;
+        save.objects = Vec::new();
+    });
+    let server = start(&world, Build::Port);
+    let mut sender = enter(&server, SENDER);
+    let mut friend = enter(&server, FRIEND);
+    let sender_before = saved(&world, SENDER);
+    let friend_before = saved(&world, FRIEND);
+    let blocked = world.save_path(FRIEND).with_extension("tmp");
+    fs::create_dir(&blocked).unwrap();
+
+    // Refused coin gift: both files and in-memory purses stay unchanged.
+    let said = shown(&mut sender, &format!("give 37 coins {FRIEND}"));
+    assert!(said.contains("nothing changed hands"), "{said}");
+    assert_eq!(saved(&world, SENDER), sender_before);
+    assert_eq!(saved(&world, FRIEND), friend_before);
+    assert!(shown(&mut sender, "gold").contains(&format!("{}", sender_before.1)));
+    assert!(shown(&mut friend, "gold").contains(&format!("{}", friend_before.1)));
+
+    // Refused item gift: both files and in-memory inventories stay unchanged.
+    let said = shown(&mut sender, &format!("give letter {FRIEND}"));
+    assert!(said.contains("nothing changed hands"), "{said}");
+    assert_eq!(saved(&world, SENDER), sender_before);
+    assert_eq!(saved(&world, FRIEND), friend_before);
+    assert!(shown(&mut sender, "examine letter").contains("Meet me at the pier."));
+    assert!(!shown(&mut friend, "examine letter").contains("Meet me at the pier."));
+
+    // Refused online mail handoff: sender keeps both the parcel and postage.
+    let said = shown(&mut sender, &format!("post letter {FRIEND}"));
+    assert!(said.contains("unable to store mail"), "{said}");
+    assert_eq!(saved(&world, SENDER), sender_before);
+    assert_eq!(saved(&world, FRIEND), friend_before);
+    assert!(shown(&mut sender, "examine letter").contains("Meet me at the pier."));
+    assert!(!shown(&mut friend, "examine letter").contains("Meet me at the pier."));
+    assert!(shown(&mut sender, "gold").contains(&format!("{}", sender_before.1)));
+
+    // Once the disk can write again, gifts and online handoffs succeed cleanly.
+    fs::remove_dir(&blocked).unwrap();
+    let said = shown(&mut sender, &format!("give 37 coins {FRIEND}"));
+    assert!(said.contains("Ok."), "{said}");
+    assert_eq!(saved(&world, SENDER).1, sender_before.1 - 37);
+    assert_eq!(saved(&world, FRIEND).1, friend_before.1 + 37);
+    let said = shown(&mut sender, &format!("give letter {FRIEND}"));
+    assert!(said.contains("You give a letter"), "{said}");
+    let exam = shown(&mut sender, "examine letter");
+    assert!(!exam.contains("Meet me at the pier."), "{exam}");
+    let exam = shown(&mut friend, "examine letter");
+    assert!(exam.contains("Meet me at the pier."), "{exam}");
+    assert_eq!(saved(&world, FRIEND).0.len(), 1);
+    assert_eq!(saved(&world, FRIEND).0[0].name.as_slice(), b"letter");
+    assert_eq!(saved(&world, SENDER).0.len(), sender_before.0.len() - 1);
+
+    drop((sender, friend, server));
+    world.delete();
+}

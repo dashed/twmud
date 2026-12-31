@@ -669,6 +669,15 @@ impl World {
         Ok(Given { from, to })
     }
 
+    /// Reverses a tentative [`give_item`] when a paired delivery is refused before committing.
+    pub(crate) fn undo_give_item(&mut self, item: ItemId, from: CharacterId, slot: Option<Slot>) {
+        let back = match slot {
+            Some(slot) => Place::Worn(from, slot),
+            None => Place::Carried(from),
+        };
+        let _ = self.put(item, back);
+    }
+
     /// Whether the room or the character is there with whom this place is. Of an item in which it is
     /// the items know that themselves.
     pub(super) fn is_there(&self, place: Place) -> Result<(), CannotPut> {

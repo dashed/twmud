@@ -7,9 +7,10 @@ use crate::find::unseen::real_names;
 use crate::rent::Rates;
 use crate::save::{InFile, Installed};
 use crate::session::{Account, Standing};
+use crate::slot::Slot;
 use crate::telling::{Stage, Telling};
 use crate::world::live::money::CannotPay;
-use crate::world::live::{CannotPut, CharacterId, Given, ItemId, Lodged, World};
+use crate::world::live::{CannotPut, CharacterId, Given, ItemId, Lodged, Place, World};
 
 pub mod handover;
 use handover::{Outcome, Pair};
@@ -26,6 +27,12 @@ pub trait Saving: Stage + Clock {
     /// This takes the place of their last save, for good. If it cannot, or that is not certain, the reason
     /// is in the log, and what a login would find now is the error.
     fn keeps(&mut self, save: ToWrite) -> Result<Installed, InFile>;
+
+    /// Whether player-to-player deliveries use the atomic paired handover (`saves_together`)
+    /// rather than separate C++-order writes.
+    fn is_paired(&self) -> bool {
+        false
+    }
 
     /// None leaves the original recipient-first saves to the caller.
     /// Implementations without a durable decision need no extra image.
@@ -201,6 +208,22 @@ pub(super) fn decided(pair: Option<Outcome>, separate: impl FnOnce() -> bool) ->
     }
 }
 
+/// One tentative in-memory move inside [`Hands`], undone if its paired save is refused.
+#[derive(Debug)]
+enum Moved {
+    Item {
+        item: ItemId,
+        from: CharacterId,
+        slot: Option<Slot>,
+    },
+    Coins {
+        from: CharacterId,
+        to: CharacterId,
+        coins: u32,
+        made: bool,
+    },
+}
+
 /// What goes from hand to hand in one go: see [`handing`], which alone has one.
 ///
 /// ```compile_fail,E0451
@@ -210,6 +233,7 @@ pub(super) fn decided(pair: Option<Outcome>, separate: impl FnOnce() -> bool) ->
 pub struct Hands {
     /// What has gone last. Neither of the two is saved with it yet.
     last: Option<Given>,
+    moved: Vec<Moved>,
 }
 
 /// Somebody hands things or gold to others. Whoever gets something is saved with it before anybody else
@@ -219,10 +243,22 @@ pub struct Hands {
 /// A shop does not: a keeper is in no save, and what a customer pays and what they get for it are in the one
 /// file of the customer, which changes as a whole.
 pub fn handing<S: Saving, T>(game: &mut S, does: impl FnOnce(&mut S, &mut Hands) -> T) -> T {
-    let mut hands = Hands { last: None };
+    handing_outcome(game, does).0
+}
+
+/// Runs [`handing`] and reports whether the final pending batch was written, refused (and rolled back),
+/// or left for recovery.
+pub(crate) fn handing_outcome<S: Saving, T>(
+    game: &mut S,
+    does: impl FnOnce(&mut S, &mut Hands) -> T,
+) -> (T, Outcome) {
+    let mut hands = Hands {
+        last: None,
+        moved: Vec::new(),
+    };
     let done = does(game, &mut hands);
-    let _ = save_both(game, hands.last);
-    done
+    let outcome = hands.flush(game);
+    (done, outcome)
 }
 
 /// Why the next thing or payment never left the giver.
@@ -240,12 +276,43 @@ impl Hands {
         item: ItemId,
         to: CharacterId,
     ) -> Result<(), CannotGive<CannotPut>> {
+        self.take_from(game, item, to, None)
+    }
+
+    /// Moves an item (optionally unequipped from `slot` first) to `to`, rolling it back to
+    /// its original place if the paired save is refused before committing.
+    pub(crate) fn take_from(
+        &mut self,
+        game: &mut impl Saving,
+        item: ItemId,
+        to: CharacterId,
+        slot: Option<Slot>,
+    ) -> Result<(), CannotGive<CannotPut>> {
         self.turn_to(game, to)?;
-        self.last = Some(
-            game.world_mut()
-                .give_item(item, to)
-                .map_err(CannotGive::Refused)?,
-        );
+        if let Some(slot) = slot
+            && let Some(owner) = game.world().holder(item)
+        {
+            game.world_mut().take_off(owner, &[slot]);
+        }
+        let from = match game.world().place(item) {
+            Some(Place::Carried(from)) => Some(from),
+            _ => None,
+        };
+        let given = match game.world_mut().give_item(item, to) {
+            Ok(given) => given,
+            Err(why) => {
+                if let Some(slot) = slot
+                    && let Some(owner) = game.world().holder(item)
+                {
+                    game.world_mut().undo_give_item(item, owner, Some(slot));
+                }
+                return Err(CannotGive::Refused(why));
+            }
+        };
+        if let Some(from) = from {
+            self.moved.push(Moved::Item { item, from, slot });
+        }
+        self.last = Some(given);
         Ok(())
     }
 
@@ -259,35 +326,108 @@ impl Hands {
         made: bool,
     ) -> Result<(), CannotGive<CannotPay>> {
         self.turn_to(game, to)?;
-        self.last = Some(
-            game.world_mut()
-                .give_gold(from, to, coins, made)
-                .map_err(CannotGive::Refused)?,
-        );
+        let given = game
+            .world_mut()
+            .give_gold(from, to, coins, made)
+            .map_err(CannotGive::Refused)?;
+        self.moved.push(Moved::Coins {
+            from,
+            to,
+            coins,
+            made,
+        });
+        self.last = Some(given);
         Ok(())
+    }
+
+    /// Persists the current batch if any; rolls back every tentative move in the batch on refusal.
+    pub(crate) fn flush(&mut self, game: &mut impl Saving) -> Outcome {
+        let Some(last) = self.last.take() else {
+            self.moved.clear();
+            return Outcome::Written;
+        };
+        let outcome = save_both(game, Some(last));
+        match outcome {
+            Outcome::Written | Outcome::Recovering => self.moved.clear(),
+            Outcome::Refused => self.rollback(game),
+        }
+        outcome
+    }
+
+    fn rollback(&mut self, game: &mut impl Saving) {
+        let world = game.world_mut();
+        for moved in self.moved.drain(..).rev() {
+            match moved {
+                Moved::Item { item, from, slot } => world.undo_give_item(item, from, slot),
+                Moved::Coins {
+                    from,
+                    to,
+                    coins,
+                    made,
+                } => world.undo_give_gold(from, to, coins, made),
+            }
+        }
     }
 
     /// A program can send away whoever got the last one, and the next one of that name gets the next.
     fn turn_to<E>(&mut self, game: &mut impl Saving, to: CharacterId) -> Result<(), CannotGive<E>> {
-        let last = self.last.take_if(|given| given.goes_to() != to);
-        save_both(game, last)
-            .then_some(())
-            .ok_or(CannotGive::Recovering)
+        if game.transfer_pending() {
+            return Err(CannotGive::Recovering);
+        }
+        if self
+            .last
+            .as_ref()
+            .is_some_and(|given| given.goes_to() != to)
+            && self.flush(game) != Outcome::Written
+        {
+            return Err(CannotGive::Recovering);
+        }
+        Ok(())
     }
 }
 
 /// Write the last gift when the recipient changes and at the end.
-fn save_both(game: &mut impl Saving, last: Option<Given>) -> bool {
+/// Paired handovers refuse cleanly before touching disk (returning `Outcome::Refused`
+/// so the caller rolls back the tentative in-memory move). Non-paired stores keep the
+/// original separate-write fallback.
+fn save_both(game: &mut impl Saving, last: Option<Given>) -> Outcome {
     may_continue(game.transfer_pending(), last, |given| {
         let (from, to) = given.both();
-        write_both(game, &from, &to)
+        write_hand(game, &from, &to)
     })
 }
 
-/// A refused ordinary save lets the command continue as in do_give.
+fn write_hand<G: Saving>(game: &mut G, from: &impl Owner<G>, to: &impl Owner<G>) -> Outcome {
+    if let Some(result) = from
+        .giver(game)
+        .and_then(|giver| to.paired_with(game, giver))
+    {
+        return result;
+    }
+    if to.is_written(game) && !from.is_written(game) && from.keeps_it(game) && to.keeps_it(game) {
+        let (from, to) = (from.name(game), to.name(game));
+        let words: [&[u8]; 5] = [
+            b"In two files until ",
+            &from,
+            b" can be saved: what went to ",
+            &to,
+            b".",
+        ];
+        all_gods_read(game, &words.concat());
+    }
+    Outcome::Written
+}
+
 /// A reservation prevents both the next write and the next transfer.
-fn may_continue<T>(held: bool, last: Option<T>, write: impl FnOnce(T) -> Outcome) -> bool {
-    !held && last.map(write) != Some(Outcome::Recovering)
+/// A refused write rolls back the batch and stops further transfers.
+fn may_continue<T>(held: bool, last: Option<T>, write: impl FnOnce(T) -> Outcome) -> Outcome {
+    if held {
+        return Outcome::Recovering;
+    }
+    match last {
+        Some(given) => write(given),
+        None => Outcome::Written,
+    }
 }
 
 #[cfg(kani)]
@@ -300,7 +440,7 @@ mod proofs {
         let another: bool = kani::any();
         let answer: u8 = kani::any();
         let mut called = false;
-        let next = may_continue(held, another.then_some(()), |()| {
+        let outcome = may_continue(held, another.then_some(()), |()| {
             called = true;
             match answer {
                 0 => Outcome::Written,
@@ -308,13 +448,16 @@ mod proofs {
                 _ => Outcome::Recovering,
             }
         });
+        let next = outcome == Outcome::Written;
         assert!(called == (another && !held));
-        assert!(next == (!held && (!another || answer <= 1)));
+        assert!(next == (!held && (!another || answer == 0)));
+        assert!((outcome == Outcome::Refused) == (!held && another && answer == 1));
+        assert!((outcome == Outcome::Recovering) == (held || (another && answer > 1)));
         kani::cover!(held && another && !called);
         kani::cover!(held && !another && !next);
         kani::cover!(called && answer == 0 && next);
-        kani::cover!(called && answer == 1 && next);
-        kani::cover!(called && !next);
+        kani::cover!(called && answer == 1 && !next);
+        kani::cover!(called && answer > 1 && !next);
         kani::cover!(!called && next);
 
         // Once the pair answers, neither owner can try a separate write.

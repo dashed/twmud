@@ -8,7 +8,8 @@ use crate::channels::log::all_gods_read;
 use crate::commands::{first_that_counts, number};
 use crate::find::{self, Asked, Each, People, Wanted};
 use crate::gold;
-use crate::player::saving::{Hands, Saving, handing};
+use crate::player::saving::handover::Outcome;
+use crate::player::saving::{CannotGive, Hands, Owner, Saving, handing_outcome};
 use crate::program::is_number;
 use crate::telling::{self, Act, Line, Telling, To};
 use crate::world::live::money::Purse;
@@ -74,25 +75,47 @@ fn give_coins(game: &mut impl Scene, who: CharacterId, coins: i32, rest: &[u8]) 
     if world.is_a_pool(to) {
         return game.tell(who, "You can't give anything to that.\n\r");
     }
-    let have_gone = gold::has_room(game, who, to, coins)
-        && handing(game, |game, hands| {
-            let have_gone = hands.pay(game, (who, to), coins, is_made).is_ok();
-            if have_gone {
-                game.tell(who, "Ok.\n\r");
-                let text = format!(" gives you {coins} gold coins.\n\r");
-                let text = [telling::name(game, who, to), text.as_bytes()].concat();
-                game.tell(to, &text);
-                let act = Act::new("$n gives some gold to $N.", who).towards(to);
-                game.act(&act.hidden().unnoticed(), To::Room);
-            }
-            have_gone
-        });
-    if !have_gone {
+    if !gold::has_room(game, who, to, coins) {
         game.tell(who, "That person cant carry any more coins.\n\r");
         return game.tell(to, "You cant carry any more coins!  Visit a bank.\n\r");
     }
-    game.has_got(to, who, Gift::Coins(coins));
-    is_logged(game, who, to, coins);
+    let paired = game.is_paired();
+    let (paid, outcome) = handing_outcome(game, |game, hands| {
+        let res = hands.pay(game, (who, to), coins, is_made);
+        if res.is_ok() && !paired {
+            tell_coins_given(game, who, to, coins);
+        }
+        res
+    });
+    match (paid, outcome) {
+        (Ok(()), Outcome::Written) => {
+            if paired {
+                tell_coins_given(game, who, to, coins);
+            }
+            game.has_got(to, who, Gift::Coins(coins));
+            is_logged(game, who, to, coins);
+        }
+        (Err(CannotGive::Refused(_)), _) => {
+            game.tell(who, "That person cant carry any more coins.\n\r");
+            game.tell(to, "You cant carry any more coins!  Visit a bank.\n\r");
+        }
+        (Err(CannotGive::Recovering), _) | (Ok(()), Outcome::Refused) => {
+            game.tell(
+                who,
+                "You cannot give that right now, so nothing changed hands.\n\r",
+            );
+        }
+        (Ok(()), Outcome::Recovering) => {}
+    }
+}
+
+fn tell_coins_given(game: &mut impl Scene, who: CharacterId, to: CharacterId, coins: u32) {
+    game.tell(who, "Ok.\n\r");
+    let text = format!(" gives you {coins} gold coins.\n\r");
+    let text = [telling::name(game, who, to), text.as_bytes()].concat();
+    game.tell(to, &text);
+    let act = Act::new("$n gives some gold to $N.", who).towards(to);
+    game.act(&act.hidden().unnoticed(), To::Room);
 }
 
 /// The log has it when much gold goes to somebody who has much, unless one of the highest gods gives it. The
@@ -116,17 +139,46 @@ pub(crate) fn give_things(
     to: Wanted<'_>,
 ) {
     let mut each = Each::of(game.world(), who, asked, Place::Carried(who));
-    handing(game, |game, hands| {
+    let mut deferred: Vec<(ItemId, CharacterId)> = Vec::new();
+    let (finished, outcome) = handing_outcome(game, |game, hands| {
         while let Some(item) = each.next(game) {
-            if !gives(game, hands, who, item, to) {
-                return;
+            if !gives(game, hands, who, item, to, &mut deferred) {
+                return false;
             }
         }
-        // Also after the last of `all.sword`.
-        if matches!(asked, Asked::Every(_)) || each.is_short() {
-            game.tell(who, "You do not seem to have anything like that.\n\r");
-        }
+        true
     });
+    match outcome {
+        Outcome::Written => {
+            announce_player_gifts(game, who, &mut deferred);
+            // Also after the last of `all.sword`.
+            if finished && (matches!(asked, Asked::Every(_)) || each.is_short()) {
+                game.tell(who, "You do not seem to have anything like that.\n\r");
+            }
+        }
+        Outcome::Refused => {
+            deferred.clear();
+            game.tell(
+                who,
+                "You cannot give that right now, so nothing changed hands.\n\r",
+            );
+        }
+        Outcome::Recovering => deferred.clear(),
+    }
+}
+
+fn announce_player_gifts(
+    game: &mut impl Scene,
+    who: CharacterId,
+    deferred: &mut Vec<(ItemId, CharacterId)>,
+) {
+    for (item, to) in deferred.drain(..) {
+        let act = |text| Act::new(text, who).towards(to).with(item);
+        game.act(&act("$n gives $p to $N.").hidden(), To::Room);
+        game.act(&act("$n gives you $p."), To::Other);
+        game.act(&act("You give $p to $N"), To::Actor);
+        game.has_got(to, who, Gift::Thing(item));
+    }
 }
 
 /// Whether the other one has it now. If not, whoever gives it has read why.
@@ -136,6 +188,7 @@ fn gives(
     who: CharacterId,
     item: ItemId,
     to: Wanted<'_>,
+    deferred: &mut Vec<(ItemId, CharacterId)>,
 ) -> bool {
     let to = match may_go_to(game, who, item, to) {
         Ok(to) => to,
@@ -155,8 +208,58 @@ fn gives(
         game.act(&act("$E can't carry that much weight."), To::Actor);
         return false;
     }
-    if hands.give(game, item, to).is_err() {
-        return false;
+    let paired = game.is_paired() && who.keeps_it(game) && to.keeps_it(game);
+    if !deferred.is_empty() && deferred.last().is_some_and(|&(_, prev)| prev != to) {
+        match hands.flush(game) {
+            Outcome::Written => announce_player_gifts(game, who, deferred),
+            Outcome::Refused => {
+                deferred.clear();
+                game.tell(
+                    who,
+                    "You cannot give that right now, so nothing changed hands.\n\r",
+                );
+                return false;
+            }
+            Outcome::Recovering => {
+                deferred.clear();
+                return false;
+            }
+        }
+    }
+    match hands.give(game, item, to) {
+        Ok(()) => {}
+        Err(CannotGive::Recovering) => {
+            game.tell(
+                who,
+                "You cannot give that right now, so nothing changed hands.\n\r",
+            );
+            return false;
+        }
+        Err(CannotGive::Refused(_)) => return false,
+    }
+    if paired {
+        deferred.push((item, to));
+        // A player in a monster shape can run a give_prog that changes who is
+        // in the room before the next item of a multi-item `give` is resolved.
+        let shaped = game.world().character(to).is_some_and(|c| c.is_shape());
+        if shaped {
+            match hands.flush(game) {
+                Outcome::Written => announce_player_gifts(game, who, deferred),
+                Outcome::Refused => {
+                    deferred.clear();
+                    game.tell(
+                        who,
+                        "You cannot give that right now, so nothing changed hands.\n\r",
+                    );
+                    return false;
+                }
+                Outcome::Recovering => {
+                    deferred.clear();
+                    return false;
+                }
+            }
+        }
+        return true;
     }
     let act = |text| act(text).with(item);
     game.act(&act("$n gives $p to $N.").hidden(), To::Room);

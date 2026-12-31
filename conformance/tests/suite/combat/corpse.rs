@@ -2693,7 +2693,11 @@ fn the_gold_of_a_saved_corpse_survives_get_and_split() {
             if step == 0 && case.fault == Some("propann") {
                 assert!(result.is_err(), "{}: refused save succeeded", case.label);
             } else {
-                assert!(result.is_ok(), "{}: write {step} failed: {result:?}", case.label);
+                assert!(
+                    result.is_ok(),
+                    "{}: write {step} failed: {result:?}",
+                    case.label
+                );
             }
         }
         if case.retry_after_clear {
@@ -2748,10 +2752,7 @@ fn the_gold_of_a_saved_corpse_survives_get_and_split() {
         ("A", (24, [BASE_GOLD + 13, BASE_GOLD, BASE_GOLD])),
         ("AA", (24, [BASE_GOLD + 13, BASE_GOLD, BASE_GOLD])),
         ("BC", (13, [BASE_GOLD, BASE_GOLD + 12, BASE_GOLD + 12])),
-        (
-            "CAB",
-            (0, [BASE_GOLD + 13, BASE_GOLD + 12, BASE_GOLD + 12]),
-        ),
+        ("CAB", (0, [BASE_GOLD + 13, BASE_GOLD + 12, BASE_GOLD + 12])),
     ] {
         let mut scene = Scene {
             land: Land {
@@ -2809,15 +2810,15 @@ fn the_gold_of_a_saved_corpse_survives_get_and_split() {
             game.land.characters[2],
         ];
         for &person in &people {
-            let s = save(&mut game.land.world, person, -2, NOW.0)
-                .unwrap()
-                .save;
+            let s = save(&mut game.land.world, person, -2, NOW.0).unwrap().save;
             let _ = s.install(&mut game.land.world, &mut disk.files).unwrap();
         }
         let donor = game.land.characters[3];
         let empty = game.land.world.remove_item(game.land.items[0]).unwrap();
         let alive = save(&mut game.land.world, donor, -2, NOW.0).unwrap().save;
-        let _ = alive.install(&mut game.land.world, &mut disk.files).unwrap();
+        let _ = alive
+            .install(&mut game.land.world, &mut disk.files)
+            .unwrap();
         let killed = game.land.world.kill(donor).unwrap();
         let (home, _) = game.land.world.comes_home(killed.unrewarded());
         let lost = game.land.world.loses_by_dying(home);
@@ -2847,7 +2848,10 @@ fn the_gold_of_a_saved_corpse_survives_get_and_split() {
             argument: " gold corpse".into(),
         }));
         settle_soon(&mut game.land.world, &mut disk.files);
-        assert!(disk.copy().is_some(), "3-player order {order}: premature unlink");
+        assert!(
+            disk.copy().is_some(),
+            "3-player order {order}: premature unlink"
+        );
         for (step, ch) in order.chars().enumerate() {
             let who = match ch {
                 'A' => 0,
@@ -2855,14 +2859,23 @@ fn the_gold_of_a_saved_corpse_survives_get_and_split() {
                 'C' => 2,
                 _ => unreachable!(),
             };
-            let s = save(&mut game.land.world, people[who], -2, NOW.0 + 10 + step as i64)
-                .unwrap()
-                .save;
+            let s = save(
+                &mut game.land.world,
+                people[who],
+                -2,
+                NOW.0 + 10 + step as i64,
+            )
+            .unwrap()
+            .save;
             let _ = s.install(&mut game.land.world, &mut disk.files).unwrap();
         }
         settle_soon(&mut game.land.world, &mut disk.files);
         let (coins, hands, _) = reopen(&mut disk, &THREE);
-        assert_eq!((coins, [hands[0], hands[1], hands[2]]), expected, "order {order}");
+        assert_eq!(
+            (coins, [hands[0], hands[1], hands[2]]),
+            expected,
+            "order {order}"
+        );
         assert_eq!(
             coins + (hands[0] - BASE_GOLD) + (hands[1] - BASE_GOLD) + (hands[2] - BASE_GOLD),
             37
