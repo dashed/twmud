@@ -6,6 +6,7 @@
 # port 6602.
 #
 #   container/smoke.sh [IMAGE]             the image as it is published
+#   container/smoke.sh --loaded IMAGE_ID   smoke-test an already-built immutable image ID without rebuilding
 #   container/smoke.sh --restore IMAGE SERVER  local image and Rust binary on a fresh volume
 #   RULES=rust container/smoke.sh IMAGE    one with other rules: cpp, rust or both
 #   container/smoke.sh --rehearse REFERENCE TRIAL NEW_FOLDER   two local image IDs, no mounts over the code
@@ -13,6 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 trial=
 rehearsal=
+loaded_only=
 if [[ ${1:-} == --rehearse ]]; then
   [[ $# == 4 && -n $4 && -z ${RULES:-} ]] || { echo "expected --rehearse REFERENCE TRIAL NEW_FOLDER" >&2; exit 2; }
   [[ $2 =~ ^sha256:[0-9a-f]{64}$ && $3 =~ ^sha256:[0-9a-f]{64}$ && $2 != "$3" ]]
@@ -21,6 +23,12 @@ if [[ ${1:-} == --rehearse ]]; then
   trial=$3
   rehearsal=$4
   source container/rehearsal.sh
+elif [[ ${1:-} == --loaded ]]; then
+  [[ $# == 2 && -z ${RULES:-} && -z ${GAME:-} ]] || { echo "expected --loaded IMAGE_ID" >&2; exit 2; }
+  [[ $2 =~ ^sha256:[0-9a-f]{64}$ ]]
+  [[ $(docker image inspect --format '{{.Id}}' "$2") == "$2" ]]
+  image=$2
+  loaded_only=yes
 elif [[ ${1:-} == --restore ]]; then
   [[ $# == 3 && -x $3 ]] || { echo "expected --restore IMAGE SERVER" >&2; exit 2; }
   trial=$(realpath "$3")
@@ -49,7 +57,7 @@ clean_up() {
 }
 trap clean_up EXIT
 
-if [[ -z $trial ]]; then
+if [[ -z $trial && -z $loaded_only ]]; then
   docker build --build-arg "REVISION=$(git rev-parse HEAD)" \
     ${GAME:+--build-arg "GAME=$GAME"} --build-arg "RULES=${RULES:-}" \
     --tag "$image" .

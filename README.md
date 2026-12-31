@@ -577,14 +577,18 @@ Most jobs run side by side, and the last one looks at what they ran:
   with `--no-passwords`. `tw check-saves` finds exactly the two damaged saves,
   `k/krin` and `m/maxx`. Then `runner/tests/gmcp.rs`: what the game tells the
   browser client, on the real server and through `tw web`.
-- **Container image**: `container/smoke.sh`. A new character plays through the
-  page, and is there after both containers were stopped and replaced, or killed
-  in the middle of a save, and also on the published image from before the port
-  and on this one again. So does one on an image with `RULES=rust`, which is not
-  published. On `main`,
-  once every other job has passed, that same image is published as
-  `ghcr.io/dashed/thieves-world`, tagged with its commit. The run's summary shows
-  its digest.
+- **Container image & gated promotion**: `image` builds the standalone Rust
+  Linux candidate once, retains its immutable archive (`image.tar.zst`) and
+  config ID (`candidate.tsv`), and smoke-tests that exact loaded image ID with
+  `container/smoke.sh --loaded` (plus a separate C++ reference smoke build). On
+  `main`, `rehearsal-linux` loads and rehearses that exact archive across all 11
+  packaged phases (without rebuilding), `rehearsal-macos` and
+  `rehearsal-macos-conformance` run the macOS packaged phases and full macOS
+  evidence suite in parallel, `verdict` runs `evidence --rehearsal` across both
+  platforms, and only after ordinary CI and the combined verdict both pass does
+  `publish` (running none of this repository's code) verify the archive digest
+  and config ID, promote `ghcr.io/dashed/thieves-world:<sha>`, and confirm that
+  the pushed registry manifest's `.config.digest` matches the tested config ID.
 - **Models**: `spock fmt --check` and `spock check` on `spec/`, and the
   statecharts with everystate. The configuration that has the name of the chart
   must hold, and every other must break the rule that its "Breaks" comment

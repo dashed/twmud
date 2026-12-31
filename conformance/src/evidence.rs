@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::inventory::{Row, SWEEP};
 use crate::{properties, spock};
 
+pub mod promotion;
 pub mod rehearsal;
 
 pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";

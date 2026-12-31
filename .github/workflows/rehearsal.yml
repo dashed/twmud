@@ -25,24 +25,48 @@ defaults:
 
 jobs:
   linux:
-    name: Linux packaged rehearsal (11 phases)
+    name: Linux packaged rehearsal (11 phases, retained candidate)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: never
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install zstd if needed
         run: command -v zstd >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq zstd)
-      - name: Build reference (C++) and candidate (Rust) images and run 11-phase rehearsal
+      - name: Download retained Linux candidate from CI (no independent rebuild)
         run: |
+          SHA="${{ github.sha }}"
+          RUN_ID="${{ inputs.ci_run_id }}"
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list -R "${{ github.repository }}" --workflow ci.yml \
+              --commit "$SHA" --status completed --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
+          fi
+          [ -n "$RUN_ID" ] || { echo "No successful CI run found for $SHA" >&2; exit 1; }
+          echo "Using retained candidate from CI run $RUN_ID ($SHA)"
+          gh run download "$RUN_ID" -R "${{ github.repository }}" \
+            --name image --dir "$RUNNER_TEMP/candidate"
+      - name: Build C++ rollback reference and run 11-phase rehearsal on retained candidate
+        run: |
+          field() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' "$2"; }
+          CAND="$RUNNER_TEMP/candidate/candidate.tsv"
+          CAND_ARCHIVE="$RUNNER_TEMP/candidate/image.tar.zst"
+          test -s "$CAND" && test -s "$CAND_ARCHIVE"
+          test "$(field commit "$CAND")" = "$GITHUB_SHA"
+          TRIAL_ID=$(field config_id "$CAND")
+          EXPECTED_SHA=$(field archive_sha256 "$CAND")
+          ACTUAL_SHA="sha256:$(sha256sum "$CAND_ARCHIVE" | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          zstd -dc "$CAND_ARCHIVE" | docker load
+          test "$(docker image inspect --format '{{.Id}}' "$TRIAL_ID")" = "$TRIAL_ID"
           REV=$(git rev-parse HEAD)
           docker build -q --build-arg REVISION="$REV" --build-arg GAME=thievesworld --tag tw-ref .
-          docker build -q --build-arg REVISION="$REV" --build-arg GAME=rust-server --tag tw-trial .
           REF_ID=$(docker image inspect --format '{{.Id}}' tw-ref)
-          TRIAL_ID=$(docker image inspect --format '{{.Id}}' tw-trial)
           OUT="$RUNNER_TEMP/rehearsal-linux"
-          container/smoke.sh --rehearse "$REF_ID" "$TRIAL_ID" "$OUT"
+          REHEARSE_ARCHIVE="$CAND_ARCHIVE" container/smoke.sh --rehearse "$REF_ID" "$TRIAL_ID" "$OUT"
+          cmp -s "$CAND_ARCHIVE" "$OUT/package/image.tar.zst"
           cat "$OUT/logs/played.tsv"
           cat "$OUT/timing-logs/receipts/played.tsv"
           mkdir -p "$RUNNER_TEMP/linux-logs"
