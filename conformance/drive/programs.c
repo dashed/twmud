@@ -414,6 +414,9 @@ static long draw(long below)
 
 /* The second generator of the server begins with the time. A new item draws from it, too: one in 25
  * has a property, and is called something else. */
+#ifndef __THROW
+#define __THROW
+#endif
 void init_mm();
 int gettimeofday(struct timeval *now, void *) __THROW
 {
