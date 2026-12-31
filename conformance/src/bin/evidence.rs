@@ -61,6 +61,7 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     let system = On::here();
     let (mut problems, report) = if let Some(path) = package {
         let mut live_observations = Vec::new();
+        let mut timing_report: Option<String> = None;
         for (logs, (from, _)) in folders.iter().zip(&runs) {
             if *from == On::Linux {
                 live_observations.extend(inventory::behavior::read_folder(
@@ -68,6 +69,16 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
                     &commit,
                     &from.to_string(),
                 )?);
+                let candidate = logs.join(conformance::evidence::timing::REPORT);
+                if candidate.is_file() {
+                    if timing_report.is_some() {
+                        return Err("more than one timing.json report in rehearsal logs".into());
+                    }
+                    timing_report = Some(
+                        std::fs::read_to_string(&candidate)
+                            .map_err(|why| format!("{}: {why}", candidate.display()))?,
+                    );
+                }
             }
         }
         conformance::evidence::rehearsal::review(
@@ -77,6 +88,7 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
             &needs,
             &runs,
             &live_observations,
+            timing_report.as_deref(),
         )?
     } else {
         needs.extend(from_inventory(&needs, &rows));

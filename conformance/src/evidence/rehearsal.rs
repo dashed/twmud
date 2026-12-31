@@ -6,6 +6,7 @@ use std::fs::File;
 use std::path::Path;
 use std::process::Command;
 
+use super::timing;
 use super::{Kind, Need, On, Outcome, Ran, id, judge_all};
 use crate::inventory::behavior::{Observation, check_rows};
 use crate::inventory::{Coverage, Row, SWEEP};
@@ -73,7 +74,8 @@ fn package(folder: &Path, commit: &str, on: On) -> Result<(String, String), Stri
 }
 
 /// The same log reader, tool checks and outcome judgements as for an ordinary run.
-/// A rehearsal additionally needs the other system and the exercised packages.
+/// A rehearsal additionally needs the other system, the exercised packages, and a passing
+/// timing report bound to the rehearsed Linux binaries (issue #24).
 pub fn review(
     folder: &Path,
     commit: &str,
@@ -81,6 +83,31 @@ pub fn review(
     needs: &[Need],
     runs: &[(On, Ran)],
     observations: &[Observation],
+    timing_report: Option<&str>,
+) -> Result<(Vec<String>, String), String> {
+    let budgets = timing::default_budgets()?;
+    review_with_budgets(
+        folder,
+        commit,
+        rows,
+        needs,
+        runs,
+        observations,
+        timing_report,
+        &budgets,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn review_with_budgets(
+    folder: &Path,
+    commit: &str,
+    rows: &[Row],
+    needs: &[Need],
+    runs: &[(On, Ran)],
+    observations: &[Observation],
+    timing_report: Option<&str>,
+    budgets: &[timing::Budget],
 ) -> Result<(Vec<String>, String), String> {
     if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("a rehearsal requires a clean commit".into());
@@ -146,6 +173,11 @@ pub fn review(
             missing.push(format!("{}: {reason}", row.key()));
         }
     }
+    let linux_tw = digest(&folder.join("linux/tw")).map_err(|why| format!("linux/tw: {why}"))?;
+    let linux_server =
+        digest(&folder.join("linux/server")).map_err(|why| format!("linux/server: {why}"))?;
+    let (timing_problems, timing_summary) =
+        timing::judge(timing_report, budgets, &linux_tw, &linux_server);
     let (mut wrong, report) = judge_all(&required, runs, On::here());
     let passed_linux_suite: BTreeSet<String> = runs
         .iter()
@@ -163,5 +195,9 @@ pub fn review(
         Some(&passed_linux_suite),
     ));
     wrong.extend(missing);
-    Ok((wrong, format!("{report}\nCandidate files\n{files}\n")))
+    wrong.extend(timing_problems);
+    Ok((
+        wrong,
+        format!("{report}\nCandidate files\n{files}\n\n{timing_summary}"),
+    ))
 }

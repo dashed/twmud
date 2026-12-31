@@ -381,6 +381,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/linux-logs"
           cp -a "$OUT/logs" "$RUNNER_TEMP/linux-logs/rehearsal"
           cp -a "$OUT/timing-logs/receipts" "$RUNNER_TEMP/linux-logs/timing"
+          cp "$OUT/timing-logs/timing.json" "$RUNNER_TEMP/linux-logs/timing/timing.json"
+      - name: Gather timing report and raw samples (including failed comparisons)
+        if: always()
+        run: |
+          OUT="$RUNNER_TEMP/rehearsal-linux"
+          DEST="$RUNNER_TEMP/timing-report"
+          mkdir -p "$DEST"
+          if [ -d "$OUT/timing-logs" ]; then
+            cp -a "$OUT/timing-logs/." "$DEST/"
+          elif [ -d "$OUT/timing-incomplete" ]; then
+            cp -a "$OUT/timing-incomplete/." "$DEST/"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rehearsal-linux-timing
+          path: ${{ runner.temp }}/timing-report
+          if-no-files-found: ignore
+          retention-days: 30
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rehearsal-linux-package

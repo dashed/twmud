@@ -568,8 +568,16 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         row.coverage = Coverage::Rust;
         row.evidence = vec!["synthetic::case".into()];
     }
+    let linux_tw = digest(&files.join("linux/tw")).unwrap();
+    let linux_server = digest(&files.join("linux/server")).unwrap();
+    let timing_json = synthetic_timing_json(&linux_tw, &linux_server);
     let check = |rows: &[inventory::Row], runs: &[(On, Ran)]| {
-        review(&files, commit, rows, &[], runs, &[]).unwrap().0
+        let tw = digest(&files.join("linux/tw")).unwrap();
+        let srv = digest(&files.join("linux/server")).unwrap();
+        let t = synthetic_timing_json(&tw, &srv);
+        review(&files, commit, rows, &[], runs, &[], Some(&t))
+            .unwrap()
+            .0
     };
     assert_eq!(check(&pair, &both), Vec::<String>::new());
     // A successful return to Rust cannot stand in for the preceding
@@ -601,7 +609,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
     let missing = check(&pair, &both[..1]);
     assert!(missing.iter().any(|why| why == "no macos rehearsal"));
     let dirty = format!("{commit}-dirty");
-    assert!(review(&files, &dirty, &pair, &[], &both, &[]).is_err());
+    assert!(review(&files, &dirty, &pair, &[], &both, &[], Some(&timing_json)).is_err());
     let mut one = pair.clone();
     let unobserved = one.iter_mut().find(|row| row.name == "mpstat").unwrap();
     unobserved.coverage = Coverage::Unobserved;
@@ -639,22 +647,23 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         let path = files.join(target);
         let original = fs::read(&path).unwrap();
         fs::copy(path.with_file_name("tw"), &path).unwrap();
-        let refusal = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
+        let refusal =
+            review(&files, commit, &pair, &[], &both, &[], Some(&timing_json)).unwrap_err();
         assert!(refusal.contains("launcher must differ"), "{refusal}");
         fs::write(&path, original).unwrap();
     }
     fs::copy(files.join("linux/server"), &fallback).unwrap();
-    let refusal = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
+    let refusal = review(&files, commit, &pair, &[], &both, &[], Some(&timing_json)).unwrap_err();
     assert!(refusal.contains("same server"), "{refusal}");
     fs::remove_file(&fallback).unwrap();
-    let absent = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
+    let absent = review(&files, commit, &pair, &[], &both, &[], Some(&timing_json)).unwrap_err();
     assert!(absent.contains("linux/thievesworld"), "{absent}");
     fs::write(&fallback, b"reference game").unwrap();
     fs::write(files.join("rollback.tar.zst"), b"abc").unwrap();
-    let refusal = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
+    let refusal = review(&files, commit, &pair, &[], &both, &[], Some(&timing_json)).unwrap_err();
     assert!(refusal.contains("same image"), "{refusal}");
     fs::remove_file(files.join("rollback.tar.zst")).unwrap();
-    let absent = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
+    let absent = review(&files, commit, &pair, &[], &both, &[], Some(&timing_json)).unwrap_err();
     assert!(absent.contains("rollback.tar.zst"), "{absent}");
     fs::write(files.join("rollback.tar.zst"), b"previous").unwrap();
 
@@ -721,6 +730,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         &[],
         &runs_with_turns,
         &[obs_aggressive.clone(), obs_fido.clone()],
+        Some(&timing_json),
     )
     .unwrap()
     .0;
@@ -735,6 +745,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         &[],
         &runs_with_turns,
         std::slice::from_ref(&obs_aggressive),
+        Some(&timing_json),
     )
     .unwrap()
     .0;
@@ -753,6 +764,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         &[],
         &runs_with_turns,
         &[obs_aggressive.clone(), obs_fido.clone()],
+        Some(&timing_json),
     )
     .unwrap()
     .0;
@@ -771,6 +783,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         &[],
         &runs_with_turns,
         &[],
+        Some(&timing_json),
     )
     .unwrap()
     .0;
@@ -812,6 +825,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
             &[],
             &runs_with_turns,
             &[one_sided],
+            Some(&timing_json),
         )
         .unwrap()
         .0;
@@ -839,6 +853,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         &[],
         &runs_with_turns,
         &[mismatched],
+        Some(&timing_json),
     )
     .unwrap()
     .0;
@@ -2306,12 +2321,217 @@ fn promotion_requires_matching_verdict_and_candidate() {
     let needs = list();
     let rows = conformance::inventory::list();
     let linux_only = vec![(On::Linux, whole(&needs, On::Linux))];
-    let (problems, _) =
-        conformance::evidence::rehearsal::review(&dir, commit, &rows, &needs, &linux_only, &[])
-            .unwrap();
+    let (problems, _) = conformance::evidence::rehearsal::review(
+        &dir,
+        commit,
+        &rows,
+        &needs,
+        &linux_only,
+        &[],
+        None,
+    )
+    .unwrap();
     assert!(
         problems.iter().any(|p| p == "no macos rehearsal"),
         "{problems:?}"
     );
     fs::remove_dir_all(&dir).unwrap();
+}
+
+fn synthetic_timing_json(tw_digest: &str, server_digest: &str) -> String {
+    let tw = tw_digest.strip_prefix("sha256:").unwrap_or(tw_digest);
+    let server = server_digest
+        .strip_prefix("sha256:")
+        .unwrap_or(server_digest);
+    serde_json::json!({
+        "workload": {
+            "watchers": ["Dockhand", "Jetbell"],
+            "writers": ["Bowsun", "Hullsong", "Bayhelm", "Quayside"],
+            "answers_per_watcher": 101,
+            "save_rounds_per_writer": 16,
+            "pulse_us": 250_000,
+            "units": {
+                "boot_ms": "ms",
+                "ready_ms": "ms",
+                "memory_kib": "KiB",
+                "replies_us": "us",
+                "save_reply_us": "us"
+            },
+            "observation_boundary": "client-observed over localhost TCP + web relay"
+        },
+        "clean": {
+            "seed": 1767180000,
+            "reference": {
+                "image": "sha256:ref0001",
+                "container": "c-ref-1",
+                "tw": tw,
+                "game": "cpp-ref-hash",
+                "preparation_ms": 15,
+                "boot_ms": 380,
+                "ready_ms": 395,
+                "shutdown_ms": 110,
+                "memory_kib": {
+                    "ready": {"RSS": 38000, "HWM": 40000},
+                    "playing": {"RSS": 42000, "HWM": 44000}
+                },
+                "replies": [
+                    {
+                        "first_us": 250000,
+                        "gaps_us": {"n": 100, "p50": 250000, "p95": 255000, "p99": 260000, "max": 280000},
+                        "slip_us": {"n": 101, "p50": 1000, "p95": 15000, "p99": 20000, "max": 25000},
+                        "final_slip_us": 12000,
+                        "overdue_replies": {"n": 101, "p50": 0, "p95": 0, "p99": 1, "max": 1}
+                    }
+                ],
+                "save_reply_us": {"n": 64, "p50": 120000, "p95": 255000, "p99": 265000, "max": 300000},
+                "save_checked_us": {"n": 64, "p50": 150000, "p95": 290000, "p99": 310000, "max": 340000}
+            },
+            "candidate": {
+                "image": "sha256:cand0001",
+                "container": "c-cand-1",
+                "tw": tw,
+                "game": server,
+                "preparation_ms": 16,
+                "boot_ms": 220,
+                "ready_ms": 236,
+                "shutdown_ms": 90,
+                "memory_kib": {
+                    "ready": {"RSS": 36000, "HWM": 38000},
+                    "playing": {"RSS": 40000, "HWM": 42000}
+                },
+                "replies": [
+                    {
+                        "first_us": 250000,
+                        "gaps_us": {"n": 100, "p50": 250000, "p95": 254000, "p99": 258000, "max": 270000},
+                        "slip_us": {"n": 101, "p50": 800, "p95": 12000, "p99": 18000, "max": 22000},
+                        "final_slip_us": 10000,
+                        "overdue_replies": {"n": 101, "p50": 0, "p95": 0, "p99": 1, "max": 1}
+                    }
+                ],
+                "save_reply_us": {"n": 64, "p50": 115000, "p95": 252000, "p99": 260000, "max": 290000},
+                "save_checked_us": {"n": 64, "p50": 140000, "p95": 280000, "p99": 295000, "max": 320000}
+            }
+        },
+        "recovery": {
+            "seed": 1767180060,
+            "reference": {
+                "image": "sha256:ref0001",
+                "container": "c-ref-2",
+                "tw": tw,
+                "game": "cpp-ref-hash",
+                "preparation_ms": 35,
+                "preparation_minus_clean_ms": 20,
+                "boot_ms": 390,
+                "ready_ms": 425,
+                "shutdown_ms": 115,
+                "memory_kib": {
+                    "ready": {"RSS": 38000, "HWM": 40000},
+                    "playing": {"RSS": 42500, "HWM": 44500}
+                },
+                "replies": [
+                    {
+                        "first_us": 250000,
+                        "gaps_us": {"n": 100, "p50": 250000, "p95": 256000, "p99": 262000, "max": 285000},
+                        "slip_us": {"n": 101, "p50": 1000, "p95": 16000, "p99": 21000, "max": 26000},
+                        "final_slip_us": 13000,
+                        "overdue_replies": {"n": 101, "p50": 0, "p95": 0, "p99": 1, "max": 1}
+                    }
+                ],
+                "save_reply_us": {"n": 64, "p50": 122000, "p95": 258000, "p99": 268000, "max": 305000},
+                "save_checked_us": {"n": 64, "p50": 152000, "p95": 292000, "p99": 312000, "max": 345000}
+            },
+            "candidate": {
+                "image": "sha256:cand0001",
+                "container": "c-cand-2",
+                "tw": tw,
+                "game": server,
+                "preparation_ms": 38,
+                "preparation_minus_clean_ms": 22,
+                "boot_ms": 230,
+                "ready_ms": 268,
+                "shutdown_ms": 95,
+                "memory_kib": {
+                    "ready": {"RSS": 36500, "HWM": 38500},
+                    "playing": {"RSS": 40500, "HWM": 42500}
+                },
+                "replies": [
+                    {
+                        "first_us": 250000,
+                        "gaps_us": {"n": 100, "p50": 250000, "p95": 255000, "p99": 260000, "max": 275000},
+                        "slip_us": {"n": 101, "p50": 900, "p95": 13000, "p99": 19000, "max": 23000},
+                        "final_slip_us": 11000,
+                        "overdue_replies": {"n": 101, "p50": 0, "p95": 0, "p99": 1, "max": 1}
+                    }
+                ],
+                "save_reply_us": {"n": 64, "p50": 118000, "p95": 254000, "p99": 264000, "max": 295000},
+                "save_checked_us": {"n": 64, "p50": 144000, "p95": 284000, "p99": 300000, "max": 325000}
+            }
+        }
+    })
+    .to_string()
+}
+
+/// Issue #24: reviewed timing budgets feed into the combined rehearsal verdict.
+/// Demonstrates:
+/// 1. a normal comparable reference-vs-candidate report passes,
+/// 2. a deliberately slow candidate/sample fails the named metric,
+/// 3. a missing report earns no performance credit,
+/// 4. a report from a different candidate executable is rejected.
+#[test]
+fn timing_budgets_gate_rehearsal_verdict() {
+    use conformance::evidence::timing;
+
+    let budgets = timing::default_budgets().unwrap();
+    let tw = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+    let srv = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+    let base = synthetic_timing_json(tw, srv);
+
+    // 1. Passing normal comparison.
+    let (problems, summary) = timing::judge(Some(&base), &budgets, tw, srv);
+    assert_eq!(problems, Vec::<String>::new(), "{summary}");
+    assert!(summary.contains("clean.save_reply_p95_us"), "{summary}");
+
+    // 2. Missing report earns no performance credit.
+    let (missing, _) = timing::judge(None, &budgets, tw, srv);
+    assert_eq!(missing.len(), 1);
+    assert!(missing[0].contains("missing timing.json"), "{missing:?}");
+
+    // 3. Deliberately slow candidate cases each fail their named metric.
+    type Mutator = fn(&mut serde_json::Value);
+    let slow_cases: &[(&str, Mutator)] = &[
+        ("clean.save_reply_p95_us", |v| {
+            v["clean"]["candidate"]["save_reply_us"]["p95"] = serde_json::json!(999_999);
+        }),
+        ("clean.boot_ms", |v| {
+            v["clean"]["candidate"]["boot_ms"] = serde_json::json!(9_500);
+        }),
+        ("recovery.preparation_minus_clean_ms", |v| {
+            v["recovery"]["candidate"]["preparation_minus_clean_ms"] = serde_json::json!(2_500);
+        }),
+        ("clean.overdue_replies_max", |v| {
+            v["clean"]["candidate"]["replies"][0]["overdue_replies"]["max"] = serde_json::json!(8);
+        }),
+        ("clean.memory_playing_rss_kib", |v| {
+            v["clean"]["candidate"]["memory_kib"]["playing"]["RSS"] = serde_json::json!(200_000);
+        }),
+    ];
+    for &(expected_metric, mutate) in slow_cases {
+        let mut val: serde_json::Value = serde_json::from_str(&base).unwrap();
+        mutate(&mut val);
+        let (bad, _) = timing::judge(Some(&val.to_string()), &budgets, tw, srv);
+        assert!(
+            bad.iter().any(|p| p.contains(expected_metric)),
+            "expected {expected_metric} failure, got {bad:?}"
+        );
+    }
+
+    // 4. Report bound to a different candidate binary is rejected.
+    let other_srv = "sha256:3333333333333333333333333333333333333333333333333333333333333333";
+    let (wrong_bin, _) = timing::judge(Some(&base), &budgets, tw, other_srv);
+    assert!(
+        wrong_bin
+            .iter()
+            .any(|p| p.contains("candidate.game") && p.contains("does not match")),
+        "{wrong_bin:?}"
+    );
 }
