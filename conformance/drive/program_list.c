@@ -34,6 +34,7 @@
  * Head and code are in hexadecimal. A procedure is an address, for nm to name. */
 
 #include "programs.h"
+#include <link.h>
 
 /* How often one of the languages complained to the log. */
 static int complaints;

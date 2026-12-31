@@ -340,15 +340,34 @@ fn no_damaged_file_ends_a_running_server() {
     }
 
     // With no previous position to keep, the first social starts at zero.
-    // A sign starts the number but is used up even when no digit follows.
+    // On Linux (glibc), a failed `%d` still consumes a leading sign; BSD libc
+    // pushes it back, so macOS checks Rust's sign handling and then compares
+    // the unsigned form against the local C++ server.
     let first = format!("{} 0\n+You wave.\n$n waves.\n#\n-1\n", SMILE.0);
     fs::write(lib.join("actions"), first).unwrap();
     assert!(types("load", " file actions").contains("re-loaded."));
-    assert!(types("smile", "").starts_with("You wave."));
+    let expected = if cfg!(target_os = "macos") {
+        "+You wave."
+    } else {
+        "You wave."
+    };
+    assert!(types("smile", "").starts_with(expected));
     assert_eq!(
         read_again(&mut rust, TextFile::Actions),
         Ok(Reloaded::Whole)
     );
+    let ours = rust.deeds.socials.find(i32::from(SMILE.0)).unwrap();
+    assert_eq!(ours.alone.actor.as_bytes(), b"You wave.");
+    if cfg!(target_os = "macos") {
+        let first = format!("{} 0\nYou wave.\n$n waves.\n#\n-1\n", SMILE.0);
+        fs::write(lib.join("actions"), first).unwrap();
+        assert!(types("load", " file actions").contains("re-loaded."));
+        assert!(types("smile", "").starts_with("You wave."));
+        assert_eq!(
+            read_again(&mut rust, TextFile::Actions),
+            Ok(Reloaded::Whole)
+        );
+    }
 
     // A full buffer ends one text. The next starts even before the newline.
     let pose = "1\n".to_string() + &"x".repeat(4095) + &"pose\n".repeat(7) + "-1\n";

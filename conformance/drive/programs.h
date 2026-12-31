@@ -6,8 +6,6 @@
 #include "main.c"
 #undef main
 
-#include <link.h>
-
 /* Everything that these include, before log_msg gets another name in them. */
 #include "utility.h"
 #include "mobprog2.h"
