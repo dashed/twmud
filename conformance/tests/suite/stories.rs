@@ -2549,11 +2549,13 @@ fn commands(seed: u64) -> History {
                 (BOB, "points"),
                 (BOB, "levels"),
                 (BOB, "allspells"),
-                (BOB, "allskills"),
+                (BOB, "q"),
+                (CID, "allskills"),
+                (CID, "q"),
                 (GOD, "wizhelp"),
                 (GOD, "name"),
             ],
-            12,
+            14,
         )
         .step(
             "they size each other up",
