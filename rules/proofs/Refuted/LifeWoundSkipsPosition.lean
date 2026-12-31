@@ -15,9 +15,11 @@ theorem wound_without_position_update_is_noticed : ¬ LifeInvariants := by
         ok { hit_points := -20#i32, state := .At .Standing } := by
     simp [Life.adjusted, Life.is_dead]
   rw [hbug] at hadj
+  have hval : (-20#i32).val = -20 := by scalar_tac
   have hrule : rules.position.rule (-20#i32).val false false .Standing = .Dead := by
-    simp [rules.position.rule, I32.ofInt_val_eq]
+    rw [hval]
+    simp [rules.position.rule]
   rw [hrule] at hadj
-  cases hadj
+  cases Result.ok_injective hadj
 
 end rules.life

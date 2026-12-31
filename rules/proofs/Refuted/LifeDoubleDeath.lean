@@ -12,7 +12,7 @@ theorem double_death_is_noticed : ¬ LifeInvariants := by
   have h1 : runSteps dead [.ended] = ok (dead, 1) := by
     simp [runSteps, execStep, Life.ended, dead]
   rw [h1] at hrun
-  cases hrun
+  cases Result.ok_injective hrun
   rcases hdead rfl with ⟨_, h0⟩
   cases h0
 

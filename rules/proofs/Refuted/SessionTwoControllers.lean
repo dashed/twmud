@@ -29,8 +29,10 @@ theorem leaving_old_controller_is_noticed : ¬ SessionInvariants := by
   rw [hres] at hres'
   cases Result.ok_injective hres'
   subst heq0
-  have hlen : (0#usize).val < plays.val.length := by simp [plays]
+  have hlen : (0#usize).val < plays.val.length := by
+    have hp : plays.val.length = 1 := rfl
+    scalar_tac
   rcases hprops.2.2 hlen with ⟨hpos, _⟩
-  exact Nat.lt_irrefl 0 hpos
+  scalar_tac
 
 end rules.session
