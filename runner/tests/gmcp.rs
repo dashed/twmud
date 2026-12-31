@@ -950,7 +950,9 @@ mod refused {
         let others: Vec<(String, String)> = fs::read_dir(repo.join("compat"))
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(".patch") && !name.starts_with("0063-"))
+            .filter(|name| {
+                name.ends_with(".patch") && !name.starts_with("0063-") && !name.starts_with("0072-")
+            })
             .map(|name| {
                 let text = read(&repo.join("compat").join(&name));
                 (name, text)

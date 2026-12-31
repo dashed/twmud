@@ -5,7 +5,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
@@ -171,6 +171,7 @@ struct Run {
     dir: PathBuf,
     timeline: Timeline,
     live: Process,
+    group: u32,
     /// Holds the game's port.
     _port: fs::File,
 }
@@ -224,7 +225,7 @@ impl Drop for Run {
         while matches!(self.live.try_wait(), Ok(None)) && start.elapsed() < Duration::from_secs(5) {
             thread::sleep(Duration::from_millis(5));
         }
-        self.timeline.end();
+        let _ = self.timeline.end(&self.live, self.group);
     }
 }
 
@@ -241,15 +242,22 @@ fn start(name: &str) -> (Folder, Run, Player, u16) {
     let mut timeline = Timeline::new(&dir, &lib, Duration::from_millis(200)).unwrap();
     let recording = Recording::begin(&dir, &lib, &game, &[]).unwrap();
     let mut command = Command::new(&game);
-    command.arg("-d").arg(&lib).arg(port.to_string());
+    command
+        .arg("-d")
+        .arg(&lib)
+        .arg(port.to_string())
+        .process_group(0);
     recording.attach(&mut command);
     timeline.attach(&mut command, Some(recording)).unwrap();
     let child = command.spawn().unwrap();
     timeline.spawned();
+    let live = Process::started(child);
+    let group = live.pid();
     let mut run = Run {
         dir: dir.clone(),
         timeline,
-        live: Process::started(child),
+        live,
+        group,
         _port: port_lock,
     };
 
@@ -301,7 +309,7 @@ fn rewinds_the_game_with_its_files_and_players_and_replays_it() {
         thread::sleep(Duration::from_millis(5));
     };
     assert_eq!(status.signal(), Some(libc::SIGABRT));
-    run.timeline.end();
+    run.timeline.end(&run.live, run.group).unwrap();
     let left = fs::read_dir(dir.join("timeline")).unwrap().count();
     assert_eq!(left, 0, "the next server can make its copies at once");
     drop(player);
@@ -376,7 +384,7 @@ fn crash(run: &mut Run, port: u16) {
         assert!(start.elapsed() < Duration::from_secs(5), "it goes on");
         run.go_on(Duration::from_millis(5));
     }
-    run.timeline.end();
+    run.timeline.end(&run.live, run.group).unwrap();
 }
 
 /// `tw replay 1 --dir` with the folder of `dir` named relative to where `tw` runs, as people
@@ -453,7 +461,7 @@ fn a_replay_that_ends_early_fails() {
         assert!(start.elapsed() < Duration::from_secs(5), "it goes on");
         run.go_on(Duration::from_millis(5));
     }
-    run.timeline.end();
+    run.timeline.end(&run.live, run.group).unwrap();
     let part = dir.join("recordings/1/1.rec");
     let recording = fs::read(&part).unwrap();
     let entries = replay::entries(&recording).unwrap();
