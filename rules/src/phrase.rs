@@ -80,6 +80,7 @@ mod proofs {
     const MOST: usize = 5;
 
     #[kani::proof]
+    #[kani::unwind(8)]
     fn typed_text_never_emits_a_code() {
         let bytes: [u8; MOST] = kani::any();
         let len: usize = kani::any();
@@ -100,6 +101,7 @@ mod proofs {
     }
 
     #[kani::proof]
+    #[kani::unwind(8)]
     #[kani::should_panic]
     fn reading_a_typed_dollar_as_a_code_is_noticed() {
         let bytes: [u8; 2] = [b'$', b'N'];
