@@ -18,52 +18,58 @@ private theorem coded_step (text : Slice Std.U8) (at_ : Std.Usize) (h : at_.val 
   have hlt : ¬ (at_ ≥ Slice.len text) := by scalar_tac
   simp only [hlt, ite_false]
   step as ⟨byte, _⟩
-  by_cases hdollar : byte != 36#u8
-  · simp only [hdollar, ite_true]
-    step as ⟨next, hnext⟩
-    exact ⟨.Byte byte, next, rfl, by scalar_tac, by scalar_tac⟩
-  · simp only [hdollar, ite_false]
-    step as ⟨rem, hrem⟩
-    by_cases hshort : rem < 2#usize
-    · simp only [hshort, ite_true]
+  cases hdollar : (byte != 36#u8) with
+  | true =>
+      simp only [ite_true]
       step as ⟨next, hnext⟩
       exact ⟨.Byte byte, next, rfl, by scalar_tac, by scalar_tac⟩
-    · simp only [hshort, ite_false]
-      step as ⟨i3, hi3⟩
-      step as ⟨letter, _⟩
-      by_cases htwice : letter = 36#u8
-      · simp only [htwice, ite_true]
+  | false =>
+      simp only [Bool.false_eq_true, ite_false]
+      step as ⟨rem, hrem⟩
+      by_cases hshort : rem < 2#usize
+      · simp only [hshort, ite_true]
         step as ⟨next, hnext⟩
-        exact ⟨.Byte 36#u8, next, rfl, by scalar_tac, by scalar_tac⟩
-      · simp only [htwice, ite_false]
-        by_cases hC : letter != 67#u8
-        · simp only [hC, ite_true]
-          by_cases hc : letter != 99#u8
-          · simp only [hc, ite_true]
-            step as ⟨next, hnext⟩
-            exact ⟨.Code letter, next, rfl, by scalar_tac, by scalar_tac⟩
-          · simp only [hc, ite_false]
-            step as ⟨rem3, hrem3⟩
-            by_cases hshort3 : rem3 < 3#usize
-            · simp only [hshort3, ite_true]
-              step as ⟨next, hnext⟩
-              exact ⟨.CutOff, next, rfl, by scalar_tac, by scalar_tac⟩
-            · simp only [hshort3, ite_false]
-              step as ⟨i6, hi6⟩
-              step as ⟨c, _⟩
-              step as ⟨next, hnext⟩
-              exact ⟨.Color letter c, next, rfl, by scalar_tac, by scalar_tac⟩
-        · simp only [hC, ite_false]
-          step as ⟨rem3, hrem3⟩
-          by_cases hshort3 : rem3 < 3#usize
-          · simp only [hshort3, ite_true]
-            step as ⟨next, hnext⟩
-            exact ⟨.CutOff, next, rfl, by scalar_tac, by scalar_tac⟩
-          · simp only [hshort3, ite_false]
-            step as ⟨i6, hi6⟩
-            step as ⟨c, _⟩
-            step as ⟨next, hnext⟩
-            exact ⟨.Color letter c, next, rfl, by scalar_tac, by scalar_tac⟩
+        exact ⟨.Byte byte, next, rfl, by scalar_tac, by scalar_tac⟩
+      · simp only [hshort, ite_false]
+        step as ⟨i3, hi3⟩
+        step as ⟨letter, _⟩
+        by_cases htwice : letter = 36#u8
+        · simp only [htwice, ite_true]
+          step as ⟨next, hnext⟩
+          exact ⟨.Byte 36#u8, next, rfl, by scalar_tac, by scalar_tac⟩
+        · simp only [htwice, ite_false]
+          cases hC : (letter != 67#u8) with
+          | true =>
+              simp only [ite_true]
+              cases hc : (letter != 99#u8) with
+              | true =>
+                  simp only [ite_true]
+                  step as ⟨next, hnext⟩
+                  exact ⟨.Code letter, next, rfl, by scalar_tac, by scalar_tac⟩
+              | false =>
+                  simp only [Bool.false_eq_true, ite_false]
+                  step as ⟨rem3, hrem3⟩
+                  by_cases hshort3 : rem3 < 3#usize
+                  · simp only [hshort3, ite_true]
+                    step as ⟨next, hnext⟩
+                    exact ⟨.CutOff, next, rfl, by scalar_tac, by scalar_tac⟩
+                  · simp only [hshort3, ite_false]
+                    step as ⟨i6, hi6⟩
+                    step as ⟨c, _⟩
+                    step as ⟨next, hnext⟩
+                    exact ⟨.Color letter c, next, rfl, by scalar_tac, by scalar_tac⟩
+          | false =>
+              simp only [Bool.false_eq_true, ite_false]
+              step as ⟨rem3, hrem3⟩
+              by_cases hshort3 : rem3 < 3#usize
+              · simp only [hshort3, ite_true]
+                step as ⟨next, hnext⟩
+                exact ⟨.CutOff, next, rfl, by scalar_tac, by scalar_tac⟩
+              · simp only [hshort3, ite_false]
+                step as ⟨i6, hi6⟩
+                step as ⟨c, _⟩
+                step as ⟨next, hnext⟩
+                exact ⟨.Color letter c, next, rfl, by scalar_tac, by scalar_tac⟩
 
 private theorem typed_tokenize (text : Slice Std.U8) :
     tokenize .Typed text ⦃ out => out.val = text.val.map Sign.Byte ⦄ := by
@@ -84,7 +90,7 @@ private theorem typed_tokenize (text : Slice Std.U8) :
       · rw [hout1, hnext, List.length_append]
         simpa using hlen
       · rw [hout1, his, hnext, htake]
-        simp
+        simp only [List.map_append, List.map_cons, List.map_nil]
     · simp only [h, ite_false, spec_ok]
       rw [his, List.take_of_length_le (show text.val.length ≤ at_.val by scalar_tac)]
   · simp
