@@ -100,6 +100,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `taking-an-item` | Within `carrying` and `skills::palming`, only `carrying::take` transfers an item into inventory. Dropping, packing and donating move it out |
 | `selected-kind` | Load keeps the entry chosen by name. A search by number may find a different monster or item in the same file |
 | `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody, or to take them out of the world, which only `game::leaving` does: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15) |
+| `bonds-through-company` | Only `game::world::live::character::company` may bind `CHARM`/`GROUP` flags or install a charming effect via `binds` or `begin_charm` (B11) |
 | `written-once` | No function and no constant of the server is there twice, and none does by hand what `rules` does. What is mended or proved in one place holds everywhere. `.semguard/baseline.json` is empty |
 | `world-below-its-parts` | What `World` is made of, and what only looks at it (`sight`, `find`, `telling`), names no part of the game above it. So a part can be replaced or taken out, and what is shown of the state holds whichever parts there are |
 | `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
@@ -977,7 +978,10 @@ player who goes on changing, and may promise this and no more:
   that has begun until it is over: nobody else can have one, and what somebody leaves halfway comes
   with the next timer of any zone. Shown: `spec/zones.spock`, proved for any number of zones, players
   and hours, and both servers driven by it; every shipped zone compared, command by command. Kani
-  proves the limit and the clock of one zone on the code.
+  proves the limit and the clock of one zone on the code. Lean proves `rules::zones::zone_invariants`
+  over arbitrary sequences of hours, timer fires, sweeps, manual resets, and wakes (timer accounting,
+  player protection in `when_due`, and monster/item spawn limits), with planted refutations
+  `monster_over_limit_is_noticed` and `double_zone_timer_is_noticed`.
   Given the indexed kind of a pending Shift, the monster limit proof checks
   that only that kind frees one place, and only until the handover.
   The visitor story checks both admissions during the reset.
@@ -1138,9 +1142,13 @@ player who goes on changing, and may promise this and no more:
   Shown: `spec/followers.spock`, proved for any number of people, both servers driven by it, and
   generated histories in which everybody reads the same in both. Six kinds of monsters are charmed by
   their file and follow nobody: they obey nobody, and the model has them.
-  Ways around it: an effect that charms or puts somebody into a group can still be begun with
-  `EffectsMut::begin`, or come with a save. `World::follow` tells nobody that their group has ended, which
-  `following::begin` does: that only `game::following` asks the first, the rule `world-through-its-owner` says.
+  Ways around it: `EffectsMut::begin` and `EffectsMut::join` strip `CHARM` and `GROUP` via
+  `unbound_effect` (proved by Kani in `an_effect_cannot_charm_or_group_by_itself` with negative
+  control `forgetting_to_strip_bonds_is_noticed`); only private `EffectsMut::begin_charm` (compile-fail
+  checked and guarded by `bonds-through-company` alongside `World::binds`) installs a charming effect
+  from `World::charm`. Saved flags can still come with a save. `World::follow` tells nobody that
+  their group has ended, which `following::begin` does: that only `game::following` asks the first,
+  the rule `world-through-its-owner` says.
   It says the same of whoever leaves the world: `game::leaving::leaves` alone takes them out, and parts them
   from all who follow, listen to or fight them, in the order of `extract_char`.
 - **B12** The trail and the turns that are left are private to `Hunt`, and an example of the way
@@ -1313,8 +1321,11 @@ player who goes on changing, and may promise this and no more:
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
   those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
   driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
-  the choice (nothing better is left in a set of up to eleven, as many as the server allows), and that
-  each thing in the table of spells and skills is worth as much as the C++ server says, within the
+  the choice (nothing better is left in a set of up to eleven, as many as the server allows), Lean
+  proves `rules::merit::merit_invariants` for ability tables of arbitrary length (zero-worth
+  rejection, global maximality, and fair tie indexing, with compile-fail on `Merit` and planted
+  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`), and Kani proves
+  that each thing in the table of spells and skills is worth as much as the C++ server says, within the
   bounds of the pair `ability` above. The server's own table says what judges what. `Occasion::worth`
   decides and `judging` looks up the numbers and the place. That both servers find the same there is
   compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where only the levels decide a stun

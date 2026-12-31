@@ -1,0 +1,11 @@
+--- a/rules/src/zones.rs
++++ b/rules/src/zones.rs
+@@ -68,7 +68,7 @@ impl State {
+                     (State::Grows(age), false)
+                 }
+             }
+-            State::Waits => (State::Waits, false),
++            State::Waits => (State::Waits, true),
+             State::Sleeps => (State::Sleeps, false),
+             State::Never => (State::Never, false),
+         }

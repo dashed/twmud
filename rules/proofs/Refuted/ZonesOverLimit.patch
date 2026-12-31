@@ -1,0 +1,11 @@
+--- a/rules/src/zones.rs
++++ b/rules/src/zones.rs
+@@ -98,7 +98,7 @@ impl State {
+ 
+ /// Whether one more monster comes, when there are `count` of its kind.
+ pub fn is_monster_wanted(limit: i32, count: i32) -> bool {
+-    count < limit
++    count <= limit
+ }
+ 
+ /// Whether `limit` marks a once-per-boot / unique item (`UNIQUE_LOAD` or `ONCE_PER_REBOOT`).

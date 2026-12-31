@@ -792,6 +792,13 @@ structure position.Condition where
   paralysed : Bool
   mounted : Bool
 
+/-- [rules::merit::Merit]
+
+    Visibility: public -/
+structure merit.Merit where
+  worth : Std.U8
+  level : Std.U8
+
 /-- [rules::morals::Side]
 
     Visibility: public -/
@@ -1175,5 +1182,32 @@ structure web.Request where
 structure web.GameCredentials where
   token_matches : Bool
   has_user : Bool
+
+/-- [rules::zones::Rules]
+
+    Visibility: public -/
+structure zones.Rules where
+  lifespan : Std.I32
+  mode : Std.I32
+  can_be_swept : Bool
+
+/-- [rules::zones::State]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive zones.State where
+| Grows : Std.I32 → zones.State
+| Waits : zones.State
+| Sleeps : zones.State
+| Never : zones.State
+
+/-- [rules::zones::Due]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive zones.Due where
+| Reset : zones.State → zones.Due
+| Sweep : zones.Due
+| Later : zones.Due
 
 end rules
