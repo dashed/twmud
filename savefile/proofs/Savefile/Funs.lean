@@ -4352,7 +4352,7 @@ def write.Writer.Insts.SavefilePassPassTooLongTuple.below_none
   (self : write.Writer) (_ : Unit) (i : Std.I32) :
   Result (write.TooLong × write.Writer)
   := do
-  fail panic
+  ok ((), self)
 
 /-- [savefile::write::{impl savefile::pass::Pass<savefile::write::TooLong, ()> for savefile::write::Writer}::change]:
  -/
@@ -4360,7 +4360,7 @@ def write.Writer.Insts.SavefilePassPassTooLongTuple.change
   (self : write.Writer) (_ : Unit) (c : note.Change) :
   Result write.Writer
   := do
-  fail panic
+  ok self
 
 /-- [savefile::write::{impl savefile::pass::Pass<savefile::write::TooLong, ()> for savefile::write::Writer}::here]:
  -/

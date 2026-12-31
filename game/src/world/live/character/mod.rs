@@ -97,6 +97,7 @@ pub(crate) use search::Nudge;
 pub use search::{Asked, Delivery, Search};
 pub(crate) use set::Mark;
 pub use start::Beginner;
+pub(crate) use start::NO_ARMOR;
 
 /// Somebody in the game.
 ///

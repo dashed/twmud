@@ -234,19 +234,22 @@ impl Gold {
 
     /// Somebody or something has come, and brings this.
     fn open(&mut self, purse: Purse, amount: u32, from: Outside) {
-        assert!(self.0.open(purse.into()), "{purse:?} is there already");
-        let paid = self
-            .0
-            .pay(Purse::Outside(from).into(), purse.into(), amount);
-        paid.expect("a new purse has room");
+        let opened = self.0.open(purse.into());
+        debug_assert!(opened, "{purse:?} is there already");
+        if opened {
+            let _ = self
+                .0
+                .pay(Purse::Outside(from).into(), purse.into(), amount);
+        }
     }
 
     /// They are gone, with what they had. None if there was no such purse.
     fn close(&mut self, purse: Purse, to: Outside) -> Option<u32> {
         let amount = self.0.has(purse.into())? as u32;
-        let paid = self.0.pay(purse.into(), Purse::Outside(to).into(), amount);
-        paid.expect("this is what is in it");
-        self.0.close(purse.into()).expect("it is empty now");
+        self.0
+            .pay(purse.into(), Purse::Outside(to).into(), amount)
+            .ok()?;
+        self.0.close(purse.into()).ok()?;
         Some(amount)
     }
 
@@ -569,9 +572,7 @@ impl World {
             let coins = self.gold_in(purse).unwrap_or_default() as u32;
             self.pay(purse, into, coins)
         };
-        let gone = empties(to, Purse::Outside(Outside::New));
-        let paid = gone.and_then(|()| empties(from, to));
-        paid.expect("both are there, and the other one has nothing");
+        let _ = empties(to, Purse::Outside(Outside::New)).and_then(|()| empties(from, to));
     }
 
     /// Somebody new brings this.

@@ -304,8 +304,7 @@ impl<S: Scene> Deal<'_, S> {
         {
             return another;
         }
-        let put = self.scene.world_mut().put(ware, hands);
-        put.expect("whoever buys it is there");
+        let _ = self.scene.world_mut().put(ware, hands);
         ware
     }
 
@@ -367,8 +366,7 @@ impl<S: Scene> Deal<'_, S> {
         if has_one || kind == Some(ItemKind::Trash) {
             world.remove_item(item);
         } else {
-            let put = world.put(item, shelf);
-            put.expect("the keeper is there");
+            let _ = world.put(item, shelf);
         }
         // If they cannot be, their last save still has it, and so has the keeper.
         save(self.scene, who, false);

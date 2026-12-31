@@ -384,8 +384,9 @@ impl World {
         if let Some(zone) = self.sleeps_for(character, room) {
             return Err(CannotEnter::Asleep(zone));
         }
-        let put = self.places.people.put(character, room);
-        let from = put.expect("a room is in nobody");
+        let Ok(from) = self.places.people.put(character, room) else {
+            return Err(CannotEnter::Gone);
+        };
         if from.is_some() {
             self.has_left_room(character);
         }
@@ -404,7 +405,9 @@ impl World {
                 let Some(item) = self.worn(who, slot) else {
                     continue;
                 };
-                let about = self.item_mut(item).expect("they wear it");
+                let Some(about) = self.item_mut(item) else {
+                    continue;
+                };
                 let times = cuts::fade(&mut about.effects, flag);
                 faded.extend(std::iter::repeat_n(Faded { who, item, lit }, times));
             }

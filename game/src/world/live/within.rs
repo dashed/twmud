@@ -15,7 +15,7 @@ pub(super) use rules::within::Circle;
 pub(super) trait Holds<M>: Copy {
     fn holder(self) -> Holder;
     /// Only for what [`Holds::holder`] gave.
-    fn read(holder: Holder) -> Self;
+    fn read(holder: Holder) -> Option<Self>;
 }
 
 /// Somebody follows or rides somebody.
@@ -24,10 +24,10 @@ impl Holds<CharacterId> for CharacterId {
         Holder::Member(self.birth())
     }
 
-    fn read(holder: Holder) -> CharacterId {
+    fn read(holder: Holder) -> Option<CharacterId> {
         match holder {
-            Holder::Member(birth) => Id::new(birth),
-            Holder::Other(..) => unreachable!("nobody follows a room"),
+            Holder::Member(birth) => Some(Id::new(birth)),
+            Holder::Other(..) => None,
         }
     }
 }
@@ -38,10 +38,10 @@ impl Holds<CharacterId> for RoomId {
         Holder::Other(0, self.birth())
     }
 
-    fn read(holder: Holder) -> RoomId {
+    fn read(holder: Holder) -> Option<RoomId> {
         match holder {
-            Holder::Other(_, birth) => Id::new(birth),
-            Holder::Member(_) => unreachable!("nobody is in somebody"),
+            Holder::Other(_, birth) => Some(Id::new(birth)),
+            Holder::Member(_) => None,
         }
     }
 }
@@ -65,16 +65,16 @@ impl Holds<ItemId> for Place {
         }
     }
 
-    fn read(holder: Holder) -> Place {
+    fn read(holder: Holder) -> Option<Place> {
         match holder {
-            Holder::Member(birth) => Place::Inside(Id::new(birth)),
-            Holder::Other(ROOM, birth) => Place::Room(Id::new(birth)),
-            Holder::Other(CARRIED, birth) => Place::Carried(Id::new(birth)),
-            Holder::Other(LOT, birth) => Place::Lot(Id::new(birth)),
-            Holder::Other(kind, birth) => match Slot::from_number((kind - WORN).into()) {
-                Some(slot) => Place::Worn(Id::new(birth), slot),
-                None => unreachable!("there is no such slot"),
-            },
+            Holder::Member(birth) => Some(Place::Inside(Id::new(birth))),
+            Holder::Other(ROOM, birth) => Some(Place::Room(Id::new(birth))),
+            Holder::Other(CARRIED, birth) => Some(Place::Carried(Id::new(birth))),
+            Holder::Other(LOT, birth) => Some(Place::Lot(Id::new(birth))),
+            Holder::Other(kind, birth) => {
+                let slot = Slot::from_number(usize::from(kind.checked_sub(WORN)?))?;
+                Some(Place::Worn(Id::new(birth), slot))
+            }
         }
     }
 }
@@ -101,7 +101,7 @@ where
     H: Holds<Id<T>>,
 {
     pub(super) fn holder(&self, member: Id<T>) -> Option<H> {
-        self.all.holder(member.birth()).map(H::read)
+        self.all.holder(member.birth()).and_then(H::read)
     }
 
     pub(super) fn members(&self, holder: H) -> impl Iterator<Item = Id<T>> {
@@ -125,11 +125,11 @@ where
     /// was.
     pub(super) fn put(&mut self, member: Id<T>, holder: H) -> Result<Option<H>, Circle> {
         let before = self.all.put(member.birth(), holder.holder())?;
-        Ok(before.map(H::read))
+        Ok(before.and_then(H::read))
     }
 
     pub(super) fn take(&mut self, member: Id<T>) -> Option<H> {
-        self.all.take(member.birth()).map(H::read)
+        self.all.take(member.birth()).and_then(H::read)
     }
 
     /// Whether there is nobody here but those who are there. That both ends say the same is proved,

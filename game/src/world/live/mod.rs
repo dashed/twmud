@@ -76,7 +76,7 @@ pub use character::{
     Poof, Reward, Search, Settled, Strikes, TooEarly, Trace, Traits, Unbound,
 };
 pub use character::{CurrentSkills, life, player};
-pub(crate) use character::{GuildEntry, MORGUE, Mark, Note, Nudge, lattimore, lessons};
+pub(crate) use character::{GuildEntry, MORGUE, Mark, NO_ARMOR, Note, Nudge, lattimore, lessons};
 pub use copied::Stale;
 pub(crate) use copied::{Claim, Snapshot};
 pub use duels::{Alms, Attack, Attacker, CannotAttack, Duellist, Duels, NoGuild, Team};
@@ -311,6 +311,7 @@ impl Kinds<MonsterTemplate> {
 fn enter<T>(arena: &mut Arena<T>, value: T) -> Id<T> {
     match arena.insert(value) {
         Ok(id) => id,
+        // semguard: -nothing-stops-the-game -- Arena::default() issues 2^64 - 1 unique handles; exhaustion is unreachable
         Err(Full(_)) => panic!("no handle is left for something new"),
     }
 }

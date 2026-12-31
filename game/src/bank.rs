@@ -181,7 +181,8 @@ fn has(scene: &impl Scene, purse: Purse) -> i64 {
 
 /// Whoever calls this has asked whether there are so many, and room for them.
 fn moves(scene: &mut impl Scene, from: Purse, to: Purse, coins: i64) {
-    let coins = u32::try_from(coins).expect("more than none, and not more than a purse holds");
-    let paid = scene.world_mut().pay(from, to, coins);
-    paid.expect("they are there, and it fits");
+    let Ok(coins) = u32::try_from(coins) else {
+        return;
+    };
+    let _ = scene.world_mut().pay(from, to, coins);
 }

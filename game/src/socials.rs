@@ -8,9 +8,7 @@ use crate::telling::{Act, Telling, To};
 use crate::world::flags::PlayerFlags;
 use crate::world::live::{CharacterId, Kind};
 use crate::world::template::{Deeds, Pose, Shown};
-
-/// `MAX_MORT`: a god has every pose.
-const HIGHEST_LEVEL: i32 = 125;
+use crate::world::trust::HIGHEST_LEVEL;
 
 /// Where a monster can do such a thing by itself.
 pub trait Acting: Telling {

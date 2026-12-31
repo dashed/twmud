@@ -137,6 +137,7 @@ const PLACES: [Option<u8>; Skill::ALL[Skill::ALL.len() - 1] as usize + 1] = {
 const _: () = {
     let mut i = 0;
     while i < TERMS.len() {
+        assert!(PLACES[Skill::ALL[i] as usize].is_some());
         let targets = TERMS[i].targets.0;
         assert!(targets & Targets::CHAR_ROOM.0 == 0 || targets & Targets::CHAR_WORLD.0 == 0);
         i += 1;
@@ -186,7 +187,11 @@ impl Skill {
 
     pub const fn terms(self) -> &'static Terms {
         static TABLE: [Terms; Skill::ALL.len()] = TERMS;
-        &TABLE[PLACES[self as usize].expect("each has its place") as usize]
+        let place = match PLACES[self as usize] {
+            Some(place) => place as usize,
+            None => 0,
+        };
+        &TABLE[place]
     }
 
     /// The skill that somebody means: of those whose name begins like this, the one with the

@@ -38,6 +38,9 @@ pub use player::player;
 pub use rooms::exits;
 pub use whereabouts::whereabouts;
 
+/// More kinds than these are not counted when listing items or people.
+const MOST_KINDS: usize = 50;
+
 /// What looking needs to know, besides the world and who is connected.
 pub trait Eyes: Pages + Sweeps + Chances + Clock {
     /// Whoever follows a trail reads where it leads from here, or that it ends: `track`.

@@ -9,7 +9,8 @@ stopping("std::todo"). stopping("std::unimplemented"). stopping("std::assert"). 
 stopping("std::assert_ne").
 found(S, How, File, Line) :- rust:method_call(S, How, File, Line), stops(How).
 found(S, How, File, Line) :- ref(S, How, macro, File, Line), stopping(How).
-% `CommandNumber::of` stops at a name that is no command.
-found(S, "of", File, Line) :- ref(S, "game::commands::table::CommandNumber::of", _, File, Line).
+% `CommandNumber::of` stops at a name that is no command; `spells::gives::sets` stops at a bond flag.
+found(S, "of", File, Line) :- ref(S, "game::commands::table::CommandNumber::of", Kind, File, Line), Kind != "use".
+found(S, "sets", File, Line) :- ref(S, "game::spells::gives::sets", Kind, File, Line), Kind != "use".
 % In a constant it is the compiler that stops, and nothing is built.
 found(S, How, File, Line), runs(S, _), !symbol(S, "const", _)

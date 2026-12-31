@@ -31,7 +31,7 @@ use crate::world::live::player::{
 };
 use crate::world::live::{
     About, Aliases, COINS, CannotPut, Causes, CharacterId, Conditions, Energy, Feelings, Item,
-    ItemId, Life, Login, Money, Newcomer, OwnFlags, Place, RoomId, Traits, World,
+    ItemId, Life, Login, Money, NO_ARMOR, Newcomer, OwnFlags, Place, RoomId, Traits, World,
 };
 use crate::world::number::ItemNumber;
 use crate::world::text::Text;
@@ -133,8 +133,6 @@ const GOLD_OF_A_GOD: i32 = 100_000;
 const ANY_SKILL: u16 = 512 | 1024;
 /// The kind of damage of a weapon that shoots.
 const SHOOTS: i32 = 12;
-/// Of somebody without any.
-const NO_ARMOR: i16 = 200;
 
 /// The body of somebody who logs in comes into the world with all that
 /// they own. They are in no room.

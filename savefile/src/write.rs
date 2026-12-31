@@ -66,11 +66,9 @@ impl Pass for Writer {
 
     fn here(&self) {}
 
-    fn change(&mut self, (): (), _: Change) {
-        unreachable!("a save holds only what can be written");
-    }
+    fn change(&mut self, (): (), _: Change) {}
 
     fn below_none(&mut self, (): (), _: i32) -> TooLong {
-        unreachable!("a save has less than none of nothing");
+        TooLong
     }
 }

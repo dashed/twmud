@@ -17,7 +17,8 @@ use crate::world::trust::{self, Trust};
 
 /// `GetMaxLevel` at which the old rule for hit points counts for whoever has none: `hpsystem`.
 const OLD_FROM: u8 = 28;
-const NO_ARMOR: i16 = 200;
+/// Nobody has any armor, and less of the number is more of it.
+pub(crate) const NO_ARMOR: i16 = 200;
 
 /// Whoever begins to play, by what the world does not know.
 #[derive(Clone, Copy, Debug)]

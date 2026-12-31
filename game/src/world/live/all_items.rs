@@ -41,8 +41,8 @@ impl AllItems {
 
     /// The item goes to this place, with all that is in it. Says where it was.
     pub(super) fn put(&mut self, item: ItemId, place: Place) -> Result<Place, CannotPut> {
-        let before = self.all.put(item.birth(), place.holder());
-        let before = before.map(Place::read)?;
+        let before = self.all.put(item.birth(), place.holder())?;
+        let before = Place::read(before).ok_or(CannotPut::Gone)?;
         self.something_has_left(before);
         Ok(before)
     }
@@ -108,7 +108,7 @@ impl AllItems {
 
     /// None if it is gone: each that is there has a place.
     pub(super) fn place(&self, item: ItemId) -> Option<Place> {
-        self.all.place(item.birth()).map(Place::read)
+        self.all.place(item.birth()).and_then(Place::read)
     }
 
     /// From the last that came to the first.
@@ -129,12 +129,12 @@ impl AllItems {
     ) -> impl Iterator<Item = (ItemId, At)> {
         let places: Vec<_> = places.map(|place| place.holder()).collect();
         let listed = self.all.listed(&places, |item| opens(item)).into_iter();
-        listed.map(|one| {
+        listed.filter_map(|one| {
             let at = match one.at {
-                things::At::Place(place) => At::Place(Place::read(place)),
+                things::At::Place(place) => At::Place(Place::read(place)?),
                 things::At::Inside(number) => At::Inside(number),
             };
-            (Id::new(one.thing), at)
+            Some((Id::new(one.thing), at))
         })
     }
 
