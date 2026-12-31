@@ -10,7 +10,7 @@ use super::saving::handover::Outcome;
 use super::{NotInstalled, ToWrite, away};
 
 use crate::auction::{self, Auctioning};
-use crate::save::{Digest, FileName, InFile};
+use crate::save::{FileName, InFile};
 use crate::session::{Name, NotRenamed, Sessions};
 use crate::world::live::{CharacterId, World};
 
@@ -479,8 +479,7 @@ impl HeldNames {
             if owner == Owner::Previous {
                 take_back(world);
             } else if let Some(save) = save {
-                let digest = save.to_bytes().ok().as_deref().map(Digest::of);
-                away::found(world, save.save(), digest);
+                away::found(world, save.save());
                 list = Some(ReceivedList(save));
             }
         });

@@ -1,9 +1,9 @@
 --- a/src/install/authority.rs
 +++ b/src/install/authority.rs
-@@ -69,5 +69,5 @@
+@@ -94,5 +94,5 @@
                  inventory_matches,
              },
 -        ) => same_actor && revision == now && inventory_matches,
 +        ) => { let _ = (revision, now); same_actor && inventory_matches }
          (
-             Draft::Offline { version },
+             Draft::Offline { version, kind },

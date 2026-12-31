@@ -101,7 +101,7 @@ impl Run {
         }
         let mut save = named(character(&mut Source::new(7, 30)), NAME);
         let saves = (0..4).map(|n| {
-            save.logon += 60;
+            save.description = format!("save {n}\n").into_bytes();
             let file = dir.join(format!("save{n}"));
             fs::write(&file, save.encode()).unwrap();
             file
@@ -860,7 +860,7 @@ fn whoever_fails_has_the_save_back() {
         save.objects = vec![item(1, -1)];
         let bytes = save.encode();
         let save = game::save::read(&bytes).unwrap().exact().unwrap();
-        (bytes, away::write(world, save).expect("nobody plays"))
+        (bytes, away::create(world, save).expect("nobody plays"))
     };
     let kind = ItemNumber(item(1, -1).vnum.into());
     let failing = STEPS.map(|step| (Some(step), step == Step::FlushFolder));
@@ -949,7 +949,7 @@ fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
             fs::set_permissions(&lists, fs::Permissions::from_mode(0o644)).unwrap();
         }
         let save = game::save::read(&save.encode()).unwrap().exact().unwrap();
-        let save = away::write(&world, save).expect("nobody plays");
+        let save = away::create(&world, save).expect("nobody plays");
         let installed = save.install(&mut world, &mut disk.of_players(NOW));
         assert_eq!(installed.unwrap().of(), &name);
         assert!(world.known().has(NAME.as_bytes()));
@@ -971,4 +971,324 @@ fn whoever_is_deleted_counts_as_long_as_their_save_is_there() {
         assert_eq!(world.item_count(kind).unwrap().in_files, 0);
     }
     fs::remove_dir_all(lib).unwrap();
+}
+
+/// Issue #990: offline replacements must revalidate the actual on-disk bytes under the directory
+/// lock in both the original world and a reopened world (which has no cached file digest).
+///
+/// Exercises all four original/reopened × V2/V1 trials using the real production file writer
+/// (`server::files::Files::of(&lib).of_players(NOW)` under `tw::runtime::DirLock`) and independent
+/// byte readback after two `tw::runtime::prepare(..., Use::Serve)` recoveries, plus:
+/// - genuine creation (`away::create`) and refusal of duplicate creation over an existing file,
+/// - missing replacement source leaving no file behind,
+/// - unreadable replacement source leaving durable V2 bytes unchanged,
+/// - unaffected second player continuing to create and edit independently,
+/// - retry from the newly read V2 version persisting V3 after two recoveries,
+/// - production trace conformance against `spec/offline_authority.spock`.
+#[test]
+fn reopened_world_rejects_stale_offline_save() {
+    use game::session::{Change, Name};
+
+    const OFFLINE_SPEC: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../spec/offline_authority.spock"
+    );
+
+    let root = scratch("offline-authority");
+    let lib = root.join("lib");
+    for folder in ["players.d", "gods.d", "eqlist.d", "mail"] {
+        fs::create_dir_all(lib.join(folder).join("p")).unwrap();
+        fs::create_dir_all(lib.join(folder).join("b")).unwrap();
+    }
+    fs::create_dir_all(lib.join("panic.d")).unwrap();
+
+    let lock = DirLock::acquire(&root).unwrap();
+    let saves = ::server::files::Files::of(&lib);
+    let place = Place::of_player(&lib, NAME);
+    let player_name = FileName::of(NAME.as_bytes()).unwrap();
+    let who = Name::saved(NAME.as_bytes().to_vec());
+    let defs = shipped_items(&[]);
+
+    // Helper: run startup recovery twice (as a restart would) and read back durable bytes.
+    let recover_twice = |dir: &Path, path: &Path| -> Vec<u8> {
+        prepare(&dir.join("lib"), dir, Use::Serve).unwrap();
+        prepare(&dir.join("lib"), dir, Use::Serve).unwrap();
+        fs::read(path).unwrap()
+    };
+
+    // Build production trace for `spec/offline_authority.spock` (`trace_offline`).
+    let trace = Trace::new();
+    trace.init(json!({
+        "disk": "Absent",
+        "highest": 0,
+        "cached": "Unknown",
+        "regressed": false,
+    }));
+
+    // Genuine creation via `away::create` (V1).
+    let mut original = live::World::new(defs.clone());
+    let mut raw_v1 = plain_character(NAME);
+    raw_v1.description = b"version 1\n".to_vec();
+    let v1_writable = game::save::read(&raw_v1.encode()).unwrap().exact().unwrap();
+    let _ = away::create(&original, v1_writable)
+        .expect("nobody plays")
+        .install(&mut original, &mut saves.of_players(NOW))
+        .expect("genuine creation succeeds when file is absent");
+    let v1_bytes = fs::read(&place.name).unwrap();
+    trace.step(
+        "create_v1",
+        (),
+        json!({"disk": "V1", "highest": 1, "cached": "KnownV1", "regressed": false}),
+    );
+
+    // Duplicate create-if-absent while file exists on disk must be refused without changing V1.
+    let dup_writable = game::save::read(&raw_v1.encode()).unwrap().exact().unwrap();
+    let err = away::create(&original, dup_writable)
+        .expect("nobody plays")
+        .install(&mut original, &mut saves.of_players(NOW))
+        .unwrap_err();
+    assert!(matches!(err.why, Why::Pending), "{err:?}");
+    assert_eq!(fs::read(&place.name).unwrap(), v1_bytes);
+
+    // Upgrade V1 -> V2 via away::open_player + away::read + away::change.
+    let found_v1 = away::open_player(&mut original, &mut saves.of_players(NOW), &player_name)
+        .unwrap()
+        .expect("V1 exists");
+    let read_v1 = away::read(&mut original, &who, &found_v1)
+        .unwrap()
+        .exact()
+        .unwrap();
+    let draft_v2 = away::change(&original, read_v1, Change::Description(b"version 2\n")).unwrap();
+    let _ = draft_v2
+        .install(&mut original, &mut saves.of_players(NOW))
+        .expect("V1 -> V2 replacement succeeds");
+    let v2_bytes = fs::read(&place.name).unwrap();
+    assert_ne!(v1_bytes, v2_bytes);
+    trace.step(
+        "replace_from_v1_to_v2",
+        (),
+        json!({"disk": "V2", "highest": 2, "cached": "KnownV2", "regressed": false}),
+    );
+
+    // 4-case matrix from #990: (original, reopened) x (V2 current input, V1 stale input).
+    // Crucially, in the reopened world we do NOT call `away::read` before `away::write`, so
+    // `world.file_save_digest(&player_name)` is genuinely `None` (uncached after restart).
+    // All four trials must retain V2 bytes after two recoveries.
+    for reopened in [false, true] {
+        for (label, input_bytes, expect_ok) in [
+            ("current V2", &v2_bytes, true),
+            ("stale V1", &v1_bytes, false),
+        ] {
+            let mut world = if reopened {
+                prepare(&lib, &root, Use::Serve).unwrap();
+                live::World::new(defs.clone())
+            } else {
+                // World with cached digest of V2, matching `original` right after V2 install.
+                let mut w = live::World::new(defs.clone());
+                let cur = away::open_player(&mut w, &mut saves.of_players(NOW), &player_name)
+                    .unwrap()
+                    .unwrap();
+                let cur_w = away::read(&mut w, &who, &cur).unwrap().exact().unwrap();
+                let _ = away::write(&w, cur_w)
+                    .unwrap()
+                    .install(&mut w, &mut saves.of_players(NOW))
+                    .unwrap();
+                w
+            };
+
+            let chosen = game::save::read(input_bytes).unwrap().exact().unwrap();
+            let draft = away::write(&world, chosen).expect("nobody plays");
+            let outcome = draft.install(&mut world, &mut saves.of_players(NOW));
+            if expect_ok {
+                assert!(
+                    outcome.is_ok(),
+                    "reopened={reopened} {label} should be accepted: {outcome:?}"
+                );
+            } else {
+                let err = outcome.expect_err("stale V1 draft must be refused");
+                assert!(
+                    matches!(
+                        err,
+                        NotInstalled {
+                            why: Why::Pending,
+                            ..
+                        }
+                    ),
+                    "reopened={reopened} {label}: unexpected error {err:?}"
+                );
+                if reopened {
+                    trace.step(
+                        "reopen",
+                        (),
+                        json!({"disk": "V2", "highest": 2, "cached": "Unknown", "regressed": false}),
+                    );
+                    trace.step(
+                        "replace_stale_v1",
+                        (),
+                        json!({"disk": "V2", "highest": 2, "cached": "Unknown", "regressed": false}),
+                    );
+                }
+            }
+            let durable = recover_twice(&root, &place.name);
+            assert_eq!(
+                durable, v2_bytes,
+                "reopened={reopened} {label} must retain durable V2 after two recoveries"
+            );
+        }
+    }
+
+    // Unreadable replacement source must be refused and leave durable V2 unchanged.
+    let mut reopened = live::World::new(defs.clone());
+    let v2_for_err = game::save::read(&v2_bytes).unwrap().exact().unwrap();
+    let draft_unreadable =
+        away::change(&reopened, v2_for_err, Change::Description(b"unreadable\n")).unwrap();
+    fs::set_permissions(&place.name, Permissions::from_mode(0o000)).unwrap();
+    trace.step(
+        "disk_unreadable",
+        (),
+        json!({"disk": "Unreadable", "highest": 2, "cached": "Unknown", "regressed": false}),
+    );
+    let unreadable_res = draft_unreadable.install(&mut reopened, &mut saves.of_players(NOW));
+    fs::set_permissions(&place.name, Permissions::from_mode(0o600)).unwrap();
+    assert!(matches!(unreadable_res.unwrap_err().why, Why::Pending));
+    assert_eq!(recover_twice(&root, &place.name), v2_bytes);
+    trace.step(
+        "replace_from_v2_to_v3",
+        (),
+        json!({"disk": "Unreadable", "highest": 2, "cached": "Unknown", "regressed": false}),
+    );
+    trace.step(
+        "disk_readable_v2",
+        (),
+        json!({"disk": "V2", "highest": 2, "cached": "Unknown", "regressed": false}),
+    );
+
+    // Retry from the newly read V2 version succeeds and persists V3 after two recoveries.
+    let fresh_v2 = away::open_player(&mut reopened, &mut saves.of_players(NOW), &player_name)
+        .unwrap()
+        .unwrap();
+    let read_v2 = away::read(&mut reopened, &who, &fresh_v2)
+        .unwrap()
+        .exact()
+        .unwrap();
+    let draft_v3 = away::change(&reopened, read_v2, Change::Description(b"version 3\n")).unwrap();
+    let _ = draft_v3
+        .install(&mut reopened, &mut saves.of_players(NOW))
+        .expect("retry from freshly read V2 succeeds");
+    let v3_bytes = recover_twice(&root, &place.name);
+    assert_ne!(v3_bytes, v2_bytes);
+    assert_eq!(
+        game::save::read(&v3_bytes)
+            .unwrap()
+            .save()
+            .character
+            .names
+            .description
+            .as_bytes(),
+        b"version 3\n"
+    );
+    trace.step(
+        "replace_from_v2_to_v3",
+        (),
+        json!({"disk": "V3", "highest": 3, "cached": "KnownV3", "regressed": false}),
+    );
+
+    // Missing replacement source must be refused and leave the player absent.
+    let ghost_who = Name::saved(b"bystander".to_vec());
+    let ghost_name = FileName::of(b"bystander").unwrap();
+    let ghost_place = Place::of_player(&lib, "bystander");
+    let mut ghost_raw = plain_character("bystander");
+    ghost_raw.description = b"bob v1\n".to_vec();
+    let ghost_first = game::save::read(&ghost_raw.encode())
+        .unwrap()
+        .exact()
+        .unwrap();
+    let _ = away::create(&reopened, ghost_first)
+        .unwrap()
+        .install(&mut reopened, &mut saves.of_players(NOW))
+        .unwrap();
+    let ghost_bytes = fs::read(&ghost_place.name).unwrap();
+    let ghost_read = game::save::read(&ghost_bytes).unwrap().exact().unwrap();
+    // Delete the file externally before attempting replacement -> missing source must be refused.
+    fs::remove_file(&ghost_place.name).unwrap();
+    let missing_draft =
+        away::change(&reopened, ghost_read, Change::Description(b"ghost\n")).unwrap();
+    assert!(matches!(
+        missing_draft
+            .install(&mut reopened, &mut saves.of_players(NOW))
+            .unwrap_err()
+            .why,
+        Why::Pending
+    ));
+    assert!(!ghost_place.name.exists());
+
+    // Unaffected second player can still create and edit normally.
+    let bob_first = game::save::read(&ghost_raw.encode())
+        .unwrap()
+        .exact()
+        .unwrap();
+    let _ = away::create(&reopened, bob_first)
+        .unwrap()
+        .install(&mut reopened, &mut saves.of_players(NOW))
+        .unwrap();
+    let bob_found = away::open_player(&mut reopened, &mut saves.of_players(NOW), &ghost_name)
+        .unwrap()
+        .unwrap();
+    let bob_read = away::read(&mut reopened, &ghost_who, &bob_found)
+        .unwrap()
+        .exact()
+        .unwrap();
+    let _ = away::change(&reopened, bob_read, Change::Description(b"bob v2\n"))
+        .unwrap()
+        .install(&mut reopened, &mut saves.of_players(NOW))
+        .unwrap();
+    let bob_bytes = recover_twice(&root, &ghost_place.name);
+    assert_eq!(
+        game::save::read(&bob_bytes)
+            .unwrap()
+            .save()
+            .character
+            .names
+            .description
+            .as_bytes(),
+        b"bob v2\n"
+    );
+    // Original player's durable V3 bytes remain untouched.
+    assert_eq!(fs::read(&place.name).unwrap(), v3_bytes);
+
+    // Validate the production trace against `spec/offline_authority.spock` (`trace_offline`),
+    // and confirm that a stale-overwrite trace diverges.
+    let model = Spec::new(OFFLINE_SPEC, Some("trace_offline"));
+    model.assert_conforms(&trace);
+    let bad = Trace::new();
+    bad.init(json!({
+        "disk": "Absent",
+        "highest": 0,
+        "cached": "Unknown",
+        "regressed": false,
+    }));
+    bad.step(
+        "create_v1",
+        (),
+        json!({"disk": "V1", "highest": 1, "cached": "KnownV1", "regressed": false}),
+    );
+    bad.step(
+        "replace_from_v1_to_v2",
+        (),
+        json!({"disk": "V2", "highest": 2, "cached": "KnownV2", "regressed": false}),
+    );
+    bad.step(
+        "reopen",
+        (),
+        json!({"disk": "V2", "highest": 2, "cached": "Unknown", "regressed": false}),
+    );
+    bad.step(
+        "replace_stale_v1",
+        (),
+        json!({"disk": "V1", "highest": 2, "cached": "KnownV1", "regressed": true}),
+    );
+    model.assert_diverges(&bad);
+
+    drop(lock);
+    fs::remove_dir_all(root).unwrap();
 }

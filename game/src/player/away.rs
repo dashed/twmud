@@ -50,6 +50,24 @@ impl Authority {
     }
 
     pub(super) fn offline(world: &World, save: &Writable) -> Self {
+        let source = save.origin();
+        let kind = match source {
+            None => authority::OfflineKind::CreateIfAbsent,
+            Some(_) => authority::OfflineKind::Replace,
+        };
+        Self::offline_with(world, save, kind, source)
+    }
+
+    pub(super) fn create_offline(world: &World, save: &Writable) -> Self {
+        Self::offline_with(world, save, authority::OfflineKind::CreateIfAbsent, None)
+    }
+
+    fn offline_with(
+        world: &World,
+        save: &Writable,
+        kind: authority::OfflineKind,
+        source: Option<Digest>,
+    ) -> Self {
         let name = FileName::of(save.save().character.names.name.as_bytes());
         let version = name
             .as_ref()
@@ -57,9 +75,9 @@ impl Authority {
         Self {
             world: world.save_world_id(),
             name,
-            draft: authority::Draft::Offline { version },
+            draft: authority::Draft::Offline { version, kind },
             actor: None,
-            source: save.origin(),
+            source,
         }
     }
 
@@ -303,27 +321,43 @@ impl ToWrite {
                     },
                 )
             }
-            authority::Draft::Offline { .. } => {
+            authority::Draft::Offline { kind, .. } => {
                 let player_absent = world.find_player(&player).is_none();
                 let version = world.file_save_version(name);
+                let pre_disk = match kind {
+                    authority::OfflineKind::CreateIfAbsent => authority::DiskState::Absent,
+                    authority::OfflineKind::Replace => authority::DiskState::MatchesExpected,
+                };
                 let pre = authority::Current::Offline {
                     player_absent,
                     version,
-                    origin_matches: true,
+                    disk: pre_disk,
                 };
                 if !authority::is_current(same_world, same_name, auth.draft, pre) {
                     return false;
                 }
-                let origin_matches = if let Some(origin) = auth.source
-                    && let Some(known) = world.file_save_digest(name)
-                    && known != origin
-                {
-                    matches!(
-                        files.save_of(ToRead(name)),
-                        Ok(Some(bytes)) if Digest::of(&bytes) == origin
-                    )
-                } else {
-                    true
+                // Always observe the current file on disk under the directory lock rather than
+                // trusting an uncached world digest (e.g. after reopening a world).
+                let disk = match (kind, auth.source, files.save_of(ToRead(name))) {
+                    (authority::OfflineKind::CreateIfAbsent, None, Ok(None)) => {
+                        authority::DiskState::Absent
+                    }
+                    (authority::OfflineKind::CreateIfAbsent, _, Ok(Some(_))) => {
+                        authority::DiskState::Different
+                    }
+                    (authority::OfflineKind::Replace, Some(origin), Ok(Some(bytes))) => {
+                        if Digest::of(&bytes) == origin {
+                            authority::DiskState::MatchesExpected
+                        } else {
+                            authority::DiskState::Different
+                        }
+                    }
+                    (authority::OfflineKind::Replace, _, Ok(None)) => authority::DiskState::Absent,
+                    (_, _, Err(_))
+                    | (authority::OfflineKind::Replace, None, _)
+                    | (authority::OfflineKind::CreateIfAbsent, Some(_), _) => {
+                        authority::DiskState::Unknown
+                    }
                 };
                 authority::is_current(
                     same_world,
@@ -332,7 +366,7 @@ impl ToWrite {
                     authority::Current::Offline {
                         player_absent,
                         version,
-                        origin_matches,
+                        disk,
                     },
                 )
             }
@@ -353,13 +387,14 @@ impl ToWrite {
         };
         let name = FileName::of(self.save().character.names.name.as_bytes());
         if file == InFile::This {
-            let digest = self.to_bytes().ok().as_deref().map(Digest::of);
-            let updated = found(world, self.save(), digest);
+            let updated = found(world, self.save());
             if let Some((version, live)) = updated
                 && done.is_err()
-                && let Some(auth) = self.1.authority_mut()
             {
-                auth.after_published(version, live, digest);
+                let digest = self.to_bytes().ok().as_deref().map(Digest::of);
+                if let Some(auth) = self.1.authority_mut() {
+                    auth.after_published(version, live, digest);
+                }
             }
             if let Some(name) = name {
                 files.saved_equipment(&name, &self);
@@ -418,7 +453,7 @@ pub fn read(
 ) -> Result<crate::save::Reading, crate::save::Damage> {
     let reading = crate::save::read(bytes)?;
     if world.sees_payment(name, reading.save()) {
-        found(world, reading.save(), Some(Digest::of(bytes)));
+        found(world, reading.save());
     }
     Ok(reading)
 }
@@ -444,15 +479,11 @@ pub(super) fn count_items<'a>(
 }
 
 /// Their file has this. It was just read, or written.
-pub(super) fn found(
-    world: &mut World,
-    is: &Save,
-    digest: Option<Digest>,
-) -> Option<(FileVersion, Option<u64>)> {
+pub(super) fn found(world: &mut World, is: &Save) -> Option<(FileVersion, Option<u64>)> {
     let raw = is.character.names.name.as_bytes();
     count_in(world, raw, is);
     world.save_says(is);
-    FileName::of(raw).map(|name| world.record_save_published(&name, digest))
+    FileName::of(raw).map(|name| world.record_save_published(&name))
 }
 
 /// The server has read all saves, at its start or because a god wants it: `boot_players`. Nobody else is
@@ -465,8 +496,22 @@ pub fn everybody_is_known(world: &mut World, known: Known) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plays;
 
-/// Write the file as given, for instance the first save of a new character.
-/// A change to an existing character goes through the whole reader first.
+/// Create a brand-new player file only when no file currently exists on disk.
+/// If a file already exists or cannot be read under the directory lock, installation is refused.
+pub fn create(world: &World, save: Writable) -> Result<ToWrite, Plays> {
+    let name = save.save().character.names.name.as_bytes();
+    if world.find_player(&Name::saved(name.to_vec())).is_some() {
+        return Err(Plays);
+    }
+    let authority = Authority::create_offline(world, &save);
+    Ok(ToWrite::new(
+        save,
+        Equipment::default().with_authority(authority),
+    ))
+}
+
+/// Write the file as given: creates if absent when prepared for a newcomer (`player::first`), or
+/// replaces an existing player file only when its on-disk bytes match the read origin.
 pub fn write(world: &World, save: Writable) -> Result<ToWrite, Plays> {
     with_equipment(world, save, Equipment::default())
 }

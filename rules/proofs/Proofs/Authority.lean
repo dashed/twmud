@@ -23,47 +23,69 @@ theorem only_current_draft_is_authorized : OnlyCurrentDraftIsAuthorized := by
           · simp [is_current, h]
           · simp [is_current, h]
           · simp [is_current, h, eq_comm]
-        | Offline absent now orig =>
+        | Offline absent now disk =>
           simp [is_current]
-      | Offline ver =>
+      | Offline ver kind =>
         cases current with
         | Live same_actor now inv =>
           simp [is_current]
-        | Offline absent now orig =>
-          cases absent <;> cases orig
+        | Offline absent now disk =>
+          cases absent
           · simp [is_current]
-          · simp [is_current]
-          · cases ver <;> cases now <;>
-              simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
-          · cases ver with
-            | Absent x =>
-              cases now with
-              | Absent y =>
-                by_cases h : x = y
+          · cases kind <;> cases disk
+            · cases ver <;> cases now
+              · by_cases h : _ = _
                 · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                     FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
                 · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                     FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
-              | Revision y =>
-                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                   FileVersion.read_discriminant]
-            | Revision x =>
-              cases now with
-              | Absent y =>
-                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                   FileVersion.read_discriminant]
-              | Revision y =>
-                by_cases h : x = y
+              · by_cases h : _ = _
                 · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                     FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
                 · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
                     FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
+            · cases ver <;> cases now <;>
+                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
+            · cases ver <;> cases now <;>
+                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
+            · cases ver <;> cases now <;>
+                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
+            · cases ver <;> cases now <;>
+                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
+            · cases ver <;> cases now
+              · by_cases h : _ = _
+                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
+                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
+              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant]
+              · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant]
+              · by_cases h : _ = _
+                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]
+                · simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                    FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h, eq_comm]
+            · cases ver <;> cases now <;>
+                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
+            · cases ver <;> cases now <;>
+                simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
+                  FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift]
   · intro draft
     simp [after_attempt]
   · intro old_rev next_ver next_rev
     simp [after_attempt]
-  · intro old_ver next_ver next_rev
+  · intro old_ver old_kind next_ver next_rev
     simp [after_attempt]
 
 end rules.install.authority

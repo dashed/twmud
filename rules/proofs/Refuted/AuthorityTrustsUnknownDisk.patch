@@ -1,0 +1,9 @@
+--- a/src/install/authority.rs
++++ b/src/install/authority.rs
+@@ -106,5 +106,5 @@
+                 && match (kind, disk) {
+                     (OfflineKind::CreateIfAbsent, DiskState::Absent) => true,
+-                    (OfflineKind::Replace, DiskState::MatchesExpected) => true,
++                    (OfflineKind::Replace, DiskState::MatchesExpected | DiskState::Unknown) => true,
+                     _ => false,
+                 }
