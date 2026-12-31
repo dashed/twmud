@@ -630,11 +630,17 @@ player who goes on changing, and may promise this and no more:
   Another one comes straight from a save with the armor, saving throws, bonuses and purse
   it says. Kani proves when entering changes the two amounts and energy before the checks
   for old debts and the effects of equipment.
-- **Shown, the password (L3):** in the model a wrong password is only the end of a connection. For
-  Rust, Kani proves the decisions: which hash is the same, when a name is enough, the third wrong
-  password, and who gives way. That is for texts and lists of a few entries. That the login asks for
-  them where the C++ server does rests on generated logins, which are the same on both, and on a
-  test of the kinds of hashes that a save can have.
+- **Shown, the password and admission rules (L5 core):** Lean proves
+  `rules::session::session_invariants` on the translated Rust code for slices of arbitrary length:
+  `is_hash` (length ≥ 10, `crypt(3)` alphabet), `same_password` (both valid hashes and equal first
+  10 bytes, so empty or malformed hashes never match), `name_is_enough`, `one_more_wrong`,
+  `how_many_end` (ends every connection up to and including the newest playing connection for any
+  number of connections), `may_load` (refuses when in the world or at the menu), and `may_rename`
+  (refuses active or adrift collisions), with planted refutations
+  `empty_hash_matching_is_noticed` and `leaving_old_controller_is_noticed`. Kani continues to check
+  the bounded `game::session::decide::proofs::*` cases (including `closed_at`). That the login asks
+  for them where the C++ server does rests on generated logins, which are the same on both, and on
+  a test of the kinds of hashes that a save can have.
 - **Missing:** that `Sessions` as a whole keeps what the model proves, for any number.
 - **How:** Lean for `Sessions`, or its lists as one `Within`. `crypt` itself is trusted.
 - **Must fail:** an empty hash that matches; two connections with one body.
