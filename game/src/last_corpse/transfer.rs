@@ -10,7 +10,9 @@ use crate::player::away::Saves;
 use crate::save::{Corpse, Holder, Items, read_corpse, write_corpse};
 use crate::save::{FileName, Route, Why};
 use crate::session::Name;
+use crate::world::code::{Code, ItemKind};
 use crate::world::live::Claim;
+use crate::world::live::money::Purse;
 use crate::world::live::{CharacterId, ItemId, Place, Snapshot, World};
 
 /// Every live player's save records its exact serialized instances and
@@ -20,15 +22,23 @@ pub(crate) struct Packed {
     source: Option<Arc<Snapshot>>,
     who: CharacterId,
     items: Vec<(ItemId, Option<Holder<ItemId>>)>,
+    pile_shares: BTreeMap<ItemId, u32>,
 }
 
 impl Packed {
     pub(crate) fn for_player(world: &World, who: CharacterId) -> Self {
         let source = world.stale_copy().and_then(|_| world.copy_image().cloned());
+        let owner = world.who_is(who);
+        let pile_shares = if source.as_ref().is_some_and(|copy| copy.protected) {
+            world.copy_pile_shares(owner)
+        } else {
+            BTreeMap::new()
+        };
         Self {
             source,
-            who: world.who_is(who),
+            who: owner,
             items: Vec::new(),
+            pile_shares,
         }
     }
 
@@ -109,6 +119,7 @@ pub struct Pickup {
     source: Arc<Snapshot>,
     who: CharacterId,
     selected: BTreeSet<ItemId>,
+    coins: BTreeMap<ItemId, u32>,
     remaining: Option<Snapshot>,
 }
 
@@ -126,10 +137,10 @@ impl Pickup {
     /// A later save may have different numbers, but it cannot silently
     /// take more items, forget an item, or substitute another player.
     pub fn still_theirs(&self, world: &World, save: &ToWrite) -> bool {
-        let Ok(Some((from, source, selected))) = selection(world, save) else {
+        let Ok(Some((from, source, selected, coins))) = selection(world, save) else {
             return false;
         };
-        self.matches_claim(from.who, source, &selected)
+        self.matches_claim(from.who, source, &selected, &coins)
     }
 
     fn matches_claim(
@@ -137,12 +148,21 @@ impl Pickup {
         owner: CharacterId,
         source: &Arc<Snapshot>,
         items: &BTreeSet<ItemId>,
+        coins: &BTreeMap<ItemId, u32>,
     ) -> bool {
-        owner == self.who && Arc::ptr_eq(source, &self.source) && *items == self.selected
+        owner == self.who
+            && Arc::ptr_eq(source, &self.source)
+            && *items == self.selected
+            && *coins == self.coins
     }
 }
 
-type Taken<'a> = Option<(&'a Packed, &'a Arc<Snapshot>, BTreeSet<ItemId>)>;
+type Taken<'a> = Option<(
+    &'a Packed,
+    &'a Arc<Snapshot>,
+    BTreeSet<ItemId>,
+    BTreeMap<ItemId, u32>,
+)>;
 
 fn selection<'a>(world: &World, save: &'a ToWrite) -> Result<Taken<'a>, Changed> {
     let Some(packed) = save.packed() else {
@@ -168,7 +188,18 @@ fn selection<'a>(world: &World, save: &'a ToWrite) -> Result<Taken<'a>, Changed>
             selected.insert(id);
         }
     }
-    Ok((!selected.is_empty()).then_some((packed, source, selected)))
+    let coins = world.copy_pile_shares(packed.who);
+    if coins != packed.pile_shares {
+        return Err(Changed);
+    }
+    if !coins.is_empty() {
+        let body = world.has_theirs(packed.who);
+        let live_gold = world.gold_in(Purse::Hand(body)).ok_or(Changed)?;
+        if live_gold != i64::from(save.save().character.points.gold) {
+            return Err(Changed);
+        }
+    }
+    Ok((!selected.is_empty() || !coins.is_empty()).then_some((packed, source, selected, coins)))
 }
 
 /// Map one original index to the nearest surviving container for its
@@ -191,30 +222,54 @@ fn keep_or_pass_on<I: Copy>(
 /// everything left. If a bag leaves, its contents move to the nearest
 /// remaining container. Holder indices may therefore change.
 pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> {
-    let Some((packed, source, selected)) = selection(world, save)? else {
+    let Some((packed, source, selected, coins)) = selection(world, save)? else {
         return Ok(None);
     };
     let original = read_corpse(&source.bytes).map_err(|_| Changed)?;
     let mut parents = BTreeMap::new();
     let mut items = Items::default();
     let mut ids = Vec::new();
+    let mut emptied_piles = 0usize;
+    let mut matched_piles = 0usize;
     let mut recorded = source.ids.iter();
     for (index, around, item) in original.things() {
         let &id = recorded.next().ok_or(Changed)?;
+        let (taken, replacement) = if let Some(&debit) = coins.get(&id) {
+            matched_piles += 1;
+            let debit = i32::try_from(debit).map_err(|_| Changed)?;
+            if item.kind != ItemKind::Money.number() || item.values[0] < debit {
+                return Err(Changed);
+            }
+            let left = item.values[0] - debit;
+            if left == 0 {
+                emptied_piles += 1;
+                (true, None)
+            } else {
+                let mut updated = item.clone();
+                updated.values[0] = left;
+                (false, Some(updated))
+            }
+        } else {
+            (selected.contains(&id), None)
+        };
         let nearest = keep_or_pass_on(
             around,
-            selected.contains(&id),
+            taken,
             |parent| parents.get(&parent).copied(),
             |outer| {
                 let holder = outer.map_or(Holder::Carried, Holder::In);
-                let kept = items.add(holder, item.clone()).map_err(|_| Changed)?;
+                let saved = replacement.unwrap_or_else(|| item.clone());
+                let kept = items.add(holder, saved).map_err(|_| Changed)?;
                 ids.push(id);
                 Ok(kept)
             },
         )?;
         parents.insert(index, nearest);
     }
-    if recorded.next().is_some() || ids.len() + selected.len() != source.ids.len() {
+    if recorded.next().is_some()
+        || matched_piles != coins.len()
+        || ids.len() + selected.len() + emptied_piles != source.ids.len()
+    {
         return Err(Changed);
     }
     let remaining = if ids.len() == 1 {
@@ -232,6 +287,7 @@ pub fn pickup(world: &World, save: &ToWrite) -> Result<Option<Pickup>, Changed> 
         source: source.clone(),
         who: packed.who,
         selected,
+        coins,
         remaining,
     }))
 }
@@ -334,6 +390,9 @@ fn prior_unsettled(world: &World) -> bool {
     if !copy.protected || world.stale_copy().is_none() {
         return false;
     }
+    if world.has_unsettled_piles() {
+        return true;
+    }
     // A thing in a bag is held by whoever holds the outermost bag.
     // Leaving an item on the floor still has the old consequence.
     copy.ids.iter().skip(1).any(|&item| {
@@ -430,7 +489,7 @@ fn install<'a, S: Saves>(
         return match files.write_corpse_transfer(order) {
             ResultOf::Settled => {
                 let image = image.clone();
-                world.completed_copy(Some(image));
+                world.completed_copy(Some(image), None);
                 Ok(Route::written_together(name))
             }
             ResultOf::Previous(why) => Err(Why::Refused(why)),
@@ -454,6 +513,7 @@ fn install<'a, S: Saves>(
             owner,
             source,
             items,
+            coins,
             name: held,
             ..
         }) if *owner == who => {
@@ -461,7 +521,7 @@ fn install<'a, S: Saves>(
                 return Err(Why::Pending);
             }
             let taking = next.as_ref().ok_or(Why::Pending)?;
-            if !taking.matches_claim(*owner, source, items) {
+            if !taking.matches_claim(*owner, source, items, coins) {
                 return Err(Why::Pending);
             }
             true
@@ -490,13 +550,16 @@ fn install<'a, S: Saves>(
     };
     match files.write_corpse_transfer(order) {
         ResultOf::Unsupported => return Err(Why::Pending),
-        ResultOf::Settled => world.completed_copy(taking.remaining.map(Arc::new)),
+        ResultOf::Settled => {
+            world.completed_copy(taking.remaining.map(Arc::new), Some((who, &taking.coins)))
+        }
         ResultOf::Owed => world.holds_copy(Claim::Owed {
             owner: who,
             source: taking.source,
             remaining: taking.remaining.map(Arc::new),
             name: name.clone(),
             items: taking.selected,
+            coins: taking.coins,
         }),
         ResultOf::Previous(why) => return Err(Why::Refused(why)),
         ResultOf::Interrupted(why) => return Err(Why::Interrupted(why)),
@@ -565,6 +628,7 @@ pub(super) fn retire_prior<S: Saves>(
         owner,
         name,
         items,
+        coins,
         source,
         remaining,
     } = claim
@@ -603,7 +667,10 @@ pub(super) fn retire_prior<S: Saves>(
     };
     let ready = files.retire_corpse_transfer(request);
     if matches!(&ready, Readiness::Clear) {
-        world.completed_copy(remaining.clone());
+        let owner = *owner;
+        let coins = coins.clone();
+        let remaining = remaining.clone();
+        world.completed_copy(remaining, Some((owner, &coins)));
     }
     ready
 }

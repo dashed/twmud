@@ -2248,3 +2248,624 @@ fn after_a_refusal() {
         }
     }
 }
+
+/// Coins taken from a saved corpse (alone or autosplit across a group) are
+/// conserved across every save order, retry, refusal, and restart:
+/// `spec/saved_shares.spock`.
+#[test]
+fn the_gold_of_a_saved_corpse_survives_get_and_split() {
+    use conformance::arrivals::arrival;
+    use conformance::land::{Character, Land, Own, Room, Thing};
+    use conformance::mail::save_of;
+    use conformance::places::{GROUP, Place as At};
+    use conformance::telling::{self, Does, Event, Say, Scene};
+    use conformance::world::{NOW, parts};
+    use game::commands::Command;
+    use game::last_corpse::transfer::{Readiness, pickup, retire};
+    use game::last_corpse::{keep, settle_soon};
+    use game::player::{enter, save};
+    use game::random::generators::Generators;
+    use game::world::live::money::Purse;
+
+    const DIED: &str = "propdan";
+    const NAMES: [&str; 2] = ["propann", "propben"];
+    const BASE_GOLD: i64 = 23;
+    const BASE_BANK: i64 = 31;
+
+    let reopen = |out: &mut Ours, names: &[&str]| {
+        let corpse = out.restarts();
+        let coins = corpse.map_or(0, |(_, body)| {
+            out.world
+                .items_in(Place::Inside(body))
+                .filter_map(|id| out.world.gold_in(Purse::Pile(id)))
+                .sum::<i64>()
+        });
+        let hands: Vec<i64> = names
+            .iter()
+            .map(|name| {
+                let bytes = &out.files.all[&save_of(name)];
+                let player = game::save::read(bytes).unwrap().exact().unwrap();
+                let who = enter(
+                    &mut parts(&mut out.world, &mut Generators::at(NOW)),
+                    arrival(name.as_bytes()),
+                    player,
+                )
+                .who;
+                assert_eq!(out.world.gold_in(Purse::Bank(who)), Some(BASE_BANK));
+                out.world.gold_in(Purse::Hand(who)).unwrap()
+            })
+            .collect();
+        let saved = game::save::read(&out.files.all[&save_of(DIED)])
+            .unwrap()
+            .exact()
+            .unwrap();
+        let departed = enter(
+            &mut parts(&mut out.world, &mut Generators::at(NOW)),
+            arrival(DIED.as_bytes()),
+            saved,
+        )
+        .who;
+        assert_eq!(
+            out.world.gold_in(Purse::Bank(departed)),
+            Some(i64::from(i32::MAX))
+        );
+        assert_eq!(out.world.gold_in(Purse::Hand(departed)), Some(0));
+        assert!(out.world.to_write_down(departed).is_empty());
+        assert!(out.world.check().is_empty());
+        let rings = out
+            .world
+            .items()
+            .filter(|(_, one)| one.name.as_bytes() == b"ring")
+            .count();
+        (coins, hands, rings)
+    };
+
+    // Cover every single-owner and two-owner split scenario, including partial
+    // loot alongside an untouched ring, looter taking both ring and coins,
+    // single-coin split (share == 0 for member), retry, and refusal.
+    #[derive(Clone, Copy)]
+    struct Case {
+        label: &'static str,
+        amount: i32,
+        share: bool,
+        ring: bool,
+        looter_takes_ring: bool,
+        follower_takes_ring: bool,
+        writes: &'static str,
+        fault: Option<&'static str>,
+        retry_after_clear: bool,
+        expected: (i64, [i64; 2]),
+    }
+
+    let cases = [
+        Case {
+            label: "alone",
+            amount: 37,
+            share: false,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "A",
+            fault: None,
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 37, BASE_GOLD]),
+        },
+        Case {
+            label: "retry cleanup on second save",
+            amount: 37,
+            share: false,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "AA",
+            fault: Some(COPY),
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 37, BASE_GOLD]),
+        },
+        Case {
+            label: "refused cleanup retired later",
+            amount: 37,
+            share: false,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "A",
+            fault: Some(COPY),
+            retry_after_clear: true,
+            expected: (0, [BASE_GOLD + 37, BASE_GOLD]),
+        },
+        Case {
+            label: "no save yet",
+            amount: 37,
+            share: false,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "",
+            fault: None,
+            retry_after_clear: false,
+            expected: (37, [BASE_GOLD, BASE_GOLD]),
+        },
+        Case {
+            label: "refused player save",
+            amount: 37,
+            share: false,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "A",
+            fault: Some("propann"),
+            retry_after_clear: false,
+            expected: (37, [BASE_GOLD, BASE_GOLD]),
+        },
+        Case {
+            label: "another player has the ring",
+            amount: 37,
+            share: false,
+            ring: true,
+            looter_takes_ring: false,
+            follower_takes_ring: true,
+            writes: "A",
+            fault: None,
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 37, BASE_GOLD]),
+        },
+        Case {
+            label: "looter takes ring and coins alone",
+            amount: 37,
+            share: false,
+            ring: true,
+            looter_takes_ring: true,
+            follower_takes_ring: false,
+            writes: "A",
+            fault: None,
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 37, BASE_GOLD]),
+        },
+        Case {
+            label: "looter takes ring and splits coins",
+            amount: 37,
+            share: true,
+            ring: true,
+            looter_takes_ring: true,
+            follower_takes_ring: false,
+            writes: "A",
+            fault: None,
+            retry_after_clear: false,
+            expected: (18, [BASE_GOLD + 19, BASE_GOLD]),
+        },
+        Case {
+            label: "both saved looter first",
+            amount: 37,
+            share: true,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "AB",
+            fault: None,
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 19, BASE_GOLD + 18]),
+        },
+        Case {
+            label: "both saved follower first",
+            amount: 37,
+            share: true,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "BA",
+            fault: None,
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 19, BASE_GOLD + 18]),
+        },
+        Case {
+            label: "repeat save of looter before follower saves",
+            amount: 37,
+            share: true,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "AA",
+            fault: None,
+            retry_after_clear: false,
+            expected: (18, [BASE_GOLD + 19, BASE_GOLD]),
+        },
+        Case {
+            label: "only looter saves after split",
+            amount: 37,
+            share: true,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "A",
+            fault: None,
+            retry_after_clear: false,
+            expected: (18, [BASE_GOLD + 19, BASE_GOLD]),
+        },
+        Case {
+            label: "only follower saves after split",
+            amount: 37,
+            share: true,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "B",
+            fault: None,
+            retry_after_clear: false,
+            expected: (19, [BASE_GOLD, BASE_GOLD + 18]),
+        },
+        Case {
+            label: "follower has the ring and looter saves",
+            amount: 37,
+            share: true,
+            ring: true,
+            looter_takes_ring: false,
+            follower_takes_ring: true,
+            writes: "A",
+            fault: None,
+            retry_after_clear: false,
+            expected: (18, [BASE_GOLD + 19, BASE_GOLD]),
+        },
+        Case {
+            label: "single coin split leaves zero share for follower",
+            amount: 1,
+            share: true,
+            ring: false,
+            looter_takes_ring: false,
+            follower_takes_ring: false,
+            writes: "BA",
+            fault: None,
+            retry_after_clear: false,
+            expected: (0, [BASE_GOLD + 1, BASE_GOLD]),
+        },
+    ];
+
+    for case in cases {
+        let mut scene = Scene {
+            land: Land {
+                rooms_before: 3_000,
+                rooms: vec![Room::default()],
+                characters: NAMES
+                    .map(|name| Character {
+                        room: Some(0),
+                        words: name.into(),
+                        name: name.into(),
+                        position: 8,
+                        level: 40,
+                        flags: if case.share { 1 << 22 } else { 0 },
+                        affected: GROUP,
+                        own: Some(Own {
+                            gold: [BASE_GOLD as i32, BASE_BANK as i32],
+                            since: NOW.0,
+                            ..Own::default()
+                        }),
+                        ..Character::default()
+                    })
+                    .into(),
+                items: vec![Thing {
+                    words: "corpse propdan".into(),
+                    name: "the corpse of Propdan".into(),
+                    kind: ITEM_CONTAINER,
+                    values: [0, 0, 2, 0],
+                    rent: -1,
+                    remains: Some(DIED.into()),
+                    ..Thing::default()
+                }],
+            },
+            connections: vec![Some(0), Some(1)],
+            follows: vec![(1, 0)],
+            ..Scene::default()
+        };
+        scene.land.characters.push(Character {
+            room: Some(0),
+            words: DIED.into(),
+            name: DIED.into(),
+            position: 8,
+            level: 100,
+            own: Some(Own {
+                gold: [case.amount, i32::MAX],
+                since: NOW.0,
+                ..Own::default()
+            }),
+            ..Character::default()
+        });
+        if case.ring {
+            scene.land.items.push(Thing {
+                place: At::Carried(2),
+                words: "ring".into(),
+                name: "a ring".into(),
+                can_be_taken: true,
+                kind: ITEM_ARMOR,
+                ..Thing::default()
+            });
+        }
+        let mut game = telling::Ours::new(&scene);
+        let mut disk = Ours::default();
+        let people = [game.land.characters[0], game.land.characters[1]];
+        let write = |game: &mut telling::Ours<'_>, disk: &mut Ours, n: usize, later: i64| {
+            let candidate = save(&mut game.land.world, people[n], -2, NOW.0 + later)
+                .unwrap()
+                .save;
+            let wanted = candidate.to_bytes().unwrap();
+            let done = candidate.install(&mut game.land.world, &mut disk.files);
+            if done.is_ok() {
+                assert_eq!(disk.files.all[&save_of(NAMES[n])], wanted, "{}", case.label);
+            }
+            done
+        };
+        for who in 0..2 {
+            let _ = write(&mut game, &mut disk, who, 0).unwrap();
+        }
+
+        let donor = game.land.characters[2];
+        let world = &mut game.land.world;
+        let empty = world.remove_item(game.land.items[0]).unwrap();
+        let alive = save(world, donor, -2, NOW.0).unwrap().save;
+        let _ = alive.install(world, &mut disk.files).unwrap();
+        let killed = world.kill(donor).unwrap();
+        let (home, back) = world.comes_home(killed.unrewarded());
+        assert!(back.is_none());
+        let lost = world.loses_by_dying(home);
+        let laid = world.lay_out(lost, empty, 10, &mut game.random).unwrap();
+        let corpse = laid.corpse().unwrap();
+        keep(
+            &mut game.land.world,
+            &mut disk.files,
+            Some(donor),
+            corpse,
+            Some(game.land.rooms[0]),
+        )
+        .unwrap();
+        let dead = save(&mut game.land.world, donor, -2, NOW.0 + 1)
+            .unwrap()
+            .save;
+        let installed = dead.install(&mut game.land.world, &mut disk.files).unwrap();
+        let _ = game.land.world.let_go(laid, Some(installed)).unwrap();
+
+        // A save prepared before looting cannot commit after coins move.
+        let stale_before_get = save(&mut game.land.world, people[0], -2, NOW.0 + 2)
+            .unwrap()
+            .save;
+
+        let get = |who, argument: &str| {
+            Say::Do(Does {
+                who,
+                command: Command::find(b"get").unwrap(),
+                argument: argument.into(),
+            })
+        };
+        if case.follower_takes_ring {
+            let events = game.say(&get(1, " ring corpse"));
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::Read(1, text) if text.as_bytes().starts_with(b"You get a ring"))),
+                "{}: {events:?}",
+                case.label
+            );
+        }
+        let get_arg = if case.looter_takes_ring {
+            " all corpse"
+        } else {
+            " gold corpse"
+        };
+        let events = game.say(&get(0, get_arg));
+        let line = format!("There was {} coins.\n\r", case.amount);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::Read(0, text) if text.as_bytes() == line.as_bytes())),
+            "{}: {events:?}",
+            case.label
+        );
+        // Settle between pulses must never unlink the corpse while coin shares wait.
+        settle_soon(&mut game.land.world, &mut disk.files);
+        assert!(disk.copy().is_some(), "{}: premature unlink", case.label);
+
+        // Stale save from before looting is rejected.
+        assert!(
+            stale_before_get
+                .install(&mut game.land.world, &mut disk.files)
+                .is_err(),
+            "{}: stale save accepted",
+            case.label
+        );
+
+        for (step, who_ch) in case.writes.chars().enumerate() {
+            let who = match who_ch {
+                'A' => 0,
+                'B' => 1,
+                _ => unreachable!(),
+            };
+            if step == 0
+                && let Some(fault) = case.fault
+            {
+                let key = if fault == COPY {
+                    COPY.to_owned()
+                } else {
+                    save_of(fault)
+                };
+                disk.files.fault = Some(Fault::Fails(key));
+            } else {
+                disk.files.fault = None;
+            }
+            let result = write(&mut game, &mut disk, who, 10 + step as i64);
+            if step == 0 && case.fault == Some("propann") {
+                assert!(result.is_err(), "{}: refused save succeeded", case.label);
+            } else {
+                assert!(result.is_ok(), "{}: write {step} failed: {result:?}", case.label);
+            }
+        }
+        if case.retry_after_clear {
+            disk.files.fault = None;
+            assert_eq!(
+                retire(&mut game.land.world, &mut disk.files),
+                Readiness::Clear,
+                "{}",
+                case.label
+            );
+        }
+        settle_soon(&mut game.land.world, &mut disk.files);
+
+        // Also check that a fresh pickup() on a saved player finds no remaining claim.
+        if case.writes == "AB" || case.writes == "BA" {
+            for (who, &person) in people.iter().enumerate() {
+                let fresh = save(&mut game.land.world, person, -2, NOW.0 + 30)
+                    .unwrap()
+                    .save;
+                assert!(
+                    pickup(&game.land.world, &fresh).unwrap().is_none(),
+                    "{}: leftover claim for {who}",
+                    case.label
+                );
+            }
+        }
+
+        let (coins, hands, rings) = reopen(&mut disk, &NAMES);
+        assert_eq!(
+            (coins, [hands[0], hands[1]]),
+            case.expected,
+            "case {}",
+            case.label
+        );
+        assert_eq!(
+            coins + (hands[0] - BASE_GOLD) + (hands[1] - BASE_GOLD),
+            i64::from(case.amount),
+            "case {} lost/duplicated coins",
+            case.label
+        );
+        assert_eq!(
+            rings,
+            usize::from(case.ring),
+            "case {} lost/duplicated ring",
+            case.label
+        );
+    }
+
+    // Three-player split (37 -> 13, 12, 12) across partial and full save orders.
+    const THREE: [&str; 3] = ["propann", "propben", "propcal"];
+    for (order, expected) in [
+        ("A", (24, [BASE_GOLD + 13, BASE_GOLD, BASE_GOLD])),
+        ("AA", (24, [BASE_GOLD + 13, BASE_GOLD, BASE_GOLD])),
+        ("BC", (13, [BASE_GOLD, BASE_GOLD + 12, BASE_GOLD + 12])),
+        (
+            "CAB",
+            (0, [BASE_GOLD + 13, BASE_GOLD + 12, BASE_GOLD + 12]),
+        ),
+    ] {
+        let mut scene = Scene {
+            land: Land {
+                rooms_before: 3_000,
+                rooms: vec![Room::default()],
+                characters: THREE
+                    .map(|name| Character {
+                        room: Some(0),
+                        words: name.into(),
+                        name: name.into(),
+                        position: 8,
+                        level: 40,
+                        flags: 1 << 22,
+                        affected: GROUP,
+                        own: Some(Own {
+                            gold: [BASE_GOLD as i32, BASE_BANK as i32],
+                            since: NOW.0,
+                            ..Own::default()
+                        }),
+                        ..Character::default()
+                    })
+                    .into(),
+                items: vec![Thing {
+                    words: "corpse propdan".into(),
+                    name: "the corpse of Propdan".into(),
+                    kind: ITEM_CONTAINER,
+                    values: [0, 0, 2, 0],
+                    rent: -1,
+                    remains: Some(DIED.into()),
+                    ..Thing::default()
+                }],
+            },
+            connections: vec![Some(0), Some(1), Some(2)],
+            follows: vec![(1, 0), (2, 0)],
+            ..Scene::default()
+        };
+        scene.land.characters.push(Character {
+            room: Some(0),
+            words: DIED.into(),
+            name: DIED.into(),
+            position: 8,
+            level: 100,
+            own: Some(Own {
+                gold: [37, i32::MAX],
+                since: NOW.0,
+                ..Own::default()
+            }),
+            ..Character::default()
+        });
+        let mut game = telling::Ours::new(&scene);
+        let mut disk = Ours::default();
+        let people = [
+            game.land.characters[0],
+            game.land.characters[1],
+            game.land.characters[2],
+        ];
+        for &person in &people {
+            let s = save(&mut game.land.world, person, -2, NOW.0)
+                .unwrap()
+                .save;
+            let _ = s.install(&mut game.land.world, &mut disk.files).unwrap();
+        }
+        let donor = game.land.characters[3];
+        let empty = game.land.world.remove_item(game.land.items[0]).unwrap();
+        let alive = save(&mut game.land.world, donor, -2, NOW.0).unwrap().save;
+        let _ = alive.install(&mut game.land.world, &mut disk.files).unwrap();
+        let killed = game.land.world.kill(donor).unwrap();
+        let (home, _) = game.land.world.comes_home(killed.unrewarded());
+        let lost = game.land.world.loses_by_dying(home);
+        let laid = game
+            .land
+            .world
+            .lay_out(lost, empty, 10, &mut game.random)
+            .unwrap();
+        let corpse = laid.corpse().unwrap();
+        keep(
+            &mut game.land.world,
+            &mut disk.files,
+            Some(donor),
+            corpse,
+            Some(game.land.rooms[0]),
+        )
+        .unwrap();
+        let dead = save(&mut game.land.world, donor, -2, NOW.0 + 1)
+            .unwrap()
+            .save;
+        let installed = dead.install(&mut game.land.world, &mut disk.files).unwrap();
+        let _ = game.land.world.let_go(laid, Some(installed)).unwrap();
+
+        let _ = game.say(&Say::Do(Does {
+            who: 0,
+            command: Command::find(b"get").unwrap(),
+            argument: " gold corpse".into(),
+        }));
+        settle_soon(&mut game.land.world, &mut disk.files);
+        assert!(disk.copy().is_some(), "3-player order {order}: premature unlink");
+        for (step, ch) in order.chars().enumerate() {
+            let who = match ch {
+                'A' => 0,
+                'B' => 1,
+                'C' => 2,
+                _ => unreachable!(),
+            };
+            let s = save(&mut game.land.world, people[who], -2, NOW.0 + 10 + step as i64)
+                .unwrap()
+                .save;
+            let _ = s.install(&mut game.land.world, &mut disk.files).unwrap();
+        }
+        settle_soon(&mut game.land.world, &mut disk.files);
+        let (coins, hands, _) = reopen(&mut disk, &THREE);
+        assert_eq!((coins, [hands[0], hands[1], hands[2]]), expected, "order {order}");
+        assert_eq!(
+            coins + (hands[0] - BASE_GOLD) + (hands[1] - BASE_GOLD) + (hands[2] - BASE_GOLD),
+            37
+        );
+    }
+}
