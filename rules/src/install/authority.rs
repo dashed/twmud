@@ -3,7 +3,8 @@
 //!
 //! Only the decision over already-observed facts lives here, so Lean can prove
 //! it for every revision and file version. Comparing world identity, checking
-//! live kept item instances, and verifying offline input digests stay in `game`.
+//! live kept item instances, and reading the current player file under the
+//! directory lock stay in `game`.
 
 /// Observed publication state of one canonical player file in a world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,11 +16,39 @@ pub enum FileVersion {
     Revision(u64),
 }
 
+/// Whether an offline draft intends to create a brand-new player file or replace
+/// an existing file whose on-disk bytes match the draft's expected origin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfflineKind {
+    /// Create only when no player file currently exists on disk.
+    CreateIfAbsent,
+    /// Replace an existing player file only when its on-disk bytes match the expected source.
+    Replace,
+}
+
+/// What the file adapter observed on disk under the directory lock at installation time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiskState {
+    /// No player file currently exists on disk.
+    Absent,
+    /// A readable file exists on disk and its bytes match the draft's expected source.
+    MatchesExpected,
+    /// A readable file exists on disk, but its bytes differ from the expected source.
+    Different,
+    /// The file could not be read or its current state is unknown; never trusted.
+    Unknown,
+}
+
 /// Authority recorded when a save was prepared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Draft {
-    Live { revision: u64 },
-    Offline { version: FileVersion },
+    Live {
+        revision: u64,
+    },
+    Offline {
+        version: FileVersion,
+        kind: OfflineKind,
+    },
 }
 
 /// Current facts observed in the target world at the point of mutation.
@@ -33,7 +62,7 @@ pub enum Current {
     Offline {
         player_absent: bool,
         version: FileVersion,
-        origin_matches: bool,
+        disk: DiskState,
     },
 }
 
@@ -70,13 +99,21 @@ pub fn is_current(same_world: bool, same_name: bool, draft: Draft, current: Curr
             },
         ) => same_actor && revision == now && inventory_matches,
         (
-            Draft::Offline { version },
+            Draft::Offline { version, kind },
             Current::Offline {
                 player_absent,
                 version: now,
-                origin_matches,
+                disk,
             },
-        ) => player_absent && version == now && origin_matches,
+        ) => {
+            player_absent
+                && version == now
+                && matches!(
+                    (kind, disk),
+                    (OfflineKind::CreateIfAbsent, DiskState::Absent)
+                        | (OfflineKind::Replace, DiskState::MatchesExpected)
+                )
+        }
         _ => false,
     }
 }
@@ -96,7 +133,10 @@ pub fn after_attempt(draft: Draft, outcome: Outcome) -> Draft {
                     None => revision,
                 },
             },
-            Draft::Offline { .. } => Draft::Offline { version },
+            Draft::Offline { .. } => Draft::Offline {
+                version,
+                kind: OfflineKind::Replace,
+            },
         },
     }
 }

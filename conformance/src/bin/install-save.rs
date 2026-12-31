@@ -14,6 +14,7 @@ use conformance::places::definitions;
 use conformance::world::NOW;
 use game::player::{NotInstalled, away};
 use game::save::{FileName, Why, read};
+use game::session::{Change, Name};
 use game::world::live::World;
 use serde_json::json;
 use server::files::Files;
@@ -31,14 +32,28 @@ fn main() {
     );
     let tell_early = std::env::var("TELL_EARLY").is_ok_and(|value| value == "1");
     for (number, file) in files.iter().enumerate() {
-        // Nobody plays here; each CLI input is an independent synthetic file.
+        // Nobody plays here; create if absent or replace the actual current save on disk.
         let mut world = World::new(definitions().clone());
-        let save = read(&std::fs::read(file).unwrap()).unwrap();
-        let save = save.exact().expect("a save without a fault");
-        let mut save = away::write(&world, save).expect("nobody plays");
+        let wanted = read(&std::fs::read(file).unwrap())
+            .unwrap()
+            .exact()
+            .expect("a save without a fault");
+        let name = FileName::of(wanted.save().character.names.name.as_bytes()).unwrap();
+        let mut players = saves.of_players(NOW);
+        let mut save = match away::open_player(&mut world, &mut players, &name).unwrap() {
+            None => away::create(&world, wanted).expect("nobody plays"),
+            Some(found) => {
+                let who = Name::saved(name.as_str().as_bytes().to_vec());
+                let current = away::read(&mut world, &who, &found)
+                    .unwrap()
+                    .exact()
+                    .expect("current save is exact");
+                let desc = wanted.save().character.names.description.as_bytes();
+                away::change(&world, current, Change::Description(desc)).expect("nobody plays")
+            }
+        };
         let early = tell_early && number == 1;
         if early {
-            let name = FileName::of(save.save().character.names.name.as_bytes()).unwrap();
             note(json!({"op": "told", "a": name.as_str()}));
         }
         for _ in 0..2 {

@@ -336,7 +336,7 @@ fn a_borrowed_monsters_possessions_are_separate() {
 
 fn offline() -> (Ours, Vec<u8>) {
     let mut g = Ours::default();
-    let first = away::write(&g.world, read(&start(ANN, 17))).unwrap();
+    let first = away::create(&g.world, read(&start(ANN, 17))).unwrap();
     let _ = publish(&mut g, first);
     let bytes = g.files.all[&save_of(ANN)].clone();
     (g, bytes)

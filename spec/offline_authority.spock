@@ -1,0 +1,174 @@
+// Offline player-save authority across world reopenings: a reopened world starts with no
+// cached digest for existing files on disk, so replacement must revalidate the actual on-disk
+// file under the directory lock rather than trusting an unknown/uncached digest.
+//
+// Driven in neither server: `install::reopened_world_rejects_stale_offline_save` checks the
+// real Rust production file adapter (`server::files::Files` under `tw::runtime::DirLock`) and
+// validates its trace against `trace_offline` here.
+//
+// Source: `rules::install::authority` and `game::player::away::ToWrite::is_current`.
+
+// true: when the world has no cached digest (e.g. after reopen), blindly trust the draft as current.
+// false: always inspect the actual file on disk under the directory lock.
+const TRUST_UNKNOWN_DIGEST: Bool;
+
+type DiskVersion =
+    | Absent
+    | V1
+    | V2
+    | V3
+    | Unreadable
+
+type CachedDigest =
+    | Unknown
+    | KnownV1
+    | KnownV2
+    | KnownV3
+
+type OpKind =
+    | CreateIfAbsent
+    | Replace
+
+struct State {
+    // Current durable file on disk under the directory lock.
+    disk: DiskVersion,
+    // Highest durable version ever published to disk (monotonic watermark).
+    highest: Int,
+    // In-memory cached digest held by the current World (cleared to Unknown on reopen).
+    cached: CachedDigest,
+    // True if a stale replacement ever overwrote a newer durable version.
+    regressed: Bool,
+}
+
+impl State {
+    action init() -> State {
+        State { disk: Absent, highest: 0, cached: Unknown, regressed: false, }
+    }
+
+    // Reopen the world (e.g. after server restart + recovery): durable disk stays intact,
+    // while the fresh World has no cached digest.
+    action reopen(self) -> State {
+        require (self.disk != Unreadable);
+        State {
+            ..self,
+            cached: Unknown,
+        }
+    }
+
+    // Create a brand-new player file (V1) only when no file exists on disk.
+    action create_v1(self) -> State {
+        if self.disk == Absent {
+            State { disk: V1, highest: 1, cached: KnownV1, regressed: self.regressed, }
+        } else {
+            self
+        }
+    }
+
+    // Replace an existing player file with a draft built from V1 -> V2, or V2 -> V3,
+    // or a stale draft built from V1 -> V1 (re-writing V1 bytes).
+    action replace_from_v1_to_v2(self) -> State {
+        let allowed = if TRUST_UNKNOWN_DIGEST && self.cached == Unknown {
+            true
+        } else {
+            self.disk == V1
+        };
+        if allowed {
+            let bad = self.highest > 2;
+            State {
+                disk: V2,
+                highest: if self.highest < 2 { 2 } else { self.highest },
+                cached: KnownV2,
+                regressed: self.regressed || bad,
+            }
+        } else {
+            self
+        }
+    }
+
+    // A stale offline draft decoded from V1 attempts to overwrite the durable file.
+    action replace_stale_v1(self) -> State {
+        let allowed = if TRUST_UNKNOWN_DIGEST && self.cached == Unknown {
+            true
+        } else {
+            self.disk == V1
+        };
+        if allowed {
+            let bad = self.highest > 1;
+            State {
+                disk: V1,
+                highest: self.highest,
+                cached: KnownV1,
+                regressed: self.regressed || bad,
+            }
+        } else {
+            self
+        }
+    }
+
+    // A current offline draft decoded from V2 updates the file to V3.
+    action replace_from_v2_to_v3(self) -> State {
+        let allowed = if TRUST_UNKNOWN_DIGEST && self.cached == Unknown {
+            true
+        } else {
+            self.disk == V2
+        };
+        if allowed {
+            State { disk: V3, highest: 3, cached: KnownV3, regressed: self.regressed, }
+        } else {
+            self
+        }
+    }
+
+    // Disk becomes unreadable (e.g. permission or I/O error) and later recovers.
+    action disk_unreadable(self) -> State {
+        require (self.disk == V2);
+        State {
+            ..self,
+            disk: Unreadable,
+        }
+    }
+
+    action disk_readable_v2(self) -> State {
+        require (self.disk == Unreadable);
+        State {
+            ..self,
+            disk: V2,
+        }
+    }
+
+    action next(self) -> State {
+        any {
+            self.reopen(),
+            self.create_v1(),
+            self.replace_from_v1_to_v2(),
+            self.replace_stale_v1(),
+            self.replace_from_v2_to_v3(),
+            self.disk_unreadable(),
+            self.disk_readable_v2(),
+        }
+    }
+
+    // A stale offline draft must never overwrite a newer durable player file,
+    // whether in the original world or after reopening a fresh world.
+    fn never_overwrites_newer_with_stale(self) -> Bool {
+        !self.regressed
+    }
+}
+
+model fixed {
+    const TRUST_UNKNOWN_DIGEST = false;
+    init = State::init;
+    next = State::next;
+    invariants = [State::never_overwrites_newer_with_stale,];
+    deadlock = false;
+}
+
+model bug_trusts_unknown_digest {
+    ..fixed;
+    const TRUST_UNKNOWN_DIGEST = true;
+    expect = invariant(State::never_overwrites_newer_with_stale);
+}
+
+model trace_offline {
+    ..fixed;
+}

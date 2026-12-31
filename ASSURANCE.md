@@ -1356,8 +1356,20 @@ player who goes on changing, and may promise this and no more:
   Rust comparison follows the actual holder, the saved copy and the set of items
   through transfers and a restart. Item counts and descriptions alone cannot
   identify the share. This check covers membership. It does not check whether an
-  item moved between bags or changed fields after packing. Play still uses the
-  original separate writes.
+  item moved between bags or changed fields after packing. For live play and
+  offline edits, the Rust production file adapter (`server::files::Files` under
+  `tw::runtime::DirLock`) uses the coordinated writer and distinguishes
+  create-if-absent (`away::create`) from replacing an expected offline version
+  (`away::write` / `away::change`), revalidating the actual on-disk bytes under
+  the directory lock even after a world reopens with no cached digest.
+  `rules::install::authority::only_current_draft_is_authorized` (with refutations
+  `ignoring_the_revision_is_noticed` and `trusting_an_unknown_disk_is_noticed`),
+  `spec/offline_authority.spock`, and
+  `install::reopened_world_rejects_stale_offline_save` verify this end to end.
+  Remaining recovery limits: the filesystem and OS directory-lock guarantees are
+  assumed; an unreadable or missing replacement source leaves durable data
+  unchanged until resolved; and an uncoordinated external modification outside
+  `tw`'s directory lock is outside the single-writer contract.
   When players split the contents of a bag, Kani checks one step of the actual
   `keep_or_pass_on` operation for every 16-bit index. A bag already taken passes
   on its nearest remaining container. A missing parent or a failed append stops

@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::{CharacterId, Item, World};
-use crate::save::{Digest, FileName};
+use crate::save::FileName;
 use crate::session::Name;
 use crate::world::number::ItemNumber;
 use crate::world::template::{ItemTemplate, KindRef};
@@ -39,12 +39,6 @@ impl Eq for WorldId {}
 
 pub(crate) use rules::install::authority::FileVersion;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct FileRecord {
-    revision: u64,
-    digest: Option<Digest>,
-}
-
 /// By the name of the player, in small letters.
 type Entries = Vec<KindRef<ItemNumber>>;
 type Files = BTreeMap<Vec<u8>, Entries>;
@@ -58,8 +52,8 @@ pub(super) struct Away {
     /// Bumped whenever a known name is removed or renamed away, so an absent
     /// draft cannot outlive a delete-and-recreate cycle without keeping dead names.
     floor: u64,
-    /// Per-file revision and last published digest, bounded by known saves.
-    revisions: BTreeMap<Vec<u8>, FileRecord>,
+    /// Per-file revision, bounded by known saves.
+    revisions: BTreeMap<Vec<u8>, u64>,
     /// Per-live-player save revision, removed when the player leaves the world.
     live: BTreeMap<CharacterId, u64>,
     /// Of all players of whom that is known. They count while their player is not in the world.
@@ -123,35 +117,17 @@ impl World {
     /// Current per-file publication state of a canonical player name.
     pub(crate) fn file_save_version(&self, name: &FileName) -> FileVersion {
         match self.away.revisions.get(name.as_str().as_bytes()) {
-            Some(record) => FileVersion::Revision(record.revision),
+            Some(&revision) => FileVersion::Revision(revision),
             None => FileVersion::Absent(self.away.floor),
         }
     }
 
-    /// Last published content digest for a canonical player name, if known.
-    pub(crate) fn file_save_digest(&self, name: &FileName) -> Option<Digest> {
-        self.away
-            .revisions
-            .get(name.as_str().as_bytes())
-            .and_then(|record| record.digest)
-    }
-
     /// Record a durable (or post-swap) publication for `name`, retiring every
     /// earlier draft for that player/file without touching unrelated players.
-    pub(crate) fn record_save_published(
-        &mut self,
-        name: &FileName,
-        digest: Option<Digest>,
-    ) -> (FileVersion, Option<u64>) {
+    pub(crate) fn record_save_published(&mut self, name: &FileName) -> (FileVersion, Option<u64>) {
         let key = name.as_str().as_bytes().to_vec();
         let rev = self.away.allocate();
-        self.away.revisions.insert(
-            key.clone(),
-            FileRecord {
-                revision: rev,
-                digest,
-            },
-        );
+        self.away.revisions.insert(key.clone(), rev);
         let live = self
             .find_player(&Name::saved(key))
             .map(|who| self.away.bump_live(who));
@@ -161,21 +137,15 @@ impl World {
     /// Record an uncertain write outcome for `name`, retiring both the
     /// uncertain proposal and every earlier draft for that player/file.
     pub(crate) fn record_save_uncertain(&mut self, name: &FileName) {
-        let _ = self.record_save_published(name, None);
+        let _ = self.record_save_published(name);
     }
 
     /// A live login retires any earlier offline draft for this name.
     pub(super) fn note_player_entered(&mut self, name: &[u8]) {
         let key = name.to_ascii_lowercase();
-        if let Some(record) = self.away.revisions.get(&key).copied() {
+        if self.away.revisions.contains_key(&key) {
             let rev = self.away.allocate();
-            self.away.revisions.insert(
-                key,
-                FileRecord {
-                    revision: rev,
-                    digest: record.digest,
-                },
-            );
+            self.away.revisions.insert(key, rev);
         }
     }
 
@@ -183,15 +153,9 @@ impl World {
     pub(super) fn note_player_renamed(&mut self, who: CharacterId, old: &[u8]) {
         let _ = self.away.bump_live(who);
         let key = old.to_ascii_lowercase();
-        if let Some(record) = self.away.revisions.get(&key).copied() {
+        if self.away.revisions.contains_key(&key) {
             let rev = self.away.allocate();
-            self.away.revisions.insert(
-                key,
-                FileRecord {
-                    revision: rev,
-                    digest: record.digest,
-                },
-            );
+            self.away.revisions.insert(key, rev);
         }
     }
 
@@ -264,16 +228,10 @@ impl World {
         for name in [from, to] {
             self.known.forget(name);
         }
-        let moved_digest = self.away.revisions.remove(from).and_then(|r| r.digest);
+        let _ = self.away.revisions.remove(from);
         self.away.floor = self.away.allocate();
         let new_rev = self.away.allocate();
-        self.away.revisions.insert(
-            to.to_vec(),
-            FileRecord {
-                revision: new_rev,
-                digest: moved_digest,
-            },
-        );
+        self.away.revisions.insert(to.to_vec(), new_rev);
         let Away { saves, letters, .. } = &mut self.away;
         let gone = [saves, letters].map(|files| {
             let moved = files.remove(from);

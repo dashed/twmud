@@ -210,7 +210,6 @@ fn arrive(
 ) -> Entered {
     let world = &mut *parts.world;
     let (save, another) = save.out_of(arrival.body());
-    let origin = save.origin();
     let mut adjustments: Vec<_> = another.into_iter().map(Adjustment::Name).collect();
     let save = save.save();
     let name = Name::saved(save.character.names.name.as_bytes().to_vec());
@@ -218,7 +217,7 @@ fn arrive(
     let login = Login::new(arrival.spelled(name), password);
     let (newcomer, player) = character(save, came, &mut adjustments);
     if !world.knows_save(login.name().as_bytes()) {
-        away::found(world, save, origin);
+        away::found(world, save);
     }
     let who = world.enter_player(login, newcomer, player);
     let notices = bring_items(parts, who, &save.items, &mut adjustments);

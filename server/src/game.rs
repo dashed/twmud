@@ -547,7 +547,7 @@ impl Outside for Game {
 
     fn create(&mut self, sessions: &mut Sessions, newcomer: &Newcomer, host: &[u8]) {
         let first = player::first(newcomer, host, self.heart.now());
-        if let Ok(save) = away::write(&self.world, first) {
+        if let Ok(save) = away::create(&self.world, first) {
             // If it cannot be, choice 1 of the menu finds out.
             // CON_AUTH uses SaveChar. There is no old file to recount here.
             let _ = self.play(sessions).install_save(save);
