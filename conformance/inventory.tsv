@@ -9,8 +9,8 @@ command	enter	7	do_enter	Fighting	0	-	en	-	unobserved	sweep	-
 command	exits	8	do_exits	Resting	0	-	ex	-	unobserved	sweep	-
 command	kiss	9	do_action	Resting	0	-	k	-	rust	stories::the_other_names_do_the_same sweep	-
 command	get	10	do_get	Resting	0	-	g	-	rust	stories::commands_do_the_same sweep	-
-command	drink	11	do_drink	Resting	0	-	dr	-	unobserved	sweep	-
-command	eat	12	do_eat	Resting	0	-	eat	-	unobserved	sweep	-
+command	drink	11	do_drink	Resting	0	-	dr	-	rust	stories::commands_do_the_same sweep	-
+command	eat	12	do_eat	Resting	0	-	eat	-	rust	stories::commands_do_the_same sweep	-
 command	wear	13	do_wear	Resting	0	-	wea	-	rust	stories::commands_do_the_same sweep	-
 command	wield	14	do_wield	Resting	0	-	wi	-	rust	stories::commands_do_the_same sweep	-
 command	look	15	do_look	Resting	0	-	l	-	rust	game::a_gift_to_lattimore_changes_him_and_not_the_giver stories::commands_do_the_same sweep	-
@@ -40,9 +40,9 @@ command	help	38	do_help	Dead	0	-	h	-	unobserved	sweep	-
 command	who	39	do_who	Dead	0	-	wh	-	unobserved	sweep	-
 command	emote	40	do_emote	Resting	1	-	em	-	unobserved	sweep	-
 command	echo	41	do_echo	Sleeping	1	-	ec	-	unobserved	sweep	-
-command	stand	42	do_stand	Resting	0	-	st	-	unobserved	sweep	-
-command	sit	43	do_sit	Resting	0	-	sit	-	unobserved	sweep	-
-command	rest	44	do_rest	Resting	0	-	r	-	unobserved	sweep	-
+command	stand	42	do_stand	Resting	0	-	st	-	rust	stories::commands_do_the_same sweep	-
+command	sit	43	do_sit	Resting	0	-	sit	-	rust	stories::commands_do_the_same sweep	-
+command	rest	44	do_rest	Resting	0	-	r	-	rust	stories::commands_do_the_same sweep	-
 command	sleep	45	do_sleep	Sleeping	0	-	sl	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	wake	46	do_wake	Sleeping	0	-	wa	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	force	47	do_force	Sleeping	0	force	f	-	unobserved	sweep	-
@@ -62,7 +62,7 @@ command	drop	60	do_drop	Resting	0	-	dro	-	rust	game::the_avatar_of_mallune_takes
 command	goto	61	do_goto	Sleeping	0	general	go	-	rust	game::a_god_creates_rooms_only_inside_the_world stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	weather	62	do_weather	Resting	0	-	weat	-	rust	stories::commands_do_the_same sweep	-
 command	read	63	do_read	Resting	0	-	rea	-	rust	stories::commands_do_the_same sweep	-
-command	pour	64	do_pour	Standing	0	-	po	-	unobserved	sweep	-
+command	pour	64	do_pour	Standing	0	-	po	-	rust	stories::commands_do_the_same sweep	-
 command	grab	65	do_grab	Resting	0	-	gra	-	rust	stories::commands_do_the_same sweep	-
 command	remove	66	do_remove	Resting	0	-	rem	-	rust	effects::a_flag_stays_while_something_gives_it stories::commands_do_the_same sweep	-
 command	put	67	do_put	Resting	0	-	put	-	rust	stories::commands_do_the_same sweep	-
@@ -86,8 +86,8 @@ command	cast	84	do_cast	Sitting	1	-	cas	-	rust	effects::saved_effects_count_once
 command	at	85	do_at	Dead	0	general	a	-	unobserved	sweep	-
 command	ask	86	do_ask	Resting	0	-	as	-	unobserved	sweep	-
 command	order	87	do_order	Resting	1	-	o	-	unobserved	sweep	-
-command	sip	88	do_sip	Resting	0	-	sip	-	unobserved	sweep	-
-command	taste	89	do_taste	Resting	0	-	ta	-	unobserved	sweep	-
+command	sip	88	do_sip	Resting	0	-	sip	-	rust	stories::commands_do_the_same sweep	-
+command	taste	89	do_taste	Resting	0	-	ta	-	rust	stories::commands_do_the_same sweep	-
 command	snoop	90	do_snoop	Dead	0	snoop	sno	-	unobserved	sweep	-
 command	follow	91	do_follow	Resting	0	-	fol	-	unobserved	sweep	-
 command	rent	92	do_not_here	Standing	1	-	ren	-	rust	stories::the_other_names_do_the_same sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
