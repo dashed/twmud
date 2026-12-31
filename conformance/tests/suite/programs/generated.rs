@@ -477,6 +477,7 @@ pub(super) fn cases(usual: u64) -> u64 {
 }
 
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux only")]
 fn generated_programs_do_the_same() {
     let inputs = |g: &mut Source| {
         let (owner, number, trigger, head, gives) = *g.pick(&TRIGGERS);
@@ -512,6 +513,7 @@ fn generated_programs_do_the_same() {
 
 /// An item that loads another one like itself with each round: they double until both sides end it.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux only")]
 fn items_that_double_come_to_an_end() {
     let text = ">rand_prog(100) {\n LoadObjOnChar(GetChar(\"anna\"), 3010)\n return 0\n}\n";
     let mut history = vec![

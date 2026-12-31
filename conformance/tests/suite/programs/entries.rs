@@ -635,6 +635,7 @@ fn gives(owner: Owner, trigger: &str) -> &'static [&'static str] {
 /// Every trigger of the newer language with every kind of head. Anna keeps all that it gives, so
 /// that is compared, too. A program that asks for more does not run.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux only")]
 fn every_trigger_starts_what_the_server_starts() {
     let fires = |owner: Owner| -> Vec<(&'static str, Vec<Fire>)> {
         let typed = |name| {

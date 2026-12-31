@@ -374,6 +374,7 @@ const PIECES: [&str; 25] = [
 /// The server complains of nothing when it runs the same text but of what was said here, and says
 /// nothing of a text that is right.
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "linux only")]
 fn the_server_complains_of_nothing_else() {
     const AT_ONCE: usize = 10;
     let outcomes = [
