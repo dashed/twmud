@@ -1,4 +1,5 @@
 import Claims.Session
+import Proofs.Table
 open Aeneas Aeneas.Std Result WP
 
 namespace rules.session
@@ -22,15 +23,13 @@ theorem leaving_old_controller_is_noticed : ¬ SessionInvariants := by
       subst hbt
       simp only [ite_true, spec_ok]
     · rfl
-  cases hres : how_many_end plays with
-  | fail e => rw [hres] at hspec; exact hspec
-  | div => rw [hres] at hspec; exact hspec
-  | ok ends =>
-      rw [hres] at hspec hbug
-      simp only [spec_ok] at hspec hbug
-      subst hbug
-      have hlen : (0#usize).val < plays.val.length := by decide
-      rcases hspec.2.2 hlen with ⟨hpos, _⟩
-      exact Nat.lt_irrefl 0 hpos
+  obtain ⟨ends, hres, hprops⟩ := rules.table.answer hspec
+  obtain ⟨ends', hres', heq0⟩ := rules.table.answer hbug
+  rw [hres] at hres'
+  cases Result.ok_injective hres'
+  subst heq0
+  have hlen : (0#usize).val < plays.val.length := by decide
+  rcases hprops.2.2 hlen with ⟨hpos, _⟩
+  exact Nat.lt_irrefl 0 hpos
 
 end rules.session

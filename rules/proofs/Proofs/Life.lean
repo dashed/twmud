@@ -1,5 +1,6 @@
 import Claims.Life
 import Proofs.Position
+import Proofs.Table
 open Aeneas Aeneas.Std Result WP
 
 namespace rules.life
@@ -41,8 +42,7 @@ private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
   by_cases hneg : room < 0#i64
   · simp only [hneg, ite_true, spec_ok]
   · simp only [hneg, ite_false]
-    step as ⟨i2, hi2⟩
-    by_cases hge : gain ≥ i2
+    by_cases hge : gain ≥ IScalar.hcast .U64 room
     · simp only [hge, ite_true, spec_ok]
     · simp only [hge, ite_false]
       step as ⟨i5, hi5⟩
@@ -50,11 +50,8 @@ private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
 
 private theorem restored_total (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
     ∃ res, restored has gain most = ok res := by
-  have hwp := restored_wp has gain most
-  cases h : restored has gain most with
-  | ok res => exact ⟨res, rfl⟩
-  | fail e => rw [h] at hwp; exact False.elim hwp
-  | div => rw [h] at hwp; exact False.elim hwp
+  obtain ⟨res, hres, -⟩ := rules.table.answer (restored_wp has gain most)
+  exact ⟨res, hres⟩
 
 private theorem execStep_spec (l : Life) (s : Step) :
     ∃ l' d,
@@ -75,17 +72,15 @@ private theorem execStep_spec (l : Life) (s : Step) :
           · simp only [bind_ok]
             rcases with_alive hp was (core.num.I32.saturating_sub hp 0#i32) body with ⟨l', out, hok, hout⟩
             rw [hok]
-            refine ⟨l', match out with | .Died => 1 | .Nothing => 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => ?_⟩
             rcases hout with ⟨rfl, hd⟩ | ⟨rfl, p, hp'⟩
-            · exact Or.inr ⟨rfl, hd⟩
-            · exact Or.inl ⟨rfl, p, hp'⟩
+            · exact ⟨l', 1, by simp [bind_ok], (fun h => by cases h), fun _ _ => Or.inr ⟨rfl, hd⟩⟩
+            · exact ⟨l', 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, p, hp'⟩⟩
           · simp only [bind_ok]
             rcases with_alive hp was (core.num.I32.saturating_sub hp amount) body with ⟨l', out, hok, hout⟩
             rw [hok]
-            refine ⟨l', match out with | .Died => 1 | .Nothing => 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => ?_⟩
             rcases hout with ⟨rfl, hd⟩ | ⟨rfl, p, hp'⟩
-            · exact Or.inr ⟨rfl, hd⟩
-            · exact Or.inl ⟨rfl, p, hp'⟩
+            · exact ⟨l', 1, by simp [bind_ok], (fun h => by cases h), fun _ _ => Or.inr ⟨rfl, hd⟩⟩
+            · exact ⟨l', 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, p, hp'⟩⟩
   | drained amount =>
       cases l with | mk hp st =>
       cases st with
@@ -93,9 +88,10 @@ private theorem execStep_spec (l : Life) (s : Step) :
           refine ⟨{ hit_points := hp, state := .Died }, 0, ?_, fun _ => ⟨rfl, rfl⟩, (fun _ h => by cases h)⟩
           simp [execStep, Life.drained, Life.is_dead, bind_ok]
       | At was =>
-          simp only [execStep, Life.drained, Life.is_dead, lift, bind_ok]
+          simp only [execStep, Life.drained, Life.is_dead, lift, bind_ok, Bool.false_eq_true, ite_false]
           split_ifs <;>
-            exact ⟨{ hit_points := _, state := .At was }, 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, was, rfl⟩⟩
+          · simp only [bind_ok]
+            exact ⟨{ hit_points := _, state := .At was }, 0, rfl, (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, was, rfl⟩⟩
   | healed amount most body =>
       cases l with | mk hp st =>
       cases st with
