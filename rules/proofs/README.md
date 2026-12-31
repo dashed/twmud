@@ -33,11 +33,11 @@ itself, such as `given`. Whether the proofs still hold, only `prove-lean.sh rule
     conformance/prove-lean.sh savefile
     conformance/prove-lean-can-fail.sh        # failure controls (including checker & artifact checks)
 
-To run the split CI stages locally (one clean `slean` build exporting a bound artifact, parallel
-independent official Lean 4.36.0 source build, and isolated defect shards):
+To run the split CI stages locally (parallel clean `slean` build and independent official Lean 4.36.0
+build exporting a bound artifact, followed by isolated defect shards):
 
-    PROVE_MODE=slean-clean PROVE_EXPORT_BUNDLE=/tmp/clean conformance/prove-lean.sh rules
-    PROVE_MODE=official conformance/prove-lean.sh rules
+    PROVE_MODE=slean-clean conformance/prove-lean.sh rules
+    PROVE_MODE=official PROVE_EXPORT_BUNDLE=/tmp/clean conformance/prove-lean.sh rules
     PROVE_MODE=refuted PROVE_CLEAN_BUNDLE=/tmp/clean PROVE_PART="1 2" conformance/prove-lean.sh rules
     PROVE_MODE=refuted PROVE_CLEAN_BUNDLE=/tmp/clean PROVE_PART="2 2" conformance/prove-lean.sh rules
 

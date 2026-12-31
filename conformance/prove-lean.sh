@@ -161,7 +161,13 @@ sources_table() {
   )
 }
 export_bundle() {
-  local built_dir=$1 bundle_dir=$2 outputs_sum
+  local built_dir=$1 bundle_dir=$2 toolchain=${3:-slean} compiler_sum outputs_sum
+  if [[ $toolchain == official ]]; then
+    verify_official "$LEAN"
+    compiler_sum=$OFFICIAL
+  else
+    compiler_sum=$(slean_digest)
+  fi
   rm -rf "$bundle_dir"
   mkdir -p "$bundle_dir/built"
   cp -a "$built_dir/." "$bundle_dir/built/"
@@ -178,7 +184,8 @@ version	1
 run_id	$(bundle_run_id)
 commit	$(bundle_commit)
 crate	$crate
-slean	$(slean_digest)
+toolchain	$toolchain
+compiler	$compiler_sum
 aeneas	$(aeneas_digest)
 libraries	$(libraries_digest)
 inputs	$(inputs_digest)
@@ -186,7 +193,7 @@ outputs	$outputs_sum
 EOF
 }
 verify_bundle() {
-  local bundle_dir=$1 check_inputs=${2:-yes}
+  local bundle_dir=$1 check_inputs=${2:-yes} expected_toolchain=${3:-}
   [ -d "$bundle_dir" ] && [ -f "$bundle_dir/manifest.tsv" ] && [ -f "$bundle_dir/sources.sha256" ] && [ -f "$bundle_dir/outputs.sha256" ] && [ -d "$bundle_dir/built" ] ||
     fail "clean artifact is missing: $bundle_dir"
   declare -A got=()
@@ -198,7 +205,21 @@ verify_bundle() {
   [ "${got[run_id]:-}" = "$(bundle_run_id)" ] || fail "clean artifact verification failed: run_id mismatch"
   [ "${got[commit]:-}" = "$(bundle_commit)" ] || fail "clean artifact verification failed: commit mismatch"
   [ "${got[crate]:-}" = "$crate" ] || fail "clean artifact verification failed: crate mismatch"
-  [ "${got[slean]:-}" = "$(slean_digest)" ] || fail "clean artifact verification failed: slean digest mismatch"
+  local tc=${got[toolchain]:-} want_compiler
+  if [ -n "$expected_toolchain" ] && [ "$tc" != "$expected_toolchain" ]; then
+    fail "clean artifact verification failed: toolchain mismatch"
+  fi
+  case "$tc" in
+    slean)
+      : "${SLEAN:?}"
+      want_compiler=$(slean_digest) ;;
+    official)
+      : "${LEAN:?}"
+      verify_official "$LEAN"
+      want_compiler=$OFFICIAL ;;
+    *) fail "clean artifact verification failed: unknown toolchain" ;;
+  esac
+  [ "${got[compiler]:-}" = "$want_compiler" ] || fail "clean artifact verification failed: compiler digest mismatch"
   [ "${got[aeneas]:-}" = "$(aeneas_digest)" ] || fail "clean artifact verification failed: aeneas digest mismatch"
   [ "${got[libraries]:-}" = "$(libraries_digest)" ] || fail "clean artifact verification failed: libraries digest mismatch"
   if [[ $check_inputs == yes ]]; then
@@ -214,6 +235,7 @@ verify_bundle() {
   [ "$listed_files" = "$actual_files" ] || fail "clean artifact verification failed: built file list mismatch"
   (cd "$bundle_dir/built" && sha256sum --check --quiet "$bundle_dir/outputs.sha256") >&2 ||
     fail "clean artifact verification failed: built file digest mismatch"
+  BUNDLE_TOOLCHAIN=$tc
 }
 
 # run_lean TOOLS OUT COMMAND..: runs `lean` or `leanchecker` from TOOLS with its own sysroot and isolated
@@ -331,6 +353,7 @@ seed_unchanged() {
     if [ "$ok" = 1 ]; then
       clean_ok[$mod]=1
       copy_module_outputs "$bundle/built" "$out" "$mod"
+      touch "$out/$mod.checked"
     fi
   done
 }
@@ -405,6 +428,9 @@ if [[ $mode == official ]]; then
     fail "not every listed theorem is proved"
   wanted=$(printf 'lean\t%s\n' "${proved[@]}" | LC_ALL=C sort)
   diff <(echo "$wanted") <(LC_ALL=C sort "$work/official.lines") >&2 || fail "what evidence.tsv lists is not what was shown"
+  if [ -n "${PROVE_EXPORT_BUNDLE:-}" ]; then
+    export_bundle "$official_built" "$PROVE_EXPORT_BUNDLE" official
+  fi
   printf 'prove-lean.sh\tofficial-%s\tok\n' "$crate"
   exit 0
 fi
@@ -413,9 +439,19 @@ fi
 built=$work/built
 : > "$work/lines"
 external=()
+REFUTE_TOOLS=${SLEAN:-}
+REFUTE_LABEL="slean"
 if [[ $mode == refuted ]]; then
   : "${PROVE_CLEAN_BUNDLE:?PROVE_CLEAN_BUNDLE is required for refuted mode}"
+  BUNDLE_TOOLCHAIN=
   verify_bundle "$PROVE_CLEAN_BUNDLE" yes
+  if [[ $BUNDLE_TOOLCHAIN == official ]]; then
+    REFUTE_TOOLS=$LEAN
+    REFUTE_LABEL="official Lean"
+  else
+    REFUTE_TOOLS=$SLEAN
+    REFUTE_LABEL="slean"
+  fi
   mkdir -p "$built"
   cp -a "$PROVE_CLEAN_BUNDLE/built/." "$built/"
   chmod -R a-w "$built"
@@ -443,7 +479,7 @@ else
       fail "not every listed theorem is proved"
 
     if [ -n "${PROVE_EXPORT_BUNDLE:-}" ]; then
-      export_bundle "$built" "$PROVE_EXPORT_BUNDLE"
+      export_bundle "$built" "$PROVE_EXPORT_BUNDLE" slean
     fi
 
     # In `default` mode, if official LEAN is also provided (e.g. local run or independent savefile job),
@@ -495,14 +531,14 @@ refute() {
       copy_module_outputs "$built" "$work/$name/out" "$Crate/FunsExternal"
     fi
   fi
-  finish checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
+  finish_with "$REFUTE_TOOLS" "$REFUTE_LABEL" checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
     fail "it is not proved that $name makes a claim false"
   # A theorem there says that a claim is false.
   while read -r theorem; do lines+=("${refuting[$theorem]}"); done < <(theorems_of "$name")
-  look "$work/$name/out" "Refuted.$name" "${lines[@]}" > "$work/$name/lines" || fail "$name does not refute its claim"
+  look_with "$REFUTE_TOOLS" "$work/$name/out" "Refuted.$name" "${lines[@]}" > "$work/$name/lines" || fail "$name does not refute its claim"
   # The files are there, so what it is refused for is the proof. Refusal writes to an isolated scratch dir.
   mkdir -p "$work/$name/refuse"
-  if (cd "$proofs" && run_lean "$SLEAN" "$built" lean -DmaxHeartbeats=4000000 -o "$work/$name/refuse/$name.olean" "Refuted/$name.lean") > "$work/$name/refused" 2>&1; then
+  if (cd "$proofs" && run_lean "$REFUTE_TOOLS" "$built" lean -DmaxHeartbeats=4000000 -o "$work/$name/refuse/$name.olean" "Refuted/$name.lean") > "$work/$name/refused" 2>&1; then
     fail "$name is also refuted for the code as it is"
   fi
   grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
