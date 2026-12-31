@@ -857,23 +857,44 @@ fn endless_telnet_commands_do_not_hold_up_the_others() {
 mod refused {
     use super::*;
 
-    /// The comm.c hunk of compat/0063-gmcp.patch that makes the offer, with the offer written
-    /// out instead of calling gmcp.c: the server without 0063 but for its first three bytes.
-    fn offer_only_patch(repo: &Path) -> String {
-        let patch = read(&repo.join("compat/0063-gmcp.patch"));
-        let comm = patch
-            .split("diff --git ")
-            .find(|file| file.starts_with("a/src/comm.c "))
-            .expect("0063 changes comm.c");
-        let hunk = comm
-            .split("\n@@ ")
-            .find(|hunk| hunk.contains("+    gmcp_offer(newd);"))
-            .expect("0063 makes the offer in comm.c");
-        let hunk = hunk.replace(
-            "+    gmcp_offer(newd);",
-            "+    write(newd->descriptor, \"\\377\\373\\311\", 3);",
+    /// A final patch that replaces `gmcp.o` in `src/Makefile` with a stub (`src/gmcp_stub.c`)
+    /// that performs no GMCP work — optionally still sending only the 3-byte WILL GMCP offer.
+    /// Applying it after all `compat/*.patch` files keeps later patches (such as 0072/0076/0077)
+    /// applying cleanly while disabling GMCP identically to a server without 0063.
+    fn stub_gmcp_patch(with_offer: bool) -> String {
+        let offer_body = if with_offer {
+            r#"    static const char offer[3] = { (char)255, (char)251, (char)201 };
+    (void)write(d->descriptor, offer, 3);"#
+        } else {
+            "    (void)d;"
+        };
+        let stub = format!(
+            r#"#include "config.h"
+#include "structs.h"
+#include "gmcp.h"
+#include <unistd.h>
+
+void gmcp_boot(void) {{}}
+void gmcp_offer(struct descriptor_data *d) {{
+{offer_body}
+}}
+int gmcp_on(const struct descriptor_data *d) {{ (void)d; return 0; }}
+int gmcp_filter(struct descriptor_data *d, char *bytes, int n) {{ (void)d; (void)bytes; return n; }}
+int gmcp_busy(struct descriptor_data *d) {{ (void)d; return 0; }}
+int gmcp_update(struct descriptor_data *d) {{ (void)d; return 0; }}
+void gmcp_died(struct char_data *ch) {{ (void)ch; }}
+"#
         );
-        format!("--- a/src/comm.c\n+++ b/src/comm.c\n@@ {hunk}\n")
+        let lines: Vec<&str> = stub.lines().collect();
+        let added = lines
+            .iter()
+            .map(|l| format!("+{l}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!(
+            "--- a/src/Makefile\n+++ b/src/Makefile\n@@ -183,7 +183,7 @@ OBJS =\t\\\n \texp.o \\\n \tfight.o \\\n \tfind.o \\\n-\tgmcp.o \\\n+\tgmcp_stub.o \\\n \tguilds.o \\\n \thandler.o \\\n \thash.o \\\n--- /dev/null\n+++ b/src/gmcp_stub.c\n@@ -0,0 +1,{} @@\n{added}\n",
+            lines.len()
+        )
     }
 
     /// Build the server from a checkout made of `repo`'s sources with `patches` instead of
@@ -947,21 +968,21 @@ mod refused {
         let recorded = runtime.tmp.join("recorded-server");
         fs::copy(run.join("recordings/1/server"), &recorded).unwrap();
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let others: Vec<(String, String)> = fs::read_dir(repo.join("compat"))
+        let all: Vec<(String, String)> = fs::read_dir(repo.join("compat"))
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| {
-                name.ends_with(".patch") && !name.starts_with("0063-") && !name.starts_with("0072-")
-            })
+            .filter(|name| name.ends_with(".patch"))
             .map(|name| {
                 let text = read(&repo.join("compat").join(&name));
                 (name, text)
             })
             .collect();
-        let mut offer = others.clone();
-        offer.push(("0063-offer-only.patch".into(), offer_only_patch(repo)));
+        let mut offer = all.clone();
+        offer.push(("9999-stub-gmcp.patch".into(), stub_gmcp_patch(true)));
+        let mut none = all;
+        none.push(("9999-stub-gmcp.patch".into(), stub_gmcp_patch(false)));
         let offer = build_with(repo, &runtime.tmp.join("offer-only"), &offer);
-        let none = build_with(repo, &runtime.tmp.join("without"), &others);
+        let none = build_with(repo, &runtime.tmp.join("without"), &none);
 
         assert_eq!(replays_with(&run, &recorded), Ok(()));
         // Byte for byte what the server without GMCP sends, but for the offer...
