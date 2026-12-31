@@ -186,14 +186,14 @@ mod proofs {
     #[kani::proof]
     fn every_holder_is_read_as_it_was() {
         let place = any_place();
-        assert!(Place::read(place.holder()) == place);
+        assert!(Place::read(place.holder()) == Some(place));
         // `Things` lets one item alone into a place of these kinds.
         let takes_one = matches!(place.holder(), Holder::Other(WORN.., _));
         assert!(takes_one == matches!(place, Place::Worn(..) | Place::Lot(_)));
         let leader: CharacterId = any_id();
-        assert!(CharacterId::read(leader.holder()) == leader);
+        assert!(CharacterId::read(leader.holder()) == Some(leader));
         let room: RoomId = any_id();
-        assert!(RoomId::read(room.holder()) == room);
+        assert!(RoomId::read(room.holder()) == Some(room));
         kani::cover!(matches!(place, Place::Room(_)), "on the floor");
         kani::cover!(matches!(place, Place::Carried(_)), "carried");
         kani::cover!(
@@ -218,6 +218,6 @@ mod proofs {
             other => other.holder(),
         };
         kani::cover!(matches!(place, Place::Worn(..)), "worn");
-        assert!(Place::read(holder) == place);
+        assert!(Place::read(holder) == Some(place));
     }
 }
