@@ -108,11 +108,11 @@ pub fn is_current(same_world: bool, same_name: bool, draft: Draft, current: Curr
         ) => {
             player_absent
                 && version == now
-                && match (kind, disk) {
-                    (OfflineKind::CreateIfAbsent, DiskState::Absent) => true,
-                    (OfflineKind::Replace, DiskState::MatchesExpected) => true,
-                    _ => false,
-                }
+                && matches!(
+                    (kind, disk),
+                    (OfflineKind::CreateIfAbsent, DiskState::Absent)
+                        | (OfflineKind::Replace, DiskState::MatchesExpected)
+                )
         }
         _ => false,
     }
