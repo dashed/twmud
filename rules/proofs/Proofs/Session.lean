@@ -13,11 +13,11 @@ private theorem is_hash_byte_spec (byte : Std.U8) :
       constructor
       · intro h
         first
-        | cases h
+        | (cases h; done)
         | (left; constructor <;> scalar_tac)
         | (right; left; constructor <;> scalar_tac)
         | (right; right; constructor <;> scalar_tac)
-      · rintro (⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩) <;> first | rfl | scalar_tac
+      · rintro (⟨_, _⟩ | ⟨_, _⟩ | ⟨_, _⟩) <;> first | trivial | rfl | scalar_tac
 
 private theorem is_hash_spec (bytes : Slice Std.U8) :
     is_hash bytes ⦃ r => r = true ↔ isHash bytes ⦄ := by
@@ -59,7 +59,7 @@ private theorem is_hash_spec (bytes : Slice Std.U8) :
         constructor
         · intro _
           exact ⟨by unfold COUNTED at hge; scalar_tac, fun i hi => hinv i hi (by omega)⟩
-        · intro _; rfl
+        · intro _; trivial
       · simp only [hge, decide_false]
         constructor
         · intro hc; cases hc
@@ -69,7 +69,7 @@ private theorem is_hash_spec (bytes : Slice Std.U8) :
           unfold COUNTED
           have := hhash.1
           scalar_tac
-  · refine ⟨Nat.zero_le _, fun _ _ hi => by omega⟩
+  · refine ⟨Nat.zero_le _, fun _ _ hi => by scalar_tac⟩
 
 private theorem same_password_spec (kept made : Slice Std.U8) :
     same_password kept made ⦃ r =>
@@ -122,9 +122,9 @@ private theorem same_password_spec (kept made : Slice Std.U8) :
                 constructor
                 · intro hc; cases hc
                 · rintro ⟨_, _, hall⟩
-                  exact hne (by rw [hx, hy]; exact hall at_.val h1 h2 hat10)
-              · push_neg at hne
-                have hbn : (x != y) = false := by simp [hne]
+                  exact absurd (by rw [hx, hy]; exact hall at_.val h1 h2 hat10) hne
+              · have heq_xy : x = y := Classical.byContradiction hne
+                have hbn : (x != y) = false := by simp [heq_xy]
                 simp only [hbn, Bool.false_eq_true, ite_false]
                 step as ⟨at1, hat1⟩
                 refine ⟨by scalar_tac, ?_, by scalar_tac⟩
@@ -134,14 +134,14 @@ private theorem same_password_spec (kept made : Slice Std.U8) :
                 · have heq : i = at_.val := by scalar_tac
                   subst heq
                   rw [← hx, ← hy]
-                  exact hne
+                  exact heq_xy
             · simp only [h, ite_false, spec_ok]
               have hat10 : at_.val = 10 := by unfold COUNTED at h; scalar_tac
               constructor
               · intro _
                 exact ⟨hk, hm, fun i h1 h2 hi => hinv i h1 h2 (by omega)⟩
-              · intro _; rfl
-          · refine ⟨by decide, fun _ _ _ hi => by omega⟩
+              · intro _; trivial
+          · refine ⟨by decide, fun _ _ _ hi => by scalar_tac⟩
 
 private theorem name_is_enough_spec (passwords has_password in_use : Bool) :
     name_is_enough passwords has_password in_use =
@@ -207,7 +207,7 @@ private theorem how_many_end_spec (plays : Slice Bool) :
       · intro hlt
         exfalso
         scalar_tac
-  · refine ⟨Nat.zero_le _, fun _ _ hi => by omega⟩
+  · refine ⟨Nat.zero_le _, fun _ _ hi => by scalar_tac⟩
 
 private theorem may_load_spec (in_world at_menu : Bool) :
     may_load in_world at_menu =
