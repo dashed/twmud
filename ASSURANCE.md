@@ -35,7 +35,7 @@ parts. `capability` is the name in `evidence.tsv`.
 | A3 | Each item is in one place, never doubled, never nowhere | `World`, `Things` | `places` | L3 | L5 part | L5 | 3 |
 | A4 | A handle finds what it was made for, or nothing | `Arena` | `world` | - | L5 | L5 | done |
 | A5 | Gold only moves; it is made and destroyed for a named reason | `World`, `rules::gold` | `gold` | L3 part | L5 part | L5 | 3 |
-| A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World` | `life` | L3 part | L4 part | L5 | 3 |
+| A6 | Wounds decide who lies and who dies, and nobody dies twice | `Life` in `World`, `rules::life` | `life` | L3 part | L5 | L5 | done |
 | A7 | Experience and levels are neither lost nor doubled | `rules::progress`, `Life` in `World` | `experience` | L3 part | L5 part | L5 | 3 |
 | A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
 | A9 | What a player types is text, and never a code | `game::telling` | `telling` | L3 part | L4 part | L5 | 4 |
@@ -270,6 +270,7 @@ proved, which wrong rule is refuted, and what the compiler refuses.
 | A4 | `rules::handles::what_is_there_is_found`, `rules::handles::nothing_else_is_reached`, `rules::handles::what_is_gone_stays_gone`, `rules::handles::handles_are_in_order`, `rules::handles::only_what_is_meant_goes` | `rules::handles::a_number_that_is_given_again_is_noticed` | `handles::Birth - compile fail #1`, `handles::Handles - compile fail #1`, `world::live::arena::Id - compile fail #1`, `world::known::Known - compile fail #1`, `world::live::character::Character - compile fail #2`, `world::live::character::Character - compile fail #4` |
 | A11 | `savefile::read::always_answers`, `savefile::proofs::nothing_is_read_beyond_the_end` | `savefile::read::a_length_that_is_believed_is_noticed`, `savefile::read::a_text_that_goes_on_for_ever_is_noticed`, `savefile::proofs::a_sum_that_goes_round_is_no_place` | nothing is kept that somebody could write: it reads a file and answers |
 | A5 | `rules::gold::every_step_is_done`, `rules::gold::a_payment_moves_or_nothing`, `rules::gold::nobody_has_less_than_nothing`, `rules::gold::the_sum_is_nothing`, `rules::gold::a_new_purse_is_empty`, `rules::gold::only_an_empty_purse_goes`, `rules::gold::purses_are_counted` | `rules::gold::a_purse_too_small_is_noticed`, `rules::gold::whoever_pays_themselves_is_noticed` | `world::live::money - compile fail #1`, `gold::Gold - compile fail #1`, `gold::Gold - compile fail #2` |
+| A6 | `rules::life::life_invariants`, `rules::position::updated_is_the_rule` | `rules::life::double_death_is_noticed`, `rules::life::wound_without_position_update_is_noticed`, `rules::position::one_wrong_number_is_noticed` | `life::Living - compile fail #1`, `world::live::character::life::Death - compile fail #1` |
 | A7 | `rules::progress::proofs::whoever_learns_or_loses_keeps_their_levels`, `rules::progress::proofs::a_robber_gives_nothing`, `rules::progress::proofs::what_was_given_can_come_back`, `rules::progress::proofs::a_death_costs_once`, `rules::progress::proofs::a_level_is_one_of_one_class`, `rules::progress::proofs::a_level_costs_its_experience`, `rules::progress::proofs::experience_comes_home_and_no_level_does`, `game::world::live::character::reward::proofs::nobody_loses_by_a_kill` | `rules::progress::proofs::a_death_that_costs_twice_is_noticed`, `rules::progress::proofs::a_level_for_nothing_is_noticed`, `game::world::live::character::reward::proofs::a_share_that_goes_round_is_noticed` | `progress - compile fail #1`, `progress::Given - compile fail #1`, `progress::Given - compile fail #2` |
 | B1 | `rules::timers::every_step_is_done`, `rules::timers::the_book_is_kept`, `rules::timers::each_goes_off_once`, `rules::timers::each_timer_is_new`, `rules::timers::none_goes_off_that_was_taken_back`, `rules::timers::none_is_early_or_for_the_gone`, `rules::timers::none_is_late`, `rules::timers::the_newest_goes_first`, `rules::timers::anybody_may_ask`, `rules::timers::each_step_is_one_of_the_model`, `rules::timers::a_pulse_ends`, `rules::timers::what_is_due_goes_off_in_the_end` | `rules::timers::the_oldest_first_is_noticed`, `rules::timers::a_timer_that_is_given_again_is_noticed`, `rules::timers::one_look_only_is_noticed`, `rules::timers::one_look_only_is_not_in_the_model`, `rules::timers::one_look_only_forgets` | `timers::Timer - compile fail #1`, `timers::Timers - compile fail #1`, `world::live::begun::Lasting - compile fail #1`, `world::live::begun::Lasting - compile fail #2` |
 | B2 | `rules::effects::the_flag_has_a_cause`, `rules::effects::whoever_goes_takes_only_their_own`, `rules::effects::end_takes_one`, `rules::effects::what_has_ended_does_nothing`, `rules::effects::each_effect_counts_once`, `rules::effects::every_step_keeps_the_order`, `rules::effects::no_order_matters`, `rules::effects::ending_leaves_nothing`, `rules::effects::begin_and_end_leave_nothing`, `rules::effects::proofs::it_ends_after_its_hours`, `rules::effects::proofs::a_save_keeps_signed_words_and_omits_upkeep`, `rules::effects::only_effects_without_upkeep_are_written_in_order`, `game::session::menu::proofs::only_a_remaining_hour_waits_at_the_menu` | `rules::effects::whoever_takes_it_along_is_noticed`, `rules::effects::whoever_brings_it_back_is_noticed`, `rules::effects::proofs::an_hour_too_few_is_noticed`, `rules::effects::proofs::an_unsigned_word_in_a_save_is_noticed`, `rules::effects::reversing_the_effects_in_a_save_is_noticed` | `effects::Effects - compile fail #1`, `effects::Effects - compile fail #2`, `world::live::character::causes::Causes - compile fail #1`, `world::live::character::causes::Causes - compile fail #2` |
@@ -292,6 +293,7 @@ for review. `proved-is-used` also looks for callers of public functions in `rule
 | A3 | The world's `AllItems` holds items and places together in the private tables of `rules::things::Things` |
 | A4 | `Arena` and `AllItems` give each new arrival a typed handle. `one-behind-each-handle` checks constructors and swaps where those tables are kept |
 | A5 | Transfers go through `rules::gold::Gold::pay`. `gold-for-a-reason` lists where gold can enter or leave. The caller must check how much a mortal can carry and bank |
+| A6 | Only `game::world::live::character::life` writes hit points and position through `rules::life::Life`, and only a consumed `Death` triggers burial or corpse creation (`world-through-its-owner` enforces the owner) |
 | A7 | The fields of `Progress` are private. `levels-in-one-place` limits who can start a new one |
 | A11 | The readers of saves have the same limits as in A1 |
 | B1 | `rules::timers` owns the timers. `one-list-of-what-waits` checks that the heart schedules them through `Heart::hears` |
@@ -576,10 +578,10 @@ player who goes on changing, and may promise this and no more:
   `stories::deaths_are_the_same` the first person caught dies. The others still feel it. The two
   Kani proofs of `spells::traps` cover which ways a trap guards and exactly when it spends one
   charge. What it does to each person is compared in whole games.
-- **Missing:** a proof for any sequence of wounds and healing that refuses a wrong rule.
-- **How:** Lean for any sequence of wounds and healing.
-- **Must fail:** a second `Death` for one life; hit points that change without the position.
-- **Done when:** fights, traps, poison, weather and gods all go through it.
+- **Done:** Lean proves `rules::life::life_invariants` over arbitrary sequences of wounds, drains,
+  healing, `@set hitpts` adjustments, and deaths (at most one `Outcome::Died` per life, dead state
+  immutable until `risen`, and living hit-point updates always apply `rules::position::rule`), with
+  planted refutations `double_death_is_noticed` and `wound_without_position_update_is_noticed`.
 
 ### A7 Experience and levels are neither lost nor doubled
 
