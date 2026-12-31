@@ -10,14 +10,16 @@ namespace rules.web
 /-- Reference specification for ordinary HTTP request admission (`admit`). -/
 def admitRule (mode : Mode) (req : Request) : core.result.Result Unit Refusal :=
   if !req.host_is_us then .Err .Host
-  else if req.origin == .Other then .Err .Origin
   else
-    match req.fetch_site with
-    | .Absent | .SameOrigin | .None => .Ok ()
-    | .Other =>
-        match mode with
-        | .Proxied => if req.opens_the_page then .Ok () else .Err .Site
-        | .Local => .Err .Site
+    match req.origin with
+    | .Other => .Err .Origin
+    | .Absent | .Ours =>
+        match req.fetch_site with
+        | .Absent | .SameOrigin | .None => .Ok ()
+        | .Other =>
+            match mode with
+            | .Proxied => if req.opens_the_page then .Ok () else .Err .Site
+            | .Local => .Err .Site
 
 /-- Reference specification for WebSocket game admission (`admit_game`). -/
 def admitGameRule (mode : Mode) (req : Request) (creds : GameCredentials) :

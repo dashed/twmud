@@ -77,8 +77,8 @@ private theorem typed_tokenize (text : Slice Std.U8) :
     · simp only [h, ite_true]
       have hlt : at_.val < text.val.length := by scalar_tac
       have htake := List.take_succ_eq_append_getElem hlt
-      step with typed_step text at_ hlt as ⟨r, next, hr, hnext⟩
-      simp only [hr]
+      apply spec_bind (typed_step text at_ hlt)
+      rintro r ⟨next, rfl, hnext⟩
       step as ⟨out1, hout1⟩
       refine ⟨by scalar_tac, ?_, ?_, by scalar_tac⟩
       · rw [hout1, hnext, List.length_append]
