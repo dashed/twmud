@@ -56,8 +56,11 @@ impl<T> Timers<T> {
 
     pub(super) fn rename(&mut self, mut name: impl FnMut(&mut T)) {
         for place in 0..self.len() {
-            let (timer, _) = self.0.at(place).expect("so many wait");
-            name(self.0.get_mut(timer).expect("it waits"));
+            if let Some((timer, _)) = self.0.at(place)
+                && let Some(what) = self.0.get_mut(timer)
+            {
+                name(what);
+            }
         }
     }
 

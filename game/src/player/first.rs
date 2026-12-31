@@ -5,9 +5,7 @@ use crate::calendar::UnixTime;
 use crate::save::record::{Abilities, Body, Character, Conditions, Levels, Names, Points, Times};
 use crate::save::{LongText, Private, Save, ShortText, Writable};
 use crate::session::{Newcomer, Room};
-
-/// Nobody has any armor, and less of the number is more of it.
-const NO_ARMOR: i16 = 200;
+use crate::world::live::NO_ARMOR;
 
 /// Whoever has this has never played: they have no level, and get all that a beginner has as they
 /// come into the game for the first time.

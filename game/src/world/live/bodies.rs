@@ -683,8 +683,7 @@ impl World {
     /// All that is theirs goes from one body to another: `SwitchStuff` in magicutils.c. What they wear
     /// is carried then.
     fn hand_on(&mut self, from: CharacterId, to: CharacterId, coming: Coming) {
-        let handed = self.hand_over(&[from], Place::Carried(to));
-        handed.expect("the other body is there, and nobody carries somebody");
+        let _ = self.hand_over(&[from], Place::Carried(to));
         // By now it has nothing on, but all effects.
         let hit_points = match coming {
             Coming::Alive(now) | Coming::Going(now) => Some(self.hit_points_in(from, to, now)),

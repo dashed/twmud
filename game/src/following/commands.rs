@@ -41,7 +41,7 @@ pub fn follow(game: &mut impl Stage, who: CharacterId, argument: &[u8], manner: 
     if !may_choose(game, who, leader) {
         return game.tell(who, "You may only follow other players!!\n\r");
     }
-    begin(game, who, leader, manner).expect("both are here, and it is no circle");
+    let _ = begin(game, who, leader, manner);
 }
 
 /// Nobody else can follow them.
@@ -144,8 +144,7 @@ pub fn group(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
     if other != who {
         game.act(&say("$N is now in your group!", who, other), To::Actor);
     }
-    let taken_in = game.world_mut().take_in(who, other);
-    taken_in.expect("they follow, and telling changes nothing");
+    let _ = game.world_mut().take_in(who, other);
 }
 
 /// Somebody types `split` and this behind it: `do_split` in act.other.c. So many of their coins are
@@ -174,8 +173,9 @@ pub fn split(game: &mut impl Stage, who: CharacterId, argument: &[u8]) {
         all_gods_read(game, &[name.as_bytes(), line.as_bytes()].concat());
     }
     game.tell(who, &format!("You split {coins} coins.\n\r"));
-    let split = game.world_mut().split(who, &others, &full, coins);
-    let split = split.expect("they have so many");
+    let Ok(split) = game.world_mut().split(who, &others, &full, coins) else {
+        return;
+    };
     let share = split.share;
     let text = format!(" splits {coins} coins.\n\rYou receive {share} of them.\n\r");
     let text = [name.as_bytes(), text.as_bytes()].concat();

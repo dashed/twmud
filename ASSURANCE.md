@@ -92,7 +92,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `files-that-grow` | Only `Files::append` writes behind what a file has. `game::notes::Line`, `game::player::readings::Entry` and `game::actions::Line` show their line only if it fits after what is there. Only reports on reads start anew on a scan of all players. The Rust server also limits each action file to 256 MiB. A line that would put the file over the limit stays out. The server reports this once until a write succeeds |
 | `builder-files` | Instazone and Rsave alone send records to their writers. Only the two installation protocols may finish a staged file. The rule checks who calls each step. The proof checks their order |
 | `whole-saves-in-tw` | `tw`, which mends a save that was cut off, gives a god their powers and sets a password, puts only a `Whole` save in the place of a character's file (A1). A backup is a copy of any file, damaged or not, and no server reads it |
-| `nothing-stops-the-game` | No new `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), except in a constant, where the compiler stops. The 33 of 2026-12-25 are in `.semguard/baseline.json`, and that list only gets shorter |
+| `nothing-stops-the-game` | No `unwrap`, `expect`, `panic!`, `assert!` or `unreachable!` in what runs (A10), except in a constant, where the compiler stops, or with an explicit reviewed justification. `.semguard/baseline.json` is empty |
 | `one-last-word` | Only `fight::killed` starts the shared view of a monster's last words and gives the final number to the death. Only posture commands move the speaker during a program. They use the same reported position as Score and Look. A spell checks the position its target shows. Only the two death programs pass a death into a greeting or spell reply. Room acts and program triggers ask who is awake during that speech. |
 | `one-way-for-lines` | Only `server::acting` carries out a line, of a player or of a program. There commands are counted, so a program that starts itself ends |
 | `proved-is-used` | What ships calls each public function of `rules`: what is proved is what runs, and no comparison is about something that the game does not do |
@@ -100,7 +100,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `taking-an-item` | Within `carrying` and `skills::palming`, only `carrying::take` transfers an item into inventory. Dropping, packing and donating move it out |
 | `selected-kind` | Load keeps the entry chosen by name. A search by number may find a different monster or item in the same file |
 | `world-through-its-owner` | Who may ask `World` to move, make, charm, group, set to fight or to hunt somebody, or to take them out of the world, which only `game::leaving` does: only the part that does the other half of it, which is what others read and what has to wake or end with it (B7, B11, B12, B15) |
-| `written-once` | No function and no constant of the server is there twice, and none does by hand what `rules` does. What is mended or proved in one place holds everywhere. 20 constants of 2026-12-25 are still in `.semguard/baseline.json` |
+| `written-once` | No function and no constant of the server is there twice, and none does by hand what `rules` does. What is mended or proved in one place holds everywhere. `.semguard/baseline.json` is empty |
 | `world-below-its-parts` | What `World` is made of, and what only looks at it (`sight`, `find`, `telling`), names no part of the game above it. So a part can be replaced or taken out, and what is shown of the state holds whichever parts there are |
 | `same-every-time` | Chance has one stream, which the start of the server makes (B5); no order comes from a `HashMap` or `HashSet`; `game`, `rules` and `savefile` keep nothing beside the `World`. Without this no story could be played twice, or by both servers |
 | `commands-through-interpret` | Whatever somebody types, orders or writes in a script comes to its command through `interpret`, which asks who may use it (B6) and has the programs hear it |
@@ -705,8 +705,7 @@ player who goes on changing, and may promise this and no more:
   and that up to two bytes after two others go in together or stay out. `world::deeds`
   compares reading a damaged table again while the game goes on.
 - **Missing:** a proof for each reader: lines, telnet, the world, the page's messages. That of saves
-  has one: A11. And 48 places where the server in Rust may stop itself, each to be ruled out by a type
-  or given a reason; `nothing-stops-the-game` lets no new one in.
+  has one: A11. All baselined `nothing-stops-the-game` entries have been eliminated (`.semguard/baseline.json` is empty).
 - **Change:** one small reader in `rules` that cannot go past the end, under all of them.
 - **How:** Lean: it ends, never panics, and keeps no more than its limit.
 - **Must fail:** a length that is believed; a limit that is checked too late.

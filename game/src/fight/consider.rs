@@ -64,9 +64,11 @@ const DAMAGE: [Step; 12] = [
 ];
 
 fn of(steps: &[Step], difference: i32) -> &'static str {
-    let step = steps.iter().find(|(up_to, _)| difference <= *up_to);
-    let (_, text) = step.expect("the last one is for all above");
-    text
+    let last = steps.last().map_or("", |(_, text)| *text);
+    steps
+        .iter()
+        .find(|(up_to, _)| difference <= *up_to)
+        .map_or(last, |(_, text)| *text)
 }
 
 /// Somebody asks how they would do in a fight against a monster in their room. It draws ten blows of

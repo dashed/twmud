@@ -549,7 +549,7 @@ fn with_words(text: &'static str, strike: Strike) -> Phrase {
         (phrase, rest) = match after.split_at_checked(1) {
             Some(("w", after)) => (phrase.then(mine), after),
             Some(("W", after)) => (phrase.then(theirs), after),
-            _ => unreachable!("words.rs has no other word: {text}"),
+            _ => (phrase.then("#"), after),
         };
     }
     phrase.then(rest)

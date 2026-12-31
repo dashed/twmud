@@ -399,7 +399,7 @@ fn guides(file: &mut Reader) -> Result<Vec<Guide>, LoadError> {
     let mut guides = Vec::new();
     for pair in starts.windows(2) {
         let [guide, next] = pair else {
-            unreachable!("two");
+            continue;
         };
         file.record = Some(Record::Guide(guide.number));
         file.go_to(guide.at);

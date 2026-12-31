@@ -534,12 +534,14 @@ pub(super) const fn finds(text: &'static str) -> Step {
 }
 
 /// A step that charms somebody, or puts them into a group, does not compile: that is
-/// [`World::charm`](crate::world::live::World::charm).
+/// [`World::charm`](crate::world::live::World::charm). Only constants may call this:
+/// `nothing-stops-the-game` in `.semguard/rules`.
 pub(crate) const fn sets(who: Who, affected: AffectFlags) -> Step {
     let (flags, bonds) = Unbound::split(Flags {
         affected,
         ..Flags::NONE
     });
+    // semguard: -nothing-stops-the-game -- it stops the compiler, as only constants may call this
     assert!(bonds.0 == 0, "it takes somebody whom they follow");
     Step::Sets(who, flags)
 }

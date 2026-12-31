@@ -1,6 +1,6 @@
 //! How people are shown: at a glance, closely, and all who are in a room.
 
-use super::{Eyes, items, sees_auras};
+use super::{Eyes, MOST_KINDS, items, sees_auras};
 use crate::class::Class;
 use crate::effects::change::Flags;
 use crate::effects::lasting::Hands;
@@ -14,13 +14,8 @@ use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name, reported};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
 use crate::world::live::{Character, CharacterId, Kind, Place, RoomId};
+use crate::world::trust::HIGHEST_LEVEL;
 use rules::position::Position;
-
-/// More kinds than these are not counted.
-const MOST_KINDS: usize = 50;
-
-/// `MAX_MORT`
-const HIGHEST_LEVEL: i32 = 125;
 
 /// `affected_by_spell`
 fn is_under(who: &Character, skill: Skill) -> bool {

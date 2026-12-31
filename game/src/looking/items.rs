@@ -1,6 +1,6 @@
 //! How items are shown, alone and in lists.
 
-use super::{Eyes, Pages};
+use super::{Eyes, MOST_KINDS, Pages};
 use crate::random::Random;
 use crate::sight::can_see_item;
 use crate::skills::Skill;
@@ -24,9 +24,6 @@ pub(super) enum Words {
     /// 6
     None,
 }
-
-/// More kinds than these are not counted.
-const MOST_KINDS: usize = 50;
 
 pub(super) fn show(game: &mut impl Pages, who: CharacterId, item: ItemId, words: Words) {
     show_some(game, who, item, words, 1, false);

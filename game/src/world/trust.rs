@@ -4,6 +4,8 @@ pub(crate) mod whom;
 
 use super::live::{CharacterId, World};
 
+/// `MAX_MORT`: the highest mortal level.
+pub(crate) const HIGHEST_LEVEL: i32 = 125;
 /// The greatest trust a player can have.
 pub(crate) const MOST_TRUST: i8 = 10;
 /// The least of them.

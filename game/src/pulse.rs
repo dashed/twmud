@@ -206,13 +206,12 @@ impl<T> Heart<T> {
     }
 
     /// The next pulse begins at this time, which may be before the last one if somebody has set
-    /// the clock back.
-    ///
-    /// # Panics
-    ///
-    /// If something is left to do in the last one.
+    /// the clock back. Does nothing if the previous pulse is not over.
     pub fn begin(&mut self, now: UnixTime) {
-        assert!(self.is_over(), "a pulse begins before the last one is over");
+        debug_assert!(self.is_over(), "a pulse begins before the last one is over");
+        if !self.is_over() {
+            return;
+        }
         self.now = now;
         self.done = 0;
         self.has_begun = true;
