@@ -10186,6 +10186,182 @@ def install.authority.FileVersion.Insts.CoreCmpEq : core.cmp.Eq
     install.authority.FileVersion.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::OfflineKind}::clone]:
+
+    Visibility: public -/
+def install.authority.OfflineKind.Insts.CoreCloneClone.clone
+  (self : install.authority.OfflineKind) :
+  Result install.authority.OfflineKind
+  := do
+  ok self
+
+/-- Trait implementation: [rules::install::authority::{impl core::clone::Clone for rules::install::authority::OfflineKind}]
+ -/
+@[reducible]
+def install.authority.OfflineKind.Insts.CoreCloneClone : core.clone.Clone
+  install.authority.OfflineKind := {
+  clone := install.authority.OfflineKind.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::Copy for rules::install::authority::OfflineKind}]
+ -/
+@[reducible]
+def install.authority.OfflineKind.Insts.CoreMarkerCopy : core.marker.Copy
+  install.authority.OfflineKind := {
+  cloneInst := install.authority.OfflineKind.Insts.CoreCloneClone
+}
+
+/-- [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::OfflineKind}::fmt]:
+
+    Visibility: public -/
+def install.authority.OfflineKind.Insts.CoreFmtDebug.fmt
+  (self : install.authority.OfflineKind) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.authority.OfflineKind.CreateIfAbsent =>
+    core.fmt.Formatter.write_str f (toStr "CreateIfAbsent")
+  | install.authority.OfflineKind.Replace =>
+    core.fmt.Formatter.write_str f (toStr "Replace")
+
+/-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::OfflineKind}]
+ -/
+@[reducible]
+def install.authority.OfflineKind.Insts.CoreFmtDebug : core.fmt.Debug
+  install.authority.OfflineKind := {
+  fmt := install.authority.OfflineKind.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::OfflineKind> for rules::install::authority::OfflineKind}::eq]:
+
+    Visibility: public -/
+def install.authority.OfflineKind.Insts.CoreCmpPartialEqOfflineKind.eq
+  (self : install.authority.OfflineKind)
+  (other : install.authority.OfflineKind) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::OfflineKind> for rules::install::authority::OfflineKind}]
+ -/
+@[reducible]
+impl_def install.authority.OfflineKind.Insts.CoreCmpPartialEqOfflineKind :
+  core.cmp.PartialEq install.authority.OfflineKind
+  install.authority.OfflineKind := {
+  eq := install.authority.OfflineKind.Insts.CoreCmpPartialEqOfflineKind.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.authority.OfflineKind.Insts.CoreCmpPartialEqOfflineKind
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::StructuralPartialEq for rules::install::authority::OfflineKind}]
+ -/
+@[reducible]
+def install.authority.OfflineKind.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.authority.OfflineKind := {
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::Eq for rules::install::authority::OfflineKind}]
+ -/
+@[reducible]
+impl_def install.authority.OfflineKind.Insts.CoreCmpEq : core.cmp.Eq
+  install.authority.OfflineKind := {
+  partialEqInst :=
+    install.authority.OfflineKind.Insts.CoreCmpPartialEqOfflineKind
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    install.authority.OfflineKind.Insts.CoreCmpEq
+}
+
+/-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::DiskState}::clone]:
+
+    Visibility: public -/
+def install.authority.DiskState.Insts.CoreCloneClone.clone
+  (self : install.authority.DiskState) :
+  Result install.authority.DiskState
+  := do
+  ok self
+
+/-- Trait implementation: [rules::install::authority::{impl core::clone::Clone for rules::install::authority::DiskState}]
+ -/
+@[reducible]
+def install.authority.DiskState.Insts.CoreCloneClone : core.clone.Clone
+  install.authority.DiskState := {
+  clone := install.authority.DiskState.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::Copy for rules::install::authority::DiskState}]
+ -/
+@[reducible]
+def install.authority.DiskState.Insts.CoreMarkerCopy : core.marker.Copy
+  install.authority.DiskState := {
+  cloneInst := install.authority.DiskState.Insts.CoreCloneClone
+}
+
+/-- [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::DiskState}::fmt]:
+
+    Visibility: public -/
+def install.authority.DiskState.Insts.CoreFmtDebug.fmt
+  (self : install.authority.DiskState) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | install.authority.DiskState.Absent =>
+    core.fmt.Formatter.write_str f (toStr "Absent")
+  | install.authority.DiskState.MatchesExpected =>
+    core.fmt.Formatter.write_str f (toStr "MatchesExpected")
+  | install.authority.DiskState.Different =>
+    core.fmt.Formatter.write_str f (toStr "Different")
+  | install.authority.DiskState.Unknown =>
+    core.fmt.Formatter.write_str f (toStr "Unknown")
+
+/-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::DiskState}]
+ -/
+@[reducible]
+def install.authority.DiskState.Insts.CoreFmtDebug : core.fmt.Debug
+  install.authority.DiskState := {
+  fmt := install.authority.DiskState.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::DiskState> for rules::install::authority::DiskState}::eq]:
+
+    Visibility: public -/
+def install.authority.DiskState.Insts.CoreCmpPartialEqDiskState.eq
+  (self : install.authority.DiskState) (other : install.authority.DiskState) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::DiskState> for rules::install::authority::DiskState}]
+ -/
+@[reducible]
+impl_def install.authority.DiskState.Insts.CoreCmpPartialEqDiskState :
+  core.cmp.PartialEq install.authority.DiskState install.authority.DiskState
+  := {
+  eq := install.authority.DiskState.Insts.CoreCmpPartialEqDiskState.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    install.authority.DiskState.Insts.CoreCmpPartialEqDiskState
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::marker::StructuralPartialEq for rules::install::authority::DiskState}]
+ -/
+@[reducible]
+def install.authority.DiskState.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq install.authority.DiskState := {
+}
+
+/-- Trait implementation: [rules::install::authority::{impl core::cmp::Eq for rules::install::authority::DiskState}]
+ -/
+@[reducible]
+impl_def install.authority.DiskState.Insts.CoreCmpEq : core.cmp.Eq
+  install.authority.DiskState := {
+  partialEqInst := install.authority.DiskState.Insts.CoreCmpPartialEqDiskState
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    install.authority.DiskState.Insts.CoreCmpEq
+}
+
 /-- [rules::install::authority::{impl core::clone::Clone for rules::install::authority::Draft}::clone]:
 
     Visibility: public -/
@@ -10221,12 +10397,14 @@ def install.authority.Draft.Insts.CoreFmtDebug.fmt
     let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
     core.fmt.Formatter.debug_struct_field1_finish f (toStr "Live revision")
       __self_01
-  | install.authority.Draft.Offline __self_0 =>
+  | install.authority.Draft.Offline __self_0 __self_1 =>
     let __self_01 :=
+      Dyn.mk _ install.authority.FileVersion.Insts.CoreFmtDebug __self_0
+    let __self_11 :=
       Dyn.mk _ (core.fmt.DebugShared
-        install.authority.FileVersion.Insts.CoreFmtDebug) __self_0
-    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Offline version")
-      __self_01
+        install.authority.OfflineKind.Insts.CoreFmtDebug) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr
+      "Offline version kind") __self_01 __self_11
 
 /-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Draft}]
  -/
@@ -10252,13 +10430,19 @@ def install.authority.Draft.Insts.CoreCmpPartialEqDraft.eq
       match other with
       | install.authority.Draft.Live __arg1_0 =>
         lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-      | install.authority.Draft.Offline _ => fail panic
-    | install.authority.Draft.Offline __self_0 =>
+      | install.authority.Draft.Offline _ _ => fail panic
+    | install.authority.Draft.Offline __self_0 __self_1 =>
       match other with
       | install.authority.Draft.Live _ => fail panic
-      | install.authority.Draft.Offline __arg1_0 =>
-        install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
-          __self_0 __arg1_0
+      | install.authority.Draft.Offline __arg1_0 __arg1_1 =>
+        let b ←
+          install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
+            __self_0 __arg1_0
+        if b
+        then
+          install.authority.OfflineKind.Insts.CoreCmpPartialEqOfflineKind.eq
+            __self_1 __arg1_1
+        else ok false
   else ok false
 
 /-- Trait implementation: [rules::install::authority::{impl core::cmp::PartialEq<rules::install::authority::Draft> for rules::install::authority::Draft}]
@@ -10339,10 +10523,10 @@ def install.authority.Current.Insts.CoreFmtDebug.fmt
     let __self_11 :=
       Dyn.mk _ install.authority.FileVersion.Insts.CoreFmtDebug __self_1
     let __self_21 :=
-      Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) __self_2
+      Dyn.mk _ (core.fmt.DebugShared
+        install.authority.DiskState.Insts.CoreFmtDebug) __self_2
     core.fmt.Formatter.debug_struct_field3_finish f (toStr
-      "Offline player_absent version origin_matches") __self_01 __self_11
-      __self_21
+      "Offline player_absent version disk") __self_01 __self_11 __self_21
 
 /-- Trait implementation: [rules::install::authority::{impl core::fmt::Debug for rules::install::authority::Current}]
  -/
@@ -10426,17 +10610,30 @@ def install.authority.is_current
                else ok false
           else ok false
         | install.authority.Current.Offline _ _ _ => ok false
-      | install.authority.Draft.Offline version =>
+      | install.authority.Draft.Offline version kind =>
         match current with
         | install.authority.Current.Live _ _ _ => ok false
-        | install.authority.Current.Offline player_absent now origin_matches =>
+        | install.authority.Current.Offline player_absent now disk =>
           if player_absent
           then
             let b ←
               install.authority.FileVersion.Insts.CoreCmpPartialEqFileVersion.eq
                 version now
             if b
-            then ok origin_matches
+            then
+              match kind with
+              | install.authority.OfflineKind.CreateIfAbsent =>
+                match disk with
+                | install.authority.DiskState.Absent => ok true
+                | install.authority.DiskState.MatchesExpected => ok false
+                | install.authority.DiskState.Different => ok false
+                | install.authority.DiskState.Unknown => ok false
+              | install.authority.OfflineKind.Replace =>
+                match disk with
+                | install.authority.DiskState.Absent => ok false
+                | install.authority.DiskState.MatchesExpected => ok true
+                | install.authority.DiskState.Different => ok false
+                | install.authority.DiskState.Unknown => ok false
             else ok false
           else ok false
     else ok false
@@ -10457,8 +10654,9 @@ def install.authority.after_attempt
       match live_revision with
       | none => ok draft
       | some next => ok (install.authority.Draft.Live next)
-    | install.authority.Draft.Offline _ =>
-      ok (install.authority.Draft.Offline version)
+    | install.authority.Draft.Offline _ _ =>
+      ok (install.authority.Draft.Offline version
+        install.authority.OfflineKind.Replace)
   | install.authority.Outcome.Uncertain => ok draft
 
 /-- [rules::install::collection::{impl core::clone::Clone for rules::install::collection::Owner}::clone]:

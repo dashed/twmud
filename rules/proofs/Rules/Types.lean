@@ -528,13 +528,34 @@ inductive install.authority.FileVersion where
 | Absent : Std.U64 → install.authority.FileVersion
 | Revision : Std.U64 → install.authority.FileVersion
 
+/-- [rules::install::authority::OfflineKind]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.authority.OfflineKind where
+| CreateIfAbsent : install.authority.OfflineKind
+| Replace : install.authority.OfflineKind
+
+/-- [rules::install::authority::DiskState]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive install.authority.DiskState where
+| Absent : install.authority.DiskState
+| MatchesExpected : install.authority.DiskState
+| Different : install.authority.DiskState
+| Unknown : install.authority.DiskState
+
 /-- [rules::install::authority::Draft]
 
     Visibility: public -/
 @[discriminant isize]
 inductive install.authority.Draft where
 | Live : Std.U64 → install.authority.Draft
-| Offline : install.authority.FileVersion → install.authority.Draft
+| Offline :
+  install.authority.FileVersion →
+  install.authority.OfflineKind →
+  install.authority.Draft
 
 /-- [rules::install::authority::Current]
 
@@ -545,7 +566,7 @@ inductive install.authority.Current where
 | Offline :
   Bool →
   install.authority.FileVersion →
-  Bool →
+  install.authority.DiskState →
   install.authority.Current
 
 /-- [rules::install::authority::Outcome]
