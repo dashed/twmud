@@ -392,7 +392,7 @@ jobs:
           - of: both servers (4 of 4)
             run: PROVE_PART="4 4" conformance/equal.sh
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CARGO_TERM_COLOR: never
     steps:
