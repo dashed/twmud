@@ -150,14 +150,14 @@ command	snowball	148	do_action	Standing	0	-	snow	-	rust	stories::the_other_names
 command	write	149	do_write	Standing	1	-	wr	-	rust	stories::commands_do_the_same sweep	-
 command	hold	150	do_grab	Resting	1	-	ho	-	rust	stories::commands_do_the_same	-
 command	flee	151	do_flee	Fighting	1	-	fle	-	rust	stories::commands_do_the_same sweep	-
-command	sneak	152	do_sneak	Standing	1	-	snea	-	unobserved	sweep	-
-command	hide	153	do_hide	Resting	1	-	hid	-	unobserved	sweep	-
-command	backstab	154	do_backstab	Standing	1	-	ba	-	unobserved	sweep	-
-command	pick	155	do_pick	Standing	1	-	pi	-	unobserved	sweep	-
-command	steal	156	do_steal	Standing	1	-	ste	-	unobserved	sweep	-
-command	bash	157	do_bash	Fighting	1	-	bas	-	unobserved	sweep	-
-command	rescue	158	do_rescue	Fighting	1	-	resc	-	unobserved	sweep	-
-command	kick	159	do_kick	Fighting	1	-	kic	-	unobserved	sweep	-
+command	sneak	152	do_sneak	Standing	1	-	snea	-	rust	stories::skills_do_the_same sweep	-
+command	hide	153	do_hide	Resting	1	-	hid	-	rust	stories::skills_do_the_same sweep	-
+command	backstab	154	do_backstab	Standing	1	-	ba	-	rust	stories::skills_do_the_same sweep	-
+command	pick	155	do_pick	Standing	1	-	pi	-	rust	stories::skills_do_the_same sweep	-
+command	steal	156	do_steal	Standing	1	-	ste	-	rust	stories::skills_do_the_same sweep	-
+command	bash	157	do_bash	Fighting	1	-	bas	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	rescue	158	do_rescue	Fighting	1	-	resc	-	rust	stories::skills_do_the_same sweep	-
+command	kick	159	do_kick	Fighting	1	-	kic	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	french	160	do_action	Resting	0	-	fre	-	rust	stories::the_other_names_do_the_same	-
 command	comb	161	do_action	Resting	0	-	comb	-	rust	stories::the_other_names_do_the_same	-
 command	massage	162	do_action	Resting	0	-	ma	-	rust	stories::the_other_names_do_the_same	-
@@ -175,7 +175,7 @@ command	where	173	do_where	Dead	1	-	whe	-	unobserved	sweep	-
 command	levels	174	do_levels	Dead	0	-	lev	-	unobserved	sweep	-
 command	reroll	175	do_reroll	Dead	0	high	rer	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	pray	176	do_action	Sitting	0	-	pray	-	rust	stories::the_other_names_do_the_same	-
-command	suggestion	177	do_suggestion	Sitting	0	-	sug	-	unobserved	sweep	-
+command	suggestion	177	do_suggestion	Sitting	0	-	sug	-	rust	stories::skills_do_the_same sweep	-
 command	beg	178	do_action	Resting	0	-	be	-	rust	stories::the_other_names_do_the_same	-
 command	kill	179	do_kill	Fighting	0	-	kill	-	rust	stories::commands_do_the_same sweep	-
 command	cringe	180	do_action	Resting	0	-	cri	-	rust	stories::the_other_names_do_the_same	-
@@ -243,7 +243,7 @@ command	debug	241	do_debug	Dead	0	high	deb	-	rust	stories::commands_of_gods_do_t
 command	invisible	242	do_invis	Dead	0	general	invi	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	gain	243	do_gain	Dead	1	-	gai	-	unobserved	sweep	-
 command	instazone	244	do_instazone	Dead	0	redit	inst	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	disarm	245	do_disarm	Fighting	1	-	di	-	unobserved	sweep	-
+command	disarm	245	do_disarm	Fighting	1	-	di	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	bonk	246	do_action	Sitting	1	-	bon	-	rust	stories::the_other_names_do_the_same	-
 command	chpwd	247	do_passwd	Sitting	0	chpwd	chp	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0032-chpwd-logging.patch compat/0345-chpwd-as-it-was-typed.patch
 command	fill	248	do_not_here	Sitting	0	-	fi	-	rust	stories::the_other_names_do_the_same sweep	-
@@ -257,7 +257,7 @@ command	poofout	256	do_poofout	Standing	0	poof	poofo	-	rust	stories::commands_of
 command	vis	257	do_invis	Resting	1	-	vi	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
 command	split	258	do_split	Resting	1	-	spl	-	unobserved	sweep	-
 command	spells	259	do_myspells	Sleeping	1	-	spe	-	rust	stories::commands_do_the_same sweep	-
-command	berserk	260	do_berserk	Fighting	1	-	ber	-	unobserved	sweep	-
+command	berserk	260	do_berserk	Fighting	1	-	ber	-	rust	stories::skills_do_the_same sweep	-
 command	zzitre	261	do_action	Resting	0	-	z	-	rust	stories::the_other_names_do_the_same	-
 command	flirt	262	do_action	Resting	0	-	flir	-	rust	stories::the_other_names_do_the_same	-
 command	disagree	263	do_action	Resting	0	-	disag	-	rust	stories::the_other_names_do_the_same	-
@@ -293,7 +293,7 @@ command	spank	292	do_action	Resting	0	-	spa	-	rust	stories::the_other_names_do_t
 command	startle	293	do_action	Resting	0	-	start	-	rust	stories::the_other_names_do_the_same	-
 command	tackle	294	do_action	Resting	0	-	tac	-	rust	stories::the_other_names_do_the_same	-
 command	tap	295	do_action	Resting	0	-	tap	-	rust	stories::the_other_names_do_the_same	-
-command	taunt	296	do_taunt	Fighting	1	-	tau	-	unobserved	sweep	-
+command	taunt	296	do_taunt	Fighting	1	-	tau	-	rust	stories::skills_do_the_same sweep	-
 command	whine	297	do_action	Resting	0	-	whin	-	rust	stories::the_other_names_do_the_same	-
 command	yuck	298	do_action	Resting	0	-	yu	-	rust	stories::the_other_names_do_the_same	-
 command	compose	299	do_action	Resting	0	-	compo	-	rust	stories::the_other_names_do_the_same	-
@@ -322,12 +322,12 @@ command	zreset	322	do_zreset	Sleeping	0	redit	zr	-	rust	stories::commands_of_god
 command	gtell	323	do_tell_group	Resting	0	-	gt	-	unobserved	sweep	-
 command	alias	324	do_alias	Dead	0	-	ali	-	rust	stories::commands_do_the_same sweep	-
 command	unalias	325	do_unalias	Dead	0	-	una	-	rust	stories::commands_do_the_same sweep	-
-command	chameleon	326	do_chameleon	Standing	0	-	cha	-	unobserved	sweep	-
-command	push	327	do_push	Standing	0	-	pus	-	unobserved	sweep	-
+command	chameleon	326	do_chameleon	Standing	0	-	cha	-	rust	stories::skills_do_the_same sweep	-
+command	push	327	do_push	Standing	0	-	pus	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	farlook	328	do_farlook	Standing	0	-	farl	-	unobserved	sweep	-
 command	fire	329	do_fire	Standing	0	-	fir	-	unobserved	sweep	-
 command	notch	330	do_load	Resting	0	-	not	-	unobserved	sweep	-
-command	form	331	do_form	Fighting	0	-	form	-	unobserved	sweep	-
+command	form	331	do_form	Fighting	0	-	form	-	rust	stories::skills_do_the_same sweep	-
 command	throw	332	do_throw	Standing	0	-	thr	-	unobserved	sweep	-
 command	scan	333	do_scan	Standing	0	-	sca	-	unobserved	sweep	-
 command	run	334	do_run	Standing	0	-	run	-	unobserved	sweep	-
@@ -356,44 +356,44 @@ command	bullshit	356	do_action	Resting	0	-	bul	-	rust	stories::the_other_names_d
 command	slurp	357	do_action	Resting	0	-	slu	-	rust	stories::the_other_names_do_the_same	-
 command	strip	358	do_action	Resting	0	-	strip	-	rust	stories::the_other_names_do_the_same	-
 command	sad	359	do_action	Resting	0	-	sad	-	rust	stories::the_other_names_do_the_same	-
-command	hunt	360	do_hunt	Standing	0	-	hun	-	unobserved	sweep	-
-command	thrust	361	do_thrust	Fighting	0	-	thru	-	unobserved	sweep	-
-command	ration	362	do_ration	Standing	0	-	rat	-	unobserved	sweep	-
-command	stun	363	do_stun	Fighting	0	-	stu	-	unobserved	sweep	-
-command	befriend	364	do_animal_friendship	Standing	0	-	bef	-	unobserved	sweep	-
-command	shield	365	do_spell_shield	Standing	0	-	shie	-	unobserved	sweep	-
-command	great sight	366	do_great_sight	Standing	0	-	gre	-	unobserved	sweep	-
+command	hunt	360	do_hunt	Standing	0	-	hun	-	rust	stories::skills_do_the_same sweep	-
+command	thrust	361	do_thrust	Fighting	0	-	thru	-	rust	stories::skills_do_the_same sweep	-
+command	ration	362	do_ration	Standing	0	-	rat	-	rust	stories::skills_do_the_same sweep	-
+command	stun	363	do_stun	Fighting	0	-	stu	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	befriend	364	do_animal_friendship	Standing	0	-	bef	-	rust	stories::skills_do_the_same sweep	-
+command	shield	365	do_spell_shield	Standing	0	-	shie	-	rust	stories::skills_do_the_same sweep	-
+command	great sight	366	do_great_sight	Standing	0	-	gre	-	rust	stories::skills_do_the_same sweep	-
 command	retreat	367	do_retreat	Fighting	0	-	retr	-	rust	stories::commands_do_the_same sweep	-
-command	phantkiller	368	do_phantasmal_killer	Fighting	0	-	ph	-	unobserved	sweep	-
-command	adrenalize	369	do_adrenalize	Standing	0	-	adr	-	unobserved	sweep	-
-command	ggate	370	do_gateway	Standing	0	-	gg	-	unobserved	sweep	-
+command	phantkiller	368	do_phantasmal_killer	Fighting	0	-	ph	-	rust	stories::skills_do_the_same sweep	-
+command	adrenalize	369	do_adrenalize	Standing	0	-	adr	-	rust	stories::skills_do_the_same sweep	-
+command	ggate	370	do_gateway	Standing	0	-	gg	-	rust	stories::skills_do_the_same sweep	-
 command	judge	371	do_judge	Standing	0	judge	jud	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	vanish	372	do_invisibility	Standing	0	-	van	-	unobserved	sweep	-
-command	canibalize	373	do_canibalize	Standing	0	-	can	-	unobserved	sweep	compat/0192-canibalize-a-number.patch
-command	illusion	374	do_illusionary_shroud	Standing	0	-	il	-	unobserved	sweep	-
-command	trip	375	do_trip	Fighting	0	-	tri	-	unobserved	sweep	-
-command	circle	376	do_backstab	Fighting	0	-	ci	-	unobserved	-	-
-command	search	377	do_search	Standing	0	-	sea	-	unobserved	sweep	-
+command	vanish	372	do_invisibility	Standing	0	-	van	-	rust	stories::skills_do_the_same sweep	-
+command	canibalize	373	do_canibalize	Standing	0	-	can	-	rust	stories::skills_do_the_same sweep	compat/0192-canibalize-a-number.patch
+command	illusion	374	do_illusionary_shroud	Standing	0	-	il	-	rust	stories::skills_do_the_same sweep	-
+command	trip	375	do_trip	Fighting	0	-	tri	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	circle	376	do_backstab	Fighting	0	-	ci	-	rust	stories::skills_do_the_same	-
+command	search	377	do_search	Standing	0	-	sea	-	rust	stories::skills_do_the_same sweep	-
 command	more	378	do_more	Dead	0	-	mor	-	rust	stories::commands_do_the_same sweep	-
-command	levitate	379	do_levitate	Standing	0	-	levi	-	unobserved	sweep	-
+command	levitate	379	do_levitate	Standing	0	-	levi	-	rust	stories::skills_do_the_same sweep	-
 command	cocoon	380	do_cocoon	Standing	0	-	coc	-	rust	stories::monsters_and_other_bodies_do_the_same	-
-command	shift	381	do_shift	Standing	0	-	shif	-	unobserved	sweep	-
-command	drain	382	do_drain_mana	Fighting	0	-	dra	-	unobserved	sweep	-
-command	lgate	383	do_gateway	Standing	0	-	lg	-	unobserved	-	-
-command	hypnotize	384	do_hypnosis	Standing	0	-	hy	-	unobserved	sweep	-
-command	meditate	385	do_meditation	Standing	0	-	med	-	unobserved	sweep	-
-command	scry	386	do_scry	Standing	0	-	scry	-	unobserved	sweep	-
-command	brew	387	do_brew	Standing	0	-	brew	-	unobserved	sweep	-
-command	tan	388	do_tan	Standing	0	-	tan	-	unobserved	sweep	-
-command	blast	389	do_psi_attack	Fighting	0	-	bla	-	unobserved	sweep	-
-command	layhands	390	do_lay_on_hands	Fighting	0	-	lay	-	unobserved	sweep	-
-command	warcry	391	do_holy_warcry	Fighting	0	-	war	-	unobserved	sweep	-
-command	bless	392	do_blessing	Standing	0	-	bles	-	unobserved	sweep	-
-command	hrescue	393	do_heroic_rescue	Fighting	0	-	hr	-	unobserved	sweep	-
+command	shift	381	do_shift	Standing	0	-	shif	-	rust	stories::skills_do_the_same sweep	-
+command	drain	382	do_drain_mana	Fighting	0	-	dra	-	rust	stories::skills_do_the_same sweep	-
+command	lgate	383	do_gateway	Standing	0	-	lg	-	rust	stories::skills_do_the_same	-
+command	hypnotize	384	do_hypnosis	Standing	0	-	hy	-	rust	stories::skills_do_the_same sweep	-
+command	meditate	385	do_meditation	Standing	0	-	med	-	rust	stories::skills_do_the_same sweep	-
+command	scry	386	do_scry	Standing	0	-	scry	-	rust	stories::skills_do_the_same sweep	-
+command	brew	387	do_brew	Standing	0	-	brew	-	rust	stories::skills_do_the_same sweep	-
+command	tan	388	do_tan	Standing	0	-	tan	-	rust	stories::skills_do_the_same sweep	-
+command	blast	389	do_psi_attack	Fighting	0	-	bla	-	rust	stories::skills_do_the_same sweep	-
+command	layhands	390	do_lay_on_hands	Fighting	0	-	lay	-	rust	stories::skills_do_the_same sweep	-
+command	warcry	391	do_holy_warcry	Fighting	0	-	war	-	rust	stories::skills_do_the_same sweep	-
+command	bless	392	do_blessing	Standing	0	-	bles	-	rust	stories::skills_do_the_same sweep	-
+command	hrescue	393	do_heroic_rescue	Fighting	0	-	hr	-	rust	stories::skills_do_the_same sweep	-
 command	mount	394	do_mount	Standing	1	-	mou	-	unobserved	sweep	-
 command	dismount	395	do_mount	Mounted	1	-	dism	-	unobserved	-	-
 command	ride	396	do_mount	Standing	1	-	ri	-	unobserved	-	-
-command	doorbash	397	do_doorbash	Standing	1	-	doo	-	unobserved	sweep	-
+command	doorbash	397	do_doorbash	Standing	1	-	doo	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	auth	398	do_auth	Dead	0	high	auth	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	imp	399	do_comm	Dead	0	snoop	im	-	rust	stories::the_other_names_do_the_same	-
 command	motd	400	do_read_motd	Dead	0	-	mot	-	unobserved	sweep	-
@@ -416,23 +416,23 @@ command	terrain	418	do_terrain	Resting	0	-	ter	-	unobserved	sweep	-
 command	donate	419	do_donate	Standing	0	-	don	-	rust	stories::commands_do_the_same sweep	-
 command	afk	420	do_afk	Sleeping	0	-	af	-	unobserved	sweep	-
 command	allow	421	do_allow	Sleeping	0	high	allo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	combust	422	do_psi_attack	Fighting	0	-	combu	-	unobserved	-	-
-command	thought	423	do_psi_attack	Fighting	0	-	tho	-	unobserved	-	-
-command	constrict	424	do_psi_attack	Fighting	0	-	const	-	unobserved	-	-
-command	bind	425	do_bind	Fighting	0	-	bin	-	unobserved	sweep	-
-command	contract	426	do_contract	Fighting	0	-	cont	-	unobserved	sweep	-
-command	plate	427	do_plate	Standing	0	-	pl	-	unobserved	sweep	-
+command	combust	422	do_psi_attack	Fighting	0	-	combu	-	rust	stories::skills_do_the_same	-
+command	thought	423	do_psi_attack	Fighting	0	-	tho	-	rust	stories::skills_do_the_same	-
+command	constrict	424	do_psi_attack	Fighting	0	-	const	-	rust	stories::skills_do_the_same	-
+command	bind	425	do_bind	Fighting	0	-	bin	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	contract	426	do_contract	Fighting	0	-	cont	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	plate	427	do_plate	Standing	0	-	pl	-	rust	stories::skills_do_the_same sweep	-
 command	herolist	428	do_herolist	Dead	0	-	her	-	rust	stories::commands_do_the_same sweep	-
 command	logall	429	do_logall	Dead	0	high	loga	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	crash	430	do_action	Sitting	1	-	cra	-	rust	stories::the_other_names_do_the_same	-
-command	brainstorm	431	do_brainstorm	Fighting	0	-	bra	-	unobserved	sweep	-
-command	appraise	432	do_appraise	Sitting	0	-	appr	-	unobserved	sweep	-
+command	brainstorm	431	do_brainstorm	Fighting	0	-	bra	-	rust	stories::skills_do_the_same sweep	-
+command	appraise	432	do_appraise	Sitting	0	-	appr	-	rust	stories::skills_do_the_same sweep	-
 command	player	433	do_player	Sitting	0	player	play	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	feint	434	do_feint	Fighting	0	-	fe	-	unobserved	sweep	-
+command	feint	434	do_feint	Fighting	0	-	fe	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	wizrep	435	do_wizrep	Sitting	0	high	wizr	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	limb	436	do_limb	Standing	0	-	lim	-	unobserved	-	-
-command	palm	437	do_palm	Standing	0	-	pal	-	unobserved	-	-
-command	sample	438	do_sample	Standing	0	-	sam	-	unobserved	-	-
+command	limb	436	do_limb	Standing	0	-	lim	-	rust	stories::skills_do_the_same	-
+command	palm	437	do_palm	Standing	0	-	pal	-	rust	stories::skills_do_the_same	-
+command	sample	438	do_sample	Standing	0	-	sam	-	rust	stories::skills_do_the_same	-
 command	laston	439	do_laston	Dead	1	-	las	-	rust	stories::commands_do_the_same sweep	compat/0015-unreadable-player-file.patch compat/0033-offline-player-leaks.patch
 command	zonehelp	440	do_zones	Dead	1	-	zo	-	unobserved	sweep	-
 command	gcomm	441	do_comm	Resting	0	-	gc	-	rust	stories::the_other_names_do_the_same	-
@@ -491,17 +491,17 @@ command	post	482	do_mail_send	Standing	0	-	post	-	rust	mail::mail_brings_what_wa
 command	receive	483	do_mail_receive	Standing	0	-	rece	-	rust	mail::mail_brings_what_was_sent stories::commands_do_the_same sweep	-
 command	checkin	484	do_not_here	Standing	1	-	checki	-	rust	stories::the_other_names_do_the_same sweep	the menu returns to home and a fresh login to the inn (compat/README.md)
 command	holler	485	do_comm	Resting	1	-	holl	-	rust	stories::the_other_names_do_the_same	-
-command	wings	486	do_wings	Resting	1	-	wing	-	unobserved	sweep	-
-command	gills	487	do_gills	Resting	1	-	gil	-	unobserved	sweep	-
+command	wings	486	do_wings	Resting	1	-	wing	-	rust	stories::skills_do_the_same sweep	-
+command	gills	487	do_gills	Resting	1	-	gil	-	rust	stories::skills_do_the_same sweep	-
 command	songs	489	do_mysongs	Sleeping	1	-	son	-	rust	stories::commands_do_the_same sweep	-
 command	guild	490	do_guild	Sitting	1	-	gui	-	rust	stories::commands_do_the_same sweep	no guild is ever loaded: compat/README.md, known and left alone
-command	flail	492	do_flail	Fighting	1	-	flai	-	unobserved	sweep	-
-command	divert	493	do_divert	Fighting	1	-	div	-	unobserved	sweep	-
-command	gouge	494	do_gouge	Fighting	1	-	gou	-	unobserved	sweep	-
-command	tolerance	495	do_tolerance	Standing	1	-	tol	-	unobserved	sweep	-
-command	ego	496	do_ego_whip	Standing	1	-	eg	-	unobserved	sweep	-
-command	awe	497	do_awe	Fighting	1	-	aw	-	unobserved	sweep	-
-command	spunch	498	do_shield_punch	Fighting	1	-	spu	-	unobserved	sweep	-
+command	flail	492	do_flail	Fighting	1	-	flai	-	rust	stories::skills_do_the_same sweep	-
+command	divert	493	do_divert	Fighting	1	-	div	-	rust	stories::skills_do_the_same sweep	-
+command	gouge	494	do_gouge	Fighting	1	-	gou	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	tolerance	495	do_tolerance	Standing	1	-	tol	-	rust	stories::skills_do_the_same sweep	-
+command	ego	496	do_ego_whip	Standing	1	-	eg	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	awe	497	do_awe	Fighting	1	-	aw	-	rust	stories::throws_and_holds_do_the_same sweep	-
+command	spunch	498	do_shield_punch	Fighting	1	-	spu	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	listwiz	499	do_wizlist	Dead	0	high	listw	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	;	500	do_comm	Resting	0	general	;	-	rust	game::a_semicolon_thinks_to_the_gods_alone stories::the_other_names_do_the_same	think, the channel of the gods (compat/0075-semicolon-think.patch)
 command	wizset	501	do_wizset	Resting	0	wizset	wizs	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
@@ -518,7 +518,7 @@ command	reincarnate	511	do_remort	Sleeping	0	set	rein	-	rust	stories::commands_o
 command	pkill	512	do_pkill	Sleeping	0	-	pk	-	unobserved	sweep	-
 command	questup	513	do_questup	Standing	0	redit	questu	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	duplicate	514	do_dup	Standing	0	redit	dup	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	explode	515	do_explode	Fighting	1	-	expl	-	unobserved	sweep	-
+command	explode	515	do_explode	Fighting	1	-	expl	-	rust	stories::skills_do_the_same sweep	-
 command	fedit	516	do_fedit	Sleeping	0	redit	fed	-	rust	stories::commands_do_the_same sweep	-
 command	fsave	517	do_fsave	Sleeping	0	redit	fs	-	rust	stories::commands_do_the_same sweep	-
 command	qfunc	519	do_qfunction	Sleeping	0	-	qf	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
@@ -538,22 +538,22 @@ command	mptrack	532	do_mptrackgo	Standing	0	-	mptrac	-	rust	stories::commands_of
 command	mpotrack	533	do_mptrackgo	Standing	0	-	mpo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
 command	mpquestup	534	do_mpquestup	Dead	0	-	mpq	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	inscribe	535	do_inscribe_spellbook	Standing	0	high	insc	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	pulse	536	do_pulse_skill	Fighting	0	-	puls	-	unobserved	sweep	-
-command	aura	537	do_aura	Fighting	0	-	aur	-	unobserved	sweep	-
-command	trap	538	do_set_trap	Standing	0	-	trap	-	unobserved	sweep	-
+command	pulse	536	do_pulse_skill	Fighting	0	-	puls	-	rust	stories::skills_do_the_same sweep	-
+command	aura	537	do_aura	Fighting	0	-	aur	-	rust	stories::skills_do_the_same sweep	-
+command	trap	538	do_set_trap	Standing	0	-	trap	-	rust	stories::skills_do_the_same sweep	-
 command	calculate	540	do_calculate	Dead	0	-	cal	-	rust	stories::commands_do_the_same sweep	-
 command	rewiz	541	do_rewiz	Dead	0	high	rew	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	rprumor	542	do_comm	Resting	1	-	rpr	-	rust	stories::the_other_names_do_the_same	-
-command	probe	543	do_probe	Sitting	0	-	pro	-	unobserved	sweep	-
+command	probe	543	do_probe	Sitting	0	-	pro	-	rust	stories::skills_do_the_same sweep	-
 command	imotd	544	do_read_imotd	Dead	0	general	imo	-	unobserved	sweep	-
 command	neck	545	do_action	Standing	0	-	nec	-	rust	stories::the_other_names_do_the_same	-
 command	brujah	546	do_comm	Sleeping	1	-	bru	-	rust	stories::the_other_names_do_the_same	-
-command	pinch	547	do_pinch	Fighting	0	-	pin	-	unobserved	sweep	-
+command	pinch	547	do_pinch	Fighting	0	-	pin	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	newbie	548	do_comm	Resting	1	-	newb	-	rust	stories::the_other_names_do_the_same	-
-command	gattack	549	do_group_attack	Fighting	0	-	gat	-	unobserved	sweep	-
+command	gattack	549	do_group_attack	Fighting	0	-	gat	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	allskills	550	do_spells	Dead	0	-	allsk	-	unobserved	-	-
-command	charge	551	do_charge_elements	Standing	0	-	char	-	unobserved	sweep	-
-command	mkick	552	do_mkick	Fighting	0	-	mk	-	unobserved	sweep	-
+command	charge	551	do_charge_elements	Standing	0	-	char	-	rust	stories::skills_do_the_same sweep	-
+command	mkick	552	do_mkick	Fighting	0	-	mk	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	lose	553	do_lose	Standing	0	-	los	-	unobserved	sweep	-
 command	opstat	554	do_opstat	Dead	0	-	ops	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	rpstat	555	do_rpstat	Dead	0	-	rpst	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
@@ -569,7 +569,7 @@ command	zexit	564	do_zexit	Dead	0	general	zex	-	rust	stories::commands_of_gods_d
 command	vote	565	do_vote	Dead	1	-	vo	-	rust	stories::a_vote_ends_the_same sweep	-
 command	nominate	566	do_nominate	Dead	0	general	nom	-	rust	stories::a_vote_ends_the_same sweep	-
 command	points	567	do_points	Dead	1	-	points	-	unobserved	sweep	-
-command	fury	568	do_fury	Fighting	0	-	fur	-	unobserved	sweep	-
+command	fury	568	do_fury	Fighting	0	-	fur	-	rust	stories::throws_and_holds_do_the_same sweep	-
 command	forge	570	do_forge	Standing	0	-	forg	-	rust	stories::commands_do_the_same sweep	-
 script word	down	-	-	-	-	-	-	room 1820	rust	programs::generated::each_shipped_program_does_the_same stories::programs_do_the_same	-
 script word	grovel	-	-	-	-	-	-	mob 1807	rust	programs::generated::each_shipped_program_does_the_same stories::programs_do_the_same	-
