@@ -43,8 +43,8 @@ command	echo	41	do_echo	Sleeping	1	-	ec	-	unobserved	sweep	-
 command	stand	42	do_stand	Resting	0	-	st	-	unobserved	sweep	-
 command	sit	43	do_sit	Resting	0	-	sit	-	unobserved	sweep	-
 command	rest	44	do_rest	Resting	0	-	r	-	unobserved	sweep	-
-command	sleep	45	do_sleep	Sleeping	0	-	sl	-	unobserved	sweep	-
-command	wake	46	do_wake	Sleeping	0	-	wa	-	unobserved	sweep	-
+command	sleep	45	do_sleep	Sleeping	0	-	sl	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
+command	wake	46	do_wake	Sleeping	0	-	wa	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	force	47	do_force	Sleeping	0	force	f	-	unobserved	sweep	-
 command	transfer	48	do_trans	Sleeping	0	transfer	tr	-	unobserved	sweep	-
 command	hug	49	do_action	Resting	0	-	hu	-	rust	stories::the_other_names_do_the_same	-
@@ -182,7 +182,7 @@ command	cringe	180	do_action	Resting	0	-	cri	-	rust	stories::the_other_names_do_
 command	daydream	181	do_action	Sleeping	0	-	day	-	rust	stories::the_other_names_do_the_same	-
 command	fume	182	do_action	Resting	0	-	fu	-	rust	stories::the_other_names_do_the_same	-
 command	grovel	183	do_action	Resting	0	-	grov	-	rust	stories::the_other_names_do_the_same	-
-command	hit	184	do_hit	Sitting	0	-	hit	-	unobserved	sweep	-
+command	hit	184	do_hit	Sitting	0	-	hit	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	nudge	185	do_action	Resting	0	-	nud	-	rust	stories::the_other_names_do_the_same	-
 command	peer	186	do_action	Resting	0	-	pe	-	rust	stories::the_other_names_do_the_same	-
 command	point	187	do_action	Resting	0	-	poi	-	rust	stories::the_other_names_do_the_same	-
@@ -202,7 +202,7 @@ command	wizlist	200	do_wizlistnew	Dead	0	-	wiz	-	unobserved	sweep	-
 command	consider	201	do_consider	Resting	0	-	con	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	group	202	do_group	Resting	1	-	grou	-	unobserved	sweep	-
 command	restore	203	do_restore	Dead	0	restore	resto	-	unobserved	sweep	-
-command	return	204	do_return	Standing	0	-	ret	-	unobserved	sweep	-
+command	return	204	do_return	Standing	0	-	ret	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	switch	205	do_switch	Dead	0	switch	sw	-	unobserved	sweep	-
 command	quaff	206	do_quaff	Resting	0	-	qua	-	rust	stories::commands_do_the_same sweep	-
 command	recite	207	do_recite	Standing	0	-	rec	-	rust	stories::commands_do_the_same sweep	-
@@ -215,7 +215,7 @@ command	compact	213	do_plrtog	Dead	0	-	comp	-	rust	stories::the_other_names_do_t
 command	:	214	do_emote	Resting	0	-	:	-	unobserved	-	-
 command	deafen	215	do_deafen	Sleeping	1	-	de	-	unobserved	sweep	-
 command	slay	216	do_kill	Standing	0	slay	slay	-	rust	game::what_is_of_no_kind_is_no_key stories::the_other_names_do_the_same	-
-command	wimpy	217	do_wimp	Dead	0	-	wim	-	unobserved	sweep	-
+command	wimpy	217	do_wimp	Dead	0	-	wim	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	junk	218	do_junk	Resting	1	-	j	-	rust	stories::commands_do_the_same sweep	-
 command	deposit	219	do_not_here	Resting	1	-	dep	-	rust	stories::the_other_names_do_the_same sweep	-
 command	withdraw	220	do_not_here	Resting	1	-	wit	-	rust	stories::the_other_names_do_the_same sweep	-
@@ -234,7 +234,7 @@ command	highfive	232	do_highfive	Dead	1	-	hig	-	unobserved	sweep	-
 command	title	233	do_title	Dead	1	-	tit	-	unobserved	sweep	-
 command	whozone	234	do_who	Dead	0	-	whoz	-	unobserved	-	-
 command	assist	235	do_assist	Fighting	0	-	ass	-	unobserved	sweep	-
-command	attribute	236	do_attribute	Dead	1	-	att	-	unobserved	sweep	-
+command	attribute	236	do_attribute	Dead	1	-	att	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	world	237	do_world	Dead	0	-	worl	-	rust	stories::commands_do_the_same sweep	-
 command	allspells	238	do_spells	Dead	0	-	al	-	unobserved	sweep	-
 command	breath	239	do_breath	Fighting	0	-	bre	-	unobserved	sweep	-
