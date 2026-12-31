@@ -6553,7 +6553,7 @@ fn on_the_second(story: History, every: u64, after: u64) -> History {
 }
 
 /// A god ends a monster and a player with a word. Whoever it was can come back, and after a start their
-/// corpse lies there again, but not once somebody has taken something out of it.
+/// corpse lies there again, until somebody empties it and saves.
 fn slayings(seed: u64, setup: fn(&str) -> World) -> History {
     let mut ann = in_room(GUARDS, ANN);
     ann.objects = vec![item(1, -1), key()];
@@ -6608,9 +6608,10 @@ fn slayings(seed: u64, setup: fn(&str) -> World) -> History {
             &[
                 (GOD, "look"),
                 (GOD, "look in corpse"),
-                (GOD, "get thing corpse"),
+                (GOD, "get all corpse"),
+                (GOD, "save"),
             ],
-            6,
+            7,
         )
         .restart_as("the copy is gone")
         .log_in(GOD)
@@ -12286,6 +12287,99 @@ fn slayings_are_the_same() {
     told.are_logged(&["Saving player corpse: the corpse of Propann"]);
 }
 
+/// Unlike the C++ server, which deleted the corpse backup as soon as any single
+/// item was picked up, coordinated saves preserve untouched remaining items in
+/// `corpsedata.dat` across restarts until the corpse is emptied and saved.
+#[test]
+fn partial_corpse_loot_preserves_untouched_items() {
+    let mut ann = in_room(GUARDS, ANN);
+    ann.objects = vec![item(1, -1), bag()];
+    ann.points.gold = 1000;
+    let god = Save {
+        trust: 9,
+        god_info: [1, -1],
+        log_flags: 0,
+        ..in_room(GUARDS, GOD)
+    };
+    let history = History::new("partial-corpse", SEEDS[0], city)
+        .player(ANN, ann, false)
+        .player(GOD, god, false)
+        .log_in(ANN)
+        .log_in(GOD)
+        .step("slay", &[(GOD, "kill propann")], 5)
+        .restart()
+        .log_in(GOD)
+        // Take only `thing 1` and save; untouched `bag` must stay in corpsedata.dat.
+        .step(
+            "saved partial loot",
+            &[
+                (GOD, "look in corpse"),
+                (GOD, "get thing corpse"),
+                (GOD, "save"),
+            ],
+            6,
+        )
+        .restart()
+        .log_in(GOD)
+        .step(
+            "remnant returns",
+            &[
+                (GOD, "inventory"),
+                (GOD, "look in corpse"),
+                (GOD, "get bag corpse"),
+                (GOD, "save"),
+            ],
+            7,
+        )
+        // Once emptied and saved, the corpse copy is removed.
+        .restart()
+        .log_in(GOD)
+        .step(
+            "emptied corpse is gone",
+            &[(GOD, "inventory"), (GOD, "look"), (GOD, "look in corpse")],
+            6,
+        )
+        .stop();
+
+    let recorded = record(&history, &Side::of(Build::Port));
+    let text = |step: &str| {
+        let at = history
+            .steps
+            .iter()
+            .position(|one| one.name == step)
+            .unwrap();
+        recorded.text_of(GOD, at)
+    };
+    let partial = text("saved partial loot");
+    assert!(partial.contains("You get thing 1 from"), "{partial}");
+    let remnant = text("remnant returns");
+    assert!(
+        remnant.contains("You get thing 4 from"),
+        "untouched bag was lost across restart: {remnant}"
+    );
+    assert!(
+        !remnant.contains("You get thing 1 from"),
+        "already-saved item came back: {remnant}"
+    );
+    let gone = text("emptied corpse is gone");
+    assert!(
+        gone.contains("thing 1") && gone.contains("thing 4"),
+        "{gone}"
+    );
+    assert!(
+        !gone.contains("The corpse of Propann is lying here."),
+        "{gone}"
+    );
+    assert!(
+        !recorded
+            .world
+            .lib()
+            .join(conformance::corpse::COPY)
+            .exists()
+    );
+    recorded.world.delete();
+}
+
 #[test]
 fn slayings_without_a_corpse_template() {
     fn missing(label: &str) -> World {
@@ -12431,11 +12525,12 @@ fn another_server_carries_on(setup: fn(&str) -> World) {
             &[
                 (GOD, "get bag corpse"),
                 (GOD, "look in bag"),
+                (GOD, "save"),
                 (GOD, "fedit news"),
                 (GOD, "The ford is open."),
                 (GOD, "@"),
             ],
-            5,
+            6,
         )
         .step(
             "return post",

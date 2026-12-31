@@ -397,6 +397,7 @@ fights	proof	kani	equal::flee::one_wrong_level_here_is_noticed	refuted	linux
 fights	proof	kani	equal::flee::a_half_for_a_third_there_is_noticed	refuted	linux
 saves	live	suite	stories::a_crash_leaves_the_same_saves	ok	any
 saves	live	suite	stories::the_same_save_takes_the_bag_and_the_post	ok	any
+corpses	live	suite	stories::partial_corpse_loot_preserves_untouched_items	ok	any
 login	live	suite	players::an_inn_counts_the_same_things	ok	any
 login	live	suite	login::a_refused_name_is_free_again	ok	any
 login	live	suite	passwords::no_passwords_lets_names_in_and_keeps_the_passwords	ok	any
