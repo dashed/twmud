@@ -426,10 +426,17 @@ impl World {
             return Err(CannotPay::TooLittle);
         }
         let share = coins / (others.len() as u32 + 1);
+        let mut received = Vec::new();
         let mut without = others.to_vec();
         without.retain(|other| {
-            full.contains(other) || self.pay(hand, Purse::Hand(*other), share).is_err()
+            if full.contains(other) || self.pay(hand, Purse::Hand(*other), share).is_err() {
+                true
+            } else {
+                received.push(*other);
+                false
+            }
         });
+        self.split_copy_shares(who, &received, share);
         Ok(Split { share, without })
     }
 
@@ -529,6 +536,7 @@ impl World {
         let coins = self.gold_in(from).ok_or(CannotPay::NoPurse)? as u32;
         self.pay(from, Purse::Hand(who), coins)?;
         self.remove_item(pile);
+        self.gathered_from_copy(pile, who, coins);
         Ok(coins)
     }
 

@@ -5,6 +5,7 @@
 //! [`AllItems`](super::all_items::AllItems), so it is noted there, whoever has moved it and why.
 //! [`last_corpse`](crate::last_corpse) has the file.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::{CharacterId, ItemId, World};
@@ -52,7 +53,8 @@ pub(crate) enum Claim {
         source: Arc<Snapshot>,
         remaining: Option<Arc<Snapshot>>,
         name: crate::save::FileName,
-        items: std::collections::BTreeSet<ItemId>,
+        items: BTreeSet<ItemId>,
+        coins: BTreeMap<ItemId, u32>,
     },
 }
 
@@ -82,7 +84,29 @@ impl World {
         image.ids.iter().all(|one| here.contains(one))
     }
 
-    pub(crate) fn completed_copy(&mut self, replacement: Option<Arc<Snapshot>>) {
+    pub(crate) fn completed_copy(
+        &mut self,
+        replacement: Option<Arc<Snapshot>>,
+        settled: Option<(CharacterId, &BTreeMap<ItemId, u32>)>,
+    ) {
+        if replacement.is_none() {
+            self.copy_piles.clear();
+        } else if let Some((owner, coins)) = settled {
+            for (&pile, &amount) in coins {
+                let empty = self.copy_piles.get_mut(&pile).is_some_and(|shares| {
+                    if let Some(have) = shares.get_mut(&owner) {
+                        *have = have.saturating_sub(amount);
+                        if *have == 0 {
+                            shares.remove(&owner);
+                        }
+                    }
+                    shares.is_empty()
+                });
+                if empty {
+                    self.copy_piles.remove(&pile);
+                }
+            }
+        }
         let status = match &replacement {
             Some(image) if self.retains_all(image) => Copied::Of(image.ids[0]),
             Some(_) => Copied::Stale,
@@ -99,8 +123,102 @@ impl World {
         if image.protected {
             self.copy_generation = Some(Arc::new(()));
         }
+        self.copy_piles.clear();
         self.copy_image = Some(Arc::new(image));
         self.things.set_copied(Copied::Of(corpse));
+    }
+
+    /// Record coins gathered from a pile in a protected corpse copy.
+    /// The pile item itself is gone, so its value is tracked per owner
+    /// until each player's save debits their share from the corpse file.
+    pub(super) fn gathered_from_copy(&mut self, pile: ItemId, who: CharacterId, coins: u32) {
+        if coins == 0 || self.player_of(who).is_none() {
+            return;
+        }
+        let tracked = self
+            .copy_image
+            .as_ref()
+            .is_some_and(|copy| copy.protected && copy.ids.iter().skip(1).any(|&id| id == pile));
+        if !tracked {
+            return;
+        }
+        let owner = self.who_is(who);
+        *self
+            .copy_piles
+            .entry(pile)
+            .or_default()
+            .entry(owner)
+            .or_insert(0) += coins;
+        self.copy_generation = Some(Arc::new(()));
+    }
+
+    /// Transfer pending corpse-pile shares to players who received a split share.
+    /// Conservation holds across every save order: see `spec/saved_shares.spock`.
+    pub(super) fn split_copy_shares(
+        &mut self,
+        who: CharacterId,
+        recipients: &[CharacterId],
+        share: u32,
+    ) {
+        if share == 0 || self.copy_piles.is_empty() || self.player_of(who).is_none() {
+            return;
+        }
+        let from = self.who_is(who);
+        let mut moved = false;
+        for &recipient in recipients {
+            if self.player_of(recipient).is_none() {
+                continue;
+            }
+            let to = self.who_is(recipient);
+            if to == from {
+                continue;
+            }
+            let mut remaining = share;
+            for shares in self.copy_piles.values_mut() {
+                if remaining == 0 {
+                    break;
+                }
+                let take = shares
+                    .get(&from)
+                    .copied()
+                    .map_or(0, |have| remaining.min(have));
+                if take == 0 {
+                    continue;
+                }
+                if let Some(have) = shares.get_mut(&from) {
+                    *have -= take;
+                    if *have == 0 {
+                        shares.remove(&from);
+                    }
+                }
+                *shares.entry(to).or_insert(0) += take;
+                remaining -= take;
+                moved = true;
+            }
+        }
+        if moved {
+            self.copy_generation = Some(Arc::new(()));
+        }
+    }
+
+    pub(crate) fn copy_pile_shares(&self, owner: CharacterId) -> BTreeMap<ItemId, u32> {
+        let mut out = BTreeMap::new();
+        for (&pile, shares) in &self.copy_piles {
+            if let Some(&amount) = shares.get(&owner)
+                && amount > 0
+            {
+                out.insert(pile, amount);
+            }
+        }
+        out
+    }
+
+    pub(crate) fn has_unsettled_piles(&self) -> bool {
+        self.copy_piles.values().any(|shares| {
+            shares
+                .iter()
+                .any(|(&owner, &amount)| amount > 0 && self.character(owner).is_some())
+        })
     }
 
     pub(crate) fn copy_image(&self) -> Option<&Arc<Snapshot>> {
@@ -126,6 +244,7 @@ impl World {
                     self.copy_generation = Some(Arc::new(()));
                 }
                 self.copy_image = None;
+                self.copy_piles.clear();
                 Copied::Nothing
             }
             Err(_) => Copied::Refused,
