@@ -578,13 +578,13 @@ script word	reset	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_
 script word	settask	-	-	-	-	-	-	room 33300 33338	rust	programs::generated::the_flag_game_is_the_same stories::programs_do_the_same	-
 script word	startq	-	-	-	-	-	-	room 33396	rust	programs::generated::each_shipped_program_does_the_same stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
 script word	tasks	-	-	-	-	-	-	room 33300 33338	rust	programs::generated::the_flag_game_is_the_same stories::programs_do_the_same	-
-mob program	all_greet	-	mprog_greet_trigger2	-	-	-	-	1805 1820 32126-32127 32402-32403 36008	unobserved	-	-
+mob program	all_greet	-	mprog_greet_trigger2	-	-	-	-	1805 1820 32126-32127 32402-32403 36008	rust	programs::entries::every_trigger_starts_what_the_server_starts	-
 mob program	command	-	mprog_command_trigger	-	-	-	-	1807	rust	stories::programs_do_the_same programs::entries::every_trigger_starts_what_the_server_starts stories::whoever_is_purged_leaves_the_same	-
-mob program	death	-	mprog_death_trigger2	-	-	-	-	32127 32402-32403	unobserved	-	-
-mob program	fight	-	mprog_fight_trigger2	-	-	-	-	32400-32403	unobserved	-	-
-mob program	give	-	mprog_give_trigger2	-	-	-	-	3034 29522 32400-32403 36002 36018	unobserved	-	-
-mob program	greet	-	mprog_greet_trigger2	-	-	-	-	1800-1801 1807 1819 6811 6815 6817 18656	unobserved	-	-
-mob program	rand	-	mprog_random_trigger2	-	-	-	-	1807 32402-32403	unobserved	-	-
+mob program	death	-	mprog_death_trigger2	-	-	-	-	32127 32402-32403	rust	stories::programs_of_fights_do_the_same programs::entries::every_trigger_starts_what_the_server_starts	-
+mob program	fight	-	mprog_fight_trigger2	-	-	-	-	32400-32403	rust	stories::programs_of_fights_do_the_same programs::entries::every_trigger_starts_what_the_server_starts	-
+mob program	give	-	mprog_give_trigger2	-	-	-	-	3034 29522 32400-32403 36002 36018	rust	stories::gifts_do_the_same programs::entries::every_trigger_starts_what_the_server_starts	-
+mob program	greet	-	mprog_greet_trigger2	-	-	-	-	1800-1801 1807 1819 6811 6815 6817 18656	rust	programs::entries::every_trigger_starts_what_the_server_starts	-
+mob program	rand	-	mprog_random_trigger2	-	-	-	-	1807 32402-32403	rust	programs::entries::every_trigger_starts_what_the_server_starts	-
 mob program	speech	-	mprog_speech_trigger2	-	-	-	-	1807 6817 32127 32400-32403	rust	stories::programs_do_the_same programs::entries::every_trigger_starts_what_the_server_starts stories::programs_of_fights_do_the_same programs::generated::the_flag_game_is_the_same	-
 mob special	AGGRESSIVE	-	AGGRESSIVE	-	-	-	-	6610 6644	unobserved	-	-
 mob special	BreathWeapon	-	BreathWeapon	-	-	-	-	145 171 230 233 243 253 326 2020-2026 2041 2502 3670 5005 5405 6112 6609 6642 7040 8509 8513 9217 9418-9419 10062-10063 13719 13726 16620 20002 20016-20017 21020-21021 23071 25009 25504 29710 30032-30035 30301 30303 30455 31544 31730-31731 31733 32032 32309 32313	rust	procedures::each_kind_has_the_procedure_of_the_server procedures::each_kind_begins_as_in_the_server procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server spells::families::storms goes_round::a_breath_scares_those_who_are_there stories::fights_are_the_same	-
@@ -692,9 +692,9 @@ mob special	vampire	-	vampire	-	-	-	-	25002	unobserved	-	-
 mob special	warrior_guildmasters	-	warrior_guildmasters	-	-	-	-	33 37 3023	unobserved	-	-
 mob special	water_elemental	-	water_elemental	-	-	-	-	11 546 10075 16696 25010 31567	unobserved	-	-
 mob special	web_slinger	-	web_slinger	-	-	-	-	21111	unobserved	-	-
-object program	fight	-	oprog_fight_trigger	-	-	-	-	4	unobserved	-	-
-object program	remove	-	oprog_remove_trigger	-	-	-	-	4	unobserved	-	-
-object program	wear	-	oprog_wear_trigger	-	-	-	-	4	unobserved	-	-
+object program	fight	-	oprog_fight_trigger	-	-	-	-	4	rust	stories::programs_of_fights_do_the_same programs::entries::every_trigger_starts_what_the_server_starts	-
+object program	remove	-	oprog_remove_trigger	-	-	-	-	4	rust	stories::programs_of_fights_do_the_same programs::entries::every_trigger_starts_what_the_server_starts	-
+object program	wear	-	oprog_wear_trigger	-	-	-	-	4	rust	programs::entries::every_trigger_starts_what_the_server_starts	-
 object special	astral_berry	-	astral_berry	-	-	-	-	552	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
 object special	board	-	board	-	-	-	-	3092-3099 3225-3237 25102	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same boards::a_board_conforms_to_its_model_in_cpp boards::a_board_conforms_to_its_model_in_rust boards::said::everybody_reads_the_same_of_a_board port::a_message_stays_on_the_board	-
 object special	genie_lamp	-	genie_lamp	-	-	-	-	30052 30431-30438	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
@@ -702,16 +702,16 @@ object special	mirror	-	mirror	-	-	-	-	30041	rust	procedures::rooms_and_items_ha
 object special	obj_hero_ring	-	obj_hero_ring	-	-	-	-	3206	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::hero::the_ring_of_the_hero_goes_where_it_does_in_the_server	-
 object special	portal	-	portal	-	-	-	-	382-383	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
 object special	stones	-	stones	-	-	-	-	30042	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
-old mob program	act	-	mprog_act_trigger	-	-	-	-	160 699 2999 3016 3072-3073 5402 5404 5406-5412 5421 5423 5426 5429-5431 5436 5440 5443 5445 16701 18656 25000 32218-32219 32229 32307 32444 32575	unobserved	-	-
-old mob program	all_greet	-	mprog_greet_trigger	-	-	-	-	143 160-161 320 327 329 336-337 340-341 351 355 359 1184 3280 4131 5443 30031	unobserved	-	-
-old mob program	bribe	-	mprog_bribe_trigger	-	-	-	-	699 3016 3061 3065 3072-3073 5413 7500 18216 30007	unobserved	-	-
+old mob program	act	-	mprog_act_trigger	-	-	-	-	160 699 2999 3016 3072-3073 5402 5404 5406-5412 5421 5423 5426 5429-5431 5436 5440 5443 5445 16701 18656 25000 32218-32219 32229 32307 32444 32575	rust	programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	all_greet	-	mprog_greet_trigger	-	-	-	-	143 160-161 320 327 329 336-337 340-341 351 355 359 1184 3280 4131 5443 30031	rust	programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	bribe	-	mprog_bribe_trigger	-	-	-	-	699 3016 3061 3065 3072-3073 5413 7500 18216 30007	rust	stories::gifts_do_the_same programs::older::a_trigger_starts_each_or_the_first	-
 old mob program	death	-	mprog_death_trigger	-	-	-	-	5404-5405 5409 5411-5412 5417 5424 5436-5437 5443 5445-5446 30031 32124 32210 32222 32229 32436 32447 32574	rust	stories::programs_of_fights_do_the_same programs::older::a_trigger_starts_each_or_the_first stories::fights_are_the_same	-
-old mob program	entry	-	mprog_entry_trigger	-	-	-	-	4131	unobserved	-	-
-old mob program	fight	-	mprog_fight_trigger	-	-	-	-	113 143 147 150 320 355 581 721 1170 2020 3081 3160 3280-3282 3288 3300-3301 3303 3308 3505 5400-5415 5417 5424 5426 5429-5431 5435-5437 5439 5443 5445-5446 6601 7500 11001 12014 14005 16701 21017 30007 30030-30031 32210 32219-32220 32222 32228-32229 32307 32436-32438 32444 32447-32448 32574-32575	unobserved	-	-
-old mob program	give	-	mprog_give_trigger	-	-	-	-	336 359 699 3160	unobserved	-	-
-old mob program	greet	-	mprog_greet_trigger	-	-	-	-	2 113 150 699 721-722 1176 3000 3009 3016 3046 3065 3072-3074 3081 3170-3173 3281 3505 5400 5402 5404-5415 5417 5424 5426 5429-5431 5436 5439-5440 5445-5446 6601 7500 11001 12014 16700-16701 18506 21010 25000 30007 30030 30040 30471 32125 32200-32201 32210 32218-32220 32222 32228 32307 32432 32437 32444 32447-32448 32574	unobserved	-	-
-old mob program	health	-	mprog_health_trigger	-	-	-	-	4131 14005	unobserved	-	-
-old mob program	rand	-	mprog_random_trigger	-	-	-	-	1 6 150 699 1170 1176 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3281 3286 4006-4007 5400 5402-5403 5413 5415 5423 5426 9599 11001 14005 18216 21010 25000 30001 30003 30007 30030-30031 30471 32201 32220 32229	unobserved	-	-
+old mob program	entry	-	mprog_entry_trigger	-	-	-	-	4131	rust	programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	fight	-	mprog_fight_trigger	-	-	-	-	113 143 147 150 320 355 581 721 1170 2020 3081 3160 3280-3282 3288 3300-3301 3303 3308 3505 5400-5415 5417 5424 5426 5429-5431 5435-5437 5439 5443 5445-5446 6601 7500 11001 12014 14005 16701 21017 30007 30030-30031 32210 32219-32220 32222 32228-32229 32307 32436-32438 32444 32447-32448 32574-32575	rust	stories::programs_of_fights_do_the_same programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	give	-	mprog_give_trigger	-	-	-	-	336 359 699 3160	rust	stories::gifts_do_the_same programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	greet	-	mprog_greet_trigger	-	-	-	-	2 113 150 699 721-722 1176 3000 3009 3016 3046 3065 3072-3074 3081 3170-3173 3281 3505 5400 5402 5404-5415 5417 5424 5426 5429-5431 5436 5439-5440 5445-5446 6601 7500 11001 12014 16700-16701 18506 21010 25000 30007 30030 30040 30471 32125 32200-32201 32210 32218-32220 32222 32228 32307 32432 32437 32444 32447-32448 32574	rust	programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	health	-	mprog_health_trigger	-	-	-	-	4131 14005	rust	stories::programs_of_fights_do_the_same programs::older::a_trigger_starts_each_or_the_first	-
+old mob program	rand	-	mprog_random_trigger	-	-	-	-	1 6 150 699 1170 1176 2999-3000 3009 3015-3016 3046 3061 3065 3072-3074 3081 3160 3281 3286 4006-4007 5400 5402-5403 5413 5415 5423 5426 9599 11001 14005 18216 21010 25000 30001 30003 30007 30030-30031 30471 32201 32220 32229	rust	programs::older::a_trigger_starts_each_or_the_first	-
 old mob program	speech	-	mprog_speech_trigger	-	-	-	-	161 359 581 699 3015-3016 3074 3160 4008 5400 5402 5408 5415 5417 5421 5426 16700-16701 30007 32200	rust	stories::programs_do_the_same programs::older::a_trigger_starts_each_or_the_first stories::programs_of_fights_do_the_same	-
 old mob program	weather	-	mprog_weather_trigger	-	-	-	-	5408 5447	rust	calendar::a_player_sees_the_new_year_and_a_restart_keeps_it stories::commands_do_the_same calendar::a_lost_hour_24_is_noticed_although_the_date_is_right	-
 room program	command	-	rprog_command_trigger	-	-	-	-	1820 33300 33338 33396	rust	stories::programs_do_the_same programs::entries::every_trigger_starts_what_the_server_starts stories::whoever_is_purged_leaves_the_same programs::generated::the_flag_game_is_the_same	-
@@ -724,14 +724,14 @@ room special	clan_forger	-	clan_forger	-	-	-	-	9	rust	procedures::rooms_and_item
 room special	clan_restring_shop	-	clan_restring_shop	-	-	-	-	3195 10421 10517 10621 10656	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::clans::the_keeps_take_and_change_what_the_servers_do	-
 room special	dump	-	dump	-	-	-	-	1 3 3030 13547	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::counters::a_dump_thanks_as_the_servers_does	-
 room special	guild_bank	-	guild_bank	-	-	-	-	2637	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same treasury::the_treasury_conforms_to_its_model treasury::the_bank_of_the_guilds_loses_nothing	-
-room special	morgue_shops	-	morgue_shops	-	-	-	-	3031	unobserved	-	-
+room special	morgue_shops	-	morgue_shops	-	-	-	-	3031	rust	telling::counters::a_morgue_sells_what_the_servers_does	negative god-set corpse prices clamp to 0 gold instead of paying the buyer
 room special	pawnshop	-	pawnshop	-	-	-	-	2633	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same telling::counters::a_pawnshop_gives_what_the_servers_does	-
 room special	pet_shops	-	pet_shops	-	-	-	-	2631 13530	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same pets::nobody_buys_somebody_who_plays	-
 room special	pray_for_items	-	pray_for_items	-	-	-	-	3054	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::gateways_pets_and_wishes_do_the_same	-
 room special	storeroom	-	storeroom	-	-	-	-	363	rust	procedures::rooms_and_items_have_the_procedures_of_the_server stories::procedures_do_the_same	-
-zone program	arena	-	zprog_arena_trigger	-	-	-	-	16 142	unobserved	-	-
-zone program	death	-	zprog_death_trigger	-	-	-	-	16 142	unobserved	-	-
-zone program	track	-	zprog_track_trigger	-	-	-	-	11	unobserved	-	-
+zone program	arena	-	zprog_arena_trigger	-	-	-	-	16 142	rust	programs::entries::every_trigger_starts_what_the_server_starts programs::generated::the_flag_game_is_the_same	-
+zone program	death	-	zprog_death_trigger	-	-	-	-	16 142	rust	programs::entries::every_trigger_starts_what_the_server_starts programs::generated::the_flag_game_is_the_same	-
+zone program	track	-	zprog_track_trigger	-	-	-	-	11	rust	programs::entries::every_trigger_starts_what_the_server_starts programs::generated::the_flag_game_is_the_same	-
 zone reset	C	-	reset_zone	-	-	-	-	227 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
 zone reset	D	-	reset_zone	-	-	-	-	1945 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
 zone reset	E	-	reset_zone	-	-	-	-	3783 times	rust	zones::resets::zones_that_are_made_up_are_reset_as_in_the_original zones::resets::every_shipped_zone_is_reset_as_in_the_original	-
@@ -747,7 +747,7 @@ input	^old^new changes the last line	-	caret_fix	-	-	-	-	comm.c	rust	commands::b
 input	GMCP and telnet commands	-	gmcp_filter	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	taken out of the line (compat/0063-gmcp.patch)
 input	text editor	-	string_add	-	-	-	-	main.c	rust	session::the_line_editor_does_what_its_help_says session::the_last_line_of_whoever_hangs_up_is_written session::who_dies_while_writing_or_reading_is_done_with_it stories::comings_and_goings_are_the_same	-
 input	pager	-	show_string	-	-	-	-	main.c	rust	session::a_whole_text_leaves_the_pages_of_another session::logins_go_the_same_way session::what_waits_is_lost_when_a_connection_ends	-
-input	answer that something waits for	-	input_to	-	-	-	-	comm.c	unobserved	-	never: nothing calls it
+input	answer that something waits for	-	input_to	-	-	-	-	comm.c	retired	-	never: nothing calls it in C++
 input	frozen character	-	command_interpreter	-	-	-	-	interpreter.c: if(ch->freeze)	rust	commands::a_line_goes_the_same_way commands::whoever_may_not_use_a_command_reads_why	-
 input	' : ; need no space after them	-	command_interpreter	-	-	-	-	interpreter.c: *argument == ';'	rust	commands::a_line_goes_the_same_way	for ; see command ; (compat/0075-semicolon-think.patch)
 input	alias	-	command_interpreter	-	-	-	-	interpreter.c: ch->aliases->alias[index]	rust	commands::a_line_goes_the_same_way commands::an_alias_that_leads_to_itself_ends stories::commands_do_the_same	one level
@@ -810,7 +810,7 @@ timer	room that moves people	-	tele_event_proc	-	-	-	-	db.relate.c	rust	pulse::a
 timer	river	-	river_event_proc	-	-	-	-	db.relate.c	rust	stories::deaths_are_the_same stories::slayings_with_a_sounding_corpse_template goes_round::a_river_into_its_own_room_stands_still	-
 timer	zone reset	-	zone_update_proc	-	-	-	-	db.world.c	rust	zones::resets::both_servers_follow_the_model_of_zones zones::resets::every_shipped_zone_comes_back zones::resets::the_rust_server_wakes_a_zone_as_the_model_does stories::whoever_waits_goes_to_the_same_void	-
 timer	shutdown at a time	-	shutdown_func	-	-	-	-	act.wizard.c	rust	stories::the_game_ends_when_a_god_says_so	-
-timer	ident answer is late	-	ident_timeout	-	-	-	-	ident.c	unobserved	-	-
+timer	ident answer is late	-	ident_timeout	-	-	-	-	ident.c	retired	-	omitted: Rust server does not perform RFC 1413 ident lookups
 timer	fire trap	-	fire_trap	-	-	-	-	skills.c	rust	telling::together::spells_for_several_go_on_as_in_the_server	-
 timer	poison trap	-	poison_trap	-	-	-	-	skills.c	rust	telling::together::spells_for_several_go_on_as_in_the_server	-
 timer	sleep trap	-	sleep_trap	-	-	-	-	skills.c	rust	telling::together::spells_for_several_go_on_as_in_the_server stories::things_sound_from_the_same_pulse_on	-
@@ -822,7 +822,7 @@ timer	light aura	-	light_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_th
 timer	nova aura	-	nova_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
 timer	protection aura	-	protect_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
 timer	reflection aura	-	reflect_aura_event	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
-timer	aura of no known kind	-	error_aura_event	-	-	-	-	skills.c	unobserved	-	-
+timer	aura of no known kind	-	error_aura_event	-	-	-	-	skills.c	retired	-	unrepresentable: Rust uses typed enum Aura
 timer	charged elements	-	charge_elements_check	-	-	-	-	skills.c	rust	auras::an_aura_does_the_same_as_in_the_server	-
 timer	group attack	-	still_waiting	-	-	-	-	spell_events.c	rust	ambush::an_ambush_goes_as_in_the_server	-
 timer	probe	-	still_waiting	-	-	-	-	spell_events.c	rust	probing::two_psis_probe_as_in_the_server	-
@@ -856,11 +856,11 @@ client	GMCP Char.Vitals	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Vitals"	rust	stories
 client	GMCP Char.Name	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Name"	rust	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody stories::procedures_do_the_same	-
 client	GMCP Char.Died	-	gmcp_died	-	-	-	-	gmcp.c: "Char.Died"	rust	stories::deaths_are_the_same	-
 client	lost connection	-	close_socket	-	-	-	-	comm.c	rust	login::logins_conform stories::comings_and_goings_are_the_same session::logins_go_the_same_way session::what_waits_is_lost_when_a_connection_ends	-
-client	who list on the next port	-	whod_loop	-	-	-	-	main.c	unobserved	-	-
-client	ident lookup	-	ident_start	-	-	-	-	comm.c	unobserved	-	-
+client	who list on the next port	-	whod_loop	-	-	-	-	main.c	rust	pulse::whod::the_first_wait	-
+client	ident lookup	-	ident_start	-	-	-	-	comm.c	retired	-	omitted: Rust server does not perform RFC 1413 ident lookups
 client	web request refused	-	nanny	-	-	-	-	interpreter.c: '/'	rust	passwords::no_passwords_lets_names_in_and_keeps_the_passwords session::logins_go_the_same_way	-
 operator	SIGTERM, SIGINT, SIGHUP	-	hupsig	-	-	-	-	signals.c	rust	port::a_request_to_end_saves_everybody	shuts down (compat/0067-signal-safe-shutdown.patch)
 operator	SIGUSR2	-	shutdown_request	-	-	-	-	signals.c	rust	port::a_request_to_end_saves_everybody	shuts down (compat/0067-signal-safe-shutdown.patch)
 operator	SIGALRM	-	logsig	-	-	-	-	signals.c	rust	port::a_request_to_end_saves_everybody	only logged
-operator	15 minutes of CPU time without a pulse	-	checkpointing	-	-	-	-	signals.c	characterized	signals::a_crash_in_the_middle_of_the_log_saves_everybody	aborts, and so saves as in a crash
-operator	options	-	main	-	-	-	-	main.c: switch (*(argv[pos] + 1))	unobserved	-	l w x d a s p, b (compat/0005-bind-address.patch), n (compat/0060-no-passwords.patch)
+operator	15 minutes of CPU time without a pulse	-	checkpointing	-	-	-	-	signals.c	rust	port::a_server_that_hangs_ends signals::a_crash_in_the_middle_of_the_log_saves_everybody	aborts after 15 minutes of CPU time without a pulse
+operator	options	-	main	-	-	-	-	main.c: switch (*(argv[pos] + 1))	rust	world::a_world_is_only_what_its_files_say passwords::no_passwords_only_on_this_machine	l w x d a s p, b (compat/0005-bind-address.patch), n (compat/0060-no-passwords.patch)
