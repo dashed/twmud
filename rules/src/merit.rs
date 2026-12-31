@@ -63,8 +63,9 @@ pub fn same_merit(a: Merit, b: Merit) -> bool {
 }
 
 /// The best merit in a non-empty slice.
+#[allow(clippy::len_zero)]
 fn best_of(merits: &[Merit]) -> Option<Merit> {
-    if merits.is_empty() {
+    if merits.len() == 0 {
         return None;
     }
     let mut top = merits[0];
@@ -96,8 +97,11 @@ pub fn best_count(merits: &[Merit]) -> usize {
 
 /// The index of the `nth` (0-based) entry achieving the highest merit, or `None` if `merits` is
 /// empty or `nth >= best_count(merits)`.
+#[allow(clippy::question_mark)]
 pub fn best_at(merits: &[Merit], nth: usize) -> Option<usize> {
-    let top = best_of(merits)?;
+    let Some(top) = best_of(merits) else {
+        return None;
+    };
     let mut seen = 0;
     let mut i = 0;
     while i < merits.len() {

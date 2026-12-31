@@ -104,73 +104,71 @@ private theorem best_of_spec (merits : Slice Merit) :
       | none => merits.val = []
       | some top => top ∈ merits.val ∧ ∀ m ∈ merits.val, ¬ better m top ⦄ := by
   unfold best_of
-  step as ⟨b, hb⟩
-  cases b with
-  | true =>
-      simp only [ite_true, spec_ok]
-      exact hb.mp rfl
-  | false =>
-      simp only [Bool.false_eq_true, ite_false]
-      have hne : merits.val ≠ [] := fun h => Bool.false_ne_true (hb.mpr h)
-      have hpos : 0 < merits.val.length := List.length_pos_of_ne_nil hne
-      step as ⟨top0, htop0⟩
-      unfold best_of_loop
-      apply spec_bind
-        (show best_of_loop merits top0 1#usize
-          ⦃ top => top ∈ merits.val ∧ ∀ m ∈ merits.val, ¬ better m top ⦄ by
-          unfold best_of_loop
-          apply loop.spec_decr_nat (measure := fun (_, i) => merits.val.length - i.val)
-            (inv := fun (top, i) => 1 ≤ i.val ∧ i.val ≤ merits.val.length ∧ top ∈ merits.val ∧
-              ∀ j (hj : j < merits.val.length), j < i.val → ¬ better merits.val[j] top)
-          · rintro ⟨top, i⟩ ⟨h1, hle, hmem, hmax⟩
-            unfold best_of_loop.body
-            by_cases hlt : i < Slice.len merits
-            · simp only [hlt, ite_true]
-              have hilt : i.val < merits.val.length := by scalar_tac
-              step as ⟨m, hm⟩
-              apply spec_bind (is_better_spec m top)
-              intro okb hokb
-              cases okb with
-              | true =>
-                  simp only [ite_true, bind_ok]
-                  step as ⟨i2, hi2⟩
-                  have hbm : better m top := hokb.mp rfl
-                  refine ⟨by scalar_tac, by scalar_tac, ?_, ?_, by scalar_tac⟩
-                  · rw [hm]; exact List.getElem_mem hilt
-                  · intro j hj jlt hbj
-                    by_cases jlt' : j < i.val
-                    · exact hmax j hj jlt' (better_trans hbj hbm)
-                    · have jeq : j = i.val := by scalar_tac
-                      subst jeq
-                      rw [← hm] at hbj
-                      exact better_irrefl m hbj
-              | false =>
-                  simp only [Bool.false_eq_true, ite_false, bind_ok]
-                  step as ⟨i2, hi2⟩
-                  have hnbm : ¬ better m top := fun h => Bool.false_ne_true (hokb.mpr h)
-                  refine ⟨by scalar_tac, by scalar_tac, hmem, ?_, by scalar_tac⟩
-                  intro j hj jlt
+  by_cases hempty : Slice.len merits = 0#usize
+  · simp only [hempty, ite_true, spec_ok]
+    have hlen : merits.val.length = 0 := by scalar_tac
+    exact List.eq_nil_of_length_eq_zero hlen
+  · simp only [hempty, ite_false]
+    have hpos : 0 < merits.val.length := by
+      have : (Slice.len merits).val ≠ 0 := fun h => hempty (UScalar.eq_of_val_eq (by simpa using h))
+      scalar_tac
+    step as ⟨top0, htop0⟩
+    apply spec_bind
+      (show best_of_loop merits top0 1#usize
+        ⦃ top => top ∈ merits.val ∧ ∀ m ∈ merits.val, ¬ better m top ⦄ by
+        unfold best_of_loop
+        apply loop.spec_decr_nat (measure := fun (_, i) => merits.val.length - i.val)
+          (inv := fun (top, i) => 1 ≤ i.val ∧ i.val ≤ merits.val.length ∧ top ∈ merits.val ∧
+            ∀ j (hj : j < merits.val.length), j < i.val → ¬ better merits.val[j] top)
+        · rintro ⟨top, i⟩ ⟨h1, hle, hmem, hmax⟩
+          unfold best_of_loop.body
+          by_cases hlt : i < Slice.len merits
+          · simp only [hlt, ite_true]
+            have hilt : i.val < merits.val.length := by scalar_tac
+            step as ⟨m, hm⟩
+            apply spec_bind (is_better_spec m top)
+            intro okb hokb
+            cases okb with
+            | true =>
+                simp only [ite_true, bind_ok]
+                step as ⟨i2, hi2⟩
+                have hbm : better m top := hokb.mp rfl
+                refine ⟨by scalar_tac, by scalar_tac, ?_, ?_, by scalar_tac⟩
+                · rw [hm]; exact List.getElem_mem hilt
+                · intro j hj jlt hbj
                   by_cases jlt' : j < i.val
-                  · exact hmax j hj jlt'
+                  · exact hmax j hj jlt' (better_trans hbj hbm)
                   · have jeq : j = i.val := by scalar_tac
                     subst jeq
-                    rw [← hm]
-                    exact hnbm
-            · simp only [hlt, ite_false, spec_ok]
-              have hieq : i.val = merits.val.length := by scalar_tac
-              refine ⟨hmem, fun m hm => ?_⟩
-              rcases List.mem_iff_getElem.mp hm with ⟨j, hj, rfl⟩
-              exact hmax j hj (by omega)
-          · refine ⟨by decide, by scalar_tac, ?_, ?_⟩
-            · rw [htop0]; exact List.getElem_mem hpos
-            · intro j hj jlt
-              have hj0 : j = 0 := by scalar_tac
-              subst hj0
-              rw [← htop0]
-              exact better_irrefl top0)
-      intro top htop
-      simp only [spec_ok]
-      exact htop
+                    rw [← hm] at hbj
+                    exact better_irrefl m hbj
+            | false =>
+                simp only [Bool.false_eq_true, ite_false, bind_ok]
+                step as ⟨i2, hi2⟩
+                have hnbm : ¬ better m top := fun h => Bool.false_ne_true (hokb.mpr h)
+                refine ⟨by scalar_tac, by scalar_tac, hmem, ?_, by scalar_tac⟩
+                intro j hj jlt
+                by_cases jlt' : j < i.val
+                · exact hmax j hj jlt'
+                · have jeq : j = i.val := by scalar_tac
+                  subst jeq
+                  rw [← hm]
+                  exact hnbm
+          · simp only [hlt, ite_false, spec_ok]
+            have hieq : i.val = merits.val.length := by scalar_tac
+            refine ⟨hmem, fun m hm => ?_⟩
+            rcases List.mem_iff_getElem.mp hm with ⟨j, hj, rfl⟩
+            exact hmax j hj (by omega)
+        · refine ⟨by decide, by scalar_tac, ?_, ?_⟩
+          · rw [htop0]; exact List.getElem_mem hpos
+          · intro j hj jlt
+            have hj0 : j = 0 := by scalar_tac
+            subst hj0
+            rw [← htop0]
+            exact better_irrefl top0)
+    intro top htop
+    simp only [spec_ok]
+    exact htop
 
 private theorem filter_count_pos {α : Type} [DecidableEq α] {l : List α} {x : α} (hx : x ∈ l) :
     0 < (l.filter (fun m => decide (m = x))).length := by
@@ -245,13 +243,10 @@ private theorem best_at_spec (merits : Slice Merit) (nth : Std.Usize) :
   intro o ho
   cases o with
   | none =>
-      simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
-        core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual,
-        bind_ok, spec_ok]
+      simp only [spec_ok]
       exact Or.inl ho
   | some top =>
       rcases ho with ⟨hmem, hmax⟩
-      simp only [core.option.Option.Insts.CoreOpsTry_traitTry.branch, bind_ok]
       unfold best_at_loop
       apply loop.spec_decr_nat (measure := fun (_, i) => merits.val.length - i.val)
         (inv := fun (seen, i) => i.val ≤ merits.val.length ∧ seen.val ≤ i.val ∧ seen.val ≤ nth.val ∧

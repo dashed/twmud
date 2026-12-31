@@ -13201,8 +13201,8 @@ def merit.best_of_loop
  -/
 def merit.best_of
   (merits : Slice merit.Merit) : Result (Option merit.Merit) := do
-  let b ← core.slice.Slice.is_empty merits
-  if b
+  let i := Slice.len merits
+  if i = 0#usize
   then ok none
   else
     let top ← Slice.index_usize merits 0#usize
@@ -13299,13 +13299,9 @@ def merit.best_at
   Result (Option Std.Usize)
   := do
   let o ← merit.best_of merits
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    merit.best_at_loop merits nth val 0#usize 0#usize
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      Std.Usize residual
+  match o with
+  | none => ok none
+  | some top => merit.best_at_loop merits nth top 0#usize 0#usize
 
 /-- [rules::morals::FAR]
 
