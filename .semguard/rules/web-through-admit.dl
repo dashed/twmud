@@ -1,0 +1,14 @@
+% Every `tw web` HTTP response passes through `admit` (`respond_admitted` or `refuse`),
+% and every WebSocket game session passes through `admit_game` (`Server::upgrade`) (B3).
+bad(From, File, Line) :- ref(From, "tw::web::respond", Kind, File, Line), Kind != "use",
+  From != "tw::web::respond_admitted", From != "tw::web::refuse".
+bad(From, File, Line) :- ref(From, "tw::web::play", Kind, File, Line), Kind != "use",
+  From != "tw::web::Server::upgrade".
+bad(From, File, Line) :- ref(From, "tw::web::Admitted", Kind, File, Line), Kind != "use",
+  From != "tw::web::Guard::admit_request",
+  From != "tw::web::respond_admitted",
+  From != "tw::web::Server::upgrade".
+bad(From, File, Line) :- ref(From, "tw::web::AdmittedGame", Kind, File, Line), Kind != "use",
+  From != "tw::web::Guard::admit_game_witness",
+  From != "tw::web::play".
+bad(From, File, Line), ships(From, "tw")
