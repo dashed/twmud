@@ -301,32 +301,313 @@ jobs:
           retention-days: 7
 
   image:
-    name: Container image (build, play)
+    name: Container image (build once, smoke)
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+    outputs:
+      config_id: ${{ steps.candidate.outputs.config_id }}
+      archive_sha256: ${{ steps.candidate.outputs.archive_sha256 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: container/smoke.sh
-      - run: GAME=thievesworld container/smoke.sh thieves-world:smoke-cpp
-      # What `publish` pushes is the image that was played on, not another build of it.
-      - if: github.ref == 'refs/heads/main'
-        run: docker save thieves-world:smoke | zstd -T0 -o image.tar.zst
+      # Build the Linux standalone Rust candidate once, save its immutable archive, and smoke-test
+      # that exact loaded image ID. Rehearsal and promotion reuse this same archive without rebuilding.
+      - name: Build single Linux Rust candidate and retain immutable archive
+        id: candidate
+        run: |
+          docker build --build-arg "REVISION=$GITHUB_SHA" --tag thieves-world:smoke .
+          CONFIG_ID=$(docker image inspect --format '{{.Id}}' thieves-world:smoke)
+          [[ $CONFIG_ID =~ ^sha256:[0-9a-f]{64}$ ]]
+          mkdir -p "$RUNNER_TEMP/candidate"
+          docker save "$CONFIG_ID" | zstd -T0 -o "$RUNNER_TEMP/candidate/image.tar.zst"
+          ARCHIVE_SHA="sha256:$(sha256sum "$RUNNER_TEMP/candidate/image.tar.zst" | awk '{print $1}')"
+          cat > "$RUNNER_TEMP/candidate/candidate.tsv" <<EOF
+          commit	$GITHUB_SHA
+          run_id	$GITHUB_RUN_ID
+          run_attempt	$GITHUB_RUN_ATTEMPT
+          config_id	$CONFIG_ID
+          archive_sha256	$ARCHIVE_SHA
+          EOF
+          echo "config_id=$CONFIG_ID" >> "$GITHUB_OUTPUT"
+          echo "archive_sha256=$ARCHIVE_SHA" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/candidate/candidate.tsv"
+      - name: Smoke-test the retained Linux Rust candidate without rebuilding
+        run: container/smoke.sh --loaded "${{ steps.candidate.outputs.config_id }}"
+      - name: Smoke-test C++ reference build separately
+        run: GAME=thievesworld container/smoke.sh thieves-world:smoke-cpp
       - if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
-          path: image.tar.zst
+          path: ${{ runner.temp }}/candidate
           compression-level: 0
-          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
-  # The only job that may write anything, so it runs none of this repository's code.
-  publish:
-    name: Publish the container image
-    needs: [guarantees, rust, server, image, models, proofs, lean, lean-savefile, lean-can-fail, conformance, evidence]
+  rehearsal-linux:
+    name: Rehearsal on Linux (11 phases, same candidate)
+    needs: [image]
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install zstd if needed
+        run: command -v zstd >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq zstd)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/candidate
+      - name: Rehearse the retained Linux candidate against C++ rollback reference
+        run: |
+          CAND_ARCHIVE="$RUNNER_TEMP/candidate/image.tar.zst"
+          EXPECTED_CFG="${{ needs.image.outputs.config_id }}"
+          EXPECTED_SHA="${{ needs.image.outputs.archive_sha256 }}"
+          ACTUAL_SHA="sha256:$(sha256sum "$CAND_ARCHIVE" | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          LOADED=$(zstd -dc "$CAND_ARCHIVE" | docker load)
+          echo "$LOADED"
+          test "$(docker image inspect --format '{{.Id}}' "$EXPECTED_CFG")" = "$EXPECTED_CFG"
+          docker build -q --build-arg REVISION="$GITHUB_SHA" --build-arg GAME=thievesworld --tag tw-ref .
+          REF_ID=$(docker image inspect --format '{{.Id}}' tw-ref)
+          OUT="$RUNNER_TEMP/rehearsal-linux"
+          REHEARSE_ARCHIVE="$CAND_ARCHIVE" container/smoke.sh --rehearse "$REF_ID" "$EXPECTED_CFG" "$OUT"
+          cmp -s "$CAND_ARCHIVE" "$OUT/package/image.tar.zst"
+          cat "$OUT/logs/played.tsv"
+          cat "$OUT/timing-logs/receipts/played.tsv"
+          mkdir -p "$RUNNER_TEMP/linux-logs"
+          cp -a "$OUT/logs" "$RUNNER_TEMP/linux-logs/rehearsal"
+          cp -a "$OUT/timing-logs/receipts" "$RUNNER_TEMP/linux-logs/timing"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-linux-package
+          path: ${{ runner.temp }}/rehearsal-linux/package
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-linux-logs
+          path: ${{ runner.temp }}/linux-logs
+          retention-days: 7
+
+  rehearsal-macos:
+    name: Rehearsal on macOS (2 phases + models/tw/docs)
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: Get pinned Z3 4.8.12 for macOS (matching Ubuntu 24.04 CI)
+        env:
+          Z3_VERSION: 4.8.12
+          Z3_ARCHIVE: z3-4.8.12-x64-osx-10.15.7
+          Z3_SHA256: a1f6ef3c99456147c4d3f2652dc6bc90951c4ab3fe7741a255eb794f0ab8938c
+        run: |
+          archive="$RUNNER_TEMP/$Z3_ARCHIVE.zip"
+          curl -fsSL --retry 3 --retry-all-errors -o "$archive" \
+            "https://github.com/Z3Prover/z3/releases/download/z3-$Z3_VERSION/$Z3_ARCHIVE.zip"
+          printf '%s  %s\n' "$Z3_SHA256" "$archive" | shasum -a 256 --check --quiet
+          unzip -q "$archive" -d "$RUNNER_TEMP/z3"
+          echo "$RUNNER_TEMP/z3/$Z3_ARCHIVE/bin" >> "$GITHUB_PATH"
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - name: Build packaged macOS binaries and run 2-phase rehearsal
+        run: |
+          cargo build --release --locked -p tw -p server
+          PKG="$RUNNER_TEMP/macos-package"
+          mkdir -p "$PKG/macos"
+          cp target/release/tw "$PKG/macos/tw"
+          cp target/release/server "$PKG/macos/server"
+          chmod 755 "$PKG/macos/tw" "$PKG/macos/server"
+          conformance/rehearse-macos.sh "$PKG" "$RUNNER_TEMP/rehearsal-macos"
+          cat "$RUNNER_TEMP/rehearsal-macos/logs/played.tsv"
+      - name: Run macOS models, charts, tw, doc-tests, play, and gmcp
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          LOGS="$RUNNER_TEMP/macos-logs"
+          mkdir -p "$LOGS"
+          cp -a "$RUNNER_TEMP/rehearsal-macos/logs" "$LOGS/rehearsal"
+          EVID="$LOGS/evidence"
+          conformance/start-logs.sh "$EVID"
+          { spock --version; everystate --version; } |
+            awk '{ print "tool\t" $1 "\t" $2 }' | tee "$EVID/tools.tsv"
+          conformance/log-models.sh "$EVID/models.jsonl" ||
+            { spock check spec --quiet; exit 1; }
+          spec/check-charts.sh | tee "$EVID/charts.tsv"
+          node --test --test-reporter=tap runner/tests/page.test.mjs |
+            tee "$EVID/page.test.mjs.tap"
+          conformance/log-tests.sh "$EVID/tw.txt" \
+            cargo test -p tw --locked --no-fail-fast
+          conformance/doc-tests.sh | tee "$EVID/doc-tests.txt"
+          cargo run --locked -- build
+          conformance/log-tests.sh "$EVID/play.txt" \
+            cargo test -p tw --locked --test play -- --ignored
+          conformance/log-tests.sh "$EVID/gmcp.txt" \
+            cargo test -p tw --locked --test gmcp -- --ignored
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-package
+          path: ${{ runner.temp }}/macos-package/macos
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-logs
+          path: ${{ runner.temp }}/macos-logs
+          retention-days: 7
+
+  rehearsal-macos-conformance:
+    name: Conformance on macOS (${{ matrix.part }} of 4)
+    if: ${{ github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: |
+          brew install bash
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - name: Start the logs for the evidence job
+        run: conformance/start-logs.sh "$RUNNER_TEMP/evidence"
+      - name: Note the versions of the model checkers
+        run: |
+          { spock --version; everystate --version; } |
+            awk '{ print "tool\t" $1 "\t" $2 }' | tee "$RUNNER_TEMP/evidence/tools.tsv"
+      - run: cargo build --locked -p server -p tw && cargo test -p conformance --locked --no-run
+      - name: Run conformance shard on macOS
+        env:
+          TMPDIR: ${{ runner.temp }}
+          RUST_TEST_THREADS: "1"
+        run: >
+          conformance/log-tests.sh "$RUNNER_TEMP/evidence/suite.txt"
+          conformance/suite-part.sh ${{ matrix.part }} 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-conformance-${{ matrix.part }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  verdict:
+    name: Combined release verdict (Linux + macOS)
+    needs: [guarantees, rust, server, image, models, proofs, lean, lean-savefile, lean-can-fail, conformance, evidence, rehearsal-linux, rehearsal-macos, rehearsal-macos-conformance]
     if: >-
       success() && github.ref == 'refs/heads/main' &&
       needs.guarantees.result == 'success' && needs.guarantees.outputs.checked == github.sha
+    outputs:
+      verdict: ${{ steps.judge.outputs.verdict }}
+      config_id: ${{ steps.judge.outputs.config_id }}
+      archive_sha256: ${{ steps.judge.outputs.archive_sha256 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: evidence
+          path: ${{ runner.temp }}/ci-evidence
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-linux-package
+          path: ${{ runner.temp }}/package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-macos-package
+          path: ${{ runner.temp }}/package/macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-linux-logs
+          path: ${{ runner.temp }}/linux-logs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-macos-logs
+          path: ${{ runner.temp }}/macos-logs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rehearsal-macos-conformance-*
+          path: ${{ runner.temp }}/macos-conformance
+      - name: Judge combined Linux + macOS evidence and bind promotion verdict
+        id: judge
+        run: |
+          EXPECTED_CFG="${{ needs.image.outputs.config_id }}"
+          EXPECTED_SHA="${{ needs.image.outputs.archive_sha256 }}"
+          # Verify rehearsed package archive is byte-identical to the single retained candidate archive.
+          cmp -s "$RUNNER_TEMP/candidate/image.tar.zst" "$RUNNER_TEMP/package/image.tar.zst"
+          ACTUAL_SHA="sha256:$(sha256sum "$RUNNER_TEMP/package/image.tar.zst" | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          chmod 755 "$RUNNER_TEMP"/package/linux/* "$RUNNER_TEMP"/package/macos/*
+          cargo run -q -p conformance --locked --bin evidence -- \
+            --rehearsal "$RUNNER_TEMP/package" \
+            "$RUNNER_TEMP"/ci-evidence/*/ \
+            "$RUNNER_TEMP/linux-logs/rehearsal" \
+            "$RUNNER_TEMP/linux-logs/timing" \
+            "$RUNNER_TEMP/macos-logs/rehearsal" \
+            "$RUNNER_TEMP/macos-logs/evidence" \
+            "$RUNNER_TEMP"/macos-conformance/rehearsal-macos-conformance-* \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/verdict"
+          cat > "$RUNNER_TEMP/verdict/promotion-verdict.tsv" <<EOF
+          commit	$GITHUB_SHA
+          run_id	$GITHUB_RUN_ID
+          run_attempt	$GITHUB_RUN_ATTEMPT
+          config_id	$EXPECTED_CFG
+          archive_sha256	$EXPECTED_SHA
+          verdict	pass
+          EOF
+          echo "verdict=pass" >> "$GITHUB_OUTPUT"
+          echo "config_id=$EXPECTED_CFG" >> "$GITHUB_OUTPUT"
+          echo "archive_sha256=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promotion-verdict
+          path: ${{ runner.temp }}/verdict
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 90
+
+  # The only job that may write anything, so it runs none of this repository's code.
+  # Promotes the single built-once Linux candidate ONLY after ordinary CI AND the combined
+  # Linux/macOS release verdict pass for the exact same commit, archive digest, and config ID.
+  publish:
+    name: Promote the rehearsed container image
+    needs: [guarantees, evidence, verdict]
+    if: >-
+      success() && github.ref == 'refs/heads/main' &&
+      needs.guarantees.result == 'success' && needs.guarantees.outputs.checked == github.sha &&
+      needs.evidence.result == 'success' &&
+      needs.verdict.result == 'success' && needs.verdict.outputs.verdict == 'pass'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -335,15 +616,61 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: promotion-verdict
+          path: ${{ runner.temp }}/verdict
       - env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/thieves-world:${{ github.sha }}
           TOKEN: ${{ github.token }}
+          EXPECTED_CFG: ${{ needs.verdict.outputs.config_id }}
+          EXPECTED_SHA: ${{ needs.verdict.outputs.archive_sha256 }}
         run: |
-          zstd -dc image.tar.zst | docker load
-          docker tag thieves-world:smoke "$IMAGE"
+          field() { awk -F'\t' -v k="$1" '$1 == k { print $2 }' "$2"; }
+          CAND="$RUNNER_TEMP/candidate/candidate.tsv"
+          VERD="$RUNNER_TEMP/verdict/promotion-verdict.tsv"
+          ARCHIVE="$RUNNER_TEMP/candidate/image.tar.zst"
+          test -s "$CAND" && test -s "$VERD" && test -s "$ARCHIVE"
+
+          # Verify verdict and candidate match this commit, run_id, archive digest, and config ID.
+          test "$(field verdict "$VERD")" = pass
+          test "$(field commit "$CAND")" = "$GITHUB_SHA"
+          test "$(field commit "$VERD")" = "$GITHUB_SHA"
+          test "$(field run_id "$CAND")" = "$GITHUB_RUN_ID"
+          test "$(field run_id "$VERD")" = "$GITHUB_RUN_ID"
+          test "$(field archive_sha256 "$CAND")" = "$EXPECTED_SHA"
+          test "$(field archive_sha256 "$VERD")" = "$EXPECTED_SHA"
+          test "$(field config_id "$CAND")" = "$EXPECTED_CFG"
+          test "$(field config_id "$VERD")" = "$EXPECTED_CFG"
+
+          # Verify the downloaded archive bytes and loaded Docker image config ID match.
+          ACTUAL_SHA="sha256:$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          LOADED=$(zstd -dc "$ARCHIVE" | docker load)
+          echo "$LOADED"
+          LOADED_ID=$(docker image inspect --format '{{.Id}}' "$EXPECTED_CFG")
+          test "$LOADED_ID" = "$EXPECTED_CFG"
+
+          # Tag and push the verified immutable candidate image.
+          docker tag "$EXPECTED_CFG" "$IMAGE"
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
           docker push "$IMAGE"
-          docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+          REPO_DIGEST=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+
+          # Verify the promoted registry manifest identifies the exact tested Docker config ID.
+          MANIFEST_CFG=$(docker buildx imagetools inspect --raw "$REPO_DIGEST" | jq -r '.config.digest // empty')
+          test "$MANIFEST_CFG" = "$EXPECTED_CFG"
+
+          {
+            echo "### Promoted Release Candidate"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Workflow run / attempt: \`$GITHUB_RUN_ID\` / \`$GITHUB_RUN_ATTEMPT\`"
+            echo "- Tested archive digest (\`image.tar.zst\`): \`$EXPECTED_SHA\`"
+            echo "- Tested Docker image config ID: \`$EXPECTED_CFG\`"
+            echo "- Promoted registry manifest digest: \`$REPO_DIGEST\`"
+            echo "- Registry manifest \`.config.digest\`: \`$MANIFEST_CFG\` (matches tested config ID)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   models:
     name: Models (spock, everystate)

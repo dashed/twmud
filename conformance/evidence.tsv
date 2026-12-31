@@ -2384,6 +2384,7 @@ evidence	live	suite	assurance::whatever_is_in_rules_has_a_proof	ok	any
 evidence	live	suite	evidence::a_log_that_breaks_off_shows_nothing_new	ok	any
 evidence	live	suite	evidence::a_mac_knows_what_linux_has_shown	ok	any
 evidence	live	suite	evidence::a_rehearsal_needs_the_package_that_was_played	ok	any
+evidence	live	suite	evidence::promotion_requires_matching_verdict_and_candidate	ok	any
 evidence	live	suite	evidence::a_new_test_needs_no_entry	ok	any
 evidence	live	suite	evidence::a_spec_drives_both_servers_or_says_why_not	ok	any
 evidence	live	suite	evidence::logs_are_read	ok	any

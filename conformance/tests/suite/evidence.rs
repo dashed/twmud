@@ -1871,3 +1871,203 @@ fn models(spec: &str) -> BTreeMap<String, Model> {
     }
     models
 }
+
+/// Promotion accepts only the exact retained Linux candidate that passed the combined Linux/macOS
+/// verdict for the same commit and workflow run. A substituted archive or image config, a missing
+/// platform result, a failed or missing verdict, or a result from another candidate must all block
+/// promotion, while retrying promotion of the same verified candidate keeps the same image.
+#[test]
+fn promotion_requires_matching_verdict_and_candidate() {
+    use conformance::evidence::promotion::{Candidate, Verdict, verify_promotion};
+
+    let commit = "782b733aa63487e1a617a1917b281b6cdd00cac6";
+    let other_commit = "8bac0b8f16912c1fba16448a828a568e393a5e06";
+    let run_id = "52979031225";
+    let config_id = "sha256:cc3abed799730000000000000000000000000000000000000000000000000001";
+    let other_config = "sha256:f54f5d65d4390000000000000000000000000000000000000000000000000002";
+    let archive_sha = "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+    let other_archive = "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+
+    let candidate_tsv = format!(
+        "commit\t{commit}\nrun_id\t{run_id}\nrun_attempt\t1\nconfig_id\t{config_id}\narchive_sha256\t{archive_sha}\n"
+    );
+    let verdict_tsv = format!(
+        "commit\t{commit}\nrun_id\t{run_id}\nrun_attempt\t1\nconfig_id\t{config_id}\narchive_sha256\t{archive_sha}\nverdict\tpass\n"
+    );
+    let candidate = Candidate::parse(&candidate_tsv).unwrap();
+    let verdict = Verdict::parse(&verdict_tsv).unwrap();
+
+    // Positive path: matching commit, run_id, archive digest, loaded Docker config ID, and pushed
+    // registry manifest config digest.
+    assert_eq!(
+        verify_promotion(
+            commit,
+            run_id,
+            &candidate,
+            Some(&verdict),
+            archive_sha,
+            config_id,
+            config_id,
+        ),
+        Ok(())
+    );
+
+    // Retry of the same verified candidate (attempt 2, same commit/run_id/archive/config) keeps
+    // the exact same image.
+    let retry_verdict = Verdict {
+        run_attempt: "2".into(),
+        ..verdict.clone()
+    };
+    assert_eq!(
+        verify_promotion(
+            commit,
+            run_id,
+            &candidate,
+            Some(&retry_verdict),
+            archive_sha,
+            config_id,
+            config_id,
+        ),
+        Ok(())
+    );
+
+    // Missing verdict blocks promotion.
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        None,
+        archive_sha,
+        config_id,
+        config_id,
+    )
+    .unwrap_err();
+    assert!(err.contains("missing combined release verdict"), "{err}");
+
+    // Failed verdict blocks promotion.
+    let failed = Verdict {
+        verdict: "fail".into(),
+        ..verdict.clone()
+    };
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&failed),
+        archive_sha,
+        config_id,
+        config_id,
+    )
+    .unwrap_err();
+    assert!(err.contains("not pass"), "{err}");
+
+    // Substituted archive bytes block promotion.
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&verdict),
+        other_archive,
+        config_id,
+        config_id,
+    )
+    .unwrap_err();
+    assert!(err.contains("substituted image archive"), "{err}");
+
+    // Substituted loaded Docker config ID blocks promotion.
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&verdict),
+        archive_sha,
+        other_config,
+        other_config,
+    )
+    .unwrap_err();
+    assert!(err.contains("substituted Docker image"), "{err}");
+
+    // Substituted registry manifest config digest blocks promotion verification.
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&verdict),
+        archive_sha,
+        config_id,
+        other_config,
+    )
+    .unwrap_err();
+    assert!(err.contains("registry manifest config digest"), "{err}");
+
+    // Result from another candidate (different run_id or different commit or different config).
+    let other_run = Verdict {
+        run_id: "99999999999".into(),
+        ..verdict.clone()
+    };
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&other_run),
+        archive_sha,
+        config_id,
+        config_id,
+    )
+    .unwrap_err();
+    assert!(err.contains("another candidate run"), "{err}");
+
+    let other_rev = Verdict {
+        commit: other_commit.into(),
+        ..verdict.clone()
+    };
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&other_rev),
+        archive_sha,
+        config_id,
+        config_id,
+    )
+    .unwrap_err();
+    assert!(err.contains("commit mismatch"), "{err}");
+
+    let other_cfg_verdict = Verdict {
+        config_id: other_config.into(),
+        ..verdict.clone()
+    };
+    let err = verify_promotion(
+        commit,
+        run_id,
+        &candidate,
+        Some(&other_cfg_verdict),
+        archive_sha,
+        config_id,
+        config_id,
+    )
+    .unwrap_err();
+    assert!(err.contains("image config ID does not match"), "{err}");
+
+    // Missing platform result (macOS absent) blocks the combined rehearsal verdict itself.
+    let dir = scratch("promotion-missing-platform");
+    fs::create_dir_all(dir.join("linux")).unwrap();
+    fs::create_dir_all(dir.join("macos")).unwrap();
+    fs::write(dir.join("linux/tw"), b"linux-tw").unwrap();
+    fs::write(dir.join("linux/server"), b"linux-rust-server").unwrap();
+    fs::write(dir.join("linux/thievesworld"), b"linux-cpp-server").unwrap();
+    fs::write(dir.join("image.tar.zst"), b"candidate-archive").unwrap();
+    fs::write(dir.join("rollback.tar.zst"), b"rollback-archive").unwrap();
+    fs::write(dir.join("macos/tw"), b"macos-tw").unwrap();
+    fs::write(dir.join("macos/server"), b"macos-rust-server").unwrap();
+    let needs = list();
+    let rows = conformance::inventory::list();
+    let linux_only = vec![(On::Linux, whole(&needs, On::Linux))];
+    let (problems, _) =
+        conformance::evidence::rehearsal::review(&dir, commit, &rows, &needs, &linux_only).unwrap();
+    assert!(
+        problems.iter().any(|p| p == "no macos rehearsal"),
+        "{problems:?}"
+    );
+    fs::remove_dir_all(&dir).unwrap();
+}

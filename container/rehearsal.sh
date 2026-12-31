@@ -56,7 +56,15 @@ prepare_rehearsal() {
   rehearsal=$(realpath -- "$rehearsal")
   package=$rehearsal/package
   mkdir -p "$package/linux"
-  archive_game "$trial" "$package/image.tar.zst"
+  if [[ -n ${REHEARSE_ARCHIVE:-} ]]; then
+    [[ -s $REHEARSE_ARCHIVE ]] || { echo "REHEARSE_ARCHIVE missing or empty: $REHEARSE_ARCHIVE" >&2; exit 1; }
+    local loaded
+    loaded=$(zstd -dc "$REHEARSE_ARCHIVE" | docker load)
+    [[ $loaded == "Loaded image ID: $trial" || $loaded == "Loaded image: $trial" ]]
+    cp -- "$REHEARSE_ARCHIVE" "$package/image.tar.zst"
+  else
+    archive_game "$trial" "$package/image.tar.zst"
+  fi
   archive_game "$image" "$package/rollback.tar.zst"
   archive=$(sha256sum < "$package/image.tar.zst")
   archive=${archive%% *}
