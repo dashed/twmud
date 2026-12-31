@@ -753,8 +753,8 @@ fn a_spell_is_answered_and_other_names_differ() {
 }
 
 /// Patch 0146.
+#[cfg(target_os = "linux")]
 #[test]
-#[cfg_attr(not(target_os = "linux"), ignore = "linux only")]
 fn programs_stay_inside_their_buffers() {
     let speech = |lines: &str| {
         guard(&format!(
