@@ -1,0 +1,12 @@
+--- a/src/phrase.rs
++++ b/src/phrase.rs
+@@ -36,8 +36,7 @@
+     }
+     let byte = text[at];
+     match source {
+-        Source::Typed => Some((Sign::Byte(byte), at + 1)),
+-        Source::Coded => {
++        Source::Typed | Source::Coded => {
+             if byte != b'$' || text.len() - at < 2 {
+                 return Some((Sign::Byte(byte), at + 1));
+             }

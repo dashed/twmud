@@ -1,0 +1,17 @@
+--- a/src/web.rs
++++ b/src/web.rs
+@@ -106,13 +106,7 @@
+         return Err(Refusal::Origin);
+     }
+     match mode {
+-        Mode::Local => {
+-            if credentials.token_matches {
+-                Ok(())
+-            } else {
+-                Err(Refusal::Token)
+-            }
+-        }
++        Mode::Local => Ok(()),
+         Mode::Proxied => {
+             if credentials.has_user {
+                 Ok(())
