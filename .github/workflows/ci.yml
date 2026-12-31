@@ -308,7 +308,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: container/smoke.sh
-      - run: RULES=rust container/smoke.sh thieves-world:smoke-rust
+      - run: GAME=thievesworld container/smoke.sh thieves-world:smoke-cpp
       # What `publish` pushes is the image that was played on, not another build of it.
       - if: github.ref == 'refs/heads/main'
         run: docker save thieves-world:smoke | zstd -T0 -o image.tar.zst
