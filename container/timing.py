@@ -252,6 +252,30 @@ def report(parent):
         b["preparation_minus_clean_ms"] = b["preparation_ms"] - a["preparation_ms"]
     assert rows["clean"]["reference"]["image"] != rows["clean"]["candidate"]["image"]
     assert rows["recovery"]["seed"] > rows["clean"]["seed"]
+    rows["workload"] = {
+        "watchers": list(WATCH),
+        "writers": list(WRITE),
+        "answers_per_watcher": ANSWERS,
+        "save_rounds_per_writer": SAVES,
+        "pulse_us": PULSE_US,
+        "units": {
+            "preparation_ms": "ms",
+            "boot_ms": "ms",
+            "ready_ms": "ms",
+            "shutdown_ms": "ms",
+            "preparation_minus_clean_ms": "ms",
+            "memory_kib": "KiB",
+            "replies_us": "us",
+            "overdue_replies": "count",
+            "save_reply_us": "us",
+            "save_checked_us": "us",
+        },
+        "observation_boundary": (
+            "client-observed reply pacing and save latency over localhost TCP + web relay; "
+            "supervisor lifecycle timestamps from turns.jsonl; child process /proc/<pid>/status "
+            "VmRSS/VmHWM; direct in-process pulse-duration histogram is not yet instrumented"
+        ),
+    }
     print(json.dumps(rows, indent=2, sort_keys=True))
 
 

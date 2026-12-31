@@ -17,6 +17,7 @@ use crate::{properties, spock};
 
 pub mod promotion;
 pub mod rehearsal;
+pub mod timing;
 
 pub const COLUMNS: &str = "capability\tkind\tsource\tname\toutcome\ton";
 /// The outcome of a test that passed and of a model whose rules hold.
@@ -774,8 +775,8 @@ fn read_folder(
     for entry in entries {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
-        // What the properties and behavioral observations say is another matter.
-        if ![COMMIT, SYSTEM].contains(&&*name)
+        // What the properties, behavioral observations, and timing report say is another matter.
+        if ![COMMIT, SYSTEM, timing::REPORT].contains(&&*name)
             && ![properties::LOG, properties::REQUESTS, properties::COMPLETE].contains(&&*name)
             && ![
                 crate::inventory::behavior::LOG,

@@ -256,6 +256,18 @@ volume. On startup, `tw` finishes or rolls back any interrupted paired save or
 migration and rollback rehearsal on disposable volumes, run
 `container/smoke.sh --rehearse <ref-image-id> <rust-image-id> <out-dir>`.
 
+**Performance budgets and timing reports (#24):** During Linux rehearsal,
+`container/timing.sh` and `container/timing.py` run both the patched C++
+reference and the standalone Rust candidate side-by-side on identical clean
+and recovery rosters and seeds, producing `timing.json` plus the raw `clean/`
+and `recovery/` samples (uploaded as `rehearsal-linux-timing` even when a
+comparison fails). `evidence --rehearsal` requires `timing.json` bound to the
+rehearsed `linux/tw` and `linux/server` digests and checks every metric in
+`conformance/timing-budgets.tsv`. Reply pacing and save latency are
+client-observed over localhost TCP + `tw web` relay, lifecycle durations come
+from `tw`'s `turns.jsonl`, and `VmRSS`/`VmHWM` come from `/proc/<pid>/status`;
+direct in-process pulse-duration instrumentation remains tracked in #24.
+
 The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
 sends, and what it keeps from mortals, and

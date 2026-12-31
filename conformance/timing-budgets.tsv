@@ -1,0 +1,28 @@
+phase	metric	unit	max_abs	max_ratio	ratio_floor	rationale
+clean	boot_ms	ms	10000	2.5	1500	Clean server boot time (server_starts to server_ready)
+clean	ready_ms	ms	15000	2.5	2000	Clean supervisor start through server_ready
+clean	shutdown_ms	ms	10000	2.5	1000	Clean graceful shutdown (SIGTERM to reap)
+clean	memory_playing_rss_kib	KiB	262144	2.5	65536	Child server VmRSS under 6-player concurrent load
+clean	memory_playing_hwm_kib	KiB	393216	2.5	98304	Child server peak VmHWM under 6-player concurrent load
+clean	reply_gap_p95_us	us	500000	1.5	350000	Client-observed p95 inter-reply gap (250ms pulse)
+clean	reply_gap_max_us	us	2000000	2.5	750000	Client-observed max inter-reply gap during concurrent saves
+clean	reply_slip_p95_us	us	1500000	3.0	500000	Client-observed p95 pacing drift over 101 turns
+clean	reply_final_slip_us	us	2000000	3.0	500000	Client-observed final pacing drift over 101 turns
+clean	overdue_replies_max	count	10	2.5	3	Client-observed max overdue reply backlog
+clean	save_reply_p95_us	us	1000000	2.5	350000	Client-observed p95 save acknowledgment latency
+clean	save_reply_max_us	us	2500000	3.0	750000	Client-observed max save acknowledgment latency
+clean	save_checked_p95_us	us	1500000	2.5	500000	Client-observed p95 save-to-durable-disk latency
+recovery	boot_ms	ms	10000	2.5	1500	Recovery server boot time (server_starts to server_ready)
+recovery	ready_ms	ms	15000	2.5	2000	Recovery supervisor start through server_ready
+recovery	preparation_minus_clean_ms	ms	5000	3.0	500	Added recovery preparation overhead over clean start
+recovery	shutdown_ms	ms	10000	2.5	1000	Recovery graceful shutdown (SIGTERM to reap)
+recovery	memory_playing_rss_kib	KiB	262144	2.5	65536	Recovery child VmRSS under 6-player concurrent load
+recovery	memory_playing_hwm_kib	KiB	393216	2.5	98304	Recovery child peak VmHWM under 6-player concurrent load
+recovery	reply_gap_p95_us	us	500000	1.5	350000	Recovery client-observed p95 inter-reply gap (250ms pulse)
+recovery	reply_gap_max_us	us	2000000	2.5	750000	Recovery client-observed max inter-reply gap
+recovery	reply_slip_p95_us	us	1500000	3.0	500000	Recovery client-observed p95 pacing drift
+recovery	reply_final_slip_us	us	2000000	3.0	500000	Recovery client-observed final pacing drift
+recovery	overdue_replies_max	count	10	2.5	3	Recovery client-observed max overdue reply backlog
+recovery	save_reply_p95_us	us	1000000	2.5	350000	Recovery client-observed p95 save acknowledgment latency
+recovery	save_reply_max_us	us	2500000	3.0	750000	Recovery client-observed max save acknowledgment latency
+recovery	save_checked_p95_us	us	1500000	2.5	500000	Recovery client-observed p95 save-to-durable-disk latency
