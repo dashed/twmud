@@ -167,10 +167,11 @@ jobs:
         run: |
           { spock --version; everystate --version; } |
             awk '{ print "tool\t" $1 "\t" $2 }' | tee "$RUNNER_TEMP/evidence/tools.tsv"
-      - run: cargo test -p conformance --locked --no-run
+      - run: cargo build --locked -p server -p tw && cargo test -p conformance --locked --no-run
       - name: Run conformance shard on macOS
         env:
           TMPDIR: ${{ runner.temp }}
+          RUST_TEST_THREADS: "1"
         run: >
           conformance/log-tests.sh "$RUNNER_TEMP/evidence/suite.txt"
           conformance/suite-part.sh ${{ matrix.part }} 4
