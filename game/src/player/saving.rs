@@ -227,7 +227,7 @@ enum Moved {
 /// What goes from hand to hand in one go: see [`handing`], which alone has one.
 ///
 /// ```compile_fail,E0451
-/// let hands = game::player::saving::Hands { last: None };
+/// let hands = game::player::saving::Hands { last: None, moved: Vec::new() };
 /// ```
 #[derive(Debug)]
 pub struct Hands {

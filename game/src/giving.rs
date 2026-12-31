@@ -138,6 +138,7 @@ pub(crate) fn give_things(
     asked: Asked<'_>,
     to: Wanted<'_>,
 ) {
+    let paired = game.is_paired();
     let mut each = Each::of(game.world(), who, asked, Place::Carried(who));
     let mut deferred: Vec<(ItemId, CharacterId)> = Vec::new();
     let (finished, outcome) = handing_outcome(game, |game, hands| {
@@ -146,13 +147,17 @@ pub(crate) fn give_things(
                 return false;
             }
         }
+        // Also after the last of `all.sword`.
+        if !paired && (matches!(asked, Asked::Every(_)) || each.is_short()) {
+            game.tell(who, "You do not seem to have anything like that.\n\r");
+        }
         true
     });
     match outcome {
         Outcome::Written => {
             announce_player_gifts(game, who, &mut deferred);
             // Also after the last of `all.sword`.
-            if finished && (matches!(asked, Asked::Every(_)) || each.is_short()) {
+            if paired && finished && (matches!(asked, Asked::Every(_)) || each.is_short()) {
                 game.tell(who, "You do not seem to have anything like that.\n\r");
             }
         }
