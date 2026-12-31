@@ -606,7 +606,7 @@ life	live	suite	life::a_cure_takes_nothing	ok	any
 life	live	suite	life::an_alignment_moves_in_one_place	ok	any
 life	live	suite	game::healing_takes_nothing_from_anybody	ok	any
 life	live	suite	life::hit_points_come_from_one_place	ok	any
-life	live	suite	programs::a_program_gives_from_one_hit_point_to_the_most	ok	linux
+life	live	suite	programs::a_program_gives_from_one_hit_point_to_the_most	ok	any
 life	live	suite	combat::a_slatherer_grows_back_from_nothing	ok	any
 life	live	suite	combat::shields::life_from_a_shield_lifts_whoever_lies_there	ok	any
 effects	live	suite	combat::shields::a_shield_takes_nothing_of_less_than_nothing	ok	any

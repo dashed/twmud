@@ -1,8 +1,9 @@
 # End-to-end packaged release rehearsal across Linux and macOS.
 # Builds immutable Linux container images (C++ reference + Rust candidate) and macOS release
-# binaries, runs all 11 Linux packaged phases and 2 macOS packaged phases plus macOS-only
-# conformance/tw tests, downloads the Linux CI `evidence` artifact for the same commit, and
-# runs `evidence --rehearsal` to verify every check and binary digest together.
+# binaries, runs all 11 Linux packaged phases, 2 macOS packaged phases, and the full macOS
+# evidence suite (models, charts, tw/play/gmcp, doc-tests, and 4-way sharded conformance),
+# downloads the Linux CI `evidence` artifact for the same commit, and runs
+# `evidence --rehearsal` to verify every check and binary digest together.
 # Never publishes or deploys.
 name: Rehearsal (packaged Linux + macOS)
 
@@ -60,7 +61,75 @@ jobs:
           retention-days: 7
 
   macos:
-    name: macOS packaged rehearsal (2 phases + macOS tests)
+    name: macOS packaged rehearsal + models/tw/docs
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Take tool versions from ci.yml
+        run: |
+          sed -nE 's/^  (RUSTUP_TOOLCHAIN|MODEL_CHECKERS): "?([^"]*)"?$/\1=\2/p' \
+            .github/workflows/ci.yml | tee -a "$GITHUB_ENV" | grep -c = | grep -qx 2
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: brew install z3
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - name: Build packaged macOS binaries and run 2-phase rehearsal
+        run: |
+          cargo build --release --locked -p tw -p server
+          PKG="$RUNNER_TEMP/macos-package"
+          mkdir -p "$PKG/macos"
+          cp target/release/tw "$PKG/macos/tw"
+          cp target/release/server "$PKG/macos/server"
+          chmod 755 "$PKG/macos/tw" "$PKG/macos/server"
+          conformance/rehearse-macos.sh "$PKG" "$RUNNER_TEMP/rehearsal-macos"
+          cat "$RUNNER_TEMP/rehearsal-macos/logs/played.tsv"
+      - name: Run macOS models, charts, tw, doc-tests, play, and gmcp
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          LOGS="$RUNNER_TEMP/macos-logs"
+          mkdir -p "$LOGS"
+          cp -a "$RUNNER_TEMP/rehearsal-macos/logs" "$LOGS/rehearsal"
+          EVID="$LOGS/evidence"
+          conformance/start-logs.sh "$EVID"
+          { spock --version; everystate --version; } |
+            awk '{ print "tool\t" $1 "\t" $2 }' | tee "$EVID/tools.tsv"
+          conformance/log-models.sh "$EVID/models.jsonl" ||
+            { spock check spec --quiet; exit 1; }
+          spec/check-charts.sh | tee "$EVID/charts.tsv"
+          node --test --test-reporter=tap runner/tests/page.test.mjs |
+            tee "$EVID/page.test.mjs.tap"
+          conformance/log-tests.sh "$EVID/tw.txt" \
+            cargo test -p tw --locked --no-fail-fast
+          conformance/doc-tests.sh | tee "$EVID/doc-tests.txt"
+          cargo run --locked -- build
+          conformance/log-tests.sh "$EVID/play.txt" \
+            cargo test -p tw --locked --test play -- --ignored
+          conformance/log-tests.sh "$EVID/gmcp.txt" \
+            cargo test -p tw --locked --test gmcp -- --ignored
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-package
+          path: ${{ runner.temp }}/macos-package/macos
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-logs
+          path: ${{ runner.temp }}/macos-logs
+          retention-days: 7
+
+  macos-conformance:
+    name: Conformance on macOS (${{ matrix.part }} of 4)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -77,47 +146,34 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
+      - run: |
+          brew install bash
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
       - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
-      - name: Build packaged macOS binaries and run 2-phase rehearsal
+      - name: Start the logs for the evidence job
+        run: conformance/start-logs.sh "$RUNNER_TEMP/evidence"
+      - name: Note the versions of the model checkers
         run: |
-          cargo build --release --locked -p tw -p server
-          PKG="$RUNNER_TEMP/macos-package"
-          mkdir -p "$PKG/macos"
-          cp target/release/tw "$PKG/macos/tw"
-          cp target/release/server "$PKG/macos/server"
-          chmod 755 "$PKG/macos/tw" "$PKG/macos/server"
-          conformance/rehearse-macos.sh "$PKG" "$RUNNER_TEMP/rehearsal-macos"
-          cat "$RUNNER_TEMP/rehearsal-macos/logs/played.tsv"
-      - name: Run macOS-only conformance and tw tests
-        run: |
-          LOGS="$RUNNER_TEMP/macos-logs"
-          mkdir -p "$LOGS"
-          cp -a "$RUNNER_TEMP/rehearsal-macos/logs" "$LOGS/rehearsal"
-          TESTS="$LOGS/tests"
-          conformance/start-logs.sh "$TESTS"
-          conformance/log-tests.sh "$TESTS/suite.txt" \
-            cargo test --locked -p conformance --test suite -- --test-threads=2 \
-              replay:: timeline:: play::the_server_is_confined
-          conformance/log-tests.sh "$TESTS/tw.txt" \
-            cargo test --locked -p tw --test serve --test timeline
-          conformance/log-tests.sh "$TESTS/gmcp.txt" \
-            cargo test --locked -p tw --test gmcp -- --ignored --exact \
-              refused::a_client_that_refuses_gmcp_gets_what_it_got_before
+          { spock --version; everystate --version; } |
+            awk '{ print "tool\t" $1 "\t" $2 }' | tee "$RUNNER_TEMP/evidence/tools.tsv"
+      - run: cargo test -p conformance --locked --no-run
+      - name: Run conformance shard on macOS
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: >
+          conformance/log-tests.sh "$RUNNER_TEMP/evidence/suite.txt"
+          conformance/suite-part.sh ${{ matrix.part }} 4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rehearsal-macos-package
-          path: ${{ runner.temp }}/macos-package/macos
-          compression-level: 0
-          retention-days: 7
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rehearsal-macos-logs
-          path: ${{ runner.temp }}/macos-logs
+          name: rehearsal-macos-conformance-${{ matrix.part }}
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   verdict:
     name: Evidence --rehearsal verdict (Linux + macOS)
-    needs: [linux, macos]
+    needs: [linux, macos, macos-conformance]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -149,6 +205,10 @@ jobs:
         with:
           name: rehearsal-macos-logs
           path: ${{ runner.temp }}/macos-logs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rehearsal-macos-conformance-*
+          path: ${{ runner.temp }}/macos-conformance
       - name: Download Linux CI evidence artifact for this commit
         run: |
           SHA="${{ github.sha }}"
@@ -171,5 +231,6 @@ jobs:
             "$RUNNER_TEMP/linux-logs/rehearsal" \
             "$RUNNER_TEMP/linux-logs/timing" \
             "$RUNNER_TEMP/macos-logs/rehearsal" \
-            "$RUNNER_TEMP/macos-logs/tests" \
+            "$RUNNER_TEMP/macos-logs/evidence" \
+            "$RUNNER_TEMP"/macos-conformance/rehearsal-macos-conformance-* \
             | tee -a "$GITHUB_STEP_SUMMARY"

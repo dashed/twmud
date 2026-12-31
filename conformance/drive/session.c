@@ -1068,6 +1068,17 @@ static void answer(char *request)
             perror("connect");
             exit(3);
         }
+#ifdef __APPLE__
+        /* macOS defaults Unix stream buffers to 8 KiB, far below Linux's 208 KiB;
+         * match Linux so single-pulse lists and backpressure thresholds align. */
+        {
+            int buf = 212992;
+            setsockopt(ends[0], SOL_SOCKET, SO_SNDBUF, &buf, sizeof(buf));
+            setsockopt(ends[0], SOL_SOCKET, SO_RCVBUF, &buf, sizeof(buf));
+            setsockopt(ends[1], SOL_SOCKET, SO_SNDBUF, &buf, sizeof(buf));
+            setsockopt(ends[1], SOL_SOCKET, SO_RCVBUF, &buf, sizeof(buf));
+        }
+#endif
         last++;
         clients[last].fd = ends[0];
         clients[last].served = ends[1];
