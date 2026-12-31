@@ -230,7 +230,6 @@ fn planted_save_authority(world: &mut crate::world::live::World, who: CharacterI
         return;
     };
     let _ = world.file_save_version(&name); //~ world-through-its-owner
-    let _ = world.file_save_digest(&name); //~ world-through-its-owner
     let _ = world.record_save_published(&name, None); //~ world-through-its-owner
     world.record_save_uncertain(&name); //~ world-through-its-owner
 }

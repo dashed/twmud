@@ -510,6 +510,28 @@ pub fn create(world: &World, save: Writable) -> Result<ToWrite, Plays> {
     ))
 }
 
+/// Replace an existing offline player file with `replacement`, authorized only if the bytes on
+/// disk under the directory lock still match `current`'s read origin.
+pub fn replace(world: &World, current: &Writable, replacement: Writable) -> Result<ToWrite, Plays> {
+    let name = replacement.save().character.names.name.as_bytes();
+    if world.find_player(&Name::saved(name.to_vec())).is_some() {
+        return Err(Plays);
+    }
+    let current_name = FileName::of(current.save().character.names.name.as_bytes());
+    let target_name = FileName::of(name);
+    let source = if current_name.is_some() && current_name == target_name {
+        current.origin()
+    } else {
+        None
+    };
+    let authority =
+        Authority::offline_with(world, &replacement, authority::OfflineKind::Replace, source);
+    Ok(ToWrite::new(
+        replacement,
+        Equipment::default().with_authority(authority),
+    ))
+}
+
 /// Write the file as given: creates if absent when prepared for a newcomer (`player::first`), or
 /// replaces an existing player file only when its on-disk bytes match the read origin.
 pub fn write(world: &World, save: Writable) -> Result<ToWrite, Plays> {

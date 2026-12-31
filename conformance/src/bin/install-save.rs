@@ -14,7 +14,7 @@ use conformance::places::definitions;
 use conformance::world::NOW;
 use game::player::{NotInstalled, away};
 use game::save::{FileName, Why, read};
-use game::session::{Change, Name};
+use game::session::Name;
 use game::world::live::World;
 use serde_json::json;
 use server::files::Files;
@@ -48,8 +48,7 @@ fn main() {
                     .unwrap()
                     .exact()
                     .expect("current save is exact");
-                let desc = wanted.save().character.names.description.as_bytes();
-                away::change(&world, current, Change::Description(desc)).expect("nobody plays")
+                away::replace(&world, &current, wanted).expect("nobody plays")
             }
         };
         let early = tell_early && number == 1;

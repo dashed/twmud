@@ -167,7 +167,6 @@ owner("expects_to_see", "game::player::away"). owner("sees_payment", "game::play
 owner("save_world_id", "game::player::away").
 owner("live_save_revision", "game::player::away").
 owner("file_save_version", "game::player::away").
-owner("file_save_digest", "game::player::away").
 owner("record_save_published", "game::player::away").
 owner("record_save_uncertain", "game::player::away").
 % Players (A1, A2, B8): they come with their items and effects, and leave when their save is in its file.
