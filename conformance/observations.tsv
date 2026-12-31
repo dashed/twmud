@@ -1,0 +1,312 @@
+kind	name	test	registration	trigger	cpp_result	rust_result
+client	GMCP Char.Died	stories::deaths_are_the_same	gmcp:Char.Died	player_death	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+client	GMCP Char.Name	stories::deaths_are_the_same	gmcp:Char.Name	login	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+client	GMCP Char.Name	stories::procedures_do_the_same	gmcp:Char.Name	login	paired_gmcp_matched	paired_gmcp_matched
+client	GMCP Char.Vitals	stories::deaths_are_the_same	gmcp:Char.Vitals	vitals_update	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+client	GMCP Char.Vitals	stories::procedures_do_the_same	gmcp:Char.Vitals	vitals	paired_gmcp_matched	paired_gmcp_matched
+client	GMCP Room.Info	stories::deaths_are_the_same	gmcp:Room.Info	enter_room	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+client	GMCP Room.Info	stories::procedures_do_the_same	gmcp:Room.Info	move	paired_gmcp_matched	paired_gmcp_matched
+client	GMCP offer	stories::deaths_are_the_same	telnet:gmcp_offer	connect	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+client	lost connection	session::logins_go_the_same_way	client:disconnect	hangup	states_and_output_matched	states_and_output_matched
+client	new connection	session::logins_go_the_same_way	client:connect	connect	states_and_output_matched	states_and_output_matched
+client	no echo for passwords	stories::deaths_are_the_same	telnet:will_echo	login:password	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+client	prompt	stories::commands_do_the_same	client:prompt	cmd:prompt	paired_story_matched	paired_story_matched
+client	web request refused	session::logins_go_the_same_way	client:http_refused	http_request	states_and_output_matched	states_and_output_matched
+client	who list on the next port	pulse::whod::the_first_wait	whod:port_plus_one	whod_connect	Players=3;Gods=1	Players=3;Gods=1
+input	! repeats the last line	commands::bytes_become_the_same_lines	input:bang_repeat	input:!	lines_matched	lines_matched
+input	' : ; need no space after them	commands::a_line_goes_the_same_way	input:shorthand	shorthand_line	interpret_matched_12000	interpret_matched_12000
+input	GMCP and telnet commands	stories::deaths_are_the_same	telnet:gmcp	gmcp_negotiate	gmcp_and_telnet_matched	gmcp_and_telnet_matched
+input	^old^new changes the last line	commands::bytes_become_the_same_lines	input:caret_subst	input:^old^new	lines_matched	lines_matched
+input	alias	stories::commands_do_the_same	input:alias	cmd:alias	paired_story_matched	paired_story_matched
+input	command	commands::a_line_goes_the_same_way	input:command	command_dispatch	interpret_matched_12000	interpret_matched_12000
+input	frozen character	commands::a_line_goes_the_same_way	input:frozen	command_while_frozen	interpret_matched_12000	interpret_matched_12000
+input	line	commands::bytes_become_the_same_lines	input:line_framing	bytes_to_lines	lines_matched	lines_matched
+input	mob program	commands::a_line_goes_the_same_way	input:mob_prog	mcommand_intercept	interpret_matched_12000	interpret_matched_12000
+input	object program	commands::a_line_goes_the_same_way	input:obj_prog	ocommand_intercept	interpret_matched_12000	interpret_matched_12000
+input	pager	session::logins_go_the_same_way	pager	page_break	states_and_output_matched	states_and_output_matched
+input	refusal	commands::a_line_goes_the_same_way	input:refusal	command_refused	interpret_matched_12000	interpret_matched_12000
+input	room program	commands::a_line_goes_the_same_way	input:room_prog	rcommand_intercept	interpret_matched_12000	interpret_matched_12000
+input	special procedure	commands::a_line_goes_the_same_way	input:special_proc	special_intercept	interpret_matched_12000	interpret_matched_12000
+input	text editor	stories::comings_and_goings_are_the_same	input:line_editor	menu:description	paired_story_matched	paired_story_matched
+loop	auction	stories::sales_in_any_order_end_the_same	loop:auction_tick	pulse_auction	auction_sales_matched	auction_sales_matched
+loop	calendar saved	stories::commands_do_the_same	loop:calendar_save	hour_tick	paired_story_matched	paired_story_matched
+loop	drain life	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:drain life	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	fights	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:fights	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	healing, hunger, idle players	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:healing, hunger, idle players	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	lightning	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:lightning	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	mob fight delay	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:mob fight delay	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	mobs act	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:mobs act	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	queued events	pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order	loop:queued events	pulse_600	parts_order_matched_600	parts_order_matched_600
+loop	random object programs	stories::commands_do_the_same	loop:obj_rand_prog	pulse_mobile	paired_story_matched	paired_story_matched
+loop	random room programs	stories::commands_do_the_same	loop:room_rand_prog	pulse_mobile	paired_story_matched	paired_story_matched
+loop	vote	stories::a_vote_ends_the_same	loop:vote_tick	pulse_vote	vote_outcome_matched	vote_outcome_matched
+loop	weather and calendar	stories::programs_do_the_same	loop:weather_calendar	hour_tick	programs_and_clock_matched	programs_and_clock_matched
+loop	zones age	zones::resets::every_shipped_zone_comes_back	loop:zone_age	hour_tick	zone_aging_matched	zone_aging_matched
+menu	alignment	session::logins_go_the_same_way	nanny:CON_Q_ALIGN	newcomer:alignment	states_and_output_matched	states_and_output_matched
+menu	changed password	session::logins_go_the_same_way	nanny:CON_CHPWD_GETNEW	menu:new_password	states_and_output_matched	states_and_output_matched
+menu	changed password again	session::logins_go_the_same_way	nanny:CON_CHPWD_VRFY	menu:verify_password	states_and_output_matched	states_and_output_matched
+menu	choice	session::logins_go_the_same_way	nanny:CON_SLCT	menu:select	states_and_output_matched	states_and_output_matched
+menu	choice 0: disconnect	session::logins_go_the_same_way	nanny:choice_0	menu:0	states_and_output_matched	states_and_output_matched
+menu	choice 1: enter the game	session::logins_go_the_same_way	nanny:choice_1	menu:1	states_and_output_matched	states_and_output_matched
+menu	choice 2: description	stories::comings_and_goings_are_the_same	nanny:choice_2	menu:2	paired_story_matched	paired_story_matched
+menu	choice 3: story	session::logins_go_the_same_way	nanny:choice_3	menu:3	states_and_output_matched	states_and_output_matched
+menu	choice 4: change password	session::logins_go_the_same_way	nanny:choice_4	menu:4	states_and_output_matched	states_and_output_matched
+menu	choice 5: delete	session::logins_go_the_same_way	nanny:choice_5	menu:5	states_and_output_matched	states_and_output_matched
+menu	choice 6: enter in a town	session::logins_go_the_same_way	nanny:choice_6	menu:6	states_and_output_matched	states_and_output_matched
+menu	class	session::logins_go_the_same_way	nanny:CON_Q_CLASS	newcomer:class	states_and_output_matched	states_and_output_matched
+menu	closing	session::logins_go_the_same_way	nanny:CON_CLOSE	connection:close	states_and_output_matched	states_and_output_matched
+menu	delete, are you sure	session::logins_go_the_same_way	nanny:CON_DELCNF	menu:delete_confirm	states_and_output_matched	states_and_output_matched
+menu	description, line by line	stories::comings_and_goings_are_the_same	nanny:CON_EXDSCR	menu:description_lines	paired_story_matched	paired_story_matched
+menu	game is locked	session::logins_go_the_same_way	nanny:CON_WIZLOCK	login:wizlock	states_and_output_matched	states_and_output_matched
+menu	is the new name right	session::logins_go_the_same_way	nanny:CON_CNFRM_NAME	newcomer:confirm_name	states_and_output_matched	states_and_output_matched
+menu	message of the day	session::logins_go_the_same_way	nanny:CON_RMOTD	login:motd	states_and_output_matched	states_and_output_matched
+menu	name	session::logins_go_the_same_way	nanny:CON_GET_NAME	login:name	states_and_output_matched	states_and_output_matched
+menu	new password	session::logins_go_the_same_way	nanny:CON_NEW_PWD	newcomer:password	states_and_output_matched	states_and_output_matched
+menu	new password again	session::logins_go_the_same_way	nanny:CON_CNF_PWD	newcomer:confirm_password	states_and_output_matched	states_and_output_matched
+menu	password	session::logins_go_the_same_way	nanny:CON_PASSWORD	login:password	states_and_output_matched	states_and_output_matched
+menu	password of a character in the game	session::logins_go_the_same_way	nanny:CON_PWDNRM	login:reconnect_password	states_and_output_matched	states_and_output_matched
+menu	race	session::logins_go_the_same_way	nanny:CON_Q_RACE	newcomer:race	states_and_output_matched	states_and_output_matched
+menu	sex	session::logins_go_the_same_way	nanny:CON_Q_SEX	newcomer:sex	states_and_output_matched	states_and_output_matched
+menu	town	session::logins_go_the_same_way	nanny:CON_TOWN	menu:town	states_and_output_matched	states_and_output_matched
+menu	wait for a god's approval	session::logins_go_the_same_way	nanny:CON_AUTH	newcomer:auth	states_and_output_matched	states_and_output_matched
+mob program	all_greet	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 all_greet_prog	all_greet_prog	return1=29;return0=27	return1=29;return0=27
+mob program	command	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 command_prog	command_prog	return1=17;return0=42	return1=17;return0=42
+mob program	death	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 death_prog	death_prog	return1=16;return0=14	return1=16;return0=14
+mob program	entry	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 entry_prog	entry_prog	return1=16;return0=14	return1=16;return0=14
+mob program	fight	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 fight_prog	fight_prog	return1=16;return0=14	return1=16;return0=14
+mob program	give	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 give_prog	give_prog	return1=24;return0=24	return1=24;return0=24
+mob program	greet	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 greet_prog	greet_prog	return1=29;return0=27	return1=29;return0=27
+mob program	kill	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 kill_prog	kill_prog	return1=16;return0=14	return1=16;return0=14
+mob program	rand	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 rand_prog	rand_prog	return1=47;return0=61	return1=47;return0=61
+mob program	speech	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 speech_prog	speech_prog	return1=72;return0=78	return1=72;return0=78
+mob program	weather	programs::entries::every_trigger_starts_what_the_server_starts	mob 3009 weather_prog	weather_prog	return1=108;return0=108	return1=108;return0=108
+mob special	AGGRESSIVE	procedures::turns::a_guard_does_what_it_does_in_the_server	mob 6610 AGGRESSIVE	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	AGGRESSIVE	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 6610 AGGRESSIVE	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	BreathWeapon	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 145 BreathWeapon	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	CarrionCrawler	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 251 CarrionCrawler	turn	took=true;events=2;drawn=0	took=true;events=2;drawn=0
+mob special	MordGuard	procedures::turns::a_guard_does_what_it_does_in_the_server	mob 18222 MordGuard	turn	took=true;events=2;drawn=5	took=true;events=2;drawn=5
+mob special	MordGuard	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 18222 MordGuard	turn	took=true;events=2;drawn=2	took=true;events=2;drawn=2
+mob special	NudgeNudge	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 15102 NudgeNudge	turn	took=true;events=6;drawn=0	took=true;events=6;drawn=0
+mob special	RepairGuy	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3070 RepairGuy	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	Ringwraith	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 2 Ringwraith	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	RustMonster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 5308 RustMonster	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	StatTeller	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 16105 StatTeller	turn	took=true;events=4;drawn=0	took=true;events=4;drawn=0
+mob special	SultanGuard	procedures::turns::a_guard_does_what_it_does_in_the_server	mob 3661 SultanGuard	turn	took=true;events=3;drawn=0	took=true;events=3;drawn=0
+mob special	SultanGuard	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3661 SultanGuard	turn	took=true;events=0;drawn=1	took=true;events=0;drawn=1
+mob special	acidcaster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 146 acidcaster	turn	took=true;events=2;drawn=4	took=true;events=2;drawn=4
+mob special	air_elemental	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 13 air_elemental	turn	took=true;events=8;drawn=55	took=true;events=8;drawn=55
+mob special	alkian_demonspawn	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32229 alkian_demonspawn	turn	took=true;events=2;drawn=17	took=true;events=2;drawn=17
+mob special	alkian_fetch	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 153 alkian_fetch	turn	took=true;events=4;drawn=2	took=true;events=4;drawn=2
+mob special	alkian_holly	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32227 alkian_holly	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	alkian_master	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32218 alkian_master	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	alkian_undertaker	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 155 alkian_undertaker	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	alkian_warrior	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 140 alkian_warrior	turn	took=true;events=3;drawn=23	took=true;events=3;drawn=23
+mob special	all_classes	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 5404 all_classes	turn	took=true;events=0;drawn=0	took=true;events=0;drawn=0
+mob special	astral_beholder	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 148 astral_beholder	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	astral_pool	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 7600 astral_pool	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	astral_ranger	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1166 astral_ranger	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	astral_spy	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 5412 astral_spy	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	avatar_mallune	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 18652 avatar_mallune	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	bard_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 29 bard_guildmasters	turn	took=true;events=5;drawn=4	took=true;events=5;drawn=4
+mob special	blink	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 232 blink	turn	took=true;events=4;drawn=0	took=true;events=4;drawn=0
+mob special	blocker	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1172 blocker	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	bounty_hunter	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 12010 bounty_hunter	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	cityguard	procedures::turns::a_guard_does_what_it_does_in_the_server	mob 3060 cityguard	turn	took=true;events=3;drawn=4	took=true;events=3;drawn=4
+mob special	cityguard	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3060 cityguard	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	cleric_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 31 cleric_guildmasters	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	cocoon_proc	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 29902 cocoon_proc	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	coldcaster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 2919 coldcaster	turn	took=true;events=5;drawn=118	took=true;events=5;drawn=118
+mob special	deep_warrior	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32574 deep_warrior	turn	took=true;events=2;drawn=2	took=true;events=2;drawn=2
+mob special	delivery_beast	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1493 delivery_beast	turn	took=false;events=0;drawn=2	took=false;events=0;drawn=2
+mob special	delivery_elf	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1495 delivery_elf	turn	took=true;events=3;drawn=0	took=true;events=3;drawn=0
+mob special	druid_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 38 druid_guildmasters	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	dungeon_master	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 20 dungeon_master	turn	took=true;events=3;drawn=1	took=true;events=3;drawn=1
+mob special	earth_elemental	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 12 earth_elemental	turn	took=true;events=2;drawn=0	took=true;events=2;drawn=0
+mob special	eleccaster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 5109 eleccaster	turn	took=true;events=4;drawn=106	took=true;events=4;drawn=106
+mob special	energycaster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32114 energycaster	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	fido	procedures::turns::a_dog_eats_what_it_eats_in_the_server	mob 1150 fido	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	fido	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1150 fido	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	fire_elemental	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 10 fire_elemental	turn	took=true;events=0;drawn=0	took=true;events=0;drawn=0
+mob special	firecaster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 2918 firecaster	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	flame	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1472 flame	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	gate_proc	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 29900 gate_proc	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	generic_alkian	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 159 generic_alkian	turn	took=true;events=2;drawn=0	took=true;events=2;drawn=0
+mob special	generic_cleric	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 161 generic_cleric	turn	took=true;events=1;drawn=3	took=true;events=1;drawn=3
+mob special	generic_druid	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 152 generic_druid	turn	took=true;events=5;drawn=64	took=true;events=5;drawn=64
+mob special	generic_mage	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 174 generic_mage	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	generic_paladin	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 160 generic_paladin	turn	took=true;events=2;drawn=11	took=true;events=2;drawn=11
+mob special	generic_psi	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 172 generic_psi	turn	took=true;events=4;drawn=12	took=true;events=4;drawn=12
+mob special	generic_ranger	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 142 generic_ranger	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	generic_shifter	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 5432 generic_shifter	turn	took=true;events=0;drawn=0	took=true;events=0;drawn=0
+mob special	generic_thief	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1 generic_thief	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	generic_warrior	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 156 generic_warrior	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	ghostsoldier	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21138 ghostsoldier	turn	took=true;events=2;drawn=0	took=true;events=2;drawn=0
+mob special	ghoul	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 223 ghoul	turn	took=true;events=2;drawn=1	took=true;events=2;drawn=1
+mob special	githyanki_knight	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 144 githyanki_knight	turn	took=true;events=2;drawn=2	took=true;events=2;drawn=2
+mob special	githyanki_mage	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 158 githyanki_mage	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	golgar	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21124 golgar	turn	took=true;events=3;drawn=57	took=true;events=3;drawn=57
+mob special	herohunter	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3207 herohunter	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	jabberwocky	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1470 jabberwocky	turn	took=true;events=3;drawn=3	took=true;events=3;drawn=3
+mob special	janitor	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3061 janitor	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	jugglernaut	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 1428 jugglernaut	turn	took=true;events=0;drawn=4	took=true;events=0;drawn=4
+mob special	keystone	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21140 keystone	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	lattimore	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21141 lattimore	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	liquid_proc	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 29901 liquid_proc	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	lone_troll	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 753 lone_troll	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	mage_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 30 mage_guildmasters	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	magic_user	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 2228 magic_user	turn	took=true;events=12;drawn=163	took=true;events=12;drawn=163
+mob special	magic_user2	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 344 magic_user2	turn	took=true;events=2;drawn=0	took=true;events=2;drawn=0
+mob special	mayor	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3143 mayor	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	mindflayer	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32226 mindflayer	turn	took=true;events=3;drawn=3	took=true;events=3;drawn=3
+mob special	mob_hero_ring	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3206 mob_hero_ring	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	monk_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 180 monk_guildmasters	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	nightmare	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 139 nightmare	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	old_generic_cleric	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 168 old_generic_cleric	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	paladin_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 39 paladin_guildmasters	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	poisoncaster	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 151 poisoncaster	turn	took=true;events=4;drawn=3	took=true;events=4;drawn=3
+mob special	possession_mob	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 666 possession_mob	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	practice_master	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 699 practice_master	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	psi_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 40 psi_guildmasters	turn	took=true;events=3;drawn=23	took=true;events=3;drawn=23
+mob special	ranger_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 41 ranger_guildmasters	turn	took=true;events=1;drawn=2	took=true;events=1;drawn=2
+mob special	receptionist	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 450 receptionist	turn	took=true;events=0;drawn=1	took=true;events=0;drawn=1
+mob special	regenerator	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 8508 regenerator	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	replicant	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 8517 replicant	turn	took=true;events=0;drawn=19	took=true;events=0;drawn=19
+mob special	rivendell_gandalf	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 791 rivendell_gandalf	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	rivendell_guard	procedures::turns::a_guard_does_what_it_does_in_the_server	mob 776 rivendell_guard	turn	took=true;events=4;drawn=0	took=true;events=4;drawn=0
+mob special	rivendell_guard	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 776 rivendell_guard	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	shadow	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 239 shadow	turn	took=true;events=2;drawn=126	took=true;events=2;drawn=126
+mob special	shaman	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21122 shaman	turn	took=true;events=0;drawn=0	took=true;events=0;drawn=0
+mob special	shifter_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 29800 shifter_guildmasters	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	shop_keeper	telling::shops::a_shop_trades_as_the_servers_does	mob shop_keeper	trade:buy_sell_list	wares_and_gold_matched	wares_and_gold_matched
+mob special	snake	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 210 snake	turn	took=true;events=3;drawn=2	took=true;events=3;drawn=2
+mob special	temple_labrynth_liar	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 10900 temple_labrynth_liar	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	temple_labrynth_sentry	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 10902 temple_labrynth_sentry	turn	took=true;events=2;drawn=16	took=true;events=2;drawn=16
+mob special	thief	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 2703 thief	turn	took=true;events=0;drawn=2	took=true;events=0;drawn=2
+mob special	thief_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 32 thief_guildmasters	turn	took=true;events=0;drawn=0	took=true;events=0;drawn=0
+mob special	tormentor	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 3 tormentor	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	trapper	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21112 trapper	turn	took=true;events=1;drawn=0	took=true;events=1;drawn=0
+mob special	trogcook	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21121 trogcook	turn	took=false;events=0;drawn=0	took=false;events=0;drawn=0
+mob special	troguard	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21114 troguard	turn	took=true;events=4;drawn=0	took=true;events=4;drawn=0
+mob special	tyrsis_magician	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 2719 tyrsis_magician	turn	took=true;events=1;drawn=1	took=true;events=1;drawn=1
+mob special	vampire	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 25002 vampire	turn	took=true;events=1;drawn=67	took=true;events=1;drawn=67
+mob special	warrior_guildmasters	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 33 warrior_guildmasters	turn	took=true;events=0;drawn=0	took=true;events=0;drawn=0
+mob special	water_elemental	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 11 water_elemental	turn	took=true;events=1;drawn=3	took=true;events=1;drawn=3
+mob special	web_slinger	procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server	mob 21111 web_slinger	turn	took=true;events=2;drawn=1	took=true;events=2;drawn=1
+object program	command	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 command_prog	command_prog	return1=17;return0=42	return1=17;return0=42
+object program	drop	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 drop_prog	drop_prog	return1=16;return0=14	return1=16;return0=14
+object program	fight	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 fight_prog	fight_prog	return1=16;return0=14	return1=16;return0=14
+object program	get	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 get_prog	get_prog	return1=16;return0=14	return1=16;return0=14
+object program	rand	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 rand_prog	rand_prog	return1=27;return0=29	return1=27;return0=29
+object program	remove	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 remove_prog	remove_prog	return1=16;return0=14	return1=16;return0=14
+object program	wear	programs::entries::every_trigger_starts_what_the_server_starts	object 3010 wear_prog	wear_prog	return1=16;return0=14	return1=16;return0=14
+object special	astral_berry	stories::gateways_pets_and_wishes_do_the_same	object astral_berry	cmd:eat	tellings=2;matches=6	tellings=2;matches=6
+object special	board	stories::procedures_do_the_same	object board	cmd:write	tellings=2;matches=2	tellings=2;matches=2
+object special	genie_lamp	stories::gateways_pets_and_wishes_do_the_same	object genie_lamp	cmd:rub	tellings=2;matched_tellings=2	tellings=2;matched_tellings=2
+object special	mirror	stories::gateways_pets_and_wishes_do_the_same	object mirror	cmd:enter	tellings=2;matches=2	tellings=2;matches=2
+object special	obj_hero_ring	stories::procedures_do_the_same	object obj_hero_ring	cmd:wear	tellings=2;matches=2	tellings=2;matches=2
+object special	portal	stories::gateways_pets_and_wishes_do_the_same	object portal	cmd:enter	tellings=2;matches=2	tellings=2;matches=2
+object special	stones	stories::gateways_pets_and_wishes_do_the_same	object stones	cmd:enter	tellings=2;matches=2	tellings=2;matches=2
+old mob program	act	programs::older::a_trigger_starts_each_or_the_first	mob 545 act_prog	act_prog	say one	say one
+old mob program	all_greet	programs::older::a_trigger_starts_each_or_the_first	mob 545 all_greet_prog	all_greet_prog	say one, say two, say three	say one, say two, say three
+old mob program	bribe	programs::older::a_trigger_starts_each_or_the_first	mob 545 bribe_prog	bribe_prog	say one	say one
+old mob program	death	programs::older::a_trigger_starts_each_or_the_first	mob 545 death_prog	death_prog	say one	say one
+old mob program	entry	programs::older::a_trigger_starts_each_or_the_first	mob 545 entry_prog	entry_prog	say one	say one
+old mob program	fight	programs::older::a_trigger_starts_each_or_the_first	mob 545 fight_prog	fight_prog	say one	say one
+old mob program	give	programs::older::a_trigger_starts_each_or_the_first	mob 545 give_prog	give_prog	say one	say one
+old mob program	greet	programs::older::a_trigger_starts_each_or_the_first	mob 545 greet_prog	greet_prog	say one, say two, say three	say one, say two, say three
+old mob program	health	programs::older::a_trigger_starts_each_or_the_first	mob 545 health_prog	health_prog	say one	say one
+old mob program	rand	programs::older::a_trigger_starts_each_or_the_first	mob 545 rand_prog	rand_prog	say one, say two, say three	say one, say two, say three
+old mob program	speech	programs::older::a_trigger_starts_each_or_the_first	mob 545 speech_prog	speech_prog	say one	say one
+old mob program	spell	programs::older::a_trigger_starts_each_or_the_first	mob 545 spell_prog	spell_prog	say one, say two, say three	say one, say two, say three
+old mob program	weather	programs::older::a_trigger_starts_each_or_the_first	mob 545 weather_prog	weather_prog	say one, say two, say three	say one, say two, say three
+operator	15 minutes of CPU time without a pulse	port::a_server_that_hangs_ends	watchdog:cpu_without_pulse	hang_timeout	-	signal=SIGABRT
+operator	15 minutes of CPU time without a pulse	signals::a_crash_in_the_middle_of_the_log_saves_everybody	signal:SIGVTALRM	sigvtalrm_in_log	signal=SIGABRT	-
+operator	SIGALRM	port::a_request_to_end_saves_everybody	signal:SIGALRM	signal_alarm	exit=0;saved=true	exit=0;saved=true
+operator	SIGTERM, SIGINT, SIGHUP	port::a_request_to_end_saves_everybody	signal:SIGTERM_SIGINT_SIGHUP	signal_stop	exit=0;saved=true	exit=0;saved=true
+operator	SIGUSR2	port::a_request_to_end_saves_everybody	signal:SIGUSR2	signal_reboot	exit=0;saved=true	exit=0;saved=true
+operator	options	world::a_world_is_only_what_its_files_say	cli:options	startup_flags	world_load_matched	world_load_matched
+room program	command	programs::entries::every_trigger_starts_what_the_server_starts	room 3001 command_prog	command_prog	return1=17;return0=42	return1=17;return0=42
+room program	rand	programs::entries::every_trigger_starts_what_the_server_starts	room 3001 rand_prog	rand_prog	return1=23;return0=25	return1=23;return0=25
+room program	speech	programs::entries::every_trigger_starts_what_the_server_starts	room 3001 speech_prog	speech_prog	return1=36;return0=39	return1=36;return0=39
+room special	Donation	stories::procedures_do_the_same	room Donation	cmd:get	tellings=2;matches=4	tellings=2;matches=4
+room special	Fountain	stories::procedures_do_the_same	room Fountain	cmd:drink	tellings=2;matches=4	tellings=2;matches=4
+room special	bank	stories::procedures_do_the_same	room bank	cmd:deposit	tellings=2;matches=6	tellings=2;matches=6
+room special	clan_altar	stories::procedures_do_the_same	room clan_altar	cmd:donate	tellings=2;matches=2	tellings=2;matches=2
+room special	clan_donation_shop	stories::procedures_do_the_same	room clan_donation_shop	cmd:buy	tellings=2;matches=2	tellings=2;matches=2
+room special	clan_forger	stories::procedures_do_the_same	room clan_forger	cmd:forge	tellings=2;matches=2	tellings=2;matches=2
+room special	clan_restring_shop	stories::procedures_do_the_same	room clan_restring_shop	cmd:restring	tellings=2;matches=2	tellings=2;matches=2
+room special	dump	stories::procedures_do_the_same	room dump	cmd:drop	tellings=2;matches=2	tellings=2;matches=2
+room special	dump	telling::counters::a_dump_thanks_as_the_servers_does	room dump	cmd:drop	purses_and_rewards_matched	purses_and_rewards_matched
+room special	guild_bank	stories::procedures_do_the_same	room guild_bank	cmd:guild_bank	tellings=2;matches=2	tellings=2;matches=2
+room special	morgue_shops	telling::counters::a_morgue_sells_what_the_servers_does	room morgue_shops	cmd:buy_list	purses_stores_prices_matched	purses_stores_prices_matched
+room special	pawnshop	stories::procedures_do_the_same	room pawnshop	cmd:sell	tellings=2;matches=2	tellings=2;matches=2
+room special	pawnshop	telling::counters::a_pawnshop_gives_what_the_servers_does	room pawnshop	cmd:sell_appraise	purses_and_sales_matched	purses_and_sales_matched
+room special	pet_shops	stories::gateways_pets_and_wishes_do_the_same	room pet_shops	cmd:buy	tellings=2;matched_tellings=2	tellings=2;matched_tellings=2
+room special	pray_for_items	stories::gateways_pets_and_wishes_do_the_same	room pray_for_items	cmd:pray	tellings=2;matches=4	tellings=2;matches=4
+room special	storeroom	stories::procedures_do_the_same	room storeroom	cmd:list	tellings=2;matches=2	tellings=2;matches=2
+save	banned sites	stories::a_ban_that_cannot_be_written_is_none	save:ban_list	cmd:ban	ban_write_failure_matched	ban_write_failure_matched
+save	boards	boards::said::everybody_reads_the_same_of_a_board	save:boards	board_write_and_read	board_files_matched	board_files_matched
+save	calendar	stories::commands_do_the_same	save:calendar	hour_tick	paired_story_matched	paired_story_matched
+save	character	stories::slayings_with_a_sounding_corpse_template	save:character	save_and_reload	slayings_and_timers_matched	slayings_and_timers_matched
+save	character deleted	session::logins_go_the_same_way	save:delete	menu:delete	states_and_output_matched	states_and_output_matched
+save	character, read	stories::slayings_with_a_sounding_corpse_template	save:character_read	reload	slayings_and_timers_matched	slayings_and_timers_matched
+save	characters in a crash	stories::a_crash_leaves_the_same_saves	save:panic_d	crash_save	panic_saves_matched	panic_saves_matched
+save	corpses	combat::corpse::nothing_comes_back_twice	save:corpse_write	corpse_save	corpse_files_matched	corpse_files_matched
+save	corpses, read	combat::corpse::nothing_comes_back_twice	save:corpse_read	corpse_reload	corpse_files_matched	corpse_files_matched
+save	file by a god	stories::commands_do_the_same	save:god_file	cmd:edit	paired_story_matched	paired_story_matched
+save	guilds	stories::commands_do_the_same	save:guilds	cmd:guild	paired_story_matched	paired_story_matched
+save	mail	letters::what_is_in_a_letter_counts	save:mail	mail_send_and_receive	mail_counts_matched	mail_counts_matched
+save	player reports	stories::commands_do_the_same	save:reports	cmd:bug_idea_typo	paired_story_matched	paired_story_matched
+save	rooms by a god	stories::slayings_with_a_sounding_corpse_template	save:god_rooms	cmd:zsave	slayings_and_timers_matched	slayings_and_timers_matched
+script word	down	programs::generated::each_shipped_program_does_the_same	room 1820 command_prog down	rcommand:down	home=3001;team=red	home=3001;team=red
+script word	grovel	programs::generated::each_shipped_program_does_the_same	mob 1807 command_prog grovel	command:grovel	spells=6;changes=1	spells=6;changes=1
+script word	help	programs::generated::each_shipped_program_does_the_same	room 33396 command_prog help	rcommand:help	did_something=true;calls=2	did_something=true;calls=2
+script word	reset	programs::generated::each_shipped_program_does_the_same	room 33396 command_prog reset	rcommand:reset	home=3001;team=	home=3001;team=
+script word	settask	programs::generated::the_flag_game_is_the_same	room ctf command_prog settask	rcommand:settask	orders=12;teams=2	orders=12;teams=2
+script word	startq	programs::generated::each_shipped_program_does_the_same	room 33396 command_prog startq	rcommand:startq	did_something=false;calls=0	did_something=false;calls=0
+script word	tasks	programs::generated::the_flag_game_is_the_same	room ctf command_prog tasks	rcommand:tasks	jobs=5;teams=2	jobs=5;teams=2
+timer	acid aura	auras::an_aura_does_the_same_as_in_the_server	timer:acid aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	added charge	auras::an_aura_does_the_same_as_in_the_server	timer:added charge	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	an effect counts down and ends	effects::histories::every_step_does_the_same	timer:effect_duration	hour_tick	effects_matched	effects_matched
+timer	charged elements	auras::an_aura_does_the_same_as_in_the_server	timer:charged elements	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	container of a reimbursement	recovery::what_decays_is_gone_as_soon_as_in_the_original	timer:container of a reimbursement	decay_tick	decay_matched	decay_matched
+timer	corpse of a mob	recovery::what_decays_is_gone_as_soon_as_in_the_original	timer:corpse of a mob	decay_tick	decay_matched	decay_matched
+timer	corpse of a player	recovery::what_decays_is_gone_as_soon_as_in_the_original	timer:corpse of a player	decay_tick	decay_matched	decay_matched
+timer	decomposition aura	auras::an_aura_does_the_same_as_in_the_server	timer:decomposition aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	enforest ends	telling::together::spells_for_several_go_on_as_in_the_server	timer:enforest ends	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	enforest goes on	telling::together::spells_for_several_go_on_as_in_the_server	timer:enforest goes on	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	enforest is cut short	telling::together::spells_for_several_go_on_as_in_the_server	timer:enforest is cut short	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	enforest is held	telling::together::spells_for_several_go_on_as_in_the_server	timer:enforest is held	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	fire aura	auras::an_aura_does_the_same_as_in_the_server	timer:fire aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	fire trap	telling::together::spells_for_several_go_on_as_in_the_server	timer:fire trap	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	group attack	ambush::an_ambush_goes_as_in_the_server	timer:group_attack	cmd:ambush	ambush_matched	ambush_matched
+timer	ice aura	auras::an_aura_does_the_same_as_in_the_server	timer:ice aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	inferno	telling::together::spells_for_several_go_on_as_in_the_server	timer:inferno	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	light aura	auras::an_aura_does_the_same_as_in_the_server	timer:light aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	nova aura	auras::an_aura_does_the_same_as_in_the_server	timer:nova aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	poison trap	telling::together::spells_for_several_go_on_as_in_the_server	timer:poison trap	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	probe	probing::two_psis_probe_as_in_the_server	timer:probe	skill:probe	probe_states_matched	probe_states_matched
+timer	protection aura	auras::an_aura_does_the_same_as_in_the_server	timer:protection aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	pulse	auras::an_aura_does_the_same_as_in_the_server	timer:pulse	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	reflection aura	auras::an_aura_does_the_same_as_in_the_server	timer:reflection aura	aura_pulse	things=1;first=-1	things=1;first=-1
+timer	river	stories::slayings_with_a_sounding_corpse_template	timer:river_flow	pulse	slayings_and_timers_matched	slayings_and_timers_matched
+timer	room that moves people	stories::slayings_with_a_sounding_corpse_template	timer:room_teleport	pulse	slayings_and_timers_matched	slayings_and_timers_matched
+timer	scraps	recovery::what_decays_is_gone_as_soon_as_in_the_original	timer:scraps	decay_tick	decay_matched	decay_matched
+timer	shutdown at a time	stories::the_game_ends_when_a_god_says_so	timer:auto_shutdown	cmd:shutdown_timer	shutdown_timer_matched	shutdown_timer_matched
+timer	sleep trap	telling::together::spells_for_several_go_on_as_in_the_server	timer:sleep trap	group_spell_pulse	sectors_and_reads_matched	sectors_and_reads_matched
+timer	sound of a mob	stories::commands_do_the_same	timer:mob_sound	pulse_mobile	paired_story_matched	paired_story_matched
+timer	sound of an object	stories::slayings_with_a_sounding_corpse_template	timer:obj_sound	pulse	slayings_and_timers_matched	slayings_and_timers_matched
+timer	stun	effects::histories::every_step_does_the_same	timer:stun	pulse_violence	effects_matched	effects_matched
+timer	zone reset	zones::resets::every_shipped_zone_comes_back	timer:zone_reset	zone_timer	zone_reset_matched	zone_reset_matched
+zone program	arena	programs::entries::every_trigger_starts_what_the_server_starts	zone 27 arena_prog	arena_prog	return1=35;return0=105	return1=35;return0=105
+zone program	death	programs::entries::every_trigger_starts_what_the_server_starts	zone 27 death_prog	death_prog	return1=35;return0=105	return1=35;return0=105
+zone program	track	programs::entries::every_trigger_starts_what_the_server_starts	zone 27 track_prog	track_prog	return1=87;return0=29	return1=87;return0=29
+zone reset	C	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset C	zone_reset	commands=227;monsters=23598;things=1193;doors=6341	commands=227;monsters=23598;things=1193;doors=6341
+zone reset	D	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset D	zone_reset	commands=1945;monsters=23598;things=1193;doors=6341	commands=1945;monsters=23598;things=1193;doors=6341
+zone reset	E	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset E	zone_reset	commands=3783;monsters=23598;things=1193;doors=6341	commands=3783;monsters=23598;things=1193;doors=6341
+zone reset	G	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset G	zone_reset	commands=1370;monsters=23598;things=1193;doors=6341	commands=1370;monsters=23598;things=1193;doors=6341
+zone reset	M	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset M	zone_reset	commands=9573;monsters=23598;things=1193;doors=6341	commands=9573;monsters=23598;things=1193;doors=6341
+zone reset	O	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset O	zone_reset	commands=366;monsters=23598;things=1193;doors=6341	commands=366;monsters=23598;things=1193;doors=6341
+zone reset	P	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset P	zone_reset	commands=396;monsters=23598;things=1193;doors=6341	commands=396;monsters=23598;things=1193;doors=6341
+zone reset	R	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset R	zone_reset	commands=69;monsters=23598;things=1193;doors=6341	commands=69;monsters=23598;things=1193;doors=6341
+zone reset	X	zones::resets::every_shipped_zone_is_reset_as_in_the_original	zone reset X	zone_reset	commands=72;monsters=23598;things=1193;doors=6341	commands=72;monsters=23598;things=1193;doors=6341

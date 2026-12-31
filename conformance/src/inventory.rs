@@ -17,6 +17,8 @@ use crate::compile::{self, Build};
 use crate::repo;
 use crate::server::{World, tail};
 
+pub mod behavior;
+
 /// The columns between a row's name and its coverage: what the build says.
 pub const FACTS: [&str; 7] = [
     "index",

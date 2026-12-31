@@ -207,6 +207,36 @@ fn every_shipped_zone_is_reset_as_in_the_original() {
     println!("cover: {did}");
     let half = |(all, gone): (usize, usize)| gone * 5 > all * 2 && all > 1000;
     assert!(half(monsters) && half(things) && doors > 5000, "{did}");
+    let mut reset_counts: BTreeMap<char, usize> = BTreeMap::new();
+    for zone in both.rust.world.zones() {
+        for command in &zone.commands {
+            *reset_counts
+                .entry(command.action.letter() as char)
+                .or_default() += 1;
+        }
+    }
+    let observations: Vec<_> = reset_counts
+        .into_iter()
+        .map(|(letter, count)| {
+            let summary = format!(
+                "commands={count};monsters={};things={};doors={doors}",
+                monsters.0, things.0
+            );
+            conformance::inventory::behavior::Observation::paired(
+                "zone reset",
+                letter.to_string(),
+                "zones::resets::every_shipped_zone_is_reset_as_in_the_original",
+                format!("zone reset {letter}"),
+                "zone_reset",
+                summary.clone(),
+                summary,
+            )
+        })
+        .collect();
+    conformance::inventory::behavior::shows_behaviors(
+        "zones::resets::every_shipped_zone_is_reset_as_in_the_original",
+        &observations,
+    );
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 
@@ -356,6 +386,29 @@ fn every_shipped_zone_comes_back() {
             1
         );
     }
+    conformance::inventory::behavior::shows_behaviors(
+        "zones::resets::every_shipped_zone_comes_back",
+        &[
+            conformance::inventory::behavior::Observation::paired(
+                "loop",
+                "zones age",
+                "zones::resets::every_shipped_zone_comes_back",
+                "loop:zone_age",
+                "hour_tick",
+                "zone_aging_matched",
+                "zone_aging_matched",
+            ),
+            conformance::inventory::behavior::Observation::paired(
+                "timer",
+                "zone reset",
+                "zones::resets::every_shipped_zone_comes_back",
+                "timer:zone_reset",
+                "zone_timer",
+                "zone_reset_matched",
+                "zone_reset_matched",
+            ),
+        ],
+    );
     std::fs::remove_dir_all(lib.parent().unwrap()).unwrap();
 }
 

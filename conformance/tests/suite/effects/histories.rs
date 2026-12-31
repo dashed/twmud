@@ -772,6 +772,31 @@ fn every_step_does_the_same() {
             }
         },
     );
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "effects::histories::every_step_does_the_same";
+    shows_behaviors(
+        TEST,
+        &[
+            Observation::paired(
+                "timer",
+                "an effect counts down and ends",
+                TEST,
+                "timer:effect_duration",
+                "hour_tick",
+                "effects_matched",
+                "effects_matched",
+            ),
+            Observation::paired(
+                "timer",
+                "stun",
+                TEST,
+                "timer:stun",
+                "pulse_violence",
+                "effects_matched",
+                "effects_matched",
+            ),
+        ],
+    );
 }
 
 /// What there is to see of the Rust one between two steps.

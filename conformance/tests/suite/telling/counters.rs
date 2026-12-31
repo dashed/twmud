@@ -199,6 +199,18 @@ fn a_pawnshop_gives_what_the_servers_does() {
             had = has;
         }
     });
+    conformance::inventory::behavior::shows_behaviors(
+        "telling::counters::a_pawnshop_gives_what_the_servers_does",
+        &[conformance::inventory::behavior::Observation::paired(
+            "room special",
+            "pawnshop",
+            "telling::counters::a_pawnshop_gives_what_the_servers_does",
+            "room pawnshop",
+            "cmd:sell_appraise",
+            "purses_and_sales_matched",
+            "purses_and_sales_matched",
+        )],
+    );
 }
 
 fn read_by(who: usize, events: &[Event]) -> String {
@@ -320,6 +332,18 @@ fn a_morgue_sells_what_the_servers_does() {
             had = has;
         }
     });
+    conformance::inventory::behavior::shows_behaviors(
+        "telling::counters::a_morgue_sells_what_the_servers_does",
+        &[conformance::inventory::behavior::Observation::paired(
+            "room special",
+            "morgue_shops",
+            "telling::counters::a_morgue_sells_what_the_servers_does",
+            "room morgue_shops",
+            "cmd:buy_list",
+            "purses_stores_prices_matched",
+            "purses_stores_prices_matched",
+        )],
+    );
 }
 
 #[derive(Clone, Debug)]
@@ -474,6 +498,18 @@ fn a_dump_thanks_as_the_servers_does() {
             had = has;
         }
     });
+    conformance::inventory::behavior::shows_behaviors(
+        "telling::counters::a_dump_thanks_as_the_servers_does",
+        &[conformance::inventory::behavior::Observation::paired(
+            "room special",
+            "dump",
+            "telling::counters::a_dump_thanks_as_the_servers_does",
+            "room dump",
+            "cmd:drop",
+            "purses_and_rewards_matched",
+            "purses_and_rewards_matched",
+        )],
+    );
 }
 
 /// The two rates meet at levels 25 and 26. The first cap needs seven points and costs 101 new.

@@ -79,6 +79,8 @@ asked! {
     PlaySeed = "PLAY_SEED", Harmless;
     /// So many times as many generated programs, or none.
     ProgramCases = "PROGRAM_CASES", ShortCut;
+    /// The file for a line on each non-command observation. `log-tests.sh` sets it itself.
+    ObservationsLog = "OBSERVATIONS_LOG", Harmless;
     /// The file for a line on each property. `log-tests.sh` sets it itself.
     PropertiesLog = "PROPERTIES_LOG", Harmless;
     /// Also exercise the actual Mac package after the ordinary comparison.

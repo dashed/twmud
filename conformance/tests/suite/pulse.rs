@@ -307,12 +307,36 @@ fn each_pulse_of_the_hour_has_the_same_parts_in_the_same_order() {
             }
         }
         let unix = TIME + i64::from(pulse / 4);
-        assert_eq!(
-            parts(&mut rust, unix),
-            parts(&mut cpp, unix),
-            "pulse {pulse}"
-        );
+        let rust_parts = parts(&mut rust, unix);
+        let cpp_parts = parts(&mut cpp, unix);
+        assert_eq!(rust_parts, cpp_parts, "pulse {pulse}");
     }
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "pulse::each_pulse_of_the_hour_has_the_same_parts_in_the_same_order";
+    let loops = [
+        "healing, hunger, idle players",
+        "mob fight delay",
+        "lightning",
+        "queued events",
+        "mobs act",
+        "drain life",
+        "fights",
+    ];
+    let obs: Vec<_> = loops
+        .iter()
+        .map(|name| {
+            Observation::paired(
+                "loop",
+                *name,
+                TEST,
+                format!("loop:{name}"),
+                "pulse_600",
+                "parts_order_matched_600",
+                "parts_order_matched_600",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// What came of one thing that the loop asked for: what the calendar did if it was the hour, and

@@ -202,4 +202,16 @@ fn an_ambush_goes_as_in_the_server() {
             cover(is_so, outcome);
         }
     });
+    conformance::inventory::behavior::shows_behaviors(
+        "ambush::an_ambush_goes_as_in_the_server",
+        &[conformance::inventory::behavior::Observation::paired(
+            "timer",
+            "group attack",
+            "ambush::an_ambush_goes_as_in_the_server",
+            "timer:group_attack",
+            "cmd:ambush",
+            "ambush_matched",
+            "ambush_matched",
+        )],
+    );
 }

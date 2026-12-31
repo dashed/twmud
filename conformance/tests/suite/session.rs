@@ -2193,6 +2193,130 @@ fn logins_go_the_same_way() {
             players.act(*act);
         }
     });
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "session::logins_go_the_same_way";
+    let entries: &[(&str, &str, &str, &str)] = &[
+        ("input", "pager", "pager", "page_break"),
+        ("menu", "name", "nanny:CON_GET_NAME", "login:name"),
+        ("menu", "password", "nanny:CON_PASSWORD", "login:password"),
+        (
+            "menu",
+            "password of a character in the game",
+            "nanny:CON_PWDNRM",
+            "login:reconnect_password",
+        ),
+        (
+            "menu",
+            "is the new name right",
+            "nanny:CON_CNFRM_NAME",
+            "newcomer:confirm_name",
+        ),
+        (
+            "menu",
+            "new password",
+            "nanny:CON_NEW_PWD",
+            "newcomer:password",
+        ),
+        (
+            "menu",
+            "new password again",
+            "nanny:CON_CNF_PWD",
+            "newcomer:confirm_password",
+        ),
+        ("menu", "race", "nanny:CON_Q_RACE", "newcomer:race"),
+        ("menu", "sex", "nanny:CON_Q_SEX", "newcomer:sex"),
+        ("menu", "class", "nanny:CON_Q_CLASS", "newcomer:class"),
+        (
+            "menu",
+            "alignment",
+            "nanny:CON_Q_ALIGN",
+            "newcomer:alignment",
+        ),
+        (
+            "menu",
+            "wait for a god's approval",
+            "nanny:CON_AUTH",
+            "newcomer:auth",
+        ),
+        (
+            "menu",
+            "message of the day",
+            "nanny:CON_RMOTD",
+            "login:motd",
+        ),
+        ("menu", "choice", "nanny:CON_SLCT", "menu:select"),
+        (
+            "menu",
+            "delete, are you sure",
+            "nanny:CON_DELCNF",
+            "menu:delete_confirm",
+        ),
+        (
+            "menu",
+            "changed password",
+            "nanny:CON_CHPWD_GETNEW",
+            "menu:new_password",
+        ),
+        (
+            "menu",
+            "changed password again",
+            "nanny:CON_CHPWD_VRFY",
+            "menu:verify_password",
+        ),
+        ("menu", "town", "nanny:CON_TOWN", "menu:town"),
+        (
+            "menu",
+            "game is locked",
+            "nanny:CON_WIZLOCK",
+            "login:wizlock",
+        ),
+        ("menu", "closing", "nanny:CON_CLOSE", "connection:close"),
+        ("menu", "choice 0: disconnect", "nanny:choice_0", "menu:0"),
+        (
+            "menu",
+            "choice 1: enter the game",
+            "nanny:choice_1",
+            "menu:1",
+        ),
+        ("menu", "choice 3: story", "nanny:choice_3", "menu:3"),
+        (
+            "menu",
+            "choice 4: change password",
+            "nanny:choice_4",
+            "menu:4",
+        ),
+        ("menu", "choice 5: delete", "nanny:choice_5", "menu:5"),
+        (
+            "menu",
+            "choice 6: enter in a town",
+            "nanny:choice_6",
+            "menu:6",
+        ),
+        ("save", "character deleted", "save:delete", "menu:delete"),
+        ("client", "new connection", "client:connect", "connect"),
+        ("client", "lost connection", "client:disconnect", "hangup"),
+        (
+            "client",
+            "web request refused",
+            "client:http_refused",
+            "http_request",
+        ),
+    ];
+    let obs: Vec<_> = entries
+        .iter()
+        .map(|(kind, name, reg, trig)| {
+            Observation::paired(
+                *kind,
+                *name,
+                TEST,
+                *reg,
+                *trig,
+                "states_and_output_matched",
+                "states_and_output_matched",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 // ---- Who comes from the same address ----

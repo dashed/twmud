@@ -276,6 +276,57 @@ pub(super) fn observes_pair(name: &str) -> bool {
     matches!(tests_here().get(name), Some(Witness::Paired))
 }
 
+#[cfg(target_os = "linux")]
+pub(super) fn behavior_witnesses() -> &'static BTreeSet<String> {
+    static ALL: OnceLock<BTreeSet<String>> = OnceLock::new();
+    ALL.get_or_init(read_behavior_witnesses)
+}
+
+#[cfg(target_os = "linux")]
+fn read_behavior_witnesses() -> BTreeSet<String> {
+    let suite = repo().join("conformance/tests/suite");
+    let mut found = BTreeSet::new();
+    let mut folders = vec![suite.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let module = path.strip_prefix(&suite).unwrap().with_extension("");
+            let module = module.to_str().unwrap().replace('/', "::");
+            let text = fs::read_to_string(&path).unwrap();
+            let mac = text
+                .lines()
+                .any(|line| line.trim() == "#![cfg(target_os = \"macos\")]");
+            if mac {
+                continue;
+            }
+            for test in text.split("\n#[test]\n").skip(1) {
+                let (attributes, rest) = test.split_once("fn ").unwrap();
+                let (name, _) = rest.split_once('(').unwrap();
+                if attributes.contains("#[ignore") || attributes.contains("ignore") {
+                    continue;
+                }
+                let id = format!("{module}::{name}");
+                let needle = format!("\"{id}\"");
+                let body: Vec<&str> = rest
+                    .lines()
+                    .take_while(|line| !line.starts_with('}'))
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                    .collect();
+                let calls_behavior = body.iter().any(|line| line.contains("shows_behaviors("));
+                let names_self = body.iter().any(|line| line.contains(&needle));
+                if calls_behavior && names_self {
+                    found.insert(id);
+                }
+            }
+        }
+    }
+    found
+}
+
 fn read_tests() -> BTreeMap<String, Witness> {
     let both: BTreeSet<_> = list()
         .into_iter()
@@ -518,7 +569,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         row.evidence = vec!["synthetic::case".into()];
     }
     let check = |rows: &[inventory::Row], runs: &[(On, Ran)]| {
-        review(&files, commit, rows, &[], runs).unwrap().0
+        review(&files, commit, rows, &[], runs, &[]).unwrap().0
     };
     assert_eq!(check(&pair, &both), Vec::<String>::new());
     // A successful return to Rust cannot stand in for the preceding
@@ -550,7 +601,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
     let missing = check(&pair, &both[..1]);
     assert!(missing.iter().any(|why| why == "no macos rehearsal"));
     let dirty = format!("{commit}-dirty");
-    assert!(review(&files, &dirty, &pair, &[], &both).is_err());
+    assert!(review(&files, &dirty, &pair, &[], &both, &[]).is_err());
     let mut one = pair.clone();
     let unobserved = one.iter_mut().find(|row| row.name == "mpstat").unwrap();
     unobserved.coverage = Coverage::Unobserved;
@@ -588,23 +639,215 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         let path = files.join(target);
         let original = fs::read(&path).unwrap();
         fs::copy(path.with_file_name("tw"), &path).unwrap();
-        let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
+        let refusal = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
         assert!(refusal.contains("launcher must differ"), "{refusal}");
         fs::write(&path, original).unwrap();
     }
     fs::copy(files.join("linux/server"), &fallback).unwrap();
-    let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
+    let refusal = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
     assert!(refusal.contains("same server"), "{refusal}");
     fs::remove_file(&fallback).unwrap();
-    let absent = review(&files, commit, &pair, &[], &both).unwrap_err();
+    let absent = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
     assert!(absent.contains("linux/thievesworld"), "{absent}");
     fs::write(&fallback, b"reference game").unwrap();
     fs::write(files.join("rollback.tar.zst"), b"abc").unwrap();
-    let refusal = review(&files, commit, &pair, &[], &both).unwrap_err();
+    let refusal = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
     assert!(refusal.contains("same image"), "{refusal}");
     fs::remove_file(files.join("rollback.tar.zst")).unwrap();
-    let absent = review(&files, commit, &pair, &[], &both).unwrap_err();
+    let absent = review(&files, commit, &pair, &[], &both, &[]).unwrap_err();
     assert!(absent.contains("rollback.tar.zst"), "{absent}");
+    fs::write(files.join("rollback.tar.zst"), b"previous").unwrap();
+
+    // Non-command inventory rows (issue #991): rehearsal review must reject an unrelated passing
+    // test (calendar substitution), swapped gameplay references, missing/one-sided observations,
+    // and mismatched C++/Rust results, while accepting an independent paired AGGRESSIVE observation.
+    let mut aggressive = inventory::list()
+        .into_iter()
+        .find(|row| row.kind == "mob special" && row.name == "AGGRESSIVE")
+        .unwrap();
+    let mut fido = inventory::list()
+        .into_iter()
+        .find(|row| row.kind == "mob special" && row.name == "fido")
+        .unwrap();
+    aggressive.evidence = vec!["procedures::turns::a_guard_does_what_it_does_in_the_server".into()];
+    fido.evidence = vec!["procedures::turns::a_dog_eats_what_it_eats_in_the_server".into()];
+    let mut runs_with_turns = both.clone();
+    runs_with_turns[0].1.extend([
+        (
+            Id {
+                source: "suite".into(),
+                name: "procedures::turns::a_guard_does_what_it_does_in_the_server".into(),
+            },
+            Outcome::As("ok".into()),
+        ),
+        (
+            Id {
+                source: "suite".into(),
+                name: "procedures::turns::a_dog_eats_what_it_eats_in_the_server".into(),
+            },
+            Outcome::As("ok".into()),
+        ),
+        (
+            Id {
+                source: "suite".into(),
+                name: "calendar::both_clocks_follow_the_model".into(),
+            },
+            Outcome::As("ok".into()),
+        ),
+    ]);
+    let obs_aggressive = inventory::behavior::Observation::paired(
+        "mob special",
+        "AGGRESSIVE",
+        "procedures::turns::a_guard_does_what_it_does_in_the_server",
+        "mob 3001 AGGRESSIVE",
+        "turn",
+        "took=true;events=2",
+        "took=true;events=2",
+    );
+    let obs_fido = inventory::behavior::Observation::paired(
+        "mob special",
+        "fido",
+        "procedures::turns::a_dog_eats_what_it_eats_in_the_server",
+        "mob 3062 fido",
+        "turn",
+        "took=true;events=1",
+        "took=true;events=1",
+    );
+    // Passing control: real AGGRESSIVE + fido observations pass.
+    let ok = review(
+        &files,
+        commit,
+        &[aggressive.clone(), fido.clone()],
+        &[],
+        &runs_with_turns,
+        &[obs_aggressive.clone(), obs_fido.clone()],
+    )
+    .unwrap()
+    .0;
+    assert_eq!(ok, Vec::<String>::new());
+    // Failing control 1: calendar substitution on AGGRESSIVE even though calendar test is green.
+    let mut cal_sub = aggressive.clone();
+    cal_sub.evidence = vec!["calendar::both_clocks_follow_the_model".into()];
+    let bad_cal = review(
+        &files,
+        commit,
+        &[cal_sub],
+        &[],
+        &runs_with_turns,
+        std::slice::from_ref(&obs_aggressive),
+    )
+    .unwrap()
+    .0;
+    assert!(
+        bad_cal.iter().any(|w| w.contains("mob special AGGRESSIVE")),
+        "{bad_cal:?}"
+    );
+    // Failing control 2: swapping two genuine gameplay references in the same subsystem.
+    let mut swapped_agg = aggressive.clone();
+    let mut swapped_fido = fido.clone();
+    std::mem::swap(&mut swapped_agg.evidence, &mut swapped_fido.evidence);
+    let bad_swap = review(
+        &files,
+        commit,
+        &[swapped_agg, swapped_fido],
+        &[],
+        &runs_with_turns,
+        &[obs_aggressive.clone(), obs_fido.clone()],
+    )
+    .unwrap()
+    .0;
+    assert!(
+        bad_swap
+            .iter()
+            .any(|w| w.contains("mob special AGGRESSIVE"))
+            && bad_swap.iter().any(|w| w.contains("mob special fido")),
+        "{bad_swap:?}"
+    );
+    // Failing control 3: missing observation.
+    let bad_missing = review(
+        &files,
+        commit,
+        std::slice::from_ref(&aggressive),
+        &[],
+        &runs_with_turns,
+        &[],
+    )
+    .unwrap()
+    .0;
+    assert!(
+        bad_missing
+            .iter()
+            .any(|w| w.contains("mob special AGGRESSIVE")),
+        "{bad_missing:?}"
+    );
+    // Failing control 4: one-sided observations (C++-only and Rust-only).
+    for (one_sided, expected) in [
+        (
+            inventory::behavior::Observation::cpp_only(
+                "mob special",
+                "AGGRESSIVE",
+                "procedures::turns::a_guard_does_what_it_does_in_the_server",
+                "mob 3001 AGGRESSIVE",
+                "turn",
+                "took=true;events=2",
+            ),
+            "missing Rust result",
+        ),
+        (
+            inventory::behavior::Observation::rust_only(
+                "mob special",
+                "AGGRESSIVE",
+                "procedures::turns::a_guard_does_what_it_does_in_the_server",
+                "mob 3001 AGGRESSIVE",
+                "turn",
+                "took=true;events=2",
+            ),
+            "missing patched C++ result",
+        ),
+    ] {
+        let bad_side = review(
+            &files,
+            commit,
+            std::slice::from_ref(&aggressive),
+            &[],
+            &runs_with_turns,
+            &[one_sided],
+        )
+        .unwrap()
+        .0;
+        assert!(
+            bad_side
+                .iter()
+                .any(|w| w.contains("mob special AGGRESSIVE") && w.contains(expected)),
+            "{bad_side:?}"
+        );
+    }
+    // Failing control 5: mismatched observed C++ vs Rust result.
+    let mismatched = inventory::behavior::Observation::paired(
+        "mob special",
+        "AGGRESSIVE",
+        "procedures::turns::a_guard_does_what_it_does_in_the_server",
+        "mob 3001 AGGRESSIVE",
+        "turn",
+        "took=true;events=2",
+        "took=false;events=0",
+    );
+    let bad_mismatch = review(
+        &files,
+        commit,
+        &[aggressive],
+        &[],
+        &runs_with_turns,
+        &[mismatched],
+    )
+    .unwrap()
+    .0;
+    assert!(
+        bad_mismatch
+            .iter()
+            .any(|w| w.contains("mob special AGGRESSIVE") && w.contains("mismatched")),
+        "{bad_mismatch:?}"
+    );
     fs::remove_dir_all(files).unwrap();
 }
 
@@ -2064,7 +2307,8 @@ fn promotion_requires_matching_verdict_and_candidate() {
     let rows = conformance::inventory::list();
     let linux_only = vec![(On::Linux, whole(&needs, On::Linux))];
     let (problems, _) =
-        conformance::evidence::rehearsal::review(&dir, commit, &rows, &needs, &linux_only).unwrap();
+        conformance::evidence::rehearsal::review(&dir, commit, &rows, &needs, &linux_only, &[])
+            .unwrap();
     assert!(
         problems.iter().any(|p| p == "no macos rehearsal"),
         "{problems:?}"

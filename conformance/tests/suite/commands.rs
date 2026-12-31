@@ -589,6 +589,41 @@ fn a_line_goes_the_same_way() {
         let servers = server.interpret(&case.world, &case.line).unwrap();
         assert_eq!(ours, servers, "{outcome:?}");
     });
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "commands::a_line_goes_the_same_way";
+    let inputs = [
+        ("frozen character", "input:frozen", "command_while_frozen"),
+        (
+            "' : ; need no space after them",
+            "input:shorthand",
+            "shorthand_line",
+        ),
+        ("room program", "input:room_prog", "rcommand_intercept"),
+        ("mob program", "input:mob_prog", "mcommand_intercept"),
+        ("object program", "input:obj_prog", "ocommand_intercept"),
+        ("command", "input:command", "command_dispatch"),
+        ("refusal", "input:refusal", "command_refused"),
+        (
+            "special procedure",
+            "input:special_proc",
+            "special_intercept",
+        ),
+    ];
+    let obs: Vec<_> = inputs
+        .iter()
+        .map(|(name, reg, trig)| {
+            Observation::paired(
+                "input",
+                *name,
+                TEST,
+                *reg,
+                *trig,
+                "interpret_matched_12000",
+                "interpret_matched_12000",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// Whether somebody may use a command depends on its position, level and group, and on what they
@@ -935,6 +970,40 @@ fn bytes_become_the_same_lines() {
             b"say east\n".to_vec(),
             b"^east^west\n".to_vec(),
             b"!\n".to_vec(),
+        ],
+    );
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "commands::bytes_become_the_same_lines";
+    shows_behaviors(
+        TEST,
+        &[
+            Observation::paired(
+                "input",
+                "line",
+                TEST,
+                "input:line_framing",
+                "bytes_to_lines",
+                "lines_matched",
+                "lines_matched",
+            ),
+            Observation::paired(
+                "input",
+                "! repeats the last line",
+                TEST,
+                "input:bang_repeat",
+                "input:!",
+                "lines_matched",
+                "lines_matched",
+            ),
+            Observation::paired(
+                "input",
+                "^old^new changes the last line",
+                TEST,
+                "input:caret_subst",
+                "input:^old^new",
+                "lines_matched",
+                "lines_matched",
+            ),
         ],
     );
 }

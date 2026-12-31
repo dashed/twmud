@@ -68,4 +68,15 @@ fn a_crash_in_the_middle_of_the_log_saves_everybody() {
     });
     let as_it_should = |signal| (signal, Some(libc::SIGABRT), true);
     assert_eq!(seen, [libc::SIGSEGV, libc::SIGVTALRM].map(as_it_should));
+    conformance::inventory::behavior::shows_behaviors(
+        "signals::a_crash_in_the_middle_of_the_log_saves_everybody",
+        &[conformance::inventory::behavior::Observation::cpp_only(
+            "operator",
+            "15 minutes of CPU time without a pulse",
+            "signals::a_crash_in_the_middle_of_the_log_saves_everybody",
+            "signal:SIGVTALRM",
+            "sigvtalrm_in_log",
+            "signal=SIGABRT",
+        )],
+    );
 }

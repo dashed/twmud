@@ -60,7 +60,24 @@ fn check(folders: &[PathBuf]) -> Result<Vec<String>, String> {
     let runs = read_all(folders, &commit)?;
     let system = On::here();
     let (mut problems, report) = if let Some(path) = package {
-        conformance::evidence::rehearsal::review(path, &commit, &rows, &needs, &runs)?
+        let mut live_observations = Vec::new();
+        for (logs, (from, _)) in folders.iter().zip(&runs) {
+            if *from == On::Linux {
+                live_observations.extend(inventory::behavior::read_folder(
+                    logs,
+                    &commit,
+                    &from.to_string(),
+                )?);
+            }
+        }
+        conformance::evidence::rehearsal::review(
+            path,
+            &commit,
+            &rows,
+            &needs,
+            &runs,
+            &live_observations,
+        )?
     } else {
         needs.extend(from_inventory(&needs, &rows));
         judge_all(&needs, &runs, system)

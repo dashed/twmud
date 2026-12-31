@@ -301,6 +301,18 @@ fn what_is_in_a_letter_counts() {
     }
     assert_eq!(post.count(), count - 3);
     post.game.end();
+    conformance::inventory::behavior::shows_behaviors(
+        "letters::what_is_in_a_letter_counts",
+        &[conformance::inventory::behavior::Observation::paired(
+            "save",
+            "mail",
+            "letters::what_is_in_a_letter_counts",
+            "save:mail",
+            "mail_send_and_receive",
+            "mail_counts_matched",
+            "mail_counts_matched",
+        )],
+    );
 }
 
 /// Whoever stands in a silent room is not told so because of a letter.

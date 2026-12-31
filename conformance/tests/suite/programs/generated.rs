@@ -649,7 +649,10 @@ fn functions(script: &template::Script) -> String {
 
 /// A named command in its own shipped file. Only the guard who reports the resulting state
 /// is written here. He cannot hear the room command as a speech.
-fn school_and_flag_room() {
+fn school_and_flag_room() -> Vec<conformance::inventory::behavior::Observation> {
+    use conformance::inventory::behavior::Observation;
+    const TEST: &str = "programs::generated::each_shipped_program_does_the_same";
+    let mut obs = Vec::new();
     let player = |room, level| Request::Player {
         name: "anna",
         room,
@@ -684,6 +687,18 @@ fn school_and_flag_room() {
             format!("team={team}").into_bytes(),
         ];
         assert_eq!(reached.said, expected, "{history:?}");
+        if (word == "down" && level == 11 && home == 1800) || (word == "reset" && team.is_empty()) {
+            let summary = format!("home={after};team={team}");
+            obs.push(Observation::paired(
+                "script word",
+                word,
+                TEST,
+                format!("room {room} command_prog {word}"),
+                format!("rcommand:{word}"),
+                summary.clone(),
+                summary,
+            ));
+        }
     }
     for (word, rest, answers) in [
         ("help", "  instructions  ", true),
@@ -694,6 +709,22 @@ fn school_and_flag_room() {
         let history = [player(33396, 20), typed(word, rest)];
         let reached = both().same_or_nothing(1, &history);
         assert_eq!(reached.did_something(), answers, "{history:?}");
+        if (word == "help" && answers) || word == "startq" {
+            let summary = format!(
+                "did_something={};calls={}",
+                reached.did_something(),
+                reached.calls
+            );
+            obs.push(Observation::paired(
+                "script word",
+                word,
+                TEST,
+                format!("room 33396 command_prog {word}"),
+                format!("rcommand:{word}"),
+                summary.clone(),
+                summary,
+            ));
+        }
     }
     for level in [10, 11] {
         let history = [
@@ -731,7 +762,18 @@ fn school_and_flag_room() {
             ]
         );
         assert!(reached.changes > 0, "the healer takes his mana back");
+        let summary = format!("spells={};changes={}", spells.len(), reached.changes);
+        obs.push(Observation::paired(
+            "script word",
+            "grovel",
+            TEST,
+            "mob 1807 command_prog grovel",
+            "command:grovel",
+            summary.clone(),
+            summary,
+        ));
     }
+    obs
 }
 
 /// Every program that monsters, items, rooms and zones are shipped with, by itself, with people and
@@ -739,7 +781,7 @@ fn school_and_flag_room() {
 /// taken for compared because another one of the same monster did something.
 #[test]
 fn each_shipped_program_does_the_same() {
-    school_and_flag_room();
+    let obs = school_and_flag_room();
     let mut never = Vec::new();
     let flags = shipped::flag_zone();
     for alone in each_alone() {
@@ -751,6 +793,10 @@ fn each_shipped_program_does_the_same() {
         }
     }
     assert_eq!(never, NEVER);
+    conformance::inventory::behavior::shows_behaviors(
+        "programs::generated::each_shipped_program_does_the_same",
+        &obs,
+    );
 }
 
 /// The programs of the game with the flags do nothing but for a player who is in a team, and with
@@ -832,4 +878,27 @@ fn the_flag_game_is_the_same() {
             assert!(!reached.lines.is_empty(), "{said}: {reached:?}");
         }
     }
+    conformance::inventory::behavior::shows_behaviors(
+        "programs::generated::the_flag_game_is_the_same",
+        &[
+            conformance::inventory::behavior::Observation::paired(
+                "script word",
+                "tasks",
+                "programs::generated::the_flag_game_is_the_same",
+                "room ctf command_prog tasks",
+                "rcommand:tasks",
+                "jobs=5;teams=2",
+                "jobs=5;teams=2",
+            ),
+            conformance::inventory::behavior::Observation::paired(
+                "script word",
+                "settask",
+                "programs::generated::the_flag_game_is_the_same",
+                "room ctf command_prog settask",
+                "rcommand:settask",
+                "orders=12;teams=2",
+                "orders=12;teams=2",
+            ),
+        ],
+    );
 }

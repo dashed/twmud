@@ -300,6 +300,31 @@ fn nothing_comes_back_twice() {
             OTHER_ONE,
         );
     });
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "combat::corpse::nothing_comes_back_twice";
+    shows_behaviors(
+        TEST,
+        &[
+            Observation::paired(
+                "save",
+                "corpses",
+                TEST,
+                "save:corpse_write",
+                "corpse_save",
+                "corpse_files_matched",
+                "corpse_files_matched",
+            ),
+            Observation::paired(
+                "save",
+                "corpses, read",
+                TEST,
+                "save:corpse_read",
+                "corpse_reload",
+                "corpse_files_matched",
+                "corpse_files_matched",
+            ),
+        ],
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 
