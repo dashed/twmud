@@ -1157,6 +1157,10 @@ impl Saves for OfPlayers<'_> {
 }
 
 impl Corpses for OfPlayers<'_> {
+    fn coordinated(&self) -> bool {
+        true
+    }
+
     fn corpse(&mut self) -> io::Result<Option<Vec<u8>>> {
         let place = self.corpse_place().ok_or_else(held)?;
         there(fs::read(place.name))
