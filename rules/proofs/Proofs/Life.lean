@@ -64,7 +64,6 @@ private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
       have hmax : (IScalar.cast .I64 has).val + (UScalar.hcast .I64 gain).val ≤ I64.max := by
         rw [hgain_i64]; scalar_tac
       step as ⟨i5, hi5⟩
-      trivial
 
 private theorem restored_total (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
     ∃ res, restored has gain most = ok res := by
