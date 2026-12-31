@@ -16,7 +16,7 @@ theorem wound_without_position_update_is_noticed : ¬ LifeInvariants := by
     simp [Life.adjusted, Life.is_dead]
   rw [hbug] at hadj
   have hrule : rules.position.rule (-20#i32).val false false .Standing = .Dead := by
-    simp [rules.position.rule]
+    simp [rules.position.rule, I32.ofInt_val_eq]
   rw [hrule] at hadj
   cases hadj
 

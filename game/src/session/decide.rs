@@ -20,69 +20,9 @@ pub(super) fn closed_at(
     }
 }
 
-/// What counts of a hash: `chpwd` keeps no more than so many letters.
-pub(super) const COUNTED: usize = 10;
-
-/// How many wrong passwords end it.
-const TRIES: u8 = 3;
-
-/// Whether `crypt` can have made this from a password and a salt of two letters.
-pub(super) fn is_hash(bytes: &[u8]) -> bool {
-    let mut at = 0;
-    while at < bytes.len() {
-        let letter = matches!(bytes[at], b'.'..=b'9' | b'A'..=b'Z' | b'a'..=b'z');
-        if !letter {
-            return false;
-        }
-        at += 1;
-    }
-    bytes.len() >= COUNTED
-}
-
-/// Whether two hashes are of the same password. Of something that is no hash, nothing is.
-pub(super) fn same_password(kept: &[u8], made: &[u8]) -> bool {
-    if !is_hash(kept) || !is_hash(made) {
-        return false;
-    }
-    let mut at = 0;
-    while at < COUNTED {
-        if kept[at] != made[at] {
-            return false;
-        }
-        at += 1;
-    }
-    true
-}
-
-/// Whether whoever types the name of a character may play it, without any password. Only with
-/// `--no-passwords`. If another connection is using the name, and the character has no password at
-/// all, there is still nobody who could take it from them.
-pub(super) fn name_is_enough(passwords: bool, has_password: bool, in_use: bool) -> bool {
-    !passwords && (has_password || !in_use)
-}
-
-/// How many wrong passwords there were with one more, or nothing if that ends it.
-pub(super) fn one_more_wrong(before: u8) -> Option<u8> {
-    if before >= TRIES - 1 {
-        None
-    } else {
-        Some(before + 1)
-    }
-}
-
-/// Of the connections that use a name, the newest first, how many end when somebody takes it over.
-/// `plays` says which of them plays the character: that one is the last. After it there can only be
-/// some who are asked for the password of a name that is in use.
-pub(super) fn how_many_end(plays: &[bool]) -> usize {
-    let mut at = 0;
-    while at < plays.len() {
-        if plays[at] {
-            return at + 1;
-        }
-        at += 1;
-    }
-    plays.len()
-}
+pub(super) use rules::session::{
+    COUNTED, how_many_end, is_hash, name_is_enough, one_more_wrong, same_password,
+};
 
 #[cfg(kani)]
 mod proofs {
