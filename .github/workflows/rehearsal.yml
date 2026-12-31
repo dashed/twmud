@@ -1,0 +1,175 @@
+# End-to-end packaged release rehearsal across Linux and macOS.
+# Builds immutable Linux container images (C++ reference + Rust candidate) and macOS release
+# binaries, runs all 11 Linux packaged phases and 2 macOS packaged phases plus macOS-only
+# conformance/tw tests, downloads the Linux CI `evidence` artifact for the same commit, and
+# runs `evidence --rehearsal` to verify every check and binary digest together.
+# Never publishes or deploys.
+name: Rehearsal (packaged Linux + macOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Optional Linux CI run ID for this commit (auto-detected if empty)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: Linux packaged rehearsal (11 phases)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install zstd if needed
+        run: command -v zstd >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq zstd)
+      - name: Build reference (C++) and candidate (Rust) images and run 11-phase rehearsal
+        run: |
+          REV=$(git rev-parse HEAD)
+          docker build -q --build-arg REVISION="$REV" --build-arg GAME=thievesworld --tag tw-ref .
+          docker build -q --build-arg REVISION="$REV" --build-arg GAME=rust-server --tag tw-trial .
+          REF_ID=$(docker image inspect --format '{{.Id}}' tw-ref)
+          TRIAL_ID=$(docker image inspect --format '{{.Id}}' tw-trial)
+          OUT="$RUNNER_TEMP/rehearsal-linux"
+          container/smoke.sh --rehearse "$REF_ID" "$TRIAL_ID" "$OUT"
+          cat "$OUT/logs/played.tsv"
+          cat "$OUT/timing-logs/receipts/played.tsv"
+          mkdir -p "$RUNNER_TEMP/linux-logs"
+          cp -a "$OUT/logs" "$RUNNER_TEMP/linux-logs/rehearsal"
+          cp -a "$OUT/timing-logs/receipts" "$RUNNER_TEMP/linux-logs/timing"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-linux-package
+          path: ${{ runner.temp }}/rehearsal-linux/package
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-linux-logs
+          path: ${{ runner.temp }}/linux-logs
+          retention-days: 7
+
+  macos:
+    name: macOS packaged rehearsal (2 phases + macOS tests)
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Take tool versions from ci.yml
+        run: |
+          sed -nE 's/^  (RUSTUP_TOOLCHAIN|MODEL_CHECKERS): "?([^"]*)"?$/\1=\2/p' \
+            .github/workflows/ci.yml | tee -a "$GITHUB_ENV" | grep -c = | grep -qx 2
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - run: npm install --global --no-audit --no-fund $MODEL_CHECKERS
+      - name: Build packaged macOS binaries and run 2-phase rehearsal
+        run: |
+          cargo build --release --locked -p tw -p server
+          PKG="$RUNNER_TEMP/macos-package"
+          mkdir -p "$PKG/macos"
+          cp target/release/tw "$PKG/macos/tw"
+          cp target/release/server "$PKG/macos/server"
+          chmod 755 "$PKG/macos/tw" "$PKG/macos/server"
+          conformance/rehearse-macos.sh "$PKG" "$RUNNER_TEMP/rehearsal-macos"
+          cat "$RUNNER_TEMP/rehearsal-macos/logs/played.tsv"
+      - name: Run macOS-only conformance and tw tests
+        run: |
+          LOGS="$RUNNER_TEMP/macos-logs"
+          mkdir -p "$LOGS"
+          cp -a "$RUNNER_TEMP/rehearsal-macos/logs" "$LOGS/rehearsal"
+          TESTS="$LOGS/tests"
+          conformance/start-logs.sh "$TESTS"
+          conformance/log-tests.sh "$TESTS/suite.txt" \
+            cargo test --locked -p conformance --test suite -- --test-threads=2 \
+              replay:: timeline:: play::the_server_is_confined
+          conformance/log-tests.sh "$TESTS/tw.txt" \
+            cargo test --locked -p tw --test serve --test timeline
+          conformance/log-tests.sh "$TESTS/gmcp.txt" \
+            cargo test --locked -p tw --test gmcp -- --ignored --exact \
+              refused::a_client_that_refuses_gmcp_gets_what_it_got_before
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-package
+          path: ${{ runner.temp }}/macos-package/macos
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rehearsal-macos-logs
+          path: ${{ runner.temp }}/macos-logs
+          retention-days: 7
+
+  verdict:
+    name: Evidence --rehearsal verdict (Linux + macOS)
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CARGO_TERM_COLOR: never
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Take toolchain from ci.yml
+        run: |
+          sed -nE 's/^  (RUSTUP_TOOLCHAIN): "?([^"]*)"?$/\1=\2/p' \
+            .github/workflows/ci.yml | tee -a "$GITHUB_ENV" | grep -c = | grep -qx 1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-linux-package
+          path: ${{ runner.temp }}/package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-macos-package
+          path: ${{ runner.temp }}/package/macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-linux-logs
+          path: ${{ runner.temp }}/linux-logs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rehearsal-macos-logs
+          path: ${{ runner.temp }}/macos-logs
+      - name: Download Linux CI evidence artifact for this commit
+        run: |
+          SHA="${{ github.sha }}"
+          RUN_ID="${{ inputs.ci_run_id }}"
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list -R "${{ github.repository }}" --workflow ci.yml \
+              --commit "$SHA" --status completed --json databaseId,conclusion \
+              --jq '[.[] | select(.conclusion == "success")][0].databaseId // empty')
+          fi
+          [ -n "$RUN_ID" ] || { echo "No successful CI run found for $SHA" >&2; exit 1; }
+          echo "Using Linux CI evidence from run $RUN_ID ($SHA)"
+          gh run download "$RUN_ID" -R "${{ github.repository }}" \
+            --name evidence --dir "$RUNNER_TEMP/ci-evidence"
+      - name: Judge combined Linux + macOS packaged rehearsal evidence
+        run: |
+          chmod 755 "$RUNNER_TEMP"/package/linux/* "$RUNNER_TEMP"/package/macos/*
+          cargo run -q -p conformance --locked --bin evidence -- \
+            --rehearsal "$RUNNER_TEMP/package" \
+            "$RUNNER_TEMP"/ci-evidence/*/ \
+            "$RUNNER_TEMP/linux-logs/rehearsal" \
+            "$RUNNER_TEMP/linux-logs/timing" \
+            "$RUNNER_TEMP/macos-logs/rehearsal" \
+            "$RUNNER_TEMP/macos-logs/tests" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
