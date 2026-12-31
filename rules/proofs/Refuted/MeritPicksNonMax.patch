@@ -1,5 +1,5 @@
---- a/rules/src/merit.rs
-+++ b/rules/src/merit.rs
+--- a/src/merit.rs
++++ b/src/merit.rs
 @@ -99,6 +99,9 @@ pub fn best_count(merits: &[Merit]) -> usize {
  /// empty or `nth >= best_count(merits)`.
  #[allow(clippy::question_mark)]

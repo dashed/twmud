@@ -7,8 +7,8 @@ namespace rules.merit
 private theorem better_trans {a b c : Merit} (h1 : better a b) (h2 : better b c) : better a c := by
   rcases h1 with hw1 | ⟨hw1, hl1⟩ <;> rcases h2 with hw2 | ⟨hw2, hl2⟩
   · exact Or.inl (Nat.lt_trans hw2 hw1)
-  · rw [← hw2]; exact Or.inl hw1
-  · rw [hw1]; exact Or.inl hw2
+  · exact Or.inl (hw2 ▸ hw1)
+  · exact Or.inl (hw1.symm ▸ hw2)
   · exact Or.inr ⟨hw1.trans hw2, Nat.lt_trans hl2 hl1⟩
 
 private theorem better_irrefl (a : Merit) : ¬ better a a := by
@@ -43,7 +43,7 @@ private theorem merit_new_spec (worth : Std.I32) (level : Std.U8) :
   · simp only [hle, ite_false]
     by_cases hge : worth ≥ 255#i32
     · simp only [hge, ite_true, spec_ok]
-      refine ⟨by scalar_tac, by decide, by decide, rfl⟩
+      refine ⟨by scalar_tac, by decide, by decide, trivial⟩
     · simp only [hge, ite_false, lift, bind_ok, spec_ok]
       have hcast : (IScalar.hcast .U8 worth).val = worth.val.toNat := by
         obtain ⟨y, hy, is⟩ :=
@@ -51,7 +51,7 @@ private theorem merit_new_spec (worth : Std.I32) (level : Std.U8) :
         simp only [lift, ok.injEq] at hy
         subst hy
         omega
-      refine ⟨by scalar_tac, ?_, ?_, rfl⟩
+      refine ⟨by scalar_tac, ?_, ?_, trivial⟩
       · rw [hcast]; scalar_tac
       · rw [hcast]; scalar_tac
 
@@ -70,7 +70,7 @@ private theorem is_better_spec (a b : Merit) :
     · simp only [heq, ite_true, spec_ok]
       by_cases hl : a.level > b.level
       · simp only [hl, decide_true]
-        exact ⟨fun _ => Or.inr ⟨rfl, by scalar_tac⟩, fun _ => trivial⟩
+        exact ⟨fun _ => Or.inr ⟨trivial, by scalar_tac⟩, fun _ => trivial⟩
       · simp only [hl, decide_false]
         constructor
         · intro hc; cases hc
@@ -80,7 +80,7 @@ private theorem is_better_spec (a b : Merit) :
       · intro hc; cases hc
       · rintro (h | ⟨h, _⟩)
         · scalar_tac
-        · exact heq h
+        · exact h.elim
 
 private theorem same_merit_spec (a b : Merit) :
     same_merit a b ⦃ r => r = true ↔ a = b ⦄ := by
@@ -92,7 +92,7 @@ private theorem same_merit_spec (a b : Merit) :
     simp only [ite_true, spec_ok]
     by_cases hl : la = lb
     · subst hl
-      simp only [decide_true, true_iff]
+      simp only [decide_true]
     · simp only [hl, decide_false, Bool.false_eq_true, false_iff]
       intro h; cases h; exact hl rfl
   · simp only [hw, ite_false, spec_ok, Bool.false_eq_true, false_iff]

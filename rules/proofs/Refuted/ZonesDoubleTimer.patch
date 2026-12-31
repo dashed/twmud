@@ -1,5 +1,5 @@
---- a/rules/src/zones.rs
-+++ b/rules/src/zones.rs
+--- a/src/zones.rs
++++ b/src/zones.rs
 @@ -68,7 +68,7 @@ impl State {
                      (State::Grows(age), false)
                  }

@@ -21,9 +21,11 @@ theorem picking_non_max_merit_is_noticed : ¬ MeritInvariants := by
   rw [hbug] at hr
   cases Result.ok_injective hr
   rcases hp with ⟨_, hmax⟩
+  have h0 : (0#usize).val = 0 := rfl
   have hnb := hmax 1 (by simp [merits])
   apply hnb
   left
-  simp [merits, low, high]
+  simp only [h0, merits, low, high]
+  scalar_tac
 
 end rules.merit

@@ -15,6 +15,6 @@ theorem zero_worth_merit_is_noticed : ¬ MeritInvariants := by
   rw [hbug] at hr
   cases Result.ok_injective hr
   have hpos := hp.1
-  omega
+  scalar_tac
 
 end rules.merit

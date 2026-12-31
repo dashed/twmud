@@ -1,5 +1,5 @@
---- a/rules/src/merit.rs
-+++ b/rules/src/merit.rs
+--- a/src/merit.rs
++++ b/src/merit.rs
 @@ -31,7 +31,7 @@ impl kani::Arbitrary for Merit {
  impl Merit {
      /// None if it is of no use (`worth <= 0`).
