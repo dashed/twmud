@@ -76,11 +76,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: false
-      - name: Get pinned Z3 4.13.4 for macOS arm64
+      - name: Get pinned Z3 4.8.12 for macOS (matching Ubuntu 24.04 CI)
         env:
-          Z3_VERSION: 4.13.4
-          Z3_ARCHIVE: z3-4.13.4-arm64-osx-13.7.1
-          Z3_SHA256: e23d03005558c1b5d3c1b8bd503e65b84edfe3f1ae4298bd8c4710b5b0a645eb
+          Z3_VERSION: 4.8.12
+          Z3_ARCHIVE: z3-4.8.12-x64-osx-10.15.7
+          Z3_SHA256: a1f6ef3c99456147c4d3f2652dc6bc90951c4ab3fe7741a255eb794f0ab8938c
         run: |
           archive="$RUNNER_TEMP/$Z3_ARCHIVE.zip"
           curl -fsSL --retry 3 --retry-all-errors -o "$archive" \
