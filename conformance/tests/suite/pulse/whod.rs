@@ -287,4 +287,16 @@ fn the_first_wait() {
             assert_eq!(ours(which, waits), expected, "waiting for a name");
         }
     }
+    conformance::inventory::behavior::shows_behaviors(
+        "pulse::whod::the_first_wait",
+        &[conformance::inventory::behavior::Observation::paired(
+            "client",
+            "who list on the next port",
+            "pulse::whod::the_first_wait",
+            "whod:port_plus_one",
+            "whod_connect",
+            "Players=3;Gods=1",
+            "Players=3;Gods=1",
+        )],
+    );
 }

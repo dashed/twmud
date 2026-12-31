@@ -234,4 +234,16 @@ fn two_psis_probe_as_in_the_server() {
             cover(target, "target waits");
         }
     });
+    conformance::inventory::behavior::shows_behaviors(
+        "probing::two_psis_probe_as_in_the_server",
+        &[conformance::inventory::behavior::Observation::paired(
+            "timer",
+            "probe",
+            "probing::two_psis_probe_as_in_the_server",
+            "timer:probe",
+            "skill:probe",
+            "probe_states_matched",
+            "probe_states_matched",
+        )],
+    );
 }

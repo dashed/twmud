@@ -99,6 +99,40 @@ fn a_request_to_end_saves_everybody() {
             assert!(!log.contains(absent), "{build:?} {signal}");
         });
     }
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "port::a_request_to_end_saves_everybody";
+    shows_behaviors(
+        TEST,
+        &[
+            Observation::paired(
+                "operator",
+                "SIGTERM, SIGINT, SIGHUP",
+                TEST,
+                "signal:SIGTERM_SIGINT_SIGHUP",
+                "signal_stop",
+                "exit=0;saved=true",
+                "exit=0;saved=true",
+            ),
+            Observation::paired(
+                "operator",
+                "SIGUSR2",
+                TEST,
+                "signal:SIGUSR2",
+                "signal_reboot",
+                "exit=0;saved=true",
+                "exit=0;saved=true",
+            ),
+            Observation::paired(
+                "operator",
+                "SIGALRM",
+                TEST,
+                "signal:SIGALRM",
+                "signal_alarm",
+                "exit=0;saved=true",
+                "exit=0;saved=true",
+            ),
+        ],
+    );
 }
 
 /// The effects of a save are over for whoever was away for 24 hours, and go on for whoever comes back
@@ -287,6 +321,17 @@ fn a_server_that_hangs_ends() {
     server.signal(libc::SIGABRT);
     ends(server);
     world.delete();
+    conformance::inventory::behavior::shows_behaviors(
+        "port::a_server_that_hangs_ends",
+        &[conformance::inventory::behavior::Observation::rust_only(
+            "operator",
+            "15 minutes of CPU time without a pulse",
+            "port::a_server_that_hangs_ends",
+            "watchdog:cpu_without_pulse",
+            "hang_timeout",
+            "signal=SIGABRT",
+        )],
+    );
 }
 
 /// A failed write of the log must not stop play. Linux has a full disk

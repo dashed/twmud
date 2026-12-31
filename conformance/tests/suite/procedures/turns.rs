@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+use conformance::inventory::behavior::{Observation, shows_behaviors};
+use conformance::inventory::list as inventory_list;
 use conformance::properties::turns::{self, CAST, SENT};
 use conformance::spells::{
     At, Body, CORPSE, Event, FELLOWS, KINDS, Kinds, Person, Place, Scene, Seen, Shield, Thing,
@@ -36,6 +38,24 @@ fn all() -> BTreeMap<Compiled, MonsterNumber> {
         }
     }
     all
+}
+
+/// Exact `inventory.tsv` name for a compiled monster special procedure.
+fn inventory_name(procedure: Compiled) -> String {
+    let wanted = format!("{procedure:?}").to_lowercase();
+    inventory_list()
+        .into_iter()
+        .find(|row| row.kind == "mob special" && row.name.replace('_', "").to_lowercase() == wanted)
+        .unwrap_or_else(|| panic!("no mob special row for {procedure:?}"))
+        .name
+}
+
+fn turn_summary((seen, took): &(Seen, bool)) -> String {
+    format!(
+        "took={took};events={};drawn={}",
+        seen.events.len(),
+        seen.drawn
+    )
 }
 
 /// A monster, or a player in the shape of one, that fights, or could.
@@ -705,7 +725,11 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
         (chosen, (scene, seed))
     };
     let ordinary = draw.clone();
-    let mut turns = agree(turns::EACH, move |g| ordinary(g, None));
+    let (mut turns, mut observed) = agree_with_observations(
+        turns::EACH,
+        "procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server",
+        move |g| ordinary(g, None),
+    );
 
     // Keep every broad draw and its checks. If a kind is still short,
     // ask for more of that kind on a fixed stream of ordinary scenes.
@@ -722,11 +746,24 @@ fn each_procedure_does_in_its_turn_what_it_does_in_the_server() {
                 continue;
             }
             let server = extra.get_or_insert_with(rig);
-            compared_turn(server, which, &scene, cast);
+            let (theirs, ours) = compared_turn_both(server, which, &scene, cast);
+            record_turn_observation(
+                &mut observed,
+                "procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server",
+                which,
+                &theirs,
+                &ours,
+            );
             *count += 1;
         }
     }
     assert!(turns.len() == HERE && turns.values().all(|times| *times > 20));
+    let observations: Vec<Observation> = observed.into_values().collect();
+    assert_eq!(observations.len(), HERE);
+    shows_behaviors(
+        "procedures::turns::each_procedure_does_in_its_turn_what_it_does_in_the_server",
+        &observations,
+    );
 }
 
 /// Only a soldier the captain can see blocks the call. The soldiers
@@ -1222,6 +1259,41 @@ fn a_guard_does_what_it_does_in_the_server() {
     // The guard of Rivendell has a different duty. People arrive at the
     // head of the list. A marked killer is first, a tie for evil goes last.
     let mut server = rig();
+    let mut guard_obs: BTreeMap<Compiled, Observation> = BTreeMap::new();
+    // Explicit AGGRESSIVE passing control: an aggressive monster in a room with a mortal player
+    // independently strikes the player in both patched C++ and Rust.
+    {
+        let aggressive_kind = all()[&Compiled::Aggressive];
+        let mut agg_mob = crate::spells::somebody().of_kind(DEVIL);
+        agg_mob.fights = None;
+        agg_mob.falls = None;
+        agg_mob.position = Position::Standing;
+        let victim = crate::spells::somebody();
+        let agg_scene = crate::spells::in_a_field(vec![agg_mob, victim]);
+        let (theirs, ours) = compared_turn_both(
+            &mut server,
+            (Compiled::Aggressive, aggressive_kind),
+            &agg_scene,
+            7,
+        );
+        assert!(
+            theirs.1
+                && theirs.0.events.iter().any(|e| matches!(
+                    e,
+                    Event::Struck { by: 0, .. }
+                        | Event::Hurt { by: 0, .. }
+                        | Event::Attacked { who: 0, .. }
+                )),
+            "AGGRESSIVE must strike the mortal in both C++ and Rust: {theirs:?}"
+        );
+        record_turn_observation(
+            &mut guard_obs,
+            "procedures::turns::a_guard_does_what_it_does_in_the_server",
+            (Compiled::Aggressive, aggressive_kind),
+            &theirs,
+            &ours,
+        );
+    }
     let kind = all()[&Compiled::RivendellGuard];
     let other = crate::spells::somebody;
     let evil = Person {
@@ -1309,7 +1381,15 @@ fn a_guard_does_what_it_does_in_the_server() {
         if struck == Some(2) {
             assert!(seen.read_by(2).contains("Thou art a murderer"));
         }
-        assert_eq!(scene.ours_turns(kind, 21), Some((seen, took)));
+        let ours = scene.ours_turns(kind, 21).expect("a choice has an action");
+        assert_eq!(ours, (seen.clone(), took));
+        record_turn_observation(
+            &mut guard_obs,
+            "procedures::turns::a_guard_does_what_it_does_in_the_server",
+            (Compiled::RivendellGuard, kind),
+            &(seen, took),
+            &ours,
+        );
     }
     drop(server);
 
@@ -1321,31 +1401,41 @@ fn a_guard_does_what_it_does_in_the_server() {
         Compiled::MordGuard,
     ];
     let guards = guards.map(|guard| (guard, all[&guard]));
-    agree(turns::GUARD, move |g| {
-        let (mut scene, seed) = occasion(g);
-        if rarely(g, 2) {
-            scene.people[0].fights = None;
-            scene.people[0].falls = None;
-        }
-        for other in &mut scene.people[1..] {
-            other.kills = rarely(g, 6);
-        }
-        for kind in FELLOWS {
-            let fellow = crate::spells::person(g, &scene.people);
-            // Whoever fights or hunts already does not come.
-            let is_free = !rarely(g, 4);
-            let is_here = fellow.place == Place::Here;
-            scene.people.push(Person {
-                follows: None,
-                flees: false,
-                fights: (!is_free && is_here).then_some(0),
-                hunts: (!is_free && !is_here).then_some(0),
-                ..fellow.of_kind(kind)
-            });
-        }
-        gives_each_flag_once(&mut scene.people);
-        (*g.pick(&guards), (scene, seed))
-    });
+    let (_, agreed_obs) = agree_with_observations(
+        turns::GUARD,
+        "procedures::turns::a_guard_does_what_it_does_in_the_server",
+        move |g| {
+            let (mut scene, seed) = occasion(g);
+            if rarely(g, 2) {
+                scene.people[0].fights = None;
+                scene.people[0].falls = None;
+            }
+            for other in &mut scene.people[1..] {
+                other.kills = rarely(g, 6);
+            }
+            for kind in FELLOWS {
+                let fellow = crate::spells::person(g, &scene.people);
+                // Whoever fights or hunts already does not come.
+                let is_free = !rarely(g, 4);
+                let is_here = fellow.place == Place::Here;
+                scene.people.push(Person {
+                    follows: None,
+                    flees: false,
+                    fights: (!is_free && is_here).then_some(0),
+                    hunts: (!is_free && !is_here).then_some(0),
+                    ..fellow.of_kind(kind)
+                });
+            }
+            gives_each_flag_once(&mut scene.people);
+            (*g.pick(&guards), (scene, seed))
+        },
+    );
+    guard_obs.extend(agreed_obs);
+    let observations: Vec<Observation> = guard_obs.into_values().collect();
+    shows_behaviors(
+        "procedures::turns::a_guard_does_what_it_does_in_the_server",
+        &observations,
+    );
 }
 
 /// The other mage, with its own spells and a turn even in peace.
@@ -3877,36 +3967,86 @@ fn a_dog_eats_what_it_eats_in_the_server() {
     rust_monster();
     cook();
     let dog = (Compiled::Fido, all()[&Compiled::Fido]);
-    agree(turns::DOG, move |g| {
-        let (mut scene, seed) = occasion(g);
-        for _ in 0..g.int(0..=2) {
-            let place = *g.weighted(&[(4, Place::Here), (1, Place::Near)]);
-            scene.things.push(Thing::new(At::OnTheFloor(place), CORPSE));
+    let (_, dog_obs) = agree_with_observations(
+        turns::DOG,
+        "procedures::turns::a_dog_eats_what_it_eats_in_the_server",
+        move |g| {
+            let (mut scene, seed) = occasion(g);
             for _ in 0..g.int(0..=2) {
-                let corpse = At::Inside(scene.things.len() - 1);
-                scene.things.push(Thing::new(corpse, ItemNumber::NONE));
+                let place = *g.weighted(&[(4, Place::Here), (1, Place::Near)]);
+                scene.things.push(Thing::new(At::OnTheFloor(place), CORPSE));
+                for _ in 0..g.int(0..=2) {
+                    let corpse = At::Inside(scene.things.len() - 1);
+                    scene.things.push(Thing::new(corpse, ItemNumber::NONE));
+                }
             }
-        }
-        (dog, (scene, seed))
-    });
+            (dog, (scene, seed))
+        },
+    );
+    let observations: Vec<Observation> = dog_obs.into_values().collect();
+    shows_behaviors(
+        "procedures::turns::a_dog_eats_what_it_eats_in_the_server",
+        &observations,
+    );
 }
 
 type Occasion = ((Compiled, MonsterNumber), (Scene, u64));
+
+fn record_turn_observation(
+    observed: &mut BTreeMap<Compiled, Observation>,
+    test: &str,
+    (procedure, kind): (Compiled, MonsterNumber),
+    theirs: &(Seen, bool),
+    ours: &(Seen, bool),
+) {
+    let should_replace = match observed.get(&procedure) {
+        None => true,
+        Some(prev) => prev.cpp_result.starts_with("took=false") && theirs.1,
+    };
+    if should_replace {
+        let name = inventory_name(procedure);
+        let registration = format!("mob {} {name}", kind.0);
+        observed.insert(
+            procedure,
+            Observation::paired(
+                "mob special",
+                name,
+                test,
+                registration,
+                "turn",
+                turn_summary(theirs),
+                turn_summary(ours),
+            ),
+        );
+    }
+}
 
 /// Every turn agrees with the server. Count how often each procedure had one.
 fn agree(
     plan: turns::Turns,
     occasions: impl Fn(&mut Source) -> Occasion + Send + Sync + 'static,
 ) -> BTreeMap<Compiled, u32> {
+    agree_with_observations(plan, "", occasions).0
+}
+
+fn agree_with_observations(
+    plan: turns::Turns,
+    test: &str,
+    occasions: impl Fn(&mut Source) -> Occasion + Send + Sync + 'static,
+) -> (BTreeMap<Compiled, u32>, BTreeMap<Compiled, Observation>) {
     let mut server = rig();
     let mut turns: BTreeMap<Compiled, u32> = BTreeMap::new();
+    let mut observed: BTreeMap<Compiled, Observation> = BTreeMap::new();
     reaches(
         plan.labels,
         plan.cases,
         occasions,
         |((procedure, kind), (scene, seed))| {
-            let theirs = compared_turn(&mut server, (procedure, kind), &scene, seed);
-            for outcome in what_came(&scene, &theirs) {
+            let (theirs, ours) = compared_turn_both(&mut server, (procedure, kind), &scene, seed);
+            if !test.is_empty() {
+                record_turn_observation(&mut observed, test, (procedure, kind), &theirs, &ours);
+            }
+            for outcome in what_came(&scene, &theirs.0) {
                 if plan.labels.contains(&outcome) {
                     cover(true, outcome);
                 }
@@ -3915,21 +4055,21 @@ fn agree(
         },
     );
     println!("{turns:?}");
-    turns
+    (turns, observed)
 }
 
-fn compared_turn(
+fn compared_turn_both(
     server: &mut conformance::drive::Program,
     (procedure, kind): (Compiled, MonsterNumber),
     scene: &Scene,
     seed: u64,
-) -> Seen {
+) -> ((Seen, bool), (Seen, bool)) {
     let theirs = scene.server_turns(server, kind, seed);
     let ours = scene
         .ours_turns(kind, seed)
         .expect("a choice has an action");
     assert_eq!(ours, theirs, "{procedure:?}");
-    theirs.0
+    (theirs, ours)
 }
 
 fn what_came(scene: &Scene, seen: &Seen) -> Vec<&'static str> {

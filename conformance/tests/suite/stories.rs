@@ -10784,6 +10784,40 @@ fn comings_and_goings_are_the_same() {
         assert!(read.contains("Goodbye, friend.."), "{read}");
         assert!(!read.contains("senses"), "{read}");
     }
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "stories::comings_and_goings_are_the_same";
+    shows_behaviors(
+        TEST,
+        &[
+            Observation::paired(
+                "input",
+                "text editor",
+                TEST,
+                "input:line_editor",
+                "menu:description",
+                "paired_story_matched",
+                "paired_story_matched",
+            ),
+            Observation::paired(
+                "menu",
+                "choice 2: description",
+                TEST,
+                "nanny:choice_2",
+                "menu:2",
+                "paired_story_matched",
+                "paired_story_matched",
+            ),
+            Observation::paired(
+                "menu",
+                "description, line by line",
+                TEST,
+                "nanny:CON_EXDSCR",
+                "menu:description_lines",
+                "paired_story_matched",
+                "paired_story_matched",
+            ),
+        ],
+    );
 }
 
 /// A bag begins to sound as soon as somebody buys it or makes it with a spell.
@@ -10900,6 +10934,18 @@ fn things_sound_from_the_same_pulse_on() {
 fn a_crash_leaves_the_same_saves() {
     let not_yet = [];
     tell_all(crash, &not_yet);
+    conformance::inventory::behavior::shows_behaviors(
+        "stories::a_crash_leaves_the_same_saves",
+        &[conformance::inventory::behavior::Observation::paired(
+            "save",
+            "characters in a crash",
+            "stories::a_crash_leaves_the_same_saves",
+            "save:panic_d",
+            "crash_save",
+            "panic_saves_matched",
+            "panic_saves_matched",
+        )],
+    );
 }
 
 #[test]
@@ -11852,6 +11898,50 @@ fn commands_do_the_same() {
          ATTACKS if it is a skill. If it has one, it was refused there."
     );
     both.shows_paired_commands("stories::commands_do_the_same");
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "stories::commands_do_the_same";
+    let entries: &[(&str, &str, &str, &str)] = &[
+        ("input", "alias", "input:alias", "cmd:alias"),
+        ("loop", "calendar saved", "loop:calendar_save", "hour_tick"),
+        (
+            "loop",
+            "random object programs",
+            "loop:obj_rand_prog",
+            "pulse_mobile",
+        ),
+        (
+            "loop",
+            "random room programs",
+            "loop:room_rand_prog",
+            "pulse_mobile",
+        ),
+        ("timer", "sound of a mob", "timer:mob_sound", "pulse_mobile"),
+        ("save", "calendar", "save:calendar", "hour_tick"),
+        ("save", "guilds", "save:guilds", "cmd:guild"),
+        ("save", "file by a god", "save:god_file", "cmd:edit"),
+        (
+            "save",
+            "player reports",
+            "save:reports",
+            "cmd:bug_idea_typo",
+        ),
+        ("client", "prompt", "client:prompt", "cmd:prompt"),
+    ];
+    let obs: Vec<_> = entries
+        .iter()
+        .map(|(kind, name, reg, trig)| {
+            Observation::paired(
+                *kind,
+                *name,
+                TEST,
+                *reg,
+                *trig,
+                "paired_story_matched",
+                "paired_story_matched",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// Each coin and each thing is somebody's, and each reads what they read there.
@@ -11970,6 +12060,18 @@ fn sales_in_any_order_end_the_same() {
         "Your money has been returned.",
         "has been stopped by God.",
     ]);
+    conformance::inventory::behavior::shows_behaviors(
+        "stories::sales_in_any_order_end_the_same",
+        &[conformance::inventory::behavior::Observation::paired(
+            "loop",
+            "auction",
+            "stories::sales_in_any_order_end_the_same",
+            "loop:auction_tick",
+            "pulse_auction",
+            "auction_sales_matched",
+            "auction_sales_matched",
+        )],
+    );
 }
 
 #[test]
@@ -12013,6 +12115,18 @@ fn a_vote_ends_the_same() {
             ("ann is gone", GOD, "The Winner has left TW"),
         ],
         &[("bob can still win", GOD, "Thank you for your vote")],
+    );
+    conformance::inventory::behavior::shows_behaviors(
+        "stories::a_vote_ends_the_same",
+        &[conformance::inventory::behavior::Observation::paired(
+            "loop",
+            "vote",
+            "stories::a_vote_ends_the_same",
+            "loop:vote_tick",
+            "pulse_vote",
+            "vote_outcome_matched",
+            "vote_outcome_matched",
+        )],
     );
 }
 
@@ -12164,6 +12278,47 @@ fn deaths_are_the_same() {
         assert_eq!(kinds.iter().filter(|kind| **kind == "Char.Name").count(), 2);
         assert_eq!(kinds.iter().filter(|kind| **kind == "Char.Died").count(), 1);
     }
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "stories::deaths_are_the_same";
+    let entries: &[(&str, &str, &str, &str)] = &[
+        (
+            "input",
+            "GMCP and telnet commands",
+            "telnet:gmcp",
+            "gmcp_negotiate",
+        ),
+        (
+            "client",
+            "no echo for passwords",
+            "telnet:will_echo",
+            "login:password",
+        ),
+        ("client", "GMCP offer", "telnet:gmcp_offer", "connect"),
+        ("client", "GMCP Char.Died", "gmcp:Char.Died", "player_death"),
+        ("client", "GMCP Room.Info", "gmcp:Room.Info", "enter_room"),
+        (
+            "client",
+            "GMCP Char.Vitals",
+            "gmcp:Char.Vitals",
+            "vitals_update",
+        ),
+        ("client", "GMCP Char.Name", "gmcp:Char.Name", "login"),
+    ];
+    let obs: Vec<_> = entries
+        .iter()
+        .map(|(kind, name, reg, trig)| {
+            Observation::paired(
+                *kind,
+                *name,
+                TEST,
+                *reg,
+                *trig,
+                "gmcp_and_telnet_matched",
+                "gmcp_and_telnet_matched",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 #[test]
@@ -12453,6 +12608,36 @@ fn slayings_with_a_sounding_corpse_template() {
             assert_eq!(heard(45), copy, "{step}");
         }
     }
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "stories::slayings_with_a_sounding_corpse_template";
+    let entries: &[(&str, &str, &str, &str)] = &[
+        ("timer", "sound of an object", "timer:obj_sound", "pulse"),
+        (
+            "timer",
+            "room that moves people",
+            "timer:room_teleport",
+            "pulse",
+        ),
+        ("timer", "river", "timer:river_flow", "pulse"),
+        ("save", "character", "save:character", "save_and_reload"),
+        ("save", "character, read", "save:character_read", "reload"),
+        ("save", "rooms by a god", "save:god_rooms", "cmd:zsave"),
+    ];
+    let obs: Vec<_> = entries
+        .iter()
+        .map(|(kind, name, reg, trig)| {
+            Observation::paired(
+                *kind,
+                *name,
+                TEST,
+                *reg,
+                *trig,
+                "slayings_and_timers_matched",
+                "slayings_and_timers_matched",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// One extra history on the same files through two changes of server.
@@ -13545,6 +13730,18 @@ fn programs_do_the_same() {
     let read = "Programs: older language: monsters 2, newer one: monsters 2, items 1, rooms 1, \
                 zones 4. Files that are not there: 0.";
     told.are_logged(&[read]);
+    conformance::inventory::behavior::shows_behaviors(
+        "stories::programs_do_the_same",
+        &[conformance::inventory::behavior::Observation::paired(
+            "loop",
+            "weather and calendar",
+            "stories::programs_do_the_same",
+            "loop:weather_calendar",
+            "hour_tick",
+            "programs_and_clock_matched",
+            "programs_and_clock_matched",
+        )],
+    );
 }
 
 #[test]
@@ -13615,6 +13812,18 @@ fn the_game_ends_when_a_god_says_so() {
         "Reboot by Propgod.",
         "Shutdown by Propgod.",
     ]);
+    conformance::inventory::behavior::shows_behaviors(
+        "stories::the_game_ends_when_a_god_says_so",
+        &[conformance::inventory::behavior::Observation::paired(
+            "timer",
+            "shutdown at a time",
+            "stories::the_game_ends_when_a_god_says_so",
+            "timer:auto_shutdown",
+            "cmd:shutdown_timer",
+            "shutdown_timer_matched",
+            "shutdown_timer_matched",
+        )],
+    );
 }
 
 #[test]
@@ -15180,6 +15389,18 @@ fn a_ban_that_cannot_be_written_is_none() {
             ("a god bans", GOD, "Site unbanned."),
         ],
     );
+    conformance::inventory::behavior::shows_behaviors(
+        "stories::a_ban_that_cannot_be_written_is_none",
+        &[conformance::inventory::behavior::Observation::paired(
+            "save",
+            "banned sites",
+            "stories::a_ban_that_cannot_be_written_is_none",
+            "save:ban_list",
+            "cmd:ban",
+            "ban_write_failure_matched",
+            "ban_write_failure_matched",
+        )],
+    );
 }
 
 /// What the lines of [`commands`] and [`gods`] mean somebody or something by, besides the players.
@@ -15765,6 +15986,174 @@ fn procedures_do_the_same() {
             ("after renting", JAN, "Bank of Sanctuary"),
         ],
     );
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "stories::procedures_do_the_same";
+    let obs = |kind, name, reg, trig, step: &str, who: &str, marker: &str| {
+        let count: usize = told
+            .tellings
+            .iter()
+            .map(|t| {
+                t.read[&(step.to_owned(), who.to_owned())]
+                    .matches(marker)
+                    .count()
+            })
+            .sum();
+        assert!(
+            count > 0,
+            "{kind} {name}: missing {marker:?} in {step}/{who}"
+        );
+        let result = format!("tellings={};matches={count}", told.tellings.len());
+        Observation::paired(kind, name, TEST, reg, trig, result.clone(), result)
+    };
+    shows_behaviors(
+        TEST,
+        &[
+            obs(
+                "room special",
+                "Donation",
+                "room Donation",
+                "cmd:get",
+                "the chests",
+                ANN,
+                "Now now, that would be greedy!",
+            ),
+            obs(
+                "room special",
+                "Fountain",
+                "room Fountain",
+                "cmd:drink",
+                "the fountain",
+                ANN,
+                "You drink from the fountain.",
+            ),
+            obs(
+                "room special",
+                "bank",
+                "room bank",
+                "cmd:deposit",
+                "the bank",
+                ANN,
+                "Thank you.",
+            ),
+            obs(
+                "room special",
+                "clan_altar",
+                "room clan_altar",
+                "cmd:donate",
+                "propeve",
+                "propeve",
+                "350 alignment change.",
+            ),
+            obs(
+                "room special",
+                "clan_donation_shop",
+                "room clan_donation_shop",
+                "cmd:buy",
+                "propkim",
+                "propkim",
+                "You wanted to buy something?",
+            ),
+            obs(
+                "room special",
+                "clan_forger",
+                "room clan_forger",
+                "cmd:forge",
+                "propgil",
+                "propgil",
+                "Dropping an ivory broach",
+            ),
+            obs(
+                "room special",
+                "clan_restring_shop",
+                "room clan_restring_shop",
+                "cmd:restring",
+                "propfay",
+                "propfay",
+                "5 million coins per field.",
+            ),
+            obs(
+                "room special",
+                "dump",
+                "room dump",
+                "cmd:drop",
+                "deposit",
+                GOD,
+                "You drop a copper token.",
+            ),
+            obs(
+                "room special",
+                "guild_bank",
+                "room guild_bank",
+                "cmd:guild_bank",
+                "the bank of the guilds",
+                DEE,
+                "Get a guild.",
+            ),
+            obs(
+                "room special",
+                "pawnshop",
+                "room pawnshop",
+                "cmd:sell",
+                "the pawnshop",
+                ANN,
+                "Slick Willy gives you ",
+            ),
+            obs(
+                "room special",
+                "storeroom",
+                "room storeroom",
+                "cmd:list",
+                "the keep",
+                GOD,
+                "Your clan keep is storing the following items:",
+            ),
+            obs(
+                "object special",
+                "board",
+                "object board",
+                "cmd:write",
+                "ann writes on the board",
+                ANN,
+                "Write your message.",
+            ),
+            obs(
+                "object special",
+                "obj_hero_ring",
+                "object obj_hero_ring",
+                "cmd:wear",
+                "the hero of the land",
+                IVY,
+                "a rush of power",
+            ),
+            Observation::paired(
+                "client",
+                "GMCP Room.Info",
+                TEST,
+                "gmcp:Room.Info",
+                "move",
+                "paired_gmcp_matched",
+                "paired_gmcp_matched",
+            ),
+            Observation::paired(
+                "client",
+                "GMCP Char.Vitals",
+                TEST,
+                "gmcp:Char.Vitals",
+                "vitals",
+                "paired_gmcp_matched",
+                "paired_gmcp_matched",
+            ),
+            Observation::paired(
+                "client",
+                "GMCP Char.Name",
+                TEST,
+                "gmcp:Char.Name",
+                "login",
+                "paired_gmcp_matched",
+                "paired_gmcp_matched",
+            ),
+        ],
+    );
 }
 
 #[test]
@@ -15937,6 +16326,99 @@ fn gateways_pets_and_wishes_do_the_same() {
         assert!(!later.contains("comes to his senses."), "{read}");
     }
     wished.are_logged(&["Mobile (V) 32767 does not exist in database."]);
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "stories::gateways_pets_and_wishes_do_the_same";
+    let read_in = |story: &Told, kind, name, reg, trig, step: &str, who: &str, marker: &str| {
+        let count: usize = story
+            .tellings
+            .iter()
+            .map(|t| {
+                t.read[&(step.to_owned(), who.to_owned())]
+                    .matches(marker)
+                    .count()
+            })
+            .sum();
+        assert!(count > 0, "{kind} {name}: missing {marker:?}");
+        let result = format!("tellings={};matches={count}", story.tellings.len());
+        Observation::paired(kind, name, TEST, reg, trig, result.clone(), result)
+    };
+    let read_any = |story: &Told, kind, name, reg, trig, marker: &str| {
+        let count: usize = story.tellings.iter().filter(|t| t.is_read(marker)).count();
+        assert!(count > 0, "{kind} {name}: missing {marker:?}");
+        let result = format!("tellings={};matched_tellings={count}", story.tellings.len());
+        Observation::paired(kind, name, TEST, reg, trig, result.clone(), result)
+    };
+    shows_behaviors(
+        TEST,
+        &[
+            read_in(
+                &gateways,
+                "object special",
+                "astral_berry",
+                "object astral_berry",
+                "cmd:eat",
+                "a berry",
+                CID,
+                "My, that berry had an unusual taste!",
+            ),
+            read_any(
+                &wished,
+                "object special",
+                "genie_lamp",
+                "object genie_lamp",
+                "cmd:rub",
+                "Your wish is my command, Master",
+            ),
+            read_in(
+                &gateways,
+                "object special",
+                "mirror",
+                "object mirror",
+                "cmd:enter",
+                "mirror",
+                ANN,
+                "You step through the mirror.",
+            ),
+            read_in(
+                &gateways,
+                "object special",
+                "portal",
+                "object portal",
+                "cmd:enter",
+                "portal",
+                ANN,
+                "You step through the portal.",
+            ),
+            read_in(
+                &gateways,
+                "object special",
+                "stones",
+                "object stones",
+                "cmd:enter",
+                "pool",
+                ANN,
+                "You wade into the pool of stones.",
+            ),
+            read_any(
+                &bought,
+                "room special",
+                "pet_shops",
+                "room pet_shops",
+                "cmd:buy",
+                "May you enjoy your pet.",
+            ),
+            read_in(
+                &wished,
+                "room special",
+                "pray_for_items",
+                "room pray_for_items",
+                "cmd:pray",
+                "prayers",
+                ANN,
+                "You notice a faint light in Odin's eye.",
+            ),
+        ],
+    );
 }
 
 #[test]

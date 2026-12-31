@@ -28,10 +28,12 @@ logs=$(realpath "$(dirname "$log")")
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 PROPERTIES_LOG=$(realpath "$dir")/properties.jsonl
-export PROPERTIES_LOG
+OBSERVATIONS_LOG=$(realpath "$dir")/observations.tsv
+export PROPERTIES_LOG OBSERVATIONS_LOG
 : > "$dir/properties.started"
 : > "$dir/properties.requests.jsonl"
 : > "$PROPERTIES_LOG"
+: > "$OBSERVATIONS_LOG"
 
 code=0
 { "$@" 2>&1 >&3 3>&- | tee "$dir/err" >&2; } 3>&1 | tee "$dir/out" || code=$?
@@ -56,14 +58,14 @@ if ! grep -q '^ *Running tests/suite/main\.rs (' "$log"; then
   [[ ! -s "$dir/properties.started" ]] || { echo "log-tests: properties outside the suite" >&2; exit 1; }
   exit "$code"
 fi
-for name in properties.complete properties.requests.jsonl properties.jsonl; do
+for name in properties.complete properties.requests.jsonl properties.jsonl observations.complete observations.tsv; do
   if [[ -e "$logs/$name" || -L "$logs/$name" ]]; then
     echo "log-tests: use a fresh folder for another suite" >&2
     exit 1
   fi
 done
 # Keep failed runs for diagnosis. Only a successful producer closes its logs.
-cp "$dir/properties.requests.jsonl" "$PROPERTIES_LOG" "$logs/"
+cp "$dir/properties.requests.jsonl" "$PROPERTIES_LOG" "$OBSERVATIONS_LOG" "$logs/"
 ((code == 0)) || exit "$code"
 calls=$(awk 'END { print NR }' "$dir/properties.started")
 for file in "$dir/properties.requests.jsonl" "$PROPERTIES_LOG"; do
@@ -86,3 +88,14 @@ if [[ $(uname -s) == Darwin ]]; then sha=(shasum -a 256); fi
   done
 } > "$dir/properties.complete"
 mv "$dir/properties.complete" "$logs/"
+obs_count=$(awk 'NF { n++ } END { print n + 0 }' "$OBSERVATIONS_LOG")
+{
+  cat "$logs/commit" "$logs/system"
+  echo "$obs_count"
+  if [[ -s "$OBSERVATIONS_LOG" ]]; then
+    "${sha[@]}" < "$OBSERVATIONS_LOG" | awk '{ print "sha256:" $1 }'
+  else
+    echo empty
+  fi
+} > "$dir/observations.complete"
+mv "$dir/observations.complete" "$logs/"

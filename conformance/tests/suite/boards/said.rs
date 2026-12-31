@@ -531,4 +531,16 @@ fn everybody_reads_the_same_of_a_board() {
         fs::remove_dir_all(folder).unwrap();
     });
     assert!(NotSaved::TEXT.starts_with("The board could not be saved"));
+    conformance::inventory::behavior::shows_behaviors(
+        "boards::said::everybody_reads_the_same_of_a_board",
+        &[conformance::inventory::behavior::Observation::paired(
+            "save",
+            "boards",
+            "boards::said::everybody_reads_the_same_of_a_board",
+            "save:boards",
+            "board_write_and_read",
+            "board_files_matched",
+            "board_files_matched",
+        )],
+    );
 }

@@ -693,12 +693,19 @@ fn every_trigger_starts_what_the_server_starts() {
         let zone = both.tables.zones.iter().position(|(top, _)| *top > ROOM);
         zone.unwrap() as i64
     };
+    let mut observations = Vec::new();
     for (owner, number) in [
         (Owner::Mob, GUARD),
         (Owner::Object, LOAF),
         (Owner::Room, ROOM),
         (Owner::Zone, zone),
     ] {
+        let owner_kind = match owner {
+            Owner::Mob => "mob",
+            Owner::Object => "object",
+            Owner::Room => "room",
+            Owner::Zone => "zone",
+        };
         for (trigger, fires) in fires(owner) {
             let given = gives(owner, trigger);
             let mut ran = [0, 0];
@@ -768,6 +775,22 @@ fn every_trigger_starts_what_the_server_starts() {
                 !ran.contains(&0),
                 "{trigger} of {owner:?} started none: {ran:?}"
             );
+            if let Some(short) = trigger.strip_suffix("_prog") {
+                let summary = format!("return1={};return0={}", ran[0], ran[1]);
+                observations.push(conformance::inventory::behavior::Observation::paired(
+                    format!("{owner_kind} program"),
+                    short,
+                    "programs::entries::every_trigger_starts_what_the_server_starts",
+                    format!("{owner_kind} {number} {trigger}"),
+                    trigger,
+                    summary.clone(),
+                    summary,
+                ));
+            }
         }
     }
+    conformance::inventory::behavior::shows_behaviors(
+        "programs::entries::every_trigger_starts_what_the_server_starts",
+        &observations,
+    );
 }

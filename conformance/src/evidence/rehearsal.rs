@@ -1,11 +1,13 @@
 //! Additional requirements for a rehearsal of one package. Ordinary CI keeps
 //! reporting what it observed on its own system. No publication happens here.
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::Path;
 use std::process::Command;
 
-use super::{Kind, Need, On, Ran, id, judge_all};
+use super::{Kind, Need, On, Outcome, Ran, id, judge_all};
+use crate::inventory::behavior::{Observation, check_rows};
 use crate::inventory::{Coverage, Row, SWEEP};
 
 /// Read the candidate itself, independently of the records of the play sessions.
@@ -78,6 +80,7 @@ pub fn review(
     rows: &[Row],
     needs: &[Need],
     runs: &[(On, Ran)],
+    observations: &[Observation],
 ) -> Result<(Vec<String>, String), String> {
     if commit.len() != 40 || !commit.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("a rehearsal requires a clean commit".into());
@@ -144,6 +147,21 @@ pub fn review(
         }
     }
     let (mut wrong, report) = judge_all(&required, runs, On::here());
+    let passed_linux_suite: BTreeSet<String> = runs
+        .iter()
+        .filter(|(system, _)| *system == On::Linux)
+        .flat_map(|(_, ran)| ran.iter())
+        .filter(|(id, outcome)| {
+            id.source == "suite" && matches!(outcome, Outcome::As(res) if res == "ok")
+        })
+        .map(|(id, _)| id.name.clone())
+        .collect();
+    missing.extend(check_rows(
+        rows,
+        observations,
+        None,
+        Some(&passed_linux_suite),
+    ));
     wrong.extend(missing);
     Ok((wrong, format!("{report}\nCandidate files\n{files}\n")))
 }

@@ -616,6 +616,28 @@ fn what_decays_is_gone_as_soon_as_in_the_original() {
         }
     }
     three_hours_are_the_same(server, ENDS, some_remains);
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "recovery::what_decays_is_gone_as_soon_as_in_the_original";
+    let obs: Vec<_> = [
+        "corpse of a mob",
+        "corpse of a player",
+        "container of a reimbursement",
+        "scraps",
+    ]
+    .into_iter()
+    .map(|name| {
+        Observation::paired(
+            "timer",
+            name,
+            TEST,
+            format!("timer:{name}"),
+            "decay_tick",
+            "decay_matched",
+            "decay_matched",
+        )
+    })
+    .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// `seen` is what kinds of lines have to say in some of the cases.

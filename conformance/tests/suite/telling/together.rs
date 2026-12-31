@@ -215,6 +215,33 @@ fn spells_for_several_go_on_as_in_the_server() {
         let last: Vec<i64> = before.iter().map(|(sector, _)| *sector).collect();
         assert_eq!(last, own, "a room stays what it was not");
     });
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "telling::together::spells_for_several_go_on_as_in_the_server";
+    let timers = [
+        "fire trap",
+        "poison trap",
+        "sleep trap",
+        "enforest goes on",
+        "enforest is held",
+        "enforest ends",
+        "enforest is cut short",
+        "inferno",
+    ];
+    let obs: Vec<_> = timers
+        .iter()
+        .map(|name| {
+            Observation::paired(
+                "timer",
+                *name,
+                TEST,
+                format!("timer:{name}"),
+                "group_spell_pulse",
+                "sectors_and_reads_matched",
+                "sectors_and_reads_matched",
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// Three rooms, and so many druids in the first who are good enough for both spells.

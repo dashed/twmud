@@ -749,9 +749,14 @@ of its kind is made, so all kinds are made before the table is read.
 
 The rows of the other kinds are written by hand, from the source: `input` (what happens to a
 typed line, in order), `menu`, `loop` (what the game does by itself), `timer`, `save`, `client`
-and `operator`. For those the test checks that the function is in the server and the text in the
-file, and that the tests given as evidence exist, but it cannot see that a row is missing, nor
-that the test shows what the row says.
+and `operator`. For every non-command row credited to Rust (`special`, `program`, `script word`,
+`zone reset`, and the hand-written families), the cited tests report the concrete registration
+reached, the triggering action, and the consequential results independently observed in patched
+C++ and Rust through `conformance::inventory::behavior::shows_behaviors` (committed in
+[observations.tsv](observations.tsv) and recorded per CI run in the sealed `observations.tsv` /
+`observations.complete` journal). Both `inventory::the_list_is_what_the_server_has` and
+`evidence --rehearsal` reject unrelated tests, swapped gameplay references, missing or one-sided
+observations, and mismatched C++/Rust results.
 
 The tables do not name the handler of a program or a reset, so that is written by hand too. A new
 kind of either gets a `?`, and the test fails until somebody fills it in.

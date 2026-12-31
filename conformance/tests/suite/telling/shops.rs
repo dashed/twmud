@@ -474,6 +474,18 @@ fn a_shop_trades_as_the_servers_does() {
     let full = i32::MAX.unsigned_abs();
     assert_eq!(own(BUY, " lamp", full - 10, &[10]), [10, 10]);
     assert_eq!(own(BUY, " lamp", full - 9, &[10]), [10]);
+    conformance::inventory::behavior::shows_behaviors(
+        "telling::shops::a_shop_trades_as_the_servers_does",
+        &[conformance::inventory::behavior::Observation::paired(
+            "mob special",
+            "shop_keeper",
+            "telling::shops::a_shop_trades_as_the_servers_does",
+            "mob shop_keeper",
+            "trade:buy_sell_list",
+            "wares_and_gold_matched",
+            "wares_and_gold_matched",
+        )],
+    );
 }
 
 type Everybody = Vec<conformance::shops::Has>;

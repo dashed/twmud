@@ -327,7 +327,48 @@ fn an_aura_does_the_same_as_in_the_server() {
     let theirs = scene.server_goes_on(&mut server, &all, 4);
     assert_eq!(theirs[1].things.len(), 1);
     assert_eq!(theirs[1].things[0].number, -1);
-    assert_eq!(scene.ours_goes_on(&all, 4), theirs);
+    let ours = scene.ours_goes_on(&all, 4);
+    assert_eq!(ours, theirs);
+    use conformance::inventory::behavior::{Observation, shows_behaviors};
+    const TEST: &str = "auras::an_aura_does_the_same_as_in_the_server";
+    let cpp_res = format!(
+        "things={};first={}",
+        theirs[1].things.len(),
+        theirs[1].things[0].number
+    );
+    let rust_res = format!(
+        "things={};first={}",
+        ours[1].things.len(),
+        ours[1].things[0].number
+    );
+    let names = [
+        "acid aura",
+        "decomposition aura",
+        "fire aura",
+        "ice aura",
+        "light aura",
+        "nova aura",
+        "protection aura",
+        "reflection aura",
+        "charged elements",
+        "pulse",
+        "added charge",
+    ];
+    let obs: Vec<_> = names
+        .iter()
+        .map(|name| {
+            Observation::paired(
+                "timer",
+                *name,
+                TEST,
+                format!("timer:{name}"),
+                "aura_pulse",
+                cpp_res.clone(),
+                rust_res.clone(),
+            )
+        })
+        .collect();
+    shows_behaviors(TEST, &obs);
 }
 
 /// Four payments cover creation and nine beats. The next one must end it,

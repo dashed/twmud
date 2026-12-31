@@ -7,6 +7,7 @@ use std::io::Write as _;
 use std::sync::OnceLock;
 
 use conformance::compile::{Build, sources};
+use conformance::inventory::behavior;
 use conformance::inventory::{
     COMMAND, Coverage, FACTS, Row, SWEEP, Tables, differences, functions, is_extracted, list,
     parse, path, prefixes, tables, updated, updating, write,
@@ -36,6 +37,12 @@ fn the_list_is_what_the_server_has() {
                 .map(|w| format!("{}: {w}", row.key())),
         );
     }
+    problems.extend(behavior::check_rows(
+        &list,
+        &behavior::committed(),
+        Some(crate::evidence::behavior_witnesses()),
+        None,
+    ));
     assert!(
         problems.is_empty(),
         "{} differs from the server:\n{}\n\n{HOW}",
@@ -327,4 +334,94 @@ fn a_row_that_claims_too_much_is_refused() {
     }
     let twice = parse(&format!("{text}{look}\n")).unwrap_err();
     assert!(twice.contains("command look is there twice"), "{twice}");
+
+    // Issue #991: non-command rows require independent C++/Rust behavioral observations matching
+    // their exact registration and cited test.
+    let rows = list();
+    let committed = behavior::committed();
+    let witnesses = crate::evidence::behavior_witnesses();
+    let agg_row = rows
+        .iter()
+        .find(|r| r.kind == "mob special" && r.name == "AGGRESSIVE")
+        .unwrap()
+        .clone();
+    let fido_row = rows
+        .iter()
+        .find(|r| r.kind == "mob special" && r.name == "fido")
+        .unwrap()
+        .clone();
+    // Passing control: real AGGRESSIVE row with committed observations passes.
+    assert_eq!(
+        behavior::check_rows(
+            std::slice::from_ref(&agg_row),
+            &committed,
+            Some(witnesses),
+            None
+        ),
+        Vec::<String>::new()
+    );
+    // Failing control 1: calendar substitution on mob special AGGRESSIVE is rejected.
+    let mut cal_sub = agg_row.clone();
+    cal_sub.evidence = vec!["calendar::both_clocks_follow_the_model".into()];
+    let bad_cal = behavior::check_rows(&[cal_sub], &committed, Some(witnesses), None);
+    assert!(
+        bad_cal.iter().any(|w| w.contains("mob special AGGRESSIVE")),
+        "{bad_cal:?}"
+    );
+    // Failing control 2: swapping two genuine gameplay references in the same subsystem is rejected.
+    let mut agg_narrow = agg_row.clone();
+    agg_narrow.evidence = vec!["procedures::turns::a_dog_eats_what_it_eats_in_the_server".into()];
+    let mut fido_narrow = fido_row.clone();
+    fido_narrow.evidence =
+        vec!["procedures::turns::a_guard_does_what_it_does_in_the_server".into()];
+    let bad_swap = behavior::check_rows(
+        &[agg_narrow, fido_narrow],
+        &committed,
+        Some(witnesses),
+        None,
+    );
+    assert!(
+        bad_swap
+            .iter()
+            .any(|w| w.contains("mob special AGGRESSIVE"))
+            && bad_swap.iter().any(|w| w.contains("mob special fido")),
+        "{bad_swap:?}"
+    );
+    // Failing control 3: one-sided and mismatched observations are rejected.
+    let mut one_sided_cpp = committed.clone();
+    for obs in &mut one_sided_cpp {
+        if obs.kind == "mob special" && obs.name == "AGGRESSIVE" {
+            obs.rust_result = behavior::ABSENT.into();
+        }
+    }
+    let bad_cpp_only = behavior::check_rows(
+        std::slice::from_ref(&agg_row),
+        &one_sided_cpp,
+        Some(witnesses),
+        None,
+    );
+    assert!(
+        bad_cpp_only
+            .iter()
+            .any(|w| w.contains("mob special AGGRESSIVE") && w.contains("missing Rust result")),
+        "{bad_cpp_only:?}"
+    );
+    let mut mismatched = committed;
+    for obs in &mut mismatched {
+        if obs.kind == "mob special" && obs.name == "AGGRESSIVE" {
+            obs.rust_result = "diverged".into();
+        }
+    }
+    let bad_mismatch = behavior::check_rows(
+        std::slice::from_ref(&agg_row),
+        &mismatched,
+        Some(witnesses),
+        None,
+    );
+    assert!(
+        bad_mismatch
+            .iter()
+            .any(|w| w.contains("mob special AGGRESSIVE") && w.contains("mismatched")),
+        "{bad_mismatch:?}"
+    );
 }

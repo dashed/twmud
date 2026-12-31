@@ -774,9 +774,14 @@ fn read_folder(
     for entry in entries {
         let path = entry.map_err(|why| why.to_string())?.path();
         let name = path.file_name().unwrap().to_string_lossy();
-        // What the properties say is another matter: see `properties`.
+        // What the properties and behavioral observations say is another matter.
         if ![COMMIT, SYSTEM].contains(&&*name)
             && ![properties::LOG, properties::REQUESTS, properties::COMPLETE].contains(&&*name)
+            && ![
+                crate::inventory::behavior::LOG,
+                crate::inventory::behavior::COMPLETE,
+            ]
+            .contains(&&*name)
         {
             let observed = log(&name, &read(&path)?)?;
             if observed.iter().any(|(id, _)| id.source == SUITE) && suite.replace(path).is_some() {

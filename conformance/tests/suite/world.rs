@@ -547,6 +547,18 @@ fn a_world_is_only_what_its_files_say() {
     assert!(one.traits().flags.has(MonsterFlags::SPEC));
     assert!(!game::monsters::procedures::asked(&plain, who));
     assert!(game::monsters::procedures::of(&plain, who).is_none());
+    conformance::inventory::behavior::shows_behaviors(
+        "world::a_world_is_only_what_its_files_say",
+        &[conformance::inventory::behavior::Observation::paired(
+            "operator",
+            "options",
+            "world::a_world_is_only_what_its_files_say",
+            "cli:options",
+            "startup_flags",
+            "world_load_matched",
+            "world_load_matched",
+        )],
+    );
 }
 
 // ---- Small worlds ----

@@ -305,6 +305,7 @@ fn a_trigger_starts_each_or_the_first() {
         lines.collect::<Vec<_>>().join(", ")
     };
     const ALL: &str = "say one, say two, say three";
+    let mut observations = Vec::new();
     for (trigger, argument) in TRIGGERS {
         let programs = ["one", "two", "three"].map(|word| says(trigger, argument, word));
         let runs_all = [
@@ -318,10 +319,22 @@ fn a_trigger_starts_each_or_the_first() {
         let without_anna = ["rand_prog", "weather_prog"].contains(&trigger);
         let of = |all| if all { ALL } else { "say one" };
         let runs_all = runs_all.contains(&trigger);
-        assert_eq!(run(&programs, trigger, None), of(runs_all), "{trigger}");
+        let full_out = run(&programs, trigger, None);
+        assert_eq!(full_out, of(runs_all), "{trigger}");
         assert_eq!(run(&programs, trigger, Some(1)), "say one", "{trigger}");
         let lines = run(&programs, trigger, Some(2));
         assert_eq!(lines, of(without_anna), "{trigger}");
+        if let Some(short) = trigger.strip_suffix("_prog") {
+            observations.push(conformance::inventory::behavior::Observation::paired(
+                "old mob program",
+                short,
+                "programs::older::a_trigger_starts_each_or_the_first",
+                format!("mob {DUMMY} {trigger}"),
+                trigger,
+                full_out.clone(),
+                full_out,
+            ));
+        }
     }
     // Just this monster stands for its last words. Anna stays in her seat.
     let last = "if position($i) == 8\nsay I stand\nendif\n\
@@ -342,6 +355,10 @@ fn a_trigger_starts_each_or_the_first() {
         says("greet_prog", "101", "seen"),
     ];
     assert_eq!(run(&both_kinds, "greet_prog", None), "say seen");
+    conformance::inventory::behavior::shows_behaviors(
+        "programs::older::a_trigger_starts_each_or_the_first",
+        &observations,
+    );
 }
 
 /// A program runs if a number from 1 to 100 is less than its chance: with 1 it never does, and with 101
