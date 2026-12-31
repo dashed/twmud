@@ -23,7 +23,7 @@ command	qui	21	do_qui	Dead	0	-	q	-	rust	stories::commands_do_the_same sweep	-
 command	bounce	22	do_action	Standing	0	-	b	-	rust	stories::the_other_names_do_the_same	-
 command	smile	23	do_action	Resting	0	-	sm	-	rust	stories::the_other_names_do_the_same	-
 command	dance	24	do_action	Standing	0	-	da	-	rust	stories::the_other_names_do_the_same	-
-command	kil	25	do_kil	Fighting	0	-	kil	-	unobserved	sweep	-
+command	kil	25	do_kil	Fighting	0	-	kil	-	rust	stories::commands_do_the_same sweep	-
 command	cackle	26	do_action	Resting	0	-	c	-	rust	stories::the_other_names_do_the_same	-
 command	laugh	27	do_action	Resting	0	-	la	-	rust	stories::the_other_names_do_the_same	-
 command	giggle	28	do_action	Resting	0	-	gi	-	rust	stories::the_other_names_do_the_same	-
@@ -37,7 +37,7 @@ command	nod	35	do_action	Resting	0	-	nod	-	rust	stories::the_other_names_do_the_
 command	sigh	36	do_action	Resting	0	-	si	-	rust	stories::the_other_names_do_the_same	-
 command	sulk	37	do_action	Resting	0	-	su	-	rust	stories::the_other_names_do_the_same	-
 command	help	38	do_help	Dead	0	-	h	-	unobserved	sweep	-
-command	who	39	do_who	Dead	0	-	wh	-	unobserved	sweep	-
+command	who	39	do_who	Dead	0	-	wh	-	rust	stories::commands_do_the_same sweep	-
 command	emote	40	do_emote	Resting	1	-	em	-	unobserved	sweep	-
 command	echo	41	do_echo	Sleeping	1	-	ec	-	unobserved	sweep	-
 command	stand	42	do_stand	Resting	0	-	st	-	rust	stories::commands_do_the_same sweep	-
@@ -68,7 +68,7 @@ command	remove	66	do_remove	Resting	0	-	rem	-	rust	effects::a_flag_stays_while_s
 command	put	67	do_put	Resting	0	-	put	-	rust	stories::commands_do_the_same sweep	-
 command	shutdow	68	do_shutdow	Dead	0	-	shu	-	unobserved	sweep	-
 command	save	69	do_save	Sleeping	0	-	sav	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same sweep	-
-command	hi	70	do_hi	Fighting	0	-	hi	-	unobserved	sweep	-
+command	hi	70	do_hi	Fighting	0	-	hi	-	rust	stories::commands_do_the_same sweep	-
 command	string	71	do_string	Sleeping	0	string	str	-	unobserved	sweep	-
 command	give	72	do_give	Resting	0	-	giv	-	rust	game::a_gift_to_lattimore_changes_him_and_not_the_giver stories::commands_do_the_same sweep	-
 command	quit	73	do_quit	Dead	0	-	quit	-	rust	effects::saved_effects_count_once_and_end_cleanly stories::commands_do_the_same	compat/0061-effects-after-menu.patch
@@ -127,7 +127,7 @@ command	purr	125	do_action	Resting	0	-	purr	-	rust	stories::the_other_names_do_t
 command	ruffle	126	do_action	Standing	0	-	ru	-	rust	stories::the_other_names_do_the_same	-
 command	shiver	127	do_action	Resting	0	-	shi	-	rust	stories::the_other_names_do_the_same	-
 command	shrug	128	do_action	Resting	0	-	shr	-	rust	stories::the_other_names_do_the_same	-
-command	sing	129	do_sing	Resting	1	-	sin	-	unobserved	sweep	-
+command	sing	129	do_sing	Resting	1	-	sin	-	rust	stories::commands_do_the_same sweep	-
 command	slap	130	do_action	Resting	0	-	sla	-	rust	stories::the_other_names_do_the_same	-
 command	smirk	131	do_action	Resting	0	-	smir	-	rust	stories::the_other_names_do_the_same	-
 command	snap	132	do_action	Resting	0	-	sna	-	rust	stories::the_other_names_do_the_same	-
@@ -177,7 +177,7 @@ command	reroll	175	do_reroll	Dead	0	high	rer	-	unobserved	sweep	-
 command	pray	176	do_action	Sitting	0	-	pray	-	rust	stories::the_other_names_do_the_same	-
 command	suggestion	177	do_suggestion	Sitting	0	-	sug	-	unobserved	sweep	-
 command	beg	178	do_action	Resting	0	-	be	-	rust	stories::the_other_names_do_the_same	-
-command	kill	179	do_kill	Fighting	0	-	kill	-	unobserved	sweep	-
+command	kill	179	do_kill	Fighting	0	-	kill	-	rust	stories::commands_do_the_same sweep	-
 command	cringe	180	do_action	Resting	0	-	cri	-	rust	stories::the_other_names_do_the_same	-
 command	daydream	181	do_action	Sleeping	0	-	day	-	rust	stories::the_other_names_do_the_same	-
 command	fume	182	do_action	Resting	0	-	fu	-	rust	stories::the_other_names_do_the_same	-
@@ -198,7 +198,7 @@ command	numberthrec	196	do_action	Resting	0	-	numbert	-	rust	stories::the_other_
 command	worship	197	do_action	Resting	0	-	wor	-	rust	stories::the_other_names_do_the_same	-
 command	yodel	198	do_action	Resting	0	-	yo	-	rust	stories::the_other_names_do_the_same	-
 command	brief	199	do_plrtog	Dead	0	-	br	-	rust	stories::the_other_names_do_the_same sweep	-
-command	wizlist	200	do_wizlistnew	Dead	0	-	wiz	-	unobserved	sweep	-
+command	wizlist	200	do_wizlistnew	Dead	0	-	wiz	-	rust	stories::commands_do_the_same sweep	-
 command	consider	201	do_consider	Resting	0	-	con	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	group	202	do_group	Resting	1	-	grou	-	unobserved	sweep	-
 command	restore	203	do_restore	Dead	0	restore	resto	-	unobserved	sweep	-
@@ -228,7 +228,7 @@ command	edit	226	do_edit	Dead	0	redit	ed	-	rust	stories::commands_of_gods_do_the
 command	@set	227	do_set	Dead	0	set	@	-	rust	calendar::a_god_is_told_when_a_disaster_comes game::a_god_can_only_set_a_race_that_the_character_can_have stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0054-set-race-bounds.patch compat/0090-disaster-hours.patch
 command	rsave	228	do_rsave	Dead	0	redit	rs	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0047-rsave-no-shell.patch compat/0048-roomsave-buffers.patch
 command	rload	229	do_rload	Dead	0	redit	rl	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
-command	track	230	do_track	Standing	0	-	trac	-	unobserved	sweep	-
+command	track	230	do_track	Standing	0	-	trac	-	rust	stories::commands_do_the_same sweep	-
 command	wizlock	231	do_wizlock	Dead	0	high	wizlo	-	unobserved	sweep	-
 command	highfive	232	do_highfive	Dead	1	-	hig	-	unobserved	sweep	-
 command	title	233	do_title	Dead	1	-	tit	-	rust	stories::commands_do_the_same sweep	-
@@ -237,7 +237,7 @@ command	assist	235	do_assist	Fighting	0	-	ass	-	rust	stories::commands_do_the_sa
 command	attribute	236	do_attribute	Dead	1	-	att	-	rust	stories::monsters_and_other_bodies_do_the_same sweep	-
 command	world	237	do_world	Dead	0	-	worl	-	rust	stories::commands_do_the_same sweep	-
 command	allspells	238	do_spells	Dead	0	-	al	-	unobserved	sweep	-
-command	breath	239	do_breath	Fighting	0	-	bre	-	unobserved	sweep	-
+command	breath	239	do_breath	Fighting	0	-	bre	-	rust	stories::commands_do_the_same sweep	-
 command	show	240	do_show	Dead	0	show	show	-	unobserved	sweep	-
 command	debug	241	do_debug	Dead	0	high	deb	-	unobserved	sweep	-
 command	invisible	242	do_invis	Dead	0	general	invi	-	unobserved	sweep	-
@@ -249,7 +249,7 @@ command	chpwd	247	do_passwd	Sitting	0	chpwd	chp	-	unobserved	sweep	compat/0032-c
 command	fill	248	do_not_here	Sitting	0	-	fi	-	rust	stories::the_other_names_do_the_same sweep	-
 command	quickdraw	249	do_quick_draw	Fighting	1	-	quic	-	rust	stories::commands_do_the_same sweep	-
 command	path	251	do_path	Dead	0	high	path	-	unobserved	sweep	-
-command	dispel	252	do_dispel	Resting	1	-	disp	-	unobserved	sweep	-
+command	dispel	252	do_dispel	Resting	1	-	disp	-	rust	stories::commands_do_the_same sweep	-
 command	leeches	253	do_ongoing_mana	Sleeping	1	-	lee	-	rust	stories::commands_do_the_same sweep	-
 command	create	254	do_create	Standing	0	redit	crea	-	rust	game::a_god_creates_rooms_only_inside_the_world stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	compat/0058-create-room-range.patch
 command	poofin	255	do_poofin	Standing	0	poof	poo	-	unobserved	sweep	-
@@ -527,13 +527,13 @@ command	cad	521	do_action	Resting	0	-	cad	-	rust	stories::the_other_names_do_the
 command	scatter	522	do_scatter	Standing	0	transfer	scat	-	unobserved	sweep	-
 command	reply	523	do_reply	Resting	0	-	repl	-	rust	stories::commands_do_the_same sweep	-
 command	greet	524	do_action	Resting	0	-	gree	-	rust	stories::the_other_names_do_the_same	-
-command	restring	525	do_restring	Standing	0	-	restr	-	unobserved	sweep	-
+command	restring	525	do_restring	Standing	0	-	restr	-	rust	stories::commands_do_the_same sweep	-
 command	fiddle	526	do_fiddle	Dead	0	redit	fid	-	unobserved	sweep	-
 command	deny	527	do_deny	Dead	0	transfer	den	-	unobserved	sweep	compat/0049-deny-level-compare.patch
 command	meteor	528	do_zap	Dead	0	high	met	-	unobserved	sweep	-
 command	compare	529	do_compare	Resting	0	-	compar	-	rust	stories::commands_do_the_same sweep	-
 command	make	530	do_generate	Dead	0	general	mak	-	unobserved	sweep	-
-command	vprint	531	do_vprint	Dead	0	-	vp	-	unobserved	sweep	-
+command	vprint	531	do_vprint	Dead	0	-	vp	-	rust	stories::commands_do_the_same sweep	-
 command	mptrack	532	do_mptrackgo	Standing	0	-	mptrac	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
 command	mpotrack	533	do_mptrackgo	Standing	0	-	mpo	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again	-
 command	mpquestup	534	do_mpquestup	Dead	0	-	mpq	-	rust	stories::commands_of_gods_do_the_same stories::commands_of_gods_do_the_same_again sweep	-
