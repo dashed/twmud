@@ -531,7 +531,7 @@ jobs:
 
   verdict:
     name: Combined release verdict (Linux + macOS)
-    needs: [guarantees, rust, server, image, models, proofs, lean, lean-savefile, lean-can-fail, conformance, evidence, rehearsal-linux, rehearsal-macos, rehearsal-macos-conformance]
+    needs: [guarantees, rust, server, image, models, proofs, lean, lean-official, lean-refuted, lean-savefile, lean-can-fail, conformance, evidence, rehearsal-linux, rehearsal-macos, rehearsal-macos-conformance]
     if: >-
       success() && github.ref == 'refs/heads/main' &&
       needs.guarantees.result == 'success' && needs.guarantees.outputs.checked == github.sha
@@ -757,14 +757,11 @@ jobs:
       - *keep_logs
 
   # What rules/proofs says of the Rust code, for any number of entries: see conformance/prove-lean.sh.
+  # Stage 1 builds the clean `rules` proofs once with slean and in parallel compiles & checks them
+  # independently with official Lean 4.36.0 (exporting a digest-bound bundle for isolated mutation shards).
   lean:
-    name: Proofs (Lean), rules (${{ matrix.part }} of ${{ strategy.job-total }})
+    name: Proofs (Lean), rules clean (slean)
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-    # The first has all the proofs and a smaller share of the defects that these must notice.
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env: &lean_env
@@ -774,21 +771,87 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      # Without a cache, which would take 280 MB for each branch, of the 10 GB that a repository has,
-      # and save less than a minute.
-      - &lean_tools
+      - &lean_tools_slean
         name: Get slean, Aeneas, Charon and Mathlib
-        run: conformance/lean-tools.sh "$RUNNER_TEMP/lean" > "$RUNNER_TEMP/lean.env"
+        run: conformance/lean-tools.sh --mode slean "$RUNNER_TEMP/lean" > "$RUNNER_TEMP/lean.env"
       - *start_logs
       - &note_lean_tools
         run: cp "$RUNNER_TEMP/lean/tools.tsv" "$RUNNER_TEMP/evidence/tools.tsv"
-      - name: Prove
+      - name: Prove clean rules with slean
         run: |
           . "$RUNNER_TEMP/lean.env"
-          PROVE_PART="${{ matrix.part }} ${{ strategy.job-total }}" conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
+          PROVE_MODE=slean-clean conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean.tsv"
       - *keep_logs
 
-  # And what savefile/proofs says of the reader and the writer of a save.
+  # Independent official Lean 4.36.0 source compilation + official leanchecker on `rules`, in parallel,
+  # exporting the cryptographically bound clean outputs for isolated mutation shards.
+  lean-official:
+    name: Proofs (Lean), rules official (Lean 4.36.0)
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *lean_env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - &lean_tools_official
+        name: Get official Lean 4.36.0, slean, Aeneas, Charon and Mathlib
+        run: conformance/lean-tools.sh --mode official "$RUNNER_TEMP/lean" > "$RUNNER_TEMP/lean.env"
+      - *start_logs
+      - *note_lean_tools
+      - name: Prove clean rules independently with official Lean 4.36.0 and export bound artifact
+        run: |
+          . "$RUNNER_TEMP/lean.env"
+          PROVE_MODE=official \
+            PROVE_EXPORT_BUNDLE="$RUNNER_TEMP/lean-rules-clean" \
+            PROVE_RUN_ID="${{ github.run_id }}" \
+            PROVE_COMMIT="${{ github.sha }}" \
+            conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean-official.tsv"
+      - name: Upload bound clean rules artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-rules-clean
+          path: ${{ runner.temp }}/lean-rules-clean
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+      - *keep_logs
+
+  # Isolated mutation shards reusing the verified, digest-bound clean `rules` outputs.
+  lean-refuted:
+    name: Proofs (Lean), rules defects (${{ matrix.part }} of ${{ strategy.job-total }})
+    needs: [lean-official]
+    if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *lean_env
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - *lean_tools_official
+      - name: Download bound clean rules artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lean-rules-clean
+          path: ${{ runner.temp }}/lean-rules-clean
+      - *start_logs
+      - *note_lean_tools
+      - name: Prove refutations in isolated workspaces
+        run: |
+          . "$RUNNER_TEMP/lean.env"
+          PROVE_MODE=refuted \
+            PROVE_CLEAN_BUNDLE="$RUNNER_TEMP/lean-rules-clean" \
+            PROVE_RUN_ID="${{ github.run_id }}" \
+            PROVE_COMMIT="${{ github.sha }}" \
+            PROVE_PART="${{ matrix.part }} ${{ strategy.job-total }}" \
+            conformance/prove-lean.sh rules | tee "$RUNNER_TEMP/evidence/lean-refuted.tsv"
+      - *keep_logs
+
+  # And what savefile/proofs says of the reader and the writer of a save (independent, with official Lean).
   lean-savefile:
     name: Proofs (Lean), savefile
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
@@ -798,7 +861,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - *lean_tools
+      - *lean_tools_official
       - *start_logs
       - *note_lean_tools
       - name: Prove
@@ -807,14 +870,10 @@ jobs:
           conformance/prove-lean.sh savefile | tee "$RUNNER_TEMP/evidence/lean-savefile.tsv"
       - *keep_logs
 
-  # It tries two wrong ones at a time by itself, so PROVE_JOBS is not for this one.
+  # Failure controls: one job reusing one verified seed bundle across all 19 negative cases.
   lean-can-fail:
-    name: Proofs (Lean), wrong ones (${{ matrix.part }} of 2)
+    name: Proofs (Lean), wrong ones
     if: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -822,13 +881,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - *lean_tools
+      - *lean_tools_slean
       - *start_logs
       - *note_lean_tools
-      - name: Show that a proof which is missing or wrong is noticed
+      - name: Show that a proof, checker, or artifact which is missing or wrong is noticed
         run: |
           . "$RUNNER_TEMP/lean.env"
-          conformance/prove-lean-can-fail.sh ${{ matrix.part }} 2 | tee "$RUNNER_TEMP/evidence/lean-can-fail.tsv"
+          conformance/prove-lean-can-fail.sh 1 1 | tee "$RUNNER_TEMP/evidence/lean-can-fail.tsv"
       - *keep_logs
 
   conformance:
@@ -877,7 +936,7 @@ jobs:
   # and fails unless their logs show all that conformance/evidence.tsv asks for.
   evidence:
     name: Evidence (what must have run)
-    needs: [rust, server, models, proofs, lean, lean-savefile, lean-can-fail, conformance]
+    needs: [rust, server, models, proofs, lean, lean-official, lean-refuted, lean-savefile, lean-can-fail, conformance]
     if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name != github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

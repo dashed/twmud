@@ -6,11 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # This harness assigns its own cases and keeps two proofs at most.
-unset PROVE_JOBS PROVE_PART UNREAD
+unset PROVE_JOBS PROVE_PART PROVE_MODE PROVE_CLEAN_BUNDLE PROVE_EXPORT_BUNDLE PROVE_SEED_BUNDLE UNREAD
 part=${1:-1} parts=${2:-1}
 ((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'chmod -R u+w "$work" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 theorem=rules::position::updated_is_the_rule
 refuted=rules::position::one_wrong_number_is_noticed
@@ -87,6 +87,19 @@ swap "$work/foreign/proofs/Rules/FunsExternal.lean" 'v.val.eraseIdx i.val)' 'v.v
 new harmless
 swap "$work/harmless/proofs/Refuted/Position.patch" '+            ..=-10 =>' '+            ..=-11 =>'
 swap "$work/harmless/proofs/Refuted/Position.patch" '+            -9..=-6 =>' '+            -10..=-6 =>'
+
+# Build one verified clean seed bundle for `rules` (Position only) so unchanged `Rules/Types` and
+# `Rules/Funs` do not need to be re-elaborated 16 times across isolated negative test cases.
+seed_started=$SECONDS
+seed_bundle="$work/seed-bundle"
+PROVE_MODE=slean-clean PROVE_JOBS=2 PROVE_EXPORT_BUNDLE="$seed_bundle" \
+  conformance/prove-lean.sh rules "$work/right/proofs" "$work/right/evidence.tsv" \
+  > "$work/seed.out" 2> "$work/seed.err" || {
+    echo "prove-lean-can-fail: failed to build seed bundle:" >&2
+    tail -n 30 "$work/seed.err" >&2
+    exit 1
+  }
+echo "prove-lean-can-fail: seed bundle took $((SECONDS - seed_started)) s" >&2
 
 # The exact reason for each refusal, checked with its context below.
 declare -A why=(
@@ -187,13 +200,29 @@ AWK
 
 try() {
   local case=$1 code=0 started=$SECONDS
-  conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
+  PROVE_SEED_BUNDLE="$seed_bundle" PROVE_SKIP_OFFICIAL=1 \
+    conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
     > "$work/$case/out" 2> "$work/$case/err" || code=$?
   echo "prove-lean-can-fail: $case took $((SECONDS - started)) s" >&2
   if accepted "$case" "$code"; then return; fi
   echo "$case: exit code $code, and not because \"${why[$case]}\":" >&2
   tail -n 30 "$work/$case/err" "$work/$case/out" >&2
   return 1
+}
+
+# Verify a refusal case directly by exit code, empty stdout, and exact error line.
+try_guard() {
+  local name=$1 expected=$2 code=0
+  shift 2
+  mkdir -p "$work/$name"
+  "$@" > "$work/$name/out" 2> "$work/$name/err" || code=$?
+  if [ "$code" = 1 ] && [ ! -s "$work/$name/out" ] && grep -Fxq "$expected" "$work/$name/err"; then
+    echo "prove-lean.sh	$name	ok"
+  else
+    echo "$name: exit code $code, expected \"$expected\":" >&2
+    cat "$work/$name/err" "$work/$name/out" >&2
+    bad=1
+  fi
 }
 
 bad=0
@@ -216,6 +245,23 @@ if [ "$part" = 1 ]; then
     bad=1
   fi
   echo "prove-lean-can-fail: a-word-of-lean took $((SECONDS - started)) s" >&2
+
+  # Substituted official checker: pointing LEAN at slean must fail the binary content digest check.
+  try_guard substituted-checker "prove-lean: $SLEAN is not the official Lean that is wanted" \
+    env PROVE_MODE=official LEAN="$SLEAN" \
+      conformance/prove-lean.sh rules "$work/right/proofs" "$work/right/evidence.tsv"
+
+  # Tampered shared clean artifact: modifying a `.olean` byte or manifest binding must fail verification.
+  cp -a "$seed_bundle" "$work/tampered-bundle"
+  printf 'X' >> "$work/tampered-bundle/built/Rules/Types.olean"
+  try_guard tampered-artifact "prove-lean: clean artifact verification failed: built file digest mismatch" \
+    env PROVE_MODE=refuted PROVE_CLEAN_BUNDLE="$work/tampered-bundle" \
+      conformance/prove-lean.sh rules "$work/right/proofs" "$work/right/evidence.tsv"
+
+  # Missing shared clean artifact: pointing PROVE_CLEAN_BUNDLE at a missing path must fail immediately.
+  try_guard missing-artifact "prove-lean: clean artifact is missing: $work/no-such-bundle" \
+    env PROVE_MODE=refuted PROVE_CLEAN_BUNDLE="$work/no-such-bundle" \
+      conformance/prove-lean.sh rules "$work/right/proofs" "$work/right/evidence.tsv"
 fi
 # Two at a time: each may take 3 GB.
 if [ "$parts" = 2 ]; then
