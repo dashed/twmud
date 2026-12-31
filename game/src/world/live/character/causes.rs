@@ -454,15 +454,42 @@ impl World {
     }
 }
 
+/// Strips `CHARM` and `GROUP` bits from an effect's flag word so only `World::charm` and
+/// `World::take_in` can bind followers or groups (B11).
+pub(super) fn unbound_effect(mut effect: Effect) -> Effect {
+    let [(charm, _), (group, _)] = Unbound::OWNED;
+    let bonds = (charm.0 | group.0).cast_signed();
+    effect.change.flags &= !bonds;
+    effect
+}
+
 impl EffectsMut<'_> {
+    /// Begins an effect without allowing it to grant `CHARM` or `GROUP` directly.
+    /// Only [`World::charm`] can install a charming effect; calling `begin_charm` from outside
+    /// `world::live::character` does not compile:
+    ///
+    /// ```compile_fail,E0624
+    /// use game::effects::lasting::Effect;
+    /// use game::world::live::EffectsMut;
+    /// fn sneak_charm(effects: &mut EffectsMut, effect: Effect) {
+    ///     effects.begin_charm(effect);
+    /// }
+    /// ```
     pub fn begin(&mut self, effect: Effect) -> EffectId {
+        let effect = self.of_its_caster(unbound_effect(effect));
+        let id = self.causes.effects.begin(effect);
+        self.waits(id)
+    }
+
+    /// Only [`World::charm`] in `company.rs` calls this after verifying and establishing following.
+    pub(super) fn begin_charm(&mut self, effect: Effect) -> EffectId {
         let effect = self.of_its_caster(effect);
         let id = self.causes.effects.begin(effect);
         self.waits(id)
     }
 
     pub fn join(&mut self, effect: Effect, joining: Joining) -> EffectId {
-        let effect = self.of_its_caster(effect);
+        let effect = self.of_its_caster(unbound_effect(effect));
         let id = self.causes.effects.join(effect, joining);
         self.waits(id)
     }

@@ -1,0 +1,10 @@
+% Only `game::world::live::character::company` may bind `CHARM` / `GROUP` flags or install a
+% charming effect via `binds` or `begin_charm` (B11).
+bond_op("binds").
+bond_op("begin_charm").
+
+bond_call(From, File, Line) :- bond_op(Op), rust:method_call(From, Op, File, Line).
+bond_call(From, File, Line) :- ref(From, "game::world::live::World::binds", Kind, File, Line), Kind != "use".
+bond_call(From, File, Line) :- ref(From, "game::world::live::character::causes::EffectsMut::begin_charm", Kind, File, Line), Kind != "use".
+
+bond_call(From, File, Line), runs(From, _), !within(From, "game::world::live::character::company")

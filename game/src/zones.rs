@@ -241,7 +241,7 @@ impl Zones {
         for (which, state) in self.states.iter_mut().enumerate() {
             let zone = ZoneNumber(which as u16);
             let rules = rules(&parts.world.zones()[which]);
-            state.hour(zone, rules, parts.random, parts.world);
+            clock::hour(state, zone, rules, parts.random, parts.world);
         }
     }
 
@@ -262,7 +262,7 @@ impl Zones {
             return Going { from: 0 };
         };
         let state = &mut self.states[usize::from(zone.0)];
-        match due.fire(waiting, state, world) {
+        match clock::fire(due, waiting, state, world) {
             Due::Reset(_) => {
                 self.queue_reset(zone, Start::Later, parts);
             }
@@ -275,7 +275,7 @@ impl Zones {
     /// The timer stays, if there is one.
     pub fn sweep(&mut self, zone: ZoneNumber, empty: bool, world: &mut World) -> Option<Going> {
         let ready = when_due(world, zone, empty)?;
-        if !ready.sweep(&mut self.states[usize::from(zone.0)]) {
+        if !clock::sweep(ready, &mut self.states[usize::from(zone.0)]) {
             return None;
         }
         let from = self.going.len();

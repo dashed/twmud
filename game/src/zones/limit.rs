@@ -5,10 +5,8 @@ use super::reset::Start;
 use crate::random::Random;
 use crate::world::code::{Coded, ItemKind};
 
-/// Whether one more monster comes, when there are `count` of its kind.
-pub fn is_monster_wanted(limit: i32, count: i32) -> bool {
-    count < limit
-}
+pub use rules::zones::is_monster_wanted;
+use rules::zones::{is_any_number, is_unique, item_wanted};
 
 /// Whether an item stays that a zone has just made: `UnderLimit` in db.object.c. `count` is how many
 /// there are of its kind now, with this one.
@@ -26,30 +24,17 @@ pub fn is_item_wanted(
     random: &mut impl Random,
 ) -> bool {
     use ItemKind::*;
-    if start == Start::First && is_unique(limit) {
-        return true;
-    }
-    if let Some(Treasure | Trash | Key | Money | Board | DrinkContainer | Other) = kind.known() {
-        return count < limit;
-    }
-    if is_any_number(limit) {
-        return true;
+    let first = start == Start::First;
+    let always_by_count = matches!(
+        kind.known(),
+        Some(Treasure | Trash | Key | Money | Board | DrinkContainer | Other)
+    );
+    if (first && is_unique(limit)) || always_by_count || is_any_number(limit) {
+        return item_wanted(limit, count, first, always_by_count, level as i32, 0);
     }
     // The item keeps its long level. UnderLimit takes an int at each reset.
-    let chance = match level as i32 {
-        ..100 => 95,
-        100..120 => 85,
-        120.. => 65,
-    };
-    random.percent() < chance && count <= limit
-}
-
-fn is_unique(limit: i32) -> bool {
-    limit == 0 || limit == 1
-}
-
-fn is_any_number(limit: i32) -> bool {
-    limit == -1 || limit == -2
+    let roll = random.percent();
+    item_wanted(limit, count, first, always_by_count, level as i32, roll)
 }
 
 /// For every limit, every count, every kind and level, and whatever number is drawn.

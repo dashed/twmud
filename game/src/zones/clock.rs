@@ -42,130 +42,45 @@ impl Queue for World {
     }
 }
 
-/// What the file of a zone says about it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
-pub(super) struct Rules {
-    /// It gets older than so many hours.
-    pub lifespan: i32,
-    /// `reset_mode`. 0 is never, 2 is also while somebody plays there, and any other number is
-    /// only while nobody does.
-    pub mode: i32,
-    pub can_be_swept: bool,
-}
+pub(super) use rules::zones::{Due, Rules, State};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(kani, derive(kani::Arbitrary))]
-pub(super) enum State {
-    /// Its age in hours, since the last reset.
-    Grows(i32),
-    /// Its own turn has been requested. A god can still reset it before that turn.
-    Waits,
-    /// It wakes at the next visit.
-    Sleeps,
-    /// It does not reset itself.
-    Never,
-}
-
-/// What becomes of a zone that is due.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[must_use]
-pub(super) enum Due {
-    Reset(State),
-    Sweep,
-    Later,
-}
-
-impl State {
-    /// As the server starts.
-    pub fn first(rules: Rules) -> State {
-        if rules.can_be_swept {
-            State::Sleeps
-        } else {
-            State::after_reset(rules)
-        }
-    }
-
-    pub fn after_reset(rules: Rules) -> State {
-        if rules.mode == 0 {
-            State::Never
-        } else {
-            State::Grows(0)
-        }
-    }
-
-    /// An hour later. Whether it is due now, and needs a timer.
-    fn after_an_hour(self, rules: Rules) -> (State, bool) {
-        match self {
-            State::Grows(age) if rules.mode != 0 => {
-                if age > rules.lifespan {
-                    (State::Waits, true)
-                } else {
-                    (State::Grows(age.saturating_add(1)), false)
-                }
-            }
-            state => (state, false),
-        }
-    }
-
-    pub fn age(self) -> Option<i32> {
-        match self {
-            State::Grows(age) => Some(age),
-            State::Waits | State::Sleeps | State::Never => None,
-        }
-    }
-
-    /// The server draws a pulse of the hour. Nobody else needs to remember to post it.
-    pub fn hour(
-        &mut self,
-        zone: ZoneNumber,
-        rules: Rules,
-        random: &mut impl Random,
-        queue: &mut impl Queue,
-    ) {
-        let (next, is_due) = self.after_an_hour(rules);
-        *self = next;
-        if is_due {
-            queue.post(
-                random.number(0, i32::from(PULSES_IN_AN_HOUR)),
-                Waiting(zone),
-            );
-        }
-    }
-
-    /// A timer went off or a god asked for a sweep. A closing zone counts as asleep.
-    pub fn when_due(rules: Rules, asleep: bool, empty: bool, has_void: bool) -> Due {
-        if empty && rules.can_be_swept && !asleep && has_void {
-            Due::Sweep
-        } else if empty || rules.mode == 2 {
-            Due::Reset(State::after_reset(rules))
-        } else {
-            Due::Later
-        }
+/// The server draws a pulse of the hour. Nobody else needs to remember to post it.
+pub(super) fn hour(
+    state: &mut State,
+    zone: ZoneNumber,
+    rules: Rules,
+    random: &mut impl Random,
+    queue: &mut impl Queue,
+) {
+    let (next, is_due) = state.after_an_hour(rules);
+    *state = next;
+    if is_due {
+        queue.post(
+            random.number(0, i32::from(PULSES_IN_AN_HOUR)),
+            Waiting(zone),
+        );
     }
 }
 
-impl Due {
-    /// A reset by hand leaves earlier timers in place. If one must wait for a player,
-    /// keep the new age. Asking for the current pulse makes the timer go off
-    /// one pulse before it comes round again. See [`Heart::in_pulses`](crate::pulse::Heart::in_pulses).
-    pub fn fire(self, waiting: Waiting, state: &mut State, queue: &mut impl Queue) -> Self {
-        match self {
-            Due::Reset(next) => *state = next,
-            Due::Sweep => *state = State::Sleeps,
-            Due::Later => queue.post(0, waiting),
-        }
-        self
+/// A reset by hand leaves earlier timers in place. If one must wait for a player,
+/// keep the new age. Asking for the current pulse makes the timer go off
+/// one pulse before it comes round again. See [`Heart::in_pulses`](crate::pulse::Heart::in_pulses).
+pub(super) fn fire(due: Due, waiting: Waiting, state: &mut State, queue: &mut impl Queue) -> Due {
+    match due {
+        Due::Reset(next) => *state = next,
+        Due::Sweep => *state = State::Sleeps,
+        Due::Later => queue.post(0, waiting),
     }
+    due
+}
 
-    /// A sweep by hand keeps all earlier timers, too.
-    pub fn sweep(self, state: &mut State) -> bool {
-        if self != Due::Sweep {
-            return false;
-        }
-        *state = State::Sleeps;
-        true
+/// A sweep by hand keeps all earlier timers, too.
+pub(super) fn sweep(due: Due, state: &mut State) -> bool {
+    if due != Due::Sweep {
+        return false;
     }
+    *state = State::Sleeps;
+    true
 }
 
 /// For every age, every lifespan and every mode that a file can have.
@@ -304,7 +219,7 @@ mod proofs {
                 if matches!(state, State::Grows(age) if age > rules.lifespan) {
                     expected = Some(roll.pulse);
                 }
-                state.hour(zone, rules, &mut roll, &mut posted);
+                hour(&mut state, zone, rules, &mut roll, &mut posted);
             }
             Turn::Fires => {
                 kani::assume(timers > 0);
@@ -313,7 +228,7 @@ mod proofs {
                 let asleep = kani::any();
                 let has_void = kani::any();
                 let ready = State::when_due(rules, asleep, empty, has_void);
-                let due = ready.fire(Waiting(zone), &mut state, &mut posted);
+                let due = fire(ready, Waiting(zone), &mut state, &mut posted);
                 match due {
                     Due::Later => {
                         expected = Some(0);
@@ -327,7 +242,7 @@ mod proofs {
             Turn::Sweeps => {
                 let (closed, empty, has_void) = (kani::any(), kani::any(), kani::any());
                 let ready = State::when_due(rules, closed, empty, has_void);
-                let swept = ready.sweep(&mut state);
+                let swept = sweep(ready, &mut state);
                 assert!(swept == (rules.can_be_swept && !closed && empty && has_void));
                 if swept {
                     by_hand = true;

@@ -61,3 +61,41 @@ fn the_eye_leaves_room_for_one_hit_point() {
     );
     assert_eq!(after.most_hit_points, limit.wrapping_sub(bonus));
 }
+
+/// Starting or joining an effect through `EffectsMut::begin` / `join` can never grant `CHARM` or
+/// `GROUP` directly, while preserving every other affect bit (B11).
+#[kani::proof]
+fn an_effect_cannot_charm_or_group_by_itself() {
+    let raw_flags: i32 = kani::any();
+    let effect = Effect {
+        of: kani::any(),
+        left: kani::any(),
+        change: Change {
+            on: kani::any(),
+            by: kani::any(),
+            flags: raw_flags,
+        },
+        lasts: crate::effects::lasting::Lasts::Hours,
+        bonus: kani::any(),
+        caster: None,
+    };
+    let clean = unbound_effect(effect);
+    let after = AffectFlags(clean.change.flags.cast_unsigned());
+    let before = AffectFlags(raw_flags.cast_unsigned());
+    let both = AffectFlags::CHARM.with(AffectFlags::GROUP);
+    assert!(!after.has(AffectFlags::CHARM));
+    assert!(!after.has(AffectFlags::GROUP));
+    assert_eq!(after, before.without(both));
+    kani::cover!(before.has(AffectFlags::CHARM) && before.has(AffectFlags::GROUP));
+    kani::cover!(!before.has(AffectFlags::CHARM) && after == before);
+}
+
+/// Negative control: omitting bond stripping lets an effect smuggle `CHARM` past `World::charm`.
+#[kani::proof]
+#[kani::should_panic]
+fn forgetting_to_strip_bonds_is_noticed() {
+    let raw_flags: i32 = kani::any();
+    let after = AffectFlags(raw_flags.cast_unsigned());
+    kani::cover!(after.has(AffectFlags::CHARM));
+    assert!(!after.has(AffectFlags::CHARM));
+}
