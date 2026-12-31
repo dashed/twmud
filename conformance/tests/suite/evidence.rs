@@ -734,7 +734,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         &[cal_sub],
         &[],
         &runs_with_turns,
-        &[obs_aggressive.clone()],
+        std::slice::from_ref(&obs_aggressive),
     )
     .unwrap()
     .0;
@@ -767,7 +767,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
     let bad_missing = review(
         &files,
         commit,
-        &[aggressive.clone()],
+        std::slice::from_ref(&aggressive),
         &[],
         &runs_with_turns,
         &[],
@@ -808,7 +808,7 @@ fn a_rehearsal_needs_the_package_that_was_played() {
         let bad_side = review(
             &files,
             commit,
-            &[aggressive.clone()],
+            std::slice::from_ref(&aggressive),
             &[],
             &runs_with_turns,
             &[one_sided],
