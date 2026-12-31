@@ -57,6 +57,12 @@ private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
         simp only [lift, ok.injEq] at hz
         subst hz
         exact iz
+      have hgain_lt : (gain.val : Int) < room.val := by
+        have h1 : 0 ≤ room.val := by scalar_tac
+        have h2 : gain.val < (IScalar.hcast .U64 room).val := by scalar_tac
+        omega
+      have hmax : (IScalar.cast .I64 has).val + (UScalar.hcast .I64 gain).val ≤ I64.max := by
+        rw [hgain_i64]; scalar_tac
       step as ⟨i5, hi5⟩
       trivial
 
