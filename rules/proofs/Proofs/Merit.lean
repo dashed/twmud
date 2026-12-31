@@ -64,13 +64,13 @@ private theorem is_better_spec (a b : Merit) :
   unfold is_better better
   by_cases hw : a.worth > b.worth
   · simp only [hw, ite_true, spec_ok]
-    exact ⟨fun _ => Or.inl (by scalar_tac), fun _ => rfl⟩
+    exact ⟨fun _ => Or.inl (by scalar_tac), fun _ => trivial⟩
   · simp only [hw, ite_false]
     by_cases heq : a.worth = b.worth
     · simp only [heq, ite_true, spec_ok]
       by_cases hl : a.level > b.level
       · simp only [hl, decide_true]
-        exact ⟨fun _ => Or.inr ⟨rfl, by scalar_tac⟩, fun _ => rfl⟩
+        exact ⟨fun _ => Or.inr ⟨rfl, by scalar_tac⟩, fun _ => trivial⟩
       · simp only [hl, decide_false]
         constructor
         · intro hc; cases hc
@@ -226,7 +226,7 @@ private theorem best_count_spec (merits : Slice Merit) :
           rw [hieq, List.take_length] at hcnt
           refine ⟨fun hnil => absurd (hnil ▸ hmem) (by simp), fun _ => ?_⟩
           exact ⟨top, hmem, hmax, hcnt ▸ filter_count_pos hmem, hcnt⟩
-      · refine ⟨Nat.zero_le _, Nat.le_refl 0, by simp⟩
+      · refine ⟨Nat.zero_le _, Nat.le_refl _, by simp⟩
 
 private theorem best_at_spec (merits : Slice Merit) (nth : Std.Usize) :
     best_at merits nth ⦃ r =>
@@ -292,7 +292,7 @@ private theorem best_at_spec (merits : Slice Merit) (nth : Std.Usize) :
           have hieq : i.val = merits.val.length := by scalar_tac
           rw [hieq, List.take_length] at hseen
           exact Or.inr ⟨top, hmem, hmax, hseen ▸ hsnth⟩
-      · refine ⟨Nat.zero_le _, Nat.le_refl 0, Nat.zero_le _, by simp⟩
+      · refine ⟨Nat.zero_le _, Nat.le_refl _, Nat.zero_le _, by simp⟩
 
 theorem merit_invariants : MeritInvariants :=
   ⟨merit_new_spec, merit_accessors, is_better_spec, same_merit_spec, best_count_spec, best_at_spec⟩

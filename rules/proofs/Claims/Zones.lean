@@ -44,7 +44,8 @@ def stepTurn (rules : Rules) (state : State) (timers : Nat) (by_hand : Bool) :
       let due ← State.when_due rules asleep empty has_void
       match due with
       | .Sweep => ok (.Sleeps, timers, true)
-      | .Reset _ | .Later => ok (state, timers, by_hand)
+      | .Reset _ => ok (state, timers, by_hand)
+      | .Later => ok (state, timers, by_hand)
   | .by_hand => do
       let next ← State.after_reset rules
       ok (next, timers, true)
