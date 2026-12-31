@@ -277,8 +277,8 @@ finish_with() {
         echo "$out/$file.olean: $out/$import.olean"
         set -- "$@" "$import"
       done
-      printf '%s:\n\t@finish_one_with %s\n' "$out/$file.olean" "$tools $label $from $out $file"
-      printf 'checked: %s\n%s: %s\n\t@check_again_with %s\n' "$out/$file.checked" "$out/$file.checked" "$out/$file.olean" "$tools $out $file"
+      printf '%s:\n\t@finish_one_with "%s" "%s" "%s" "%s" "%s"\n' "$out/$file.olean" "$tools" "$label" "$from" "$out" "$file"
+      printf 'checked: %s\n%s: %s\n\t@check_again_with "%s" "%s" "%s"\n' "$out/$file.checked" "$out/$file.checked" "$out/$file.olean" "$tools" "$out" "$file"
     done
   } > "$out.make"
   make -s -O -f "$out.make" -j "$jobs" "$goal" >&2
