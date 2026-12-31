@@ -1,6 +1,6 @@
 import Claims.Life
 import Proofs.Position
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result WP
 
 namespace rules.life
 
@@ -33,42 +33,28 @@ private theorem with_alive (hp : Std.I32) (was : position.Position) (new_hp : St
   | MortallyWounded | Incapacitated | Stunned | Sleeping | Resting | Sitting | Fighting | Standing | Mounted =>
       exact ⟨{ hit_points := new_hp, state := .At _ }, .Nothing, rfl, Or.inr ⟨rfl, _, rfl⟩⟩
 
+private theorem restored_wp (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
+    restored has gain most ⦃ _ => True ⦄ := by
+  unfold restored
+  simp only [lift, bind_ok]
+  step as ⟨room, hroom⟩
+  by_cases hneg : room < 0#i64
+  · simp only [hneg, ite_true, spec_ok]
+  · simp only [hneg, ite_false]
+    step as ⟨i2, hi2⟩
+    by_cases hge : gain ≥ i2
+    · simp only [hge, ite_true, spec_ok]
+    · simp only [hge, ite_false]
+      step as ⟨i5, hi5⟩
+      simp only [spec_ok]
+
 private theorem restored_total (has : Std.I32) (gain : Std.U64) (most : Std.I32) :
     ∃ res, restored has gain most = ok res := by
-  unfold restored
-  simp only [bind_ok, lift]
-  have hsub : ∃ r : Std.I64, (IScalar.cast .I64 most - IScalar.cast .I64 has) = ok r := by
-    have h1 := has.hBounds
-    have h2 := most.hBounds
-    refine ⟨_, ?_⟩
-    exact Std.I64.sub_eq (by
-      simp [IScalar.cast, Std.I32.min, Std.I32.max, Std.I64.min, Std.I64.max] at *
-      omega)
-  rcases hsub with ⟨room, hroom⟩
-  rw [hroom]
-  simp only [bind_ok]
-  split_ifs with hneg
-  · exact ⟨most, rfl⟩
-  · split_ifs with hge
-    · exact ⟨most, rfl⟩
-    · have hadd : ∃ s : Std.I64, (IScalar.cast .I64 has + UScalar.hcast .I64 gain) = ok s := by
-        have h1 := has.hBounds
-        have h2 := most.hBounds
-        have hroomv : room.val = most.val - has.val := by
-          have := Std.I64.sub_spec (x := IScalar.cast .I64 most) (y := IScalar.cast .I64 has)
-          rw [hroom] at this
-          simp [IScalar.cast] at this ⊢
-          omega
-        have hgain_lt : gain.val < room.val := by
-          simp [IScalar.hcast, Std.I64.min, Std.I64.max] at hneg hge
-          omega
-        refine ⟨_, ?_⟩
-        exact Std.I64.add_eq (by
-          simp [IScalar.cast, UScalar.hcast, Std.I32.min, Std.I32.max, Std.I64.min, Std.I64.max] at *
-          omega)
-      rcases hadd with ⟨s, hs⟩
-      rw [hs]
-      simp [bind_ok, lift]
+  have hwp := restored_wp has gain most
+  cases h : restored has gain most with
+  | ok res => exact ⟨res, rfl⟩
+  | fail e => rw [h] at hwp; exact False.elim hwp
+  | div => rw [h] at hwp; exact False.elim hwp
 
 private theorem execStep_spec (l : Life) (s : Step) :
     ∃ l' d,
@@ -80,7 +66,7 @@ private theorem execStep_spec (l : Life) (s : Step) :
       cases l with | mk hp st =>
       cases st with
       | Died =>
-          refine ⟨{ hit_points := hp, state := .Died }, 0, ?_, fun _ => ⟨rfl, rfl⟩, fun _ h => nomatch h⟩
+          refine ⟨{ hit_points := hp, state := .Died }, 0, ?_, fun _ => ⟨rfl, rfl⟩, (fun _ h => by cases h)⟩
           simp only [execStep, Life.wounded, lift, bind_ok]
           split_ifs <;> simp [with_dead, bind_ok]
       | At was =>
@@ -89,14 +75,14 @@ private theorem execStep_spec (l : Life) (s : Step) :
           · simp only [bind_ok]
             rcases with_alive hp was (core.num.I32.saturating_sub hp 0#i32) body with ⟨l', out, hok, hout⟩
             rw [hok]
-            refine ⟨l', match out with | .Died => 1 | .Nothing => 0, by simp [bind_ok], fun h => nomatch h, fun _ _ => ?_⟩
+            refine ⟨l', match out with | .Died => 1 | .Nothing => 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => ?_⟩
             rcases hout with ⟨rfl, hd⟩ | ⟨rfl, p, hp'⟩
             · exact Or.inr ⟨rfl, hd⟩
             · exact Or.inl ⟨rfl, p, hp'⟩
           · simp only [bind_ok]
             rcases with_alive hp was (core.num.I32.saturating_sub hp amount) body with ⟨l', out, hok, hout⟩
             rw [hok]
-            refine ⟨l', match out with | .Died => 1 | .Nothing => 0, by simp [bind_ok], fun h => nomatch h, fun _ _ => ?_⟩
+            refine ⟨l', match out with | .Died => 1 | .Nothing => 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => ?_⟩
             rcases hout with ⟨rfl, hd⟩ | ⟨rfl, p, hp'⟩
             · exact Or.inr ⟨rfl, hd⟩
             · exact Or.inl ⟨rfl, p, hp'⟩
@@ -104,12 +90,12 @@ private theorem execStep_spec (l : Life) (s : Step) :
       cases l with | mk hp st =>
       cases st with
       | Died =>
-          refine ⟨{ hit_points := hp, state := .Died }, 0, ?_, fun _ => ⟨rfl, rfl⟩, fun _ h => nomatch h⟩
+          refine ⟨{ hit_points := hp, state := .Died }, 0, ?_, fun _ => ⟨rfl, rfl⟩, (fun _ h => by cases h)⟩
           simp [execStep, Life.drained, Life.is_dead, bind_ok]
       | At was =>
           simp only [execStep, Life.drained, Life.is_dead, lift, bind_ok]
           split_ifs <;>
-            exact ⟨{ hit_points := _, state := .At was }, 0, by simp [bind_ok], fun h => nomatch h, fun _ _ => Or.inl ⟨rfl, was, rfl⟩⟩
+            exact ⟨{ hit_points := _, state := .At was }, 0, by simp [bind_ok], (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, was, rfl⟩⟩
   | healed amount most body =>
       cases l with | mk hp st =>
       cases st with
@@ -122,7 +108,7 @@ private theorem execStep_spec (l : Life) (s : Step) :
             simp only [bind_ok]
             split_ifs <;>
             · simp only [bind_ok, adjusted_dead]
-              exact ⟨{ hit_points := hp, state := .Died }, 0, rfl, fun _ => ⟨rfl, rfl⟩, fun _ h => nomatch h⟩
+              exact ⟨{ hit_points := hp, state := .Died }, 0, rfl, fun _ => ⟨rfl, rfl⟩, (fun _ h => by cases h)⟩
       | At was =>
           simp only [execStep, Life.healed, lift, bind_ok]
           split_ifs <;>
@@ -132,21 +118,21 @@ private theorem execStep_spec (l : Life) (s : Step) :
             simp only [bind_ok]
             split_ifs <;>
             · simp only [bind_ok, adjusted_alive]
-              exact ⟨{ hit_points := _, state := .At _ }, 0, rfl, fun h => nomatch h, fun _ _ => Or.inl ⟨rfl, _, rfl⟩⟩
+              exact ⟨{ hit_points := _, state := .At _ }, 0, rfl, (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, _, rfl⟩⟩
   | adjusted new_hp body =>
       cases l with | mk hp st =>
       cases st with
       | Died =>
-          exact ⟨{ hit_points := hp, state := .Died }, 0, by simp [execStep, adjusted_dead, bind_ok], fun _ => ⟨rfl, rfl⟩, fun _ h => nomatch h⟩
+          exact ⟨{ hit_points := hp, state := .Died }, 0, by simp [execStep, adjusted_dead, bind_ok], fun _ => ⟨rfl, rfl⟩, (fun _ h => by cases h)⟩
       | At was =>
-          exact ⟨{ hit_points := new_hp, state := .At _ }, 0, by simp [execStep, adjusted_alive, bind_ok], fun h => nomatch h, fun _ _ => Or.inl ⟨rfl, _, rfl⟩⟩
+          exact ⟨{ hit_points := new_hp, state := .At (rules.position.rule new_hp.val body.paralysed body.mounted was) }, 0, by simp [execStep, adjusted_alive, bind_ok], (fun h => by cases h), fun _ _ => Or.inl ⟨rfl, _, rfl⟩⟩
   | ended =>
       cases l with | mk hp st =>
       cases st with
       | Died =>
-          exact ⟨{ hit_points := hp, state := .Died }, 0, by simp [execStep, Life.ended, Life.is_dead, bind_ok], fun _ => ⟨rfl, rfl⟩, fun _ h => nomatch h⟩
+          exact ⟨{ hit_points := hp, state := .Died }, 0, by simp [execStep, Life.ended, Life.is_dead, bind_ok], fun _ => ⟨rfl, rfl⟩, (fun _ h => by cases h)⟩
       | At was =>
-          exact ⟨{ hit_points := hp, state := .Died }, 1, by simp [execStep, Life.ended, Life.is_dead, bind_ok], fun h => nomatch h, fun _ _ => Or.inr ⟨rfl, rfl⟩⟩
+          exact ⟨{ hit_points := hp, state := .Died }, 1, by simp [execStep, Life.ended, Life.is_dead, bind_ok], (fun h => by cases h), fun _ _ => Or.inr ⟨rfl, rfl⟩⟩
 
 theorem life_invariants : LifeInvariants := by
   refine ⟨?_, adjusted_alive⟩
