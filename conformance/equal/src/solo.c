@@ -1,5 +1,5 @@
 // PART solo-cap.part: fight.c /exp = GET_EXP(victim);/,/gain_exp(ch, exp);/
-// WRONG higher_solo_cap_there_is_noticed: s/250000/250001/
+// WRONG higher_solo_cap_there_is_noticed: s/250000/250001/g
 #include "structs.h"
 #include "utils.h"
 

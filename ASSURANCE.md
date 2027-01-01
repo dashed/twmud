@@ -927,7 +927,7 @@ player who goes on changing, and may promise this and no more:
   `spec/flags.spock` and `spec/effects.spock`, proved for any number of items and effects; both servers
   driven by them, and compared after each step of generated histories. Kani proves on the code how long
   an effect lasts, that two changes give the same flags in either order, and that `Effects::any_of` and
-  `Effects::join` / `Effect::joined` match patched C++ `affected_by_spell` and `affect_join` (the pair
+  `Effect::joined` match patched C++ `affected_by_spell` and `affect_join` (the pair
   `affect`).
   For a stun it checks the twelve pulses to the next decision and whether the attacker,
   duration, bonus and saving throw allow another round. Letting a bonus of four save fails.
