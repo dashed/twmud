@@ -1,0 +1,9 @@
+--- a/src/session/ownership/seats.rs
++++ b/src/session/ownership/seats.rs
+@@ -96,5 +96,5 @@
+                 match self.playing.reserve(id, grant, body) {
+                     Err(_) => Return::Refused,
+-                    Ok(()) => Return::Back(self.adrift.remove(i)),
++                    Ok(()) => Return::Back(self.adrift[i].clone()),
+                 }
+             }

@@ -153,7 +153,7 @@ private theorem observed (safe : Sound a s) : Observed a s :=
 /-- Reuse the single-key table laws for both directions of the relation. -/
 private theorem updated {i : U64} {t : Links N} {value : Option N}
     (safe : Sound a s) (sorted : t.connected.Ordered)
-    (fresh : ∀ n, value = some n → ∀ j, ¬ Holds a s j (a.key n))
+    (fresh : ∀ n, value = some n → ∀ j, j ≠ i.val → ¬ Holds a s j (a.key n))
     (changed : ∀ j, t.connected.has j = if j = i.val then value else s.connected.has j) :
     Sound a t := by
   refine ⟨sorted, ?_, ?_⟩
@@ -170,9 +170,9 @@ private theorem updated {i : U64} {t : Links N} {value : Option N}
       simp only [h, g, ite_true, ite_false] at hj hk
     · exact h.trans g.symm
     · obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp hj
-      exact (fresh n hn k hk).elim
+      exact (fresh n hn k g hk).elim
     · obtain ⟨n, hn, rfl⟩ := Option.map_eq_some_iff.mp hk
-      exact (fresh n hn j hj).elim
+      exact (fresh n hn j h hj).elim
     · exact safe.unique j k v hj hk
 
 private theorem attaches (safe : Sound a s) : Attach a s := by
@@ -200,7 +200,7 @@ private theorem attaches (safe : Sound a s) : Attach a s := by
       refine ⟨.Ok (), ⟨t⟩, ?_, ⟨used, fresh⟩, ?_, changed⟩
       · simp [core.option.Option.is_some, search, lift, did]
       · exact updated (i := i) (value := some n) safe sorted
-          (by rintro m h; cases h; exact fresh) changed
+          (by rintro m h; cases h; exact fun j _ => fresh j) changed
 
 private theorem releases (safe : Sound a s) : Release a s := by
   intro i
@@ -231,6 +231,25 @@ private theorem invariant {old : Owners N} (h : History a s old) :
       by_cases this : j = i.val
       · simp [replaceAt, this] at has
         exact has.2 ▸ g.authorized.mp checked
+      · exact ih.2.2 _ _ _ (by simpa [replaceAt, this] using has)
+  | @rename s old t i n source spelling _ prior free room step ih =>
+    obtain ⟨⟨_, found⟩, did, _, sorted, changed⟩ :=
+      answer (table.insert_changes_one_key s.connected ih.1.sorted (UScalar.cast .U128 i)
+        spelling room)
+    rw [step] at did
+    cases Result.ok_injective did
+    simp only [wide] at changed
+    have safe : Sound a ⟨t⟩ :=
+      updated (i := i) (value := some spelling) ih.1 sorted
+        (by rintro m h; cases h; exact free) changed
+    refine ⟨safe, ?_, ?_⟩
+    · intro j
+      change t.has j = _
+      by_cases this : j = i.val <;> simp [replaceAt, changed, this, ih.2.1]
+    · intro j who grant has
+      by_cases this : j = i.val
+      · simp [replaceAt, this] at has
+        exact has.2 ▸ ih.2.2 _ _ _ prior
       · exact ih.2.2 _ _ _ (by simpa [replaceAt, this] using has)
   | @refused s old t i n returned _ room step ih =>
     obtain ⟨r, found, result, what⟩ := attaches ih.1 i n room

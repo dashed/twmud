@@ -1,0 +1,15 @@
+--- a/src/session/ownership/seats.rs
++++ b/src/session/ownership/seats.rs
+@@ -92,11 +92,5 @@
+         match self.place(grant.confirmed()) {
+             None => Return::Absent(grant),
+-            Some(i) => {
+-                let body = self.adrift[i].clone();
+-                match self.playing.reserve(id, grant, body) {
+-                    Err(_) => Return::Refused,
+-                    Ok(()) => Return::Back(self.adrift.remove(i)),
+-                }
+-            }
++            Some(_) => Return::Absent(grant),
+         }
+     }

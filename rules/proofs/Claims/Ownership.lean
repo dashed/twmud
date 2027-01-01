@@ -58,8 +58,8 @@ def replaceAt (old : Owners N) (i : U64) (new : Option (N × Admission)) : Owner
 
 /-- Read an arbitrary sequence of real calls. Disconnect, quit and the first half of a
 takeover release a seat. Login, re-entry, reconnect and the second half of a takeover
-attach one. Failed attempts must preserve every link. A rename releases and reattaches
-on the same Id, with its former authority. -/
+attach one. Failed attempts must preserve every link. Renaming replaces the entry
+at the same Id, leaving its former authority intact. -/
 inductive History (a : Names N) : Links N → Owners N → Prop where
   | start {s} : Links.new a.same = ok s → History a s (fun _ => none)
   | attach {s old s' i who grant} : History a s old → Admission.granted grant →
@@ -71,6 +71,11 @@ inductive History (a : Names N) : Links N → Owners N → Prop where
       Links.attach a.same s i who = ok (.Err returned, s') → History a s' old
   | release {s old s' i returned} : History a s old →
       Links.release a.same s i = ok (returned, s') → History a s' (replaceAt old i none)
+  | rename {s old t} {i : U64} {who source spelling} : History a s old →
+      old i.val = some (who, source) → (∀ j, j ≠ i.val → ¬ Holds a s j (a.key spelling)) →
+      s.connected.entries.length < Usize.max →
+      s.connected.insert (UScalar.cast .U128 i) spelling = ok (some who, t) →
+      History a ⟨t⟩ (replaceAt old i (some (spelling, source)))
 
 def AccountsFor (s : Links N) (owners : Owners N) : Prop :=
   (∀ i, s.connected.has i = (owners i).map Prod.fst) ∧
