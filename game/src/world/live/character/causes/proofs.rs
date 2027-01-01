@@ -63,38 +63,38 @@ fn the_eye_leaves_room_for_one_hit_point() {
 }
 
 /// Starting or joining an effect through `EffectsMut::begin` / `join` can never grant `CHARM` or
-/// `GROUP` directly, while preserving every other affect bit (B11).
+/// `GROUP` directly (whether via `Change.flags` or `On::Affected`), while preserving every other
+/// flag including `MoreAffectFlags` under `On::FlagsOfMore` (B11).
 #[kani::proof]
 fn an_effect_cannot_charm_or_group_by_itself() {
-    let raw_flags: i32 = kani::any();
     let effect = Effect {
         of: kani::any(),
         left: kani::any(),
         change: Change {
             on: kani::any(),
             by: kani::any(),
-            flags: raw_flags,
+            flags: kani::any(),
         },
         lasts: crate::effects::lasting::Lasts::Hours,
         bonus: kani::any(),
         caster: None,
     };
+    let before = effect.change.flags();
     let clean = unbound_effect(effect);
-    let after = AffectFlags(clean.change.flags.cast_unsigned());
-    let before = AffectFlags(raw_flags.cast_unsigned());
-    let both = AffectFlags::CHARM.with(AffectFlags::GROUP);
-    assert!(!after.has(AffectFlags::CHARM));
-    assert!(!after.has(AffectFlags::GROUP));
-    assert_eq!(after, before.without(both));
-    kani::cover!(before.has(AffectFlags::CHARM) && before.has(AffectFlags::GROUP));
-    kani::cover!(!before.has(AffectFlags::CHARM) && after == before);
+    let after = clean.change.flags();
+    let (Unbound(expected), bonds) = Unbound::split(before);
+    assert!(!after.affected.has(AffectFlags::CHARM));
+    assert!(!after.affected.has(AffectFlags::GROUP));
+    assert_eq!(after, expected);
+    kani::cover!(bonds == AffectFlags::CHARM.with(AffectFlags::GROUP));
+    kani::cover!(before.more != MoreAffectFlags::default() && after == before);
 }
 
 /// Negative control: omitting bond stripping lets an effect smuggle `CHARM` past `World::charm`.
 #[kani::proof]
 #[kani::should_panic]
 fn forgetting_to_strip_bonds_is_noticed() {
-    let raw_flags: i32 = kani::any();
+    let raw_flags: i64 = kani::any();
     let after = AffectFlags(raw_flags.cast_unsigned());
     kani::cover!(after.has(AffectFlags::CHARM));
     assert!(!after.has(AffectFlags::CHARM));

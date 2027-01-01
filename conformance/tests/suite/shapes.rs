@@ -860,19 +860,24 @@ fn nobody_comes_out_of_a_shape_in_company() {
     world.stop_following(pet);
     let _ = world.take_shape(own, shape, NOW).unwrap();
 
-    world.follow(shape, leader).unwrap();
     world.follow(pet, shape).unwrap();
-    world.effects_mut(shape).unwrap().begin(Effect {
-        of: Skill::Hypnosis.number().cast_signed(),
-        left: 9,
-        change: Change {
-            flags: AffectFlags::CHARM.0.cast_signed(),
-            ..Change::default()
-        },
-        lasts: Lasts::Hours,
-        bonus: 0,
-        caster: Some(leader),
-    });
+    world
+        .charm(
+            shape,
+            leader,
+            game::world::live::Charm::While(Effect {
+                of: Skill::Hypnosis.number().cast_signed(),
+                left: 9,
+                change: Change {
+                    flags: AffectFlags::CHARM.0.cast_signed(),
+                    ..Change::default()
+                },
+                lasts: Lasts::Hours,
+                bonus: 0,
+                caster: Some(leader),
+            }),
+        )
+        .unwrap();
     let is_charmed = |world: &World, who| {
         let flags = world.flags_of(who).unwrap();
         flags.affected.has(AffectFlags::CHARM)
