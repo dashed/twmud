@@ -13,7 +13,7 @@ theorem empty_hash_matching_is_noticed : ¬ SessionInvariants := by
     simp [same_password, hlen]
   rw [hbug] at hspec
   simp only [spec_ok] at hspec
-  rcases hspec.mp rfl with ⟨hk, _, _⟩
+  rcases hspec.mp trivial with ⟨hk, _, _⟩
   have hlen0 := hk.1
   simp [empty] at hlen0
 
