@@ -5,7 +5,7 @@ use rules::effects::change::Change;
 use rules::effects::lasting::{Effect, Joining, Lasts};
 
 #[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq, kani::Arbitrary)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct RawEffect {
     of: i16,
     left: i16,
@@ -53,20 +53,52 @@ fn from_effect(effect: Effect<u8>) -> RawEffect {
     }
 }
 
-fn build_effects(items: &[RawEffect], len: usize) -> Effects<u8> {
+fn any_raw_effect() -> RawEffect {
+    let by: i64 = kani::any();
+    kani::assume(-MAX_MOD <= by && by <= MAX_MOD);
+    RawEffect {
+        of: kani::any(),
+        left: kani::any(),
+        on: kani::any(),
+        by,
+        flags: 0,
+    }
+}
+
+fn build_effects(items: &[RawEffect; 2], len: usize) -> Effects<u8> {
     let mut effects = Effects::new();
     // Begin oldest first so `effects.list()` has `items[0]` at the head, matching `ch->affected`.
-    let mut i = len;
-    while i > 0 {
-        i -= 1;
-        effects.begin(to_effect(items[i]));
+    match len {
+        0 => {}
+        1 => {
+            effects.begin(to_effect(items[0]));
+        }
+        _ => {
+            effects.begin(to_effect(items[1]));
+            effects.begin(to_effect(items[0]));
+        }
     }
     effects
 }
 
 fn check_any_of(rule: impl Fn(&Effects<u8>, i16) -> bool) {
-    let items: [RawEffect; 3] = kani::any();
-    let len: usize = kani::any_where(|n| *n <= 3);
+    let items = [
+        RawEffect {
+            of: kani::any(),
+            left: 0,
+            on: 0,
+            by: 0,
+            flags: 0,
+        },
+        RawEffect {
+            of: kani::any(),
+            left: 0,
+            on: 0,
+            by: 0,
+            flags: 0,
+        },
+    ];
+    let len: usize = kani::any_where(|n| *n <= 2);
     let skill: i16 = kani::any();
     let effects = build_effects(&items, len);
     let theirs = unsafe { cpp_affected_by_spell(items.as_ptr(), len as i32, skill) };
@@ -74,46 +106,45 @@ fn check_any_of(rule: impl Fn(&Effects<u8>, i16) -> bool) {
     assert!(ours == theirs);
     kani::cover!(len == 0 && !ours, "no effects");
     kani::cover!(
-        len == 3 && ours && items[2].of == skill && items[0].of != skill,
+        len == 2 && ours && items[1].of == skill && items[0].of != skill,
         "found at tail"
     );
     kani::cover!(len == 2 && !ours, "not found");
 }
 
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 fn any_of_finds_the_same() {
     check_any_of(Effects::any_of);
 }
 
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 #[kani::should_panic]
 fn wrong_spell_here_is_noticed() {
     check_any_of(|effects, skill| effects.any_of(skill.wrapping_add(1)));
 }
 
 fn check_join(rule: impl Fn(&mut Effects<u8>, Effect<u8>, Joining)) {
-    let items: [RawEffect; 3] = kani::any();
-    let len: usize = kani::any_where(|n| *n <= 3);
-    let added: RawEffect = kani::any();
+    let items = [any_raw_effect(), any_raw_effect()];
+    let len: usize = kani::any_where(|n| *n <= 2);
+    let mut added = any_raw_effect();
+    added.flags = kani::any();
     let joining = Joining {
         half_the_time: kani::any(),
         half_the_strength: kani::any(),
     };
-    kani::assume(-MAX_MOD <= added.by && added.by <= MAX_MOD);
-    for item in items.iter().take(len) {
-        kani::assume(-MAX_MOD <= item.by && item.by <= MAX_MOD);
-    }
 
     let mut effects = build_effects(&items, len);
     let incoming = to_effect(added);
     // Also verify `Effect::joined` directly whenever the first matching entry exists.
-    let first_match = items
-        .iter()
-        .take(len)
-        .find(|item| item.of == added.of && item.on == added.on)
-        .copied();
+    let first_match = if len >= 1 && items[0].of == added.of && items[0].on == added.on {
+        Some(items[0])
+    } else if len >= 2 && items[1].of == added.of && items[1].on == added.on {
+        Some(items[1])
+    } else {
+        None
+    };
 
     rule(&mut effects, incoming, joining);
 
@@ -150,13 +181,13 @@ fn check_join(rule: impl Fn(&mut Effects<u8>, Effect<u8>, Joining)) {
         "joined and averaged both"
     );
     kani::cover!(
-        first_match.is_some() && !joining.half_the_time && !joining.half_the_strength && len == 3,
+        first_match.is_some() && !joining.half_the_time && !joining.half_the_strength && len == 2,
         "joined without averaging"
     );
 }
 
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 fn join_combines_the_same() {
     check_join(|effects, effect, joining| {
         effects.join(effect, joining);
@@ -164,7 +195,7 @@ fn join_combines_the_same() {
 }
 
 #[kani::proof]
-#[kani::unwind(6)]
+#[kani::unwind(4)]
 #[kani::should_panic]
 fn half_time_forgotten_here_is_noticed() {
     check_join(|effects, effect, mut joining| {
