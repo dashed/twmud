@@ -161,8 +161,8 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
             refine ⟨fun hm0 => absurd hm0 hne0, fun hbh => ?_, Nat.succ_pos _, hne0⟩
             have := hnobh hbh
             omega
-          · simp only [hgt, ite_false, lift, bind_ok, Bool.false_eq_true, Nat.add_zero]
-            refine ⟨.Grows (core.num.I32.saturating_add age 1#i32), timers, by_hand, rfl, ?_⟩
+          · simp only [hgt, ite_false, lift, bind_ok]
+            refine ⟨.Grows (core.num.I32.saturating_add age 1#i32), timers, by_hand, by simp, ?_⟩
             refine ⟨hzero, hnobh, saturating_add_one_nonneg age hage, hne0⟩
       | Waits =>
           refine ⟨.Waits, timers, by_hand, by simp [stepTurn, State.after_an_hour, bind_ok],
@@ -208,7 +208,7 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
       cases due with
       | Sweep =>
           have hc := (hsweep.mp rfl).2.1
-          exact ⟨.Sleeps, timers, true, rfl, hzero, fun h => by cases h, hc⟩
+          exact ⟨.Sleeps, timers, true, rfl, hzero, (fun h => by cases h), hc⟩
       | Reset _ =>
           exact ⟨state, timers, by_hand, rfl, hzero, hnobh, hst⟩
       | Later =>
@@ -218,10 +218,10 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
       by_cases hm0 : rules.mode = 0#i32
       · rw [(after_reset_spec rules).1 hm0]
         simp only [bind_ok]
-        exact ⟨.Never, timers, true, rfl, hzero, fun h => by cases h, hm0⟩
+        exact ⟨.Never, timers, true, rfl, hzero, (fun h => by cases h), hm0⟩
       · rw [(after_reset_spec rules).2 hm0]
         simp only [bind_ok]
-        exact ⟨.Grows 0#i32, timers, true, rfl, hzero, fun h => by cases h, by decide, hm0⟩
+        exact ⟨.Grows 0#i32, timers, true, rfl, hzero, (fun h => by cases h), by decide, hm0⟩
   | wakes =>
       unfold stepTurn
       cases state with
@@ -331,7 +331,7 @@ private theorem item_wanted_spec (limit count : Std.I32) (first always_by_count 
   | true =>
       simp only [ite_true, is_unique_spec, bind_ok]
       by_cases hu : limit = 0#i32 ∨ limit = 1#i32
-      · exact ⟨true, by simp [hu], fun _ => Or.inr (Or.inr ⟨rfl, hu⟩)⟩
+      · exact ⟨true, by simp [hu], fun _ => Or.inr (Or.inr ⟨trivial, hu⟩)⟩
       · simp only [hu, decide_false, Bool.false_eq_true, ite_false]
         rcases item_non_unique_spec limit count always_by_count level roll with ⟨w, hw, hp⟩
         refine ⟨w, hw, fun h => ?_⟩
