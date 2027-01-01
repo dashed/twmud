@@ -24,11 +24,9 @@ theorem changing_the_giver_first_is_not_in_the_model : ¬ EachStepIsOneOfTheMode
   cases Result.ok_injective hfin
   simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append] at htr
   cases htr with
-  | failed heq _ => cases heq
   | ok _ hs1 htr1 =>
     cases hs1
     cases htr1 with
-    | failed heq _ => cases heq
     | ok _ hs2 htr2 =>
       cases hs2
       cases htr2 with

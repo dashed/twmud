@@ -31,28 +31,28 @@ private theorem model_live_may_flushed {d d' : model.install.Disk}
   | tail _ hstep ih =>
     rcases ih with ⟨hlive, hmay⟩
     cases hstep with
-    | open_ _ => exact ⟨hlive, hmay⟩
-    | write _ _ _ => exact ⟨hlive, hmay⟩
-    | flush _ _ _ =>
+    | open_ => exact ⟨hlive, hmay⟩
+    | write _ _ => exact ⟨hlive, hmay⟩
+    | flush _ _ =>
       refine ⟨hlive, fun x hx => ?_⟩
       rcases hmay x hx with rfl | hfl
       · exact .inl rfl
       · exact .inr (Set.mem_insert_of_mem _ hfl)
-    | swap _ _ hfl =>
+    | swap _ hfl =>
       refine ⟨Set.mem_insert _ _, fun x hx => ?_⟩
       rcases Set.mem_insert_iff.mp hx with rfl | hx'
       · exact .inr hfl
       · exact hmay x hx'
-    | flush_folder _ _ =>
+    | flush_folder _ =>
       refine ⟨Set.mem_singleton _, fun x hx => ?_⟩
       rcases Set.mem_singleton_iff.mp hx with rfl
       exact hmay _ hlive
-    | lose_power _ live whole' hmem hfl _ =>
+    | lose_power live whole' hmem hfl _ =>
       refine ⟨Set.mem_singleton _, fun x hx => ?_⟩
       rcases Set.mem_singleton_iff.mp hx with rfl
-      rcases hmay live hmem with rfl | hfl'
+      rcases hmay x hmem with rfl | hfl'
       · exact .inl rfl
-      · exact .inr (hfl live hfl')
+      · exact .inr (hfl x hfl')
 
 theorem a_name_before_the_bytes_is_not_in_the_model : ¬ EachStepIsOneOfTheModel := by
   intro claim
