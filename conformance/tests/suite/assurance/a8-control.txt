@@ -1,0 +1,109 @@
+before A8
+| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L4 part | L5 | 4 |
+A8	game::session	L3	L5	trace/any/suite/login::logins_conform	-	doc-tests of game/session::player::Seat - compile fail #1	the complete sequence of admission and takeover
+other	login	refused	doc-tests of game	session::Sessions - compile fail #1	ok	any
+other	login	refused	doc-tests of game	session::player::Arrival - compile fail #1	ok	any
+other	login	refused	doc-tests of game	session::player::Arrival - compile fail #2	ok	any
+other	login	refused	doc-tests of game	session::player::NewName - compile fail #1	ok	any
+linked	login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
+other	login	refused	doc-tests of game	session::player::Seat - compile fail #2	ok	any
+other	login	refused	doc-tests of game	world::live::character::login::Login - compile fail #1	ok	any
+other	login	refused	doc-tests of game	world::live::character::login::Login - compile fail #2	ok	any
+other	login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #1	ok	any
+other	login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #2	ok	any
+other	login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	linux
+other	login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	linux
+other	login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	linux
+other	login	proof	kani	game::session::decide::proofs::only_a_mortal_has_to_wait_for_evening	proved	linux
+other	login	proof	kani	game::session::decide::proofs::only_what_crypt_can_make_is_a_hash	proved	linux
+other	login	proof	kani	game::session::decide::proofs::the_third_wrong_password_ends_it	proved	linux
+other	login	proof	kani	game::session::decide::proofs::whoever_plays_ends_and_is_the_last_who_does	proved	linux
+other	login	proof	kani	game::session::editor::proofs::a_line_keeps_what_is_there_and_uses_only_free_space	proved	linux
+other	login	proof	kani	game::session::names::proofs::a_name_or_its_own_address	proved	linux
+other	login	proof	kani	game::session::player::proofs::an_arrival_stays_whose_it_is	proved	linux
+other	login	proof	kani	game::session::proofs::a_page_turn_waits_for_the_last_byte	proved	linux
+other	login	proof	kani	game::session::proofs::nothing_waits_after_the_end	proved	linux
+other	login	proof	lean	rules::session::empty_hash_matching_is_noticed	refuted(rules::session::session_invariants)	linux
+other	login	proof	lean	rules::session::leaving_old_controller_is_noticed	refuted(rules::session::session_invariants)	linux
+other	login	proof	lean	rules::session::ownership::admission::accepting_another_account_is_noticed	refuted(rules::session::ownership::admission::takes_only_its_own_grant)	linux
+other	login	proof	lean	rules::session::ownership::admission::accepting_another_connection_is_noticed	refuted(rules::session::ownership::admission::takes_only_its_own_grant)	linux
+other	login	proof	lean	rules::session::ownership::admission::admitting_without_approval_is_noticed	refuted(rules::session::ownership::admission::grants)	linux
+other	login	proof	lean	rules::session::ownership::admission::another_arrival_while_playing_is_noticed	refuted(rules::session::ownership::admission::controls_entry)	linux
+other	login	proof	lean	rules::session::ownership::admission::controls_entry	proved	linux
+other	login	proof	lean	rules::session::ownership::admission::grants	proved	linux
+other	login	proof	lean	rules::session::ownership::admission::losing_the_menu_grant_is_noticed	refuted(rules::session::ownership::admission::returns_to_play)	linux
+other	login	proof	lean	rules::session::ownership::admission::returns_to_play	proved	linux
+other	login	proof	lean	rules::session::ownership::admission::takes_only_its_own_grant	proved	linux
+other	login	proof	lean	rules::session::ownership::arrival_once	proved	linux
+other	login	proof	lean	rules::session::ownership::attaching_before_release_is_noticed	refuted(rules::session::ownership::takes_over)	linux
+other	login	proof	lean	rules::session::ownership::disconnecting_the_wrong_seat_is_noticed	refuted(rules::session::ownership::one_controller)	linux
+other	login	proof	lean	rules::session::ownership::failing_to_release_on_takeover_is_noticed	refuted(rules::session::ownership::takes_over)	linux
+other	login	proof	lean	rules::session::ownership::keeping_the_old_controller_is_noticed	refuted(rules::session::ownership::one_controller)	linux
+other	login	proof	lean	rules::session::ownership::one_controller	proved	linux
+other	login	proof	lean	rules::session::ownership::seats::leaving_the_seat_adrift_is_noticed	refuted(rules::session::ownership::seats::one_live_seat)	linux
+other	login	proof	lean	rules::session::ownership::seats::loading_an_adrift_body_twice_is_noticed	refuted(rules::session::ownership::seats::one_live_seat)	linux
+other	login	proof	lean	rules::session::ownership::seats::missing_the_waiting_body_is_noticed	refuted(rules::session::ownership::seats::reclaims_seat)	linux
+other	login	proof	lean	rules::session::ownership::seats::one_live_seat	proved	linux
+other	login	proof	lean	rules::session::ownership::seats::reclaims_seat	proved	linux
+other	login	proof	lean	rules::session::ownership::spending_twice_is_noticed	refuted(rules::session::ownership::arrival_once)	linux
+other	login	proof	lean	rules::session::ownership::takes_over	proved	linux
+other	login	proof	lean	rules::session::session_invariants	proved	linux
+linked	login	trace	suite	login::logins_conform	ok	any
+after A8
+| A8 | A character is played by one player, who gave the password | `game::session` | `login` | L3 | L5 | L5 | done |
+| A8 | `game::session::player::proofs::an_arrival_stays_whose_it_is`, `rules::session::session_invariants`, `rules::session::ownership::one_controller`, `rules::session::ownership::takes_over`, `rules::session::ownership::arrival_once`, `rules::session::ownership::admission::grants`, `rules::session::ownership::admission::controls_entry`, `rules::session::ownership::admission::returns_to_play`, `rules::session::ownership::admission::takes_only_its_own_grant`, `rules::session::ownership::seats::one_live_seat`, `rules::session::ownership::seats::reclaims_seat`, `rules::session::ownership::seats::every_session` | `rules::session::empty_hash_matching_is_noticed`, `rules::session::leaving_old_controller_is_noticed`, `rules::session::ownership::keeping_the_old_controller_is_noticed`, `rules::session::ownership::attaching_before_release_is_noticed`, `rules::session::ownership::disconnecting_the_wrong_seat_is_noticed`, `rules::session::ownership::failing_to_release_on_takeover_is_noticed`, `rules::session::ownership::spending_twice_is_noticed`, `rules::session::ownership::admission::accepting_another_account_is_noticed`, `rules::session::ownership::admission::accepting_another_connection_is_noticed`, `rules::session::ownership::admission::another_arrival_while_playing_is_noticed`, `rules::session::ownership::admission::admitting_without_approval_is_noticed`, `rules::session::ownership::admission::losing_the_menu_grant_is_noticed`, `rules::session::ownership::seats::leaving_the_seat_adrift_is_noticed`, `rules::session::ownership::seats::loading_an_adrift_body_twice_is_noticed`, `rules::session::ownership::seats::missing_the_waiting_body_is_noticed`, `rules::session::ownership::seats::leaving_the_old_controller_on_disconnect_is_noticed` | `session::ownership::admission::Grant - compile fail #1`, `session::ownership::admission::Grant - compile fail #2`, `session::player::Seat - compile fail #1`, `session::player::Seat - compile fail #2`, `session::player::Arrival - compile fail #1`, `session::player::Arrival - compile fail #2`, `session::player::NewName - compile fail #1`, `session::Sessions - compile fail #1`, `world::live::character::login::Login - compile fail #1`, `world::live::character::login::Login - compile fail #2` |
+| A8 | `Sessions` holds the private `Seats` owner in `session/player.rs`. Login, reconnect, loading, renaming, playing, losing a link and returning to the menu all use its table. `Login::new` spends each new arrival. `one-seat` guards the boundary |
+A8	game::session	L3	L5	trace/any/suite/login::logins_conform + live/any/suite/session::logins_go_the_same_way + live/any/suite/session::both_control_bodies_as_the_spec_says + live/any/suite/session::without_passwords_a_name_is_enough	lean/rules::session::ownership::seats::every_session	rules::session::ownership::seats::leaving_the_old_controller_on_disconnect_is_noticed + doc-tests of game/session::player::Seat - compile fail #1	-
+linked	login	refused	doc-tests of game	session::Sessions - compile fail #1	ok	any
+linked	login	refused	doc-tests of game	session::player::Arrival - compile fail #1	ok	any
+linked	login	refused	doc-tests of game	session::player::Arrival - compile fail #2	ok	any
+linked	login	refused	doc-tests of game	session::player::NewName - compile fail #1	ok	any
+linked	login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
+linked	login	refused	doc-tests of game	session::player::Seat - compile fail #2	ok	any
+linked	login	refused	doc-tests of game	world::live::character::login::Login - compile fail #1	ok	any
+linked	login	refused	doc-tests of game	world::live::character::login::Login - compile fail #2	ok	any
+linked	login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #1	ok	any
+linked	login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #2	ok	any
+other	login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_passwords	proved	linux
+other	login	proof	kani	game::session::decide::proofs::a_password_is_right_only_for_its_own_hash	proved	linux
+other	login	proof	kani	game::session::decide::proofs::comparing_what_there_is_is_noticed	refuted	linux
+other	login	proof	kani	game::session::decide::proofs::only_a_mortal_has_to_wait_for_evening	proved	linux
+other	login	proof	kani	game::session::decide::proofs::only_what_crypt_can_make_is_a_hash	proved	linux
+other	login	proof	kani	game::session::decide::proofs::the_third_wrong_password_ends_it	proved	linux
+other	login	proof	kani	game::session::decide::proofs::whoever_plays_ends_and_is_the_last_who_does	proved	linux
+other	login	proof	kani	game::session::editor::proofs::a_line_keeps_what_is_there_and_uses_only_free_space	proved	linux
+other	login	proof	kani	game::session::names::proofs::a_name_or_its_own_address	proved	linux
+linked	login	proof	kani	game::session::player::proofs::an_arrival_stays_whose_it_is	proved	linux
+other	login	proof	kani	game::session::proofs::a_page_turn_waits_for_the_last_byte	proved	linux
+other	login	proof	kani	game::session::proofs::nothing_waits_after_the_end	proved	linux
+linked	login	proof	lean	rules::session::empty_hash_matching_is_noticed	refuted(rules::session::session_invariants)	linux
+linked	login	proof	lean	rules::session::leaving_old_controller_is_noticed	refuted(rules::session::session_invariants)	linux
+linked	login	proof	lean	rules::session::ownership::admission::accepting_another_account_is_noticed	refuted(rules::session::ownership::admission::takes_only_its_own_grant)	linux
+linked	login	proof	lean	rules::session::ownership::admission::accepting_another_connection_is_noticed	refuted(rules::session::ownership::admission::takes_only_its_own_grant)	linux
+linked	login	proof	lean	rules::session::ownership::admission::admitting_without_approval_is_noticed	refuted(rules::session::ownership::admission::grants)	linux
+linked	login	proof	lean	rules::session::ownership::admission::another_arrival_while_playing_is_noticed	refuted(rules::session::ownership::admission::controls_entry)	linux
+linked	login	proof	lean	rules::session::ownership::admission::controls_entry	proved	linux
+linked	login	proof	lean	rules::session::ownership::admission::grants	proved	linux
+linked	login	proof	lean	rules::session::ownership::admission::losing_the_menu_grant_is_noticed	refuted(rules::session::ownership::admission::returns_to_play)	linux
+linked	login	proof	lean	rules::session::ownership::admission::returns_to_play	proved	linux
+linked	login	proof	lean	rules::session::ownership::admission::takes_only_its_own_grant	proved	linux
+linked	login	proof	lean	rules::session::ownership::arrival_once	proved	linux
+linked	login	proof	lean	rules::session::ownership::attaching_before_release_is_noticed	refuted(rules::session::ownership::takes_over)	linux
+linked	login	proof	lean	rules::session::ownership::disconnecting_the_wrong_seat_is_noticed	refuted(rules::session::ownership::one_controller)	linux
+linked	login	proof	lean	rules::session::ownership::failing_to_release_on_takeover_is_noticed	refuted(rules::session::ownership::takes_over)	linux
+linked	login	proof	lean	rules::session::ownership::keeping_the_old_controller_is_noticed	refuted(rules::session::ownership::one_controller)	linux
+linked	login	proof	lean	rules::session::ownership::one_controller	proved	linux
+linked	login	proof	lean	rules::session::ownership::seats::every_session	proved	linux
+linked	login	proof	lean	rules::session::ownership::seats::leaving_the_old_controller_on_disconnect_is_noticed	refuted(rules::session::ownership::seats::every_session)	linux
+linked	login	proof	lean	rules::session::ownership::seats::leaving_the_seat_adrift_is_noticed	refuted(rules::session::ownership::seats::one_live_seat)	linux
+linked	login	proof	lean	rules::session::ownership::seats::loading_an_adrift_body_twice_is_noticed	refuted(rules::session::ownership::seats::one_live_seat)	linux
+linked	login	proof	lean	rules::session::ownership::seats::missing_the_waiting_body_is_noticed	refuted(rules::session::ownership::seats::reclaims_seat)	linux
+linked	login	proof	lean	rules::session::ownership::seats::one_live_seat	proved	linux
+linked	login	proof	lean	rules::session::ownership::seats::reclaims_seat	proved	linux
+linked	login	proof	lean	rules::session::ownership::spending_twice_is_noticed	refuted(rules::session::ownership::arrival_once)	linux
+linked	login	proof	lean	rules::session::ownership::takes_over	proved	linux
+linked	login	proof	lean	rules::session::session_invariants	proved	linux
+linked	login	trace	suite	login::logins_conform	ok	any
+linked	login	live	suite	session::both_control_bodies_as_the_spec_says	ok	any
+linked	login	live	suite	session::logins_go_the_same_way	ok	any
+linked	login	live	suite	session::without_passwords_a_name_is_enough	ok	any
