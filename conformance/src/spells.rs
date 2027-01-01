@@ -2979,7 +2979,10 @@ impl<'a> Ours<'a> {
                     bonus: 0,
                     caster: None,
                 };
-                world.effects_mut(id).unwrap().begin(effect);
+                world
+                    .effects_mut(id)
+                    .unwrap()
+                    .begin_raw_for_conformance(effect);
             }
             for grown in &person.grown {
                 let effect = Effect {

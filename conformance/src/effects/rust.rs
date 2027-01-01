@@ -521,7 +521,7 @@ impl Rust {
     }
 
     fn begin(&mut self, effect: Effect) {
-        self.effects_mut().begin(effect);
+        self.effects_mut().begin_raw_for_conformance(effect);
     }
 
     /// They follow the other one and obey them.
@@ -700,7 +700,8 @@ impl Rust {
             Step::Begin(cast) => self.begin(self.effect(*cast)),
             Step::Join(joining, cast) => {
                 let effect = self.effect(*cast);
-                self.effects_mut().join(effect, *joining);
+                self.effects_mut()
+                    .join_raw_for_conformance(effect, *joining);
             }
             Step::Stun(of) => {
                 if self.flags().affected.has(AffectFlags::PARALYSIS) {

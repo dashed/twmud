@@ -6,7 +6,7 @@ use rules::abilities::CutAbilities;
 
 use super::super::begun::Begun;
 use super::super::{Built, CharacterId, ItemId, Place, World};
-use crate::effects::change::{Change, Flags};
+use crate::effects::change::{Change, Flags, On};
 use crate::effects::cuts::{self, Disguise, Dispelling, Dispels};
 use crate::effects::lasting::{Caster, Effect, Form, Hands, Joining, Lasts, Over};
 use crate::effects::numbers::Numbers;
@@ -454,12 +454,16 @@ impl World {
     }
 }
 
-/// Strips `CHARM` and `GROUP` bits from an effect's flag word so only `World::charm` and
+/// Strips `CHARM` and `GROUP` bits from an effect's flag payload so only `World::charm` and
 /// `World::take_in` can bind followers or groups (B11).
 pub(super) fn unbound_effect(mut effect: Effect) -> Effect {
     let [(charm, _), (group, _)] = Unbound::OWNED;
     let bonds = (charm.0 | group.0).cast_signed();
-    effect.change.flags &= !bonds;
+    match On::of(effect.change.on) {
+        On::Affected => effect.change.by &= !bonds,
+        On::More | On::FlagsOfMore | On::Sex | On::Resistant | On::Immune | On::Susceptible => {}
+        _ => effect.change.flags &= !bonds,
+    }
     effect
 }
 
@@ -490,6 +494,23 @@ impl EffectsMut<'_> {
 
     pub fn join(&mut self, effect: Effect, joining: Joining) -> EffectId {
         let effect = self.of_its_caster(unbound_effect(effect));
+        let id = self.causes.effects.join(effect, joining);
+        self.waits(id)
+    }
+
+    /// Conformance-only hook so C++ differential tests can recreate raw C++ `affected_by` /
+    /// `affect_to_char` fixture states that production code refuses to construct.
+    #[cfg(feature = "conformance")]
+    pub fn begin_raw_for_conformance(&mut self, effect: Effect) -> EffectId {
+        let effect = self.of_its_caster(effect);
+        let id = self.causes.effects.begin(effect);
+        self.waits(id)
+    }
+
+    /// Conformance-only hook mirroring C++ `affect_join` for differential effect-history tests.
+    #[cfg(feature = "conformance")]
+    pub fn join_raw_for_conformance(&mut self, effect: Effect, joining: Joining) -> EffectId {
+        let effect = self.of_its_caster(effect);
         let id = self.causes.effects.join(effect, joining);
         self.waits(id)
     }
