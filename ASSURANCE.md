@@ -1010,6 +1010,12 @@ player who goes on changing, and may promise this and no more:
   at two adjacent carets. Changing the second match is caught. The paired input
   driver checks full lines, long lines, their division into reads and a repeat
   after a correction.
+  `commands::a_line_goes_the_same_way` compares the bytes kept by
+  `server::crash::LastLines` with the complete C++ `rl_dump` payload, including
+  on either side of the wrap. `commands::an_alias_that_leads_to_itself_ends`
+  compares multiple wraps. These drivers pass the argument of Vprint back
+  without substituting variables. The comparison ends before the Rust server
+  formats each entry for its crash report.
   Kani checks all 256 initial bytes for the three short commands. For each of
   those three it checks that the next byte belongs to the argument, for every
   nonzero byte. Losing the short form of Think is caught.

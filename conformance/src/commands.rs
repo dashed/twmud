@@ -13,6 +13,7 @@ use game::commands::{
 use game::save::{self, Alias, ShortText};
 use game::world::live::{Aliases, Slot};
 use rules::position::Position;
+use server::crash::LastLines;
 
 // structs.h
 pub const AWAY: i64 = 1 << 18; // PLR_AFK
@@ -395,7 +396,18 @@ pub fn interpreted(world: &World, line: &[u8]) -> (Outcome, Result) {
         false => crate::typed::typed(),
     };
     let outcome = interpret(&mut port, line, whose);
-    let Port { is, mut result, .. } = port;
+    let Port {
+        is,
+        recent,
+        mut result,
+        ..
+    } = port;
+    result.recent = recent
+        .entries()
+        .flatten()
+        .copied()
+        .map(char::from)
+        .collect();
     let editing = i64::from(is.editing);
     result.end = [is.position, is.room, is.flags, is.affected, editing];
     (outcome, result)
@@ -458,6 +470,7 @@ struct Port<'a> {
     lists: BTreeMap<(Holder, usize), Vec<usize>>,
     stop_at: Option<Taker>,
     stopped: bool,
+    recent: LastLines,
     result: Result,
 }
 
@@ -499,6 +512,7 @@ impl<'a> Port<'a> {
             lists,
             stop_at: None,
             stopped: false,
+            recent: LastLines::default(),
             result: Result::default(),
         }
     }
@@ -655,10 +669,7 @@ impl Scene for Port<'_> {
             "Hero"
         };
         match log {
-            Log::Recent => {
-                let entry = log.entry(b"Shape", line);
-                self.result.recent += &readable(&entry);
-            }
+            Log::Recent => self.recent.add(log.entry(b"Shape", line)),
             _ => {
                 let entry = log.entry(real.as_bytes(), line);
                 self.result.log.push(readable(&entry));
