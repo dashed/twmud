@@ -124,27 +124,51 @@ impl Process {
 /// Confirm the original group is empty before reporting a restart.
 fn group_gone(group: u32) -> Result<()> {
     let start = Instant::now();
-    let mut reported = false;
-    loop {
+    let check = || {
         // SAFETY: Signal zero only checks for group membership.
         if unsafe { libc::kill(-(group as libc::pid_t), 0) } < 0 {
-            let error = io::Error::last_os_error();
-            if error.raw_os_error() == Some(libc::ESRCH) {
-                return Ok(());
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    };
+    wait_for_group(group, check, || {
+        if start.elapsed() >= PATIENCE {
+            return false;
+        }
+        thread::sleep(POLL);
+        true
+    })
+}
+
+fn wait_for_group(
+    group: u32,
+    mut check: impl FnMut() -> io::Result<()>,
+    mut wait: impl FnMut() -> bool,
+) -> Result<()> {
+    let mut reported = false;
+    loop {
+        if let Err(error) = check() {
+            match error.raw_os_error() {
+                Some(libc::ESRCH) => return Ok(()),
+                // Darwin can still find the group but skip its last member
+                // while it exits. EPERM can also persist. Only ESRCH
+                // confirms absence, even after an inconclusive check.
+                Some(libc::EINTR | libc::EPERM) if wait() => continue,
+                _ => {
+                    return Err(Error::msg(format!(
+                        "checking server group {group}: {error}"
+                    )));
+                }
             }
-            if error.kind() != io::ErrorKind::Interrupted {
-                return Err(Error::msg(format!(
-                    "checking server group {group}: {error}"
-                )));
-            }
-        } else if !reported {
+        }
+        if !reported {
             status!("waiting for the remaining processes in server group {group}");
             reported = true;
         }
-        if start.elapsed() >= PATIENCE {
+        if !wait() {
             return Err(Error::msg(format!("server group {group} still present")));
         }
-        thread::sleep(POLL);
     }
 }
 
@@ -1156,6 +1180,38 @@ mod tests {
 
     const fn s(n: u64) -> Duration {
         Duration::from_secs(n)
+    }
+
+    #[test]
+    fn only_a_missing_group_allows_restart() {
+        use libc::{EINTR, EINVAL, EPERM, ESRCH};
+
+        fn observed(answers: &[i32], retries: usize) -> Result<()> {
+            let mut replies = answers.iter().copied();
+            let check = || match replies.next().expect("checked again without a retry") {
+                0 => Ok(()),
+                errno => Err(io::Error::from_raw_os_error(errno)),
+            };
+            let mut waits = 0;
+            let ended = wait_for_group(42, check, || {
+                waits += 1;
+                waits <= retries
+            });
+            assert_eq!(replies.next(), None, "stopped before the last observation");
+            ended
+        }
+
+        assert!(observed(&[EPERM], 0).is_err(), "unconfirmed restart");
+        observed(&[0, EPERM, EINTR, ESRCH], 3).unwrap();
+        observed(&[EPERM, 0, ESRCH], 2).unwrap();
+        let denied = observed(&[EPERM, EPERM], 1).unwrap_err();
+        assert!(
+            denied
+                .to_string()
+                .contains(&io::Error::from_raw_os_error(EPERM).to_string())
+        );
+        assert!(observed(&[0, 0], 1).is_err());
+        assert!(observed(&[EINVAL], 1).is_err());
     }
 
     /// Two hours of play with a copy every 10 s: there is always one near any moment of the
