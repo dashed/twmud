@@ -439,7 +439,7 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
         · simp only [hab, ite_false] at hat
           rcases ih with hde | ⟨rfl, hce⟩
           · exact .inl (.over hat hde)
-          · exact absurd hunborn (whole.inside a b hat)
+          · exact absurd hunborn (whole.inside a _ hat)
     · rintro (hl | ⟨rfl, hcy⟩)
       · exact leads_map hl fun a e hat => by
           have hab : a ≠ b := fun h => by rw [h, hnowhere] at hat; cases hat
