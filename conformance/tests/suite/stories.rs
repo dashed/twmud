@@ -10200,6 +10200,14 @@ fn who_may_play(story: History) -> History {
     let story = decides(story, sites);
     let lines = [(DEE, "switch dummy"), (DEE, "ban new good.example.org")];
     let story = story.step("a monster bans", &lines, 5);
+    // The ruling follows the borrowed body through a lost link. Lift it before returning.
+    let story = story.step("a ruling on a monster", &[(GOD, "deny dummy")], 4);
+    let story = story.connects(DEE, &[DEE]).step(
+        "back to a borrowed monster answers",
+        &[(DEE, PASSWORD)],
+        3,
+    );
+    let story = decides(story, &[(GOD, "deny dummy")]).connects(DEE, &[DEE, PASSWORD]);
     let story = decides(story, &[(DEE, "return"), (GOD, "ban")]);
     let story = story.connects(CID, &[CID, PASSWORD]).hangs_up(CID, 5);
     story.connects(CID, &[CID, "Another.1", "", "1"])
@@ -14862,6 +14870,12 @@ fn check_gods(seed: u64) -> Paired {
         ("a monster goes and comes back", DEE, "% "),
         ("a monster bans", DEE, "*H:"),
         ("a monster bans", DEE, "Site banned."),
+        ("a ruling on a monster", GOD, "Character Denied."),
+        (
+            "back to a borrowed monster answers",
+            DEE,
+            "You have been denied access.",
+        ),
         ("ban", GOD, "Site banned."),
         ("unban", GOD, "Site unbanned."),
         ("a god decides", GOD, "second.example.org"),
