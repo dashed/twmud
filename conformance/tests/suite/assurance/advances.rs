@@ -62,6 +62,10 @@ const REVIEWED: &[&str] = &[
     // A1 keeps its existing comparison and partial level. Require the decoded
     // fields and the C++ file comparison too, with the live character still open.
     include_str!("a1-save-fields.txt"),
+    // A8 keeps the login trace and the Seat refusal. Require the admission
+    // and ownership proofs, a fresh proof over interleaved histories and
+    // its stale-controller counterexample together with the paired walks.
+    include_str!("a8-control.txt"),
 ];
 
 fn statement(row: &Row, bound: &limits::Support) -> String {
