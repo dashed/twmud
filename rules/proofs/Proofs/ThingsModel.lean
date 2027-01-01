@@ -393,7 +393,7 @@ private theorem beside_after_add_in {HANDS : Set Place} {m : State Birth Place}
     · rintro (⟨hk, root, hl, hroot⟩ | ⟨rfl, hh, rfl⟩)
       · have hrb : root ≠ b := by rintro rfl; rw [hnowhere] at hroot; cases hroot
         exact ⟨hk, root, (hleads' _ _).mpr hl, by rw [moved.hold]; simp [hrb, hroot]⟩
-      · exact ⟨hh, b, .here b, by rw [moved.hold]; simp⟩
+      · exact ⟨hh, x, .here x, by rw [moved.hold]; simp⟩
     · rintro ⟨hk, root, hl, hroot⟩
       have hl0 := (hleads' x root).mp hl
       rw [moved.hold] at hroot
@@ -446,7 +446,7 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
           rw [moved.hold]; simp [hab, hat]
       · refine .over (by rw [moved.hold]; simp) ?_
         exact leads_map hcy fun a e hat => by
-          have hab : a ≠ b := fun h => by rw [h, hnowhere] at hat; cases hat
+          have hab : a ≠ x := fun h => by rw [h, hnowhere] at hat; cases hat
           rw [moved.hold]; simp [hab, hat]
   have hfilter_self : ∀ k, (s.within.list k).filter (· ≠ b) = s.within.list k := by
     intro k
@@ -531,7 +531,7 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
     · rintro (⟨hk, root, hl, hroot⟩ | ⟨rfl, hk, root, hl, hroot⟩)
       · have hrb : root ≠ b := by rintro rfl; rw [hnowhere] at hroot; cases hroot
         exact ⟨hk, root, (hleads' _ _).mpr (.inl hl), by rw [moved.hold]; simp [hrb, hroot]⟩
-      · have hrb : root ≠ b := by rintro rfl; rw [hnowhere] at hroot; cases hroot
+      · have hrb : root ≠ x := fun h => by rw [h, hnowhere] at hroot; cases hroot
         exact ⟨hk, root, (hleads' _ _).mpr (.inr ⟨rfl, hl⟩), by rw [moved.hold]; simp [hrb, hroot]⟩
     · rintro ⟨hk, root, hl, hroot⟩
       rw [moved.hold] at hroot
@@ -600,7 +600,9 @@ private theorem beside_after_put_in {HANDS : Set Place} {m : State Birth Place}
     · subst hkh
       by_cases hxb : x = b
       · subst hxb; simp
-      · simp [hxb, List.mem_filter, Ne.symm hxb]
+      · simp only [hxb, false_or, true_and, List.mem_cons, List.mem_filter, decide_eq_true_eq,
+          and_iff_left_iff_imp]
+        intro _; exact hxb
     · have hne : k.holder ≠ h.holder := fun e => hkh (place_holder_inj e)
       simp [hkh, hne, List.mem_filter]
   · simp only [State.into_holder, State.out, Set.mem_ofPred_eq, be.contains, moved_list moved,
@@ -789,7 +791,9 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
     · subst hdc
       by_cases hxb : x = b
       · subst hxb; simp
-      · simp [hxb, List.mem_filter, Ne.symm hxb]
+      · simp only [hxb, false_or, true_and, List.mem_cons, List.mem_filter, decide_eq_true_eq,
+          and_iff_left_iff_imp]
+        intro _; exact hxb
     · simp [hdc, List.mem_filter]
   · simp only [State.into_item, State.out, Set.mem_setOf_eq, be.before, be.contains]
     constructor
@@ -818,7 +822,7 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
         obtain ⟨hbef0, hxne, hyne⟩ := before_filter.mp hbef
         exact .inl ⟨⟨k, hbef0⟩, by simpa using hxne, by simpa using hyne⟩
   · simp only [State.into_item, Set.mem_ofPred_eq, hout_part_b, hout_part_c]
-    simp only [State.out, Set.mem_ofPred_eq, be.counted, part_of_beside be, hleads', hleads_out]
+    simp only [State.out, Set.mem_ofPred_eq, be.counted, part_of_beside be, hleads', holdOut, hleads_out]
     constructor
     · rintro (⟨⟨hne, hl⟩, hnot⟩ | ⟨hxb, hcd⟩)
       · exact ⟨hne, .inl ⟨hl, .inr fun ⟨h1, h2, h3⟩ => hnot ⟨h1, h2, h3⟩⟩⟩
@@ -956,9 +960,9 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
   · ext x
     simp only [State.ended, Set.mem_inter_iff, Set.mem_ofPred_eq, hpart_b, Set.mem_empty_iff_false,
       iff_false, not_and]
-    simp only [State.out, be.nowhere, Set.insert_empty_eq, Set.mem_singleton_iff]
+    simp only [State.out, be.nowhere, Set.mem_insert_iff, Set.mem_empty_iff_false, or_false]
     rintro rfl ⟨_, hnot⟩
-    exact hnot (.here b)
+    exact hnot (.here _)
   · simp only [State.ended, State.out, Set.mem_ofPred_eq, be.held, hhold']
     constructor
     · rintro ⟨hx, hxb⟩
@@ -979,7 +983,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       · simp [ho] at hx
       · simp only [ho, ite_false] at hx
         have hnot : ¬ Leads s.within.hold x b := fun h => ho ((hout x).mpr ⟨by simp [hx], h⟩)
-        exact ⟨⟨hx, fun h => hnot (h ▸ .here b)⟩, hnot⟩
+        exact ⟨⟨hx, fun h => hnot (by rw [h]; exact .here b)⟩, hnot⟩
   · simp only [State.ended, State.out, Set.mem_ofPred_eq, be.holds, hlist', List.mem_filter,
       decide_eq_true_eq]
     constructor
@@ -1004,7 +1008,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
     · rintro ⟨hx, ho⟩
       have hc := (whole.good.on_list x (.Member c)).mp hx
       have hnotx : ¬ Leads s.within.hold x b := fun h => ho ((hout x).mpr ⟨by simp [hc], h⟩)
-      exact ⟨⟨hx, fun h => hnotx (h ▸ .here b)⟩, fun hcb => hnotx (.over hc hcb)⟩
+      exact ⟨⟨hx, fun h => hnotx (by rw [h]; exact .here b)⟩, fun hcb => hnotx (.over hc hcb)⟩
   · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
     simp only [State.out, Set.mem_ofPred_eq, be.before]
     constructor
@@ -1031,7 +1035,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       have ⟨hxm, _⟩ := before_mem hbef0
       have hxk := (whole.good.on_list x k).mp hxm
       have hnotx : ¬ Leads s.within.hold x b := fun h => hxo' ((hout x).mpr ⟨by simp [hxk], h⟩)
-      exact ⟨⟨⟨k, hbef0⟩, fun h => hnotx (h ▸ .here b),
+      exact ⟨⟨⟨k, hbef0⟩, fun h => hnotx (by rw [h]; exact .here b),
         fun h => hyo' (h ▸ (hout b).mpr ⟨hb_there, .here b⟩)⟩, hnotx⟩
   · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
     simp only [State.out, Set.mem_ofPred_eq, be.counted, part_of_beside be, hleads']
@@ -1060,7 +1064,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       · simp only [hro, ite_false] at hroot
         have hnotr : ¬ Leads s.within.hold root b := fun h => hro ((hout root).mpr ⟨by simp [hroot], h⟩)
         rcases (hleads' x root).mp hl with rfl | ⟨hl0, hnotx, _⟩
-        · exact ⟨⟨hk, root, .here root, hroot⟩, hnotr⟩
+        · exact ⟨⟨hk, x, .here x, hroot⟩, hnotr⟩
         · exact ⟨⟨hk, root, hl0, hroot⟩, hnotx⟩
 
 /-! ## Step lemma and L6 theorem -/
