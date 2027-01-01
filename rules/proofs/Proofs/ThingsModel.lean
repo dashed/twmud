@@ -444,10 +444,9 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
       · exact leads_map hl fun a e hat => by
           have hab : a ≠ b := fun h => by rw [h, hnowhere] at hat; cases hat
           rw [moved.hold]; simp [hab, hat]
-      · refine .over (by rw [moved.hold]; simp) ?_
-        exact leads_map hcy fun a e hat => by
+      · exact .over (c := c) (by rw [moved.hold]; simp) (leads_map hcy fun a e hat => by
           have hab : a ≠ x := fun h => by rw [h, hnowhere] at hat; cases hat
-          rw [moved.hold]; simp [hab, hat]
+          rw [moved.hold]; simp [hab, hat])
   have hfilter_self : ∀ k, (s.within.list k).filter (· ≠ b) = s.within.list k := by
     intro k
     rw [List.filter_eq_self]
