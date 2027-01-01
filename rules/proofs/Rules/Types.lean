@@ -1073,6 +1073,24 @@ inductive session.LoadRefusal where
 structure session.ownership.Permit (N : Type _) where
   issued : Option N
 
+/-- [rules::session::ownership::seats::Seats]
+
+    Visibility: public -/
+structure session.ownership.seats.Seats (N : Type _) where
+  playing : session.ownership.Links N
+  adrift : alloc.vec.Vec N
+
+/-- [rules::session::ownership::seats::Return]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive session.ownership.seats.Return (N : Type _) where
+| Back : N → session.ownership.seats.Return N
+| Absent :
+  session.ownership.admission.Grant N →
+  session.ownership.seats.Return N
+| Refused : session.ownership.seats.Return N
+
 /-- [rules::things::Refused]
 
     Visibility: public -/

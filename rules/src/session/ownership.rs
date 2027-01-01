@@ -1,6 +1,6 @@
 //! The live right to control a body, and the one use of a new body's arrival.
 //!
-//! The caller holds the non-copyable seat while the body is adrift or changing hands.
+//! Seats holds the bodies in the world, including those whose links have gone.
 //! While connected, the only copy of its name that confers control is in this table.
 //! Names compare as the game compares them, including the spelling of old saves.
 
@@ -91,3 +91,4 @@ impl<N: Clone + Eq> Permit<N> {
 }
 
 pub mod admission;
+pub mod seats;

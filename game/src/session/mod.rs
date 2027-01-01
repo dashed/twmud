@@ -8,9 +8,9 @@
 //!
 //! # Who controls whom
 //!
-//! For each player's body in the world there is one [`Seat`], and nobody but `player.rs` can make
-//! or copy one. It is either with the one connection that plays the body, or among those that are
-//! adrift: bodies whose link is lost. To take a body over is to move its seat. So a body never has
+//! Each player's body has one seat, with the connection that plays it or adrift without a
+//! link. The world sees a [`Seat`] when a link is lost or restored. Taking over a body moves
+//! its seat in the same table as all other changes of control. So a body never has
 //! two controllers and a connection never two bodies, and whatever an old connection still sends,
 //! or its end, finds no seat: it has none, and its [`Id`] is never given again.
 //! `spec/session.spock` proves this for any number of connections and bodies.
@@ -62,13 +62,14 @@ pub use outside::{
 pub use pager::Pager;
 pub use password::{Hash, NoPassword, Password, Salt, give as give_password};
 pub use player::{Arrival, NewName, Seat};
+pub use rules::session::LoadRefusal as CannotLoad;
 pub use surface::Surface;
 
 use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};
 use crate::channels::entry::{self, Gods, Subject};
 use crate::world::template::Notice;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
-use player::{Adrift, Connected, Player, Returned};
+use player::{Player, Seats};
 use rooms::{Replaced, RoomText};
 use texts::{MENU, MORE};
 
@@ -114,7 +115,7 @@ enum Stage {
     RetypeChange(Player, Hash),
     Deleting(Player),
     City(Player),
-    /// What the player reads or writes. Only `Connected` says which body they may play.
+    /// What the player reads or writes. Only `Seats` says which body they may play.
     Playing(Busy),
     /// They have read why they cannot come in. The next line, whatever it is, ends it. Until then
     /// their name is in use.
@@ -432,13 +433,6 @@ pub enum Verdict<'a> {
     Told(&'a [u8]),
 }
 
-/// Why a character cannot come into the world without its player.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CannotLoad {
-    IsInTheWorld,
-    IsAtTheMenu,
-}
-
 /// Why a new name has not been confirmed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotRenamed<E> {
@@ -475,9 +469,7 @@ pub struct Sessions {
     next: u64,
     all: BTreeMap<Id, Session>,
     peak: usize,
-    connected: Connected,
-    /// The bodies whose link is lost.
-    adrift: Adrift,
+    seats: Seats,
     addresses: Addresses,
 }
 
@@ -490,8 +482,7 @@ impl Sessions {
             next: 0,
             all: BTreeMap::new(),
             peak: 0,
-            connected: Connected::default(),
-            adrift: Adrift::default(),
+            seats: Seats::new(),
             addresses,
         }
     }
@@ -550,7 +541,7 @@ impl Sessions {
         let at_menu = stage.at_menu().map(|player| player.name().clone());
         let (stage, heard) = match stage {
             Stage::Playing(busy) => {
-                let Some(body) = self.connected.body(id) else {
+                let Some(body) = self.seats.body(id) else {
                     return Heard::Done(answer.finish(true));
                 };
                 let (busy, heard) = playing(body, busy, line, &mut answer, outside);
@@ -641,12 +632,11 @@ impl Sessions {
         }
         match session.stage {
             Stage::Playing(busy) => {
-                let seat = self.connected.release(id);
-                // Nobody reads any more what there is to say of it.
+                // The connection stays hidden, but a second load must still see the reservation.
                 busy.ends(self, outside);
-                if let Some(seat) = seat {
+                if let Some(seat) = self.seats.view(id) {
                     outside.lost_link(self, &seat, taken_over);
-                    self.adrift.add(seat);
+                    self.seats.leave_adrift(id);
                 }
             }
             _ => self.logs_who_is_lost(who, outside),
@@ -681,11 +671,7 @@ impl Sessions {
     /// `load player` asks this before reading a file. Whoever is already here hears of
     /// the attempt even when their file cannot be read.
     pub fn may_load(&self, body: &Name) -> Result<(), CannotLoad> {
-        let in_world = self.adrift.has(body) || self.connected.controller(body).is_some();
-        rules::session::may_load(in_world, self.at_menu(body)).map_err(|refusal| match refusal {
-            rules::session::LoadRefusal::IsInTheWorld => CannotLoad::IsInTheWorld,
-            rules::session::LoadRefusal::IsAtTheMenu => CannotLoad::IsAtTheMenu,
-        })
+        self.seats.may_load(body, self.at_menu(body))
     }
 
     fn at_menu(&self, body: &Name) -> bool {
@@ -699,20 +685,22 @@ impl Sessions {
     /// A god brings this character into the world without its player. Ask again now that
     /// there is a save. Only then make the one seat somebody can come back to.
     pub fn load(&mut self, body: Name) -> Result<Arrival, CannotLoad> {
-        self.may_load(&body)?;
-        Ok(self.adrift.load_adrift(body))
+        let at_menu = self.at_menu(&body);
+        self.seats.load_adrift(body, at_menu)
     }
 
     /// Check before paying auction debts and again when the name changes.
     pub(crate) fn proposed_name<E>(&self, body: &Name, new: &[u8]) -> Result<Name, NotRenamed<E>> {
+        self.available_name(body, new).map(|(name, _)| name)
+    }
+
+    fn available_name<E>(&self, body: &Name, new: &[u8]) -> Result<(Name, bool), NotRenamed<E>> {
         let new = Name::typed(new).ok_or(NotRenamed::NotAName)?.capital();
-        let same = *body == new;
-        let in_use = self.users(&new).next().is_some() || self.connected.controller(&new).is_some();
-        let adrift = self.adrift.has(&new);
-        if !rules::session::may_rename(same, in_use, adrift) {
+        let in_use = self.users(&new).next().is_some();
+        if !self.seats.may_rename(body, &new, in_use) {
             return Err(NotRenamed::Taken);
         }
-        Ok(new)
+        Ok((new, in_use))
     }
 
     /// A god gives the player of this body another name with `string char NAME name NEW`.
@@ -728,29 +716,20 @@ impl Sessions {
         new: &[u8],
         moves: impl FnOnce(&Name, &Name) -> Result<(), NotRenamed<E>>,
     ) -> Result<NewName, NotRenamed<E>> {
-        let new = self.proposed_name(body, new)?;
-        let another = *body != new;
-        let controller = self.controller(body);
-        let mut seat = match controller {
-            Some(id) => self.connected.release(id),
-            None => self.adrift.take_for_rename(body),
+        let (new, in_use) = self.available_name(body, new)?;
+        if self.controller(body).is_none() && !self.seats.has_adrift(body) {
+            return Err(NotRenamed::NotInTheWorld);
         }
-        .ok_or(NotRenamed::NotInTheWorld)?;
-        let moved = if another { moves(body, &new) } else { Ok(()) };
-        let name = moved.map(|()| seat.renamed(new));
-        // On refusal the seat still has the old name. The connection is free and the
-        // proposed name was checked above. The file move has no access to the sessions.
-        match controller {
-            Some(id) => self
-                .connected
-                .attach(id, seat)
-                .map_err(|_| NotRenamed::Taken)?,
-            None => self.adrift.add(seat),
+        // The file move has no access to the sessions. Keep the old seat until it succeeds.
+        if *body != new {
+            moves(body, &new)?;
         }
-        if let Ok(name) = &name {
-            self.addresses.renamed(name.old(), name.new_name());
-        }
-        name
+        let name = self
+            .seats
+            .rename(body, new, in_use)
+            .ok_or(NotRenamed::NotInTheWorld)?;
+        self.addresses.renamed(name.old(), name.new_name());
+        Ok(name)
     }
 
     /// Somebody has entered the game from this address. Their connection is not among the others, and they read of
@@ -779,7 +758,7 @@ impl Sessions {
     /// The save of a player is gone for good, by a god or because they wanted it so. If they have a body,
     /// nobody controls it, and it leaves the world with this.
     pub fn was_deleted(&mut self, player: &Name, outside: &mut impl Outside) {
-        self.adrift.gone(player);
+        self.seats.remove_adrift(player);
         self.addresses.deleted(player);
         self.tells_of_addresses(outside);
     }
@@ -824,40 +803,38 @@ impl Sessions {
         }
     }
 
-    /// The body has left the world. Take its one seat, wherever it was.
-    fn finished(&mut self, body: &Name) -> Option<(Id, Session, Returned)> {
-        if self.adrift.gone(body) {
+    /// A body without a link can go at once. Otherwise hide the connection while its
+    /// writing ends. The name stays reserved until we discard it or return it to the menu.
+    fn finished(&mut self, body: &Name) -> Option<(Id, Session)> {
+        if self.seats.remove_adrift(body) {
             return None;
         }
         let to = self.controller(body)?;
-        Some((
-            to,
-            self.all.remove(&to)?,
-            self.connected.return_to_menu(to)?,
-        ))
+        Some((to, self.all.remove(&to)?))
     }
 
     /// The player is already saved and gone. The connection ends without a menu.
     #[must_use]
     pub fn purged(&mut self, body: &Name, outside: &mut impl Outside) -> Option<Sent> {
-        let (to, session, _) = self.finished(body)?;
+        let (to, session) = self.finished(body)?;
         let Stage::Playing(busy) = session.stage else {
             return None;
         };
         busy.ends(self, outside);
+        self.seats.discard(to);
         Some(Sent::end(to, ""))
     }
 
     /// Whoever quits, rents a room or dies is at the menu again, with the character as it is now.
     #[must_use]
     pub fn left_the_world(&mut self, account: Account, outside: &mut impl Outside) -> Option<Sent> {
-        let (to, session, seat) = self.finished(&account.name)?;
+        let (to, session) = self.finished(&account.name)?;
         let Stage::Playing(busy) = session.stage else {
             return None;
         };
         let mut text = busy.ends(self, outside).unwrap_or_default();
         text.extend(MENU.bytes());
-        let stage = Stage::Menu(seat.left(account));
+        let stage = Stage::Menu(self.seats.return_to_menu(to, account)?);
         self.all.insert(to, Session { stage, ..session });
         Some(Sent::text(to, text))
     }
@@ -1104,28 +1081,32 @@ impl Sessions {
             })
     }
 
-    /// During entry the name is already reserved against a second load. The connection
-    /// is visible to the rest of the game only once the world has answered.
+    /// Entry and departure callbacks see no connection for this name, though the name
+    /// is reserved against another load until the world has answered.
     pub fn controller(&self, body: &Name) -> Option<Id> {
-        self.connected
+        self.seats
             .controller(body)
             .filter(|id| self.all.contains_key(id))
     }
 
     /// The bodies in the world, each with the connection that controls it.
     pub fn bodies(&self) -> Vec<(&Name, Option<Id>)> {
-        let played = self
+        let mut bodies: Vec<_> = self
             .all
             .keys()
-            .filter_map(|&id| self.body_of(id).map(|name| (name, Some(id))));
-        let adrift = self.adrift.bodies().map(|body| (body, None));
-        played.chain(adrift).collect()
+            .filter_map(|&id| self.body_of(id).map(|name| (name, Some(id))))
+            .collect();
+        // Keep the old order, first by connection and then by name for those without one.
+        let played = bodies.len();
+        bodies.extend(self.seats.adrift().iter().map(|name| (name, None)));
+        bodies[played..].sort_unstable_by_key(|(name, _)| *name);
+        bodies
     }
 
     /// The body that a connection controls.
     pub fn body_of(&self, id: Id) -> Option<&Name> {
         self.all.get(&id)?;
-        self.connected.body(id)
+        self.seats.body(id)
     }
 
     /// What the connection is in the middle of, or nothing if it is gone.

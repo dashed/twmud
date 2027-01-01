@@ -669,9 +669,10 @@ player who goes on changing, and may promise this and no more:
 
 - **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust, code
   in one file, `session/player.rs`: it alone makes a `Player`, who has shown that a character is
-  theirs (by the password, by `--no-passwords`, or by having made or played it), and of a `Player`
-  the `Seat` that controls the body. Only a new seat issues an `Arrival`. Reconnecting to an
-  existing body takes its seat without issuing another arrival. A god's load creates an adrift
+  theirs (by the password, by `--no-passwords`, or by having made or played it). Its private
+  wrapper holds the table of controllers and adrift bodies. A `Seat` shown to the world
+  during a callback only reports whose body it is. Only creating a new seat issues an
+  `Arrival`. Reconnecting takes back the existing body. A god's load creates an adrift
   seat and an arrival without a controller.
 - **Shown, one player (L4):** `spec/session.spock`, proved for any number of connections and
   characters, which drives both servers. Walks through `spec/body` run on both at once: who controls
@@ -733,17 +734,29 @@ player who goes on changing, and may promise this and no more:
   name cannot get another permit. A reconnect reserves without receiving any permit.
   `returns_to_play` checks that a second quit returns nothing and that the first grant
   still permits re-entry and one spend, including after a change of spelling.
-- **Boundary.** The proof assumes case-insensitive name equality, faithful cloning, fresh
-  Ids and room for insertion. It trusts `crypt`, the file and password inputs for each
-  account, and the creation and occupancy observations at the call. The actual session
-  code still handles the menu, adrift storage, rename, release after a failed load and
-  callback order. In particular it relies on a disconnect or quit callback never loading
-  the departing body before it becomes adrift or reaches the menu. The generated login
-  comparisons exercise this wiring. The proof does not cover all Spock properties of
-  saved characters, menus and world membership.
+- **Bodies between connections.** The production owner `rules::session::ownership::seats`
+  keeps both the connected table and the names of the bodies left in the world.
+  `one_live_seat` checks the empty state and preservation by entry, load, disconnect,
+  reconnect, quit, discard, removal and rename. A body can be controlled or adrift.
+  Each name occurs at most once across both sets. The game keeps the reservation
+  during entry, disconnect and quit callbacks, when the connection itself is hidden.
+  `reclaims_seat` follows a takeover from the decision about which links to end,
+  through the old player's disconnect and the new player's return, to a late lookup
+  and disconnect for the old Id. It allows the two spellings of a name to differ.
+- **Boundary.** The proofs assume case-insensitive equality, faithful cloning, fresh
+  Ids and room to grow the tables. They trust `crypt`, the saved account, the creation
+  policy inputs, menu and name use, and the newest-first list with its playing link.
+  The proofs check the ownership operations on these inputs. For an arrival, Lean follows
+  the permit returned by every operation, including spending it. For a login grant, Lean
+  checks the request and its use. Rust's move and copy restrictions prevent retaining a
+  second copy across calls. The game supplies the inputs to these operations,
+  orders the callbacks, discards a failed entry and moves the files for a rename.
+  Generated comparisons exercise that wiring. Identity continuity on disk, the other
+  login stages and correspondence with all the bodies in `World` remain outside Lean.
 - **Must fail.** The mutations accept an empty hash or a refused creation, ignore the
   account or connection, allow two controllers or a second arrival, disconnect the wrong
-  player, lose the grant on quit, or spend a permit twice.
+  player, lose the grant on quit, or spend a permit twice. Three more leave a body
+  adrift on return, load it twice or fail to take it back.
 - **Done when:** the theorem of `spec/session.spock` is proved of the code.
 
 ### A9 What a player types is text, and never a code

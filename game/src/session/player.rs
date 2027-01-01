@@ -1,20 +1,18 @@
 //! Who may play which character.
 //!
-//! A [`Player`] has shown that a character is theirs, and a [`Seat`] is the right to control its
-//! body. Nobody but this module can make either of them. A new seat comes with one [`Arrival`].
-//! A seat that changes hands goes through [`Connected`] without another arrival.
+//! A [`Player`] has shown that a character is theirs. [`Seats`] keeps all bodies in the world,
+//! including those without a link. A new body comes with one [`Arrival`]. A change of controller
+//! only shows the world a [`Seat`].
 
-use std::collections::{BTreeMap, btree_map::Entry};
-
-use rules::session::ownership::{Links, Permit, admission::Grant};
+use rules::session::ownership::{Permit, admission::Grant, seats};
 
 use super::outside::{Account, Name, Newcomer, Room};
 use super::password::{Hash, Password, Salt};
-use super::{Door, Id, Newcomers};
+use super::{CannotLoad, Door, Id, Newcomers};
 
 /// Somebody who has shown that this character is theirs, with what is known of it. There are four
 /// ways to become one: the password, `--no-passwords`, to have made the character, and to have
-/// played it until now ([`Returned::left`]). Keep the grant independent of later reads.
+/// played it until now ([`Seats::return_to_menu`]). Keep the grant independent of later reads.
 #[derive(Debug)]
 pub(super) struct Player(Account, Grant<Name>);
 
@@ -121,30 +119,25 @@ impl Player {
     pub(super) fn enters(
         self,
         id: Id,
-        connected: &mut Connected,
+        seats: &mut Seats,
         current: Account,
-        adrift: bool,
         at_menu: bool,
     ) -> Option<Arrival> {
-        connected
+        seats
             .0
-            .enter(id.0, self.1, current.name, adrift, at_menu)
+            .enter(id.0, self.1, current.name, at_menu)
             .map(Arrival)
     }
 }
 
-/// The right to control one body in the world. There is one for each.
-///
-/// The world lets nobody play a body without being shown its seat, and only a login makes one or
-/// gives it to somebody else. So there is no way for the rest of the game to say that somebody
-/// plays a character: not by making a seat,
+/// A view of the body whose link was lost or restored. The world can neither make one
 ///
 /// ```compile_fail,E0423
 /// use game::session::{Name, Seat};
 /// let seat = Seat(Name::saved(b"Zorbane".to_vec()));
 /// ```
 ///
-/// and not by copying the one that it was shown:
+/// nor copy the one it was shown:
 ///
 /// ```compile_fail,E0277
 /// use game::session::Seat;
@@ -162,46 +155,22 @@ impl Player {
 /// }
 /// ```
 #[derive(Debug)]
-#[must_use = "a body without its seat can never be controlled again"]
 pub struct Seat(Name);
 
 impl Seat {
     pub fn body(&self) -> &Name {
         &self.0
     }
-
-    /// The same body has this name from now on. No other has it, and nobody is making a character
-    /// with it.
-    pub(super) fn renamed(&mut self, new: Name) -> NewName {
-        let old = std::mem::replace(&mut self.0, new.clone());
-        NewName { old, new }
-    }
 }
 
-/// Only removing the current link can give this character back to its menu.
-pub(super) struct Returned(Grant<Name>);
+/// All played and adrift bodies. Only this wrapper and [`Player::enters`] can change the table.
+pub(super) struct Seats(seats::Seats<Name>);
 
-impl Returned {
-    /// The body has left the world. Its player still has the character, which is like this now,
-    /// but in no room, wherever it was: so the time at the menu heals nothing.
-    pub(super) fn left(self, account: Account) -> Player {
-        Player(
-            Account {
-                name: self.0.confirmed().clone(),
-                room: Room::NOWHERE,
-                ..account
-            },
-            self.0,
-        )
+impl Seats {
+    pub(super) fn new() -> Self {
+        Self(seats::Seats::new())
     }
-}
 
-/// A seat belongs to the link for as long as somebody plays. Both directions of a lookup
-/// and the right to take the seat back come from the same table.
-#[derive(Default)]
-pub(super) struct Connected(Links<Name>);
-
-impl Connected {
     pub(super) fn body(&self, id: Id) -> Option<&Name> {
         self.0.body(id.0)
     }
@@ -210,16 +179,72 @@ impl Connected {
         self.0.controller(body).map(Id)
     }
 
-    pub(super) fn attach(&mut self, id: Id, seat: Seat) -> Result<(), Seat> {
-        self.0.attach(id.0, seat.0).map_err(Seat)
+    pub(super) fn adrift(&self) -> &[Name] {
+        self.0.adrift()
     }
 
-    pub(super) fn release(&mut self, id: Id) -> Option<Seat> {
-        self.0.release(id.0).map(Seat)
+    pub(super) fn has_adrift(&self, body: &Name) -> bool {
+        self.0.has_adrift(body)
     }
 
-    pub(super) fn return_to_menu(&mut self, id: Id) -> Option<Returned> {
-        self.0.to_menu(id.0).map(Returned)
+    pub(super) fn may_load(&self, body: &Name, at_menu: bool) -> Result<(), CannotLoad> {
+        self.0.may_load(body, at_menu)
+    }
+
+    pub(super) fn load_adrift(&mut self, body: Name, at_menu: bool) -> Result<Arrival, CannotLoad> {
+        self.0.load(body, at_menu).map(Arrival)
+    }
+
+    /// Keep the same grant if there is no body to take back.
+    pub(super) fn back(&mut self, id: Id, mut player: Player) -> Found {
+        match self.0.back(id.0, player.1) {
+            seats::Return::Back(body) => Found::Seat(Seat(body)),
+            seats::Return::Absent(grant) => {
+                player.1 = grant;
+                Found::NoBody(player)
+            }
+            seats::Return::Refused => Found::Refused,
+        }
+    }
+
+    /// Show the world which link ended without releasing the name during the callback.
+    pub(super) fn view(&self, id: Id) -> Option<Seat> {
+        self.body(id).cloned().map(Seat)
+    }
+
+    pub(super) fn leave_adrift(&mut self, id: Id) {
+        drop(self.0.disconnect(id.0));
+    }
+
+    /// Only removing the current link gives this character back to its menu. There it is in
+    /// no room, wherever it was, so the time at the menu heals nothing.
+    pub(super) fn return_to_menu(&mut self, id: Id, account: Account) -> Option<Player> {
+        let grant = self.0.to_menu(id.0)?;
+        Some(Player(
+            Account {
+                name: grant.confirmed().clone(),
+                room: Room::NOWHERE,
+                ..account
+            },
+            grant,
+        ))
+    }
+
+    pub(super) fn discard(&mut self, id: Id) {
+        drop(self.0.discard(id.0));
+    }
+
+    pub(super) fn remove_adrift(&mut self, body: &Name) -> bool {
+        self.0.gone(body)
+    }
+
+    pub(super) fn may_rename(&self, body: &Name, new: &Name, in_use: bool) -> bool {
+        self.0.may_rename(body, new, in_use)
+    }
+
+    pub(super) fn rename(&mut self, body: &Name, new: Name, in_use: bool) -> Option<NewName> {
+        let old = self.0.rename(body, new.clone(), in_use)?;
+        Some(NewName { old, new })
     }
 }
 
@@ -247,11 +272,6 @@ impl Connected {
 pub struct Arrival(Permit<Name>);
 
 impl Arrival {
-    fn issue(body: Name) -> (Seat, Arrival) {
-        let (body, permit) = Permit::issue(body);
-        (Seat(body), Arrival(permit))
-    }
-
     pub fn body(&self) -> &Name {
         // semguard: -nothing-stops-the-game -- only spent removes the name and consumes this arrival
         self.0.body().expect("an unspent arrival")
@@ -300,57 +320,6 @@ impl NewName {
     }
 }
 
-/// The seats of the bodies whose link is lost, and of those that a god has brought into the world.
-#[derive(Debug, Default)]
-pub(super) struct Adrift(BTreeMap<Name, Seat>);
-
-impl Adrift {
-    pub(super) fn bodies(&self) -> impl Iterator<Item = &Name> {
-        self.0.keys()
-    }
-
-    pub(super) fn has(&self, body: &Name) -> bool {
-        self.0.contains_key(body)
-    }
-
-    /// The link is lost.
-    pub(super) fn add(&mut self, seat: Seat) {
-        self.0.insert(seat.0.clone(), seat);
-    }
-
-    /// A god brings this body into the world, without its player. It is not there yet.
-    pub(super) fn load_adrift(&mut self, body: Name) -> Arrival {
-        let (seat, arrival) = Arrival::issue(body);
-        self.add(seat);
-        arrival
-    }
-
-    /// The seat of this body, to give it another name.
-    pub(super) fn take_for_rename(&mut self, body: &Name) -> Option<Seat> {
-        self.0.remove(body)
-    }
-
-    /// Its player is back, or stays without a body if there is none.
-    pub(super) fn back(&mut self, id: Id, player: Player, connected: &mut Connected) -> Found {
-        let Entry::Occupied(seat) = self.0.entry(player.name().clone()) else {
-            return Found::NoBody(player);
-        };
-        if connected
-            .0
-            .reserve(id.0, player.1, seat.get().body().clone())
-            .is_err()
-        {
-            return Found::Refused;
-        }
-        Found::Seat(seat.remove())
-    }
-
-    /// The body has left the world. Whether it was here.
-    pub(super) fn gone(&mut self, body: &Name) -> bool {
-        self.0.remove(body).is_some()
-    }
-}
-
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -363,12 +332,12 @@ mod proofs {
         let length: usize = kani::any_where(|length| *length <= 3);
         let [name, saved] = [&name[..], &saved[..length]].map(|name| Name::saved(name.to_vec()));
         let is_theirs = saved == name;
-        let (seat, arrival) = Arrival::issue(name.clone());
-        let arrival = arrival.spelled(saved.clone());
+        let (body, permit) = Permit::issue(name.clone());
+        let arrival = Arrival(permit).spelled(saved.clone());
         assert!(*arrival.body() == name);
         let is_as_saved = arrival.body().as_bytes() == saved.as_bytes();
         assert!(is_as_saved == is_theirs);
-        assert!(arrival.spent() == *seat.body());
+        assert!(arrival.spent() == body);
         kani::cover!(is_theirs && name.as_bytes() != saved.as_bytes(), "capitals");
         kani::cover!(!is_theirs && length == 3, "another name");
     }

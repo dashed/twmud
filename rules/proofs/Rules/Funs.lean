@@ -17634,6 +17634,62 @@ def session.ownership.Links.Insts.CoreFmtDebug {N : Type _} (corefmtDebugInst :
   fmt := session.ownership.Links.Insts.CoreFmtDebug.fmt corefmtDebugInst
 }
 
+/-- [rules::session::ownership::seats::{impl core::fmt::Debug for rules::session::ownership::seats::Seats<N>}::fmt]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.Insts.CoreFmtDebug.fmt
+  {N : Type _} (corefmtDebugInst : core.fmt.Debug N)
+  (self : session.ownership.seats.Seats N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (session.ownership.Links.Insts.CoreFmtDebug corefmtDebugInst)
+      self.playing
+  let dyn1 :=
+    Dyn.mk _ (core.fmt.DebugShared (core.fmt.DebugVec corefmtDebugInst))
+      self.adrift
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr
+    "Seats playing adrift") dyn dyn1
+
+/-- Trait implementation: [rules::session::ownership::seats::{impl core::fmt::Debug for rules::session::ownership::seats::Seats<N>}]
+ -/
+@[reducible]
+def session.ownership.seats.Seats.Insts.CoreFmtDebug {N : Type _}
+  (corefmtDebugInst : core.fmt.Debug N) : core.fmt.Debug
+  (session.ownership.seats.Seats N) := {
+  fmt := session.ownership.seats.Seats.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::session::ownership::seats::{impl core::fmt::Debug for rules::session::ownership::seats::Return<N>}::fmt]:
+
+    Visibility: public -/
+def session.ownership.seats.Return.Insts.CoreFmtDebug.fmt
+  {N : Type _} (corefmtDebugInst : core.fmt.Debug N)
+  (self : session.ownership.seats.Return N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | session.ownership.seats.Return.Back __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared corefmtDebugInst) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Back") __self_01
+  | session.ownership.seats.Return.Absent __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared
+        (session.ownership.admission.Grant.Insts.CoreFmtDebug
+        corefmtDebugInst)) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Absent") __self_01
+  | session.ownership.seats.Return.Refused =>
+    core.fmt.Formatter.write_str f (toStr "Refused")
+
+/-- Trait implementation: [rules::session::ownership::seats::{impl core::fmt::Debug for rules::session::ownership::seats::Return<N>}]
+ -/
+@[reducible]
+def session.ownership.seats.Return.Insts.CoreFmtDebug {N : Type _}
+  (corefmtDebugInst : core.fmt.Debug N) : core.fmt.Debug
+  (session.ownership.seats.Return N) := {
+  fmt := session.ownership.seats.Return.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
 /-- [rules::session::ownership::{rules::session::ownership::Links<N>}::new]:
 
     Visibility: public -/
@@ -17643,6 +17699,347 @@ def session.ownership.Links.new
   := do
   let t ← table.Table.new N
   ok { connected := t }
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::new]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.new
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) :
+  Result (session.ownership.seats.Seats N)
+  := do
+  let l ← session.ownership.Links.new corecmpEqInst
+  ok { playing := l, adrift := (alloc.vec.Vec.new N) }
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::body]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.body
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (id : Std.U64) :
+  Result (Option N)
+  := do
+  session.ownership.Links.body corecmpEqInst self.playing id
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::controller]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.controller
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (body : N) :
+  Result (Option Std.U64)
+  := do
+  session.ownership.Links.controller corecmpEqInst self.playing body
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::adrift]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.impl.adrift
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) :
+  Result (Slice N)
+  := do
+  ok (alloc.vec.Vec.deref self.adrift)
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::place]: loop body 0:
+ -/
+@[rust_loop_body]
+def session.ownership.seats.Seats.place_loop.body
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.seats.Seats N) (body : N) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.Usize))
+  := do
+  let i1 := alloc.vec.Vec.len self.adrift
+  if i < i1
+  then
+    let t ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice N) self.adrift
+        i
+    let b ← corecmpEqInst.partialEqInst.eq t body
+    if b
+    then ok (done (some i))
+    else let i2 ← i + 1#usize
+         ok (cont i2)
+  else ok (done none)
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::place]: loop 0:
+ -/
+@[rust_loop]
+def session.ownership.seats.Seats.place_loop
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.seats.Seats N) (body : N) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun i1 => session.ownership.seats.Seats.place_loop.body corecmpEqInst self
+      body i1)
+    i
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::place]:
+ -/
+@[reducible]
+def session.ownership.seats.Seats.place
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (body : N) :
+  Result (Option Std.Usize)
+  := do
+  session.ownership.seats.Seats.place_loop corecmpEqInst self body 0#usize
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::has_adrift]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.has_adrift
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (body : N) :
+  Result Bool
+  := do
+  let o ←
+    session.ownership.seats.Seats.place corecmpEqInst corecloneCloneInst self
+      body
+  ok (core.option.Option.is_some o)
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::may_load]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.may_load
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (body : N)
+  (at_menu : Bool) :
+  Result (core.result.Result Unit session.LoadRefusal)
+  := do
+  let b ←
+    session.ownership.seats.Seats.has_adrift corecmpEqInst corecloneCloneInst
+      self body
+  let b1 ←
+    if b
+    then ok true
+    else
+      do
+      let o ←
+        session.ownership.seats.Seats.controller corecmpEqInst
+          corecloneCloneInst self body
+      ok (core.option.Option.is_some o)
+  session.may_load b1 at_menu
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::load]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.load
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (body : N)
+  (at_menu : Bool) :
+  Result ((core.result.Result (session.ownership.Permit N) session.LoadRefusal)
+    × (session.ownership.seats.Seats N))
+  := do
+  let r ←
+    session.ownership.seats.Seats.may_load corecmpEqInst corecloneCloneInst
+      self body at_menu
+  match r with
+  | core.result.Result.Ok _ =>
+    let (body1, permit) ←
+      session.ownership.Permit.issue corecloneCloneInst corecmpEqInst body
+    let v ← alloc.vec.Vec.push self.adrift body1
+    ok (core.result.Result.Ok permit, { self with adrift := v })
+  | core.result.Result.Err why => ok (core.result.Result.Err why, self)
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::enter]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.enter
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (id : Std.U64)
+  (grant : session.ownership.admission.Grant N) (current : N) (at_menu : Bool)
+  :
+  Result ((Option (session.ownership.Permit N)) ×
+    (session.ownership.seats.Seats N))
+  := do
+  let adrift ←
+    session.ownership.seats.Seats.has_adrift corecmpEqInst corecloneCloneInst
+      self current
+  let (o, l) ←
+    session.ownership.admission.Links.enter corecmpEqInst corecloneCloneInst
+      self.playing id grant current adrift at_menu
+  ok (o, { self with playing := l })
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::back]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.back
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (id : Std.U64)
+  (grant : session.ownership.admission.Grant N) :
+  Result ((session.ownership.seats.Return N) × (session.ownership.seats.Seats
+    N))
+  := do
+  let t ← session.ownership.admission.Grant.impl.confirmed grant
+  let o ←
+    session.ownership.seats.Seats.place corecmpEqInst corecloneCloneInst self t
+  match o with
+  | none => ok (session.ownership.seats.Return.Absent grant, self)
+  | some i =>
+    let t1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice N) self.adrift
+        i
+    let body ← corecloneCloneInst.clone t1
+    let (r, l) ←
+      session.ownership.admission.Links.reserve corecmpEqInst self.playing id
+        grant body
+    match r with
+    | core.result.Result.Ok _ =>
+      let (t2, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.adrift i
+      ok (session.ownership.seats.Return.Back t2,
+        { playing := l, adrift := v })
+    | core.result.Result.Err _ =>
+      ok (session.ownership.seats.Return.Refused, { self with playing := l })
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::disconnect]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.disconnect
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (id : Std.U64) :
+  Result ((Option N) × (session.ownership.seats.Seats N))
+  := do
+  let (o, l) ← session.ownership.Links.release corecmpEqInst self.playing id
+  match o with
+  | none => ok (none, { self with playing := l })
+  | some body =>
+    let t ← corecloneCloneInst.clone body
+    let v ← alloc.vec.Vec.push self.adrift t
+    ok (o, { playing := l, adrift := v })
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::to_menu]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.to_menu
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (id : Std.U64) :
+  Result ((Option (session.ownership.admission.Grant N)) ×
+    (session.ownership.seats.Seats N))
+  := do
+  let (o, l) ←
+    session.ownership.admission.Links.to_menu corecmpEqInst self.playing id
+  ok (o, { self with playing := l })
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::discard]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.discard
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (id : Std.U64) :
+  Result ((Option N) × (session.ownership.seats.Seats N))
+  := do
+  let (o, l) ← session.ownership.Links.release corecmpEqInst self.playing id
+  ok (o, { self with playing := l })
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::gone]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.gone
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (body : N) :
+  Result (Bool × (session.ownership.seats.Seats N))
+  := do
+  let o ←
+    session.ownership.seats.Seats.place corecmpEqInst corecloneCloneInst self
+      body
+  match o with
+  | none => ok (false, self)
+  | some i =>
+    let (_, v) ← alloc.vec.Vec.remove alloc.alloc.Global self.adrift i
+    ok (true, { self with adrift := v })
+
+/-- [rules::session::may_rename]:
+
+    Visibility: public -/
+def session.may_rename
+  (same : Bool) (in_use : Bool) (adrift : Bool) : Result Bool := do
+  if same
+  then ok true
+  else if in_use
+       then ok false
+       else ok (¬ adrift)
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::may_rename]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.may_rename
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (old : N)
+  (new : N) (in_use : Bool) :
+  Result Bool
+  := do
+  let b ← corecmpEqInst.partialEqInst.eq old new
+  let b1 ←
+    if in_use
+    then ok true
+    else
+      do
+      let o ←
+        session.ownership.seats.Seats.controller corecmpEqInst
+          corecloneCloneInst self new
+      ok (core.option.Option.is_some o)
+  let b2 ←
+    session.ownership.seats.Seats.has_adrift corecmpEqInst corecloneCloneInst
+      self new
+  session.may_rename b b1 b2
+
+/-- [rules::session::ownership::seats::{rules::session::ownership::seats::Seats<N>}::rename]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.rename
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) (self : session.ownership.seats.Seats N) (old : N)
+  (new : N) (in_use : Bool) :
+  Result ((Option N) × (session.ownership.seats.Seats N))
+  := do
+  let b ←
+    session.ownership.seats.Seats.may_rename corecmpEqInst corecloneCloneInst
+      self old new in_use
+  if b
+  then
+    let o ←
+      session.ownership.seats.Seats.controller corecmpEqInst corecloneCloneInst
+        self old
+    match o with
+    | none =>
+      let o1 ←
+        session.ownership.seats.Seats.place corecmpEqInst corecloneCloneInst
+          self old
+      match o1 with
+      | none => ok (none, self)
+      | some i =>
+        let (t, index_mut_back) ←
+          alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice N)
+            self.adrift i
+        let (t1, t2) := core.mem.replace t new
+        let v := index_mut_back t2
+        ok (some t1, { self with adrift := v })
+    | some id =>
+      let i ← lift (UScalar.cast .U128 id)
+      let (o1, t) ← table.Table.insert self.playing.connected i new
+      ok (o1, { self with playing := { connected := t } })
+  else ok (none, self)
+
+/-- [rules::session::ownership::seats::{impl core::default::Default for rules::session::ownership::seats::Seats<N>}::default]:
+
+    Visibility: public -/
+def session.ownership.seats.Seats.Insts.CoreDefaultDefault.default
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst :
+  core.clone.Clone N) :
+  Result (session.ownership.seats.Seats N)
+  := do
+  session.ownership.seats.Seats.new corecmpEqInst corecloneCloneInst
+
+/-- Trait implementation: [rules::session::ownership::seats::{impl core::default::Default for rules::session::ownership::seats::Seats<N>}]
+ -/
+@[reducible]
+def session.ownership.seats.Seats.Insts.CoreDefaultDefault {N : Type _}
+  (corecmpEqInst : core.cmp.Eq N) (corecloneCloneInst : core.clone.Clone N) :
+  core.default.Default (session.ownership.seats.Seats N) := {
+  default := session.ownership.seats.Seats.Insts.CoreDefaultDefault.default
+    corecmpEqInst corecloneCloneInst
+}
 
 /-- [rules::session::ownership::{impl core::default::Default for rules::session::ownership::Links<N>}::default]:
 
@@ -17857,17 +18254,6 @@ impl_def session.LoadRefusal.Insts.CoreCmpEq : core.cmp.Eq session.LoadRefusal
   assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
     session.LoadRefusal.Insts.CoreCmpEq
 }
-
-/-- [rules::session::may_rename]:
-
-    Visibility: public -/
-def session.may_rename
-  (same : Bool) (in_use : Bool) (adrift : Bool) : Result Bool := do
-  if same
-  then ok true
-  else if in_use
-       then ok false
-       else ok (¬ adrift)
 
 /-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
 
