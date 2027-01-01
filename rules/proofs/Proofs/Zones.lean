@@ -108,7 +108,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
               cases has_void with
               | true =>
                   refine ⟨.Sweep, by simp, ?_, ?_, ?_⟩
-                  · exact ⟨fun _ => ⟨trivial, trivial, trivial, trivial⟩, fun _ => rfl⟩
+                  · exact ⟨fun _ => ⟨trivial, trivial, trivial, rfl⟩, fun _ => rfl⟩
                   · constructor
                     · intro h; cases h
                     · rintro ⟨he, _⟩; cases he
@@ -137,10 +137,14 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
 
 private theorem saturating_add_one_nonneg (a : Std.I32) (h : 0 ≤ a.val) :
     0 ≤ (core.num.I32.saturating_add a 1#i32).val := by
-  first
-  | scalar_tac
-  | (simp only [core.num.I32.saturating_add]; scalar_tac)
-  | (simp [core.num.I32.saturating_add, IScalar.saturating_add]; scalar_tac)
+  simp only [core.num.I32.saturating_add, IScalar.saturating_add, IScalar.val,
+    BitVec.toInt_ofInt]
+  have h1 : 0 ≤ max I32.min (min I32.max (a.val + 1)) := by scalar_tac
+  have h2 : max I32.min (min I32.max (a.val + 1)) ≤ 2 ^ 31 - 1 := by
+    have : max I32.min (min I32.max (a.val + 1)) ≤ I32.max := by scalar_tac
+    scalar_tac
+  rw [Int.bmod_def]
+  split <;> omega
 
 private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat) (by_hand : Bool)
     (hacc : Accounted rules state timers by_hand) (t : Turn) :
