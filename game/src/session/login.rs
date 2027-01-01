@@ -438,28 +438,23 @@ impl<O: Outside> Step<'_, O> {
             host: self.host,
             took_over,
         };
-        let adrift = self.sessions.adrift.has(player.name());
+        let adrift = self.sessions.seats.has_adrift(player.name());
         if adrift && self.outside.is_denied(player.name()) {
             return self.answer.turn_away(texts::DENIED);
         }
-        let player =
-            match self
-                .sessions
-                .adrift
-                .back(self.answer.id, player, &mut self.sessions.connected)
-            {
-                Found::Refused => return None,
-                Found::Seat(seat) => {
-                    self.answer.echo.extend(ECHO_ON);
-                    self.answer.say("Reconnecting.\n\r");
-                    let back = self.outside.back(self.sessions, &seat, from);
-                    self.answer.say(back.told);
-                    self.last_host(back.host);
-                    self.answer.say(back.entered);
-                    return Some(Stage::Playing(Busy::default()));
-                }
-                Found::NoBody(player) => player,
-            };
+        let player = match self.sessions.seats.back(self.answer.id, player) {
+            Found::Refused => return None,
+            Found::Seat(seat) => {
+                self.answer.echo.extend(ECHO_ON);
+                self.answer.say("Reconnecting.\n\r");
+                let back = self.outside.back(self.sessions, &seat, from);
+                self.answer.say(back.told);
+                self.last_host(back.host);
+                self.answer.say(back.entered);
+                return Some(Stage::Playing(Busy::default()));
+            }
+            Found::NoBody(player) => player,
+        };
         let account = player.account();
         let line = has_come(account.name.as_bytes(), from, false);
         self.logs_of(account, Subject::Connections, &line);
@@ -839,15 +834,8 @@ impl<O: Outside> Step<'_, O> {
         };
         // This connection is out while its line is answered. Nobody else may hold
         // the seat or be at its menu when we issue the right to bring the body in.
-        let adrift = self.sessions.adrift.has(&account.name);
         let at_menu = self.sessions.at_menu(&account.name);
-        let arrival = player.enters(
-            self.answer.id,
-            &mut self.sessions.connected,
-            account,
-            adrift,
-            at_menu,
-        )?;
+        let arrival = player.enters(self.answer.id, &mut self.sessions.seats, account, at_menu)?;
         let name = arrival.body().clone();
         let entry = Entry {
             arrival,
@@ -858,7 +846,7 @@ impl<O: Outside> Step<'_, O> {
         };
         let Ok(text) = self.outside.enter(self.sessions, entry) else {
             // The body could not be read. Its connection must no longer reserve the name.
-            drop(self.sessions.connected.release(self.answer.id));
+            self.sessions.seats.discard(self.answer.id);
             return self.answer.turn_away(texts::UNREADABLE);
         };
         self.answer.say(text);
