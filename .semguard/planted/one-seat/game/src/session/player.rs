@@ -17,3 +17,12 @@ fn planted_unchecked_player(account: Account, new: Newcomer, seat: Seat, mut wai
     let _ = seat.left(account); //~ one-seat
     let _ = waiting.back(player); //~ one-seat
 }
+fn planted_grant(links: &mut Links<Name>, grant: Grant<Name>) {
+    let _ = Grant::password; //~ one-seat
+    let _ = Grant::by_name; //~ one-seat
+    let _ = Grant::newcomer; //~ one-seat
+    let _ = links.reserve(0, grant, name); //~ one-seat
+    let _ = links.enter(0, grant, name, false, false); //~ one-seat
+    let _ = links.to_menu(0); //~ one-seat
+    let _ = Returned(grant); //~ one-seat
+}

@@ -89,3 +89,5 @@ impl<N: Clone + Eq> Permit<N> {
         self.issued.take()
     }
 }
+
+pub mod admission;

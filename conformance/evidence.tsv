@@ -465,6 +465,10 @@ login	proof	lean	rules::session::session_invariants	proved	linux
 login	proof	lean	rules::session::ownership::one_controller	proved	linux
 login	proof	lean	rules::session::ownership::takes_over	proved	linux
 login	proof	lean	rules::session::ownership::arrival_once	proved	linux
+login	proof	lean	rules::session::ownership::admission::grants	proved	linux
+login	proof	lean	rules::session::ownership::admission::controls_entry	proved	linux
+login	proof	lean	rules::session::ownership::admission::returns_to_play	proved	linux
+login	proof	lean	rules::session::ownership::admission::takes_only_its_own_grant	proved	linux
 login	proof	lean	rules::session::empty_hash_matching_is_noticed	refuted(rules::session::session_invariants)	linux
 login	proof	lean	rules::session::leaving_old_controller_is_noticed	refuted(rules::session::session_invariants)	linux
 login	proof	lean	rules::session::ownership::keeping_the_old_controller_is_noticed	refuted(rules::session::ownership::one_controller)	linux
@@ -472,6 +476,13 @@ login	proof	lean	rules::session::ownership::attaching_before_release_is_noticed	
 login	proof	lean	rules::session::ownership::disconnecting_the_wrong_seat_is_noticed	refuted(rules::session::ownership::one_controller)	linux
 login	proof	lean	rules::session::ownership::failing_to_release_on_takeover_is_noticed	refuted(rules::session::ownership::takes_over)	linux
 login	proof	lean	rules::session::ownership::spending_twice_is_noticed	refuted(rules::session::ownership::arrival_once)	linux
+login	proof	lean	rules::session::ownership::admission::accepting_another_account_is_noticed	refuted(rules::session::ownership::admission::takes_only_its_own_grant)	linux
+login	proof	lean	rules::session::ownership::admission::accepting_another_connection_is_noticed	refuted(rules::session::ownership::admission::takes_only_its_own_grant)	linux
+login	proof	lean	rules::session::ownership::admission::another_arrival_while_playing_is_noticed	refuted(rules::session::ownership::admission::controls_entry)	linux
+login	proof	lean	rules::session::ownership::admission::admitting_without_approval_is_noticed	refuted(rules::session::ownership::admission::grants)	linux
+login	proof	lean	rules::session::ownership::admission::losing_the_menu_grant_is_noticed	refuted(rules::session::ownership::admission::returns_to_play)	linux
+login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #1	ok	any
+login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #2	ok	any
 login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
 login	refused	doc-tests of game	session::player::Seat - compile fail #2	ok	any
 login	refused	doc-tests of game	session::player::Arrival - compile fail #1	ok	any

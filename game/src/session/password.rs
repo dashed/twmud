@@ -49,10 +49,14 @@ impl Hash {
         &self.0
     }
 
+    fn response(&self, crypt: impl FnOnce(Salt) -> Option<Hash>) -> Option<Hash> {
+        crypt(Salt([self.0[0], self.0[1]]))
+    }
+
     /// Whether it is of the password that `crypt` is asked about.
     pub(super) fn is_of(&self, crypt: impl FnOnce(Salt) -> Option<Hash>) -> bool {
-        let made = crypt(Salt([self.0[0], self.0[1]]));
-        made.is_some_and(|made| decide::same_password(&self.0, &made.0))
+        self.response(crypt)
+            .is_some_and(|made| decide::same_password(&self.0, &made.0))
     }
 }
 
@@ -97,11 +101,11 @@ impl Password {
         }
     }
 
-    /// Whether it is the password that `crypt` is asked about.
-    pub(super) fn is(&self, crypt: impl FnOnce(Salt) -> Option<Hash>) -> bool {
+    /// A missing or unreadable password has no response to compare.
+    pub(super) fn response(&self, crypt: impl FnOnce(Salt) -> Option<Hash>) -> Option<Hash> {
         match self {
-            Password::Missing | Password::Unusable(_) => false,
-            Password::Hash(hash) => hash.is_of(crypt),
+            Password::Missing | Password::Unusable(_) => None,
+            Password::Hash(hash) => hash.response(crypt),
         }
     }
 }

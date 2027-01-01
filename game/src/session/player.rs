@@ -4,19 +4,19 @@
 //! body. Nobody but this module can make either of them. A new seat comes with one [`Arrival`].
 //! A seat that changes hands goes through [`Connected`] without another arrival.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 
-use rules::session::ownership::{Links, Permit};
+use rules::session::ownership::{Links, Permit, admission::Grant};
 
 use super::outside::{Account, Name, Newcomer, Room};
 use super::password::{Hash, Password, Salt};
-use super::{Door, Id, decide};
+use super::{Door, Id, Newcomers};
 
 /// Somebody who has shown that this character is theirs, with what is known of it. There are four
 /// ways to become one: the password, `--no-passwords`, to have made the character, and to have
-/// played it until now ([`Seat::left`]).
+/// played it until now ([`Returned::left`]). Keep the grant independent of later reads.
 #[derive(Debug)]
-pub(super) struct Player(Account);
+pub(super) struct Player(Account, Grant<Name>);
 
 /// What came of asking somebody to show that a character is theirs.
 pub(super) enum Shown {
@@ -28,33 +28,67 @@ pub(super) enum Shown {
 /// Where a player finds themselves.
 pub(super) enum Found {
     Seat(Seat),
+    /// The connection or the seat cannot claim this grant.
+    Refused,
     /// The character has no body in the world without a link.
     NoBody(Player),
 }
 
 impl Player {
     /// They know the password, or are strangers still.
-    pub(super) fn by_password(account: Account, crypt: impl FnOnce(Salt) -> Option<Hash>) -> Shown {
-        if account.password.is(crypt) {
-            Shown::Player(Player(account))
-        } else {
-            Shown::Stranger(account)
+    pub(super) fn by_password(
+        id: Id,
+        account: Account,
+        crypt: impl FnOnce(Salt) -> Option<Hash>,
+    ) -> Shown {
+        let grant = account.password.response(crypt).and_then(|made| {
+            Grant::password(
+                id.0,
+                account.name.clone(),
+                account.password.as_bytes(),
+                made.as_bytes(),
+            )
+        });
+        match grant {
+            Some(grant) => Shown::Player(Player(account, grant)),
+            None => Shown::Stranger(account),
         }
     }
 
     /// With `--no-passwords` it is enough to know the name. `in_use`: by another connection.
-    pub(super) fn by_name(account: Account, in_use: bool, door: &Door) -> Shown {
+    pub(super) fn by_name(id: Id, account: Account, in_use: bool, door: &Door) -> Shown {
         let has_password = account.password != Password::Missing;
-        if decide::name_is_enough(door.passwords, has_password, in_use) {
-            Shown::Player(Player(account))
-        } else {
-            Shown::Stranger(account)
+        match Grant::by_name(
+            id.0,
+            account.name.clone(),
+            door.passwords,
+            has_password,
+            in_use,
+        ) {
+            Some(grant) => Shown::Player(Player(account, grant)),
+            None => Shown::Stranger(account),
         }
     }
 
     /// They have made the character, and typed its password twice.
-    pub(super) fn who_made(newcomer: Newcomer) -> Player {
-        Player(Account::new(newcomer.name, newcomer.hash))
+    pub(super) fn who_made(
+        id: Id,
+        newcomer: Newcomer,
+        door: &Door,
+        approved: bool,
+        create: impl FnOnce(&Newcomer),
+    ) -> Result<Player, Newcomer> {
+        let Some(grant) = Grant::newcomer(
+            id.0,
+            newcomer.name.clone(),
+            door.nobody_yet,
+            door.newcomers == Newcomers::Welcome,
+            approved,
+        ) else {
+            return Err(newcomer);
+        };
+        create(&newcomer);
+        Ok(Player(Account::new(newcomer.name, newcomer.hash), grant))
     }
 
     pub(super) fn account(&self) -> &Account {
@@ -82,11 +116,20 @@ impl Player {
         self.0.password = Password::Hash(hash);
     }
 
-    /// They play a body that comes into the world now. No other has this name: whoever is at the
-    /// menu with it is the only one, for all others are asked for the password first and close
-    /// this one when they give it, and a god may not bring it in meanwhile.
-    pub(super) fn enters(self) -> (Seat, Arrival) {
-        Arrival::issue(self.0.name)
+    /// Compare the grant from login with the account just read for entry.
+    /// Reserve that body before handing the one arrival to the world.
+    pub(super) fn enters(
+        self,
+        id: Id,
+        connected: &mut Connected,
+        current: Account,
+        adrift: bool,
+        at_menu: bool,
+    ) -> Option<Arrival> {
+        connected
+            .0
+            .enter(id.0, self.1, current.name, adrift, at_menu)
+            .map(Arrival)
     }
 }
 
@@ -133,15 +176,23 @@ impl Seat {
         let old = std::mem::replace(&mut self.0, new.clone());
         NewName { old, new }
     }
+}
 
+/// Only removing the current link can give this character back to its menu.
+pub(super) struct Returned(Grant<Name>);
+
+impl Returned {
     /// The body has left the world. Its player still has the character, which is like this now,
     /// but in no room, wherever it was: so the time at the menu heals nothing.
     pub(super) fn left(self, account: Account) -> Player {
-        Player(Account {
-            name: self.0,
-            room: Room::NOWHERE,
-            ..account
-        })
+        Player(
+            Account {
+                name: self.0.confirmed().clone(),
+                room: Room::NOWHERE,
+                ..account
+            },
+            self.0,
+        )
     }
 }
 
@@ -165,6 +216,10 @@ impl Connected {
 
     pub(super) fn release(&mut self, id: Id) -> Option<Seat> {
         self.0.release(id.0).map(Seat)
+    }
+
+    pub(super) fn return_to_menu(&mut self, id: Id) -> Option<Returned> {
+        self.0.to_menu(id.0).map(Returned)
     }
 }
 
@@ -276,11 +331,18 @@ impl Adrift {
     }
 
     /// Its player is back, or stays without a body if there is none.
-    pub(super) fn back(&mut self, player: Player) -> Found {
-        match self.0.remove(player.name()) {
-            Some(seat) => Found::Seat(seat),
-            None => Found::NoBody(player),
+    pub(super) fn back(&mut self, id: Id, player: Player, connected: &mut Connected) -> Found {
+        let Entry::Occupied(seat) = self.0.entry(player.name().clone()) else {
+            return Found::NoBody(player);
+        };
+        if connected
+            .0
+            .reserve(id.0, player.1, seat.get().body().clone())
+            .is_err()
+        {
+            return Found::Refused;
         }
+        Found::Seat(seat.remove())
     }
 
     /// The body has left the world. Whether it was here.

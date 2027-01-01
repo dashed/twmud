@@ -1,0 +1,9 @@
+--- a/src/session/ownership/admission.rs
++++ b/src/session/ownership/admission.rs
+@@ -118,5 +118,5 @@
+                 match self.reserve(id, grant, body) {
+                     Ok(()) => Some(permit),
+-                    Err(_) => None,
++                    Err(_) => Some(permit),
+                 }
+             }

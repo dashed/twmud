@@ -1,0 +1,9 @@
+--- a/src/session/ownership/admission.rs
++++ b/src/session/ownership/admission.rs
+@@ -63,5 +63,5 @@
+     /// The policies for the first character, an open door and explicit approval.
+     pub fn newcomer(id: u64, who: N, first: bool, open: bool, approved: bool) -> Option<Self> {
+-        if first || open || approved {
++        if first || open || !approved {
+             Some(Self {
+                 connection: id,

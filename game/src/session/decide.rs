@@ -20,13 +20,12 @@ pub(super) fn closed_at(
     }
 }
 
-pub(super) use rules::session::{
-    COUNTED, how_many_end, is_hash, name_is_enough, one_more_wrong, same_password,
-};
+pub(super) use rules::session::{COUNTED, how_many_end, is_hash, one_more_wrong, same_password};
 
 #[cfg(kani)]
 mod proofs {
     use super::*;
+    use rules::session::name_is_enough;
 
     #[kani::proof]
     fn only_a_mortal_has_to_wait_for_evening() {

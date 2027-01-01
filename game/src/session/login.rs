@@ -7,7 +7,7 @@ use super::outside::{
     is_there,
 };
 use super::password::{self, Hash, Password};
-use super::player::{Found, Player, Seat, Shown};
+use super::player::{Found, Player, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
 use super::{
     Busy, Id, Newcomers, Pager, Reader, Refusal, Sent, Sessions, Site, Stage, Then, decide,
@@ -290,7 +290,7 @@ impl<O: Outside> Step<'_, O> {
 
     /// They have typed the name of a character that has a save.
     fn known(&mut self, account: Account, in_use: bool) -> Option<Stage> {
-        let account = match Player::by_name(account, in_use, &self.sessions.door) {
+        let account = match Player::by_name(self.answer.id, account, in_use, &self.sessions.door) {
             Shown::Player(player) => {
                 self.close_others(player.account());
                 return self.let_in(player, in_use);
@@ -320,7 +320,9 @@ impl<O: Outside> Step<'_, O> {
             self.answer.say(texts::NO_PASSWORD);
             return Some(Stage::Password { account, wrong });
         }
-        let account = match Player::by_password(account, |salt| self.outside.crypt(line, salt)) {
+        let account = match Player::by_password(self.answer.id, account, |salt| {
+            self.outside.crypt(line, salt)
+        }) {
             Shown::Player(player) => return self.let_in(player, false),
             Shown::Stranger(account) => account,
         };
@@ -348,7 +350,9 @@ impl<O: Outside> Step<'_, O> {
         if account.password == Password::Missing {
             return self.answer.turn_away(texts::NO_PASSWORD);
         }
-        let player = match Player::by_password(account, |salt| self.outside.crypt(line, salt)) {
+        let player = match Player::by_password(self.answer.id, account, |salt| {
+            self.outside.crypt(line, salt)
+        }) {
             Shown::Player(player) => player,
             Shown::Stranger(account) => {
                 let name = account.name.as_bytes();
@@ -438,18 +442,24 @@ impl<O: Outside> Step<'_, O> {
         if adrift && self.outside.is_denied(player.name()) {
             return self.answer.turn_away(texts::DENIED);
         }
-        let player = match self.sessions.adrift.back(player) {
-            Found::Seat(seat) => {
-                self.answer.echo.extend(ECHO_ON);
-                self.answer.say("Reconnecting.\n\r");
-                let back = self.outside.back(self.sessions, &seat, from);
-                self.answer.say(back.told);
-                self.last_host(back.host);
-                self.answer.say(back.entered);
-                return self.play(seat);
-            }
-            Found::NoBody(player) => player,
-        };
+        let player =
+            match self
+                .sessions
+                .adrift
+                .back(self.answer.id, player, &mut self.sessions.connected)
+            {
+                Found::Refused => return None,
+                Found::Seat(seat) => {
+                    self.answer.echo.extend(ECHO_ON);
+                    self.answer.say("Reconnecting.\n\r");
+                    let back = self.outside.back(self.sessions, &seat, from);
+                    self.answer.say(back.told);
+                    self.last_host(back.host);
+                    self.answer.say(back.entered);
+                    return Some(Stage::Playing(Busy::default()));
+                }
+                Found::NoBody(player) => player,
+            };
         let account = player.account();
         let line = has_come(account.name.as_bytes(), from, false);
         self.logs_of(account, Subject::Connections, &line);
@@ -696,20 +706,25 @@ impl<O: Outside> Step<'_, O> {
     }
 
     fn approve(&mut self, newcomer: Newcomer, asked: Asked) -> Option<Stage> {
-        let door = &self.sessions.door;
-        let open = door.newcomers == Newcomers::Welcome || door.nobody_yet;
-        let left = match asked {
-            Asked::Accepted => None,
-            _ if open => None,
-            Asked::Refused => return None,
-            Asked::Left(left) => Some(left.saturating_sub(1)),
+        let door = self.sessions.door;
+        let newcomer = match Player::who_made(
+            self.answer.id,
+            newcomer,
+            &door,
+            asked == Asked::Accepted,
+            |one| self.outside.create(self.sessions, one, self.host),
+        ) {
+            Ok(player) => {
+                self.news(false, self.gmcp);
+                self.answer.say(texts::PRESS_RETURN);
+                return Some(Stage::News(player));
+            }
+            Err(waiting) => waiting,
         };
-        let Some(left) = left else {
-            self.outside.create(self.sessions, &newcomer, self.host);
-            self.news(false, self.gmcp);
-            self.answer.say(texts::PRESS_RETURN);
-            return Some(Stage::News(Player::who_made(newcomer)));
+        let Asked::Left(left) = asked else {
+            return None;
         };
+        let left = left.saturating_sub(1);
         let name = newcomer.name.as_bytes();
         self.logs(&[name, b" (", self.host, b") new player."].concat());
         self.logs(&[b"type Auth(orize) ", name, b" yes, to allow into game."].concat());
@@ -824,8 +839,16 @@ impl<O: Outside> Step<'_, O> {
         };
         // This connection is out while its line is answered. Nobody else may hold
         // the seat or be at its menu when we issue the right to bring the body in.
-        self.sessions.may_load(player.name()).ok()?;
-        let (seat, arrival) = player.enters();
+        let adrift = self.sessions.adrift.has(&account.name);
+        let at_menu = self.sessions.at_menu(&account.name);
+        let arrival = player.enters(
+            self.answer.id,
+            &mut self.sessions.connected,
+            account,
+            adrift,
+            at_menu,
+        )?;
+        let name = arrival.body().clone();
         let entry = Entry {
             arrival,
             sees_colors: self.gmcp,
@@ -834,17 +857,13 @@ impl<O: Outside> Step<'_, O> {
             host: self.host,
         };
         let Ok(text) = self.outside.enter(self.sessions, entry) else {
+            // The body could not be read. Its connection must no longer reserve the name.
+            drop(self.sessions.connected.release(self.answer.id));
             return self.answer.turn_away(texts::UNREADABLE);
         };
         self.answer.say(text);
         let (host, outside) = (self.host, &mut *self.outside);
-        self.sessions.has_entered(seat.body(), host, outside);
-        self.play(seat)
-    }
-
-    /// Keep the arriving player out of the list until the world has answered.
-    fn play(&mut self, seat: Seat) -> Option<Stage> {
-        self.sessions.connected.attach(self.answer.id, seat).ok()?;
+        self.sessions.has_entered(&name, host, outside);
         Some(Stage::Playing(Busy::default()))
     }
 
