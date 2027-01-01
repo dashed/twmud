@@ -126,7 +126,7 @@ have models of their own. `eqlist.d` has none, as nothing reads it.
 spock check spec                    # all but the slow ones (spock 0.18.0, and z3)
 spock check spec/supervisor.slow    # three runs of tw at full size, 10.7 million states
 
-spec/check-charts.sh                # each TLA+ model with everystate 0.4.6, and what each .cfg breaks
+spec/check-charts.sh                # each TLA+ model with everystate 0.4.6 and jq
 
 cd spec/login                                           # or one of them by hand
 everystate -config Login.cfg Login.tla                  # exit 0: every rule holds
@@ -138,6 +138,21 @@ everystate -config BrokenMasterPassword.cfg Login.tla   # exit 12, as do the oth
 Update it when adding or removing a check, or changing the rule a control breaks.
 `spec/check-charts.sh --list` names the designs and controls. Each model has its own folder.
 `Recording.cfg` is for comparing traces and `Chart.cfg` is for drawing the chart.
+
+Each progress claim has its own `PROPERTY Name` line in the design and a
+`StalledName.cfg` control. Keep the same specification and all the safety
+rules. Select just that property and set `Fault` to `"stallName"`. The runner
+checks this difference, then asks Everystate to finish the safety search
+before looking for a fair cycle. Its JSON must identify that property and
+give the looping trace (exit 13). Exit 12 is for the named safety controls.
+
+`Saving` assumes weak fairness for preparing a save, making a real attempt
+and reading it back twice. Withhold the second read and `EventuallyChecked`
+fails. Disable the attempt on a fresh draft and `FreshCanFinish` fails.
+`Custody` and `PickupMail` assume weak fairness for repair. Disable source
+cleanup or parcel collection in recovery, respectively, and `EventuallyOpen`
+fails. These faults disable a step. Weak fairness requires progress only
+while a step remains enabled.
 
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
