@@ -401,6 +401,10 @@ impl Life {
         position.number() <= Coded::from(Position::Stunned).number()
     }
 
+    fn after_door(&self, by: i32) -> i32 {
+        self.hit_points().saturating_sub(by.max(0)).max(0)
+    }
+
     /// What a change begins with. Whoever lies there only as the file of the monster has it is up
     /// with the first one, unless something else keeps them down.
     fn before(&self, body: Body) -> life::Life {
@@ -590,6 +594,15 @@ impl World {
     /// Hit points are lost: the death that comes of it, if it does.
     pub fn hurt(&mut self, who: CharacterId, by: i32) -> Option<Death> {
         self.live(who, |life, body| life.wounded(by, body))
+    }
+
+    /// Both kinds of door in `hurt_by_door` leave at least zero. A player
+    /// loaded standing can already have fewer. A wound of zero would
+    /// preserve that old injury and might even issue a death.
+    pub(crate) fn hurt_at_door(&mut self, who: CharacterId, by: i32) {
+        if let Some(is) = self.character(who) {
+            self.sets_hit_points(who, is.life().after_door(by));
+        }
     }
 
     /// The same change of position without a wound, as after a dark cloud or a tornado.
@@ -1153,6 +1166,18 @@ mod proofs {
             };
             (settled, sent)
         }
+    }
+
+    #[kani::proof]
+    fn a_door_leaves_at_least_zero() {
+        let saved: i32 = kani::any();
+        let by: i32 = kani::any();
+        let who = Life::from_save(saved, 0, Levels::default());
+        kani::cover!(saved < -10 && by == 20);
+        kani::cover!(saved > by && by == 5);
+        let left = who.after_door(by);
+        let expected = i64::from(saved) - i64::from(by).max(0);
+        assert_eq!(i64::from(left), expected.max(0));
     }
 
     #[kani::proof]
