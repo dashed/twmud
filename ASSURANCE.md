@@ -1401,18 +1401,24 @@ player who goes on changing, and may promise this and no more:
   `tw::runtime::DirLock`) uses the coordinated writer and distinguishes
   create-if-absent (`away::create`) from replacing an expected offline version
   (`away::write` / `away::change`), revalidating the actual on-disk bytes under
-  the directory lock even after a world reopens with no cached digest.
-  `rules::install::authority::only_current_draft_is_authorized` (with refutations
-  `ignoring_the_revision_is_noticed` and `trusting_an_unknown_disk_is_noticed`) and
-  step-by-step refinement against `spec/offline_authority.spock`
-  (`rules::install::authority::each_step_is_one_of_the_model`, refuted by
-  `trusting_an_unknown_disk_is_not_in_the_model`),
-  `spec/offline_authority.spock`, and
-  `install::reopened_world_rejects_stale_offline_save` verify this end to end.
-  Remaining recovery limits: the filesystem and OS directory-lock guarantees are
-  assumed; an unreadable or missing replacement source leaves durable data
-  unchanged until resolved; and an uncoordinated external modification outside
-  `tw`'s directory lock is outside the single-writer contract.
+  the directory lock even after a world reopens with no recorded revision.
+  Lean checks `rules::install::authority::only_current_draft_is_authorized`
+  on the translated Rust. In `reopen_uses_the_file` the adapter creates V1,
+  replaces it with V2 and reopens. Both drafts and the world now have
+  `Absent(0)`. Only the disk comparison distinguishes the refused V1 from
+  the accepted V2. `each_step_is_one_of_the_model` relates the enabled actions,
+  replies and states to the Lean transcription of `spec/offline_authority.spock`.
+  A retry uses the draft returned by `after_attempt`. An uncertain swap retires
+  that draft even if V2 survives. The refutations distinguish a failed read,
+  a different readable file trusted on restart, and a lost revision on retry.
+  On Linux, `install::reopened_world_rejects_stale_offline_save` traces actual
+  results, revisions and independent file reads, including two recoveries.
+  Four additional failure paths use the game writer on an in-memory disk.
+  Lean assumes a single offline name, an exclusive directory lock, correct
+  byte equality from the digest, faithful reads and swap classification,
+  fresh revisions without wraparound, and the reported flush guarantees.
+  The adapter models the file and world updates. The proof does not cover
+  the filesystem, concurrent external writers or the lock implementation.
   When players split the contents of a bag, Kani checks one step of the actual
   `keep_or_pass_on` operation for every 16-bit index. A bag already taken passes
   on its nearest remaining container. A missing parent or a failed append stops

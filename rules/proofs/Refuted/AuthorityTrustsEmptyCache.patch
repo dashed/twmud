@@ -1,0 +1,19 @@
+--- a/src/install/authority.rs
++++ b/src/install/authority.rs
+@@ -108,11 +108,14 @@
+         ) => {
+             player_absent
+                 && version == now
+-                && matches!(
++                && (matches!(
+                     (kind, disk),
+                     (OfflineKind::CreateIfAbsent, DiskState::Absent)
+                         | (OfflineKind::Replace, DiskState::MatchesExpected)
+-                )
++                ) || matches!(
++                    (version, kind, disk),
++                    (FileVersion::Absent(_), OfflineKind::Replace, DiskState::Different)
++                ))
+         }
+         _ => false,
+     }
