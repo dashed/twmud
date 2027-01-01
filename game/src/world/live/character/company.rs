@@ -184,7 +184,7 @@ impl World {
             Charm::While(mut effect) => {
                 effect.change.flags |= AffectFlags::CHARM.0.cast_signed();
                 let mut effects = self.effects_mut(who).ok_or(CannotFollow::Gone)?;
-                effects.begin(effect);
+                effects.begin_charm(effect);
                 // `MakeCharmed`: a monster does not hate its new leader any more. It may still fear them.
                 if self.character(who).is_some_and(|is| !is.is_player()) {
                     self.stops_feeling(Feeling::Hate, who, leader);

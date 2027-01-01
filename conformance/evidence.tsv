@@ -454,6 +454,9 @@ login	proof	kani	game::session::decide::proofs::a_name_is_enough_only_without_pa
 login	proof	kani	game::session::decide::proofs::only_a_mortal_has_to_wait_for_evening	proved	linux
 login	proof	kani	game::session::decide::proofs::the_third_wrong_password_ends_it	proved	linux
 login	proof	kani	game::session::decide::proofs::whoever_plays_ends_and_is_the_last_who_does	proved	linux
+login	proof	lean	rules::session::session_invariants	proved	linux
+login	proof	lean	rules::session::empty_hash_matching_is_noticed	refuted(rules::session::session_invariants)	linux
+login	proof	lean	rules::session::leaving_old_controller_is_noticed	refuted(rules::session::session_invariants)	linux
 login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
 login	refused	doc-tests of game	session::player::Seat - compile fail #2	ok	any
 login	refused	doc-tests of game	session::player::Arrival - compile fail #1	ok	any
@@ -620,6 +623,9 @@ life	live	suite	life::the_arena_gives_back_one_hit_point	ok	any
 life	live	suite	world::live::only_a_monster_vanishes_while_it_dies	ok	any
 life	live	suite	world::live::a_monster_that_vanishes_lets_go_of_everybody	ok	any
 life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
+life	proof	lean	rules::life::life_invariants	proved	linux
+life	proof	lean	rules::life::double_death_is_noticed	refuted(rules::life::life_invariants)	linux
+life	proof	lean	rules::life::wound_without_position_update_is_noticed	refuted(rules::life::life_invariants)	linux
 experience	proof	kani	rules::experience::proofs::levels_stay_in_order	proved	linux
 experience	proof	kani	rules::experience::proofs::an_average_is_between	proved	linux
 experience	proof	kani	rules::experience::proofs::a_gain_is_never_a_loss	proved	linux
@@ -929,6 +935,7 @@ effects	refused	doc-tests of game	world::live::character::causes::Causes - compi
 effects	refused	doc-tests of game	world::live::character::causes::Causes - compile fail #2	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Unbound - compile fail #1	ok	any
 effects	refused	doc-tests of game	world::live::character::causes::Unbound - compile fail #2	ok	any
+followers	refused	doc-tests of game	world::live::character::causes::EffectsMut<'_>::begin - compile fail #1	ok	any
 effects	refused	doc-tests of game	effects::cuts::Dispels - compile fail #1	ok	any
 effects	live	doc-tests of game	effects::cuts::Dispels #1	ok	any
 effects	refused	doc-tests of game	world::live::character::energy::Energy - compile fail #1	ok	any
@@ -972,6 +979,8 @@ effects	proof	kani	rules::effects::proofs::an_hour_too_few_is_noticed	refuted	li
 effects	proof	kani	rules::effects::proofs::a_day_ends_them_all	proved	linux
 effects	proof	kani	game::world::live::character::causes::proofs::each_flag_is_on_one_side	proved	linux
 effects	proof	kani	game::world::live::character::causes::proofs::the_eye_leaves_room_for_one_hit_point	proved	linux
+followers	proof	kani	game::world::live::character::causes::proofs::an_effect_cannot_charm_or_group_by_itself	proved	linux
+followers	proof	kani	game::world::live::character::causes::proofs::forgetting_to_strip_bonds_is_noticed	refuted	linux
 effects	proof	kani	rules::effects::proofs::a_skill_is_the_whole_sum	proved	linux
 effects	proof	kani	rules::effects::proofs::a_step_of_strength_has_one_back	proved	linux
 effects	proof	kani	rules::effects::proofs::whoever_is_armed_can_wield_it	proved	linux
@@ -1687,6 +1696,10 @@ abilities	model	spec/abilities.spock	bug_always_of_use	property(Monster::every_n
 abilities	proof	kani	game::monsters::abilities::choice::proofs::nothing_better_is_left	proved	linux
 abilities	proof	kani	game::monsters::abilities::choice::proofs::each_of_the_best_has_a_chance	proved	linux
 abilities	proof	kani	game::monsters::abilities::choice::proofs::only_what_is_of_use_has_merit	proved	linux
+abilities	refused	doc-tests of rules	merit::Merit - compile fail #1	ok	any
+abilities	proof	lean	rules::merit::merit_invariants	proved	linux
+abilities	proof	lean	rules::merit::zero_worth_merit_is_noticed	refuted(rules::merit::merit_invariants)	linux
+abilities	proof	lean	rules::merit::picking_non_max_merit_is_noticed	refuted(rules::merit::merit_invariants)	linux
 abilities	proof	kani	equal::ability::the_first_part_is_worth_as_much	proved	linux
 abilities	proof	kani	equal::ability::the_second_part_is_worth_as_much	proved	linux
 abilities	proof	kani	equal::ability::the_third_part_is_worth_as_much	proved	linux
@@ -1763,6 +1776,9 @@ zones	proof	kani	game::zones::clock::proofs::asking_twice_in_one_hour_is_noticed
 zones	proof	kani	game::zones::limit::proofs::a_monster_does_not_come_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::an_item_does_not_stay_over_the_limit	proved	linux
 zones	proof	kani	game::zones::limit::proofs::a_later_reset_does_not_bring_a_second_one	proved	linux
+zones	proof	lean	rules::zones::zone_invariants	proved	linux
+zones	proof	lean	rules::zones::monster_over_limit_is_noticed	refuted(rules::zones::zone_invariants)	linux
+zones	proof	lean	rules::zones::double_zone_timer_is_noticed	refuted(rules::zones::zone_invariants)	linux
 zones	proof	kani	game::zones::reset::proofs::resetting_a_door_changes_only_its_lock_and_closure	proved	linux
 zones	proof	kani	game::zones::reset::proofs::a_secret_door_shown_when_locked_is_noticed	refuted	linux
 zones	proof	kani	equal::loading::an_item_stays_after_the_same_draws	proved	linux
