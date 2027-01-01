@@ -95,7 +95,7 @@ inductive Alongside : Machine → Option Nat → model.install.Disk → Prop
         { files := [], live := none, tmp := none, mended := none,
           live_may := [none], tmp_may := [none], chances }
         none .init
-  | step {m told d ev m' told' d'} :
+  | step {m told d m' told' d'} {ev : Event} :
       Alongside m told d → ev.does m told m' told' →
       model.install.Disk.Steps d d' → Shows d' m' told' →
       Alongside m' told' d'
@@ -106,7 +106,7 @@ step, kill, power loss, or cleanup) is matched by a valid `spec/install.spock` p
 def EachStepIsOneOfTheModel : Prop :=
   ∀ m told d, Alongside m told d →
     Shows d m told ∧
-    ∀ ev m' told', ev.does m told m' told' →
+    ∀ (ev : Event) m' told', ev.does m told m' told' →
       ∃ d', model.install.Disk.Steps d d' ∧ Shows d' m' told'
 
 end rules.install
