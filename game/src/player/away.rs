@@ -81,20 +81,11 @@ impl Authority {
         }
     }
 
-    fn after_published(
-        &mut self,
-        version: FileVersion,
-        live_revision: Option<u64>,
-        digest: Option<Digest>,
-    ) {
-        self.draft = authority::after_attempt(
-            self.draft,
-            authority::Outcome::Published {
-                version,
-                live_revision,
-            },
-        );
-        if matches!(self.draft, authority::Draft::Offline { .. }) {
+    fn after_attempt(&mut self, outcome: authority::Outcome, digest: Option<Digest>) {
+        self.draft = authority::after_attempt(self.draft, outcome);
+        if matches!(outcome, authority::Outcome::Published { .. })
+            && matches!(self.draft, authority::Draft::Offline { .. })
+        {
             self.source = digest;
         }
     }
@@ -249,6 +240,15 @@ impl ToWrite {
         ToWrite(save, equipment)
     }
 
+    /// The world revision carried by an offline draft, including a returned
+    /// save. Equal revisions alone do not authorize a replacement.
+    pub fn offline_version(&self) -> Option<FileVersion> {
+        match self.1.authority()?.draft {
+            authority::Draft::Offline { version, .. } => Some(version),
+            authority::Draft::Live { .. } => None,
+        }
+    }
+
     /// The readable equipment list of this save, in its original bytes.
     pub fn write_equipment(&self, out: &mut impl std::io::Write) -> std::io::Result<()> {
         self.1.write(&self.save().items, out)
@@ -386,23 +386,37 @@ impl ToWrite {
             Err(why) => (self.after(&why, files), Err(why)),
         };
         let name = FileName::of(self.save().character.names.name.as_bytes());
-        if file == InFile::This {
-            let updated = found(world, self.save());
-            if let Some((version, live)) = updated
-                && done.is_err()
-            {
-                let digest = self.to_bytes().ok().as_deref().map(Digest::of);
-                if let Some(auth) = self.1.authority_mut() {
-                    auth.after_published(version, live, digest);
+        let outcome = match file {
+            InFile::Last => Some(authority::Outcome::Unchanged),
+            InFile::Unknown => {
+                if let Some(name) = &name {
+                    world.record_save_uncertain(name);
                 }
+                Some(authority::Outcome::Uncertain)
             }
-            if let Some(name) = name {
-                files.saved_equipment(&name, &self);
+            InFile::This => found(world, self.save()).map(|(version, live_revision)| {
+                authority::Outcome::Published {
+                    version,
+                    live_revision,
+                }
+            }),
+        };
+        if done.is_err()
+            && let Some(outcome) = outcome
+        {
+            let digest = if file == InFile::This {
+                self.to_bytes().ok().as_deref().map(Digest::of)
+            } else {
+                None
+            };
+            if let Some(auth) = self.1.authority_mut() {
+                auth.after_attempt(outcome, digest);
             }
-        } else if file == InFile::Unknown
+        }
+        if file == InFile::This
             && let Some(name) = name
         {
-            world.record_save_uncertain(&name);
+            files.saved_equipment(&name, &self);
         }
         done.map_err(|why| NotInstalled {
             save: Box::new(self),

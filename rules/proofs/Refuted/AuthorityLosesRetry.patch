@@ -1,0 +1,14 @@
+--- a/src/install/authority.rs
++++ b/src/install/authority.rs
+@@ -133,10 +133,7 @@
+                     None => revision,
+                 },
+             },
+-            Draft::Offline { .. } => Draft::Offline {
+-                version,
+-                kind: OfflineKind::Replace,
+-            },
++            Draft::Offline { .. } => draft,
+         },
+     }
+ }
