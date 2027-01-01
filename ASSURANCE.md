@@ -179,8 +179,10 @@ in [Lean](https://lean-lang.org): [Aeneas](https://github.com/AeneasVerif/aeneas
 crate to Lean on each run of CI, so the proof is of the code that is there and not of a copy.
 The pinned official Lean 4.36.0 independently compiles every positive proof from source, replays it
 through the official `leanchecker`, and exports the digest-bound clean outputs for isolated
-[slean](https://github.com/vjeux/slean) mutation shards (while `slean` also checks the clean build
-in parallel).
+mutation checks with the same compiler. [slean](https://github.com/vjeux/slean) checks the clean
+build in parallel. Setup checks the pinned Mathlib files again on every run. Only the root
+`.sum` written after verification is excluded. The `mathlib-contents` check repeats
+setup validation on a small fixture and requires a changed file to fail despite the receipt.
 
 **Spock keeps the design and the sequences**: who does what in which order, with every step that can
 come between. The theorem in Lean and the rule in Spock have the same name, so that one can be read
@@ -467,6 +469,13 @@ player who goes on changing, and may promise this and no more:
 - **Assumed:** what a disk does, as `rules/proofs/Claims/Install.lean` writes it down: what was flushed
   stays, and a folder whose flush has failed is flushed by the next one. Nobody deletes a character
   there, and there is no NAME.bak and no crash save.
+- **Progress in the models (L2).** In `spec/saving`, `EventuallyChecked` and
+  `FreshCanFinish` assume the caller eventually prepares and attempts the save
+  on a working store and performs both reads. In `spec/custody` and
+  `spec/pickup-mail`, `EventuallyOpen` assumes continuously enabled repairs
+  eventually run. Each chart has a stalled version for each claim. Everystate
+  must find the named failure with all safety rules intact. This leaves the
+  scheduling of real operations and the availability of the disk unproved.
 - **Shown, the files (L3):** the Rust writer and `tw` are killed before each operation, and fail in
   each. The recordings are behaviors of the model, and a wrong order is refused at the operation that
   is wrong. The C++ server goes on from what Rust has written, and Rust from what it has. It is killed
@@ -1003,6 +1012,12 @@ player who goes on changing, and may promise this and no more:
   at two adjacent carets. Changing the second match is caught. The paired input
   driver checks full lines, long lines, their division into reads and a repeat
   after a correction.
+  `commands::a_line_goes_the_same_way` compares the bytes kept by
+  `server::crash::LastLines` with the complete C++ `rl_dump` payload, including
+  on either side of the wrap. `commands::an_alias_that_leads_to_itself_ends`
+  compares multiple wraps. These drivers pass the argument of Vprint back
+  without substituting variables. The comparison ends before the Rust server
+  formats each entry for its crash report.
   Kani checks all 256 initial bytes for the three short commands. For each of
   those three it checks that the next byte belongs to the argument, for every
   nonzero byte. Losing the short form of Think is caught.
@@ -1374,15 +1389,24 @@ player who goes on changing, and may promise this and no more:
   `World::put` moves a thing between two players without anybody being saved.
 - **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
-  those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
-  driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
-  the choice (nothing better is left in a set of up to eleven, as many as the server allows), Lean
-  proves `rules::merit::merit_invariants` for ability tables of arbitrary length (zero-worth
-  rejection, global maximality, and fair tie indexing, with compile-fail on `Merit` and planted
-  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`), and Kani proves
-  that each thing in the table of spells and skills is worth as much as the C++ server says, within the
-  bounds of the pair `ability` above. The server's own table says what judges what. `Occasion::worth`
-  decides and `judging` looks up the numbers and the place. That both servers find the same there is
+  those are picked from. In `spec/abilities.spock`, Spock proves `any_table` for a table of any
+  size. `turn_by_turn` drives both servers. Generated monsters judge, pick and pay the same in both.
+  Kani checks that the choice leaves nothing better in a set of up to eleven, as many as
+  the server allows.
+  Lean proves `rules::merit::merit_invariants` for tables of any length. This covers zero-worth
+  rejection, the count of ties and global maximality, with a compile failure on `Merit` and
+  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`.
+  `rules::merit::best_at_in_order` compares the two Rust functions used by `choice::best`
+  with the list of all maximal positions in table order. `best_count` gives the length of
+  that list. `best_at` returns the position at the zero-based draw, or `None` exactly when
+  the draw is outside the list. With two equal abilities, draw 1 must select the second.
+  `always_taking_the_first_tie_is_noticed` catches a selector that sends every valid draw to
+  the first. Each tied entry has the same chance if the draw is uniform over the list.
+  The proof does not check the random number generator or how the table was built.
+  Kani proves that each thing in the table of spells and skills is worth as much as the
+  C++ server says, within the bounds of the pair `ability` above. The server's own table
+  says what judges what. `Occasion::worth` decides and `judging` looks up the numbers and
+  the place. That both servers find the same there is
   compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where only the levels decide a stun
   or pinch the server takes a power of e. Both games judge each skill at all 511 level differences
   with exactly enough movement. Kani uses the resulting scores wherever the C++ judge reaches the
