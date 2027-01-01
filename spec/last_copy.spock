@@ -6,8 +6,9 @@
 // `timeline::broken_libraries_are_caught_where_they_go_wrong`.
 //
 // One outstanding order, as in runner/src/timeline.rs. A member of the
-// original process group stands for any remaining child. An error in
-// checking the group ends the launcher's run, like the timeout below.
+// original process group stands for any remaining child. EINTR and
+// EPERM can delay the observation. The launcher waits within the same
+// deadline. Only a fresh ESRCH confirms that the group is absent.
 // This models a working socket. A lost connection can still leave
 // a process behind, in which case the same group check must fail.
 
@@ -30,6 +31,7 @@ type Fault =
     | DropsReply
     | IgnoresGroup
     | ClosesOnly
+    | AcceptsUnknown
 
 const FAULT: Fault;
 
@@ -42,6 +44,7 @@ struct Shutdown {
     // the first faulty library in the native comparison.
     mistaken: Bool,
     #took_order: Bool,
+    #confirmed: Bool,
 }
 
 impl Shutdown {
@@ -53,6 +56,7 @@ impl Shutdown {
                 member: false,
                 mistaken: wrong,
                 #took_order: false,
+                #confirmed: false,
             }
         }
     }
@@ -125,12 +129,31 @@ impl Shutdown {
         }
     }
 
+    // Permission to check a group may be lost even before its last
+    // member has left. A retry is internal until the next observation.
+    action uncertain(self) -> Shutdown {
+        require self.phase == Draining;
+        Self {
+            ..self,
+            phase: if FAULT == AcceptsUnknown { Restarted } else { Draining },
+        }
+    }
+
+    action refuse(self) -> Shutdown {
+        require self.phase == Draining;
+        Self {
+            ..self,
+            phase: Refused,
+        }
+    }
+
     action finish(self) -> Shutdown {
         require self.phase == Draining;
         let missing = FAULT == IgnoresGroup && self.order == Forked;
         Self {
             ..self,
             phase: if self.member && !missing { Refused } else { Restarted },
+            #confirmed: !self.member,
         }
     }
 
@@ -143,12 +166,14 @@ impl Shutdown {
             self.exit(),
             self.drain(),
             self.gone(),
+            self.uncertain(),
+            self.refuse(),
             self.finish(),
         }
     }
 
     fn safe_to_restart(self) -> Bool {
-        self.phase != Restarted || !self.member
+        self.phase != Restarted || (!self.member && self.#confirmed)
     }
 
     fn accounts_for_replies(self) -> Bool {
@@ -211,4 +236,12 @@ model bug_discarded_copy_runs {
     properties = [];
     const FAULT = ClosesOnly;
     expect = invariant(Shutdown::no_work_after_retirement);
+}
+
+model bug_restart_without_confirmation {
+    ..final_copy;
+    fairness = [];
+    properties = [];
+    const FAULT = AcceptsUnknown;
+    expect = invariant(Shutdown::safe_to_restart);
 }

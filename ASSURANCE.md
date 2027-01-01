@@ -1499,6 +1499,23 @@ player who goes on changing, and may promise this and no more:
   full disk, or while the disk refuses to remove the copy, which the log says; and if somebody else has it in
   an older save, as what they gave to the dead.
 
+### C2 One server to a directory
+
+The rewind launcher waits for the old process group after collecting
+its final copies. Only a check reporting no such group permits restart.
+An interrupted check or a permission error can be transient. The launcher
+uses the original five-second deadline and refuses to restart if it
+cannot confirm that the group is gone.
+
+`spec/last_copy.spock` checks that uncertainty gives no permission to
+restart and that shutdown concludes under fair progress of the checks
+and deadline. `bug_restart_without_confirmation` violates
+`Shutdown::safe_to_restart`. The test
+`timeline::tests::only_a_missing_group_allows_restart` supplies replies
+to the production wait loop. The Mac timeline comparison also holds an
+unannounced copy until the launcher reports waiting. The clock and the
+operating system's report of absence remain assumptions.
+
 ## Order
 
 1. The crate, the translation and the gate in CI, with A4 and the lists of A3: done.
