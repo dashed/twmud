@@ -114,8 +114,9 @@ impl World {
         self.away.live.get(&who).copied().unwrap_or(0)
     }
 
-    /// Current per-file publication state of a canonical player name.
-    pub(crate) fn file_save_version(&self, name: &FileName) -> FileVersion {
+    /// Publication state in this world only. An absent entry says nothing
+    /// about the file on disk, including just after startup.
+    pub fn file_save_version(&self, name: &FileName) -> FileVersion {
         match self.away.revisions.get(name.as_str().as_bytes()) {
             Some(&revision) => FileVersion::Revision(revision),
             None => FileVersion::Absent(self.away.floor),

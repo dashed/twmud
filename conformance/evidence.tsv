@@ -233,9 +233,12 @@ saves	proof	lean	rules::install::the_rest_is_finished	proved	linux
 saves	proof	lean	rules::install::always_answers	proved	linux
 saves	proof	lean	rules::install::what_is_read_stays	proved	linux
 saves	proof	lean	rules::install::each_step_is_one_of_the_model	proved	linux
+saves	proof	lean	rules::install::order::each_step_is_one_of_the_model	proved	linux
+saves	proof	lean	rules::install::order::successful_save	proved	linux
 saves	proof	lean	rules::things::what_is_met_is_listed	proved	linux
 saves	proof	lean	rules::install::a_name_before_the_bytes_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	linux
 saves	proof	lean	rules::install::a_name_before_the_bytes_is_not_in_the_model	refuted(rules::install::each_step_is_one_of_the_model)	linux
+saves	proof	lean	rules::install::order::flushing_before_swap_is_not_in_the_model	refuted(rules::install::order::each_step_is_one_of_the_model)	linux
 saves	proof	lean	rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	linux
 saves	proof	lean	rules::recovery::a_cut_save_that_is_taken_is_noticed	refuted(rules::install::the_rest_is_finished)	linux
 saves	proof	lean	rules::things::what_is_said_to_be_in_the_next_is_noticed	refuted(rules::things::what_is_met_is_listed)	linux
@@ -1440,9 +1443,13 @@ saves	proof	lean	rules::install::collection::each_attempt_keeps_its_cause	proved
 saves	proof	lean	rules::install::collection::swapping_the_two_causes_is_noticed	refuted(rules::install::collection::each_attempt_keeps_its_cause)	linux
 saves	proof	lean	rules::install::authority::only_current_draft_is_authorized	proved	linux
 saves	proof	lean	rules::install::authority::each_step_is_one_of_the_model	proved	linux
+saves	proof	lean	rules::install::authority::reopen_uses_the_file	proved	linux
 saves	proof	lean	rules::install::authority::ignoring_the_revision_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
 saves	proof	lean	rules::install::authority::trusting_an_unknown_disk_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
 saves	proof	lean	rules::install::authority::trusting_an_unknown_disk_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+saves	proof	lean	rules::install::authority::trusting_the_empty_cache_ignores_the_file	refuted(rules::install::authority::reopen_uses_the_file)	linux
+saves	proof	lean	rules::install::authority::trusting_the_empty_cache_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+saves	proof	lean	rules::install::authority::losing_the_returned_revision_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
 corpses	proof	lean	rules::install::handover::only_a_pending_pickup_can_continue	proved	linux
 corpses	proof	lean	rules::install::handover::retaining_a_released_source_is_noticed	refuted(rules::install::handover::only_a_pending_pickup_can_continue)	linux
 letters	proof	kani	game::player::saving::proofs::one_recipient_at_a_time	proved	linux

@@ -1,139 +1,162 @@
-// Offline player-save authority across world reopenings: a reopened world starts with no
-// cached digest for existing files on disk, so replacement must revalidate the actual on-disk
-// file under the directory lock rather than trusting an unknown/uncached digest.
+// Driven in neither server: C++ does not retain offline save drafts.
+// `install::reopened_world_rejects_stale_offline_save` checks the Rust writer
+// against trace_offline. Its fault cases also exercise the returned ToWrite.
 //
-// Driven in neither server: `install::reopened_world_rejects_stale_offline_save` checks the
-// real Rust production file adapter (`server::files::Files` under `tw::runtime::DirLock`) and
-// validates its trace against `trace_offline` here.
-//
-// Source: `rules::install::authority` and `game::player::away::ToWrite::is_current`.
+// One offline name, one world at a time, no change of name or external writer.
+// V1, V2, V3 distinguish whole files, independently of any world revision.
+// All fresh drafts take the current world revision, even a draft made from
+// old bytes. A retry instead keeps the authority that came back on failure.
+// A new attempt or reopening discards any draft the caller did not keep.
 
-// true: when the world has no cached digest (e.g. after reopen), blindly trust the draft as current.
-// false: always inspect the actual file on disk under the directory lock.
-const TRUST_UNKNOWN_DIGEST: Bool;
+const TRUST_EMPTY_CACHE: Bool;
 
 type DiskVersion =
     | Absent
     | V1
     | V2
     | V3
-    | Unreadable
+    | Unreadable;
 
-type CachedDigest =
-    | Unknown
-    | KnownV1
-    | KnownV2
-    | KnownV3
+type Reply =
+    | Idle
+    | Installed
+    | Refused
+    | Unchanged
+    | Published
+    | Uncertain;
 
-type OpKind =
-    | CreateIfAbsent
-    | Replace
+type Retry =
+    | NoRetry
+    | SameV2
+    | ReturnedV3
+    | RetiredV2;
 
 struct State {
-    // Current durable file on disk under the directory lock.
     disk: DiskVersion,
-    // Highest durable version ever published to disk (monotonic watermark).
     highest: Int,
-    // In-memory cached digest held by the current World (cleared to Unknown on reopen).
-    cached: CachedDigest,
-    // True if a stale replacement ever overwrote a newer durable version.
+    // A revision is recorded for this name, with no promise about the bytes.
+    cached: Bool,
     regressed: Bool,
+    reply: Reply,
+    retry: Retry,
 }
 
 impl State {
     action init() -> State {
-        State { disk: Absent, highest: 0, cached: Unknown, regressed: false, }
+        State {
+            disk: Absent,
+            highest: 0,
+            cached: false,
+            regressed: false,
+            reply: Idle,
+            retry: NoRetry,
+        }
     }
 
-    // Reopen the world (e.g. after server restart + recovery): durable disk stays intact,
-    // while the fresh World has no cached digest.
+    fn result(self, reply: Reply, retry: Retry) -> State {
+        State {
+            ..self,
+            reply: reply,
+            retry: retry,
+        }
+    }
+
+    fn publish(self, file: DiskVersion, number: Int) -> State {
+        State {
+            disk: file,
+            highest: if self.highest < number { number } else { self.highest },
+            cached: true,
+            regressed: self.regressed || self.highest > number,
+            reply: Installed,
+            retry: NoRetry,
+        }
+    }
+
     action reopen(self) -> State {
-        require (self.disk != Unreadable);
+        require self.disk != Unreadable;
         State {
-            ..self,
-            cached: Unknown,
+            ..self.result(Idle, NoRetry),
+            cached: false,
         }
     }
 
-    // Create a brand-new player file (V1) only when no file exists on disk.
     action create_v1(self) -> State {
-        if self.disk == Absent {
-            State { disk: V1, highest: 1, cached: KnownV1, regressed: self.regressed, }
-        } else {
-            self
-        }
+        if self.disk == Absent { self.publish(V1, 1) } else { self.result(Refused, NoRetry) }
     }
 
-    // Replace an existing player file with a draft built from V1 -> V2, or V2 -> V3,
-    // or a stale draft built from V1 -> V1 (re-writing V1 bytes).
     action replace_from_v1_to_v2(self) -> State {
-        let allowed = if TRUST_UNKNOWN_DIGEST && self.cached == Unknown {
-            true
-        } else {
-            self.disk == V1
-        };
-        if allowed {
-            let bad = self.highest > 2;
-            State {
-                disk: V2,
-                highest: if self.highest < 2 { 2 } else { self.highest },
-                cached: KnownV2,
-                regressed: self.regressed || bad,
-            }
-        } else {
-            self
-        }
+        if self.disk == V1 { self.publish(V2, 2) } else { self.result(Refused, NoRetry) }
     }
 
-    // A stale offline draft decoded from V1 attempts to overwrite the durable file.
     action replace_stale_v1(self) -> State {
-        let allowed = if TRUST_UNKNOWN_DIGEST && self.cached == Unknown {
-            true
+        // The negative control must first reach readable V2 after a reopen.
+        if self.disk == V1 || (TRUST_EMPTY_CACHE && !self.cached && self.disk == V2) {
+            self.publish(V1, 1)
         } else {
-            self.disk == V1
-        };
-        if allowed {
-            let bad = self.highest > 1;
-            State {
-                disk: V1,
-                highest: self.highest,
-                cached: KnownV1,
-                regressed: self.regressed || bad,
-            }
-        } else {
-            self
+            self.result(Refused, NoRetry)
         }
     }
 
-    // A current offline draft decoded from V2 updates the file to V3.
+    action replace_current_v2(self) -> State {
+        if self.disk == V2 { self.publish(V2, 2) } else { self.result(Refused, NoRetry) }
+    }
+
     action replace_from_v2_to_v3(self) -> State {
-        let allowed = if TRUST_UNKNOWN_DIGEST && self.cached == Unknown {
-            true
+        if self.disk == V2 {
+            self.publish(V3, 3)
+        } else if self.disk == Unreadable {
+            self.result(Refused, SameV2)
         } else {
-            self.disk == V2
-        };
-        if allowed {
-            State { disk: V3, highest: 3, cached: KnownV3, regressed: self.regressed, }
-        } else {
-            self
+            self.result(Refused, NoRetry)
         }
     }
 
-    // Disk becomes unreadable (e.g. permission or I/O error) and later recovers.
     action disk_unreadable(self) -> State {
-        require (self.disk == V2);
+        require self.disk == V2;
         State {
-            ..self,
+            ..self.result(Idle, NoRetry),
             disk: Unreadable,
         }
     }
 
     action disk_readable_v2(self) -> State {
-        require (self.disk == Unreadable);
+        require self.disk == Unreadable;
         State {
             ..self,
             disk: V2,
+            reply: Idle,
         }
+    }
+
+    // All four attempts are authorized to replace V2 by V3. The caller
+    // receives a failure and the same proposal, but not the same authority.
+    action fail_before(self) -> State {
+        require self.disk == V2;
+        self.result(Unchanged, SameV2)
+    }
+
+    action fail_after(self) -> State {
+        require self.disk == V2;
+        self.publish(V3, 3).result(Published, ReturnedV3)
+    }
+
+    // The writer cannot tell which file won. The independent reader can.
+    action uncertain_old(self) -> State {
+        require self.disk == V2;
+        State {
+            ..self.result(Uncertain, RetiredV2),
+            cached: true,
+        }
+    }
+
+    action uncertain_new(self) -> State {
+        require self.disk == V2;
+        self.publish(V3, 3).result(Uncertain, RetiredV2)
+    }
+
+    action retry(self) -> State {
+        require self.disk != Unreadable && self.retry != NoRetry;
+        if self.retry == RetiredV2 { self.result(Refused, NoRetry) } else { self.publish(V3, 3) }
     }
 
     action next(self) -> State {
@@ -142,21 +165,25 @@ impl State {
             self.create_v1(),
             self.replace_from_v1_to_v2(),
             self.replace_stale_v1(),
+            self.replace_current_v2(),
             self.replace_from_v2_to_v3(),
             self.disk_unreadable(),
             self.disk_readable_v2(),
+            self.fail_before(),
+            self.fail_after(),
+            self.uncertain_old(),
+            self.uncertain_new(),
+            self.retry(),
         }
     }
 
-    // A stale offline draft must never overwrite a newer durable player file,
-    // whether in the original world or after reopening a fresh world.
     fn never_overwrites_newer_with_stale(self) -> Bool {
         !self.regressed
     }
 }
 
 model fixed {
-    const TRUST_UNKNOWN_DIGEST = false;
+    const TRUST_EMPTY_CACHE = false;
     init = State::init;
     next = State::next;
     invariants = [State::never_overwrites_newer_with_stale,];
@@ -165,7 +192,7 @@ model fixed {
 
 model bug_trusts_unknown_digest {
     ..fixed;
-    const TRUST_UNKNOWN_DIGEST = true;
+    const TRUST_EMPTY_CACHE = true;
     expect = invariant(State::never_overwrites_newer_with_stale);
 }
 
