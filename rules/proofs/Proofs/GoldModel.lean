@@ -213,7 +213,7 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
           payer := none
           payee := some p }
         let g' : Game := { g with gold := gold', made := g.made + amount.val }
-        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, Int.ofNat_pos.mpr hpos, hfits, rfl⟩,
+        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, (by omega), hfits, rfl⟩,
           ⟨fun q => ?_, fun q n hn => ?_, fun q hq => ?_, by simp [s', g', shows.made], shows.destroyed⟩⟩
         · rw [shows_open_iff good shows q]
           have hqne : q.account ≠ Account.Outside reason := by simp [Purse.account]
@@ -285,7 +285,7 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
           payer := some p
           payee := none }
         let g' : Game := { g with gold := gold', destroyed := g.destroyed + amount.val }
-        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, Int.ofNat_pos.mpr hpos, hcan, rfl⟩,
+        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, (by omega), hcan, rfl⟩,
           ⟨fun q => ?_, fun q n hn => ?_, fun q hq => ?_, shows.made, by simp [s', g', shows.destroyed]⟩⟩
         · rw [shows_open_iff good shows q]
           have hqne : q.account ≠ Account.Outside reason := by simp [Purse.account]
@@ -371,7 +371,7 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
               · subst hxp; simp [s']
               · simp [s', Function.update_of_ne hxp]
             refine ⟨true, g, s', by simp [Game.does, hpay], good',
-              ⟨hinp, hinp, Int.ofNat_pos.mpr hpos, hcan, .inl rfl, rfl⟩,
+              ⟨hinp, hinp, (by omega), hcan, .inl rfl, rfl⟩,
               ⟨shows.is_open, fun x n hn => by rw [hsamefn]; exact shows.has x n hn,
                fun x hx => by rw [hsamefn]; exact shows.closed x hx, shows.made, shows.destroyed⟩⟩
           · have hneq : p ≠ q := fun h => hsame (by rw [h])
@@ -396,7 +396,7 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
                 payee := some q }
               let g' : Game := { g with gold := gold' }
               refine ⟨true, g', s', by simp [Game.does, hpay, g'], good',
-                ⟨hinp, hinq, Int.ofNat_pos.mpr hpos, hcan, .inr hfits, rfl⟩,
+                ⟨hinp, hinq, (by omega), hcan, .inr hfits, rfl⟩,
                 ⟨fun x => ?_, fun x n hn => ?_, fun x hx => ?_, shows.made, shows.destroyed⟩⟩
               · rw [shows_open_iff good shows x]
                 constructor
