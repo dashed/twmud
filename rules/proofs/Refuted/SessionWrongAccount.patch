@@ -1,0 +1,9 @@
+--- a/src/session/ownership/admission.rs
++++ b/src/session/ownership/admission.rs
+@@ -93,5 +93,5 @@
+     /// after a successful callback. A failed entry releases the reservation.
+     pub fn reserve(&mut self, id: u64, grant: Grant<N>, body: N) -> Result<(), N> {
+-        if grant.connection == id && grant.confirmed == body {
++        if grant.connection == id {
+             self.attach(id, body)
+         } else {

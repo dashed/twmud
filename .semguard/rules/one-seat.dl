@@ -3,31 +3,43 @@
 constructor(call). constructor(value).
 bad(F, File, Line) :- ref(F, "game::session::player::Player", K, File, Line), constructor(K),
   F != "game::session::player::Player::by_password", F != "game::session::player::Player::by_name",
-  F != "game::session::player::Player::who_made", F != "game::session::player::Seat::left".
+  F != "game::session::player::Player::who_made", F != "game::session::player::Returned::left".
+bad(F, File, Line) :- ref(F, "game::session::player::Returned", K, File, Line), constructor(K),
+  F != "game::session::player::Connected::return_to_menu".
 bad(F, File, Line) :- ref(F, "game::session::player::Seat", K, File, Line), constructor(K),
   F != "game::session::player::Arrival::issue", F != "game::session::player::Connected::release",
   F != "game::session::player::Connected::attach".
 bad(F, File, Line) :- ref(F, "game::session::player::Arrival", K, File, Line), constructor(K),
-  F != "game::session::player::Arrival::issue".
+  F != "game::session::player::Arrival::issue", F != "game::session::player::Player::enters".
 bad(F, File, Line) :- ref(F, "rules::session::ownership::Permit::issue", K, File, Line), K != "use",
-  F != "game::session::player::Arrival::issue".
+  F != "game::session::player::Arrival::issue", F != "rules::session::ownership::Links::enter".
 bad(F, File, Line) :- ref(F, "game::session::player::Arrival::issue", K, File, Line), K != "use",
-  F != "game::session::player::Player::enters", F != "game::session::player::Adrift::load_adrift".
+  F != "game::session::player::Adrift::load_adrift".
+% No unverified login can turn a grant into a seat or a right of entry.
+bad(F, File, Line) :- ref(F, "rules::session::ownership::admission::Grant::password", K, File, Line),
+  constructor(K), F != "game::session::player::Player::by_password".
+bad(F, File, Line) :- ref(F, "rules::session::ownership::admission::Grant::newcomer", K, File, Line),
+  constructor(K), F != "game::session::player::Player::who_made".
+bad(F, File, Line) :- changes(F, "enter", File, Line), within(F, "game::session::player"),
+  F != "game::session::player::Player::enters".
 % The private wrappers own the translated table and permit. Check direct
 % references too, including taking a function as a value.
 bad(F, File, Line) :- ref(F, T, K, File, Line), K != "method", K != "use",
   startsWith(T, "rules::session::ownership::"), !within(F, "rules::session::ownership"),
   !within(F, "game::session::player").
 allowed("attach", "game::session::player::Connected::attach").
-allowed("attach", "game::session::login::Step::play").
 allowed("attach", "game::session::Sessions::rename_seat").
+allowed("reserve", "game::session::player::Adrift::back").
+allowed("return_to_menu", "game::session::Sessions::finished").
+allowed("to_menu", "game::session::player::Connected::return_to_menu").
 allowed("release", "game::session::player::Connected::release").
 allowed("release", "game::session::Sessions::leave").
-allowed("release", "game::session::Sessions::finished").
+allowed("release", "game::session::login::Step::enter").
 allowed("release", "game::session::Sessions::rename_seat").
 allowed("spend", "game::session::player::Arrival::spent").
 allowed("enters", "game::session::login::Step::enter").
 allowed("by_name", "game::session::login::Step::known").
+allowed("by_name", "game::session::player::Player::by_name").
 allowed("by_password", "game::session::login::Step::password").
 allowed("by_password", "game::session::login::Step::take_over").
 allowed("who_made", "game::session::login::Step::approve").

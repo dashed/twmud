@@ -26,12 +26,12 @@ The caller supplies the saved hash and the result of crypt for that account. -/
 inductive Admission where
   | password (kept made : Slice U8)
   | byName (passwords hasPassword inUse : Bool)
-  | created
+  | created (first welcome approved : Bool)
 
 def Admission.granted : Admission → Prop
   | .password kept made => same_password kept made = ok true
   | .byName passwords has inUse => name_is_enough passwords has inUse = ok true
-  | .created => True
+  | .created first welcome approved => (first || welcome || approved) = true
 
 def Admission.valid : Admission → Prop
   | .password kept made =>
@@ -39,7 +39,7 @@ def Admission.valid : Admission → Prop
       ∀ i (hk : i < kept.val.length) (hm : i < made.val.length),
         i < 10 → kept.val[i] = made.val[i]
   | .byName passwords has inUse => passwords = false ∧ (has = true ∨ inUse = false)
-  | .created => True
+  | .created first welcome approved => first = true ∨ welcome = true ∨ approved = true
 
 def Holds (a : Names N) (s : Links N) (i : Nat) (k : List U8) : Prop :=
   (s.connected.has i).map a.key = some k

@@ -668,18 +668,28 @@ player who goes on changing, and may promise this and no more:
   the enclosing `Arrival` by value. Semguard's `one-seat` restricts the constructors and
   handovers. The planted Rust changes leave the old controller attached, take an unrelated
   seat on disconnect, or return an already spent arrival.
-- **Boundary.** The proof assumes case-insensitive name equality, faithful cloning, fresh Ids,
-  room for an insertion and no re-entrant change of owner during entry or reconnection.
-  It trusts `crypt` and the
-  private player's association of the login result with the correct account. The constructor
-  checks cover the password, explicit no-password mode and approved creation. Quitting to
-  the menu and a permitted rename carry that authority with the seat. The game still wires
-  those results to the table and handles menus, adrift seats, file selection and callbacks.
-  Excluding two independent issues of a permit for a live body relies on that wiring.
-  The generated login comparisons exercise it. The full set of Spock properties
-  about menu availability, saved characters and world membership remains outside this proof.
-- **Must fail:** an empty hash that matches, two connections with one body, the wrong
-  disconnect, and a second successful spend.
+- **Admission.** In `rules::session::ownership::admission`, Lean's `grants` checks the
+  password, explicit no-password mode and creation policies, including refusal. It also
+  checks the connection and account in the returned grant. `takes_only_its_own_grant`
+  compares a first reservation with a change of just one of these identities.
+  `controls_entry` checks every reservation, entry and return to the menu after each
+  history above. The game passes the account reread for entry or the actual adrift seat
+  on reconnect. The Rust compiler rejects both keeping a copy of the grant and using it
+  again after release. A successful entry reserves the name before world callbacks. An occupied
+  name cannot get another permit. A reconnect reserves without receiving any permit.
+  `returns_to_play` checks that a second quit returns nothing and that the first grant
+  still permits re-entry and one spend, including after a change of spelling.
+- **Boundary.** The proof assumes case-insensitive name equality, faithful cloning, fresh
+  Ids and room for insertion. It trusts `crypt`, the file and password inputs for each
+  account, and the creation and occupancy observations at the call. The actual session
+  code still handles the menu, adrift storage, rename, release after a failed load and
+  callback order. In particular it relies on a disconnect or quit callback never loading
+  the departing body before it becomes adrift or reaches the menu. The generated login
+  comparisons exercise this wiring. The proof does not cover all Spock properties of
+  saved characters, menus and world membership.
+- **Must fail.** The mutations accept an empty hash or a refused creation, ignore the
+  account or connection, allow two controllers or a second arrival, disconnect the wrong
+  player, lose the grant on quit, or spend a permit twice.
 - **Done when:** the theorem of `spec/session.spock` is proved of the code.
 
 ### A9 What a player types is text, and never a code

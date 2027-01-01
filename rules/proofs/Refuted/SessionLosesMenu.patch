@@ -1,0 +1,12 @@
+--- a/src/session/ownership/admission.rs
++++ b/src/session/ownership/admission.rs
+@@ -82,8 +82,5 @@
+     pub fn to_menu(&mut self, id: u64) -> Option<Grant<N>> {
+         match self.release(id) {
+-            Some(confirmed) => Some(Grant {
+-                connection: id,
+-                confirmed,
+-            }),
++            Some(_) => None,
+             None => None,
+         }

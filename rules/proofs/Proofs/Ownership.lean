@@ -8,22 +8,19 @@ open rules.table (Table answer)
 
 variable {N : Type} {a : Names N} {s : Links N}
 
-private theorem authorized {g : Admission} (h : g.granted) : g.valid := by
+theorem Admission.authorized (g : Admission) : g.granted ↔ g.valid := by
   cases g with
-  | created => trivial
+  | created first welcome approved =>
+    simp [Admission.granted, Admission.valid, or_assoc]
   | password kept made =>
     obtain ⟨r, hr, correct⟩ := answer (session_invariants.2.2.1 kept made)
-    unfold Admission.granted at h
-    rw [h] at hr
-    exact correct.mp (Result.ok_injective hr).symm
+    simpa [Admission.granted, Admission.valid, hr] using correct
   | byName p has used =>
-    change name_is_enough p has used = ok true at h
-    rw [session_invariants.2.2.2.1] at h
-    cases p <;> cases has <;> cases used <;> simp_all [Admission.valid]
+    simp [Admission.granted, Admission.valid, session_invariants.2.2.2.1]
 
 private theorem may_issue {o : Origin} (h : o.allowed) : o.valid := by
   cases o with
-  | player g => exact authorized h
+  | player g => exact g.authorized.mp h
   | load world menu =>
     change may_load world menu = ok (.Ok ()) at h
     rw [session_invariants.2.2.2.2.2.2.1] at h
@@ -233,7 +230,7 @@ private theorem invariant {old : Owners N} (h : History a s old) :
     · intro j who grant has
       by_cases this : j = i.val
       · simp [replaceAt, this] at has
-        exact has.2 ▸ authorized checked
+        exact has.2 ▸ g.authorized.mp checked
       · exact ih.2.2 _ _ _ (by simpa [replaceAt, this] using has)
   | @refused s old t i n returned _ room step ih =>
     obtain ⟨r, found, result, what⟩ := attaches ih.1 i n room

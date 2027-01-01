@@ -68,7 +68,7 @@ use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};
 use crate::channels::entry::{self, Gods, Subject};
 use crate::world::template::Notice;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
-use player::{Adrift, Connected, Player};
+use player::{Adrift, Connected, Player, Returned};
 use rooms::{Replaced, RoomText};
 use texts::{MENU, MORE};
 
@@ -550,7 +550,7 @@ impl Sessions {
         let at_menu = stage.at_menu().map(|player| player.name().clone());
         let (stage, heard) = match stage {
             Stage::Playing(busy) => {
-                let Some(body) = self.body_of(id) else {
+                let Some(body) = self.connected.body(id) else {
                     return Heard::Done(answer.finish(true));
                 };
                 let (busy, heard) = playing(body, busy, line, &mut answer, outside);
@@ -681,15 +681,18 @@ impl Sessions {
     /// `load player` asks this before reading a file. Whoever is already here hears of
     /// the attempt even when their file cannot be read.
     pub fn may_load(&self, body: &Name) -> Result<(), CannotLoad> {
-        let in_world = self.adrift.has(body) || self.controller(body).is_some();
-        let at_menu = self.all.values().any(|one| {
+        let in_world = self.adrift.has(body) || self.connected.controller(body).is_some();
+        rules::session::may_load(in_world, self.at_menu(body)).map_err(|refusal| match refusal {
+            rules::session::LoadRefusal::IsInTheWorld => CannotLoad::IsInTheWorld,
+            rules::session::LoadRefusal::IsAtTheMenu => CannotLoad::IsAtTheMenu,
+        })
+    }
+
+    fn at_menu(&self, body: &Name) -> bool {
+        self.all.values().any(|one| {
             one.stage
                 .at_menu()
                 .is_some_and(|player| player.name() == body)
-        });
-        rules::session::may_load(in_world, at_menu).map_err(|refusal| match refusal {
-            rules::session::LoadRefusal::IsInTheWorld => CannotLoad::IsInTheWorld,
-            rules::session::LoadRefusal::IsAtTheMenu => CannotLoad::IsAtTheMenu,
         })
     }
 
@@ -704,7 +707,7 @@ impl Sessions {
     pub(crate) fn proposed_name<E>(&self, body: &Name, new: &[u8]) -> Result<Name, NotRenamed<E>> {
         let new = Name::typed(new).ok_or(NotRenamed::NotAName)?.capital();
         let same = *body == new;
-        let in_use = self.users(&new).next().is_some();
+        let in_use = self.users(&new).next().is_some() || self.connected.controller(&new).is_some();
         let adrift = self.adrift.has(&new);
         if !rules::session::may_rename(same, in_use, adrift) {
             return Err(NotRenamed::Taken);
@@ -822,12 +825,16 @@ impl Sessions {
     }
 
     /// The body has left the world. Take its one seat, wherever it was.
-    fn finished(&mut self, body: &Name) -> Option<(Id, Session, Seat)> {
+    fn finished(&mut self, body: &Name) -> Option<(Id, Session, Returned)> {
         if self.adrift.gone(body) {
             return None;
         }
         let to = self.controller(body)?;
-        Some((to, self.all.remove(&to)?, self.connected.release(to)?))
+        Some((
+            to,
+            self.all.remove(&to)?,
+            self.connected.return_to_menu(to)?,
+        ))
     }
 
     /// The player is already saved and gone. The connection ends without a menu.
@@ -1097,9 +1104,12 @@ impl Sessions {
             })
     }
 
-    /// The connection that controls this body.
+    /// During entry the name is already reserved against a second load. The connection
+    /// is visible to the rest of the game only once the world has answered.
     pub fn controller(&self, body: &Name) -> Option<Id> {
-        self.connected.controller(body)
+        self.connected
+            .controller(body)
+            .filter(|id| self.all.contains_key(id))
     }
 
     /// The bodies in the world, each with the connection that controls it.
@@ -1114,6 +1124,7 @@ impl Sessions {
 
     /// The body that a connection controls.
     pub fn body_of(&self, id: Id) -> Option<&Name> {
+        self.all.get(&id)?;
         self.connected.body(id)
     }
 
