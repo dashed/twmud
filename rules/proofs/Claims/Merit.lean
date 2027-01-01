@@ -2,8 +2,7 @@ import Rules.Funs
 open Aeneas Aeneas.Std Result WP
 
 /-! B19: Monster ability merit construction rejects non-positive worth, and `best_count` / `best_at`
-select only globally maximal abilities with complete fair tie indexing for ability tables of any
-length. -/
+count and index the maximal abilities in table order for tables of any length. -/
 
 namespace rules.merit
 
@@ -49,5 +48,25 @@ def MeritInvariants : Prop :=
       | some idx =>
           ∃ (h : idx.val < merits.val.length),
             ∀ j (hj : j < merits.val.length), ¬ better merits.val[j] merits.val[idx.val] ⦄)
+
+local instance (a b : Merit) : Decidable (better a b) := by
+  unfold better
+  infer_instance
+
+/-- All positions for which no entry is better, in table order. Equal entries retain their
+distinct positions. This definition uses neither the Rust comparison nor its choice of a top. -/
+def maximalIndices (table : List Merit) : List Nat :=
+  table.findIdxs fun m => table.all fun other => decide (¬ better other m)
+
+/-- The count is the length of the ordered list. Every zero-based draw gets exactly that
+position in the list, with no answer precisely for out-of-range draws. This makes no assumption
+about which draws a random number generator produces. -/
+def BestAtInOrder : Prop :=
+  ∀ (merits : Slice Merit) (nth : Std.Usize),
+    best_count merits ⦃ count =>
+      count.val = (maximalIndices merits.val).length ∧
+      best_at merits nth ⦃ r =>
+        r.map (fun i => i.val) = (maximalIndices merits.val)[nth.val]? ∧
+        (r = none ↔ count.val ≤ nth.val) ⦄ ⦄
 
 end rules.merit
