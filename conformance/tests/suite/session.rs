@@ -2615,7 +2615,9 @@ fn both_control_bodies_as_the_spec_says() {
                 "Game::ask_for_a_name_of_somebody",
                 &["free", "world"],
             ),
+            agrees("unreadable_rust"),
         ]);
+    walks.assert_often("--unreadable zorbane", 100, &["failed_entry", "load"]);
     for server in ["--cpp", "--rust"] {
         let one = format!("{server} zorbane");
         walks.assert_often(&one, 20, &["take_the_body", "take_the_name", "delete"]);
