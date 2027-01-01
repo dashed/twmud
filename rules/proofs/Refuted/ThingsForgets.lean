@@ -145,13 +145,12 @@ theorem who_forgets_what_is_inside_is_not_in_the_model : ¬ EachStepIsOneOfTheMo
       obtain ⟨m2, a2, _, sh2⟩ := walk (by simp) a1 (by simp [Things.does, did2])
       obtain ⟨m3, _, his3, sh3⟩ := walk (by simp) a2 (by simp [Things.does, removed, hne_gone])
       -- `b` was inside `a` in `m2`, so `(b, a) ∈ m2.counted`, hence `m2.end_ a m3` removes `b` from `m3.there`.
-      have hba_in : (b, a) ∈ m2.inside := (sh2.inside b a).mpr (by
-        rw [whole2.says.place b, moved.hold]; simp)
       have hba_cnt : (b, a) ∈ m2.counted := (sh2.counted b a).mpr ⟨ne, s2.within.hold,
         whole2.says.place, .over (by rw [moved.hold]; simp) (.here a)⟩
       rcases his3 with ⟨_, _, rfl⟩
       have hb_not_there : b ∉ ((m2.out a).ended a).there := by
-        simp only [model.places.State.ended, model.places.State.out, Set.mem_setOf_eq, not_and, not_not]
+        simp only [model.places.State.ended, model.places.State.out, model.places.State.part_of,
+          Set.mem_ofPred_eq, not_and, not_not]
         intro _
         refine .inr ⟨hba_cnt, fun ⟨_, haa⟩ => ?_⟩
         exact ((sh2.counted a a).mp haa).1 rfl

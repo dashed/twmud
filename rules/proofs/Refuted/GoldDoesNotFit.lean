@@ -120,6 +120,7 @@ theorem a_purse_too_small_is_not_in_the_model : ¬ EachStepIsOneOfTheModel := by
         rw [hshows1.has p nv hm1, hnv0]
     unfold model.gold.State.fits model.gold.MOST at hfits
     rw [hsp] at hfits
-    simp [much] at hfits
+    have hbad : (4294967295 : Int) ≤ 2 ^ 31 - 1 := by simpa [much] using hfits
+    omega
 
 end rules.gold

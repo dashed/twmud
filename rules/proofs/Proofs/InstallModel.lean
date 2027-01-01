@@ -147,13 +147,13 @@ private theorem step_begun {d : MDisk} {m m' : Machine} {told : Option Nat} {fil
   have hwhole2 : ∀ x, x ∈ d2.whole ↔ ∃ n f, x = n + 1 ∧ m'.files[n]? = some f ∧ f.whole = true := by
     intro x
     rw [hfiles]
-    simpa [d2, d1, hcount] using append_mem_pred (pred := File.whole) shows.whole x
+    simpa [d2, d1, hcount] using append_mem_pred (file := file) (pred := File.whole) shows.whole x
   cases hfl : file.flushed
   · refine ⟨d2, Relation.ReflTransGen.tail (Relation.ReflTransGen.single s1) s2,
       ⟨by simp [d2, d1, hfiles, shows.count], by rw [hlive]; exact shows.live, shows.told,
        fun x => by rw [hmay]; exact shows.live_may x, hwhole2, fun x => ?_⟩⟩
     rw [hfiles]
-    simpa [d2, d1, hfl] using append_mem_pred (pred := File.flushed) shows.flushed x
+    simpa [d2, d1, hfl] using append_mem_pred (file := file) (pred := File.flushed) shows.flushed x
   · have hw : file.whole = true := hfw hfl
     let d3 : MDisk := { d2 with flushed := insert d1.count d2.flushed }
     have hmem : d2.count ∈ d2.whole := by simp [d2, hw]
@@ -162,7 +162,7 @@ private theorem step_begun {d : MDisk} {m m' : Machine} {told : Option Nat} {fil
       ⟨by simp [d3, d2, d1, hfiles, shows.count], by rw [hlive]; exact shows.live, shows.told,
        fun x => by rw [hmay]; exact shows.live_may x, hwhole2, fun x => ?_⟩⟩
     rw [hfiles]
-    simpa [d3, d2, d1, hcount, hfl] using append_mem_pred (pred := File.flushed) shows.flushed x
+    simpa [d3, d2, d1, hcount, hfl] using append_mem_pred (file := file) (pred := File.flushed) shows.flushed x
 
 private theorem step_flushed_file {d : MDisk} {m : Machine} {told : Option Nat} {save : List U8}
     (shows : Shows d m told) :
@@ -172,7 +172,7 @@ private theorem step_flushed_file {d : MDisk} {m : Machine} {told : Option Nat} 
       whole := insert (d.count + 1) d.whole
       flushed := insert (d.count + 1) d.flushed }
     model.install.Disk.Steps d d3 ∧
-    d3.count = m.files.length + 1 ∧
+    d.count + 1 = m.files.length + 1 ∧
     d3.count ∈ d3.flushed ∧
     (∀ x, x ∈ d3.whole ↔ ∃ n f, x = n + 1 ∧ (m.files ++ [file])[n]? = some f ∧ f.whole = true) ∧
     (∀ x, x ∈ d3.flushed ↔ ∃ n f, x = n + 1 ∧ (m.files ++ [file])[n]? = some f ∧ f.flushed = true) := by
@@ -204,6 +204,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
     rcases hdoes with ⟨hok, rfl⟩ | ⟨why, herr, rfl⟩
     · rw [hok] at hleaves
       have hleft := (of_ok hleaves).1
+      dsimp only at hleft
       cases hleft with
       | begun _ _ _ well _ _ _ =>
         obtain ⟨_, _, hcontra⟩ := well; cases hcontra
@@ -218,13 +219,14 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         have s4 : model.install.Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
         have s5 : model.install.Disk.Step d4 d5 := by simpa [d5] using model.install.Disk.Step.flush_folder d4 true
         refine ⟨d5, Relation.ReflTransGen.tail (Relation.ReflTransGen.tail s123 s4) s5,
-          ⟨by simp [d5, d4, hcnt, hfiles], by simp [d5, d4, hcnt, hlive, encode],
-           by simp [d5, d4, hcnt, hlive, encode], fun x => ?_, by rw [hfiles]; exact hwh,
+          ⟨by simp [d5, d4, d3, hcnt, hfiles], by simp [d5, d4, d3, hcnt, hlive, encode],
+           by simp [d5, d4, d3, hcnt, hlive, encode], fun x => ?_, by rw [hfiles]; exact hwh,
            by rw [hfiles]; exact hfl⟩⟩
-        simp [d5, d4, hcnt, hmay, encode, eq_comm]
+        simp [d5, d4, d3, hcnt, hmay, encode, eq_comm]
     · rw [herr] at hleaves hfw_spec
       have hleft := (of_ok hleaves).1
       have hfw := of_ok hfw_spec
+      dsimp only at hleft hfw
       cases hleft with
       | nothing _ hfiles hlive hmay =>
         refine ⟨d, .refl, ⟨by rw [hfiles]; exact shows.count, by rw [hlive]; exact shows.live,
@@ -242,7 +244,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         let d4 : MDisk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
         have s4 : model.install.Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
         refine ⟨d4, Relation.ReflTransGen.tail s123 s4,
-          ⟨by simp [d4, hcnt, hfiles], by simp [d4, hcnt, hlive, encode], shows.told,
+          ⟨by simp [d4, d3, hcnt, hfiles], by simp [d4, d3, hcnt, hlive, encode], shows.told,
            fun x => ?_, by rw [hfiles]; exact hwh, by rw [hfiles]; exact hfl⟩⟩
         simp only [d4, d3, hcnt, hmay, Set.mem_insert_iff, List.mem_cons, shows.live_may x]
         constructor
@@ -263,9 +265,9 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         have s4 : model.install.Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
         have s5 : model.install.Disk.Step d4 d5 := by simpa [d5] using model.install.Disk.Step.flush_folder d4 false
         refine ⟨d5, Relation.ReflTransGen.tail (Relation.ReflTransGen.tail s123 s4) s5,
-          ⟨by simp [d5, d4, hcnt, hfiles], by simp [d5, d4, hcnt, hlive, encode], shows.told,
+          ⟨by simp [d5, d4, d3, hcnt, hfiles], by simp [d5, d4, d3, hcnt, hlive, encode], shows.told,
            fun x => ?_, by rw [hfiles]; exact hwh, by rw [hfiles]; exact hfl⟩⟩
-        simp [d5, d4, hcnt, hmay, encode, eq_comm]
+        simp [d5, d4, d3, hcnt, hmay, encode, eq_comm]
   | stops after =>
     rcases hdoes with ⟨hstops, rfl, rfl⟩
     cases hstops with
@@ -283,7 +285,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         simp only [List.get_eq_getElem, hfn] at hrel
         exact ⟨n, files[n], rfl, List.getElem?_eq_getElem hn', hrel.2.1 hfl⟩
       have hwh_sub : ∀ x, x ∈ whole' → x ∈ d.whole := by
-        intro x ⟨n, f, rfl, hf, hwh⟩
+        rintro x ⟨n, f, rfl, hf, hwh⟩
         obtain ⟨hn', hfn'⟩ := List.getElem?_eq_some_iff.mp hf
         have hn : n < m.files.length := hleft.length_eq.symm ▸ hn'
         have hrel := (List.forall₂_iff_get.mp hleft).2 n hn hn'
@@ -293,7 +295,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
       refine ⟨d', Relation.ReflTransGen.single (.lose_power d (encode live) whole' hlive_in hfl_sub hwh_sub),
         ⟨shows.count.trans hleft.length_eq, rfl, shows.told, fun x => ?_, fun x => Iff.rfl, fun x => ?_⟩⟩
       · simp [d', eq_comm]
-      · simp only [d', whole', Set.mem_setOf_eq]
+      · simp only [d', whole', Set.mem_ofPred_eq]
         constructor
         · rintro ⟨n, f, rfl, hf, hwh⟩
           obtain ⟨hn', hfn'⟩ := List.getElem?_eq_some_iff.mp hf
