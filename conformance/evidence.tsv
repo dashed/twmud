@@ -2575,6 +2575,7 @@ checkers	live	prove-lean.sh	axiom	ok	linux
 checkers	live	prove-lean.sh	condition	ok	linux
 checkers	live	prove-lean.sh	foreign	ok	linux
 checkers	live	prove-lean.sh	harmless	ok	linux
+checkers	live	prove-lean.sh	mathlib-contents	ok	linux
 checkers	live	prove-lean.sh	missing	ok	linux
 checkers	live	prove-lean.sh	missing-artifact	ok	linux
 checkers	live	prove-lean.sh	official-rules	ok	linux

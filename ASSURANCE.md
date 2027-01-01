@@ -179,8 +179,10 @@ in [Lean](https://lean-lang.org): [Aeneas](https://github.com/AeneasVerif/aeneas
 crate to Lean on each run of CI, so the proof is of the code that is there and not of a copy.
 The pinned official Lean 4.36.0 independently compiles every positive proof from source, replays it
 through the official `leanchecker`, and exports the digest-bound clean outputs for isolated
-[slean](https://github.com/vjeux/slean) mutation shards (while `slean` also checks the clean build
-in parallel).
+mutation checks with the same compiler. [slean](https://github.com/vjeux/slean) checks the clean
+build in parallel. Setup checks the pinned Mathlib files again on every run. Only the root
+`.sum` written after verification is excluded. The `mathlib-contents` check repeats
+setup validation on a small fixture and requires a changed file to fail despite the receipt.
 
 **Spock keeps the design and the sequences**: who does what in which order, with every step that can
 come between. The theorem in Lean and the rule in Spock have the same name, so that one can be read
