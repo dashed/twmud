@@ -19,6 +19,6 @@ theorem accepting_another_account_is_noticed : ¬ TakesOnlyItsOwnGrant := by
       (by simp [Admission.valid]) (by simp [pair])
   simp [Links.reserve] at right wrong
   rw [right] at wrong
-  cases wrong
+  cases Result.ok_injective wrong
 
 end rules.session.ownership.admission
