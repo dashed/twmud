@@ -361,9 +361,9 @@ fn a_claim_too_many_is_noticed() {
             "B19: review: unreviewed owner, C++ coverage or goal",
         ),
         (
-            "| `login` | L3 | L4 part | L5 | 4 |",
-            "| `login` | L3 | L4 | L5 | 4 |",
-            "A8: review: still open",
+            "| `telling` | L3 part | L4 part | L5 | 4 |",
+            "| `telling` | L3 part | L4 | L5 | 4 |",
+            "A9: review: still open",
         ),
         (
             "| `life` | L3 part | L4 part | L5 | 3 |",
@@ -384,6 +384,21 @@ fn a_claim_too_many_is_noticed() {
         let wrong = changed(from, to);
         assert!(wrong.iter().any(|w| w.starts_with(why)), "{to}: {wrong:?}");
     }
+    // A8 must also fail if the review still lists the earlier ownership gap.
+    let old = limits::CURRENT
+        .lines()
+        .find(|line| line.starts_with("A8\t"))
+        .unwrap();
+    let (claims, _) = old.rsplit_once('\t').unwrap();
+    let open = format!("{claims}\tthe complete sequence of admission and takeover");
+    let review = limits::CURRENT.replace(old, &open);
+    let wrong = checked(&text, &review, &evidence).err().unwrap_or_default();
+    assert!(
+        wrong
+            .iter()
+            .any(|why| why.starts_with("A8: review: still open")),
+        "{wrong:?}"
+    );
     // Evidence from a neighbour with the same capability or a different outcome
     // of the very same check cannot be substituted for what the review names.
     for (id, name) in [
@@ -391,6 +406,16 @@ fn a_claim_too_many_is_noticed() {
         ("A1", "saved::a_character_is_read_exactly"),
         ("A1", "saved::the_cpp_server_reads_what_we_write"),
         ("A3", "places::everything_is_where_it_is_in_the_server"),
+        ("A8", "login::logins_conform"),
+        ("A8", "session::logins_go_the_same_way"),
+        ("A8", "session::both_control_bodies_as_the_spec_says"),
+        ("A8", "session::without_passwords_a_name_is_enough"),
+        ("A8", "rules::session::ownership::seats::session_control"),
+        (
+            "A8",
+            "rules::session::ownership::seats::leaving_the_old_controller_on_discard_is_noticed",
+        ),
+        ("A8", "session::player::Seat - compile fail #1"),
         (
             "A11",
             "savefile::read::a_text_that_goes_on_for_ever_is_noticed",

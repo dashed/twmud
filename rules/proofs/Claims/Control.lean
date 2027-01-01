@@ -101,4 +101,16 @@ def EverySession : Prop := ∀ N (a : Names N),
         Seats.body a.same a.copy s i = ok old ∧ Seats.body a.same a.copy t i = ok none ∧
         ∀ j, j ≠ i → Seats.body a.same a.copy t j = Seats.body a.same a.copy s j)
 
+/-- Full session control and one-use arrival safety across arbitrary histories:
+every property of `EverySession`, plus direct single-controller uniqueness across
+distinct connections and direct purge/discard clearance without disturbing other seats. -/
+def SessionControl : Prop :=
+  EverySession ∧
+  ∀ N (a : Names N) s tickets log, Run a s tickets log →
+    (∀ i j n1 n2, Seats.body a.same a.copy s i = ok (some n1) →
+      Seats.body a.same a.copy s j = ok (some n2) → a.key n1 = a.key n2 → i = j) ∧
+    (∀ i, ∃ old t, Seats.discard a.same a.copy s i = ok (old, t) ∧
+      Seats.body a.same a.copy s i = ok old ∧ Seats.body a.same a.copy t i = ok none ∧
+      ∀ j, j ≠ i → Seats.body a.same a.copy t j = Seats.body a.same a.copy s j)
+
 end rules.session.ownership.seats

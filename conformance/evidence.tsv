@@ -472,6 +472,7 @@ login	proof	lean	rules::session::ownership::admission::takes_only_its_own_grant	
 login	proof	lean	rules::session::ownership::seats::one_live_seat	proved	linux
 login	proof	lean	rules::session::ownership::seats::reclaims_seat	proved	linux
 login	proof	lean	rules::session::ownership::seats::every_session	proved	linux
+login	proof	lean	rules::session::ownership::seats::session_control	proved	linux
 login	proof	lean	rules::session::empty_hash_matching_is_noticed	refuted(rules::session::session_invariants)	linux
 login	proof	lean	rules::session::leaving_old_controller_is_noticed	refuted(rules::session::session_invariants)	linux
 login	proof	lean	rules::session::ownership::keeping_the_old_controller_is_noticed	refuted(rules::session::ownership::one_controller)	linux
@@ -488,6 +489,7 @@ login	proof	lean	rules::session::ownership::seats::leaving_the_seat_adrift_is_no
 login	proof	lean	rules::session::ownership::seats::loading_an_adrift_body_twice_is_noticed	refuted(rules::session::ownership::seats::one_live_seat)	linux
 login	proof	lean	rules::session::ownership::seats::missing_the_waiting_body_is_noticed	refuted(rules::session::ownership::seats::reclaims_seat)	linux
 login	proof	lean	rules::session::ownership::seats::leaving_the_old_controller_on_disconnect_is_noticed	refuted(rules::session::ownership::seats::every_session)	linux
+login	proof	lean	rules::session::ownership::seats::leaving_the_old_controller_on_discard_is_noticed	refuted(rules::session::ownership::seats::session_control)	linux
 login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #1	ok	any
 login	refused	doc-tests of rules	session::ownership::admission::Grant - compile fail #2	ok	any
 login	refused	doc-tests of game	session::player::Seat - compile fail #1	ok	any
