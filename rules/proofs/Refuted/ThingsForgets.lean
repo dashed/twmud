@@ -110,6 +110,7 @@ theorem who_forgets_what_is_inside_is_not_in_the_model : ¬ EachStepIsOneOfTheMo
         (whole2.inside b a (by rw [moved.hold]; simp))
       obtain ⟨⟨s3, gone⟩, did3, hgone, keeps, good, taken⟩ :=
         answer (goes_spec whole2.keeps whole2.good a (alloc.vec.Vec.new _) (by simp; omega) value hv)
+      have one : gone.val.length = 1 := by simp [hgone]
       have removed : s2.remove a = ok (gone, s3) := by
         have more : 0#usize < alloc.vec.Vec.len gone := by scalar_tac
         obtain ⟨⟨x, y⟩, hx, -⟩ := answer (alloc.vec.Vec.index_usize_spec gone 0#usize (by scalar_tac))
@@ -133,7 +134,7 @@ theorem who_forgets_what_is_inside_is_not_in_the_model : ¬ EachStepIsOneOfTheMo
         simp only [did3, bind_ok]
         simp [all]
       have hne_gone : gone.val.isEmpty = false := by simp [hgone]
-      have walk : ∀ {done s m act ans s'}, done.length < 3 → Alongside 2#u8 ∅ done s m →
+      have walk : ∀ {done} {s : Things Unit 2#u8} {m act ans s'}, done.length < 3 → Alongside 2#u8 ∅ done s m →
           s.does act = ok (ans, s') →
           ∃ m', Alongside 2#u8 ∅ (done ++ [(act, ans)]) s' m' ∧ act.Is 2#u8 ∅ ans m m' ∧ Shows ∅ m' s' := by
         intro done s m act ans s' hlen along hdoes

@@ -50,9 +50,9 @@ private theorem model_live_may_flushed {d d' : model.install.Disk}
     | lose_power live whole' hmem hfl _ =>
       refine ⟨Set.mem_singleton _, fun x hx => ?_⟩
       rcases Set.mem_singleton_iff.mp hx with rfl
-      rcases hmay live hmem with rfl | hfl'
+      rcases hmay x hmem with rfl | hfl'
       · exact .inl rfl
-      · exact .inr (hfl live hfl')
+      · exact .inr (hfl x hfl')
 
 theorem a_name_before_the_bytes_is_not_in_the_model : ¬ EachStepIsOneOfTheModel := by
   intro claim
