@@ -438,10 +438,32 @@ player who goes on changing, and may promise this and no more:
     does, NAME.tmp stays as it was.
 
   Kani shows the same of each single step, and which copy is taken when there are more of them.
-  `spec/install.spock` is proved for any number of saves, and Lean proves step-by-step refinement
-  (`rules::install::each_step_is_one_of_the_model`, refuted by
-  `a_name_before_the_bytes_is_not_in_the_model`) connecting translated `install`, kills, and power
-  losses directly to `spec/install.spock`.
+  `spec/install.spock` checks any number of saves. The Lean proof
+  `rules::install::each_step_is_one_of_the_model` compares the two ends of each whole attempt,
+  kill, power loss or cleanup. It preserves the file count, live and acknowledged generations,
+  possible live names after power loss, and sets of whole and flushed files. It allows any path
+  between those projections. It omits temporary names, stages and the order of calls. In particular
+  its folder flush has no stage guard. `a_name_before_the_bytes_is_not_in_the_model` still catches
+  publication of an unflushed file.
+
+  `rules::install::order::each_step_is_one_of_the_model` checks the ordered calls of translated
+  `install` against the stage guards of the Rust configuration of that model. Recording preserves
+  both the reply and the entire modeled disk. Each call checks its input, answer and the visible
+  NAME and NAME.tmp. A server starts playing at Rest. The launcher starts at Found with no NAME
+  and a whole NAME.tmp matching the input. Create can clear a leftover first. A failed create
+  may leave the state unchanged, only clear, or open then give up. The check covers failure at
+  every call, including an error after a completed rename, and a kill before any call. In that
+  last case the disk supplies an internal error to stop execution. Nobody hears an answer.
+  A folder flush requires Swapped even on failure. `rules::install::order::successful_save` and
+  `flushing_before_swap_is_not_in_the_model` compare the same save with six successful disk
+  operations available. The faulty Rust adds a folder flush before the rename and keeps the
+  final flush. Both report success with identical visible and durable bytes. The fourth call
+  violates the guard.
+
+  This is a hand translation of the stage and name rules. It hides calls inside a disk method
+  and the launcher's private NAME.mended. The durability proof handles power loss separately.
+  The order proof assumes exclusive access and stops at the `Disk` interface. It does not prove
+  the operating system, the C++ writer, or which repair the launcher chooses.
 - **Assumed:** what a disk does, as `rules/proofs/Claims/Install.lean` writes it down: what was flushed
   stays, and a folder whose flush has failed is flushed by the next one. Nobody deletes a character
   there, and there is no NAME.bak and no crash save.

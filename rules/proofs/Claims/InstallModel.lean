@@ -3,8 +3,9 @@ import Mathlib.Data.Set.Insert
 import Mathlib.Logic.Relation
 open Aeneas Aeneas.Std Result
 
-/-! `spec/install.spock` in Lean, and the L6 step-by-step refinement connecting translated
-`rules::install::install` to `model.install.Disk` across kills, disk failures, and power losses. -/
+/-! A durability projection of `spec/install.spock`. Compare the states before and after each
+whole attempt, kill, cleanup or loss of power. `Claims.InstallOrder` separately records and checks
+the order of the translated installer's actual disk calls. -/
 
 namespace model.install
 
@@ -24,8 +25,8 @@ namespace Disk
 def init : Disk :=
   { count := 0, live := 0, whole := ∅, flushed := ∅, live_may := {0}, told := 0 }
 
-/-- Atomic transitions of `spec/install.spock` (`open`, `write`, `flush`, `swap`, `flush_folder`,
-and `lose_power`). -/
+/-- Transitions on the projected fields only. These omit the stage guards, including the
+requirement that a folder flush follow a swap. -/
 inductive Step : Disk → Disk → Prop
   | open_ (d : Disk) :
       Step d { d with count := d.count + 1 }
@@ -100,9 +101,8 @@ inductive Alongside : Machine → Option Nat → model.install.Disk → Prop
       model.install.Disk.Steps d d' → Shows d' m' told' →
       Alongside m' told' d'
 
-/-- L6 refinement: every event on translated `rules::install::install` (success, failure at any
-step, kill, power loss, or cleanup) is matched by a valid `spec/install.spock` path preserving
-`Shows`. -/
+/-- Each event has some path through the durability projection preserving `Shows`. An event
+can include all five calls. The path need not describe their order. -/
 def EachStepIsOneOfTheModel : Prop :=
   ∀ m told d, Alongside m told d →
     Shows d m told ∧
