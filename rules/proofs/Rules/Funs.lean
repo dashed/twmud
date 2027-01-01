@@ -16934,6 +16934,293 @@ def rename.Pending.resume
       ok (r2, disk1)
   else ok (core.result.Result.Err rename.Halt.OtherRecord, disk)
 
+/-- [rules::session::COUNTED]
+
+    Visibility: public -/
+@[global_simps, irreducible] def session.COUNTED : Std.Usize := 10#usize
+
+/-- [rules::session::TRIES]
+
+    Visibility: public -/
+@[global_simps, irreducible] def session.TRIES : Std.U8 := 3#u8
+
+/-- [rules::session::is_hash_byte]:
+
+    Visibility: public -/
+def session.is_hash_byte (byte : Std.U8) : Result Bool := do
+  if 46#u8 <= byte
+  then
+    if byte <= 57#u8
+    then ok true
+    else
+      if 65#u8 <= byte
+      then
+        if byte <= 90#u8
+        then ok true
+        else if 97#u8 <= byte
+             then ok (byte <= 122#u8)
+             else ok false
+      else if 97#u8 <= byte
+           then ok (byte <= 122#u8)
+           else ok false
+  else
+    if 65#u8 <= byte
+    then
+      if byte <= 90#u8
+      then ok true
+      else if 97#u8 <= byte
+           then ok (byte <= 122#u8)
+           else ok false
+    else if 97#u8 <= byte
+         then ok (byte <= 122#u8)
+         else ok false
+
+/-- [rules::session::is_hash]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def session.is_hash_loop.body
+  (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  let i := Slice.len bytes
+  if «at» < i
+  then
+    let i1 ← Slice.index_usize bytes «at»
+    let b ← session.is_hash_byte i1
+    if b
+    then let at1 ← «at» + 1#usize
+         ok (cont at1)
+    else ok (done false)
+  else let i1 := Slice.len bytes
+       ok (done (i1 >= session.COUNTED))
+
+/-- [rules::session::is_hash]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def session.is_hash_loop
+  (bytes : Slice Std.U8) («at» : Std.Usize) : Result Bool := do
+  loop
+    (fun at1 => session.is_hash_loop.body bytes at1)
+    «at»
+
+/-- [rules::session::is_hash]:
+
+    Visibility: public -/
+@[reducible]
+def session.is_hash (bytes : Slice Std.U8) : Result Bool := do
+  session.is_hash_loop bytes 0#usize
+
+/-- [rules::session::same_password]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def session.same_password_loop.body
+  (kept : Slice Std.U8) (made : Slice Std.U8) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize Bool)
+  := do
+  if «at» < session.COUNTED
+  then
+    let i ← Slice.index_usize kept «at»
+    let i1 ← Slice.index_usize made «at»
+    if i != i1
+    then ok (done false)
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else ok (done true)
+
+/-- [rules::session::same_password]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def session.same_password_loop
+  (kept : Slice Std.U8) (made : Slice Std.U8) («at» : Std.Usize) :
+  Result Bool
+  := do
+  loop
+    (fun at1 => session.same_password_loop.body kept made at1)
+    «at»
+
+/-- [rules::session::same_password]:
+
+    Visibility: public -/
+def session.same_password
+  (kept : Slice Std.U8) (made : Slice Std.U8) : Result Bool := do
+  let b ← session.is_hash kept
+  if b
+  then
+    let b1 ← session.is_hash made
+    if b1
+    then session.same_password_loop kept made 0#usize
+    else ok false
+  else ok false
+
+/-- [rules::session::name_is_enough]:
+
+    Visibility: public -/
+def session.name_is_enough
+  (passwords : Bool) (has_password : Bool) (in_use : Bool) : Result Bool := do
+  if passwords
+  then ok false
+  else if has_password
+       then ok true
+       else ok (¬ in_use)
+
+/-- [rules::session::one_more_wrong]:
+
+    Visibility: public -/
+def session.one_more_wrong (before : Std.U8) : Result (Option Std.U8) := do
+  let i ← session.TRIES - 1#u8
+  if before >= i
+  then ok none
+  else let i1 ← before + 1#u8
+       ok (some i1)
+
+/-- [rules::session::how_many_end]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def session.how_many_end_loop.body
+  (plays : Slice Bool) («at» : Std.Usize) :
+  Result (ControlFlow Std.Usize Std.Usize)
+  := do
+  let i := Slice.len plays
+  if «at» < i
+  then
+    let b ← Slice.index_usize plays «at»
+    if b
+    then let i1 ← «at» + 1#usize
+         ok (done i1)
+    else let at1 ← «at» + 1#usize
+         ok (cont at1)
+  else let i1 := Slice.len plays
+       ok (done i1)
+
+/-- [rules::session::how_many_end]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def session.how_many_end_loop
+  (plays : Slice Bool) («at» : Std.Usize) : Result Std.Usize := do
+  loop
+    (fun at1 => session.how_many_end_loop.body plays at1)
+    «at»
+
+/-- [rules::session::how_many_end]:
+
+    Visibility: public -/
+@[reducible]
+def session.how_many_end (plays : Slice Bool) : Result Std.Usize := do
+  session.how_many_end_loop plays 0#usize
+
+/-- [rules::session::{impl core::clone::Clone for rules::session::LoadRefusal}::clone]:
+
+    Visibility: public -/
+def session.LoadRefusal.Insts.CoreCloneClone.clone
+  (self : session.LoadRefusal) : Result session.LoadRefusal := do
+  ok self
+
+/-- Trait implementation: [rules::session::{impl core::clone::Clone for rules::session::LoadRefusal}]
+ -/
+@[reducible]
+def session.LoadRefusal.Insts.CoreCloneClone : core.clone.Clone
+  session.LoadRefusal := {
+  clone := session.LoadRefusal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::session::{impl core::marker::Copy for rules::session::LoadRefusal}]
+ -/
+@[reducible]
+def session.LoadRefusal.Insts.CoreMarkerCopy : core.marker.Copy
+  session.LoadRefusal := {
+  cloneInst := session.LoadRefusal.Insts.CoreCloneClone
+}
+
+/-- [rules::session::{impl core::fmt::Debug for rules::session::LoadRefusal}::fmt]:
+
+    Visibility: public -/
+def session.LoadRefusal.Insts.CoreFmtDebug.fmt
+  (self : session.LoadRefusal) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | session.LoadRefusal.IsInTheWorld =>
+    core.fmt.Formatter.write_str f (toStr "IsInTheWorld")
+  | session.LoadRefusal.IsAtTheMenu =>
+    core.fmt.Formatter.write_str f (toStr "IsAtTheMenu")
+
+/-- Trait implementation: [rules::session::{impl core::fmt::Debug for rules::session::LoadRefusal}]
+ -/
+@[reducible]
+def session.LoadRefusal.Insts.CoreFmtDebug : core.fmt.Debug session.LoadRefusal
+  := {
+  fmt := session.LoadRefusal.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::session::{impl core::cmp::PartialEq<rules::session::LoadRefusal> for rules::session::LoadRefusal}::eq]:
+
+    Visibility: public -/
+def session.LoadRefusal.Insts.CoreCmpPartialEqLoadRefusal.eq
+  (self : session.LoadRefusal) (other : session.LoadRefusal) :
+  Result Bool
+  := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [rules::session::{impl core::cmp::PartialEq<rules::session::LoadRefusal> for rules::session::LoadRefusal}]
+ -/
+@[reducible]
+impl_def session.LoadRefusal.Insts.CoreCmpPartialEqLoadRefusal :
+  core.cmp.PartialEq session.LoadRefusal session.LoadRefusal := {
+  eq := session.LoadRefusal.Insts.CoreCmpPartialEqLoadRefusal.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    session.LoadRefusal.Insts.CoreCmpPartialEqLoadRefusal
+}
+
+/-- Trait implementation: [rules::session::{impl core::marker::StructuralPartialEq for rules::session::LoadRefusal}]
+ -/
+@[reducible]
+def session.LoadRefusal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq session.LoadRefusal := {
+}
+
+/-- Trait implementation: [rules::session::{impl core::cmp::Eq for rules::session::LoadRefusal}]
+ -/
+@[reducible]
+impl_def session.LoadRefusal.Insts.CoreCmpEq : core.cmp.Eq session.LoadRefusal
+  := {
+  partialEqInst := session.LoadRefusal.Insts.CoreCmpPartialEqLoadRefusal
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    session.LoadRefusal.Insts.CoreCmpEq
+}
+
+/-- [rules::session::may_load]:
+
+    Visibility: public -/
+def session.may_load
+  (in_world : Bool) (at_menu : Bool) :
+  Result (core.result.Result Unit session.LoadRefusal)
+  := do
+  if in_world
+  then ok (core.result.Result.Err session.LoadRefusal.IsInTheWorld)
+  else
+    if at_menu
+    then ok (core.result.Result.Err session.LoadRefusal.IsAtTheMenu)
+    else ok (core.result.Result.Ok ())
+
+/-- [rules::session::may_rename]:
+
+    Visibility: public -/
+def session.may_rename
+  (same : Bool) (in_use : Bool) (adrift : Bool) : Result Bool := do
+  if same
+  then ok true
+  else if in_use
+       then ok false
+       else ok (¬ adrift)
+
 /-- [rules::table::{impl core::clone::Clone for rules::table::Entry<T>}::clone]:
 
     Visibility: public -/

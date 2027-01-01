@@ -1039,6 +1039,14 @@ inductive rename.Halt (E : Type _) where
 | OtherRecord : rename.Halt E
 | Unexpected : rename.Found → rename.Halt E
 
+/-- [rules::session::LoadRefusal]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive session.LoadRefusal where
+| IsInTheWorld : session.LoadRefusal
+| IsAtTheMenu : session.LoadRefusal
+
 /-- [rules::things::Refused]
 
     Visibility: public -/

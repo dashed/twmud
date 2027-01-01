@@ -40,6 +40,7 @@ pub mod position;
 pub mod progress;
 pub mod recovery;
 pub mod rename;
+pub mod session;
 pub mod table;
 pub mod things;
 pub mod timers;

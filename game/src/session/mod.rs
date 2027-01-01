@@ -672,14 +672,13 @@ impl Sessions {
     /// `load player` asks this before reading a file. Whoever is already here hears of
     /// the attempt even when their file cannot be read.
     pub fn may_load(&self, body: &Name) -> Result<(), CannotLoad> {
-        if self.adrift.has(body) || self.controller(body).is_some() {
-            return Err(CannotLoad::IsInTheWorld);
-        }
+        let in_world = self.adrift.has(body) || self.controller(body).is_some();
         let mut users = self.all.values().map(|session| &session.stage);
-        if users.any(|stage| stage.is_at_menu() && stage.name() == Some(body)) {
-            return Err(CannotLoad::IsAtTheMenu);
-        }
-        Ok(())
+        let at_menu = users.any(|stage| stage.is_at_menu() && stage.name() == Some(body));
+        rules::session::may_load(in_world, at_menu).map_err(|refusal| match refusal {
+            rules::session::LoadRefusal::IsInTheWorld => CannotLoad::IsInTheWorld,
+            rules::session::LoadRefusal::IsAtTheMenu => CannotLoad::IsAtTheMenu,
+        })
     }
 
     /// A god brings this character into the world without its player. Ask again now that
@@ -692,7 +691,10 @@ impl Sessions {
     /// Check before paying auction debts and again when the name changes.
     pub(crate) fn proposed_name<E>(&self, body: &Name, new: &[u8]) -> Result<Name, NotRenamed<E>> {
         let new = Name::typed(new).ok_or(NotRenamed::NotAName)?.capital();
-        if *body != new && (self.users(&new).next().is_some() || self.adrift.has(&new)) {
+        let same = *body == new;
+        let in_use = self.users(&new).next().is_some();
+        let adrift = self.adrift.has(&new);
+        if !rules::session::may_rename(same, in_use, adrift) {
             return Err(NotRenamed::Taken);
         }
         Ok(new)
