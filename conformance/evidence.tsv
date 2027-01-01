@@ -585,6 +585,7 @@ position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted(rules::
 position	proof	kani	equal::position::every_position_is_the_same	proved	linux
 position	proof	kani	equal::position::one_wrong_number_here_is_noticed	refuted	linux
 position	proof	kani	equal::position::one_wrong_number_there_is_noticed	refuted	linux
+life	proof	kani	game::world::live::character::life::proofs::a_door_leaves_at_least_zero	proved	linux
 life	proof	kani	game::world::live::character::life::proofs::a_player_from_a_save_stands_until_the_first_change	proved	linux
 life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	linux
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	linux
@@ -618,6 +619,7 @@ life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nothing_but_healing_lifts_the_dying	ok	any
 life	live	suite	life::a_wound_without_a_blow_is_a_wound	ok	any
+life	live	suite	stories::a_door_stuns_a_player_loaded_with_an_old_wound	ok	any
 life	live	suite	life::a_cure_takes_nothing	ok	any
 life	live	suite	life::an_alignment_moves_in_one_place	ok	any
 life	live	suite	game::healing_takes_nothing_from_anybody	ok	any

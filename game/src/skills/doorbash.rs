@@ -132,7 +132,7 @@ fn is_stopped(stage: &mut impl Played, me: CharacterId, wall: &[u8]) {
     let text = text.then(" with no effect\n\r");
     stage.act(&Act::new(text, me), To::Room);
     let by = stage.random().number(1, 10) * 2;
-    is_hurt(stage, me, by);
+    stage.world_mut().hurt_at_door(me, by);
     stage.world_mut().stun(me);
 }
 
@@ -150,7 +150,7 @@ fn bursts(stage: &mut impl Played, me: CharacterId, way: Direction, before: &Bef
     stage.tell(me, &own);
     doors::burst(stage, me, way);
     let by = stage.random().number(1, 5);
-    is_hurt(stage, me, by);
+    stage.world_mut().hurt_at_door(me, by);
     let quick = stage.world().abilities_of(me);
     let quick = quick.map_or(0, |abilities| i32::from(abilities.dexterity()));
     if stage.random().number(1, 20) > quick {
@@ -172,12 +172,4 @@ fn falls_into(
         stage.waits(3 * ROUND);
         stage.world_mut().pay_movement(me, costs);
     }
-}
-
-/// No door kills anybody: they keep 0 hit points at least.
-fn is_hurt(stage: &mut impl Played, me: CharacterId, by: i32) {
-    let world = stage.world_mut();
-    let has = world.character(me).map_or(0, |me| me.life().hit_points());
-    let death = world.hurt(me, by.min(has));
-    debug_assert!(death.is_none(), "nobody dies who has a hit point or 0 left");
 }

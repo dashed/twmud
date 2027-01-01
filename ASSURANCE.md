@@ -609,6 +609,12 @@ player who goes on changing, and may promise this and no more:
   `@set hitpts` changes the position as a wound would, even to dead, and leaves no death to see to.
   Kani compares both paths in `rules::life`, including an earlier pending death. Both games show who
   lies there, refuse a command and let a god restore them in `stories::a_god_sets_everything_by_hand`.
+  When a door holds or bursts, `a_door_leaves_at_least_zero` checks the Rust cost
+  for every saved hit count and roll against wider arithmetic. The game applies
+  it through the same position update as `@set hitpts`. The C++ comparison
+  exercises all 15 rolls, including starts below zero. Both servers play the two
+  cases in `stories::a_door_stuns_a_player_loaded_with_an_old_wound`, which
+  checks the hit points and position before and after the charge.
   A player brought by a god comes in standing even without hit points. Kani proves that the
   saved wound stays, that the player cannot start a fight, and that recovery counts the wound.
   In `stories::whoever_is_purged_leaves_the_same` the player returns, sits and tries to stand.
