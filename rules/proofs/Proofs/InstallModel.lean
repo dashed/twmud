@@ -147,7 +147,7 @@ private theorem step_begun {d : MDisk} {m m' : Machine} {told : Option Nat} {fil
   have hwhole2 : ∀ x, x ∈ d2.whole ↔ ∃ n f, x = n + 1 ∧ m'.files[n]? = some f ∧ f.whole = true := by
     intro x
     rw [hfiles]
-    simpa [d2, d1, hcount] using append_mem_pred (file := file) (pred := File.whole) shows.whole x
+    simpa [d2, d1, shows.count] using append_mem_pred (file := file) (pred := File.whole) shows.whole x
   cases hfl : file.flushed
   · refine ⟨d2, Relation.ReflTransGen.tail (Relation.ReflTransGen.single s1) s2,
       ⟨by simp [d2, d1, hfiles, shows.count], by rw [hlive]; exact shows.live, shows.told,
@@ -162,7 +162,7 @@ private theorem step_begun {d : MDisk} {m m' : Machine} {told : Option Nat} {fil
       ⟨by simp [d3, d2, d1, hfiles, shows.count], by rw [hlive]; exact shows.live, shows.told,
        fun x => by rw [hmay]; exact shows.live_may x, hwhole2, fun x => ?_⟩⟩
     rw [hfiles]
-    simpa [d3, d2, d1, hcount, hfl] using append_mem_pred (file := file) (pred := File.flushed) shows.flushed x
+    simpa [d3, d2, d1, shows.count, hfl] using append_mem_pred (file := file) (pred := File.flushed) shows.flushed x
 
 private theorem step_flushed_file {d : MDisk} {m : Machine} {told : Option Nat} {save : List U8}
     (shows : Shows d m told) :
