@@ -201,4 +201,33 @@ theorem every_session : EverySession := by
         simp [Seats.body, state.observed.1, stable.observed.1,
           stable.account.1, state.account.1, replaceAt, different]
 
+theorem session_control : SessionControl := by
+  refine ⟨every_session, fun N a s tickets log run => ?_⟩
+  obtain ⟨⟨owners, state⟩, _, _⟩ := keep run
+  constructor
+  · intro i j n1 n2 h1 h2 hkey
+    have ho1 : (owners i.val).map Prod.fst = some n1 := by
+      have := (observations state).2.2.1 i
+      rw [h1] at this
+      exact (Result.ok_injective this).symm
+    have ho2 : (owners j.val).map Prod.fst = some n2 := by
+      have := (observations state).2.2.1 j
+      rw [h2] at this
+      exact (Result.ok_injective this).symm
+    have hold1 : Holds a s.playing i.val (a.key n1) := by
+      simp [Holds, state.account.1, ho1]
+    have hold2 : Holds a s.playing j.val (a.key n1) := by
+      rw [hkey]
+      simp [Holds, state.account.1, ho2]
+    exact UScalar.eq_of_val_eq (state.sound.unique _ _ _ hold1 hold2)
+  · intro i
+    obtain ⟨t, did, stable, _⟩ := (leave state i).2
+    refine ⟨_, t, did, ?_, ?_, ?_⟩
+    · simp [Seats.body, state.observed.1, state.account.1]
+    · simp [Seats.body, stable.observed.1, stable.account.1, replaceAt]
+    · intro j other
+      have different : j.val ≠ i.val := fun eq => other (UScalar.eq_of_val_eq eq)
+      simp [Seats.body, state.observed.1, stable.observed.1,
+        stable.account.1, state.account.1, replaceAt, different]
+
 end rules.session.ownership.seats

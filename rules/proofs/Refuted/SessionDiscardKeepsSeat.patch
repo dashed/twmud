@@ -1,0 +1,12 @@
+--- a/src/session/ownership/seats.rs
++++ b/src/session/ownership/seats.rs
+@@ -119,5 +119,8 @@
+     /// The player is purged or entry failed. There is no body to leave adrift.
+     pub fn discard(&mut self, id: u64) -> Option<N> {
+-        self.playing.release(id)
++        match self.playing.body(id) {
++            None => None,
++            Some(body) => Some(body.clone()),
++        }
+     }
+ 
