@@ -147,7 +147,7 @@ theorem who_forgets_what_is_inside_is_not_in_the_model : ¬ EachStepIsOneOfTheMo
       have hdoes2 : s1.does (.add_inside () a) = ok (some b, s2) := by
         simp [Things.does, did2]
       have hdoes3 : s2.does (.remove a) = ok (some a, s3) := by
-        simp [Things.does, removed, hne_gone]
+        simp [Things.does, removed, hgone]
       obtain ⟨m1, a1, _, _⟩ := walk (by simp) (.start new) hdoes1
       obtain ⟨m2, a2, _, sh2⟩ := walk (by simp) a1 hdoes2
       obtain ⟨m3, _, his3, sh3⟩ := walk (by simp) a2 hdoes3
@@ -158,7 +158,7 @@ theorem who_forgets_what_is_inside_is_not_in_the_model : ¬ EachStepIsOneOfTheMo
       have hb_not_there : b ∉ ((m2.out a).ended a).there := by
         intro hmem
         simp only [model.places.State.ended, model.places.State.out, model.places.State.part_of,
-          Set.mem_setOf_eq] at hmem
+          Set.mem_ofPred_eq] at hmem
         exact hmem.2 (.inr ⟨hba_cnt, fun ⟨_, haa⟩ => ((sh2.counted a a).mp haa).1 rfl⟩)
       obtain ⟨vb, hvb⟩ := Option.ne_none_iff_exists'.mp
         (mt (whole2.both b).mp (by rw [moved.hold]; simp))
