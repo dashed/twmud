@@ -847,6 +847,7 @@ static int replayed_poll(int n, fd_set *in, fd_set *out, fd_set *ex)
 
 static const int stop_signals[] = {SIGHUP, SIGINT, SIGTERM, SIGUSR2, SIGALRM};
 enum { STOP_SIGNALS = sizeof stop_signals / sizeof *stop_signals };
+static int recorded_stops; /* the S entries of the sleep just ending */
 
 static void next_pulse(void)
 {
@@ -869,11 +870,13 @@ static int recorded_sleep(struct timeval *wait)
     put((uint64_t)(now > steady ? now - steady : 0));
     if (now > steady) steady = now;
     sigset_t arrived;
+    recorded_stops = 0;
     if (sigpending(&arrived) == 0)
         for (int i = 0; i < STOP_SIGNALS; i++)
             if (sigismember(&arrived, stop_signals[i])) {
                 put_tag('S');
                 put((uint64_t)stop_signals[i]);
+                recorded_stops |= sigmask(stop_signals[i]);
             }
     next_pulse();
     flush_record();
@@ -1111,17 +1114,20 @@ static int tt_bind(int s, const struct sockaddr *address, socklen_t length)
 static int tt_listen(int s, int backlog) { return replay ? 0 : listen(s, backlog); }
 
 /*
- * The game unblocks its signals right after the sleep that ends a pulse. While recording, they
- * are delivered there and nowhere else, so that a replay can deliver them at the same point.
+ * The game unblocks its signals right after the sleep that ends a pulse. A stop that came
+ * after sigpending, e.g. while flushing the recording, has no S entry yet. Keep that signal
+ * blocked until the next sample. Otherwise the server can exit a pulse ahead of its replay.
+ * Outside recording, preserve the normal signal handling of the game and of a replay.
  */
 static int tt_sigsetmask(int mask)
 {
-    int old = sigsetmask(mask);
-    if (is_steady() && mask == 0) {
-        int block = 0;
-        for (int i = 0; i < STOP_SIGNALS; i++) block |= sigmask(stop_signals[i]);
-        sigsetmask(block);
-    }
+    if (mask != 0 || !is_steady()) return sigsetmask(mask);
+    int block = 0;
+    for (int i = 0; i < STOP_SIGNALS; i++) block |= sigmask(stop_signals[i]);
+    int keep = recorder >= 0 ? block & ~recorded_stops : 0;
+    recorded_stops = 0;
+    int old = sigsetmask(keep);
+    if (keep != block) sigsetmask(block);
     return old;
 }
 

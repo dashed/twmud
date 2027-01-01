@@ -565,6 +565,7 @@ time travel	live	timeline	rewinds_the_game_with_its_files_and_players_and_replay
 time travel	live	timeline	after_an_undo_a_rewind_stays_on_its_line_of_time	ok	macos
 time travel	live	timeline	a_replay_fails_the_write_that_failed	ok	macos
 time travel	live	timeline	a_replay_that_ends_early_fails	ok	macos
+time travel	live	timeline	a_stop_belongs_to_the_pulse_that_recorded_it	ok	macos
 position	model	spec/position.spock	rule	ok	any
 position	model	spec/position.spock	rule_for_any_hit_points	proved	any
 position	model	spec/position.spock	bug_dead_too_early	invariant(State::wounds_decide)	any

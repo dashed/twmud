@@ -70,6 +70,13 @@ What stays at L3 on purpose, also inside a guarantee whose goal is L5: what depe
 network or `crypt`, which no proof of our code reaches; and the hundreds of spells, texts and scripts, where "as in the old game" is the
 guarantee, and only a comparison with the old game can show that.
 
+For time travel on macOS, `a_stop_belongs_to_the_pulse_that_recorded_it` compares the
+game's signal deliveries with a replay that receives only the recorded inputs. A stop
+already pending at the end of a pulse belongs to that pulse. One arriving after the
+sample waits for the next, even when a different signal was pending. This tests the
+real recording library with the server's mask and sleep sequence. The operating system
+can coalesce repeated instances of the same signal.
+
 ## What holds for the code as a whole
 
 Some rules are about who calls whom, so no type, proof or test of one part can say them.
