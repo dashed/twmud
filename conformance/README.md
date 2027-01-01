@@ -716,6 +716,10 @@ The time that a test waits counts too, so `suite-part.sh` builds the C++ servers
 `cargo run -p conformance --locked --bin servers -- --normal`. A test that requests a different
 build still gets it on demand, and the time it waits still counts.
 
+The macOS GMCP refusal test builds both comparison servers in one fresh directory.
+They share every object except the GMCP stub. The minute covers this build, the
+recording and all three replays.
+
 ## The inventory
 
 [inventory.tsv](inventory.tsv) is everything that the server answers to or does by itself, and how
