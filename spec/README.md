@@ -159,6 +159,7 @@ everystate conform -hidden 1 -stutter -trace RUN.jsonl -config Recording.cfg Mid
 everystate conform -trace RUN.jsonl -config Recording.cfg Pulse.tla   # in spec/pulse
 everystate conform -trace RUN.jsonl -config Recording.cfg Group.tla   # in spec/group
 everystate conform -trace RUN.jsonl -config Recording.cfg Custody.tla # in spec/custody
+everystate conform -hidden 0 -trace RUN.jsonl -config Recording.cfg PickupMail.tla # in spec/pickup-mail
 everystate conform -hidden 0 -trace RUN.jsonl -config Recording.cfg Saving.tla # in spec/saving
 ```
 

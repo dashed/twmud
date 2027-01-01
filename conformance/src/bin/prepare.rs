@@ -1,6 +1,7 @@
 //! `prepare SOURCE_LIB DIR serve|reset|sandbox`: one start of `tw`, up to where it would run the
 //! server. `prepare SAMPLE DIR transfer` performs one transfer under the same lock.
 //! Use `retry` for a transfer expected to retain one failed cleanup.
+//! `prepare LIB DIR receive` collects mail after picking up an item.
 //! A separate program, so that a test can kill it at any file operation.
 
 use std::path::Path;
@@ -8,11 +9,14 @@ use std::process::ExitCode;
 
 use tw::runtime::Use;
 
+#[path = "prepare/receive.rs"]
+mod receive;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [source, dir, mode] = &args[..] else {
         eprintln!(
-            "usage: prepare SOURCE_LIB DIR serve|reset|sandbox or prepare SAMPLE DIR transfer|retry"
+            "usage: prepare SOURCE_LIB DIR serve|reset|sandbox|receive or prepare SAMPLE DIR transfer|retry"
         );
         return ExitCode::from(2);
     };
@@ -21,6 +25,10 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let purpose = match mode.as_str() {
+        "receive" => {
+            receive::receive(Path::new(dir));
+            return ExitCode::SUCCESS;
+        }
         "serve" => Use::Serve,
         "reset" => Use::Sandbox { fresh: true },
         "sandbox" => Use::Sandbox { fresh: false },

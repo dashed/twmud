@@ -19,12 +19,7 @@ fn reached(names: &Names, event: &Value) -> Option<&'static str> {
     if event["ok"] != true {
         return None;
     }
-    let op = match event["op"].as_str().unwrap() {
-        "unlinkat" => "unlink",
-        other => other,
-    };
-    let a = Path::new(event["a"].as_str().unwrap());
-    let b = Path::new(event["b"].as_str().unwrap());
+    let (op, a, b) = operation(event);
     if a == names.temporary && matches!(op, "create" | "fsync") {
         return Some("Copy");
     }
@@ -33,10 +28,11 @@ fn reached(names: &Names, event: &Value) -> Option<&'static str> {
 
 /// Kill before a write to a directory, or at the very next call, before
 /// the directory can be flushed. Also exercise the private image flush.
-fn positions(names: &Names, events: &[Value]) -> BTreeSet<usize> {
+pub(super) fn positions(events: &[Value], relevant: impl Fn(&Value) -> bool) -> BTreeSet<usize> {
     let mut at = BTreeSet::new();
     for (n, event) in events.iter().enumerate() {
-        if reached(names, event).is_some() {
+        assert_eq!(event["n"], n + 1);
+        if relevant(event) {
             at.insert(n + 1);
             if n + 1 < events.len() {
                 at.insert(n + 2);
@@ -47,7 +43,7 @@ fn positions(names: &Names, events: &[Value]) -> BTreeSet<usize> {
     at
 }
 
-fn invoke(
+pub(super) fn invoke(
     root: &Path,
     mode: &str,
     refuse: bool,
@@ -75,8 +71,17 @@ fn invoke(
     }
     let reply = child.output().unwrap();
     let events = fileops::read(&log);
+    if mode == "receive" && reply.status.success() {
+        assert_eq!(
+            reply.stdout,
+            format!("received {}\n", events.len()).as_bytes()
+        );
+    }
     if let Some((expected, at)) = intervention {
         assert_eq!(reply.status.signal(), Some(libc::SIGKILL), "{mode} {at}");
+        if mode == "receive" {
+            assert!(reply.stdout.is_empty(), "reported success before call {at}");
+        }
         assert_eq!(events.len(), at);
         assert_eq!(events[..at - 1], expected[..at - 1]);
         let killed = events.last().unwrap();
@@ -216,7 +221,8 @@ impl Trial<'_> {
             }
         };
         let mut sides = Vec::new();
-        let cuts = positions(&names, writer);
+        let relevant = |op: &Value| reached(&names, op).is_some();
+        let cuts = positions(writer, relevant);
         let mut restarts = 0;
         for &at in &cuts {
             reset();
@@ -233,7 +239,7 @@ impl Trial<'_> {
             reopen(at);
             let illustrate = self.kind == "empty" && self.next.is_none();
             let mut last_unlink = 0;
-            for again in positions(&names, &launcher) {
+            for again in positions(&launcher, relevant) {
                 restarts += 1;
                 reset();
                 invoke(root, "transfer", self.next.is_some(), Some((writer, at)));
