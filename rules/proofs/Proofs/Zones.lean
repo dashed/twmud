@@ -41,19 +41,19 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
         by_cases hm0 : rules.mode = 0#i32
         · rw [hm2] at hm0; cases hm0
         · refine ⟨.Reset (.Grows 0#i32), ?_, ?_, ?_, ?_⟩
-          · rw [(after_reset_spec rules).2 hm0]; rfl
+          · rw [(after_reset_spec rules).2 hm0]; simp only [bind_ok]
           · constructor
             · intro h; cases h
             · rintro ⟨h, _⟩; cases h
           · constructor
             · intro h; cases h
-            · rintro ⟨_, hne⟩; exact absurd hm2 hne
+            · rintro ⟨_, hne⟩; exact absurd rfl hne
           · intro next h; cases h; exact (after_reset_spec rules).2 hm0
       · refine ⟨.Later, by simp [hm2], ?_, ?_, ?_⟩
         · constructor
           · intro h; cases h
           · rintro ⟨h, _⟩; cases h
-        · exact ⟨fun _ => ⟨rfl, hm2⟩, fun _ => rfl⟩
+        · exact ⟨fun _ => ⟨trivial, hm2⟩, fun _ => rfl⟩
         · intro _ h; cases h
   | true =>
       simp only [ite_true]
@@ -62,7 +62,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
           simp only [Bool.false_eq_true, ite_false]
           by_cases hm0 : rules.mode = 0#i32
           · refine ⟨.Reset .Never, ?_, ?_, ?_, ?_⟩
-            · rw [(after_reset_spec rules).1 hm0]; rfl
+            · rw [(after_reset_spec rules).1 hm0]; simp only [bind_ok]
             · constructor
               · intro h; cases h
               · rintro ⟨_, hc', _⟩; cases hc'
@@ -71,7 +71,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
               · rintro ⟨h, _⟩; cases h
             · intro next h; cases h; exact (after_reset_spec rules).1 hm0
           · refine ⟨.Reset (.Grows 0#i32), ?_, ?_, ?_, ?_⟩
-            · rw [(after_reset_spec rules).2 hm0]; rfl
+            · rw [(after_reset_spec rules).2 hm0]; simp only [bind_ok]
             · constructor
               · intro h; cases h
               · rintro ⟨_, hc', _⟩; cases hc'
@@ -86,7 +86,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
               simp only [ite_true]
               by_cases hm0 : rules.mode = 0#i32
               · refine ⟨.Reset .Never, ?_, ?_, ?_, ?_⟩
-                · rw [(after_reset_spec rules).1 hm0]; rfl
+                · rw [(after_reset_spec rules).1 hm0]; simp only [bind_ok]
                 · constructor
                   · intro h; cases h
                   · rintro ⟨_, _, ha, _⟩; cases ha
@@ -95,7 +95,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
                   · rintro ⟨he, _⟩; cases he
                 · intro next h; cases h; exact (after_reset_spec rules).1 hm0
               · refine ⟨.Reset (.Grows 0#i32), ?_, ?_, ?_, ?_⟩
-                · rw [(after_reset_spec rules).2 hm0]; rfl
+                · rw [(after_reset_spec rules).2 hm0]; simp only [bind_ok]
                 · constructor
                   · intro h; cases h
                   · rintro ⟨_, _, ha, _⟩; cases ha
@@ -108,7 +108,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
               cases has_void with
               | true =>
                   refine ⟨.Sweep, by simp, ?_, ?_, ?_⟩
-                  · exact ⟨fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
+                  · exact ⟨fun _ => ⟨trivial, trivial, trivial, trivial⟩, fun _ => rfl⟩
                   · constructor
                     · intro h; cases h
                     · rintro ⟨he, _⟩; cases he
@@ -117,7 +117,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
                   simp only [Bool.false_eq_true, ite_false]
                   by_cases hm0 : rules.mode = 0#i32
                   · refine ⟨.Reset .Never, ?_, ?_, ?_, ?_⟩
-                    · rw [(after_reset_spec rules).1 hm0]; rfl
+                    · rw [(after_reset_spec rules).1 hm0]; simp only [bind_ok]
                     · constructor
                       · intro h; cases h
                       · rintro ⟨_, _, _, hv⟩; cases hv
@@ -126,7 +126,7 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
                       · rintro ⟨he, _⟩; cases he
                     · intro next h; cases h; exact (after_reset_spec rules).1 hm0
                   · refine ⟨.Reset (.Grows 0#i32), ?_, ?_, ?_, ?_⟩
-                    · rw [(after_reset_spec rules).2 hm0]; rfl
+                    · rw [(after_reset_spec rules).2 hm0]; simp only [bind_ok]
                     · constructor
                       · intro h; cases h
                       · rintro ⟨_, _, _, hv⟩; cases hv
@@ -137,10 +137,10 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
 
 private theorem saturating_add_one_nonneg (a : Std.I32) (h : 0 ≤ a.val) :
     0 ≤ (core.num.I32.saturating_add a 1#i32).val := by
-  have hwp : lift (core.num.I32.saturating_add a 1#i32) ⦃ r => 0 ≤ r.val ⦄ := by
-    step as ⟨r, hr⟩
-    scalar_tac
-  exact (spec_ok _).mp hwp
+  first
+  | scalar_tac
+  | (simp only [core.num.I32.saturating_add]; scalar_tac)
+  | (simp [core.num.I32.saturating_add, IScalar.saturating_add]; scalar_tac)
 
 private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat) (by_hand : Bool)
     (hacc : Accounted rules state timers by_hand) (t : Turn) :
@@ -159,7 +159,8 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
           · simp only [hgt, ite_true, bind_ok]
             refine ⟨.Waits, timers + 1, by_hand, rfl, ?_⟩
             refine ⟨fun hm0 => absurd hm0 hne0, fun hbh => ?_, Nat.succ_pos _, hne0⟩
-            have := hnobh hbh
+            have h0 := hnobh hbh
+            dsimp only at h0 ⊢
             omega
           · simp only [hgt, ite_false, lift, bind_ok]
             refine ⟨.Grows (core.num.I32.saturating_add age 1#i32), timers, by_hand, by simp, ?_⟩
@@ -175,6 +176,7 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
             hzero, hnobh, hst⟩
   | fires asleep empty has_void =>
       unfold stepTurn
+      dsimp only
       by_cases ht0 : timers = 0
       · subst ht0
         exact ⟨state, 0, by_hand, by simp, hzero, hnobh, hst⟩
@@ -190,18 +192,19 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
             cases Result.ok_injective hnext
             refine ⟨.Grows 0#i32, timers - 1, by_hand, rfl, ?_⟩
             refine ⟨fun hm0 => absurd hm0 hne0, fun hbh => ?_, by decide, hne0⟩
-            have := hnobh hbh
-            cases state <;> simp at this <;> omega
+            have h0 := hnobh hbh
+            cases state <;> dsimp only at h0 ⊢ <;> omega
         | Sweep =>
             have hc := (hsweep.mp rfl).2.1
             refine ⟨.Sleeps, timers - 1, by_hand, rfl, ?_⟩
             refine ⟨fun hm0 => absurd hm0 hne0, fun hbh => ?_, hc⟩
-            have := hnobh hbh
-            cases state <;> simp at this <;> omega
+            have h0 := hnobh hbh
+            cases state <;> dsimp only at h0 ⊢ <;> omega
         | Later =>
             exact ⟨state, timers, by_hand, rfl, hzero, hnobh, hst⟩
   | sweeps asleep empty has_void =>
       unfold stepTurn
+      dsimp only
       rcases when_due_spec rules asleep empty has_void with ⟨due, hdue, hsweep, _, _⟩
       rw [hdue]
       simp only [bind_ok]
@@ -215,6 +218,7 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
           exact ⟨state, timers, by_hand, rfl, hzero, hnobh, hst⟩
   | by_hand =>
       unfold stepTurn
+      dsimp only
       by_cases hm0 : rules.mode = 0#i32
       · rw [(after_reset_spec rules).1 hm0]
         simp only [bind_ok]
@@ -224,6 +228,7 @@ private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat
         exact ⟨.Grows 0#i32, timers, true, rfl, hzero, (fun h => by cases h), by decide, hm0⟩
   | wakes =>
       unfold stepTurn
+      dsimp only
       cases state with
       | Sleeps =>
           by_cases hm0 : rules.mode = 0#i32
