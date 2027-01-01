@@ -1046,6 +1046,18 @@ inductive rename.Halt (E : Type _) where
 | OtherRecord : rename.Halt E
 | Unexpected : rename.Found → rename.Halt E
 
+/-- [rules::session::ownership::Links]
+
+    Visibility: public -/
+structure session.ownership.Links (N : Type _) where
+  connected : table.Table N
+
+/-- [rules::session::ownership::Permit]
+
+    Visibility: public -/
+structure session.ownership.Permit (N : Type _) where
+  issued : Option N
+
 /-- [rules::session::LoadRefusal]
 
     Visibility: public -/

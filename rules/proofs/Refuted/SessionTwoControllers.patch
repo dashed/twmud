@@ -1,6 +1,6 @@
 --- a/src/session.rs
 +++ b/src/session.rs
-@@ -66,7 +66,7 @@ pub fn how_many_end(plays: &[bool]) -> usize {
+@@ -68,7 +68,7 @@ pub fn how_many_end(plays: &[bool]) -> usize {
      let mut at = 0;
      while at < plays.len() {
          if plays[at] {

@@ -2,6 +2,8 @@
 //!
 //! Kept in `rules` so Lean can prove them for slices of any length without bounds.
 
+pub mod ownership;
+
 /// What counts of a hash: `chpwd` keeps no more than so many letters.
 pub const COUNTED: usize = 10;
 

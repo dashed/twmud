@@ -1,0 +1,44 @@
+% A8. Only a new seat issues an arrival. The login and a god loading a player
+% are the two ways to get one. Moving an existing seat never issues another.
+constructor(call). constructor(value).
+bad(F, File, Line) :- ref(F, "game::session::player::Player", K, File, Line), constructor(K),
+  F != "game::session::player::Player::by_password", F != "game::session::player::Player::by_name",
+  F != "game::session::player::Player::who_made", F != "game::session::player::Seat::left".
+bad(F, File, Line) :- ref(F, "game::session::player::Seat", K, File, Line), constructor(K),
+  F != "game::session::player::Arrival::issue", F != "game::session::player::Connected::release",
+  F != "game::session::player::Connected::attach".
+bad(F, File, Line) :- ref(F, "game::session::player::Arrival", K, File, Line), constructor(K),
+  F != "game::session::player::Arrival::issue".
+bad(F, File, Line) :- ref(F, "rules::session::ownership::Permit::issue", K, File, Line), K != "use",
+  F != "game::session::player::Arrival::issue".
+bad(F, File, Line) :- ref(F, "game::session::player::Arrival::issue", K, File, Line), K != "use",
+  F != "game::session::player::Player::enters", F != "game::session::player::Adrift::load_adrift".
+% The private wrappers own the translated table and permit. Check direct
+% references too, including taking a function as a value.
+bad(F, File, Line) :- ref(F, T, K, File, Line), K != "method", K != "use",
+  startsWith(T, "rules::session::ownership::"), !within(F, "rules::session::ownership"),
+  !within(F, "game::session::player").
+allowed("attach", "game::session::player::Connected::attach").
+allowed("attach", "game::session::login::Step::play").
+allowed("attach", "game::session::Sessions::rename_seat").
+allowed("release", "game::session::player::Connected::release").
+allowed("release", "game::session::Sessions::leave").
+allowed("release", "game::session::Sessions::finished").
+allowed("release", "game::session::Sessions::rename_seat").
+allowed("spend", "game::session::player::Arrival::spent").
+allowed("enters", "game::session::login::Step::enter").
+allowed("by_name", "game::session::login::Step::known").
+allowed("by_password", "game::session::login::Step::password").
+allowed("by_password", "game::session::login::Step::take_over").
+allowed("who_made", "game::session::login::Step::approve").
+allowed("left", "game::session::Sessions::left_the_world").
+allowed("back", "game::session::login::Step::let_in").
+allowed("load_adrift", "game::session::Sessions::load").
+allowed("take_for_rename", "game::session::Sessions::rename_seat").
+changes(F, Op, File, Line) :- rust:method_call(F, Op, File, Line), within(F, "game::session").
+changes(F, Op, File, Line) :- ref(F, T, K, File, Line), K != "method", K != "use", symbol(T, function, Op),
+  startsWith(T, "game::session::player::").
+changes(F, Op, File, Line) :- ref(F, T, K, File, Line), K != "method", K != "use", symbol(T, function, Op),
+  startsWith(T, "rules::session::ownership::"), within(F, "game::session::player").
+bad(F, File, Line) :- changes(F, Op, File, Line), allowed(Op, _), !allowed(Op, F).
+bad(F, File, Line), ships(F, _)

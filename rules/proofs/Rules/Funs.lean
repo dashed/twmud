@@ -17237,6 +17237,223 @@ def rename.Pending.resume
       ok (r2, disk1)
   else ok (core.result.Result.Err rename.Halt.OtherRecord, disk)
 
+/-- [rules::session::ownership::{impl core::fmt::Debug for rules::session::ownership::Links<N>}::fmt]:
+
+    Visibility: public -/
+def session.ownership.Links.Insts.CoreFmtDebug.fmt
+  {N : Type _} (corefmtDebugInst : core.fmt.Debug N)
+  (self : session.ownership.Links N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (table.Table.Insts.CoreFmtDebug
+      corefmtDebugInst)) self.connected
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Links connected") dyn
+
+/-- Trait implementation: [rules::session::ownership::{impl core::fmt::Debug for rules::session::ownership::Links<N>}]
+ -/
+@[reducible]
+def session.ownership.Links.Insts.CoreFmtDebug {N : Type _} (corefmtDebugInst :
+  core.fmt.Debug N) : core.fmt.Debug (session.ownership.Links N) := {
+  fmt := session.ownership.Links.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::new]:
+
+    Visibility: public -/
+def session.ownership.Links.new
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) :
+  Result (session.ownership.Links N)
+  := do
+  let t ← table.Table.new N
+  ok { connected := t }
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::body]:
+
+    Visibility: public -/
+def session.ownership.Links.body
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.Links N) (id : Std.U64) :
+  Result (Option N)
+  := do
+  let i ← lift (UScalar.cast .U128 id)
+  table.Table.get self.connected i
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::controller]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def session.ownership.Links.controller_loop.body
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.Links N) (body : N) (i : Std.Usize) :
+  Result (ControlFlow Std.Usize (Option Std.U64))
+  := do
+  let i1 ← table.Table.len self.connected
+  if i < i1
+  then
+    let o ← table.Table.at self.connected i
+    match o with
+    | none => let i2 ← i + 1#usize
+              ok (cont i2)
+    | some entry =>
+      let b ← corecmpEqInst.partialEqInst.eq entry.value body
+      if b
+      then let i2 ← lift (UScalar.cast .U64 entry.key)
+           ok (done (some i2))
+      else let i2 ← i + 1#usize
+           ok (cont i2)
+  else ok (done none)
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::controller]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def session.ownership.Links.controller_loop
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.Links N) (body : N) (i : Std.Usize) :
+  Result (Option Std.U64)
+  := do
+  loop
+    (fun i1 => session.ownership.Links.controller_loop.body corecmpEqInst self
+      body i1)
+    i
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::controller]:
+
+    Visibility: public -/
+@[reducible]
+def session.ownership.Links.controller
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.Links N) (body : N) :
+  Result (Option Std.U64)
+  := do
+  session.ownership.Links.controller_loop corecmpEqInst self body 0#usize
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::attach]:
+
+    Visibility: public -/
+def session.ownership.Links.attach
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.Links N) (id : Std.U64) (body : N) :
+  Result ((core.result.Result Unit N) × (session.ownership.Links N))
+  := do
+  let o ← session.ownership.Links.body corecmpEqInst self id
+  let b := core.option.Option.is_some o
+  if b
+  then ok (core.result.Result.Err body, self)
+  else
+    let o1 ← session.ownership.Links.controller corecmpEqInst self body
+    let b1 := core.option.Option.is_some o1
+    if b1
+    then ok (core.result.Result.Err body, self)
+    else
+      let i ← lift (UScalar.cast .U128 id)
+      let (_, t) ← table.Table.insert self.connected i body
+      ok (core.result.Result.Ok (), { connected := t })
+
+/-- [rules::session::ownership::{rules::session::ownership::Links<N>}::release]:
+
+    Visibility: public -/
+def session.ownership.Links.release
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N)
+  (self : session.ownership.Links N) (id : Std.U64) :
+  Result ((Option N) × (session.ownership.Links N))
+  := do
+  let i ← lift (UScalar.cast .U128 id)
+  let (o, t) ← table.Table.remove self.connected i
+  ok (o, { connected := t })
+
+/-- [rules::session::ownership::{impl core::default::Default for rules::session::ownership::Links<N>}::default]:
+
+    Visibility: public -/
+def session.ownership.Links.Insts.CoreDefaultDefault.default
+  {N : Type _} (corecmpEqInst : core.cmp.Eq N) :
+  Result (session.ownership.Links N)
+  := do
+  session.ownership.Links.new corecmpEqInst
+
+/-- Trait implementation: [rules::session::ownership::{impl core::default::Default for rules::session::ownership::Links<N>}]
+ -/
+@[reducible]
+def session.ownership.Links.Insts.CoreDefaultDefault {N : Type _}
+  (corecmpEqInst : core.cmp.Eq N) : core.default.Default
+  (session.ownership.Links N) := {
+  default := session.ownership.Links.Insts.CoreDefaultDefault.default
+    corecmpEqInst
+}
+
+/-- [rules::session::ownership::{impl core::fmt::Debug for rules::session::ownership::Permit<N>}::fmt]:
+
+    Visibility: public -/
+def session.ownership.Permit.Insts.CoreFmtDebug.fmt
+  {N : Type _} (corefmtDebugInst : core.fmt.Debug N)
+  (self : session.ownership.Permit N) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn :=
+    Dyn.mk _ (core.fmt.DebugShared (core.option.Option.Insts.CoreFmtDebug
+      corefmtDebugInst)) self.issued
+  core.fmt.Formatter.debug_struct_field1_finish f (toStr "Permit issued") dyn
+
+/-- Trait implementation: [rules::session::ownership::{impl core::fmt::Debug for rules::session::ownership::Permit<N>}]
+ -/
+@[reducible]
+def session.ownership.Permit.Insts.CoreFmtDebug {N : Type _} (corefmtDebugInst
+  : core.fmt.Debug N) : core.fmt.Debug (session.ownership.Permit N) := {
+  fmt := session.ownership.Permit.Insts.CoreFmtDebug.fmt corefmtDebugInst
+}
+
+/-- [rules::session::ownership::{rules::session::ownership::Permit<N>}::issue]:
+
+    Visibility: public -/
+def session.ownership.Permit.issue
+  {N : Type _} (corecloneCloneInst : core.clone.Clone N) (corecmpEqInst :
+  core.cmp.Eq N) (body : N) :
+  Result (N × (session.ownership.Permit N))
+  := do
+  let t ← corecloneCloneInst.clone body
+  ok (body, { issued := (some t) })
+
+/-- [rules::session::ownership::{rules::session::ownership::Permit<N>}::body]:
+
+    Visibility: public -/
+def session.ownership.Permit.body
+  {N : Type _} (corecloneCloneInst : core.clone.Clone N) (corecmpEqInst :
+  core.cmp.Eq N) (self : session.ownership.Permit N) :
+  Result (Option N)
+  := do
+  match self.issued with
+  | none => ok none
+  | some _ => ok self.issued
+
+/-- [rules::session::ownership::{rules::session::ownership::Permit<N>}::spell]:
+
+    Visibility: public -/
+def session.ownership.Permit.spell
+  {N : Type _} (corecloneCloneInst : core.clone.Clone N) (corecmpEqInst :
+  core.cmp.Eq N) (self : session.ownership.Permit N) (spelling : N) :
+  Result (session.ownership.Permit N)
+  := do
+  let o ← session.ownership.Permit.body corecloneCloneInst corecmpEqInst self
+  match o with
+  | none => ok self
+  | some «name» =>
+    let b ← corecmpEqInst.partialEqInst.eq «name» spelling
+    if b
+    then ok { issued := (some spelling) }
+    else ok self
+
+/-- [rules::session::ownership::{rules::session::ownership::Permit<N>}::spend]:
+
+    Visibility: public -/
+def session.ownership.Permit.spend
+  {N : Type _} (corecloneCloneInst : core.clone.Clone N) (corecmpEqInst :
+  core.cmp.Eq N) (self : session.ownership.Permit N) :
+  Result ((Option N) × (session.ownership.Permit N))
+  := do
+  let (o, o1) := core.option.Option.take self.issued
+  ok (o, { issued := o1 })
+
 /-- [rules::session::COUNTED]
 
     Visibility: public -/
