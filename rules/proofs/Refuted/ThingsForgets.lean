@@ -141,25 +141,33 @@ theorem who_forgets_what_is_inside_is_not_in_the_model : ¬ EachStepIsOneOfTheMo
         rw [hdoes] at hdoes1
         cases Result.ok_injective hdoes1
         exact ⟨m1, .step along hdoes his hshows, his, hshows⟩
-      obtain ⟨m1, a1, _, _⟩ := walk (by simp) (.start new) (by simp [Things.does, Place.holder, did1])
-      obtain ⟨m2, a2, _, sh2⟩ := walk (by simp) a1 (by simp [Things.does, did2])
-      obtain ⟨m3, _, his3, sh3⟩ := walk (by simp) a2 (by simp [Things.does, removed, hne_gone])
+      have hdoes1 : s0.does (.add_in () (0#u8, 0#u64)) = ok (some a, s1) := by
+        simp [Things.does, Place.holder, did1]
+      have hdoes2 : s1.does (.add_inside () a) = ok (some b, s2) := by
+        simp [Things.does, did2]
+      have hdoes3 : s2.does (.remove a) = ok (some a, s3) := by
+        simp [Things.does, removed, hne_gone]
+      obtain ⟨m1, a1, _, _⟩ := walk (by simp) (.start new) hdoes1
+      obtain ⟨m2, a2, _, sh2⟩ := walk (by simp) a1 hdoes2
+      obtain ⟨m3, _, his3, sh3⟩ := walk (by simp) a2 hdoes3
       -- `b` was inside `a` in `m2`, so `(b, a) ∈ m2.counted`, hence `m2.end_ a m3` removes `b` from `m3.there`.
       have hba_cnt : (b, a) ∈ m2.counted := (sh2.counted b a).mpr ⟨ne, s2.within.hold,
         whole2.says.place, .over (by rw [moved.hold]; simp) (.here a)⟩
       rcases his3 with ⟨_, _, rfl⟩
       have hb_not_there : b ∉ ((m2.out a).ended a).there := by
+        intro hmem
         simp only [model.places.State.ended, model.places.State.out, model.places.State.part_of,
-          Set.mem_ofPred_eq, not_and, not_not]
-        intro _
-        refine .inr ⟨hba_cnt, fun ⟨_, haa⟩ => ?_⟩
-        exact ((sh2.counted a a).mp haa).1 rfl
+          Set.mem_setOf_eq] at hmem
+        exact hmem.2 (.inr ⟨hba_cnt, fun ⟨_, haa⟩ => ((sh2.counted a a).mp haa).1 rfl⟩)
+      obtain ⟨vb, hvb⟩ := Option.ne_none_iff_exists'.mp
+        (mt (whole2.both b).mp (by rw [moved.hold]; simp))
+      have hne_val : b.val ≠ a.val := fun h => ne (UScalar.eq_of_val_eq h)
       have hb_still : b ∈ ((m2.out a).ended a).there := by
-        refine (sh3.there b).mpr ⟨value, ?_⟩
+        refine (sh3.there b).mpr ⟨vb, ?_⟩
         have hget := (says_so keeps good).get b
         rw [hget]
-        simp only [Book.finds, Book.step, ne, ite_false]
-        exact congrArg ok hv
+        simp only [Book.finds, Book.step, hne_val, ite_false]
+        exact congrArg ok hvb
       exact hb_not_there hb_still
 
 end rules.things

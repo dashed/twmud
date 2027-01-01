@@ -91,7 +91,7 @@ theorem a_purse_too_small_is_not_in_the_model : ¬ EachStepIsOneOfTheModel := by
   rw [hdoes1_eq] at hdoes1
   cases Result.ok_injective hdoes1
   have halong1 : Alongside [(.open_ p, true)] { Game.start g0 with gold := g1 } s1 := by
-    simpa using Alongside.step hstart trivial hdoes1_eq his1 hshows1
+    simpa using Alongside.step (act := .open_ p) hstart trivial hdoes1_eq his1 hshows1
   obtain ⟨nout, hnout, hnoutv⟩ := good1.it_says payer
   rw [hhas] at hnoutv
   cases nout with
@@ -120,7 +120,9 @@ theorem a_purse_too_small_is_not_in_the_model : ¬ EachStepIsOneOfTheModel := by
         rw [hshows1.has p nv hm1, hnv0]
     unfold model.gold.State.fits model.gold.MOST at hfits
     rw [hsp] at hfits
-    have hbad : (4294967295 : Int) ≤ 2 ^ 31 - 1 := by simpa [much] using hfits
+    have hbad : (4294967295 : Int) ≤ 2 ^ 31 - 1 := by
+      simp [much] at hfits
+      exact hfits
     omega
 
 end rules.gold
