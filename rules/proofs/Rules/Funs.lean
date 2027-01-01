@@ -13000,6 +13000,309 @@ def life.Life.after_death
   let l ← life.Life.risen self body
   life.Life.given l 1#i32 body
 
+/-- [rules::merit::{impl core::clone::Clone for rules::merit::Merit}::clone]:
+
+    Visibility: public -/
+def merit.Merit.Insts.CoreCloneClone.clone
+  (self : merit.Merit) : Result merit.Merit := do
+  ok self
+
+/-- Trait implementation: [rules::merit::{impl core::clone::Clone for rules::merit::Merit}]
+ -/
+@[reducible]
+def merit.Merit.Insts.CoreCloneClone : core.clone.Clone merit.Merit := {
+  clone := merit.Merit.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::merit::{impl core::marker::Copy for rules::merit::Merit}]
+ -/
+@[reducible]
+def merit.Merit.Insts.CoreMarkerCopy : core.marker.Copy merit.Merit := {
+  cloneInst := merit.Merit.Insts.CoreCloneClone
+}
+
+/-- [rules::merit::{impl core::fmt::Debug for rules::merit::Merit}::fmt]:
+
+    Visibility: public -/
+def merit.Merit.Insts.CoreFmtDebug.fmt
+  (self : merit.Merit) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugU8 self.worth
+  let dyn1 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU8) self.level
+  core.fmt.Formatter.debug_struct_field2_finish f (toStr "Merit worth level")
+    dyn dyn1
+
+/-- Trait implementation: [rules::merit::{impl core::fmt::Debug for rules::merit::Merit}]
+ -/
+@[reducible]
+def merit.Merit.Insts.CoreFmtDebug : core.fmt.Debug merit.Merit := {
+  fmt := merit.Merit.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::merit::{impl core::cmp::PartialEq<rules::merit::Merit> for rules::merit::Merit}::eq]:
+
+    Visibility: public -/
+def merit.Merit.Insts.CoreCmpPartialEqMerit.eq
+  (self : merit.Merit) (other : merit.Merit) : Result Bool := do
+  if self.worth = other.worth
+  then ok (self.level = other.level)
+  else ok false
+
+/-- Trait implementation: [rules::merit::{impl core::cmp::PartialEq<rules::merit::Merit> for rules::merit::Merit}]
+ -/
+@[reducible]
+impl_def merit.Merit.Insts.CoreCmpPartialEqMerit : core.cmp.PartialEq
+  merit.Merit merit.Merit := {
+  eq := merit.Merit.Insts.CoreCmpPartialEqMerit.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    merit.Merit.Insts.CoreCmpPartialEqMerit
+}
+
+/-- Trait implementation: [rules::merit::{impl core::marker::StructuralPartialEq for rules::merit::Merit}]
+ -/
+@[reducible]
+def merit.Merit.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq merit.Merit := {
+}
+
+/-- [rules::merit::{impl core::cmp::Eq for rules::merit::Merit}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def merit.Merit.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : merit.Merit) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::merit::{impl core::cmp::Eq for rules::merit::Merit}]
+ -/
+@[reducible]
+def merit.Merit.Insts.CoreCmpEq : core.cmp.Eq merit.Merit := {
+  partialEqInst := merit.Merit.Insts.CoreCmpPartialEqMerit
+  assert_fields_are_eq := merit.Merit.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::merit::{impl core::cmp::Ord for rules::merit::Merit}::cmp]:
+
+    Visibility: public -/
+def merit.Merit.Insts.CoreCmpOrd.cmp
+  (self : merit.Merit) (other : merit.Merit) : Result Ordering := do
+  let o ← lift (core.cmp.impls.OrdU8.cmp self.worth other.worth)
+  match o with
+  | Ordering.lt => ok Ordering.lt
+  | Ordering.eq => ok (core.cmp.impls.OrdU8.cmp self.level other.level)
+  | Ordering.gt => ok Ordering.gt
+
+/-- [rules::merit::{impl core::cmp::PartialOrd<rules::merit::Merit> for rules::merit::Merit}::partial_cmp]:
+
+    Visibility: public -/
+def merit.Merit.Insts.CoreCmpPartialOrdMerit.partial_cmp
+  (self : merit.Merit) (other : merit.Merit) : Result (Option Ordering) := do
+  let o ← merit.Merit.Insts.CoreCmpOrd.cmp self other
+  ok (some o)
+
+/-- Trait implementation: [rules::merit::{impl core::cmp::PartialOrd<rules::merit::Merit> for rules::merit::Merit}]
+ -/
+@[reducible]
+impl_def merit.Merit.Insts.CoreCmpPartialOrdMerit : core.cmp.PartialOrd
+  merit.Merit merit.Merit := {
+  partialEqInst := merit.Merit.Insts.CoreCmpPartialEqMerit
+  partial_cmp := merit.Merit.Insts.CoreCmpPartialOrdMerit.partial_cmp
+  gt := core.cmp.PartialOrd.gt.trait_default
+    merit.Merit.Insts.CoreCmpPartialOrdMerit
+}
+
+/-- Trait implementation: [rules::merit::{impl core::cmp::Ord for rules::merit::Merit}]
+ -/
+@[reducible]
+impl_def merit.Merit.Insts.CoreCmpOrd : core.cmp.Ord merit.Merit := {
+  eqInst := merit.Merit.Insts.CoreCmpEq
+  partialOrdInst := merit.Merit.Insts.CoreCmpPartialOrdMerit
+  cmp := merit.Merit.Insts.CoreCmpOrd.cmp
+  max := core.cmp.Ord.max.trait_default merit.Merit.Insts.CoreCmpOrd
+  min := core.cmp.Ord.min.trait_default merit.Merit.Insts.CoreCmpOrd
+  clamp := core.cmp.Ord.clamp.trait_default merit.Merit.Insts.CoreCmpOrd
+}
+
+/-- [rules::merit::{rules::merit::Merit}::new]:
+
+    Visibility: public -/
+def merit.Merit.new
+  (worth : Std.I32) (level : Std.U8) : Result (Option merit.Merit) := do
+  if worth <= 0#i32
+  then ok none
+  else
+    if worth >= 255#i32
+    then ok (some { worth := 255#u8, level })
+    else
+      let i ← lift (IScalar.hcast .U8 worth)
+      ok (some { worth := i, level })
+
+/-- [rules::merit::{rules::merit::Merit}::worth]:
+
+    Visibility: public -/
+def merit.Merit.impl.worth (self : merit.Merit) : Result Std.U8 := do
+  ok self.worth
+
+/-- [rules::merit::{rules::merit::Merit}::level]:
+
+    Visibility: public -/
+def merit.Merit.impl.level (self : merit.Merit) : Result Std.U8 := do
+  ok self.level
+
+/-- [rules::merit::is_better]:
+
+    Visibility: public -/
+def merit.is_better (a : merit.Merit) (b : merit.Merit) : Result Bool := do
+  if a.worth > b.worth
+  then ok true
+  else if a.worth = b.worth
+       then ok (a.level > b.level)
+       else ok false
+
+/-- [rules::merit::same_merit]:
+
+    Visibility: public -/
+def merit.same_merit (a : merit.Merit) (b : merit.Merit) : Result Bool := do
+  if a.worth = b.worth
+  then ok (a.level = b.level)
+  else ok false
+
+/-- [rules::merit::best_of]: loop body 0:
+ -/
+@[rust_loop_body]
+def merit.best_of_loop.body
+  (merits : Slice merit.Merit) (top : merit.Merit) (i : Std.Usize) :
+  Result (ControlFlow (merit.Merit × Std.Usize) merit.Merit)
+  := do
+  let i1 := Slice.len merits
+  if i < i1
+  then
+    let m ← Slice.index_usize merits i
+    let b ← merit.is_better m top
+    let top1 ← if b
+                 then ok m
+                 else ok top
+    let i2 ← i + 1#usize
+    ok (cont (top1, i2))
+  else ok (done top)
+
+/-- [rules::merit::best_of]: loop 0:
+ -/
+@[rust_loop]
+def merit.best_of_loop
+  (merits : Slice merit.Merit) (top : merit.Merit) (i : Std.Usize) :
+  Result merit.Merit
+  := do
+  loop
+    (fun (top1, i1) => merit.best_of_loop.body merits top1 i1)
+    (top, i)
+
+/-- [rules::merit::best_of]:
+ -/
+def merit.best_of
+  (merits : Slice merit.Merit) : Result (Option merit.Merit) := do
+  let i := Slice.len merits
+  if i = 0#usize
+  then ok none
+  else
+    let top ← Slice.index_usize merits 0#usize
+    let top1 ← merit.best_of_loop merits top 1#usize
+    ok (some top1)
+
+/-- [rules::merit::best_count]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def merit.best_count_loop.body
+  (merits : Slice merit.Merit) (top : merit.Merit) (count : Std.Usize)
+  (i : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
+  := do
+  let i1 := Slice.len merits
+  if i < i1
+  then
+    let m ← Slice.index_usize merits i
+    let b ← merit.same_merit m top
+    let count1 ← if b
+                   then count + 1#usize
+                   else ok count
+    let i2 ← i + 1#usize
+    ok (cont (count1, i2))
+  else ok (done count)
+
+/-- [rules::merit::best_count]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def merit.best_count_loop
+  (merits : Slice merit.Merit) (top : merit.Merit) (count : Std.Usize)
+  (i : Std.Usize) :
+  Result Std.Usize
+  := do
+  loop
+    (fun (count1, i1) => merit.best_count_loop.body merits top count1 i1)
+    (count, i)
+
+/-- [rules::merit::best_count]:
+
+    Visibility: public -/
+def merit.best_count (merits : Slice merit.Merit) : Result Std.Usize := do
+  let o ← merit.best_of merits
+  match o with
+  | none => ok 0#usize
+  | some top => merit.best_count_loop merits top 0#usize 0#usize
+
+/-- [rules::merit::best_at]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def merit.best_at_loop.body
+  (merits : Slice merit.Merit) (nth : Std.Usize) (top : merit.Merit)
+  (seen : Std.Usize) (i : Std.Usize) :
+  Result (ControlFlow (Std.Usize × Std.Usize) (Option Std.Usize))
+  := do
+  let i1 := Slice.len merits
+  if i < i1
+  then
+    let m ← Slice.index_usize merits i
+    let b ← merit.same_merit m top
+    if b
+    then
+      if seen = nth
+      then ok (done (some i))
+      else
+        let seen1 ← seen + 1#usize
+        let i2 ← i + 1#usize
+        ok (cont (seen1, i2))
+    else let i2 ← i + 1#usize
+         ok (cont (seen, i2))
+  else ok (done none)
+
+/-- [rules::merit::best_at]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def merit.best_at_loop
+  (merits : Slice merit.Merit) (nth : Std.Usize) (top : merit.Merit)
+  (seen : Std.Usize) (i : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  loop
+    (fun (seen1, i1) => merit.best_at_loop.body merits nth top seen1 i1)
+    (seen, i)
+
+/-- [rules::merit::best_at]:
+
+    Visibility: public -/
+def merit.best_at
+  (merits : Slice merit.Merit) (nth : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  let o ← merit.best_of merits
+  match o with
+  | none => ok none
+  | some top => merit.best_at_loop merits nth top 0#usize 0#usize
+
 /-- [rules::morals::FAR]
 
     Visibility: public -/
@@ -19888,5 +20191,452 @@ def within.Within.Insts.CoreDefaultDefault : core.default.Default within.Within
   := {
   default := within.Within.Insts.CoreDefaultDefault.default
 }
+
+/-- [rules::zones::{impl core::clone::Clone for rules::zones::Rules}::clone]:
+
+    Visibility: public -/
+def zones.Rules.Insts.CoreCloneClone.clone
+  (self : zones.Rules) : Result zones.Rules := do
+  ok self
+
+/-- Trait implementation: [rules::zones::{impl core::clone::Clone for rules::zones::Rules}]
+ -/
+@[reducible]
+def zones.Rules.Insts.CoreCloneClone : core.clone.Clone zones.Rules := {
+  clone := zones.Rules.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::zones::{impl core::marker::Copy for rules::zones::Rules}]
+ -/
+@[reducible]
+def zones.Rules.Insts.CoreMarkerCopy : core.marker.Copy zones.Rules := {
+  cloneInst := zones.Rules.Insts.CoreCloneClone
+}
+
+/-- [rules::zones::{impl core::fmt::Debug for rules::zones::Rules}::fmt]:
+
+    Visibility: public -/
+def zones.Rules.Insts.CoreFmtDebug.fmt
+  (self : zones.Rules) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  let dyn := Dyn.mk _ core.fmt.DebugI32 self.lifespan
+  let dyn1 := Dyn.mk _ core.fmt.DebugI32 self.mode
+  let dyn2 :=
+    Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugBool) self.can_be_swept
+  core.fmt.Formatter.debug_struct_field3_finish f (toStr
+    "Rules lifespan mode can_be_swept") dyn dyn1 dyn2
+
+/-- Trait implementation: [rules::zones::{impl core::fmt::Debug for rules::zones::Rules}]
+ -/
+@[reducible]
+def zones.Rules.Insts.CoreFmtDebug : core.fmt.Debug zones.Rules := {
+  fmt := zones.Rules.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::zones::{impl core::cmp::PartialEq<rules::zones::Rules> for rules::zones::Rules}::eq]:
+
+    Visibility: public -/
+def zones.Rules.Insts.CoreCmpPartialEqRules.eq
+  (self : zones.Rules) (other : zones.Rules) : Result Bool := do
+  if self.lifespan = other.lifespan
+  then
+    if self.mode = other.mode
+    then ok (self.can_be_swept = other.can_be_swept)
+    else ok false
+  else ok false
+
+/-- Trait implementation: [rules::zones::{impl core::cmp::PartialEq<rules::zones::Rules> for rules::zones::Rules}]
+ -/
+@[reducible]
+impl_def zones.Rules.Insts.CoreCmpPartialEqRules : core.cmp.PartialEq
+  zones.Rules zones.Rules := {
+  eq := zones.Rules.Insts.CoreCmpPartialEqRules.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    zones.Rules.Insts.CoreCmpPartialEqRules
+}
+
+/-- Trait implementation: [rules::zones::{impl core::marker::StructuralPartialEq for rules::zones::Rules}]
+ -/
+@[reducible]
+def zones.Rules.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq zones.Rules := {
+}
+
+/-- [rules::zones::{impl core::cmp::Eq for rules::zones::Rules}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def zones.Rules.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : zones.Rules) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::zones::{impl core::cmp::Eq for rules::zones::Rules}]
+ -/
+@[reducible]
+def zones.Rules.Insts.CoreCmpEq : core.cmp.Eq zones.Rules := {
+  partialEqInst := zones.Rules.Insts.CoreCmpPartialEqRules
+  assert_fields_are_eq := zones.Rules.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::zones::{impl core::clone::Clone for rules::zones::State}::clone]:
+
+    Visibility: public -/
+def zones.State.Insts.CoreCloneClone.clone
+  (self : zones.State) : Result zones.State := do
+  ok self
+
+/-- Trait implementation: [rules::zones::{impl core::clone::Clone for rules::zones::State}]
+ -/
+@[reducible]
+def zones.State.Insts.CoreCloneClone : core.clone.Clone zones.State := {
+  clone := zones.State.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::zones::{impl core::marker::Copy for rules::zones::State}]
+ -/
+@[reducible]
+def zones.State.Insts.CoreMarkerCopy : core.marker.Copy zones.State := {
+  cloneInst := zones.State.Insts.CoreCloneClone
+}
+
+/-- [rules::zones::{impl core::fmt::Debug for rules::zones::State}::fmt]:
+
+    Visibility: public -/
+def zones.State.Insts.CoreFmtDebug.fmt
+  (self : zones.State) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | zones.State.Grows __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugI32) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Grows") __self_01
+  | zones.State.Waits => core.fmt.Formatter.write_str f (toStr "Waits")
+  | zones.State.Sleeps => core.fmt.Formatter.write_str f (toStr "Sleeps")
+  | zones.State.Never => core.fmt.Formatter.write_str f (toStr "Never")
+
+/-- Trait implementation: [rules::zones::{impl core::fmt::Debug for rules::zones::State}]
+ -/
+@[reducible]
+def zones.State.Insts.CoreFmtDebug : core.fmt.Debug zones.State := {
+  fmt := zones.State.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::zones::{impl core::cmp::PartialEq<rules::zones::State> for rules::zones::State}::eq]:
+
+    Visibility: public -/
+def zones.State.Insts.CoreCmpPartialEqState.eq
+  (self : zones.State) (other : zones.State) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | zones.State.Grows __self_0 =>
+      match other with
+      | zones.State.Grows __arg1_0 =>
+        lift (core.cmp.impls.PartialEqI32.eq __self_0 __arg1_0)
+      | zones.State.Waits => ok true
+      | zones.State.Sleeps => ok true
+      | zones.State.Never => ok true
+    | zones.State.Waits => ok true
+    | zones.State.Sleeps => ok true
+    | zones.State.Never => ok true
+  else ok false
+
+/-- Trait implementation: [rules::zones::{impl core::cmp::PartialEq<rules::zones::State> for rules::zones::State}]
+ -/
+@[reducible]
+impl_def zones.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
+  zones.State zones.State := {
+  eq := zones.State.Insts.CoreCmpPartialEqState.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    zones.State.Insts.CoreCmpPartialEqState
+}
+
+/-- Trait implementation: [rules::zones::{impl core::marker::StructuralPartialEq for rules::zones::State}]
+ -/
+@[reducible]
+def zones.State.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq zones.State := {
+}
+
+/-- [rules::zones::{impl core::cmp::Eq for rules::zones::State}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def zones.State.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : zones.State) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::zones::{impl core::cmp::Eq for rules::zones::State}]
+ -/
+@[reducible]
+def zones.State.Insts.CoreCmpEq : core.cmp.Eq zones.State := {
+  partialEqInst := zones.State.Insts.CoreCmpPartialEqState
+  assert_fields_are_eq := zones.State.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::zones::{impl core::clone::Clone for rules::zones::Due}::clone]:
+
+    Visibility: public -/
+def zones.Due.Insts.CoreCloneClone.clone
+  (self : zones.Due) : Result zones.Due := do
+  ok self
+
+/-- Trait implementation: [rules::zones::{impl core::clone::Clone for rules::zones::Due}]
+ -/
+@[reducible]
+def zones.Due.Insts.CoreCloneClone : core.clone.Clone zones.Due := {
+  clone := zones.Due.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::zones::{impl core::marker::Copy for rules::zones::Due}]
+ -/
+@[reducible]
+def zones.Due.Insts.CoreMarkerCopy : core.marker.Copy zones.Due := {
+  cloneInst := zones.Due.Insts.CoreCloneClone
+}
+
+/-- [rules::zones::{impl core::fmt::Debug for rules::zones::Due}::fmt]:
+
+    Visibility: public -/
+def zones.Due.Insts.CoreFmtDebug.fmt
+  (self : zones.Due) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | zones.Due.Reset __self_0 =>
+    let __self_01 :=
+      Dyn.mk _ (core.fmt.DebugShared zones.State.Insts.CoreFmtDebug) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Reset") __self_01
+  | zones.Due.Sweep => core.fmt.Formatter.write_str f (toStr "Sweep")
+  | zones.Due.Later => core.fmt.Formatter.write_str f (toStr "Later")
+
+/-- Trait implementation: [rules::zones::{impl core::fmt::Debug for rules::zones::Due}]
+ -/
+@[reducible]
+def zones.Due.Insts.CoreFmtDebug : core.fmt.Debug zones.Due := {
+  fmt := zones.Due.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::zones::{impl core::cmp::PartialEq<rules::zones::Due> for rules::zones::Due}::eq]:
+
+    Visibility: public -/
+def zones.Due.Insts.CoreCmpPartialEqDue.eq
+  (self : zones.Due) (other : zones.Due) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | zones.Due.Reset __self_0 =>
+      match other with
+      | zones.Due.Reset __arg1_0 =>
+        zones.State.Insts.CoreCmpPartialEqState.eq __self_0 __arg1_0
+      | zones.Due.Sweep => ok true
+      | zones.Due.Later => ok true
+    | zones.Due.Sweep => ok true
+    | zones.Due.Later => ok true
+  else ok false
+
+/-- Trait implementation: [rules::zones::{impl core::cmp::PartialEq<rules::zones::Due> for rules::zones::Due}]
+ -/
+@[reducible]
+impl_def zones.Due.Insts.CoreCmpPartialEqDue : core.cmp.PartialEq zones.Due
+  zones.Due := {
+  eq := zones.Due.Insts.CoreCmpPartialEqDue.eq
+  ne := core.cmp.PartialEq.ne.trait_default zones.Due.Insts.CoreCmpPartialEqDue
+}
+
+/-- Trait implementation: [rules::zones::{impl core::marker::StructuralPartialEq for rules::zones::Due}]
+ -/
+@[reducible]
+def zones.Due.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq zones.Due := {
+}
+
+/-- [rules::zones::{impl core::cmp::Eq for rules::zones::Due}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def zones.Due.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : zones.Due) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::zones::{impl core::cmp::Eq for rules::zones::Due}]
+ -/
+@[reducible]
+def zones.Due.Insts.CoreCmpEq : core.cmp.Eq zones.Due := {
+  partialEqInst := zones.Due.Insts.CoreCmpPartialEqDue
+  assert_fields_are_eq := zones.Due.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::zones::{rules::zones::State}::after_reset]:
+
+    Visibility: public -/
+def zones.State.after_reset (rules : zones.Rules) : Result zones.State := do
+  if rules.mode = 0#i32
+  then ok zones.State.Never
+  else ok (zones.State.Grows 0#i32)
+
+/-- [rules::zones::{rules::zones::State}::first]:
+
+    Visibility: public -/
+def zones.State.first (rules : zones.Rules) : Result zones.State := do
+  if rules.can_be_swept
+  then ok zones.State.Sleeps
+  else zones.State.after_reset rules
+
+/-- [rules::zones::{rules::zones::State}::after_an_hour]:
+
+    Visibility: public -/
+def zones.State.after_an_hour
+  (self : zones.State) (rules : zones.Rules) :
+  Result (zones.State × Bool)
+  := do
+  match self with
+  | zones.State.Grows age =>
+    if rules.mode != 0#i32
+    then
+      if age > rules.lifespan
+      then ok (zones.State.Waits, true)
+      else
+        let i ← lift (core.num.I32.saturating_add age 1#i32)
+        ok (zones.State.Grows i, false)
+    else ok (self, false)
+  | zones.State.Waits => ok (zones.State.Waits, false)
+  | zones.State.Sleeps => ok (zones.State.Sleeps, false)
+  | zones.State.Never => ok (zones.State.Never, false)
+
+/-- [rules::zones::{rules::zones::State}::age]:
+
+    Visibility: public -/
+def zones.State.age (self : zones.State) : Result (Option Std.I32) := do
+  match self with
+  | zones.State.Grows age => ok (some age)
+  | zones.State.Waits => ok none
+  | zones.State.Sleeps => ok none
+  | zones.State.Never => ok none
+
+/-- [rules::zones::{rules::zones::State}::when_due]:
+
+    Visibility: public -/
+def zones.State.when_due
+  (rules : zones.Rules) (asleep : Bool) (empty : Bool) (has_void : Bool) :
+  Result zones.Due
+  := do
+  if empty
+  then
+    if rules.can_be_swept
+    then
+      if asleep
+      then
+        if empty
+        then let s ← zones.State.after_reset rules
+             ok (zones.Due.Reset s)
+        else
+          if rules.mode = 2#i32
+          then let s ← zones.State.after_reset rules
+               ok (zones.Due.Reset s)
+          else ok zones.Due.Later
+      else
+        if has_void
+        then ok zones.Due.Sweep
+        else
+          if empty
+          then let s ← zones.State.after_reset rules
+               ok (zones.Due.Reset s)
+          else
+            if rules.mode = 2#i32
+            then let s ← zones.State.after_reset rules
+                 ok (zones.Due.Reset s)
+            else ok zones.Due.Later
+    else
+      if empty
+      then let s ← zones.State.after_reset rules
+           ok (zones.Due.Reset s)
+      else
+        if rules.mode = 2#i32
+        then let s ← zones.State.after_reset rules
+             ok (zones.Due.Reset s)
+        else ok zones.Due.Later
+  else
+    if empty
+    then let s ← zones.State.after_reset rules
+         ok (zones.Due.Reset s)
+    else
+      if rules.mode = 2#i32
+      then let s ← zones.State.after_reset rules
+           ok (zones.Due.Reset s)
+      else ok zones.Due.Later
+
+/-- [rules::zones::is_monster_wanted]:
+
+    Visibility: public -/
+def zones.is_monster_wanted
+  (limit : Std.I32) (count : Std.I32) : Result Bool := do
+  ok (count < limit)
+
+/-- [rules::zones::is_unique]:
+
+    Visibility: public -/
+def zones.is_unique (limit : Std.I32) : Result Bool := do
+  if limit = 0#i32
+  then ok true
+  else ok (limit = 1#i32)
+
+/-- [rules::zones::is_any_number]:
+
+    Visibility: public -/
+def zones.is_any_number (limit : Std.I32) : Result Bool := do
+  if limit = (-1)#i32
+  then ok true
+  else ok (limit = (-2)#i32)
+
+/-- [rules::zones::item_wanted]:
+
+    Visibility: public -/
+def zones.item_wanted
+  (limit : Std.I32) (count : Std.I32) (first : Bool) (always_by_count : Bool)
+  (level : Std.I32) (roll : Std.I32) :
+  Result Bool
+  := do
+  if first
+  then
+    let b ← zones.is_unique limit
+    if b
+    then ok true
+    else
+      if always_by_count
+      then ok (count < limit)
+      else
+        let b1 ← zones.is_any_number limit
+        if b1
+        then ok true
+        else
+          let chance ←
+            if level < 100#i32
+            then ok 95#i32
+            else if level < 120#i32
+                 then ok 85#i32
+                 else ok 65#i32
+          if roll < chance
+          then ok (count <= limit)
+          else ok false
+  else
+    if always_by_count
+    then ok (count < limit)
+    else
+      let b ← zones.is_any_number limit
+      if b
+      then ok true
+      else
+        let chance ←
+          if level < 100#i32
+          then ok 95#i32
+          else if level < 120#i32
+               then ok 85#i32
+               else ok 65#i32
+        if roll < chance
+        then ok (count <= limit)
+        else ok false
 
 end rules
