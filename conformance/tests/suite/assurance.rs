@@ -388,6 +388,8 @@ fn a_claim_too_many_is_noticed() {
     // of the very same check cannot be substituted for what the review names.
     for (id, name) in [
         ("A1", "saves::generated_saves_are_exact"),
+        ("A1", "saved::a_character_is_read_exactly"),
+        ("A1", "saved::the_cpp_server_reads_what_we_write"),
         ("A3", "places::everything_is_where_it_is_in_the_server"),
         (
             "A11",

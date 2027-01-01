@@ -1,7 +1,7 @@
 # The limits checked by assurance.rs. Each comparison and each control names an existing requirement in evidence.tsv.
 # A dash in the proof column means no implementation proof is claimed here. The last column names an open boundary at the reviewed level.
 # id	owner	C++	goal	comparison	claim	control	open at this level
-A1	savefile	L3	L5	live/any/suite/saves::generated_saves_are_exact	lean/savefile::write::comes_back_as_it_was	savefile::write::a_part_that_is_forgotten_is_noticed	the game rebuilds every saved field
+A1	savefile	L3	L5	live/any/suite/saves::generated_saves_are_exact + live/any/suite/saved::a_character_is_read_exactly + live/any/suite/saved::the_cpp_server_reads_what_we_write	lean/savefile::write::comes_back_as_it_was	savefile::write::a_part_that_is_forgotten_is_noticed	the game rebuilds every saved field
 A2	rules::install	L3 part	L5	trace/any/suite/save_trace::saves_conform_wherever_the_server_dies	kani/rules::install::proofs::a_whole_save_is_there_whenever_it_stops	rules::install::proofs::a_swap_before_the_flush_is_noticed	publication and recovery of all related files
 A3	World	L3	L5	live/any/suite/places::everything_is_where_it_is_in_the_server	lean/rules::things::what_it_is_in_is_there	rules::things::who_forgets_what_is_inside_is_noticed	every room or character holding an item still exists
 A4	Arena	-	L5	trace/any/suite/world::live::the_arena_does_what_the_spec_says	lean/rules::handles::what_is_gone_stays_gone	rules::handles::a_number_that_is_given_again_is_noticed	-
