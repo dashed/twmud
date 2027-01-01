@@ -633,6 +633,10 @@ life	live	suite	combat::played::a_potion_that_heals_kills_nobody	ok	any
 life	proof	lean	rules::life::life_invariants	proved	linux
 life	proof	lean	rules::life::double_death_is_noticed	refuted(rules::life::life_invariants)	linux
 life	proof	lean	rules::life::wound_without_position_update_is_noticed	refuted(rules::life::life_invariants)	linux
+life	proof	lean	rules::life::each_life_step	proved	linux
+life	proof	lean	rules::life::ignoring_a_forced_death_is_noticed	refuted(rules::life::each_life_step)	linux
+life	proof	lean	rules::life::keeping_health_after_a_shape_dies_is_noticed	refuted(rules::life::each_life_step)	linux
+life	proof	lean	rules::life::waking_a_sleeper_by_draining_is_noticed	refuted(rules::life::each_life_step)	linux
 experience	proof	kani	rules::experience::proofs::levels_stay_in_order	proved	linux
 experience	proof	kani	rules::experience::proofs::an_average_is_between	proved	linux
 experience	proof	kani	rules::experience::proofs::a_gain_is_never_a_loss	proved	linux
