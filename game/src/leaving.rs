@@ -63,8 +63,7 @@ pub enum Leaver<'a> {
 
 /// The steps that not everybody takes.
 struct Steps {
-    /// They may be refused, so the world is asked before anything is done.
-    asks_first: bool,
+    who: CharacterId,
     /// It is the own body of a player: nobody listens to them any more, nor they to anybody, and they come
     /// to their senses. Nobody else is in it, as nobody can go into the body of a player, and a death has
     /// brought everybody home (`World::comes_home`). In a monster there can be a god, who goes back.
@@ -72,33 +71,24 @@ struct Steps {
 }
 
 impl Leaver<'_> {
-    fn steps(&self) -> Steps {
-        match self {
+    /// Ask before parting followers. Extraction checks again after the callbacks.
+    fn steps(&self, world: &World) -> Result<Steps, CannotLeave> {
+        let who = match self {
             // A sweep can come upon one that is dead already, and that one leaves with its death. Nobody
             // listens to a monster, only to the god who was in it.
-            Leaver::Monster(_) => Steps {
-                asks_first: true,
-                is_played: false,
-            },
-            // As above, but for this death the world lets it go.
-            Leaver::Dying(_) => Steps {
-                asks_first: false,
-                is_played: false,
-            },
-            Leaver::Player(..) | Leaver::Deleted(..) | Leaver::Dead(..) => Steps {
-                asks_first: false,
-                is_played: true,
-            },
-        }
-    }
-
-    fn who(&self) -> CharacterId {
-        match self {
-            Leaver::Monster(who) | Leaver::Player(who, _) => *who,
+            Leaver::Monster(who) => {
+                world.may_be_taken(*who)?;
+                *who
+            }
+            Leaver::Player(who, _) => *who,
             Leaver::Deleted(player) => player.who,
             Leaver::Dying(death) => death.who(),
-            Leaver::Dead(laid, _) => laid.who(),
-        }
+            Leaver::Dead(laid, _) => laid.ready(world)?,
+        };
+        Ok(Steps {
+            who,
+            is_played: !matches!(self, Leaver::Monster(_) | Leaver::Dying(_)),
+        })
     }
 }
 
@@ -121,14 +111,11 @@ pub(crate) fn after_deletion(
     leaves(game, Leaver::Deleted(DeletedPlayer { who, gone }))
 }
 
-/// They are out of the world, and everybody who had to do with them knows. A monster that may not go,
-/// as it is dead already and has not left yet, stays, and nothing has happened to it. The other ways
-/// need a death or a save, and whoever leaves by one has got it for them just before.
+/// They are out of the world, and everybody who had to do with them knows. A pending
+/// death stops a sweep or an earlier departure before anybody parts from them.
 pub fn leaves(game: &mut impl Stage, leaver: Leaver<'_>) -> Result<(), CannotLeave> {
-    let (who, steps) = (leaver.who(), leaver.steps());
-    if steps.asks_first {
-        game.world().may_be_taken(who)?;
-    }
+    let steps = leaver.steps(game.world())?;
+    let who = steps.who;
     if !steps.is_played {
         shapes::give_back(game, who);
     }
