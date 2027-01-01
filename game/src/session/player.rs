@@ -1,15 +1,16 @@
 //! Who may play which character.
 //!
 //! A [`Player`] has shown that a character is theirs, and a [`Seat`] is the right to control its
-//! body. Nobody but this module can make either of them, and a seat with a connection is only made
-//! of a player. So a body that is played by somebody who has not shown it, and one that is played
-//! twice, cannot be written down: neither can be copied.
+//! body. Nobody but this module can make either of them. A new seat comes with one [`Arrival`].
+//! A seat that changes hands goes through [`Connected`] without another arrival.
 
 use std::collections::BTreeMap;
 
+use rules::session::ownership::{Links, Permit};
+
 use super::outside::{Account, Name, Newcomer, Room};
 use super::password::{Hash, Password, Salt};
-use super::{Door, decide};
+use super::{Door, Id, decide};
 
 /// Somebody who has shown that this character is theirs, with what is known of it. There are four
 /// ways to become one: the password, `--no-passwords`, to have made the character, and to have
@@ -85,8 +86,7 @@ impl Player {
     /// menu with it is the only one, for all others are asked for the password first and close
     /// this one when they give it, and a god may not bring it in meanwhile.
     pub(super) fn enters(self) -> (Seat, Arrival) {
-        let arrival = Arrival(self.0.name.clone());
-        (Seat(self.0.name), arrival)
+        Arrival::issue(self.0.name)
     }
 }
 
@@ -145,6 +145,29 @@ impl Seat {
     }
 }
 
+/// A seat belongs to the link for as long as somebody plays. Both directions of a lookup
+/// and the right to take the seat back come from the same table.
+#[derive(Default)]
+pub(super) struct Connected(Links<Name>);
+
+impl Connected {
+    pub(super) fn body(&self, id: Id) -> Option<&Name> {
+        self.0.body(id.0)
+    }
+
+    pub(super) fn controller(&self, body: &Name) -> Option<Id> {
+        self.0.controller(body).map(Id)
+    }
+
+    pub(super) fn attach(&mut self, id: Id, seat: Seat) -> Result<(), Seat> {
+        self.0.attach(id.0, seat.0).map_err(Seat)
+    }
+
+    pub(super) fn release(&mut self, id: Id) -> Option<Seat> {
+        self.0.release(id.0).map(Seat)
+    }
+}
+
 /// The right to bring the body of one [`Seat`] into the world, once. The world spends it to make a
 /// player's character ([`Login`](crate::world::live::Login)), so there are no more bodies of players
 /// than seats were made. It cannot be made elsewhere,
@@ -166,20 +189,28 @@ impl Seat {
 /// ```
 #[derive(Debug)]
 #[must_use = "a seat was made for a body that does not come"]
-pub struct Arrival(Name);
+pub struct Arrival(Permit<Name>);
 
 impl Arrival {
+    fn issue(body: Name) -> (Seat, Arrival) {
+        let (body, permit) = Permit::issue(body);
+        (Seat(body), Arrival(permit))
+    }
+
     pub fn body(&self) -> &Name {
-        &self.0
+        // semguard: -nothing-stops-the-game -- only spent removes the name and consumes this arrival
+        self.0.body().expect("an unspent arrival")
     }
 
     /// Their name with the capital letters that their save has. Another name changes nothing.
-    pub(crate) fn spelled(self, name: Name) -> Arrival {
-        if self.0 == name { Arrival(name) } else { self }
+    pub(crate) fn spelled(mut self, name: Name) -> Arrival {
+        self.0.spell(name);
+        self
     }
 
-    pub(crate) fn spent(self) -> Name {
-        self.0
+    pub(crate) fn spent(mut self) -> Name {
+        // semguard: -nothing-stops-the-game -- issue made the permit and this takes the whole arrival
+        self.0.spend().expect("an unspent arrival")
     }
 }
 
@@ -233,13 +264,14 @@ impl Adrift {
     }
 
     /// A god brings this body into the world, without its player. It is not there yet.
-    pub(super) fn load(&mut self, body: Name) -> Arrival {
-        self.add(Seat(body.clone()));
-        Arrival(body)
+    pub(super) fn load_adrift(&mut self, body: Name) -> Arrival {
+        let (seat, arrival) = Arrival::issue(body);
+        self.add(seat);
+        arrival
     }
 
     /// The seat of this body, to give it another name.
-    pub(super) fn take(&mut self, body: &Name) -> Option<Seat> {
+    pub(super) fn take_for_rename(&mut self, body: &Name) -> Option<Seat> {
         self.0.remove(body)
     }
 
@@ -269,10 +301,12 @@ mod proofs {
         let length: usize = kani::any_where(|length| *length <= 3);
         let [name, saved] = [&name[..], &saved[..length]].map(|name| Name::saved(name.to_vec()));
         let is_theirs = saved == name;
-        let arrival = Arrival(name.clone()).spelled(saved.clone());
+        let (seat, arrival) = Arrival::issue(name.clone());
+        let arrival = arrival.spelled(saved.clone());
         assert!(*arrival.body() == name);
         let is_as_saved = arrival.body().as_bytes() == saved.as_bytes();
         assert!(is_as_saved == is_theirs);
+        assert!(arrival.spent() == *seat.body());
         kani::cover!(is_theirs && name.as_bytes() != saved.as_bytes(), "capitals");
         kani::cover!(!is_theirs && length == 3, "another name");
     }

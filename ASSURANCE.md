@@ -670,8 +670,9 @@ player who goes on changing, and may promise this and no more:
 - **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust, code
   in one file, `session/player.rs`: it alone makes a `Player`, who has shown that a character is
   theirs (by the password, by `--no-passwords`, or by having made or played it), and of a `Player`
-  the `Seat` that controls the body. With each comes one `Arrival`, which is spent to bring that
-  body into the world, so that there is no second one.
+  the `Seat` that controls the body. Only a new seat issues an `Arrival`. Reconnecting to an
+  existing body takes its seat without issuing another arrival. A god's load creates an adrift
+  seat and an arrival without a controller.
 - **Shown, one player (L4):** `spec/session.spock`, proved for any number of connections and
   characters, which drives both servers. Walks through `spec/body` run on both at once: who controls
   the body and where it starts is compared, and the void, idle hours and unsaved work are the C++
@@ -706,9 +707,33 @@ player who goes on changing, and may promise this and no more:
   the bounded `game::session::decide::proofs::*` cases (including `closed_at`). That the login asks
   for them where the C++ server does rests on generated logins, which are the same on both, and on
   a test of the kinds of hashes that a save can have.
-- **Missing:** that `Sessions` as a whole keeps what the model proves, for any number.
-- **How:** Lean for `Sessions`, or its lists as one `Within`. `crypt` itself is trusted.
-- **Must fail:** an empty hash that matches; two connections with one body.
+- **Connected seats.** `Sessions` stores the playing links in `rules::session::ownership::Links`.
+  Both directions of lookup, command dispatch, release and attachment use this table. The
+  playing stage holds only the reader and writer state. In that module Lean's `one_controller`
+  follows arbitrary histories of admission, refusal and release. It checks each reply, the
+  two lookups, the grant supplied with each new seat and preservation of unrelated links.
+  The first granted login can play. `takes_over` checks refusal before the old player
+  releases a seat and acceptance afterwards. Only the new player controls the body, even
+  if a late command or disconnect for the old Id reaches this table. The game itself
+  discards messages for a closed connection sooner.
+- **Arrivals.** A player's entry or a permitted load issues an actual `Permit`. `arrival_once`
+  follows the returned permit through arbitrary spellings and spends. Each successful spend
+  has the original character's identity. It leaves no right to spend again. Rust also consumes
+  the enclosing `Arrival` by value. Semguard's `one-seat` restricts the constructors and
+  handovers. The planted Rust changes leave the old controller attached, take an unrelated
+  seat on disconnect, or return an already spent arrival.
+- **Boundary.** The proof assumes case-insensitive name equality, faithful cloning, fresh Ids,
+  room for an insertion and no re-entrant change of owner during entry or reconnection.
+  It trusts `crypt` and the
+  private player's association of the login result with the correct account. The constructor
+  checks cover the password, explicit no-password mode and approved creation. Quitting to
+  the menu and a permitted rename carry that authority with the seat. The game still wires
+  those results to the table and handles menus, adrift seats, file selection and callbacks.
+  Excluding two independent issues of a permit for a live body relies on that wiring.
+  The generated login comparisons exercise it. The full set of Spock properties
+  about menu availability, saved characters and world membership remains outside this proof.
+- **Must fail:** an empty hash that matches, two connections with one body, the wrong
+  disconnect, and a second successful spend.
 - **Done when:** the theorem of `spec/session.spock` is proved of the code.
 
 ### A9 What a player types is text, and never a code

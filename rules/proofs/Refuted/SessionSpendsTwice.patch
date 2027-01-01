@@ -1,0 +1,10 @@
+--- a/src/session/ownership.rs
++++ b/src/session/ownership.rs
+@@ -88,3 +88,6 @@
+     pub fn spend(&mut self) -> Option<N> {
+-        self.issued.take()
++        match &self.issued {
++            Some(who) => Some(who.clone()),
++            None => None,
++        }
+     }

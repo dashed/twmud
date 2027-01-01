@@ -68,7 +68,7 @@ use crate::boards::{BoardNumber, Draft, LONGEST_TEXT};
 use crate::channels::entry::{self, Gods, Subject};
 use crate::world::template::Notice;
 use login::{Asked, Named, Rolled, Sized, WithClass, WithRace, Written};
-use player::{Adrift, Player};
+use player::{Adrift, Connected, Player};
 use rooms::{Replaced, RoomText};
 use texts::{MENU, MORE};
 
@@ -114,7 +114,8 @@ enum Stage {
     RetypeChange(Player, Hash),
     Deleting(Player),
     City(Player),
-    Playing(Seat, Busy),
+    /// What the player reads or writes. Only `Connected` says which body they may play.
+    Playing(Busy),
     /// They have read why they cannot come in. The next line, whatever it is, ends it. Until then
     /// their name is in use.
     Refused(Option<Name>, Refusal),
@@ -474,6 +475,7 @@ pub struct Sessions {
     next: u64,
     all: BTreeMap<Id, Session>,
     peak: usize,
+    connected: Connected,
     /// The bodies whose link is lost.
     adrift: Adrift,
     addresses: Addresses,
@@ -488,6 +490,7 @@ impl Sessions {
             next: 0,
             all: BTreeMap::new(),
             peak: 0,
+            connected: Connected::default(),
             adrift: Adrift::default(),
             addresses,
         }
@@ -546,9 +549,12 @@ impl Sessions {
         let was_playing = matches!(stage, Stage::Playing(..));
         let at_menu = stage.at_menu().map(|player| player.name().clone());
         let (stage, heard) = match stage {
-            Stage::Playing(seat, busy) => {
-                let (busy, heard) = playing(&seat, busy, line, &mut answer, outside);
-                (Some(Stage::Playing(seat, busy)), heard)
+            Stage::Playing(busy) => {
+                let Some(body) = self.body_of(id) else {
+                    return Heard::Done(answer.finish(true));
+                };
+                let (busy, heard) = playing(body, busy, line, &mut answer, outside);
+                (Some(Stage::Playing(busy)), heard)
             }
             stage => {
                 let mut step = login::Step {
@@ -634,11 +640,14 @@ impl Sessions {
             outside.left_the_menu(self, player.name());
         }
         match session.stage {
-            Stage::Playing(seat, busy) => {
+            Stage::Playing(busy) => {
+                let seat = self.connected.release(id);
                 // Nobody reads any more what there is to say of it.
                 busy.ends(self, outside);
-                outside.lost_link(self, &seat, taken_over);
-                self.adrift.add(seat);
+                if let Some(seat) = seat {
+                    outside.lost_link(self, &seat, taken_over);
+                    self.adrift.add(seat);
+                }
             }
             _ => self.logs_who_is_lost(who, outside),
         }
@@ -673,8 +682,11 @@ impl Sessions {
     /// the attempt even when their file cannot be read.
     pub fn may_load(&self, body: &Name) -> Result<(), CannotLoad> {
         let in_world = self.adrift.has(body) || self.controller(body).is_some();
-        let mut users = self.all.values().map(|session| &session.stage);
-        let at_menu = users.any(|stage| stage.is_at_menu() && stage.name() == Some(body));
+        let at_menu = self.all.values().any(|one| {
+            one.stage
+                .at_menu()
+                .is_some_and(|player| player.name() == body)
+        });
         rules::session::may_load(in_world, at_menu).map_err(|refusal| match refusal {
             rules::session::LoadRefusal::IsInTheWorld => CannotLoad::IsInTheWorld,
             rules::session::LoadRefusal::IsAtTheMenu => CannotLoad::IsAtTheMenu,
@@ -685,7 +697,7 @@ impl Sessions {
     /// there is a save. Only then make the one seat somebody can come back to.
     pub fn load(&mut self, body: Name) -> Result<Arrival, CannotLoad> {
         self.may_load(&body)?;
-        Ok(self.adrift.load(body))
+        Ok(self.adrift.load_adrift(body))
     }
 
     /// Check before paying auction debts and again when the name changes.
@@ -715,25 +727,25 @@ impl Sessions {
     ) -> Result<NewName, NotRenamed<E>> {
         let new = self.proposed_name(body, new)?;
         let another = *body != new;
-        let mut adrift = self.adrift.take(body);
-        let mut played = self
-            .all
-            .values_mut()
-            .filter_map(|one| match &mut one.stage {
-                Stage::Playing(seat, _) => Some(seat),
-                _ => None,
-            });
-        let seat = adrift
-            .as_mut()
-            .or_else(|| played.find(|seat| seat.body() == body))
-            .ok_or(NotRenamed::NotInTheWorld)?;
+        let controller = self.controller(body);
+        let mut seat = match controller {
+            Some(id) => self.connected.release(id),
+            None => self.adrift.take_for_rename(body),
+        }
+        .ok_or(NotRenamed::NotInTheWorld)?;
         let moved = if another { moves(body, &new) } else { Ok(()) };
         let name = moved.map(|()| seat.renamed(new));
+        // On refusal the seat still has the old name. The connection is free and the
+        // proposed name was checked above. The file move has no access to the sessions.
+        match controller {
+            Some(id) => self
+                .connected
+                .attach(id, seat)
+                .map_err(|_| NotRenamed::Taken)?,
+            None => self.adrift.add(seat),
+        }
         if let Ok(name) = &name {
             self.addresses.renamed(name.old(), name.new_name());
-        }
-        if let Some(seat) = adrift {
-            self.adrift.add(seat);
         }
         name
     }
@@ -741,12 +753,9 @@ impl Sessions {
     /// Somebody has entered the game from this address. Their connection is not among the others, and they read of
     /// it too if they are a god: so whoever sends them their answer then asks for [`Sessions::tells_of_addresses`].
     fn has_entered(&mut self, player: &Name, host: &[u8], outside: &mut impl Outside) {
-        let there = self.all.values().filter(|session| session.host == host);
+        let there = self.all.iter().filter(|(_, session)| session.host == host);
         let mut others: Vec<Name> = there
-            .filter_map(|session| match &session.stage {
-                Stage::Playing(seat, _) => Some(seat.body().clone()),
-                _ => None,
-            })
+            .filter_map(|(&id, _)| self.body_of(id).cloned())
             .collect();
         outside.newest_first(&mut others);
         self.addresses.comes(player, &others, outside);
@@ -800,25 +809,32 @@ impl Sessions {
 
     /// The connections that are using this name, the newest first.
     fn users(&self, name: &Name) -> impl Iterator<Item = Id> {
-        let all = self.all.iter().rev();
-        all.filter(move |(_, session)| session.stage.name() == Some(name))
-            .map(|(id, _)| *id)
+        self.all.iter().rev().filter_map(move |(&id, session)| {
+            (self.name(id, &session.stage) == Some(name)).then_some(id)
+        })
+    }
+
+    fn name<'a>(&'a self, id: Id, stage: &'a Stage) -> Option<&'a Name> {
+        match stage {
+            Stage::Playing(_) => self.body_of(id),
+            _ => stage.login_name(),
+        }
     }
 
     /// The body has left the world. Take its one seat, wherever it was.
-    fn finished(&mut self, body: &Name) -> Option<(Id, Session)> {
+    fn finished(&mut self, body: &Name) -> Option<(Id, Session, Seat)> {
         if self.adrift.gone(body) {
             return None;
         }
         let to = self.controller(body)?;
-        Some((to, self.all.remove(&to)?))
+        Some((to, self.all.remove(&to)?, self.connected.release(to)?))
     }
 
     /// The player is already saved and gone. The connection ends without a menu.
     #[must_use]
     pub fn purged(&mut self, body: &Name, outside: &mut impl Outside) -> Option<Sent> {
-        let (to, session) = self.finished(body)?;
-        let Stage::Playing(_, busy) = session.stage else {
+        let (to, session, _) = self.finished(body)?;
+        let Stage::Playing(busy) = session.stage else {
             return None;
         };
         busy.ends(self, outside);
@@ -828,8 +844,8 @@ impl Sessions {
     /// Whoever quits, rents a room or dies is at the menu again, with the character as it is now.
     #[must_use]
     pub fn left_the_world(&mut self, account: Account, outside: &mut impl Outside) -> Option<Sent> {
-        let (to, session) = self.finished(&account.name)?;
-        let Stage::Playing(seat, busy) = session.stage else {
+        let (to, session, seat) = self.finished(&account.name)?;
+        let Stage::Playing(busy) = session.stage else {
             return None;
         };
         let mut text = busy.ends(self, outside).unwrap_or_default();
@@ -883,7 +899,7 @@ impl Sessions {
     pub fn stop_room_writing(&mut self, gone: &Replaced) -> Vec<Sent> {
         let mut told = Vec::new();
         for (id, session) in self.all.iter_mut().rev() {
-            if let Stage::Playing(_, busy) = &mut session.stage {
+            if let Stage::Playing(busy) = &mut session.stage {
                 let ended = busy.writing.take_if(
                     |writing| matches!(writing, Writing::InWorld(on, _) if on.ends_with(gone)),
                 );
@@ -944,7 +960,7 @@ impl Sessions {
 
     fn writes(&self, is_it: impl Fn(&Writing) -> bool) -> bool {
         self.all.values().any(|session| match &session.stage {
-            Stage::Playing(_, busy) => busy.writing.as_ref().is_some_and(&is_it),
+            Stage::Playing(busy) => busy.writing.as_ref().is_some_and(&is_it),
             _ => false,
         })
     }
@@ -961,16 +977,11 @@ impl Sessions {
 
     /// Whether the writer misses what others are told: `IS_WRITING`.
     pub fn is_writing(&self, body: &Name, outside: &impl Outside) -> bool {
-        self.all.values().any(|session| match &session.stage {
-            Stage::Playing(seat, busy) => {
-                seat.body() == body
-                    && busy
-                        .writing
-                        .as_ref()
-                        .is_some_and(|writing| writing.misses_news(outside))
-            }
-            _ => false,
-        })
+        let Some(session) = self.controller(body).and_then(|id| self.all.get(&id)) else {
+            return false;
+        };
+        matches!(&session.stage, Stage::Playing(busy)
+            if busy.writing.as_ref().is_some_and(|writing| writing.misses_news(outside)))
     }
 
     /// They have not typed anything for so long that they are pulled into the void. If they write on a
@@ -987,7 +998,7 @@ impl Sessions {
 
     fn busy(&mut self, id: Id) -> Option<&mut Busy> {
         match &mut self.all.get_mut(&id)?.stage {
-            Stage::Playing(_, busy) => Some(busy),
+            Stage::Playing(busy) => Some(busy),
             _ => None,
         }
     }
@@ -1049,10 +1060,7 @@ impl Sessions {
     }
 
     fn playing_count(&self) -> usize {
-        self.all
-            .values()
-            .filter(|one| matches!(one.stage, Stage::Playing(..)))
-            .count()
+        self.all.keys().filter_map(|&id| self.body_of(id)).count()
     }
 
     /// Most and current players, excluding the menu and bodies that have lost their link.
@@ -1066,7 +1074,7 @@ impl Sessions {
             id: *id,
             number: session.number,
             host: session.host.clone(),
-            name: session.stage.name().cloned(),
+            name: self.name(*id, &session.stage).cloned(),
             stage: session.stage.word(),
             rank: session.stage.rank(),
         })
@@ -1091,32 +1099,22 @@ impl Sessions {
 
     /// The connection that controls this body.
     pub fn controller(&self, body: &Name) -> Option<Id> {
-        let mut all = self.all.iter();
-        all.find_map(|(id, session)| match &session.stage {
-            Stage::Playing(seat, _) if seat.body() == body => Some(*id),
-            _ => None,
-        })
+        self.connected.controller(body)
     }
 
     /// The bodies in the world, each with the connection that controls it.
     pub fn bodies(&self) -> Vec<(&Name, Option<Id>)> {
         let played = self
             .all
-            .iter()
-            .filter_map(|(id, session)| match &session.stage {
-                Stage::Playing(seat, _) => Some((seat.body(), Some(*id))),
-                _ => None,
-            });
+            .keys()
+            .filter_map(|&id| self.body_of(id).map(|name| (name, Some(id))));
         let adrift = self.adrift.bodies().map(|body| (body, None));
         played.chain(adrift).collect()
     }
 
     /// The body that a connection controls.
     pub fn body_of(&self, id: Id) -> Option<&Name> {
-        match &self.all.get(&id)?.stage {
-            Stage::Playing(seat, _) => Some(seat.body()),
-            _ => None,
-        }
+        self.connected.body(id)
     }
 
     /// What the connection is in the middle of, or nothing if it is gone.
@@ -1133,11 +1131,11 @@ impl Sessions {
         text: Vec<u8>,
         outside: &mut impl Outside,
     ) -> Vec<u8> {
-        let Some(Stage::Playing(seat, _)) = self.all.get(&id).map(|session| &session.stage) else {
+        let Some(body) = self.body_of(id) else {
             return text;
         };
         let line = |wanted| if wanted { &b"\n\r"[..] } else { b"" };
-        let compact = outside.reader(seat.body()).compact;
+        let compact = outside.reader(body).compact;
         [line(!typed), &text, line(!compact)].concat()
     }
 
@@ -1145,10 +1143,15 @@ impl Sessions {
     /// line.
     pub fn prompt(&self, id: Id, outside: &impl Outside) -> Prompt {
         let number = match self.all.get(&id).map(|session| &session.stage) {
-            Some(Stage::Playing(seat, busy)) => match (&busy.reading, &busy.writing) {
+            Some(Stage::Playing(busy)) => match (&busy.reading, &busy.writing) {
                 (Some(_), _) => return Prompt::Text(MORE.into()),
                 (None, Some(writing)) => writing.next_line(outside),
-                (None, None) => return Prompt::Game(seat.body().clone()),
+                (None, None) => {
+                    return self
+                        .body_of(id)
+                        .cloned()
+                        .map_or(Prompt::Nothing, Prompt::Game);
+                }
             },
             Some(Stage::Describing(_, editor, None)) => Some(editor.next_line()),
             _ => None,
@@ -1168,18 +1171,18 @@ enum During {
 }
 
 fn playing(
-    seat: &Seat,
+    body: &Name,
     mut busy: Busy,
     line: &[u8],
     answer: &mut login::Answer,
     outside: &mut impl Outside,
 ) -> (Busy, Option<During>) {
-    let reader = outside.reader(seat.body());
+    let reader = outside.reader(body);
     if let Some(pager) = busy.reading {
         busy.reading = pager.line(line, reader, answer);
         return (busy, None);
     }
-    let body = seat.body().clone();
+    let body = body.clone();
     let Some(mut writing) = busy.writing.take() else {
         return (busy, Some(During::Command(body)));
     };
@@ -1287,11 +1290,10 @@ impl Stage {
         })
     }
 
-    /// The name that this connection is using, so that another that types it has to give the
-    /// password to take it.
-    fn name(&self) -> Option<&Name> {
+    /// Which name they use before playing. A player in the game has a connected seat instead.
+    fn login_name(&self) -> Option<&Name> {
         match self {
-            Stage::Name | Stage::TakeOver(None) => None,
+            Stage::Name | Stage::TakeOver(None) | Stage::Playing(_) => None,
             Stage::NewName(name) | Stage::NewPassword(name) => Some(name),
             Stage::Retype(who) => Some(&who.name),
             Stage::Race(rolled) => Some(&rolled.who.name),
@@ -1307,7 +1309,6 @@ impl Stage {
             | Stage::RetypeChange(..)
             | Stage::Deleting(_)
             | Stage::City(_) => self.at_menu().map(Player::name),
-            Stage::Playing(seat, _) => Some(seat.body()),
             Stage::Refused(name, _) => name.as_ref(),
         }
     }
@@ -1329,12 +1330,7 @@ impl Stage {
     /// Whom the log names if the connection ends now, and from which trust on gods see them.
     fn loses(&self) -> Option<(Name, i32)> {
         let unseen_below = self.rank().map_or(0, |rank| rank.unseen_below);
-        Some((self.name()?.clone(), unseen_below))
-    }
-
-    /// Let in, with a character that is not in the world.
-    fn is_at_menu(&self) -> bool {
-        self.at_menu().is_some()
+        Some((self.login_name()?.clone(), unseen_below))
     }
 }
 

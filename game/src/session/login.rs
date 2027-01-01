@@ -7,7 +7,7 @@ use super::outside::{
     is_there,
 };
 use super::password::{self, Hash, Password};
-use super::player::{Found, Player, Shown};
+use super::player::{Found, Player, Seat, Shown};
 use super::texts::{self, ECHO_OFF, ECHO_ON, MENU};
 use super::{
     Busy, Id, Newcomers, Pager, Reader, Refusal, Sent, Sessions, Site, Stage, Then, decide,
@@ -446,7 +446,7 @@ impl<O: Outside> Step<'_, O> {
                 self.answer.say(back.told);
                 self.last_host(back.host);
                 self.answer.say(back.entered);
-                return Some(Stage::Playing(seat, Busy::default()));
+                return self.play(seat);
             }
             Found::NoBody(player) => player,
         };
@@ -822,6 +822,9 @@ impl<O: Outside> Step<'_, O> {
             _ if account.trust != 0 => START_OF_GODS,
             _ => START,
         };
+        // This connection is out while its line is answered. Nobody else may hold
+        // the seat or be at its menu when we issue the right to bring the body in.
+        self.sessions.may_load(player.name()).ok()?;
         let (seat, arrival) = player.enters();
         let entry = Entry {
             arrival,
@@ -836,7 +839,13 @@ impl<O: Outside> Step<'_, O> {
         self.answer.say(text);
         let (host, outside) = (self.host, &mut *self.outside);
         self.sessions.has_entered(seat.body(), host, outside);
-        Some(Stage::Playing(seat, Busy::default()))
+        self.play(seat)
+    }
+
+    /// Keep the arriving player out of the list until the world has answered.
+    fn play(&mut self, seat: Seat) -> Option<Stage> {
+        self.sessions.connected.attach(self.answer.id, seat).ok()?;
+        Some(Stage::Playing(Busy::default()))
     }
 
     fn change_password(&mut self, mut player: Player, hash: Hash, line: &[u8]) -> Stage {
