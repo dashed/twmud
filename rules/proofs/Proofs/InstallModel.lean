@@ -3,7 +3,8 @@ import Proofs.Install
 open Aeneas Aeneas.Std Result WP
 
 namespace rules.install
-open model.install (Disk)
+
+private abbrev MDisk := model.install.Disk
 
 private theorem shows_start (chances : List Chance) :
     Shows .init
@@ -11,9 +12,9 @@ private theorem shows_start (chances : List Chance) :
         live_may := [none], tmp_may := [none], chances }
       none := by
   refine ⟨rfl, rfl, rfl, fun x => ?_, fun x => ?_, fun x => ?_⟩
-  · simp [Disk.init, encode]
-  · simp [Disk.init]
-  · simp [Disk.init]
+  · simp [model.install.Disk.init, encode]
+  · simp [model.install.Disk.init]
+  · simp [model.install.Disk.init]
 
 private theorem then_finish' {α β : Type} {m : Result α} {k : α → Result β} {post : β → Prop}
     (staged : m ⦃ x => k x ⦃ post ⦄ ⦄) : Aeneas.Std.bind m k ⦃ post ⦄ :=
@@ -26,7 +27,7 @@ private theorem install_appended_flushed_whole (m : Machine) (at' : Beside) (sav
   have hlast : ∀ (l : List File) (a b : File), l ++ [a] = l ++ [b] → a = b := by
     intro l a b h
     have := List.append_cancel_left h
-    exact List.cons.inj this |>.1
+    exact (List.cons.inj this).1
   obtain ⟨files, live, tmp, mended, live_may, tmp_may, chances⟩ := m
   cases at'
   all_goals
@@ -39,7 +40,7 @@ private theorem install_appended_flushed_whole (m : Machine) (at' : Beside) (sav
     · exact (spec_ok _).mpr ((spec_ok _).mpr (fun file heq _ => by
         have := congrArg List.length heq; simp at this))
     · exact (spec_ok _).mpr ((spec_ok _).mpr (fun file heq hfl => by
-        have := hlast files file _ heq; subst this; cases hfl))
+        have := hlast files _ file heq; subst this; cases hfl))
     · exact (spec_ok _).mpr ((spec_ok _).mpr (fun file heq _ => by
         have := congrArg List.length heq; simp at this))
     simp only [uncurry_apply_pair]
@@ -47,41 +48,41 @@ private theorem install_appended_flushed_whole (m : Machine) (at' : Beside) (sav
     rintro ⟨r2, m2⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only at h h' <;> subst h h'
     rotate_left
     · exact (spec_ok _).mpr ((spec_ok _).mpr (fun file heq hfl => by
-        have := hlast files file _ heq; subst this; cases hfl))
+        have := hlast files _ file heq; subst this; cases hfl))
     · simp only [Machine.change_new, Machine.new, at_the_end]
       exact (spec_ok _).mpr ((spec_ok _).mpr (fun file heq hfl => by
-        have := hlast files file _ heq; subst this; cases hfl))
+        have := hlast files _ file heq; subst this; cases hfl))
     · simp only [Machine.change_new, Machine.new, at_the_end]
       exact (spec_ok _).mpr ((spec_ok _).mpr (fun file heq hfl => by
-        have := hlast files file _ heq; subst this; cases hfl))
+        have := hlast files _ file heq; subst this; cases hfl))
     simp only [Machine.change_new, Machine.new, at_the_end, uncurry_apply_pair, spec_ok, finish]
     refine spec_bind (Machine.operation_spec _ _ _) ?_
     rintro ⟨r3, m3⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only at h h' <;> subst h h'
     rotate_left
     · exact (spec_ok _).mpr (fun file heq hfl => by
-        have := hlast files file _ heq; subst this; cases hfl)
+        have := hlast files _ file heq; subst this; cases hfl)
     · simp only [at_the_end]
       exact (spec_ok _).mpr (fun file heq _ => by
-        have := hlast files file _ heq; subst this; rfl)
+        have := hlast files _ file heq; subst this; rfl)
     · simp only [at_the_end]
       exact (spec_ok _).mpr (fun file heq hfl => by
-        have := hlast files file _ heq; subst this; cases hfl)
+        have := hlast files _ file heq; subst this; cases hfl)
     simp only [at_the_end, uncurry_apply_pair, Bool.false_or, Bool.not_false, Bool.and_true]
     refine spec_bind (Machine.operation_spec _ _ _) ?_
     rintro ⟨r4, m4⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only [id] at h h' <;> subst h h'
     rotate_left
     · exact (spec_ok _).mpr (fun file heq _ => by
-        have := hlast files file _ heq; subst this; rfl)
+        have := hlast files _ file heq; subst this; rfl)
     · exact (spec_ok _).mpr (fun file heq _ => by
-        have := hlast files file _ heq; subst this; rfl)
+        have := hlast files _ file heq; subst this; rfl)
     · exact (spec_ok _).mpr (fun file heq _ => by
-        have := hlast files file _ heq; subst this; rfl)
+        have := hlast files _ file heq; subst this; rfl)
     simp only [uncurry_apply_pair]
     refine spec_bind (Machine.operation_spec _ _ _) ?_
     rintro ⟨r5, m5⟩ (⟨h, chances, h'⟩ | ⟨h, chances, h' | h' | h'⟩) <;> dsimp only [id] at h h' <;> subst h h'
     all_goals
       exact (spec_ok _).mpr (fun file heq _ => by
-        have := hlast files file _ heq; subst this; rfl)
+        have := hlast files _ file heq; subst this; rfl)
 
 private theorem append_getElem?_iff {l : List File} {file : File} {n : Nat} {f : File} :
     (l ++ [file])[n]? = some f ↔
@@ -130,18 +131,18 @@ private theorem append_mem_pred {dset : Set Nat} {l : List File} {file : File} {
       · exact .inr ⟨n, f, rfl, h, hpf⟩
       · exact .inl rfl
 
-private theorem step_begun {d : Disk} {m m' : Machine} {told : Option Nat} {file : File}
+private theorem step_begun {d : MDisk} {m m' : Machine} {told : Option Nat} {file : File}
     (shows : Shows d m told)
     (hfiles : m'.files = m.files ++ [file])
     (hlive : m'.live = m.live)
     (hmay : m'.live_may = m.live_may)
     (hfw : file.flushed = true → file.whole = true) :
-    ∃ d', Disk.Steps d d' ∧ Shows d' m' told := by
-  let d1 : Disk := { d with count := d.count + 1 }
-  have s1 : Disk.Step d d1 := .open_ d
+    ∃ d', model.install.Disk.Steps d d' ∧ Shows d' m' told := by
+  let d1 : MDisk := { d with count := d.count + 1 }
+  have s1 : model.install.Disk.Step d d1 := .open_ d
   have hpos : 0 < d1.count := Nat.succ_pos _
-  let d2 : Disk := { d1 with whole := if file.whole then insert d1.count d1.whole else d1.whole }
-  have s2 : Disk.Step d1 d2 := .write d1 file.whole hpos
+  let d2 : MDisk := { d1 with whole := if file.whole then insert d1.count d1.whole else d1.whole }
+  have s2 : model.install.Disk.Step d1 d2 := .write d1 file.whole hpos
   have hcount : d1.count = m.files.length + 1 := by simp [d1, shows.count]
   have hwhole2 : ∀ x, x ∈ d2.whole ↔ ∃ n f, x = n + 1 ∧ m'.files[n]? = some f ∧ f.whole = true := by
     intro x
@@ -154,33 +155,33 @@ private theorem step_begun {d : Disk} {m m' : Machine} {told : Option Nat} {file
     rw [hfiles]
     simpa [d2, d1, hfl] using append_mem_pred (pred := File.flushed) shows.flushed x
   · have hw : file.whole = true := hfw hfl
-    let d3 : Disk := { d2 with flushed := insert d1.count d2.flushed }
+    let d3 : MDisk := { d2 with flushed := insert d1.count d2.flushed }
     have hmem : d2.count ∈ d2.whole := by simp [d2, hw]
-    have s3 : Disk.Step d2 d3 := .flush d2 hpos hmem
+    have s3 : model.install.Disk.Step d2 d3 := .flush d2 hpos hmem
     refine ⟨d3, Relation.ReflTransGen.tail (Relation.ReflTransGen.tail (Relation.ReflTransGen.single s1) s2) s3,
       ⟨by simp [d3, d2, d1, hfiles, shows.count], by rw [hlive]; exact shows.live, shows.told,
        fun x => by rw [hmay]; exact shows.live_may x, hwhole2, fun x => ?_⟩⟩
     rw [hfiles]
     simpa [d3, d2, d1, hcount, hfl] using append_mem_pred (pred := File.flushed) shows.flushed x
 
-private theorem step_flushed_file {d : Disk} {m : Machine} {told : Option Nat} {save : List U8}
+private theorem step_flushed_file {d : MDisk} {m : Machine} {told : Option Nat} {save : List U8}
     (shows : Shows d m told) :
     let file : File := { save, whole := true, flushed := true, lost := false }
-    let d3 : Disk := { d with
+    let d3 : MDisk := { d with
       count := d.count + 1
       whole := insert (d.count + 1) d.whole
       flushed := insert (d.count + 1) d.flushed }
-    Disk.Steps d d3 ∧
+    model.install.Disk.Steps d d3 ∧
     d3.count = m.files.length + 1 ∧
     d3.count ∈ d3.flushed ∧
     (∀ x, x ∈ d3.whole ↔ ∃ n f, x = n + 1 ∧ (m.files ++ [file])[n]? = some f ∧ f.whole = true) ∧
     (∀ x, x ∈ d3.flushed ↔ ∃ n f, x = n + 1 ∧ (m.files ++ [file])[n]? = some f ∧ f.flushed = true) := by
   intro file d3
-  let d1 : Disk := { d with count := d.count + 1 }
-  let d2 : Disk := { d1 with whole := insert d1.count d1.whole }
-  have s1 : Disk.Step d d1 := .open_ d
-  have s2 : Disk.Step d1 d2 := by simpa [d2] using Disk.Step.write d1 true (Nat.succ_pos _)
-  have s3 : Disk.Step d2 d3 := Disk.Step.flush d2 (Nat.succ_pos _) (by simp [d2])
+  let d1 : MDisk := { d with count := d.count + 1 }
+  let d2 : MDisk := { d1 with whole := insert d1.count d1.whole }
+  have s1 : model.install.Disk.Step d d1 := .open_ d
+  have s2 : model.install.Disk.Step d1 d2 := by simpa [d2] using model.install.Disk.Step.write d1 true (Nat.succ_pos _)
+  have s3 : model.install.Disk.Step d2 d3 := model.install.Disk.Step.flush d2 (Nat.succ_pos _) (by simp [d2])
   have hcount : d.count + 1 = m.files.length + 1 := by simp [shows.count]
   refine ⟨Relation.ReflTransGen.tail (Relation.ReflTransGen.tail (Relation.ReflTransGen.single s1) s2) s3,
     hcount, by simp [d3], fun x => ?_, fun x => ?_⟩
@@ -208,14 +209,14 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         obtain ⟨_, _, hcontra⟩ := well; cases hcontra
       | for_good _ _ _ hfiles hlive hmay =>
         obtain ⟨s123, hcnt, hmem, hwh, hfl⟩ := step_flushed_file (save := save.val) shows
-        let d3 : Disk := { d with
+        let d3 : MDisk := { d with
           count := d.count + 1
           whole := insert (d.count + 1) d.whole
           flushed := insert (d.count + 1) d.flushed }
-        let d4 : Disk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
-        let d5 : Disk := { d4 with live_may := {d4.live}, told := d4.live }
-        have s4 : Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
-        have s5 : Disk.Step d4 d5 := by simpa [d5] using Disk.Step.flush_folder d4 true
+        let d4 : MDisk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
+        let d5 : MDisk := { d4 with live_may := {d4.live}, told := d4.live }
+        have s4 : model.install.Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
+        have s5 : model.install.Disk.Step d4 d5 := by simpa [d5] using model.install.Disk.Step.flush_folder d4 true
         refine ⟨d5, Relation.ReflTransGen.tail (Relation.ReflTransGen.tail s123 s4) s5,
           ⟨by simp [d5, d4, hcnt, hfiles], by simp [d5, d4, hcnt, hlive, encode],
            by simp [d5, d4, hcnt, hlive, encode], fun x => ?_, by rw [hfiles]; exact hwh,
@@ -234,12 +235,12 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         exact step_begun shows hfiles hlive hmay (hfw file hfiles)
       | in_place _ _ _ hfiles hlive hmay =>
         obtain ⟨s123, hcnt, hmem, hwh, hfl⟩ := step_flushed_file (save := save.val) shows
-        let d3 : Disk := { d with
+        let d3 : MDisk := { d with
           count := d.count + 1
           whole := insert (d.count + 1) d.whole
           flushed := insert (d.count + 1) d.flushed }
-        let d4 : Disk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
-        have s4 : Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
+        let d4 : MDisk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
+        have s4 : model.install.Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
         refine ⟨d4, Relation.ReflTransGen.tail s123 s4,
           ⟨by simp [d4, hcnt, hfiles], by simp [d4, hcnt, hlive, encode], shows.told,
            fun x => ?_, by rw [hfiles]; exact hwh, by rw [hfiles]; exact hfl⟩⟩
@@ -253,14 +254,14 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
           · exact .inr ⟨o, ho, rfl⟩
       | for_good _ _ _ hfiles hlive hmay =>
         obtain ⟨s123, hcnt, hmem, hwh, hfl⟩ := step_flushed_file (save := save.val) shows
-        let d3 : Disk := { d with
+        let d3 : MDisk := { d with
           count := d.count + 1
           whole := insert (d.count + 1) d.whole
           flushed := insert (d.count + 1) d.flushed }
-        let d4 : Disk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
-        let d5 : Disk := { d4 with live_may := {d4.live}, told := d4.told }
-        have s4 : Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
-        have s5 : Disk.Step d4 d5 := by simpa [d5] using Disk.Step.flush_folder d4 false
+        let d4 : MDisk := { d3 with live := d3.count, live_may := insert d3.count d3.live_may }
+        let d5 : MDisk := { d4 with live_may := {d4.live}, told := d4.told }
+        have s4 : model.install.Disk.Step d3 d4 := .swap d3 (Nat.succ_pos _) hmem
+        have s5 : model.install.Disk.Step d4 d5 := by simpa [d5] using model.install.Disk.Step.flush_folder d4 false
         refine ⟨d5, Relation.ReflTransGen.tail (Relation.ReflTransGen.tail s123 s4) s5,
           ⟨by simp [d5, d4, hcnt, hfiles], by simp [d5, d4, hcnt, hlive, encode], shows.told,
            fun x => ?_, by rw [hfiles]; exact hwh, by rw [hfiles]; exact hfl⟩⟩
@@ -268,9 +269,9 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
   | stops after =>
     rcases hdoes with ⟨hstops, rfl, rfl⟩
     cases hstops with
-    | killed _ chances =>
+    | killed chances =>
       exact ⟨d, .refl, ⟨shows.count, shows.live, shows.told, shows.live_may, shows.whole, shows.flushed⟩⟩
-    | power_lost _ chances files live tmp mended hleft hlive_mem _ =>
+    | power_lost chances files live tmp mended hleft hlive_mem _ =>
       let whole' : Set Nat := { x | ∃ n f, x = n + 1 ∧ files[n]? = some f ∧ f.whole = true }
       have hlive_in : encode live ∈ d.live_may := (shows.live_may (encode live)).mpr ⟨live, hlive_mem, rfl⟩
       have hfl_sub : ∀ x, x ∈ d.flushed → x ∈ whole' := by
@@ -288,7 +289,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
         have hrel := (List.forall₂_iff_get.mp hleft).2 n hn hn'
         simp only [List.get_eq_getElem, hfn'] at hrel
         exact (shows.whole (n + 1)).mpr ⟨n, m.files[n], rfl, List.getElem?_eq_getElem hn, hrel.2.2.1 hwh⟩
-      let d' : Disk := { d with live := encode live, whole := whole', flushed := whole', live_may := {encode live} }
+      let d' : MDisk := { d with live := encode live, whole := whole', flushed := whole', live_may := {encode live} }
       refine ⟨d', Relation.ReflTransGen.single (.lose_power d (encode live) whole' hlive_in hfl_sub hwh_sub),
         ⟨shows.count.trans hleft.length_eq, rfl, shows.told, fun x => ?_, fun x => Iff.rfl, fun x => ?_⟩⟩
       · simp [d', eq_comm]
