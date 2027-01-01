@@ -374,7 +374,7 @@ fn both_read(world: &World, server: &mut Server, file: &[u8]) -> &'static str {
     let mended = login(&to_write(save).to_bytes().unwrap());
     assert_eq!(there, mended, "{notes:?}");
 
-    server.save(LEFT.0, LEFT.1).unwrap();
+    assert_eq!(server.save(LEFT.0, LEFT.1).unwrap()[0], "saved");
     let theirs = fs::read(world.save_path(NAME)).unwrap();
     let ours = game::save::read(&theirs).unwrap();
     let ours = ours.exact().unwrap_or_else(|r| panic!("{:?}", r.notes()));
