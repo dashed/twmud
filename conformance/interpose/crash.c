@@ -8,9 +8,10 @@
  *            crashes;
  *   NUMBER   a crash was asked for at this pulse: the game crashes again, as in the recording.
  *
- * The game calls sigsetmask(0) once in each pulse, just after its sleep, in a recording and in
- * a replay; `tw` passes the call on, and does not take it over as it does the sleep. Nothing
- * here touches a descriptor of the game's. */
+ * The first change of mask in a new pulse is the game's sigsetmask(0) just after its
+ * sleep. The recorder can keep some signals blocked there, or change the mask twice.
+ * The pulse counter is advanced by the sleep, in both recording and replay. Check
+ * exactly once at that boundary. Nothing here touches a descriptor of the game's. */
 
 #include <dlfcn.h>
 #include <signal.h>
@@ -25,9 +26,13 @@ static void crash_if_asked(void)
     const char *dir = getenv("CRASH_DIR");
     unsigned long (*tw_pulse)(void) = (unsigned long (*)(void))dlsym(RTLD_DEFAULT, "tw_pulse");
     if (!dir || !tw_pulse) return;
+    static unsigned long last;
+    unsigned long pulse = tw_pulse();
+    if (pulse == last) return; /* including pulse zero, before the first sleep */
+    last = pulse;
     char now[1024], at[1024];
     snprintf(now, sizeof now, "%s/now", dir);
-    snprintf(at, sizeof at, "%s/%lu", dir, tw_pulse());
+    snprintf(at, sizeof at, "%s/%lu", dir, pulse);
     if (access(at, F_OK) == 0 || (access(now, F_OK) == 0 && rename(now, at) == 0))
         raise(SIGSEGV);
 }
@@ -35,7 +40,7 @@ static void crash_if_asked(void)
 static int my_sigsetmask(int mask)
 {
     int old = REAL(sigsetmask)(mask);
-    if (mask == 0) crash_if_asked();
+    crash_if_asked();
     return old;
 }
 

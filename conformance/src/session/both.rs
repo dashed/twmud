@@ -1,8 +1,8 @@
 //! The same connections to the C++ server and to `game::session`: what each client receives, what
 //! its connection is in the middle of, who controls which body, and what the saves have.
 //!
-//! [`World`] stands for the saves and the world, which are not in Rust yet. The C++ server answers
-//! what they alone decide, and what they tell a player is not compared: it is [`WORLD`] here.
+//! [`World`] stands in for the saves and the world in this comparison. The C++ server answers
+//! what they alone decide. Their replies are represented by [`WORLD`].
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -25,6 +25,19 @@ use game::world::template::Notice;
 
 use super::{Client, Game, Seen, hex, unhex};
 use crate::world;
+
+/// While a callback runs, the connection and body are hidden. Even a god who spells
+/// the same name differently cannot load a second copy.
+pub fn assert_reserved(sessions: &mut Sessions, body: &Name) {
+    assert_eq!(sessions.controller(body), None, "{body:?} already visible");
+    let listed = sessions.bodies();
+    let hidden = listed.iter().all(|(name, _)| *name != body);
+    assert!(hidden, "{body:?} already visible in {listed:?}");
+    let refused = CannotLoad::IsInTheWorld;
+    assert_eq!(sessions.may_load(body), Err(refused), "{body:?}");
+    let same = Name::saved(body.as_bytes().to_ascii_uppercase());
+    assert_eq!(sessions.load(same).unwrap_err(), refused, "{body:?}");
+}
 
 /// What the server asks somebody who has more pages to read.
 pub const NEXT_PAGE: &str = "*** Press return to continue / Any other key to exit ***";
@@ -271,8 +284,9 @@ impl Outside for World<'_> {
         reader(self.facts.bodies[body].flags)
     }
 
-    fn enter(&mut self, _: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+    fn enter(&mut self, sessions: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
         let name = entry.arrival.body();
+        assert_reserved(sessions, name);
         let save = &self.facts.saves[name];
         let mut account = save.arriving(name);
         let rested = entry.from.is_one();
@@ -309,8 +323,9 @@ impl Outside for World<'_> {
         self.facts.bodies[body].flags & DENIED != 0
     }
 
-    fn lost_link(&mut self, _: &mut Sessions, seat: &Seat, taken_over: bool) {
+    fn lost_link(&mut self, sessions: &mut Sessions, seat: &Seat, taken_over: bool) {
         let body = seat.body();
+        assert_reserved(sessions, body);
         self.facts.left_alone[0].push((body.clone(), taken_over));
         self.save(body);
     }
@@ -333,7 +348,8 @@ impl Outside for World<'_> {
     // `stories::gods_read_of_the_log_what_they_want` compares it.
     fn logs(&mut self, _: &mut Sessions, _: log::Entry<'_>) {}
 
-    fn back(&mut self, _: &mut Sessions, seat: &Seat, from: Returning<'_>) -> Back {
+    fn back(&mut self, sessions: &mut Sessions, seat: &Seat, from: Returning<'_>) -> Back {
+        assert_reserved(sessions, seat.body());
         let body = self.facts.bodies.get_mut(seat.body()).unwrap();
         // A god may have pages waiting.
         let told = if body.account.trust > 0 { WORLD } else { b"" };
@@ -820,6 +836,9 @@ impl Both {
         }
         let mut world = World::new(&mut self.game, &mut self.facts);
         let sent = self.sessions.left_the_world(account, &mut world);
+        if sent.is_some() {
+            assert_eq!(self.sessions.may_load(name), Err(CannotLoad::IsAtTheMenu));
+        }
         self.sent(sent);
     }
 

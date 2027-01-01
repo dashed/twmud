@@ -136,6 +136,7 @@ const NOBODY_THERE: &[(&str, &str)] = &[
     ("gods", "chpwd propcid in the inn"),
     ("gods", "chpwd propcid the"),
     ("gods", "chpwd propcid Another.1"),
+    ("an old wound", "load player propfay"),
     ("purged", "load player propann"),
     ("purged", "load player propbob"),
     ("purged", "load player prophal"),
@@ -10200,6 +10201,14 @@ fn who_may_play(story: History) -> History {
     let story = decides(story, sites);
     let lines = [(DEE, "switch dummy"), (DEE, "ban new good.example.org")];
     let story = story.step("a monster bans", &lines, 5);
+    // The ruling follows the borrowed body through a lost link. Lift it before returning.
+    let story = story.step("a ruling on a monster", &[(GOD, "deny dummy")], 4);
+    let story = story.connects(DEE, &[DEE]).step(
+        "back to a borrowed monster answers",
+        &[(DEE, PASSWORD)],
+        3,
+    );
+    let story = decides(story, &[(GOD, "deny dummy")]).connects(DEE, &[DEE, PASSWORD]);
     let story = decides(story, &[(DEE, "return"), (GOD, "ban")]);
     let story = story.connects(CID, &[CID, PASSWORD]).hangs_up(CID, 5);
     story.connects(CID, &[CID, "Another.1", "", "1"])
@@ -11534,6 +11543,64 @@ fn skills_do_the_same() {
 fn throws_and_holds_do_the_same() {
     uses_do_the_same([(throws, THROWS), (holds, HOLDS)])
         .shows_paired_commands("stories::throws_and_holds_do_the_same");
+}
+
+/// A god loads a standing player with a wound that a fresh login would have healed.
+#[test]
+fn a_door_stuns_a_player_loaded_with_an_old_wound() {
+    fn doors(label: &str) -> World {
+        let world = city_with_an_arena(label);
+        edit(&world, "tinyworld.wld", CAFE, |room| {
+            let rest = room.strip_suffix("S\n").unwrap();
+            // The other door is closed, locked and pickproof.
+            format!("{rest}D0\n~\nbarrier~\n39 -1 {GROCER}\nS\n")
+        });
+        world
+    }
+    for (seed, hit, line, effect) in [
+        (1, -3, "doorbash hatch", "and it bursts open!"),
+        (2, -11, "doorbash barrier", "with no effect"),
+    ] {
+        let trial = |seed| {
+            let god = Save {
+                trust: 10,
+                god_info: [1, -1],
+                log_flags: 0,
+                ..in_room(CAFE, GOD)
+            };
+            let mut fay = expert(CAFE, FAY, Class::Warrior, &[Skill::DoorBash]);
+            fay.points.hit = hit;
+            // APPLY_DOORBASH raises the capped 90 to 100 for the ordinary hatch.
+            fay.affects = vec![blessing_for(73, 10)];
+            let stat = &[(GOD, "stat propfay"), (GOD, ""), (GOD, "0")];
+            History::new("an old wound", seed, doors)
+                .player(GOD, god, false)
+                .player(FAY, fay, false)
+                .log_in(GOD)
+                .step(
+                    "load",
+                    &[(GOD, "close hatch"), (GOD, "load player propfay")],
+                    5,
+                )
+                .connects(FAY, &[FAY, PASSWORD])
+                .step("before", stat, 6)
+                .step("charge", &[(FAY, line)], 3)
+                .step("after", stat, 6)
+                .stop()
+        };
+        tell_with(trial, &[], &[seed]).are_read_in(
+            &[
+                ("load", GOD, "out of the smoke steps Propfay!"),
+                ("before", GOD, &format!("Hit p.:[{hit}/")),
+                ("before", GOD, "Move p.:[9000/"),
+                ("before", GOD, "Position: Standing,"),
+                ("charge", FAY, effect),
+                ("after", GOD, "Hit p.:[0/"),
+                ("after", GOD, "Position: Stunned,"),
+            ],
+            &[],
+        );
+    }
 }
 
 /// Count a new player after their first save, with one monster in the world.
@@ -14862,6 +14929,12 @@ fn check_gods(seed: u64) -> Paired {
         ("a monster goes and comes back", DEE, "% "),
         ("a monster bans", DEE, "*H:"),
         ("a monster bans", DEE, "Site banned."),
+        ("a ruling on a monster", GOD, "Character Denied."),
+        (
+            "back to a borrowed monster answers",
+            DEE,
+            "You have been denied access.",
+        ),
         ("ban", GOD, "Site banned."),
         ("unban", GOD, "Site unbanned."),
         ("a god decides", GOD, "second.example.org"),

@@ -378,7 +378,8 @@ fn a_wound_without_a_blow_is_a_wound() {
             ("body", ACT_ISNPC),
             ("max_hit", most.into()),
             ("hit", hit.into()),
-            ("position", lies(hit)),
+            // A god can load a standing player with a saved wound.
+            ("position", i64::from(Position::Standing.number())),
         ] {
             server.set(format_args!("be {last} {what} {value}"));
         }
@@ -393,7 +394,7 @@ fn a_wound_without_a_blow_is_a_wound() {
     let bursts = (1..=5).map(|by| (by - 1, by, EX_ISDOOR | EX_CLOSED));
     let holds = (1..=10).map(|by| (by - 1, 2 * by, EX_ISDOOR | EX_CLOSED | LOCKED | PICKPROOF));
     for (choice, by, exit) in bursts.chain(holds) {
-        for hit in 1..=21 {
+        for hit in [-11, -3, 0].into_iter().chain(1..=21) {
             let who = comes(&mut server, hit, 21);
             let skill = Skill::DoorBash.number();
             for set in [format!("skill_{skill} 100"), "move 100".to_owned()] {

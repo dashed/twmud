@@ -22,14 +22,31 @@ pub struct LastLines {
 }
 
 impl LastLines {
-    /// So many bytes are kept.
-    const MOST: usize = 4096;
+    /// Oldest first, as the C++ ring is dumped. The oldest entry can be a fragment.
+    pub fn entries(&self) -> impl Iterator<Item = &[u8]> {
+        self.lines.iter().map(Vec::as_slice)
+    }
+
+    // ringlog.c reserves the next byte of its 4096-byte ring for the terminator.
+    const MOST: usize = 4096 - 1;
 
     pub fn add(&mut self, line: Vec<u8>) {
+        if line.is_empty() {
+            return;
+        }
         self.bytes += line.len();
         self.lines.push_back(line);
-        while self.bytes > LastLines::MOST {
-            self.bytes -= self.lines.pop_front().map_or(self.bytes, |line| line.len());
+        while self.bytes > Self::MOST
+            && let Some(first) = self.lines.front_mut()
+        {
+            let excess = self.bytes - Self::MOST;
+            if first.len() > excess {
+                first.drain(..excess);
+                self.bytes -= excess;
+            } else {
+                self.bytes -= first.len();
+                self.lines.pop_front();
+            }
         }
     }
 }
@@ -77,7 +94,7 @@ impl<H: Host> Server<H> {
         self.saves_beside();
         // There may be no time left for this, and it matters less than the saves.
         self.game.log(b"What was typed last:");
-        for line in &self.game.last_lines.lines {
+        for line in self.game.last_lines.entries() {
             self.game.log(line.trim_ascii_end());
         }
         for wrong in alone(|| self.game.world.check()).unwrap_or_default() {

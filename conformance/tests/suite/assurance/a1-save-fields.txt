@@ -1,0 +1,194 @@
+before A1
+| A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L5 part | L5 | 2 |
+| A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole`, `rules::things::what_is_met_is_listed`, `game::player::item::proofs::no_number_is_cut` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed`, `rules::things::what_is_said_to_be_in_the_next_is_noticed`, `game::player::item::proofs::a_number_that_is_cut_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
+| A1 | Clippy restricts the readers and writer of `savefile` to `game::save` and `tw::saves`. A `Writable` or `Whole` holds the bytes for a file. `whole-saves-in-tw` checks who installs them in `tw` |
+A1	savefile	L3	L5	live/any/suite/saves::generated_saves_are_exact	lean/savefile::write::comes_back_as_it_was	savefile::write::a_part_that_is_forgotten_is_noticed	the game rebuilds every saved field
+other	saves	refused	doc-tests of game	player::enter::enter - compile fail #1	ok	any
+other	saves	refused	doc-tests of game	save::install::Installed - compile fail #1	ok	any
+linked	saves	refused	doc-tests of game	save::writable::Writable - compile fail #1	ok	any
+linked	saves	refused	doc-tests of game	save::writable::Writable - compile fail #2	ok	any
+other	saves	refused	doc-tests of game	save::writable::Writable - compile fail #3	ok	any
+other	saves	refused	doc-tests of game	world::live::World::extract_saved - compile fail #1	ok	any
+other	saves	refused	doc-tests of rules	install::Installed - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	items::Items - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	record::Alias - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	record::Aliases - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	record::Skills - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	text::Bounded - compile fail #1	ok	any
+other	saves	proof	kani	game::player::enter::proofs::only_a_login_resets_energy_and_gods_gold	proved	linux
+other	saves	proof	kani	game::player::equipment::proofs::contents_end_before_the_next_item	proved	linux
+other	saves	proof	kani	game::player::equipment::proofs::hands_and_columns	proved	linux
+linked	saves	proof	kani	game::player::item::proofs::a_number_that_is_cut_is_noticed	refuted	linux
+linked	saves	proof	kani	game::player::item::proofs::no_number_is_cut	proved	linux
+other	saves	proof	kani	game::player::readings::proofs::only_a_whole_line_when_there_is_room	proved	linux
+other	saves	proof	kani	game::player::readings::proofs::only_complete_records_are_reported	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::a_delivery_keeps_both_names_until_it_settles	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::a_letter_only_reserves_the_senders_save	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::neither_name_can_be_used_while_in_doubt	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::only_the_same_pickup_can_answer_a_collection	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::only_the_winning_receipt_reports_a_change	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::the_reader_gets_only_one_receipt	proved	linux
+other	saves	proof	kani	game::world::live::kept::proofs::a_bag_stays_with_its_contents	proved	linux
+other	saves	proof	kani	game::world::live::kept::proofs::a_shape_and_a_waiting_body_share_one_save	proved	linux
+other	saves	proof	kani	rules::install::proofs::a_replacement_waits_for_the_previous_file_to_be_safe	proved	linux
+other	saves	proof	kani	rules::install::proofs::a_swap_before_the_flush_is_noticed	refuted	linux
+other	saves	proof	kani	rules::install::proofs::a_whole_save_is_there_whenever_it_stops	proved	linux
+other	saves	proof	kani	rules::install::proofs::only_the_proposed_file_confirms_a_swap	proved	linux
+other	saves	proof	kani	rules::install::proofs::replacing_before_the_previous_file_is_sure_is_noticed	refuted	linux
+other	saves	proof	kani	rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted	linux
+other	saves	proof	kani	rules::name::proofs::a_bad_spelling_gets_no_file	proved	linux
+other	saves	proof	kani	rules::name::proofs::every_good_name_is_lowercase	proved	linux
+other	saves	proof	kani	rules::name::proofs::the_letters_and_their_folder	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed	refuted	linux
+other	saves	proof	kani	rules::recovery::proofs::a_readable_save_becomes_name	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::who_was_deleted_stays_deleted	proved	linux
+other	saves	proof	kani	rules::rename::proofs::a_different_move_cannot_be_finished	proved	linux
+other	saves	proof	kani	rules::rename::proofs::only_a_complete_name_can_be_used	proved	linux
+other	saves	proof	kani	rules::rename::proofs::the_first_cut_can_always_be_resumed	proved	linux
+other	saves	proof	kani	rules::rename::proofs::the_letters_follow_the_only_name	proved	linux
+other	saves	proof	kani	rules::rename::proofs::two_cuts_and_a_quiet_boot	proved	linux
+other	saves	proof	kani	savefile::proofs::a_length_is_said_once	proved	linux
+other	saves	proof	kani	savefile::proofs::a_place_has_one_number	proved	linux
+other	saves	proof	kani	savefile::proofs::a_sum_that_goes_round_is_no_place	refuted	linux
+other	saves	proof	kani	savefile::proofs::a_text_keeps_all_that_fits	proved	linux
+other	saves	proof	kani	savefile::proofs::nothing_is_read_beyond_the_end	proved	linux
+other	saves	proof	lean	rules::install::a_name_before_the_bytes_is_not_in_the_model	refuted(rules::install::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::a_name_before_the_bytes_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	linux
+other	saves	proof	lean	rules::install::always_answers	proved	linux
+other	saves	proof	lean	rules::install::authority::each_step_is_one_of_the_model	proved	linux
+other	saves	proof	lean	rules::install::authority::ignoring_the_revision_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
+other	saves	proof	lean	rules::install::authority::losing_the_returned_revision_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::authority::only_current_draft_is_authorized	proved	linux
+other	saves	proof	lean	rules::install::authority::reopen_uses_the_file	proved	linux
+other	saves	proof	lean	rules::install::authority::trusting_an_unknown_disk_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::authority::trusting_an_unknown_disk_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
+other	saves	proof	lean	rules::install::authority::trusting_the_empty_cache_ignores_the_file	refuted(rules::install::authority::reopen_uses_the_file)	linux
+other	saves	proof	lean	rules::install::authority::trusting_the_empty_cache_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::collection::each_attempt_keeps_its_cause	proved	linux
+other	saves	proof	lean	rules::install::collection::swapping_the_two_causes_is_noticed	refuted(rules::install::collection::each_attempt_keeps_its_cause)	linux
+other	saves	proof	lean	rules::install::each_step_is_one_of_the_model	proved	linux
+other	saves	proof	lean	rules::install::failed_says_how_far	proved	linux
+other	saves	proof	lean	rules::install::installed_is_true	proved	linux
+other	saves	proof	lean	rules::install::order::each_step_is_one_of_the_model	proved	linux
+other	saves	proof	lean	rules::install::order::flushing_before_swap_is_not_in_the_model	refuted(rules::install::order::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::order::successful_save	proved	linux
+other	saves	proof	lean	rules::install::the_rest_is_finished	proved	linux
+other	saves	proof	lean	rules::install::there_is_always_a_whole_save	proved	linux
+other	saves	proof	lean	rules::install::what_is_read_stays	proved	linux
+other	saves	proof	lean	rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	linux
+other	saves	proof	lean	rules::recovery::a_cut_save_that_is_taken_is_noticed	refuted(rules::install::the_rest_is_finished)	linux
+linked	saves	proof	lean	rules::things::what_is_met_is_listed	proved	linux
+linked	saves	proof	lean	rules::things::what_is_said_to_be_in_the_next_is_noticed	refuted(rules::things::what_is_met_is_listed)	linux
+linked	saves	proof	lean	savefile::a_zero_in_a_text_is_noticed	refuted(savefile::made_whole)	linux
+linked	saves	proof	lean	savefile::made_whole	proved	linux
+other	saves	proof	lean	savefile::read::a_length_that_is_believed_is_noticed	refuted(savefile::read::always_answers)	linux
+other	saves	proof	lean	savefile::read::a_text_that_goes_on_for_ever_is_noticed	refuted(savefile::read::always_answers)	linux
+other	saves	proof	lean	savefile::read::always_answers	proved	linux
+linked	saves	proof	lean	savefile::read::exact_is_the_same_file	proved	linux
+linked	saves	proof	lean	savefile::read::gives_a_whole_save	proved	linux
+linked	saves	proof	lean	savefile::write::a_length_that_is_forgotten_is_noticed	refuted(savefile::write::has_a_file)	linux
+linked	saves	proof	lean	savefile::write::a_part_that_is_forgotten_is_noticed	refuted(savefile::write::comes_back_as_it_was)	linux
+linked	saves	proof	lean	savefile::write::comes_back_as_it_was	proved	linux
+linked	saves	proof	lean	savefile::write::has_a_file	proved	linux
+linked	saves	live	suite	saves::generated_saves_are_exact	ok	any
+after A1
+| A1 | A character that is saved comes back as they were | `savefile`, `game::save` | `saves` | L3 | L5 part | L5 | 2 |
+| A1 | `savefile::write::comes_back_as_it_was`, `savefile::write::has_a_file`, `savefile::read::exact_is_the_same_file`, `savefile::read::gives_a_whole_save`, `savefile::made_whole`, `rules::things::what_is_met_is_listed`, `game::player::item::proofs::no_number_is_cut` | `savefile::write::a_part_that_is_forgotten_is_noticed`, `savefile::write::a_length_that_is_forgotten_is_noticed`, `savefile::a_zero_in_a_text_is_noticed`, `rules::things::what_is_said_to_be_in_the_next_is_noticed`, `game::player::item::proofs::a_number_that_is_cut_is_noticed` | `text::Bounded - compile fail #1`, `record::Skills - compile fail #1`, `record::Alias - compile fail #1`, `record::Aliases - compile fail #1`, `items::Items - compile fail #1`, `save::writable::Writable - compile fail #1`, `save::writable::Writable - compile fail #2` |
+| A1 | Clippy restricts the readers and writer of `savefile` to `game::save` and `tw::saves`. A `Writable` or `Whole` holds the bytes for a file. `whole-saves-in-tw` checks who installs them in `tw` |
+A1	savefile	L3	L5	live/any/suite/saves::generated_saves_are_exact + live/any/suite/saved::a_character_is_read_exactly + live/any/suite/saved::the_cpp_server_reads_what_we_write	lean/savefile::write::comes_back_as_it_was	savefile::write::a_part_that_is_forgotten_is_noticed	the game rebuilds every saved field
+other	saves	refused	doc-tests of game	player::enter::enter - compile fail #1	ok	any
+other	saves	refused	doc-tests of game	save::install::Installed - compile fail #1	ok	any
+linked	saves	refused	doc-tests of game	save::writable::Writable - compile fail #1	ok	any
+linked	saves	refused	doc-tests of game	save::writable::Writable - compile fail #2	ok	any
+other	saves	refused	doc-tests of game	save::writable::Writable - compile fail #3	ok	any
+other	saves	refused	doc-tests of game	world::live::World::extract_saved - compile fail #1	ok	any
+other	saves	refused	doc-tests of rules	install::Installed - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	items::Items - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	record::Alias - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	record::Aliases - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	record::Skills - compile fail #1	ok	any
+linked	saves	refused	doc-tests of savefile	text::Bounded - compile fail #1	ok	any
+other	saves	proof	kani	game::player::enter::proofs::only_a_login_resets_energy_and_gods_gold	proved	linux
+other	saves	proof	kani	game::player::equipment::proofs::contents_end_before_the_next_item	proved	linux
+other	saves	proof	kani	game::player::equipment::proofs::hands_and_columns	proved	linux
+linked	saves	proof	kani	game::player::item::proofs::a_number_that_is_cut_is_noticed	refuted	linux
+linked	saves	proof	kani	game::player::item::proofs::no_number_is_cut	proved	linux
+other	saves	proof	kani	game::player::readings::proofs::only_a_whole_line_when_there_is_room	proved	linux
+other	saves	proof	kani	game::player::readings::proofs::only_complete_records_are_reported	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::a_delivery_keeps_both_names_until_it_settles	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::a_letter_only_reserves_the_senders_save	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::neither_name_can_be_used_while_in_doubt	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::only_the_same_pickup_can_answer_a_collection	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::only_the_winning_receipt_reports_a_change	proved	linux
+other	saves	proof	kani	game::player::renaming::proofs::the_reader_gets_only_one_receipt	proved	linux
+other	saves	proof	kani	game::world::live::kept::proofs::a_bag_stays_with_its_contents	proved	linux
+other	saves	proof	kani	game::world::live::kept::proofs::a_shape_and_a_waiting_body_share_one_save	proved	linux
+other	saves	proof	kani	rules::install::proofs::a_replacement_waits_for_the_previous_file_to_be_safe	proved	linux
+other	saves	proof	kani	rules::install::proofs::a_swap_before_the_flush_is_noticed	refuted	linux
+other	saves	proof	kani	rules::install::proofs::a_whole_save_is_there_whenever_it_stops	proved	linux
+other	saves	proof	kani	rules::install::proofs::only_the_proposed_file_confirms_a_swap	proved	linux
+other	saves	proof	kani	rules::install::proofs::replacing_before_the_previous_file_is_sure_is_noticed	refuted	linux
+other	saves	proof	kani	rules::install::proofs::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted	linux
+other	saves	proof	kani	rules::name::proofs::a_bad_spelling_gets_no_file	proved	linux
+other	saves	proof	kani	rules::name::proofs::every_good_name_is_lowercase	proved	linux
+other	saves	proof	kani	rules::name::proofs::the_letters_and_their_folder	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::a_crash_save_that_is_always_used_is_noticed	refuted	linux
+other	saves	proof	kani	rules::recovery::proofs::a_readable_save_becomes_name	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::a_stopped_save_leaves_the_old_one_or_the_new	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::no_readable_save_is_thrown_away	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::only_what_is_past_saving_is_mended	proved	linux
+other	saves	proof	kani	rules::recovery::proofs::who_was_deleted_stays_deleted	proved	linux
+other	saves	proof	kani	rules::rename::proofs::a_different_move_cannot_be_finished	proved	linux
+other	saves	proof	kani	rules::rename::proofs::only_a_complete_name_can_be_used	proved	linux
+other	saves	proof	kani	rules::rename::proofs::the_first_cut_can_always_be_resumed	proved	linux
+other	saves	proof	kani	rules::rename::proofs::the_letters_follow_the_only_name	proved	linux
+other	saves	proof	kani	rules::rename::proofs::two_cuts_and_a_quiet_boot	proved	linux
+other	saves	proof	kani	savefile::proofs::a_length_is_said_once	proved	linux
+other	saves	proof	kani	savefile::proofs::a_place_has_one_number	proved	linux
+other	saves	proof	kani	savefile::proofs::a_sum_that_goes_round_is_no_place	refuted	linux
+other	saves	proof	kani	savefile::proofs::a_text_keeps_all_that_fits	proved	linux
+other	saves	proof	kani	savefile::proofs::nothing_is_read_beyond_the_end	proved	linux
+other	saves	proof	lean	rules::install::a_name_before_the_bytes_is_not_in_the_model	refuted(rules::install::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::a_name_before_the_bytes_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	linux
+other	saves	proof	lean	rules::install::always_answers	proved	linux
+other	saves	proof	lean	rules::install::authority::each_step_is_one_of_the_model	proved	linux
+other	saves	proof	lean	rules::install::authority::ignoring_the_revision_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
+other	saves	proof	lean	rules::install::authority::losing_the_returned_revision_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::authority::only_current_draft_is_authorized	proved	linux
+other	saves	proof	lean	rules::install::authority::reopen_uses_the_file	proved	linux
+other	saves	proof	lean	rules::install::authority::trusting_an_unknown_disk_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::authority::trusting_an_unknown_disk_is_noticed	refuted(rules::install::authority::only_current_draft_is_authorized)	linux
+other	saves	proof	lean	rules::install::authority::trusting_the_empty_cache_ignores_the_file	refuted(rules::install::authority::reopen_uses_the_file)	linux
+other	saves	proof	lean	rules::install::authority::trusting_the_empty_cache_is_not_in_the_model	refuted(rules::install::authority::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::collection::each_attempt_keeps_its_cause	proved	linux
+other	saves	proof	lean	rules::install::collection::swapping_the_two_causes_is_noticed	refuted(rules::install::collection::each_attempt_keeps_its_cause)	linux
+other	saves	proof	lean	rules::install::each_step_is_one_of_the_model	proved	linux
+other	saves	proof	lean	rules::install::failed_says_how_far	proved	linux
+other	saves	proof	lean	rules::install::installed_is_true	proved	linux
+other	saves	proof	lean	rules::install::order::each_step_is_one_of_the_model	proved	linux
+other	saves	proof	lean	rules::install::order::flushing_before_swap_is_not_in_the_model	refuted(rules::install::order::each_step_is_one_of_the_model)	linux
+other	saves	proof	lean	rules::install::order::successful_save	proved	linux
+other	saves	proof	lean	rules::install::the_rest_is_finished	proved	linux
+other	saves	proof	lean	rules::install::there_is_always_a_whole_save	proved	linux
+other	saves	proof	lean	rules::install::what_is_read_stays	proved	linux
+other	saves	proof	lean	rules::install::whoever_tells_before_the_folder_is_flushed_is_noticed	refuted(rules::install::there_is_always_a_whole_save)	linux
+other	saves	proof	lean	rules::recovery::a_cut_save_that_is_taken_is_noticed	refuted(rules::install::the_rest_is_finished)	linux
+linked	saves	proof	lean	rules::things::what_is_met_is_listed	proved	linux
+linked	saves	proof	lean	rules::things::what_is_said_to_be_in_the_next_is_noticed	refuted(rules::things::what_is_met_is_listed)	linux
+linked	saves	proof	lean	savefile::a_zero_in_a_text_is_noticed	refuted(savefile::made_whole)	linux
+linked	saves	proof	lean	savefile::made_whole	proved	linux
+other	saves	proof	lean	savefile::read::a_length_that_is_believed_is_noticed	refuted(savefile::read::always_answers)	linux
+other	saves	proof	lean	savefile::read::a_text_that_goes_on_for_ever_is_noticed	refuted(savefile::read::always_answers)	linux
+other	saves	proof	lean	savefile::read::always_answers	proved	linux
+linked	saves	proof	lean	savefile::read::exact_is_the_same_file	proved	linux
+linked	saves	proof	lean	savefile::read::gives_a_whole_save	proved	linux
+linked	saves	proof	lean	savefile::write::a_length_that_is_forgotten_is_noticed	refuted(savefile::write::has_a_file)	linux
+linked	saves	proof	lean	savefile::write::a_part_that_is_forgotten_is_noticed	refuted(savefile::write::comes_back_as_it_was)	linux
+linked	saves	proof	lean	savefile::write::comes_back_as_it_was	proved	linux
+linked	saves	proof	lean	savefile::write::has_a_file	proved	linux
+linked	saves	live	suite	saved::a_character_is_read_exactly	ok	any
+linked	saves	live	suite	saved::the_cpp_server_reads_what_we_write	ok	any
+linked	saves	live	suite	saves::generated_saves_are_exact	ok	any

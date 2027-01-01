@@ -426,7 +426,9 @@ fn chart_inputs() -> Vec<(Id, bool)> {
                 name: file.to_owned(),
             };
             match role {
-                "design" => (id, true),
+                // A named stall records success only after the chart runner
+                // has checked the exact temporal counterexample.
+                "design" | "stall" => (id, true),
                 "control" => (id, false),
                 _ => panic!("unknown role in {line}"),
             }
@@ -460,9 +462,13 @@ fn every_model_is_asked_for() {
         }
     }
     assert!(all > 390, "{all} models");
-    for (id, design) in chart_inputs() {
+    for (id, expects_ok) in chart_inputs() {
         match asked.remove(&id) {
-            Some(outcome) => assert_eq!(outcome == "ok", design, "wrong expected result for {id}"),
+            Some(outcome) => assert_eq!(
+                outcome == "ok",
+                expects_ok,
+                "wrong expected result for {id}"
+            ),
             None => forgotten.push(id),
         }
     }

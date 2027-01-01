@@ -1,0 +1,10 @@
+--- a/src/merit.rs
++++ b/src/merit.rs
+@@ -99,6 +99,7 @@
+ /// empty or `nth >= best_count(merits)`.
+ #[allow(clippy::question_mark)]
+ pub fn best_at(merits: &[Merit], nth: usize) -> Option<usize> {
++    let nth = if nth < best_count(merits) { 0 } else { nth };
+     let Some(top) = best_of(merits) else {
+         return None;
+     };
