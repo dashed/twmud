@@ -600,9 +600,8 @@ private theorem beside_after_put_in {HANDS : Set Place} {m : State Birth Place}
     · subst hkh
       by_cases hxb : x = b
       · subst hxb; simp
-      · simp only [hxb, false_or, true_and, List.mem_cons, List.mem_filter, decide_eq_true_eq,
-          and_iff_left_iff_imp]
-        intro _; exact hxb
+      · simp only [hxb, false_or, true_and, ite_true, List.mem_cons, List.mem_filter,
+          decide_eq_true_eq]
     · have hne : k.holder ≠ h.holder := fun e => hkh (place_holder_inj e)
       simp [hkh, hne, List.mem_filter]
   · simp only [State.into_holder, State.out, Set.mem_ofPred_eq, be.contains, moved_list moved,
@@ -791,9 +790,8 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
     · subst hdc
       by_cases hxb : x = b
       · subst hxb; simp
-      · simp only [hxb, false_or, true_and, List.mem_cons, List.mem_filter, decide_eq_true_eq,
-          and_iff_left_iff_imp]
-        intro _; exact hxb
+      · simp only [hxb, false_or, true_and, ite_true, List.mem_cons, List.mem_filter,
+          decide_eq_true_eq]
     · simp [hdc, List.mem_filter]
   · simp only [State.into_item, State.out, Set.mem_setOf_eq, be.before, be.contains]
     constructor
@@ -961,7 +959,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
     simp only [State.ended, Set.mem_inter_iff, Set.mem_ofPred_eq, hpart_b, Set.mem_empty_iff_false,
       iff_false, not_and]
     simp only [State.out, be.nowhere, Set.mem_insert_iff, Set.mem_empty_iff_false, or_false]
-    rintro rfl ⟨_, hnot⟩
+    rintro rfl _ hnot
     exact hnot (.here _)
   · simp only [State.ended, State.out, Set.mem_ofPred_eq, be.held, hhold']
     constructor
