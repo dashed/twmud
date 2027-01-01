@@ -672,6 +672,8 @@ player who goes on changing, and may promise this and no more:
   seat, or spend an arrival twice. `load player` uses the same `Sessions::load` as the walks.
   In `stories` a god tries with somebody playing and at the menu, brings somebody from a
   save and tries again. The owner returns to that body with everything they had.
+  Both seeds of the paired story `commands_of_gods_do_the_same` compare the
+  ruling at reconnect for a player and for a god in a borrowed monster.
   The same servers also follow two idle players who lose their links. When they
   reconnect, one finds a new room at the old number and sets its timer going.
   The other number is gone and that player goes to the Void.
