@@ -138,12 +138,13 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
 private theorem saturating_add_one_nonneg (a : Std.I32) (h : 0 ≤ a.val) :
     0 ≤ (core.num.I32.saturating_add a 1#i32).val := by
   simp only [core.num.I32.saturating_add, IScalar.saturating_add, IScalar.val,
-    BitVec.toInt_ofInt]
-  have h1 : 0 ≤ max I32.min (min I32.max (a.val + 1)) := by scalar_tac
-  have h2 : max I32.min (min I32.max (a.val + 1)) ≤ 2 ^ 31 - 1 := by
-    have : max I32.min (min I32.max (a.val + 1)) ≤ I32.max := by scalar_tac
-    scalar_tac
-  rw [Int.bmod_def]
+    BitVec.toInt_ofInt, Int.bmod_def]
+  have hbits : IScalarTy.I32.numBits = 32 := rfl
+  have hmin : IScalar.min IScalarTy.I32 = -2 ^ 31 := rfl
+  have hmax : IScalar.max IScalarTy.I32 = 2 ^ 31 - 1 := rfl
+  have h1 : (1#i32).bv.toInt = 1 := rfl
+  have ha : 0 ≤ a.bv.toInt := h
+  rw [hbits, hmin, hmax, h1]
   split <;> omega
 
 private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat) (by_hand : Bool)
