@@ -749,6 +749,16 @@ player who goes on changing, and may promise this and no more:
   the name must still be reserved. Both a lookup and an attempted load with different
   capital letters must report a body already in the world. The login comparison checks
   that a player who leaves for the menu is then reported at the menu.
+- **Whole histories.** `every_session` starts with the production empty table and
+  follows any interleaving of login requests, menu grants, all the changes of seat
+  above, spelling an arrival and spending it. Each grant comes from a permitted
+  request or a controlled character leaving for the menu. Both lookups agree with
+  the authorized controllers after every prefix. Each arrival keeps its identity
+  and returns at most one name, even if other characters enter, leave or take over
+  in between. The proof also constructs a first admission for each permitted login.
+  A planted disconnect hands back the right body but leaves the old connection
+  attached. `leaving_the_old_controller_on_disconnect_is_noticed` refutes the claim
+  with that connection's own lookup.
 - **Boundary.** The proofs assume case-insensitive equality, faithful cloning, fresh
   Ids and room to grow the tables. They trust `crypt`, the saved account, the creation
   policy inputs, menu and name use, and the newest-first list with its playing link.
