@@ -17,7 +17,7 @@ private theorem before_cons {α : Type} {x y b : α} {l : List α} :
   · rintro ⟨l1, l2, l3, h⟩
     cases l1 with
     | nil =>
-      simp only [List.nil_append, List.cons.injEq] at h
+      simp only [List.nil_append, List.cons_append, List.cons.injEq] at h
       exact .inl ⟨h.1.symm, by rw [h.2]; simp⟩
     | cons a rest =>
       simp only [List.cons_append, List.cons.injEq] at h
@@ -39,14 +39,14 @@ private theorem before_filter {α : Type} {x y : α} {p : α → Bool} {l : List
   | cons a rest ih =>
     cases hpa : p a with
     | false =>
-      simp only [List.filter_cons_of_neg (by simp [hpa]), ih, before_cons]
+      simp only [List.filter, hpa, ih, before_cons]
       constructor
       · rintro ⟨h, hx, hy⟩; exact ⟨.inr h, hx, hy⟩
       · rintro ⟨⟨rfl, _⟩ | h, hx, hy⟩
         · rw [hpa] at hx; cases hx
         · exact ⟨h, hx, hy⟩
     | true =>
-      simp only [List.filter_cons_of_pos hpa, before_cons, List.mem_filter, ih]
+      simp only [List.filter, hpa, before_cons, List.mem_filter, ih]
       constructor
       · rintro (⟨rfl, hy, hpy⟩ | ⟨h, hx, hy⟩)
         · exact ⟨.inl ⟨rfl, hy⟩, hpa, hpy⟩
@@ -74,17 +74,17 @@ private structure Beside (HANDS : Set Place) (m : State Birth Place) (s : Things
 private theorem shows_iff_beside {HANDS : Set Place} {m : State Birth Place} {s : Things T ONES}
     {book : Book T} {most : Nat} (whole : Whole s book most) :
     Shows HANDS m s ↔ Beside HANDS m s book := by
-  have says := whole.says
+  have hsays := whole.says
   have place_eq : ∀ place, (∀ b, s.place b = ok (place b)) → place = s.within.hold := by
     intro place hp
     funext b
-    have h1 := says.place b
+    have h1 := hsays.place b
     rw [hp b] at h1
     exact Result.ok_injective h1
   have mem_iff : ∀ k b,
       (∃ list, s.members k = ok list ∧ b ∈ list.val.map (·.value)) ↔ b ∈ s.within.list k := by
     intro k b
-    obtain ⟨list0, hl0, hmap0⟩ := says.members k
+    obtain ⟨list0, hl0, hmap0⟩ := hsays.members k
     constructor
     · rintro ⟨list, hl, hb⟩
       rw [hl0] at hl
@@ -98,16 +98,16 @@ private theorem shows_iff_beside {HANDS : Set Place} {m : State Birth Place} {s 
     intro x y
     constructor
     · rintro ⟨k, list, hl, hb⟩
-      obtain ⟨list0, hl0, hmap0⟩ := says.members k
+      obtain ⟨list0, hl0, hmap0⟩ := hsays.members k
       rw [hl0] at hl
       cases Result.ok_injective hl
       exact ⟨k, hmap0 ▸ hb⟩
     · rintro ⟨k, hb⟩
-      obtain ⟨list0, hl0, hmap0⟩ := says.members k
+      obtain ⟨list0, hl0, hmap0⟩ := hsays.members k
       exact ⟨k, list0, hl0, hmap0.symm ▸ hb⟩
   have get_iff : ∀ b, (∃ v, s.get b = ok (some v)) ↔ Book.finds book b ≠ none := by
     intro b
-    rw [says.get b]
+    rw [hsays.get b]
     constructor
     · rintro ⟨v, hv⟩
       have := Result.ok_injective hv
@@ -117,7 +117,7 @@ private theorem shows_iff_beside {HANDS : Set Place} {m : State Birth Place} {s 
       exact ⟨v, congrArg ok hv⟩
   have place_some : ∀ b k, s.place b = ok (some k) ↔ s.within.hold b = some k := by
     intro b k
-    rw [says.place b]
+    rw [hsays.place b]
     exact ⟨fun h => Result.ok_injective h, fun h => congrArg ok h⟩
   constructor
   · intro sh
@@ -134,14 +134,14 @@ private theorem shows_iff_beside {HANDS : Set Place} {m : State Birth Place} {s 
         rw [place_eq place hp] at hl
         exact ⟨hne, hl⟩
       · rintro ⟨hne, hl⟩
-        exact ⟨hne, s.within.hold, says.place, hl⟩
+        exact ⟨hne, s.within.hold, hsays.place, hl⟩
     · rw [sh.load x h]
       constructor
       · rintro ⟨hh, place, root, hp, hl, hr⟩
         rw [place_eq place hp] at hl hr
         exact ⟨hh, root, hl, hr⟩
       · rintro ⟨hh, root, hl, hr⟩
-        exact ⟨hh, s.within.hold, root, says.place, hl, hr⟩
+        exact ⟨hh, s.within.hold, root, hsays.place, hl, hr⟩
   · intro be
     refine ⟨fun b => (be.there b).trans (get_iff b).symm, be.nowhere,
       fun b h => (be.held b h).trans (place_some b h.holder).symm,
@@ -153,14 +153,14 @@ private theorem shows_iff_beside {HANDS : Set Place} {m : State Birth Place} {s 
     · rw [be.counted x c]
       constructor
       · rintro ⟨hne, hl⟩
-        exact ⟨hne, s.within.hold, says.place, hl⟩
+        exact ⟨hne, s.within.hold, hsays.place, hl⟩
       · rintro ⟨hne, place, hp, hl⟩
         rw [place_eq place hp] at hl
         exact ⟨hne, hl⟩
     · rw [be.load x h]
       constructor
       · rintro ⟨hh, root, hl, hr⟩
-        exact ⟨hh, s.within.hold, root, says.place, hl, hr⟩
+        exact ⟨hh, s.within.hold, root, hsays.place, hl, hr⟩
       · rintro ⟨hh, place, root, hp, hl, hr⟩
         rw [place_eq place hp] at hl hr
         exact ⟨hh, root, hl, hr⟩
@@ -193,11 +193,35 @@ private theorem leads_no_cycle {w : Within} {most : Nat} (good : Good w most) {x
     exfalso
     exact (good.ends _).no_circle _ at_ (leads_trans rest h2)
 
+private theorem leads_map {h1 h2 : Birth → Option Holder} {x y : Birth}
+    (hl : Leads h1 x y) (h : ∀ a c, h1 a = some (.Member c) → h2 a = some (.Member c)) :
+    Leads h2 x y := by
+  induction hl with
+  | here a => exact .here a
+  | over hat _ ih => exact .over (h _ _ hat) ih
+
+private theorem leads_to_unborn {s : Things T ONES} {book : Book T} {most : Nat}
+    (whole : Whole s book most) {x b : Birth} (hl : Leads s.within.hold x b)
+    (hunborn : Book.finds book b = none) : x = b := by
+  induction hl with
+  | here _ => rfl
+  | over hat _ ih =>
+    obtain rfl := ih hunborn
+    exact absurd hunborn (whole.inside _ _ hat)
+
+private theorem leads_to_none_false {s : Things T ONES} {book : Book T} {most : Nat}
+    (whole : Whole s book most) {x b : Birth} (hl : Leads s.within.hold x b)
+    (hnone : s.within.hold b = none) (hne : s.within.hold x ≠ none) : False := by
+  induction hl with
+  | here _ => exact hne hnone
+  | over hat _ ih => exact ih hnone (fun h => whole.inside _ _ hat ((whole.both _).mpr h))
+
 private theorem leads_out_iff {w : Within} {most : Nat} (good : Good w most)
     (b x y : Birth) :
-    let hold' : Birth → Option Holder := fun z => if z = b then none else w.hold z
-    Leads hold' x y ↔ Leads w.hold x y ∧ (x = y ∨ ¬ (Leads w.hold x b ∧ b ≠ y ∧ Leads w.hold b y)) := by
-  intro hold'
+    Leads (fun z => if z = b then none else w.hold z) x y ↔
+      Leads w.hold x y ∧ (x = y ∨ ¬ (Leads w.hold x b ∧ b ≠ y ∧ Leads w.hold b y)) := by
+  let hold' : Birth → Option Holder := fun z => if z = b then none else w.hold z
+  show Leads hold' x y ↔ _
   constructor
   · intro hl
     induction hl with
@@ -283,41 +307,28 @@ private theorem beside_after_add_in {HANDS : Set Place} {m : State Birth Place}
     show (book.life b.val).found = none
     rw [whole.keeps.sound _ (Nat.le_of_eq hb.symm)]; rfl
   have hnowhere : s.within.hold b = none := (whole.both b).mp hunborn
-  have hnot_leads_to_b : ∀ x, Leads s.within.hold x b → x = b := by
-    intro x hl
-    induction hl with
-    | here _ => rfl
-    | @over a _ c hat rest ih =>
-      obtain rfl := ih
-      have := whole.inside a b hat
-      exact absurd hunborn this
-  have hleads_from_b : ∀ y, Leads s.within.hold b y → b = y := fun y hl => leads_not_mem hl hnowhere
+  have hnot_leads_to_b : ∀ x, Leads s.within.hold x b → x = b :=
+    fun _ hl => leads_to_unborn whole hl hunborn
   have hleads' : ∀ x y, Leads s'.within.hold x y ↔ Leads s.within.hold x y := by
     intro x y
     constructor
     · intro hl
-      induction hl with
-      | here a => exact .here a
-      | @over a d c hat rest ih =>
+      exact leads_map hl fun a c hat => by
         rw [moved.hold] at hat
         by_cases hab : a = b
         · subst hab; simp [Place.holder] at hat
-        · simp only [hab, ite_false] at hat
-          exact .over hat ih
+        · simpa [hab] using hat
     · intro hl
-      induction hl with
-      | here a => exact .here a
-      | @over a d c hat rest ih =>
-        have hab : a ≠ b := by rintro rfl; rw [hnowhere] at hat; cases hat
-        exact .over (by rw [moved.hold]; simp [hab, hat]) ih
+      exact leads_map hl fun a c hat => by
+        have hab : a ≠ b := fun h => by rw [h, hnowhere] at hat; cases hat
+        rw [moved.hold]; simp [hab, hat]
   have hfilter_self : ∀ k, (s.within.list k).filter (· ≠ b) = s.within.list k := by
     intro k
     rw [List.filter_eq_self]
     intro x hx
-    have hne : x ≠ b := by
-      rintro rfl
-      have := (whole.good.on_list b k).mp hx
-      rw [hnowhere] at this; cases this
+    have hne : x ≠ b := fun h => by
+      have := (whole.good.on_list x k).mp hx
+      rw [h, hnowhere] at this; cases this
     simpa using hne
   refine ⟨fun x => ?_, ?_, fun x k => ?_, fun x c => ?_, fun k x => ?_, fun c x => ?_,
     fun x y => ?_, fun x c => ?_, fun x k => ?_⟩
@@ -371,13 +382,13 @@ private theorem beside_after_add_in {HANDS : Set Place} {m : State Birth Place}
       · rw [if_neg hkh] at hbef
         exact .inl ⟨k, hbef⟩
   · simp only [State.into_holder, State.made, be.counted, hleads']
-  · simp only [State.into_holder, State.made, Set.mem_setOf_eq, be.load]
-    have hpart : ∀ x, (m.made b).part_of x b ↔ x = b := by
+  · have hpart : ∀ x, (m.made b).part_of x b ↔ x = b := by
       intro x
       unfold State.part_of
       simp only [State.made, be.counted]
       exact ⟨fun h => by rcases h with rfl | ⟨_, hl⟩; rfl; exact hnot_leads_to_b x hl, Or.inl⟩
-    rw [hpart]
+    simp only [State.into_holder, Set.mem_ofPred_eq, hpart]
+    simp only [State.made, be.load]
     constructor
     · rintro (⟨hk, root, hl, hroot⟩ | ⟨rfl, hh, rfl⟩)
       · have hrb : root ≠ b := by rintro rfl; rw [hnowhere] at hroot; cases hroot
@@ -407,13 +418,8 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
     rw [whole.keeps.sound _ (Nat.le_of_eq hb.symm)]; rfl
   have hnowhere : s.within.hold b = none := (whole.both b).mp hunborn
   have hbc : b ≠ c := by rintro rfl; exact hc_there hunborn
-  have hnot_leads_to_b : ∀ x, Leads s.within.hold x b → x = b := by
-    intro x hl
-    induction hl with
-    | here _ => rfl
-    | @over a _ d hat rest ih =>
-      obtain rfl := ih
-      exact absurd hunborn (whole.inside a b hat)
+  have hnot_leads_to_b : ∀ x, Leads s.within.hold x b → x = b :=
+    fun _ hl => leads_to_unborn whole hl hunborn
   have hleads' : ∀ x y, Leads s'.within.hold x y ↔
       Leads s.within.hold x y ∨ (x = b ∧ Leads s.within.hold c y) := by
     intro x y
@@ -435,25 +441,20 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
           · exact .inl (.over hat hde)
           · exact absurd hunborn (whole.inside a b hat)
     · rintro (hl | ⟨rfl, hcy⟩)
-      · induction hl with
-        | here a => exact .here a
-        | @over a d e hat rest ih =>
-          have hab : a ≠ b := by rintro rfl; rw [hnowhere] at hat; cases hat
-          exact .over (by rw [moved.hold]; simp [hab, hat]) ih
+      · exact leads_map hl fun a e hat => by
+          have hab : a ≠ b := fun h => by rw [h, hnowhere] at hat; cases hat
+          rw [moved.hold]; simp [hab, hat]
       · refine .over (by rw [moved.hold]; simp) ?_
-        induction hcy with
-        | here a => exact .here a
-        | @over a d e hat rest ih =>
-          have hab : a ≠ b := by rintro rfl; rw [hnowhere] at hat; cases hat
-          exact .over (by rw [moved.hold]; simp [hab, hat]) ih
+        exact leads_map hcy fun a e hat => by
+          have hab : a ≠ b := fun h => by rw [h, hnowhere] at hat; cases hat
+          rw [moved.hold]; simp [hab, hat]
   have hfilter_self : ∀ k, (s.within.list k).filter (· ≠ b) = s.within.list k := by
     intro k
     rw [List.filter_eq_self]
     intro x hx
-    have hne : x ≠ b := by
-      rintro rfl
-      have := (whole.good.on_list b k).mp hx
-      rw [hnowhere] at this; cases this
+    have hne : x ≠ b := fun h => by
+      have := (whole.good.on_list x k).mp hx
+      rw [h, hnowhere] at this; cases this
     simpa using hne
   have hpart_b : ∀ x, (m.made b).part_of x b ↔ x = b := by
     intro x
@@ -513,7 +514,8 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
         · exact .inl ⟨.Member c, hbef'⟩
       · rw [if_neg hkc] at hbef
         exact .inl ⟨k, hbef⟩
-  · simp only [State.into_item, State.made, Set.mem_setOf_eq, be.counted, hpart_b, hpart_c, hleads']
+  · simp only [State.into_item, Set.mem_ofPred_eq, hpart_b, hpart_c]
+    simp only [State.made, be.counted, hleads']
     constructor
     · rintro (⟨hne, hl⟩ | ⟨rfl, hcd⟩)
       · exact ⟨hne, .inl hl⟩
@@ -523,7 +525,8 @@ private theorem beside_after_add_inside {HANDS : Set Place} {m : State Birth Pla
     · rintro ⟨hne, hl | ⟨rfl, hcd⟩⟩
       · exact .inl ⟨hne, hl⟩
       · exact .inr ⟨rfl, hcd⟩
-  · simp only [State.into_item, State.made, Set.mem_setOf_eq, be.load, hpart_b]
+  · simp only [State.into_item, Set.mem_ofPred_eq, hpart_b]
+    simp only [State.made, be.load]
     constructor
     · rintro (⟨hk, root, hl, hroot⟩ | ⟨rfl, hk, root, hl, hroot⟩)
       · have hrb : root ≠ b := by rintro rfl; rw [hnowhere] at hroot; cases hroot
@@ -591,15 +594,18 @@ private theorem beside_after_put_in {HANDS : Set Place} {m : State Birth Place}
     by_cases hxb : x = b
     · subst hxb; simp [Place.holder]
     · simp [hxb]
-  · simp only [State.into_holder, State.out, Set.mem_insert_iff, Set.mem_setOf_eq, Prod.mk.injEq,
-      be.holds, moved_list moved, List.mem_filter, bne_iff_ne]
+  · simp only [State.into_holder, State.out, Set.mem_insert_iff, Set.mem_ofPred_eq, Prod.mk.injEq,
+      be.holds, moved_list moved]
     by_cases hkh : k = h
-    · subst hkh; simp [eq_comm]; tauto
+    · subst hkh
+      by_cases hxb : x = b
+      · subst hxb; simp
+      · simp [hxb, List.mem_filter, Ne.symm hxb]
     · have hne : k.holder ≠ h.holder := fun e => hkh (place_holder_inj e)
-      simp [hkh, hne]
-  · simp only [State.into_holder, State.out, Set.mem_setOf_eq, be.contains, moved_list moved,
-      List.mem_filter, bne_iff_ne, Place.holder]
-    simp
+      simp [hkh, hne, List.mem_filter]
+  · simp only [State.into_holder, State.out, Set.mem_ofPred_eq, be.contains, moved_list moved,
+      Place.holder]
+    simp [List.mem_filter]
   · simp only [State.into_holder, State.out, Set.mem_setOf_eq, be.before, be.holds]
     constructor
     · rintro (⟨⟨k, hbef⟩, hxne, hyne⟩ | ⟨rfl, hy, hyne⟩)
@@ -634,7 +640,8 @@ private theorem beside_after_put_in {HANDS : Set Place} {m : State Birth Place}
     · rintro ⟨hne, hl, rfl | hnot⟩
       · exact absurd rfl hne
       · exact ⟨⟨hne, hl⟩, fun ⟨hxb, hbc, hbc'⟩ => hnot ⟨hxb, hbc, hbc'⟩⟩
-  · simp only [State.into_holder, State.out, Set.mem_setOf_eq, be.load, part_of_beside be, hout_part]
+  · simp only [State.into_holder, Set.mem_ofPred_eq, hout_part]
+    simp only [State.out, Set.mem_ofPred_eq, be.load, part_of_beside be]
     constructor
     · rintro (⟨⟨hk, root, hl, hroot⟩, hnotb⟩ | ⟨rfl, hh, hxb⟩)
       · have hrb : root ≠ b := fun h => hnotb (h ▸ hl)
@@ -737,35 +744,27 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
           simp only [ite_true, Option.some.injEq, Holder.Member.injEq] at hat
           subst hat
           rcases ih with hce | ⟨hcb, hce⟩
-          · exact .inr ⟨.here b, (hleads_out c d).mp hce |>.1⟩
+          · exact .inr ⟨.here a, (hleads_out c d).mp hce |>.1⟩
           · exact absurd hcb hfree
         · simp only [hab, ite_false] at hat
           rcases ih with hde | ⟨heb, hcd⟩
           · exact .inl (.over (by simp [holdOut, hab, hat]) hde)
           · exact .inr ⟨.over hat heb, hcd⟩
     · rintro (hl | ⟨hxb, hcy⟩)
-      · induction hl with
-        | here a => exact .here a
-        | @over a d e hat rest ih =>
-          have hab : a ≠ b := by rintro rfl; simp [holdOut] at hat
+      · exact leads_map hl fun a e hat => by
+          have hab : a ≠ b := fun h => by simp [holdOut, h] at hat
           simp only [holdOut, hab, ite_false] at hat
-          exact .over (by rw [moved.hold]; simp [hab, hat]) ih
-      · have hxb' : Leads s'.within.hold x b := by
-          have : Leads holdOut x b := (hleads_out x b).mpr ⟨hxb, .inr fun ⟨_, hne, _⟩ => hne rfl⟩
-          induction this with
-          | here a => exact .here a
-          | @over a d e hat rest ih =>
-            have hab : a ≠ b := by rintro rfl; simp [holdOut] at hat
+          rw [moved.hold]; simp [hab, hat]
+      · have hxb' : Leads s'.within.hold x b :=
+          leads_map ((hleads_out x b).mpr ⟨hxb, .inr fun ⟨_, hne, _⟩ => hne rfl⟩) fun a e hat => by
+            have hab : a ≠ b := fun h => by simp [holdOut, h] at hat
             simp only [holdOut, hab, ite_false] at hat
-            exact .over (by rw [moved.hold]; simp [hab, hat]) ih
-        have hcy' : Leads s'.within.hold c y := by
-          have : Leads holdOut c y := (hleads_out c y).mpr ⟨hcy, .inr fun ⟨hcb, _, _⟩ => hfree hcb⟩
-          induction this with
-          | here a => exact .here a
-          | @over a d e hat rest ih =>
-            have hab : a ≠ b := by rintro rfl; simp [holdOut] at hat
+            rw [moved.hold]; simp [hab, hat]
+        have hcy' : Leads s'.within.hold c y :=
+          leads_map ((hleads_out c y).mpr ⟨hcy, .inr fun ⟨hcb, _, _⟩ => hfree hcb⟩) fun a e hat => by
+            have hab : a ≠ b := fun h => by simp [holdOut, h] at hat
             simp only [holdOut, hab, ite_false] at hat
-            exact .over (by rw [moved.hold]; simp [hab, hat]) ih
+            rw [moved.hold]; simp [hab, hat]
         exact leads_trans hxb' (.over (by rw [moved.hold]; simp) hcy')
   refine ⟨be.there, by simp [State.into_item, State.out, be.nowhere], fun x k => ?_, fun x d => ?_,
     fun k x => ?_, fun d x => ?_, fun x y => ?_, fun x d => ?_, fun x k => ?_⟩
@@ -781,14 +780,17 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
         Option.some.injEq, Holder.Member.injEq]
       exact ⟨Eq.symm, Eq.symm⟩
     · simp [hxb]
-  · simp only [State.into_item, State.out, Set.mem_setOf_eq, be.holds, moved_list moved,
-      List.mem_filter, bne_iff_ne, Place.holder]
-    simp
-  · simp only [State.into_item, State.out, Set.mem_insert_iff, Set.mem_setOf_eq, Prod.mk.injEq,
-      be.contains, moved_list moved, List.mem_filter, bne_iff_ne]
+  · simp only [State.into_item, State.out, Set.mem_ofPred_eq, be.holds, moved_list moved,
+      Place.holder]
+    simp [List.mem_filter]
+  · simp only [State.into_item, State.out, Set.mem_insert_iff, Set.mem_ofPred_eq, Prod.mk.injEq,
+      be.contains, moved_list moved]
     by_cases hdc : d = c
-    · subst hdc; simp [eq_comm]; tauto
-    · simp [hdc]
+    · subst hdc
+      by_cases hxb : x = b
+      · subst hxb; simp
+      · simp [hxb, List.mem_filter, Ne.symm hxb]
+    · simp [hdc, List.mem_filter]
   · simp only [State.into_item, State.out, Set.mem_setOf_eq, be.before, be.contains]
     constructor
     · rintro (⟨⟨k, hbef⟩, hxne, hyne⟩ | ⟨rfl, hy, hyne⟩)
@@ -815,8 +817,8 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
       · rw [if_neg hkc] at hbef
         obtain ⟨hbef0, hxne, hyne⟩ := before_filter.mp hbef
         exact .inl ⟨⟨k, hbef0⟩, by simpa using hxne, by simpa using hyne⟩
-  · simp only [State.into_item, State.out, Set.mem_setOf_eq, be.counted, part_of_beside be,
-      hout_part_b, hout_part_c, hleads', hleads_out]
+  · simp only [State.into_item, Set.mem_ofPred_eq, hout_part_b, hout_part_c]
+    simp only [State.out, Set.mem_ofPred_eq, be.counted, part_of_beside be, hleads', hleads_out]
     constructor
     · rintro (⟨⟨hne, hl⟩, hnot⟩ | ⟨hxb, hcd⟩)
       · exact ⟨hne, .inl ⟨hl, .inr fun ⟨h1, h2, h3⟩ => hnot ⟨h1, h2, h3⟩⟩⟩
@@ -828,7 +830,8 @@ private theorem beside_after_put_inside {HANDS : Set Place} {m : State Birth Pla
         · exact absurd rfl hne
         · exact .inl ⟨⟨hne, hl⟩, fun ⟨h1, h2, h3⟩ => hnot ⟨h1, h2, h3⟩⟩
       · exact .inr ⟨hxb, hcd⟩
-  · simp only [State.into_item, State.out, Set.mem_setOf_eq, be.load, part_of_beside be, hout_part_b]
+  · simp only [State.into_item, Set.mem_ofPred_eq, hout_part_b]
+    simp only [State.out, Set.mem_ofPred_eq, be.load, part_of_beside be]
     constructor
     · rintro (⟨⟨hk, root, hl, hroot⟩, hnotb⟩ | ⟨hxb, ⟨hk, root, hcr, hroot⟩, _⟩)
       · have hrb : root ≠ b := fun h => hnotb (h ▸ hl)
@@ -859,7 +862,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
     (hhold' : ∀ x, s'.within.hold x = if x ∈ births gone then none else s.within.hold x)
     (hlist' : ∀ k, s'.within.list k = (s.within.list k).filter (· ∉ births gone)) :
     Beside HANDS ((m.out b).ended b) s' ((births gone |>.map handles.Step.remove).foldl Book.step book) := by
-  let out := births gone
+  generalize births gone = out at hout whole' hhold' hlist' ⊢
   have hpart_b : ∀ x, (m.out b).part_of x b ↔ Leads s.within.hold x b := by
     intro x
     unfold State.part_of State.out
@@ -937,25 +940,26 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
           have hao : a ∉ out := fun h => hna ((hout a).mp h).2
           have hnc : ¬ Leads s.within.hold c b := fun h => hna (.over hat h)
           exact .over (by rw [hhold']; simp [hao, hat]) (ih hnc hnb)
-  have hnot_out_of_held : ∀ {x h}, s.within.hold x = some h.holder → x ≠ b → x ∉ out := by
+  have hnot_out_of_held : ∀ {x : Birth} {h : Place}, s.within.hold x = some h.holder → x ≠ b → x ∉ out := by
     intro x h hx hxb ho
     have hxb' := ((hout x).mp ho).2
     exact hxb (leads_other_eq hxb' hx)
   refine ⟨fun x => ?_, ?_, fun x h => ?_, fun x c => ?_, fun h x => ?_, fun c x => ?_,
     fun x y => ?_, fun x c => ?_, fun x h => ?_⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.there, hpart_b, hbook']
+  · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
+    simp only [State.out, be.there, hbook']
     by_cases ho : x ∈ out
     · simp only [ho, ite_true, ne_eq, not_true_eq_false, iff_false, not_and, not_not]
       intro _; exact ((hin_out x).mp ho).2
     · simp only [ho, ite_false]
       exact ⟨fun h => h.1, fun hne => ⟨hne, fun hxb => ho ((hin_out x).mpr ⟨hne, hxb⟩)⟩⟩
-  · simp only [State.ended, State.out, be.nowhere, Set.insert_empty_eq]
-    ext x
-    simp only [Set.mem_inter_iff, Set.mem_singleton_iff, Set.mem_setOf_eq, Set.mem_empty_iff_false,
+  · ext x
+    simp only [State.ended, Set.mem_inter_iff, Set.mem_ofPred_eq, hpart_b, Set.mem_empty_iff_false,
       iff_false, not_and]
+    simp only [State.out, be.nowhere, Set.insert_empty_eq, Set.mem_singleton_iff]
     rintro rfl ⟨_, hnot⟩
-    exact hnot ((hpart_b b).mpr (.here b))
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.held, hhold']
+    exact hnot (.here b)
+  · simp only [State.ended, State.out, Set.mem_ofPred_eq, be.held, hhold']
     constructor
     · rintro ⟨hx, hxb⟩
       simp [hnot_out_of_held hx hxb, hx]
@@ -964,7 +968,8 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       · simp [ho] at hx
       · simp only [ho, ite_false] at hx
         exact ⟨hx, fun h => ho (h ▸ (hout b).mpr ⟨hb_there, .here b⟩)⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.inside, hpart_b, hhold']
+  · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
+    simp only [State.out, Set.mem_ofPred_eq, be.inside, hhold']
     constructor
     · rintro ⟨⟨hx, hxb⟩, hnot⟩
       have ho : x ∉ out := fun h => hnot ((hout x).mp h).2
@@ -975,7 +980,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       · simp only [ho, ite_false] at hx
         have hnot : ¬ Leads s.within.hold x b := fun h => ho ((hout x).mpr ⟨by simp [hx], h⟩)
         exact ⟨⟨hx, fun h => hnot (h ▸ .here b)⟩, hnot⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.holds, hlist', List.mem_filter,
+  · simp only [State.ended, State.out, Set.mem_ofPred_eq, be.holds, hlist', List.mem_filter,
       decide_eq_true_eq]
     constructor
     · rintro ⟨hx, hxb⟩
@@ -983,8 +988,8 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       exact ⟨hx, hnot_out_of_held hh hxb⟩
     · rintro ⟨hx, ho⟩
       exact ⟨hx, fun h => ho (h ▸ (hout b).mpr ⟨hb_there, .here b⟩)⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.contains, hpart_b, hlist',
-      List.mem_filter, decide_eq_true_eq]
+  · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
+    simp only [State.out, Set.mem_ofPred_eq, be.contains, hlist', List.mem_filter, decide_eq_true_eq]
     constructor
     · rintro ⟨⟨hx, hxb⟩, hnotc⟩
       have hc := (whole.good.on_list x (.Member c)).mp hx
@@ -1000,7 +1005,8 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       have hc := (whole.good.on_list x (.Member c)).mp hx
       have hnotx : ¬ Leads s.within.hold x b := fun h => ho ((hout x).mpr ⟨by simp [hc], h⟩)
       exact ⟨⟨hx, fun h => hnotx (h ▸ .here b)⟩, fun hcb => hnotx (.over hc hcb)⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.before, hpart_b]
+  · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
+    simp only [State.out, Set.mem_ofPred_eq, be.before]
     constructor
     · rintro ⟨⟨⟨k, hbef⟩, hxne, hyne⟩, hnotx⟩
       have ⟨hxm, hym⟩ := before_mem hbef
@@ -1027,7 +1033,8 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
       have hnotx : ¬ Leads s.within.hold x b := fun h => hxo' ((hout x).mpr ⟨by simp [hxk], h⟩)
       exact ⟨⟨⟨k, hbef0⟩, fun h => hnotx (h ▸ .here b),
         fun h => hyo' (h ▸ (hout b).mpr ⟨hb_there, .here b⟩)⟩, hnotx⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.counted, part_of_beside be, hpart_b, hleads']
+  · simp only [State.ended, Set.mem_ofPred_eq, hpart_b]
+    simp only [State.out, Set.mem_ofPred_eq, be.counted, part_of_beside be, hleads']
     constructor
     · rintro ⟨⟨⟨hne, hl⟩, hnot⟩, hnotc⟩
       refine ⟨hne, .inr ⟨hl, ?_, hnotc⟩⟩
@@ -1040,7 +1047,7 @@ private theorem beside_after_remove {HANDS : Set Place} {m : State Birth Place}
     · rintro ⟨hne, rfl | ⟨hl, hnotx, hnotc⟩⟩
       · exact absurd rfl hne
       · exact ⟨⟨⟨hne, hl⟩, fun ⟨hxb, _, _⟩ => hnotx hxb⟩, hnotc⟩
-  · simp only [State.ended, State.out, Set.mem_setOf_eq, be.load, part_of_beside be]
+  · simp only [State.ended, State.out, Set.mem_ofPred_eq, be.load, part_of_beside be]
     constructor
     · rintro ⟨⟨hk, root, hl, hroot⟩, hnotx⟩
       have hnotr : ¬ Leads s.within.hold root b := fun hrb => hnotx (leads_trans hl hrb)
@@ -1069,7 +1076,7 @@ private theorem does_step {HANDS : Set Place} {s : Things T ONES} {book : Book T
     cases res with
     | Err why =>
       obtain ⟨rfl, _⟩ := what
-      exact ⟨none, s, m, book, by simp [Things.does, hadd], whole.more, rfl, be⟩
+      exact ⟨none, s', m, book, by simp [Things.does, hadd], whole.more, rfl, be⟩
     | Ok b =>
       obtain ⟨free, hb, hleft, whole', moved⟩ := what
       have hunborn : Book.finds book b = none := by
@@ -1085,7 +1092,7 @@ private theorem does_step {HANDS : Set Place} {s : Things T ONES} {book : Book T
     cases res with
     | Err why =>
       obtain ⟨rfl, _⟩ := what
-      exact ⟨none, s, m, book, by simp [Things.does, hadd], whole.more, rfl, be⟩
+      exact ⟨none, s', m, book, by simp [Things.does, hadd], whole.more, rfl, be⟩
     | Ok b =>
       obtain ⟨free, hb, hleft, whole', moved⟩ := what
       have hunborn : Book.finds book b = none := by
@@ -1103,7 +1110,7 @@ private theorem does_step {HANDS : Set Place} {s : Things T ONES} {book : Book T
     cases res with
     | Err why =>
       obtain ⟨rfl, _⟩ := what
-      exact ⟨none, s, m, book, by simp [Things.does, hput], whole.more, rfl, be⟩
+      exact ⟨none, s', m, book, by simp [Things.does, hput], whole.more, rfl, be⟩
     | Ok before =>
       obtain ⟨hwas, hor, _, whole', moved⟩ := what
       have hb_in : b ∈ m.there := (be.there b).mpr fun h0 => by
@@ -1121,7 +1128,7 @@ private theorem does_step {HANDS : Set Place} {s : Things T ONES} {book : Book T
     cases res with
     | Err why =>
       obtain ⟨rfl, _⟩ := what
-      exact ⟨none, s, m, book, by simp [Things.does, hput], whole.more, rfl, be⟩
+      exact ⟨none, s', m, book, by simp [Things.does, hput], whole.more, rfl, be⟩
     | Ok before =>
       obtain ⟨hwas, hor, hfree, whole', moved⟩ := what
       have hb_in : b ∈ m.there := (be.there b).mpr fun h0 => by
@@ -1148,12 +1155,7 @@ private theorem does_step {HANDS : Set Place} {s : Things T ONES} {book : Book T
         | cons x rest =>
           have hx : x.1 ∈ births gone.val := by simp [births, hg]
           have ⟨hne, hl⟩ := (hout x.1).mp hx
-          have : ∀ {u}, Leads s.within.hold u b → s.within.hold u ≠ none → False := by
-            intro u hl
-            induction hl with
-            | here _ => intro h; exact h hthere
-            | over hat _ ih => intro _; exact ih (fun h => whole.inside _ _ hat ((whole.both _).mpr h))
-          exact False.elim (this hl hne)
+          exact False.elim (leads_to_none_false whole hl hthere hne)
       have hnot : b ∉ m.there := fun hin => ((be.there b).mp hin) ((whole.both b).mpr hthere)
       have hbe' : Beside HANDS m s' ((births gone.val |>.map handles.Step.remove).foldl Book.step book) := by
         have hb0 : births gone.val = [] := by simp [births, hnil]
@@ -1173,11 +1175,10 @@ private theorem does_step {HANDS : Set Place} {s : Things T ONES} {book : Book T
       exact ⟨none, s', m, _, by simp [Things.does, hrem, hnil], whole'.more, ⟨hnot, rfl⟩, hbe'⟩
     | some place =>
       have hne_b : s.within.hold b ≠ none := by simp [hthere]
-      have hne_gone : gone.val.isEmpty = false := by
+      have hne_gone : gone.val ≠ [] := by
+        intro hg
         have hb_mem : b ∈ births gone.val := (hout b).mpr ⟨hne_b, .here b⟩
-        cases hg : gone.val with
-        | nil => simp [births, hg] at hb_mem
-        | cons _ _ => rfl
+        simp [births, hg] at hb_mem
       have hb_in : b ∈ m.there := (be.there b).mpr fun h0 => by
         rw [(whole.both b).mp h0] at hthere; cases hthere
       exact ⟨some b, s', (m.out b).ended b, _,
