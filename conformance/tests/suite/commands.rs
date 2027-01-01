@@ -583,6 +583,38 @@ fn a_line_goes_the_same_way() {
         assert_eq!(ours, server.interpret(&world, line.as_bytes()).unwrap());
     }
 
+    // Vp runs Kill through the same alias again. The crash log wraps in the middle of a line.
+    let world = World {
+        aliases: vec![(b"kill".to_vec(), b"Vp   Kill force".to_vec())],
+        ..World::default()
+    };
+    let line = b" kill";
+    let (outcome, ours) = interpreted(&world, line);
+    assert_eq!(outcome, Outcome::Ran(command("vprint")));
+    assert_eq!(
+        ours.events.last(),
+        Some(&Event::Text(ALIAS_TOO_LONG.into()))
+    );
+    let theirs = server.interpret(&world, line).unwrap();
+    assert_eq!(theirs.recent.len(), 4095);
+    assert_eq!(ours.recent.len(), theirs.recent.len(), "wrapped crash log");
+    assert_eq!(ours, theirs);
+
+    // The leading spaces count only on the first line. The same thirteen expansions
+    // take us from just below the limit to a wrap exactly at the end and then past it.
+    let world = World {
+        aliases: vec![(b"x".to_vec(), b"vprint     x rabbit".to_vec())],
+        ..World::default()
+    };
+    for (spaces, first) in ["Shape", "Shape", "hape", "ape"].iter().enumerate() {
+        let line = format!("{}x {}", " ".repeat(spaces), "a".repeat(80));
+        let (_, ours) = interpreted(&world, line.as_bytes());
+        let theirs = server.interpret(&world, line.as_bytes()).unwrap();
+        assert_eq!(theirs.recent.len(), (4094 + spaces).min(4095));
+        assert!(theirs.recent.starts_with(*first));
+        assert_eq!(ours, theirs);
+    }
+
     reaches(&OUTCOMES, 12_000, cases(), |case| {
         let (outcome, ours) = interpreted(&case.world, &case.line);
         note(&case, outcome, &ours);
@@ -1100,11 +1132,8 @@ fn an_alias_that_leads_to_itself_ends() {
         aliases: vec![(b"x".to_vec(), b"vprint x".to_vec())],
         ..World::default()
     };
-    let (_, mut ours) = interpreted(&world, b"x");
+    let (_, ours) = interpreted(&world, b"x");
     let servers = Server::new(program()).interpret(&world, b"x").unwrap();
-    // The server keeps only the last of the lines that it notes for a crash.
-    assert!(ours.recent.ends_with(&servers.recent), "{servers:?}");
-    ours.recent.clone_from(&servers.recent);
     assert_eq!(ours, servers);
     let again = |event: &&Event| matches!(event, Event::Ran(..));
     assert!(ours.events.iter().filter(again).count() > 100, "{ours:?}");
