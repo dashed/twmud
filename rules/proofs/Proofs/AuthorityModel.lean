@@ -27,7 +27,7 @@ private theorem is_current_total (draft : Draft) (current : Current) :
           | Absent b =>
             cases kind <;> cases disk <;> by_cases h : a = b <;>
               exact ⟨_, by simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]⟩
+                FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]; rfl⟩
           | Revision b =>
             cases kind <;> cases disk <;>
               exact ⟨false, by simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
@@ -41,7 +41,7 @@ private theorem is_current_total (draft : Draft) (current : Current) :
           | Revision b =>
             cases kind <;> cases disk <;> by_cases h : a = b <;>
               exact ⟨_, by simp [is_current, FileVersion.Insts.CoreCmpPartialEqFileVersion.eq,
-                FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]⟩
+                FileVersion.read_discriminant, core.cmp.impls.PartialEqU64.eq, lift, h]; rfl⟩
 
 private theorem is_current_bool (draft : Draft) (current : Current) (p : Bool)
     (h : (is_current true true draft current = ok true) ↔ p = true) :
@@ -91,7 +91,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
   intro done g s along
   have shows := alongside_shows along
   refine ⟨shows, fun act may => ?_⟩
-  have hUnch := only_current_draft_is_authorized.2.1
+  have hUnch : ∀ d, after_attempt d .Unchanged = ok d := fun d => (only_current_draft_is_authorized.2.1 d).1
   have hPub := only_current_draft_is_authorized.2.2.2
   cases act with
   | reopen =>
@@ -100,13 +100,15 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
   | create_v1 =>
     have hauth := create_auth g.disk
     cases hd : g.disk
-    · have hsd : s.disk = .Absent := shows.disk.trans hd
+    · rw [hd] at hauth
+      have hsd : s.disk = .Absent := shows.disk.trans hd
       refine ⟨true, { disk := .V1, highest := 1, cached := .KnownV1, regressed := g.regressed },
         { disk := .V1, highest := 1, cached := .KnownV1, regressed := s.regressed },
         ?_, ?_, ⟨rfl, rfl, rfl, shows.regressed⟩⟩
       · simp [Game.does, hd, hauth, hPub]
       · simp [Act.Is, model.authority.State.create_v1, hsd]
     all_goals
+      rw [hd] at hauth
       have hsd : s.disk ≠ .Absent := by rw [shows.disk, hd]; decide
       refine ⟨false, g, s, ?_, ?_, shows⟩
       · simp [Game.does, hd, hauth, hUnch]
@@ -115,6 +117,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
     have hauth := replace_v1_auth g.disk
     cases hd : g.disk
     case V1 =>
+      rw [hd] at hauth
       have hsd : s.disk = .V1 := shows.disk.trans hd
       refine ⟨true,
         { disk := .V2, highest := if g.highest < 2 then 2 else g.highest, cached := .KnownV2,
@@ -125,6 +128,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
       · simp [Game.does, hd, hauth, hPub]
       · simp [Act.Is, model.authority.State.replace_from_v1_to_v2, hsd]
     all_goals
+      rw [hd] at hauth
       have hsd : s.disk ≠ .V1 := by rw [shows.disk, hd]; decide
       refine ⟨false, g, s, ?_, ?_, shows⟩
       · simp [Game.does, hd, hauth, hUnch]
@@ -133,6 +137,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
     have hauth := replace_v1_auth g.disk
     cases hd : g.disk
     case V1 =>
+      rw [hd] at hauth
       have hsd : s.disk = .V1 := shows.disk.trans hd
       refine ⟨true,
         { disk := .V1, highest := g.highest, cached := .KnownV1,
@@ -143,6 +148,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
       · simp [Game.does, hd, hauth, hPub]
       · simp [Act.Is, model.authority.State.replace_stale_v1, hsd]
     all_goals
+      rw [hd] at hauth
       have hsd : s.disk ≠ .V1 := by rw [shows.disk, hd]; decide
       refine ⟨false, g, s, ?_, ?_, shows⟩
       · simp [Game.does, hd, hauth, hUnch]
@@ -151,6 +157,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
     have hauth := replace_v2_auth g.disk
     cases hd : g.disk
     case V2 =>
+      rw [hd] at hauth
       have hsd : s.disk = .V2 := shows.disk.trans hd
       refine ⟨true,
         { disk := .V3, highest := 3, cached := .KnownV3, regressed := g.regressed },
@@ -159,6 +166,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
       · simp [Game.does, hd, hauth, hPub]
       · simp [Act.Is, model.authority.State.replace_from_v2_to_v3, hsd]
     all_goals
+      rw [hd] at hauth
       have hsd : s.disk ≠ .V2 := by rw [shows.disk, hd]; decide
       refine ⟨false, g, s, ?_, ?_, shows⟩
       · simp [Game.does, hd, hauth, hUnch]
