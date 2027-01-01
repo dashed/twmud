@@ -1,0 +1,7 @@
+--- a/src/life.rs
++++ b/src/life.rs
+@@ -137,3 +137,3 @@
+             hit_points: if left < 1 { 1 } else { left },
+-            state: self.state,
++            state: State::At(Position::Standing),
+         }

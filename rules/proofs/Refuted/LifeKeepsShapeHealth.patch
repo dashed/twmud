@@ -1,0 +1,7 @@
+--- a/src/life.rs
++++ b/src/life.rs
+@@ -249,3 +249,3 @@
+     pub fn after_death(self, body: Body) -> Life {
+-        self.risen(body).given(Living(1), body)
++        self.risen(body)
+     }

@@ -630,10 +630,24 @@ player who goes on changing, and may promise this and no more:
   `stories::deaths_are_the_same` the first person caught dies. The others still feel it. The two
   Kani proofs of `spells::traps` cover which ways a trap guards and exactly when it spends one
   charge. What it does to each person is compared in whole games.
-- **Done:** Lean proves `rules::life::life_invariants` over arbitrary sequences of wounds, drains,
-  healing, `@set hitpts` adjustments, and deaths (at most one `Outcome::Died` per life, dead state
-  immutable until `risen`, and living hit-point updates always apply `rules::position::rule`), with
-  planted refutations `double_death_is_noticed` and `wound_without_position_update_is_noticed`.
+- **During one life** Lean proves `rules::life::life_invariants` for any sequence of wounds,
+  drains, healing, `@set hitpts` and explicit kills. These changes issue at most one
+  `Outcome::Died` and leave a pending death alone. The proof also covers the position after
+  every adjustment. The planted defects are `double_death_is_noticed` and
+  `wound_without_position_update_is_noticed`.
+- **Across lives** `rules::life::each_life_step` checks the translated hit points, position,
+  pending flag and death count at every step, including `risen` and `after_death`. Poison
+  preserves position. For a living character, a wound that leaves them lying dead or an
+  explicit kill issues one death. A return from the dead clears it and gives one hit point.
+  Only `after_death` also gives that one point to a living original body after a shape dies.
+  The planted defects wake a sleeper through poison, ignore a kill with hit points left,
+  or let the original body keep its health. The claim shares `restored` and saturating
+  subtraction with the code. From sound starting states, Kani checks healing amounts,
+  that wounds never add hit points and that drains never take the last one.
+- **The proof starts at the rules call** for one body. It covers the decisions `World::live`,
+  `drain_life`, `revive` and `rises` use. The temporary position from a file, handing the
+  game's `Death` and `Settled` to the right body and completing a burial or return after
+  callbacks remain outside it.
 
 ### A7 Experience and levels are neither lost nor doubled
 
