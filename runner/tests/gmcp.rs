@@ -857,56 +857,13 @@ fn endless_telnet_commands_do_not_hold_up_the_others() {
 mod refused {
     use super::*;
 
-    /// A final patch that replaces `gmcp.o` in `src/Makefile` with a stub (`src/gmcp_stub.c`)
-    /// that performs no GMCP work — optionally still sending only the 3-byte WILL GMCP offer.
-    /// Applying it after all `compat/*.patch` files keeps later patches (such as 0072/0076/0077)
-    /// applying cleanly while disabling GMCP identically to a server without 0063.
-    fn stub_gmcp_patch(with_offer: bool) -> String {
-        let offer_body = if with_offer {
-            r#"    static const char offer[3] = { (char)255, (char)251, (char)201 };
-    (void)write(d->descriptor, offer, 3);"#
-        } else {
-            "    (void)d;"
-        };
-        let stub = format!(
-            r#"#include "config.h"
-#include "structs.h"
-#include "gmcp.h"
-#include <unistd.h>
-
-void gmcp_boot(void) {{}}
-void gmcp_offer(struct descriptor_data *d) {{
-{offer_body}
-}}
-int gmcp_on(const struct descriptor_data *d) {{ (void)d; return 0; }}
-int gmcp_filter(struct descriptor_data *d, char *bytes, int n) {{ (void)d; (void)bytes; return n; }}
-int gmcp_busy(struct descriptor_data *d) {{ (void)d; return 0; }}
-int gmcp_update(struct descriptor_data *d) {{ (void)d; return 0; }}
-void gmcp_died(struct char_data *ch) {{ (void)ch; }}
-"#
-        );
-        let lines: Vec<&str> = stub.lines().collect();
-        let added = lines
-            .iter()
-            .map(|l| format!("+{l}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        format!(
-            "--- a/src/Makefile\n+++ b/src/Makefile\n@@ -183,7 +183,7 @@ OBJS =\t\\\n \texp.o \\\n \tfight.o \\\n \tfind.o \\\n-\tgmcp.o \\\n+\tgmcp_stub.o \\\n \tguilds.o \\\n \thandler.o \\\n \thash.o \\\n--- /dev/null\n+++ b/src/gmcp_stub.c\n@@ -0,0 +1,{} @@\n{added}\n",
-            lines.len()
-        )
-    }
-
-    /// Build the server from a checkout made of `repo`'s sources with `patches` instead of
-    /// compat/, and return the binary.
-    fn build_with(repo: &Path, dir: &Path, patches: &[(String, String)]) -> PathBuf {
-        let _ = fs::remove_dir_all(dir);
-        fs::create_dir_all(dir.join("lib")).unwrap();
-        fs::create_dir_all(dir.join("compat")).unwrap();
-        for (name, text) in patches {
-            fs::write(dir.join("compat").join(name), text).unwrap();
-        }
-        for part in ["src", "runner/native"] {
+    /// Both stubs use the same freshly built objects, apart from the one for GMCP.
+    /// Keep the build private so a previous run or another test cannot supply either binary.
+    fn build_stubs(dir: &Path) -> (PathBuf, PathBuf) {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        fs::create_dir(dir).unwrap();
+        fs::create_dir(dir.join("lib")).unwrap();
+        for part in ["src", "compat", "runner/native"] {
             fs::create_dir_all(dir.join(part).parent().unwrap()).unwrap();
             let copied = Command::new("cp")
                 .arg("-R")
@@ -916,13 +873,20 @@ void gmcp_died(struct char_data *ch) {{ (void)ch; }}
                 .unwrap();
             assert!(copied.success(), "copy {part}");
         }
+        fs::File::create_new(dir.join("compat/9999-gmcp-stubs.patch"))
+            .unwrap()
+            .write_all(include_bytes!("support/gmcp-stubs.patch"))
+            .unwrap();
         let built = tw().arg("build").current_dir(dir).output().unwrap();
         assert!(
             built.status.success(),
             "{}",
             String::from_utf8_lossy(&built.stderr)
         );
-        dir.join("build/normal/thievesworld")
+        let build = dir.join("build/normal");
+        // Neither link may have had the real GMCP implementation available.
+        assert!(!build.join("stage/gmcp.o").try_exists().unwrap());
+        (build.join("thievesworld"), build.join("stage/without"))
     }
 
     /// Replay the recording in `run` with `server` in place of the one that recorded it.
@@ -930,7 +894,11 @@ void gmcp_died(struct char_data *ch) {{ (void)ch; }}
         fs::copy(server, run.join("recordings/1/server")).unwrap();
         let out = tw().args(["replay", "--dir"]).arg(run).output().unwrap();
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
-        if said.contains("the server ended in the replay as well") {
+        if out.status.success() {
+            assert!(
+                said.contains("the server ended in the replay as well"),
+                "{said}"
+            );
             Ok(())
         } else {
             Err(said)
@@ -967,28 +935,16 @@ void gmcp_died(struct char_data *ch) {{ (void)ch; }}
         let run = runtime.dir();
         let recorded = runtime.tmp.join("recorded-server");
         fs::copy(run.join("recordings/1/server"), &recorded).unwrap();
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let all: Vec<(String, String)> = fs::read_dir(repo.join("compat"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(".patch"))
-            .map(|name| {
-                let text = read(&repo.join("compat").join(&name));
-                (name, text)
-            })
-            .collect();
-        let mut offer = all.clone();
-        offer.push(("9999-stub-gmcp.patch".into(), stub_gmcp_patch(true)));
-        let mut none = all;
-        none.push(("9999-stub-gmcp.patch".into(), stub_gmcp_patch(false)));
-        let offer = build_with(repo, &runtime.tmp.join("offer-only"), &offer);
-        let none = build_with(repo, &runtime.tmp.join("without"), &none);
+        let (offer, none) = build_stubs(&runtime.tmp.join("stubs"));
 
         assert_eq!(replays_with(&run, &recorded), Ok(()));
         // Byte for byte what the server without GMCP sends, but for the offer...
         assert_eq!(replays_with(&run, &offer), Ok(()));
         // ...which the replay would find missing.
         let without = replays_with(&run, &none).unwrap_err();
-        assert!(without.contains("did something else"), "{without}");
+        assert!(
+            without.contains("the replay did something else than the recording at pulse"),
+            "{without}"
+        );
     }
 }

@@ -1,0 +1,40 @@
+Replace exactly the GMCP object for each executable. Both link the
+same remaining objects, built once here by tw with all compat patches.
+
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -395 +395,4 @@
+-thievesworld : main.o $(OBJS) $(LIB_DBMS)
++thievesworld: OBJS := $(patsubst gmcp.o,gmcp_offer.o,$(OBJS))
++without: OBJS := $(patsubst gmcp.o,gmcp_without.o,$(OBJS))
++thievesworld: without
++thievesworld without: main.o $(filter-out gmcp.o,$(OBJS)) $(LIB_DBMS) gmcp_offer.o gmcp_without.o
+--- /dev/null
++++ b/src/gmcp_stubs.h
+@@ -0,0 +1,10 @@
++#include "config.h"
++#include "structs.h"
++#include "gmcp.h"
++
++void gmcp_boot(void) {}
++int gmcp_on(const struct descriptor_data *d) { (void)d; return 0; }
++int gmcp_filter(struct descriptor_data *d, char *bytes, int n) { (void)d; (void)bytes; return n; }
++int gmcp_busy(struct descriptor_data *d) { (void)d; return 0; }
++int gmcp_update(struct descriptor_data *d) { (void)d; return 0; }
++void gmcp_died(struct char_data *ch) { (void)ch; }
+--- /dev/null
++++ b/src/gmcp_offer.c
+@@ -0,0 +1,7 @@
++#include "gmcp_stubs.h"
++#include <unistd.h>
++
++void gmcp_offer(struct descriptor_data *d) {
++    static const char offer[3] = { (char)255, (char)251, (char)201 };
++    (void)write(d->descriptor, offer, 3);
++}
+--- /dev/null
++++ b/src/gmcp_without.c
+@@ -0,0 +1,3 @@
++#include "gmcp_stubs.h"
++
++void gmcp_offer(struct descriptor_data *d) { (void)d; }
