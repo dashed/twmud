@@ -32,4 +32,9 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
     simp [install, stage, finish, observed, record, disk, Machine.operation, Machine.change_new,
       Machine.new, Machine.set_new, Trace, changed, Enabled, names, start, clear, advance]
 
+theorem successful_save : SuccessfulSave := by
+  intro save
+  simp [Success, first, written, install, stage, finish, observed, record, disk,
+    Machine.operation, Machine.change_new, Machine.new, Machine.set_new]
+
 end rules.install.order

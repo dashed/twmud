@@ -119,4 +119,20 @@ def EachStepIsOneOfTheModel : Prop :=
       install (observed where_) (m, []) save = ok (reply, after, log) ∧
       Trace where_ m.files.length save (start where_) (names m) log reply last
 
+/-- Paired witness for the good and faulty installers. Both get six successes and the same
+input. Only the unused schedule suffix and the actual sequence of calls may differ. -/
+def first : Machine :=
+  ⟨[], none, none, none, [none], [none], [.well, .well, .well, .well, .well, .well]⟩
+
+def written (save : Slice U8) (left : List Chance) : Machine :=
+  ⟨[⟨save.val, true, true, false⟩], some 0, none, none, [some 0], [none], left⟩
+
+def Success (save : Slice U8) (left : List Chance) (steps : List Step) : Prop :=
+  install (disk .tmp) first save = ok (.Ok (), written save left) ∧
+  ∃ log, install (observed .tmp) (first, []) save = ok (.Ok (), written save left, log) ∧
+    log.map Call.step = steps
+
+def SuccessfulSave : Prop :=
+  ∀ save, Success save [.well] [.Create, .Write, .Flush, .Swap, .FlushFolder]
+
 end rules.install.order
