@@ -86,7 +86,10 @@ must already be clear at the old connection immediately after disconnect,
 even if the caller got the expected body back. -/
 def EverySession : Prop := ∀ N (a : Names N),
   (∀ i n (source : Admission), source.valid →
-    ∃ t p, Run a t [] [⟨n, p, []⟩] ∧ Vacancy t ∧ Seats.body a.same a.copy t i = ok (some n)) ∧
+    ∃ s g t p, Seats.new a.same a.copy = ok s ∧ request source i n = ok (some g) ∧
+      Seats.enter a.same a.copy s i g n false = ok (some p, t) ∧
+      Uses a (.player source) n p [] ∧ Run a t [] [⟨n, p, []⟩] ∧
+      Vacancy t ∧ Seats.body a.same a.copy t i = ok (some n)) ∧
   ∀ s tickets log, Run a s tickets log →
     (∃ owners, Stable a s owners ∧ Observations a s owners) ∧
     (∀ g ∈ tickets, Legitimate g) ∧

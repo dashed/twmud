@@ -172,8 +172,8 @@ theorem every_session : EverySession := by
           simp [Available, Free, Holds, state.account.1]
         exact (reply.2 ⟨rfl, by simp [drift, empty], free⟩).elim
       | some permit =>
-        obtain ⟨_, _, _, stable, away, _⟩ := reply
-        refine ⟨t, permit, ?_, ?_, ?_⟩
+        obtain ⟨_, _, _, stable, away, _, issued⟩ := reply
+        refine ⟨s, g, t, permit, fresh, checked, did, issued, ?_, ?_, ?_⟩
         · exact Run.enter (l := []) (r := []) (ticket := .login source i n g)
             (answer := some permit) login room did
         · have one : t.playing.connected.entries.length ≤ 1 := by
