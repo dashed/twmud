@@ -70,6 +70,7 @@ Allowed ==
   \/ (Fault = "unknown" /\ event = "uncertain")
 
 Offer ==
+  /\ ~(Fault = "stallFreshCanFinish" /\ draft = "fresh")
   /\ Pending
   /\ phase' = "decided"
   /\ result' = IF Allowed THEN "saved" ELSE "stale"
@@ -83,6 +84,7 @@ Reopen ==
   /\ UNCHANGED <<event, draft, result, failed, ann, ben, corpse>>
 
 Again ==
+  /\ Fault # "stallEventuallyChecked"
   /\ phase = "open"
   /\ phase' = "checked"
   /\ ann' = IF Fault = "undo" /\ result = "saved" THEN "base" ELSE ann
