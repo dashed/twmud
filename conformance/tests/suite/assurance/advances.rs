@@ -66,6 +66,8 @@ const REVIEWED: &[&str] = &[
     // and ownership proofs, a fresh proof over interleaved histories and
     // its stale-controller counterexample together with the paired walks.
     include_str!("a8-control.txt"),
+    // A8 L5 transition with fresh SessionControl theorem and purge-clearance refutation.
+    include_str!("a8-l5.txt"),
 ];
 
 fn statement(row: &Row, bound: &limits::Support) -> String {
