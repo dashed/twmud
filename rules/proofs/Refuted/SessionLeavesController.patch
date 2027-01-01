@@ -1,0 +1,14 @@
+--- a/src/session/ownership/seats.rs
++++ b/src/session/ownership/seats.rs
+@@ -104,9 +104,9 @@
+     /// Keep a body in the world when its current link ends. A late end is a no-op.
+     pub fn disconnect(&mut self, id: u64) -> Option<N> {
+-        match self.playing.release(id) {
++        match self.playing.body(id) {
+             None => None,
+             Some(body) => {
+                 self.adrift.push(body.clone());
+-                Some(body)
++                Some(body.clone())
+             }
+         }
