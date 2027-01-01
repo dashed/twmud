@@ -45,6 +45,25 @@ fn both_do_what_the_spec_says() {
                 &["there", "corpses", "with", "inside", "paid"],
             ),
         ]);
+
+    // Rust can wait between the death and its settlement. A monster can come
+    // from a file already down, with positive hit points. No such position
+    // may bring it back before the world spends the first death.
+    for position in POSITIONS {
+        let mut world = Rust::new(Next::Later);
+        let done = Outcome::Done { paid: 0 };
+        let new = Comes {
+            position,
+            paralysed: false,
+        };
+        assert_eq!(world.step(Step::Come(new)), done);
+        for _ in 0..2 {
+            assert_eq!(world.step(Step::End(0)), done);
+            assert_eq!(world.step(Step::End(0)), Outcome::Refused);
+            assert_eq!(world.step(Step::Wake(0)), done);
+            assert_eq!(world.step(Step::Wake(0)), Outcome::Refused);
+        }
+    }
 }
 
 /// What somebody does or suffers, and to which of those who live: see [`meant`].

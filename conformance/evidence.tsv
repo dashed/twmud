@@ -617,6 +617,8 @@ position	proof	kani	equal::position::one_wrong_number_here_is_noticed	refuted	li
 position	proof	kani	equal::position::one_wrong_number_there_is_noticed	refuted	linux
 life	proof	kani	game::world::live::character::life::proofs::a_door_leaves_at_least_zero	proved	linux
 life	proof	kani	game::world::live::character::life::proofs::a_player_from_a_save_stands_until_the_first_change	proved	linux
+life	proof	kani	game::world::live::character::life::proofs::the_next_change_begins_at_the_settled_life	proved	linux
+life	proof	kani	game::world::live::character::life::proofs::a_file_position_that_issues_another_death_is_noticed	refuted	linux
 life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	linux
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	linux
 life	proof	kani	rules::life::proofs::healing_kills_nobody	proved	linux
