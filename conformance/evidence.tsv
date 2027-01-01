@@ -477,6 +477,7 @@ login	live	doc-tests of game	world::live::character::login::Login #1	ok	any
 login	model	spec/session.spock	control	ok	any
 login	model	spec/session.spock	control_of_any	proved	any
 login	model	spec/session.spock	control_of_one	ok	any
+login	model	spec/session.spock	failed_entry	ok	any
 login	model	spec/session.spock	bug_both_play	invariant(Game::who_can_enter_is_out)	any
 login	model	spec/session.spock	bug_late_end_clears_the_controller	step_property(Game::nobody_else_ends_it)	any
 login	model	spec/session.spock	bug_late_line_is_done	step_property(Game::only_the_controller_acts)	any

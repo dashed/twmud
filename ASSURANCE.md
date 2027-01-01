@@ -678,6 +678,14 @@ player who goes on changing, and may promise this and no more:
   Another one comes straight from a save with the armor, saving throws, bonuses and purse
   it says. Kani proves when entering changes the two amounts and energy before the checks
   for old debts and the effects of equipment.
+- **Session walks.** The finite walks in `session::both_control_bodies_as_the_spec_says`
+  exercise both servers. The Rust driver spends every successful login and load `Arrival`
+  through `Login::new` and `World::enter_player`. After each step it matches the players
+  in `World` one for one with the seats in `Sessions`, including those without a link.
+  It uses `World::rename_player` and `extract_unsaved`. A separate five-step Rust walk
+  refuses entry in the callback, checks that the connection ends without a body or seat,
+  then loads that character. These walks model file operations, passwords and the
+  contents of a save.
 - **Shown, the password and admission rules (L5 core):** Lean proves
   `rules::session::session_invariants` on the translated Rust code for slices of arbitrary length:
   `is_hash` (length ≥ 10, `crypt(3)` alphabet), `same_password` (both valid hashes and equal first

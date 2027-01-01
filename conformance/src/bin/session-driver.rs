@@ -2,18 +2,20 @@
 //! spec/session.spock.
 //!
 //! With `--cpp` it asks the C++ server, through the program that `SESSION` names
-//! (`drive/session.c`), and with `--rust` `game::session`. Three more are the Rust one with a mistake
+//! (`drive/session.c`), and with `--rust` `game::session`. With `--unreadable` the first body cannot
+//! be read after login. Three more are the Rust one with a mistake
 //! that spock must notice: with `--end-by-name` the end of a connection, and with `--line-by-name` a
 //! line, counts for whoever controls the character that the connection once had, and with
 //! `--writes-over` a new name can be that of somebody who has a save.
 //!
-//! What each connection is in the middle of, whose bodies are in the world and who controls them is
-//! asked of the server after each step, and who has last done something with a character is read
-//! from its save. This program knows itself only what it has typed: the names, and who came first.
+//! After each step the Rust driver reads the bodies from the live world and matches each to a seat
+//! in the sessions. It models saves and the callbacks that supply a body, a title and a password.
+//! Both drivers remember the names typed and the order in which the connections came.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 
+use conformance::effects::rust::{somebody, world};
 use conformance::session::{Game, PASSWORD, state, unhex};
 use game::boards::Ended;
 use game::calendar::UnixTime;
@@ -21,10 +23,11 @@ use game::channels::log;
 use game::random::{Chances, Random};
 use game::save::InFile;
 use game::session::{
-    Account, Addresses, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name, Newcomer,
-    Newcomers, NotRenamed, Outside, Password, Reader, Returning, Room, Salt, Seat, Sessions, Site,
-    Standing, Unreadable,
+    Account, Addresses, Arrival, At, Back, Change, Door, Entry, Hash, Heard, Help, Id, Load, Name,
+    Newcomer, Newcomers, NotRenamed, Outside, Password, Reader, Returning, Room, Salt, Seat,
+    Sessions, Site, Standing, Unreadable,
 };
+use game::world::live::{Login, Player, Things, World};
 use game::world::template::Notice;
 use serde_json::{Value, json};
 
@@ -160,18 +163,34 @@ impl Server for Cpp {
 
 // ---- The Rust one ----
 
-/// A title for each character, in the world or not.
-#[derive(Default)]
-struct Saves(BTreeMap<String, String>);
+struct Saves {
+    /// A title for each character, in the world or not.
+    titles: BTreeMap<String, String>,
+    world: World,
+    unreadable: bool,
+}
+
+impl Saves {
+    /// Only a handoff from entering or `load player` can put a player in this world.
+    fn admit(&mut self, arrival: Arrival) {
+        let login = Login::new(arrival, password());
+        let body = somebody(&mut self.world);
+        self.world.enter_player(login, body, Player::default());
+    }
+}
 
 fn key(name: &Name) -> String {
     String::from_utf8(name.as_bytes().to_ascii_lowercase()).unwrap()
 }
 
+fn password() -> Password {
+    Password::Hash(hash_of(PASSWORD.as_bytes()))
+}
+
 fn account(name: &Name, room: Room) -> Account {
     Account {
         name: name.clone(),
-        password: Password::Hash(hash_of(PASSWORD.as_bytes())),
+        password: password(),
         trust: 0,
         unseen_below: 0,
         level: 1,
@@ -213,7 +232,7 @@ impl Outside for Saves {
     }
 
     fn load(&mut self, _: &mut Sessions, name: &Name) -> Load {
-        if self.0.contains_key(&key(name)) {
+        if self.titles.contains_key(&key(name)) {
             Load::Found(account(name, Room::AUTO_SAVED))
         } else {
             Load::Nobody
@@ -229,7 +248,7 @@ impl Outside for Saves {
     }
 
     fn delete(&mut self, _: &mut Sessions, account: &Account) {
-        self.0.remove(&key(&account.name));
+        self.titles.remove(&key(&account.name));
     }
 
     fn crypt(&mut self, typed: &[u8], _: Salt) -> Option<Hash> {
@@ -256,7 +275,11 @@ impl Outside for Saves {
         account(body, Room::NOWHERE).reader
     }
 
-    fn enter(&mut self, _: &mut Sessions, _: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+    fn enter(&mut self, _: &mut Sessions, entry: Entry<'_>) -> Result<Vec<u8>, Unreadable> {
+        if std::mem::take(&mut self.unreadable) {
+            return Err(Unreadable);
+        }
+        self.admit(entry.arrival);
         Ok(Vec::new())
     }
 
@@ -264,7 +287,9 @@ impl Outside for Saves {
         false
     }
 
-    fn lost_link(&mut self, _: &mut Sessions, _: &Seat, _: bool) {}
+    fn lost_link(&mut self, _: &mut Sessions, seat: &Seat, _: bool) {
+        assert!(self.world.find_player(seat.body()).is_some());
+    }
 
     fn left_the_menu(&mut self, _: &mut Sessions, _: &Name) {}
 
@@ -282,7 +307,8 @@ impl Outside for Saves {
 
     fn logs(&mut self, _: &mut Sessions, _: log::Entry<'_>) {}
 
-    fn back(&mut self, _: &mut Sessions, _: &Seat, _: Returning<'_>) -> Back {
+    fn back(&mut self, _: &mut Sessions, seat: &Seat, _: Returning<'_>) -> Back {
+        assert!(self.world.find_player(seat.body()).is_some());
         Back::default()
     }
 
@@ -317,8 +343,9 @@ impl Random for Saves {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Mistake {
-    None,
+enum Case {
+    Usual,
+    Unreadable,
     EndByName,
     LineByName,
     WritesOver,
@@ -330,11 +357,11 @@ struct Rust {
     ids: Vec<Id>,
     /// The character that each connection once controlled, for the mistakes with names.
     had: BTreeMap<Number, Name>,
-    mistake: Mistake,
+    case: Case,
 }
 
 impl Rust {
-    fn new(mistake: Mistake) -> Rust {
+    fn new(case: Case) -> Rust {
         let door = Door {
             locked: false,
             lawful: false,
@@ -344,20 +371,24 @@ impl Rust {
         };
         Rust {
             sessions: Sessions::new(door, Vec::new(), Addresses::default()),
-            saves: Saves::default(),
+            saves: Saves {
+                titles: BTreeMap::new(),
+                world: world(),
+                unreadable: case == Case::Unreadable,
+            },
             ids: Vec::new(),
             had: BTreeMap::new(),
-            mistake,
+            case,
         }
     }
 
     /// Whose end or line it is: that of the connection, but for the mistakes.
-    fn meant(&self, conn: Number, mistake: Mistake) -> Id {
+    fn meant(&self, conn: Number, case: Case) -> Id {
         let now = self
             .had
             .get(&conn)
             .and_then(|had| self.sessions.controller(had));
-        let by_name = now.filter(|_| self.mistake == mistake);
+        let by_name = now.filter(|_| self.case == case);
         by_name.unwrap_or(self.ids[conn])
     }
 
@@ -373,9 +404,9 @@ impl Rust {
 
 impl Server for Rust {
     fn start_again(&mut self, names: &[&str]) {
-        *self = Rust::new(self.mistake);
+        *self = Rust::new(self.case);
         let saves = names.iter().map(|name| ((*name).to_owned(), String::new()));
-        self.saves.0 = saves.collect();
+        self.saves.titles = saves.collect();
     }
 
     fn connect(&mut self) {
@@ -388,14 +419,14 @@ impl Server for Rust {
         // The newest connection first.
         lines.sort_by_key(|(conn, _)| std::cmp::Reverse(*conn));
         for (conn, line) in lines {
-            let id = self.meant(conn, Mistake::LineByName);
+            let id = self.meant(conn, Case::LineByName);
             let heard = self
                 .sessions
                 .line(id, line.as_bytes(), Site::Open, &mut self.saves);
             if let Heard::Command(name, line) = heard {
                 let line = std::str::from_utf8(line).unwrap();
                 if let Some(title) = line.strip_prefix("title ") {
-                    self.saves.0.insert(key(&name), title.to_owned());
+                    self.saves.titles.insert(key(&name), title.to_owned());
                 }
             }
             self.note();
@@ -403,36 +434,51 @@ impl Server for Rust {
     }
 
     fn hang_up(&mut self, conn: Number) {
-        let id = self.meant(conn, Mistake::EndByName);
+        let id = self.meant(conn, Case::EndByName);
         self.sessions.lost(id, &mut self.saves);
     }
 
     fn leave(&mut self, name: &str) {
         let name = Name::saved(name.as_bytes().to_vec());
-        let account = account(&name, Room::NOWHERE);
+        let world = &mut self.saves.world;
+        let who = world.find_player(&name).expect("a player who can leave");
+        // The title stays in the modeled save. There is no equipment or file to write.
+        let (body, _) = world.extract_unsaved(who, Things::Go).expect("alive");
+        let account = account(body.login().unwrap().name(), Room::NOWHERE);
         // The spec knows who is at the menu again, and not what they read there.
         let _ = self.sessions.left_the_world(account, &mut self.saves);
     }
 
     fn load(&mut self, name: &str) {
+        // The retry must follow a failed handoff, even if an earlier error also closed the link.
+        assert!(
+            !self.saves.unreadable,
+            "the failed entry did not reach the world"
+        );
         // A refusal shows: the body is not there.
-        if self.saves.0.contains_key(name) {
-            let _ = self.sessions.load(Name::saved(name.as_bytes().to_vec()));
+        if self.saves.titles.contains_key(name)
+            && let Ok(arrival) = self.sessions.load(Name::saved(name.as_bytes().to_vec()))
+        {
+            self.saves.admit(arrival);
         }
     }
 
     fn rename(&mut self, name: &str, new: &str) -> bool {
         let old = Name::saved(name.as_bytes().to_vec());
-        let (saves, writes_over) = (&mut self.saves.0, self.mistake == Mistake::WritesOver);
-        let renamed = self.sessions.rename_seat(&old, new.as_bytes(), |old, new| {
-            if saves.contains_key(&key(new)) && !writes_over {
-                return Err(NotRenamed::Taken);
-            }
-            let save = saves.remove(&key(old)).ok_or(NotRenamed::Files(()))?;
-            saves.insert(key(new), save);
-            Ok(())
-        });
-        renamed.is_ok()
+        let Saves { titles, world, .. } = &mut self.saves;
+        let Some(who) = world.find_player(&old) else {
+            return false;
+        };
+        world
+            .rename_player(who, new.as_bytes(), &mut self.sessions, |old, new| {
+                if titles.contains_key(new.as_str()) && self.case != Case::WritesOver {
+                    return Err(NotRenamed::Taken);
+                }
+                let save = titles.remove(old.as_str()).ok_or(NotRenamed::Files(()))?;
+                titles.insert(new.as_str().to_owned(), save);
+                Ok(())
+            })
+            .is_ok()
     }
 
     fn stage(&mut self, conn: Number) -> Option<&'static str> {
@@ -449,14 +495,26 @@ impl Server for Rust {
 
     fn bodies(&mut self) -> Vec<(String, Option<Number>)> {
         let number = |by: Id| self.ids.iter().position(|id| *id == by).unwrap();
-        let bodies = self.sessions.bodies().into_iter();
+        let mut seats = self.sessions.bodies();
+        let mut bodies = Vec::new();
+        // Match one for one, including bodies without a controller. Looking up the
+        // controller alone would hide a missing seat on a player who is adrift.
+        for (_, character) in self.saves.world.characters() {
+            let name = character.login().expect("only players").name();
+            let at = seats.iter().position(|(body, _)| *body == name);
+            let (_, by) = seats.swap_remove(at.expect("body without a seat"));
+            assert_eq!(by, self.sessions.controller(name));
+            if let Some(id) = by {
+                assert_eq!(self.sessions.body_of(id), Some(name));
+            }
+            bodies.push((key(name), by.map(number)));
+        }
+        assert!(seats.is_empty(), "seats without bodies: {seats:?}");
         bodies
-            .map(|(name, by)| (key(name), by.map(number)))
-            .collect()
     }
 
     fn title(&mut self, name: &str) -> Option<String> {
-        self.saves.0.get(name).cloned()
+        self.saves.titles.get(name).cloned()
     }
 
     fn end(self: Box<Self>) {}
@@ -569,7 +627,7 @@ impl Driver {
                 self.server.send(&lines);
                 true
             }
-            "enter" => self.types(conn(0), "AtMenu", name(1), &["", "1"]),
+            "enter" | "failed_entry" => self.types(conn(0), "AtMenu", name(1), &["", "1"]),
             "end" => {
                 if matches!(self.stage(conn(0)), "Unused" | "Gone") {
                     return false;
@@ -677,12 +735,13 @@ fn main() {
                 before: 0,
             })
         }
-        Some("--rust") => Box::new(Rust::new(Mistake::None)),
-        Some("--end-by-name") => Box::new(Rust::new(Mistake::EndByName)),
-        Some("--line-by-name") => Box::new(Rust::new(Mistake::LineByName)),
-        Some("--writes-over") => Box::new(Rust::new(Mistake::WritesOver)),
+        Some("--rust") => Box::new(Rust::new(Case::Usual)),
+        Some("--unreadable") => Box::new(Rust::new(Case::Unreadable)),
+        Some("--end-by-name") => Box::new(Rust::new(Case::EndByName)),
+        Some("--line-by-name") => Box::new(Rust::new(Case::LineByName)),
+        Some("--writes-over") => Box::new(Rust::new(Case::WritesOver)),
         _ => panic!(
-            "--cpp, --rust, --end-by-name, --line-by-name or --writes-over, and the characters"
+            "--cpp, --rust, --unreadable, --end-by-name, --line-by-name or --writes-over, and the characters"
         ),
     };
     let mut driver = Driver {
