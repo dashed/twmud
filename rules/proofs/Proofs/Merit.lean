@@ -228,25 +228,69 @@ private theorem best_count_spec (merits : Slice Merit) :
           exact ⟨top, hmem, hmax, hcnt ▸ filter_count_pos hmem, hcnt⟩
       · refine ⟨Nat.zero_le _, Nat.le_refl _, by simp⟩
 
+private theorem same_indices {α : Type} {p q : α → Bool} {xs : List α} {start : Nat}
+    (same : ∀ x ∈ xs, p x = q x) : xs.findIdxs p start = xs.findIdxs q start := by
+  induction xs generalizing start with
+  | nil => rfl
+  | cons x xs ih =>
+      rw [List.findIdxs_cons, List.findIdxs_cons, same x (by simp),
+        ih (fun m hm => same m (List.mem_cons_of_mem _ hm))]
+
+/-- The scan uses equality to the top value. The specification compares every entry to all
+the others. These two criteria select precisely the same positions. -/
+private theorem maximal_indices_eq {ms : List Merit} {top : Merit} (mem : top ∈ ms)
+    (best : ∀ m ∈ ms, ¬ better m top) :
+    maximalIndices ms = ms.findIdxs (fun m => decide (m = top)) := by
+  unfold maximalIndices
+  apply same_indices
+  intro m hm
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true, decide_eq_true_iff]
+  constructor
+  · intro h
+    rcases better_total_or_eq m top with more | eq | less
+    · exact (best m hm more).elim
+    · exact eq
+    · exact (h top mem less).elim
+  · rintro rfl
+    exact best
+
+/-- At a selected position, the number of earlier matches is its zero-based rank. -/
+private theorem position_at_rank {α : Type} {p : α → Bool} {ms : List α} {i : Nat}
+    (bound : i < ms.length) (hit : p ms[i] = true) :
+    (ms.findIdxs p)[((ms.take i).filter p).length]? = some i := by
+  have split : ms.findIdxs p =
+      (ms.take i).findIdxs p ++ i :: (ms.drop (i + 1)).findIdxs p (i + 1) := by
+    conv =>
+      lhs
+      rw [← List.take_append_drop i ms, List.findIdxs_append, List.drop_eq_getElem_cons bound,
+        List.findIdxs_cons, hit, ite_eq_left rfl, List.length_take, Nat.min_eq_left bound.le, Nat.zero_add]
+  have len : ((ms.take i).findIdxs p).length = ((ms.take i).filter p).length := by
+    rw [List.length_findIdxs, List.countP_eq_length_filter]
+  rw [split, List.getElem?_append_right len.le, len, Nat.sub_self]
+  rfl
+
 private theorem best_at_spec (merits : Slice Merit) (nth : Std.Usize) :
     best_at merits nth ⦃ r =>
-      match r with
+      (match r with
       | none =>
           merits.val = [] ∨
           ∃ top, top ∈ merits.val ∧ (∀ m ∈ merits.val, ¬ better m top) ∧
             (merits.val.filter (fun m => decide (m = top))).length ≤ nth.val
       | some idx =>
           ∃ (h : idx.val < merits.val.length),
-            ∀ j (hj : j < merits.val.length), ¬ better merits.val[j] merits.val[idx.val] ⦄ := by
+            ∀ j (hj : j < merits.val.length), ¬ better merits.val[j] merits.val[idx.val]) ∧
+      r.map (fun i => i.val) = (maximalIndices merits.val)[nth.val]? ⦄ := by
   unfold best_at
   apply spec_bind (best_of_spec merits)
   intro o ho
   cases o with
   | none =>
       simp only [spec_ok]
-      exact Or.inl ho
+      exact ⟨Or.inl ho, by simp [ho, maximalIndices]⟩
   | some top =>
       rcases ho with ⟨hmem, hmax⟩
+      have positions := maximal_indices_eq hmem hmax
       unfold best_at_loop
       apply loop.spec_decr_nat (measure := fun (_, i) => merits.val.length - i.val)
         (inv := fun (seen, i) => i.val ≤ merits.val.length ∧ seen.val ≤ i.val ∧ seen.val ≤ nth.val ∧
@@ -266,10 +310,12 @@ private theorem best_at_spec (merits : Slice Merit) (nth : Std.Usize) :
               have hmeq : m = top := heqb.mp rfl
               by_cases hhit : seen = nth
               · simp only [hhit, ite_true, spec_ok]
-                refine ⟨hilt, fun j hj => ?_⟩
                 have hget : merits.val[i.val] = top := hm.symm.trans hmeq
-                rw [hget]
-                exact hmax _ (List.getElem_mem hj)
+                refine ⟨⟨hilt, fun j hj => ?_⟩, ?_⟩
+                · rw [hget]
+                  exact hmax _ (List.getElem_mem hj)
+                · rw [positions, ← hhit, hseen]
+                  exact (position_at_rank (p := fun m => decide (m = top)) hilt (by simp [hget])).symm
               · simp only [hhit, ite_false]
                 have hlt_nth : seen.val < nth.val := by
                   have : seen.val ≠ nth.val := fun h => hhit (UScalar.eq_of_val_eq h)
@@ -291,10 +337,32 @@ private theorem best_at_spec (merits : Slice Merit) (nth : Std.Usize) :
         · simp only [hlt, ite_false, spec_ok]
           have hieq : i.val = merits.val.length := by scalar_tac
           rw [hieq, List.take_length] at hseen
-          exact Or.inr ⟨top, hmem, hmax, hseen ▸ hsnth⟩
+          refine ⟨Or.inr ⟨top, hmem, hmax, hseen ▸ hsnth⟩, ?_⟩
+          rw [positions]
+          symm
+          apply List.getElem?_eq_none
+          rw [List.length_findIdxs, List.countP_eq_length_filter, ← hseen]
+          exact hsnth
       · refine ⟨Nat.zero_le _, Nat.le_refl _, Nat.zero_le _, by simp⟩
 
 theorem merit_invariants : MeritInvariants :=
-  ⟨merit_new_spec, merit_accessors, is_better_spec, same_merit_spec, best_count_spec, best_at_spec⟩
+  ⟨merit_new_spec, merit_accessors, is_better_spec, same_merit_spec, best_count_spec,
+    fun ms nth => spec_mono (best_at_spec ms nth) (fun _ h => h.1)⟩
+
+theorem best_at_in_order : BestAtInOrder := by
+  intro ms nth
+  apply spec_mono (best_count_spec ms)
+  intro count hc
+  have len : count.val = (maximalIndices ms.val).length := by
+    by_cases empty : ms.val = []
+    · simp [maximalIndices, empty, hc.1 empty]
+    · obtain ⟨top, mem, best, _, eq⟩ := hc.2 empty
+      rw [maximal_indices_eq mem best, List.length_findIdxs, List.countP_eq_length_filter, eq]
+  refine ⟨len, ?_⟩
+  apply spec_mono (best_at_spec ms nth)
+  rintro r ⟨_, picked⟩
+  refine ⟨picked, ?_⟩
+  rw [← Option.map_eq_none_iff (f := fun i : Std.Usize => i.val), picked,
+    List.getElem?_eq_none_iff, len]
 
 end rules.merit

@@ -53,6 +53,7 @@
 #include "handler.h"
 #include "interpreter.h"
 #include "mobprog2.h"
+#include "ringlog.h"
 #include "spec.h"
 #include "spells.h"
 #include "utility.h"
@@ -318,6 +319,34 @@ static void logged(char *log)
     }
 }
 
+/* The crash report prints both parts of the ring, oldest first. Player input
+   may contain either marker, so check only the two ends of this dump. */
+static void dump_recent(void)
+{
+    static const char first[] = ">>>>> Dumping Ring Log <<<<<\n";
+    static const char last[] = ">>>>> End of Ring Log <<<<<\n";
+    const size_t head = sizeof first - 1, tail = sizeof last - 1;
+    char *dump = 0;
+    size_t size = 0;
+    FILE *was = stderr;
+    FILE *out = open_memstream(&dump, &size);
+    if (!out) {
+        perror("open_memstream");
+        exit(1);
+    }
+    stderr = out;
+    rl_dump();
+    stderr = was;
+    if (fclose(out) || size < head + tail ||
+        memcmp(dump, first, head) || memcmp(dump + size - tail, last, tail)) {
+        fprintf(stderr, "incomplete ring log dump\n");
+        exit(1);
+    }
+    dump[size - tail] = 0;
+    put(dump + head);
+    free(dump);
+}
+
 static void interpret(bool typed)
 {
     char *line = bytes(word()), *log = 0, *text = (char *)malloc(MAX_STRING_LENGTH);
@@ -338,7 +367,7 @@ static void interpret(bool typed)
     told();
     logged(log);
     printf("recent ");
-    put(RingLog.lines);
+    dump_recent();
     printf("\nend %d %ld %lu %lu %d\n", GET_POS(&hero),
            hero.in_room == NOWHERE ? -1 : (long)hero.in_room - FIRST_ROOM, hero.specials.flags,
            AFF_FLAGS(&hero), fedit.ch == &hero);

@@ -47,6 +47,7 @@ Handoff ==
   /\ Active /\ marker = "done"
   /\ Mark(IF Fault = "gap" THEN "none" ELSE "receiving")
 Collect ==
+  /\ ~(Fault = "stallEventuallyOpen" /\ mode = "recovery")
   /\ Active /\ marker = "receiving" /\ mail /\ pin
   /\ mail' = FALSE /\ dirty' = TRUE
   /\ UNCHANGED <<mode, marker, pin, player, source, answered>>

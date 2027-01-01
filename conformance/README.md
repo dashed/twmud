@@ -703,6 +703,12 @@ and one file for each command: `*.txt` from `cargo test` through `log-tests.sh` 
 `log-models.sh`, which also says how spock ended, `*.tap` from `node --test --test-reporter=tap`, and `*.tsv` with lines of source, name and outcome, such as
 those of `spec/check-charts.sh`, `prove.sh` and `prove-lean.sh`. Anything else in it is an error, and so are logs of two commits.
 
+The chart results name each progress check and its counterexample separately.
+For example, `FreshCanFinish holds in Saving.cfg` and `FreshCanFinish fails in
+StalledFreshCanFinish.cfg` both require `ok`. The latter means the chart runner
+observed the named temporal failure after checking all safety rules.
+An overall `Saving.cfg` result alone cannot satisfy either check.
+
 ## How long a test may take
 
 A minute, on the machines of GitHub. Of one that takes longer the test harness says that it "has been
