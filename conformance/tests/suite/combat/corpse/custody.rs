@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::not_in_the_model;
 
 mod cuts;
+mod mail;
 
 // A child of another test can briefly inherit every open lock between
 // fork and exec. Let a fresh launcher own the lock for each recovery.
@@ -46,6 +47,18 @@ pub(super) fn restart(root: &Path) {
     );
 }
 
+fn operation(row: &Value) -> (&str, &Path, &Path) {
+    let op = match row["op"].as_str().unwrap() {
+        "unlinkat" => "unlink",
+        other => other,
+    };
+    (
+        op,
+        Path::new(row["a"].as_str().unwrap()),
+        Path::new(row["b"].as_str().unwrap()),
+    )
+}
+
 struct Names {
     temporary: PathBuf,
     active: PathBuf,
@@ -64,6 +77,7 @@ struct Names {
 impl Names {
     fn new(lib: &Path, kind: &str, player: &Path, body: &Path) -> Self {
         let players = lib.join("players.d");
+        let name = player.file_name().unwrap().to_str().unwrap();
         let (source, target) = if kind == "death" {
             (player, body)
         } else {
@@ -71,17 +85,17 @@ impl Names {
         };
         Self {
             temporary: players.join(".copying"),
-            active: players.join(format!(".giving-{kind}-ann")),
-            owed: players.join(format!(".giving-owed-{kind}-ann")),
+            active: players.join(format!(".giving-{kind}-{name}")),
+            owed: players.join(format!(".giving-owed-{kind}-{name}")),
             successor: players.join(".successor"),
             succeeding: player.with_extension("succeeding"),
-            sealed: players.join(format!(".giving-done-{kind}-ann")),
+            sealed: players.join(format!(".giving-done-{kind}-{name}")),
             owner: players.join(".owner"),
             residual: players.join(".residual"),
             source: source.to_owned(),
             target: target.to_owned(),
             taking: target.with_extension("taking"),
-            leaving: if kind == "empty" {
+            leaving: if matches!(kind, "empty" | "collect-empty") {
                 players.join(".deleting")
             } else {
                 source.with_extension("leaving")
@@ -217,12 +231,7 @@ impl<'a> Recording<'a> {
     fn after(&mut self, ops: &[Value], consumed: usize) {
         for (index, row) in ops.iter().enumerate().skip(consumed) {
             assert_eq!(row["n"], index + 1);
-            let op = match row["op"].as_str().unwrap() {
-                "unlinkat" => "unlink",
-                other => other,
-            };
-            let a = Path::new(row["a"].as_str().unwrap());
-            let b = Path::new(row["b"].as_str().unwrap());
+            let (op, a, b) = operation(row);
             if op == "kill" {
                 assert_eq!(index + 1, ops.len());
                 self.interrupt();

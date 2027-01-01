@@ -45,7 +45,7 @@ enum Change {
     CompetingSave,
 }
 
-fn images() -> [Vec<u8>; 4] {
+pub(super) fn images() -> [Vec<u8>; 4] {
     let mut ours = Ours::default();
     let corpse = ours.new_corpse(1, "Propben", "a ring");
     ours.is_kept(corpse).unwrap();
@@ -280,6 +280,18 @@ enum Work {
     RefuseMail,
 }
 
+pub(super) fn partial() -> (Vec<u8>, Vec<u8>) {
+    let mut world = Ours::default();
+    let body = world.new_corpse(1, "Propben", "a ring");
+    let _ = world.new_corpse(1, "Propcid", "a sword");
+    world.takes(world.one("a sword"), game::world::live::Place::Inside(body));
+    world.is_kept(body).unwrap();
+    let previous = world.copy().unwrap().clone();
+    world.takes(world.one("a ring"), world.room(2));
+    world.is_kept(body).unwrap();
+    (previous, world.copy().unwrap().clone())
+}
+
 fn transfer(root: &Path, work: Work, [old, new, ring, letter]: &[Vec<u8>; 4]) {
     use Work::*;
     use machine::install::collection::settle_pickup;
@@ -298,20 +310,12 @@ fn transfer(root: &Path, work: Work, [old, new, ring, letter]: &[Vec<u8>; 4]) {
     fs::create_dir_all(mail.parent().unwrap()).unwrap();
     fs::write(&player, old).unwrap();
     fs::write(&mail, letter).unwrap();
-    let mut previous = ring.clone();
-    let mut remaining = None;
-    if work == Half {
-        let mut world = Ours::default();
-        let body = world.new_corpse(1, "Propben", "a ring");
-        let _ = world.new_corpse(1, "Propcid", "a sword");
-        world.takes(world.one("a sword"), game::world::live::Place::Inside(body));
-        world.is_kept(body).unwrap();
-        previous = world.copy().unwrap().clone();
-        world.takes(world.one("a ring"), world.room(2));
-        world.is_kept(body).unwrap();
-        remaining = world.copy().cloned();
-        assert!(remaining.is_some());
-    }
+    let (previous, remaining) = if work == Half {
+        let (before, after) = partial();
+        (before, Some(after))
+    } else {
+        (ring.clone(), None)
+    };
     fs::write(&corpse, &previous).unwrap();
     let mut proposed = letter.clone();
     if work == Changed {

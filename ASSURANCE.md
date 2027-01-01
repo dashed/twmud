@@ -1315,6 +1315,19 @@ player who goes on changing, and may promise this and no more:
   A blocked check leaves the earlier files alone and gives no permission to save separately.
   The storage checks try to give away a collected item during recovery of a pickup or letter,
   then repeat the gift after collection settles. The game also reserves names in memory.
+  For a pickup and collection in one save, the Everystate chart in
+  `spec/pickup-mail` keeps a pin on the mailbox until collection and requires
+  eventual admission under fair repair. The comparison
+  `combat::corpse::custody::mail::one_owner_after_pickup_and_mail` drives
+  `mail::receives`, `ToWrite::install` and the server's `Files` under the lock.
+  It checks the observed receipt handoff and repairs against the chart,
+  including confirmation after a second stop. It interrupts the writer and
+  launcher around recorded file operations and reads the player, corpse and
+  mailbox after two starts. The ring and parcel must each have one owner.
+  Untouched loot stays in the corpse. This covers process interruption with
+  generated items and a single writer. It assumes atomic renames, same-device
+  hard links and working flushes. It does not simulate power loss, writes
+  inside a system call or the command loop.
   The corpse writer also stops before a new death can settle an earlier pickup.
   The storage check covers both a remaining corpse and an empty one.
   The letter story exercises the launcher before and after the swap, including a mailbox
