@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Result WP
 
 namespace rules.gold
 open rules.table (answer)
-open model.gold (State MOST)
+open model.gold (State)
 
 private theorem purse_account_inj {p q : Purse} (h : p.account = q.account) : p = q := by
   rcases p with ⟨k1, b1⟩
@@ -57,7 +57,7 @@ private theorem shows_has_hold {s : State Purse} {g : Game} {most : Nat}
   obtain ⟨n, hn, hnv⟩ := hold_eq_has good p.account h
   rw [shows.has p n hn, hnv]
 
-private theorem purse_highest (p : Purse) : p.account.highest = MOST := rfl
+private theorem purse_highest (p : Purse) : p.account.highest = model.gold.MOST := rfl
 private theorem purse_lowest (p : Purse) : p.account.lowest = 0 := rfl
 
 private theorem does_step {g : Game} {s : State Purse} {most : Nat}
@@ -87,7 +87,7 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
       · constructor
         · intro hq
           rcases Set.mem_insert_iff.mp hq with rfl | hq
-          · obtain ⟨n, hn, -⟩ := hold_eq_has hgood' p.account (by rw [hhold']; simp)
+          · obtain ⟨n, hn, -⟩ := hold_eq_has hgood' q.account (v := 0) (by rw [hhold']; simp)
             exact ⟨n, hn⟩
           · have hne : g.gold.hold q.account ≠ none := (shows_open_iff good shows q).mp hq
             have hne' : gold'.hold q.account ≠ none := by
@@ -156,13 +156,15 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
             have hv' := has_eq_hold hgood' q.account n hn
             rw [hhold'] at hv'
             by_cases hqp : q.account = p.account
-            · simp [hqp, Purse.account, Account.isPurse] at hv'
+            · rw [hqp] at hv'
+              simp [Purse.account, Account.isPurse] at hv'
             · simp only [hqp, false_and, ite_false] at hv'
               exact ⟨(shows_open_iff good shows q).mpr (by simp [hv']), fun h => hqp (by rw [h])⟩
         · have hv' := has_eq_hold hgood' q.account n hn
           rw [hhold'] at hv'
           by_cases hqp : q.account = p.account
-          · simp [hqp, Purse.account, Account.isPurse] at hv'
+          · rw [hqp] at hv'
+            simp [Purse.account, Account.isPurse] at hv'
           · simp only [hqp, false_and, ite_false] at hv'
             exact shows_has_hold good shows hv'
         · by_cases hqp : q = p
@@ -211,14 +213,15 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
           payer := none
           payee := some p }
         let g' : Game := { g with gold := gold', made := g.made + amount.val }
-        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, hpos, hfits, rfl⟩,
+        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, Int.ofNat_pos.mpr hpos, hfits, rfl⟩,
           ⟨fun q => ?_, fun q n hn => ?_, fun q hq => ?_, by simp [s', g', shows.made], shows.destroyed⟩⟩
         · rw [shows_open_iff good shows q]
           have hqne : q.account ≠ Account.Outside reason := by simp [Purse.account]
           constructor
           · intro hq
             by_cases hqp : q.account = p.account
-            · obtain ⟨n, hn, -⟩ := hold_eq_has good' q.account (by rw [hhold', hqp]; simp [hneacc.symm])
+            · obtain ⟨n, hn, -⟩ := hold_eq_has good' q.account (v := had + amount.val)
+                (by rw [hhold', hqp]; simp [hneacc.symm])
               exact ⟨n, hn⟩
             · have hv' : gold'.hold q.account = g.gold.hold q.account := by
                 rw [hhold']; simp [hqne, hqp]
@@ -282,14 +285,15 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
           payer := some p
           payee := none }
         let g' : Game := { g with gold := gold', destroyed := g.destroyed + amount.val }
-        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, hpos, hcan, rfl⟩,
+        refine ⟨true, g', s', by simp [Game.does, hpay, g'], good', ⟨hin, Int.ofNat_pos.mpr hpos, hcan, rfl⟩,
           ⟨fun q => ?_, fun q n hn => ?_, fun q hq => ?_, shows.made, by simp [s', g', shows.destroyed]⟩⟩
         · rw [shows_open_iff good shows q]
           have hqne : q.account ≠ Account.Outside reason := by simp [Purse.account]
           constructor
           · intro hq
             by_cases hqp : q.account = p.account
-            · obtain ⟨n, hn, -⟩ := hold_eq_has good' q.account (by rw [hhold', hqp]; simp)
+            · obtain ⟨n, hn, -⟩ := hold_eq_has good' q.account (v := has - amount.val)
+                (by rw [hhold', hqp]; simp)
               exact ⟨n, hn⟩
             · have hv' : gold'.hold q.account = g.gold.hold q.account := by
                 rw [hhold']; simp [hqne, hqp]
@@ -367,7 +371,7 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
               · subst hxp; simp [s']
               · simp [s', Function.update_of_ne hxp]
             refine ⟨true, g, s', by simp [Game.does, hpay], good',
-              ⟨hinp, hinp, hpos, hcan, .inl rfl, rfl⟩,
+              ⟨hinp, hinp, Int.ofNat_pos.mpr hpos, hcan, .inl rfl, rfl⟩,
               ⟨shows.is_open, fun x n hn => by rw [hsamefn]; exact shows.has x n hn,
                fun x hx => by rw [hsamefn]; exact shows.closed x hx, shows.made, shows.destroyed⟩⟩
           · have hneq : p ≠ q := fun h => hsame (by rw [h])
@@ -392,16 +396,18 @@ private theorem does_step {g : Game} {s : State Purse} {most : Nat}
                 payee := some q }
               let g' : Game := { g with gold := gold' }
               refine ⟨true, g', s', by simp [Game.does, hpay, g'], good',
-                ⟨hinp, hinq, hpos, hcan, .inr hfits, rfl⟩,
+                ⟨hinp, hinq, Int.ofNat_pos.mpr hpos, hcan, .inr hfits, rfl⟩,
                 ⟨fun x => ?_, fun x n hn => ?_, fun x hx => ?_, shows.made, shows.destroyed⟩⟩
               · rw [shows_open_iff good shows x]
                 constructor
                 · intro hx
                   by_cases hxp : x.account = p.account
-                  · obtain ⟨n, hn, -⟩ := hold_eq_has good' x.account (by rw [hhold', hxp]; simp)
+                  · obtain ⟨n, hn, -⟩ := hold_eq_has good' x.account (v := has - amount.val)
+                      (by rw [hhold', hxp]; simp)
                     exact ⟨n, hn⟩
                   · by_cases hxq : x.account = q.account
-                    · obtain ⟨n, hn, -⟩ := hold_eq_has good' x.account (by rw [hhold', hxq]; simp [hsame.symm])
+                    · obtain ⟨n, hn, -⟩ := hold_eq_has good' x.account (v := had + amount.val)
+                        (by rw [hhold', hxq]; simp [Ne.symm hsame])
                       exact ⟨n, hn⟩
                     · have hv' : gold'.hold x.account = g.gold.hold x.account := by
                         rw [hhold']; simp [hxp, hxq]
@@ -452,13 +458,13 @@ private theorem Alongside.kept {done : List (Act × Bool)} {g : Game} {s : State
       · intro h; cases h
       · rintro ⟨n, hn⟩
         have hv := has_eq_hold good0 p.account n hn
-        have h0 := good0.nobody_yet p.account
-        simp [Purse.account, Account.isPurse] at h0
+        have h0 : gold.hold p.account = none := by
+          simpa [Purse.account, Account.isPurse] using good0.nobody_yet p.account
         rw [h0] at hv
         cases hv
     · have hv := has_eq_hold good0 p.account n hn
-      have h0 := good0.nobody_yet p.account
-      simp [Purse.account, Account.isPurse] at h0
+      have h0 : gold.hold p.account = none := by
+        simpa [Purse.account, Account.isPurse] using good0.nobody_yet p.account
       rw [h0] at hv
       cases hv
   | @step done g s act accepted g' s' _ may hdoes _ hshows ih =>
