@@ -53,7 +53,7 @@ private theorem finish_trace (marked saved installed : Bool) (stop : Call) :
       .failed rfl (.readDecision _), fun _ h => by cases h⟩
   · cases marked
     · cases installed
-      · have s0 := startFinish false false
+      · let s0 := startFinish false false
         have hret := retire_trace stop s0
           { stage := .Retiring, recipient_verified := false, owner := some .Previous }
           { stage := .Ready, recipient_verified := false, owner := some .Previous }

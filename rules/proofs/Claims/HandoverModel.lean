@@ -23,7 +23,6 @@ structure State where
   stage : Stage
   recipient_verified : Bool
   owner : Option Owner
-  deriving DecidableEq
 
 end model.kept
 

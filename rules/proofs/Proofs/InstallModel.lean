@@ -204,10 +204,8 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
     · rw [hok] at hleaves
       have hleft := (of_ok hleaves).1
       cases hleft with
-      | nothing _ _ _ _ => cases (by rfl : core.result.Result.Ok () = .Ok ())
       | begun _ _ _ well _ _ _ =>
         obtain ⟨_, _, hcontra⟩ := well; cases hcontra
-      | in_place _ _ _ _ _ _ => cases (by rfl : core.result.Result.Ok () = .Ok ())
       | for_good _ _ _ hfiles hlive hmay =>
         obtain ⟨s123, hcnt, hmem, hwh, hfl⟩ := step_flushed_file (save := save.val) shows
         let d3 : Disk := { d with
