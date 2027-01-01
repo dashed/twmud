@@ -64,7 +64,7 @@ static void build_list(struct char_data *ch, struct affected_type *nodes,
 extern "C" bool cpp_affected_by_spell(const struct cpp_effect *items, int len, short skill)
 {
     ANYBODY(ch);
-    struct affected_type nodes[3];
+    struct affected_type nodes[2];
 
     build_list(ch, nodes, items, len);
     return affected_by_spell(ch, skill);
@@ -76,8 +76,8 @@ extern "C" int cpp_affect_join(const struct cpp_effect *items, int len,
 			       struct cpp_effect *out)
 {
     ANYBODY(ch);
-    struct affected_type nodes[3];
-    struct affected_type af;
+    struct affected_type nodes[2];
+    struct affected_type af = {};
     struct affected_type *cur;
     int count = 0;
 
@@ -91,7 +91,7 @@ extern "C" int cpp_affect_join(const struct cpp_effect *items, int len,
 
     affect_join(ch, &af, avg_dur, avg_mod);
 
-    for (cur = ch->affected; cur && count < 4; cur = cur->next) {
+    for (cur = ch->affected; cur && count < 3; cur = cur->next) {
 	out[count].of = cur->type;
 	out[count].left = cur->duration;
 	out[count].on = cur->location;
