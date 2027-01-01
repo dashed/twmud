@@ -1,10 +1,21 @@
 % Only `game::world::live::character::company` may bind `CHARM` / `GROUP` flags or install a
-% charming effect via `binds` or `begin_charm` (B11).
+% charming effect via `binds` or `begin_charm` (B11), and production crates may never call the
+% conformance-only raw effect hooks.
 bond_op("binds").
 bond_op("begin_charm").
+
+raw_op("begin_raw_for_conformance").
+raw_op("join_raw_for_conformance").
 
 bond_call(From, File, Line) :- bond_op(Op), rust:method_call(From, Op, File, Line).
 bond_call(From, File, Line) :- ref(From, "game::world::live::World::binds", Kind, File, Line), Kind != "use".
 bond_call(From, File, Line) :- ref(From, "game::world::live::character::causes::EffectsMut::begin_charm", Kind, File, Line), Kind != "use".
 
-bond_call(From, File, Line), runs(From, _), !within(From, "game::world::live::character::company")
+raw_call(From, File, Line) :- raw_op(Op), rust:method_call(From, Op, File, Line).
+raw_call(From, File, Line) :- ref(From, "game::world::live::character::causes::EffectsMut::begin_raw_for_conformance", Kind, File, Line), Kind != "use".
+raw_call(From, File, Line) :- ref(From, "game::world::live::character::causes::EffectsMut::join_raw_for_conformance", Kind, File, Line), Kind != "use".
+
+disallowed(From, File, Line) :- bond_call(From, File, Line), runs(From, _), !within(From, "game::world::live::character::company").
+disallowed(From, File, Line) :- raw_call(From, File, Line), runs(From, _).
+
+disallowed(From, File, Line)

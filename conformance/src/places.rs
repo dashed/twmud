@@ -544,7 +544,7 @@ pub(crate) fn bind(world: &mut World, who: CharacterId, bonds: AffectFlags) {
     let mut effects = world.effects_mut(who).expect("somebody");
     let both = [AffectFlags::CHARM, AffectFlags::GROUP].into_iter();
     for bond in both.filter(|bond| bonds.has(*bond)) {
-        effects.begin(lasting::Effect {
+        effects.begin_raw_for_conformance(lasting::Effect {
             of: NO_SKILL,
             left: 1,
             change: Change {

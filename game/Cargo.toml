@@ -10,6 +10,11 @@ publish = false
 [lib]
 test = false
 
+[features]
+# Exposes raw effect injection strictly so `conformance/` can mirror unconstrained C++ bitfield
+# test fixtures. Never enabled by production binaries (`server`, `tw`).
+conformance = []
+
 [dependencies]
 rules = { path = "../rules" }
 savefile = { path = "../savefile" }
