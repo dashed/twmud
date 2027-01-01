@@ -205,6 +205,7 @@ DiscardNext ==
 \* Whether live or after a restart it is the public name of the exact
 \* recipient inode that authorizes finishing. Merely staging it never does.
 Clean ==
+  /\ ~(Fault = "stallEventuallyOpen" /\ mode = "recovery")
   /\ ~HasClaim
   /\ mode # "open" /\ Idle /\ ticket /\ pinned /\ leaving /\ ~removed
   /\ ((published /\ (kind = "death" \/ owed)) \/ Fault = "early")

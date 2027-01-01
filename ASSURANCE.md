@@ -445,6 +445,13 @@ player who goes on changing, and may promise this and no more:
 - **Assumed:** what a disk does, as `rules/proofs/Claims/Install.lean` writes it down: what was flushed
   stays, and a folder whose flush has failed is flushed by the next one. Nobody deletes a character
   there, and there is no NAME.bak and no crash save.
+- **Progress in the models (L2).** In `spec/saving`, `EventuallyChecked` and
+  `FreshCanFinish` assume the caller eventually prepares and attempts the save
+  on a working store and performs both reads. In `spec/custody` and
+  `spec/pickup-mail`, `EventuallyOpen` assumes continuously enabled repairs
+  eventually run. Each chart has a stalled version for each claim. Everystate
+  must find the named failure with all safety rules intact. This leaves the
+  scheduling of real operations and the availability of the disk unproved.
 - **Shown, the files (L3):** the Rust writer and `tw` are killed before each operation, and fail in
   each. The recordings are behaviors of the model, and a wrong order is refused at the operation that
   is wrong. The C++ server goes on from what Rust has written, and Rust from what it has. It is killed
