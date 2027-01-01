@@ -199,6 +199,16 @@ impl Game {
         }
     }
 
+    // The password worked, but the body cannot be read. The connection ends and neither a
+    // body nor a link remains. Only the Rust driver's callback can inject this error.
+    action failed_entry(self, c: Conn, n: Name) -> Game {
+        require self.stage[c] == AtMenu && (c, n) in self.named;
+        Self {
+            ..self,
+            stage: self.stage.update(c, Gone),
+        }
+    }
+
     // It quits, rents a room or dies, or a god takes it out of the world.
     action leave(self, n: Name) -> Game {
         require n in self.world;
@@ -371,6 +381,24 @@ impl Game {
                 }
             }
         )
+    }
+
+    // One connection tries to play. Once that fails, a god loads the same character.
+    action unreadable_then_loaded(self) -> Game {
+        any {
+            any c in {c for c: Conn if self.count == 0} {
+                self.connect(c)
+            },
+            any c: Conn,
+            n: Name { self.give_name(c, n), self.right_password(c, n), self.failed_entry(c, n), },
+            any n in {
+                n for n: Name if exists c: Conn {
+                    self.stage[c] == Gone
+                }
+            } {
+                self.load(n)
+            },
+        }
     }
 
     action next(self) -> Game {
@@ -557,6 +585,11 @@ model control_of_one {
     next = Game::once_all_are_there;
 }
 
+model failed_entry {
+    ..control_of_one;
+    next = Game::unreadable_then_loaded;
+}
+
 // Any number of both.
 model control_of_any {
     const TAKING_OVER_ENDS = true;
@@ -653,6 +686,14 @@ test two_write_over {
     args = ["--writes-over", "zorbane", "melkorin"];
     seeds = 60;
     expect = diverges;
+}
+
+test unreadable_rust {
+    ..one_rust;
+    model = failed_entry;
+    args = ["--unreadable", "zorbane"];
+    seeds = 1;
+    steps = 5;
 }
 
 // ---- Deliberate mistakes ---------------------------------------------------------------------------

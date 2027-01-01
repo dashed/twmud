@@ -653,8 +653,15 @@ impl Outside for Game {
         Ok(self.has_read())
     }
 
-    fn is_denied(&mut self, body: &Name) -> bool {
-        self.flags_of(body).has(PlayerFlags::DENY)
+    fn is_denied(&mut self, name: &Name) -> bool {
+        let Some(player) = self.world.find_player(name) else {
+            return false;
+        };
+        // A god may have borrowed a monster. It has its own flags.
+        self.world.has_chosen(player, PlayerFlags::DENY)
+            || self
+                .world
+                .has_chosen(self.world.body_of(player), PlayerFlags::DENY)
     }
 
     fn lost_link(&mut self, sessions: &mut Sessions, seat: &Seat, taken_over: bool) {

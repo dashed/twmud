@@ -70,6 +70,13 @@ What stays at L3 on purpose, also inside a guarantee whose goal is L5: what depe
 network or `crypt`, which no proof of our code reaches; and the hundreds of spells, texts and scripts, where "as in the old game" is the
 guarantee, and only a comparison with the old game can show that.
 
+For time travel on macOS, `a_stop_belongs_to_the_pulse_that_recorded_it` compares the
+game's signal deliveries with a replay that receives only the recorded inputs. A stop
+already pending at the end of a pulse belongs to that pulse. One arriving after the
+sample waits for the next, even when a different signal was pending. This tests the
+real recording library with the server's mask and sleep sequence. The operating system
+can coalesce repeated instances of the same signal.
+
 ## What holds for the code as a whole
 
 Some rules are about who calls whom, so no type, proof or test of one part can say them.
@@ -179,8 +186,10 @@ in [Lean](https://lean-lang.org): [Aeneas](https://github.com/AeneasVerif/aeneas
 crate to Lean on each run of CI, so the proof is of the code that is there and not of a copy.
 The pinned official Lean 4.36.0 independently compiles every positive proof from source, replays it
 through the official `leanchecker`, and exports the digest-bound clean outputs for isolated
-[slean](https://github.com/vjeux/slean) mutation shards (while `slean` also checks the clean build
-in parallel).
+mutation checks with the same compiler. [slean](https://github.com/vjeux/slean) checks the clean
+build in parallel. Setup checks the pinned Mathlib files again on every run. Only the root
+`.sum` written after verification is excluded. The `mathlib-contents` check repeats
+setup validation on a small fixture and requires a changed file to fail despite the receipt.
 
 **Spock keeps the design and the sequences**: who does what in which order, with every step that can
 come between. The theorem in Lean and the rule in Spock have the same name, so that one can be read
@@ -467,6 +476,13 @@ player who goes on changing, and may promise this and no more:
 - **Assumed:** what a disk does, as `rules/proofs/Claims/Install.lean` writes it down: what was flushed
   stays, and a folder whose flush has failed is flushed by the next one. Nobody deletes a character
   there, and there is no NAME.bak and no crash save.
+- **Progress in the models (L2).** In `spec/saving`, `EventuallyChecked` and
+  `FreshCanFinish` assume the caller eventually prepares and attempts the save
+  on a working store and performs both reads. In `spec/custody` and
+  `spec/pickup-mail`, `EventuallyOpen` assumes continuously enabled repairs
+  eventually run. Each chart has a stalled version for each claim. Everystate
+  must find the named failure with all safety rules intact. This leaves the
+  scheduling of real operations and the availability of the disk unproved.
 - **Shown, the files (L3):** the Rust writer and `tw` are killed before each operation, and fail in
   each. The recordings are behaviors of the model, and a wrong order is refused at the operation that
   is wrong. The C++ server goes on from what Rust has written, and Rust from what it has. It is killed
@@ -600,6 +616,12 @@ player who goes on changing, and may promise this and no more:
   `@set hitpts` changes the position as a wound would, even to dead, and leaves no death to see to.
   Kani compares both paths in `rules::life`, including an earlier pending death. Both games show who
   lies there, refuse a command and let a god restore them in `stories::a_god_sets_everything_by_hand`.
+  When a door holds or bursts, `a_door_leaves_at_least_zero` checks the Rust cost
+  for every saved hit count and roll against wider arithmetic. The game applies
+  it through the same position update as `@set hitpts`. The C++ comparison
+  exercises all 15 rolls, including starts below zero. Both servers play the two
+  cases in `stories::a_door_stuns_a_player_loaded_with_an_old_wound`, which
+  checks the hit points and position before and after the charge.
   A player brought by a god comes in standing even without hit points. Kani proves that the
   saved wound stays, that the player cannot start a fight, and that recovery counts the wound.
   In `stories::whoever_is_purged_leaves_the_same` the player returns, sits and tries to stand.
@@ -657,12 +679,22 @@ player who goes on changing, and may promise this and no more:
   seat, or spend an arrival twice. `load player` uses the same `Sessions::load` as the walks.
   In `stories` a god tries with somebody playing and at the menu, brings somebody from a
   save and tries again. The owner returns to that body with everything they had.
+  Both seeds of the paired story `commands_of_gods_do_the_same` compare the
+  ruling at reconnect for a player and for a god in a borrowed monster.
   The same servers also follow two idle players who lose their links. When they
   reconnect, one finds a new room at the old number and sets its timer going.
   The other number is gone and that player goes to the Void.
   Another one comes straight from a save with the armor, saving throws, bonuses and purse
   it says. Kani proves when entering changes the two amounts and energy before the checks
   for old debts and the effects of equipment.
+- **Session walks.** The finite walks in `session::both_control_bodies_as_the_spec_says`
+  exercise both servers. The Rust driver spends every successful login and load `Arrival`
+  through `Login::new` and `World::enter_player`. After each step it matches the players
+  in `World` one for one with the seats in `Sessions`, including those without a link.
+  It uses `World::rename_player` and `extract_unsaved`. A separate five-step Rust walk
+  refuses entry in the callback, checks that the connection ends without a body or seat,
+  then loads that character. These walks model file operations, passwords and the
+  contents of a save.
 - **Shown, the password and admission rules (L5 core):** Lean proves
   `rules::session::session_invariants` on the translated Rust code for slices of arbitrary length:
   `is_hash` (length ≥ 10, `crypt(3)` alphabet), `same_password` (both valid hashes and equal first
@@ -1001,6 +1033,12 @@ player who goes on changing, and may promise this and no more:
   at two adjacent carets. Changing the second match is caught. The paired input
   driver checks full lines, long lines, their division into reads and a repeat
   after a correction.
+  `commands::a_line_goes_the_same_way` compares the bytes kept by
+  `server::crash::LastLines` with the complete C++ `rl_dump` payload, including
+  on either side of the wrap. `commands::an_alias_that_leads_to_itself_ends`
+  compares multiple wraps. These drivers pass the argument of Vprint back
+  without substituting variables. The comparison ends before the Rust server
+  formats each entry for its crash report.
   Kani checks all 256 initial bytes for the three short commands. For each of
   those three it checks that the next byte belongs to the argument, for every
   nonzero byte. Losing the short form of Think is caught.
@@ -1372,15 +1410,24 @@ player who goes on changing, and may promise this and no more:
   `World::put` moves a thing between two players without anybody being saved.
 - **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
-  those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
-  driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
-  the choice (nothing better is left in a set of up to eleven, as many as the server allows), Lean
-  proves `rules::merit::merit_invariants` for ability tables of arbitrary length (zero-worth
-  rejection, global maximality, and fair tie indexing, with compile-fail on `Merit` and planted
-  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`), and Kani proves
-  that each thing in the table of spells and skills is worth as much as the C++ server says, within the
-  bounds of the pair `ability` above. The server's own table says what judges what. `Occasion::worth`
-  decides and `judging` looks up the numbers and the place. That both servers find the same there is
+  those are picked from. In `spec/abilities.spock`, Spock proves `any_table` for a table of any
+  size. `turn_by_turn` drives both servers. Generated monsters judge, pick and pay the same in both.
+  Kani checks that the choice leaves nothing better in a set of up to eleven, as many as
+  the server allows.
+  Lean proves `rules::merit::merit_invariants` for tables of any length. This covers zero-worth
+  rejection, the count of ties and global maximality, with a compile failure on `Merit` and
+  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`.
+  `rules::merit::best_at_in_order` compares the two Rust functions used by `choice::best`
+  with the list of all maximal positions in table order. `best_count` gives the length of
+  that list. `best_at` returns the position at the zero-based draw, or `None` exactly when
+  the draw is outside the list. With two equal abilities, draw 1 must select the second.
+  `always_taking_the_first_tie_is_noticed` catches a selector that sends every valid draw to
+  the first. Each tied entry has the same chance if the draw is uniform over the list.
+  The proof does not check the random number generator or how the table was built.
+  Kani proves that each thing in the table of spells and skills is worth as much as the
+  C++ server says, within the bounds of the pair `ability` above. The server's own table
+  says what judges what. `Occasion::worth` decides and `judging` looks up the numbers and
+  the place. That both servers find the same there is
   compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where only the levels decide a stun
   or pinch the server takes a power of e. Both games judge each skill at all 511 level differences
   with exactly enough movement. Kani uses the resulting scores wherever the C++ judge reaches the
@@ -1474,6 +1521,23 @@ player who goes on changing, and may promise this and no more:
   kills the server between the copy and the first save of whoever died that works, which can be long after a
   full disk, or while the disk refuses to remove the copy, which the log says; and if somebody else has it in
   an older save, as what they gave to the dead.
+
+### C2 One server to a directory
+
+The rewind launcher waits for the old process group after collecting
+its final copies. Only a check reporting no such group permits restart.
+An interrupted check or a permission error can be transient. The launcher
+uses the original five-second deadline and refuses to restart if it
+cannot confirm that the group is gone.
+
+`spec/last_copy.spock` checks that uncertainty gives no permission to
+restart and that shutdown concludes under fair progress of the checks
+and deadline. `bug_restart_without_confirmation` violates
+`Shutdown::safe_to_restart`. The test
+`timeline::tests::only_a_missing_group_allows_restart` supplies replies
+to the production wait loop. The Mac timeline comparison also holds an
+unannounced copy until the launcher reports waiting. The clock and the
+operating system's report of absence remain assumptions.
 
 ## Order
 

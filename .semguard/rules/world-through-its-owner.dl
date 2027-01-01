@@ -120,6 +120,8 @@ owner("are_areas_deadly", "game::asking::world::world").
 owner("set_wimpy", "game::settings::wimpy").
 % Only the gods' commands assign numbers directly. These check the bounds and the actor's rights.
 owner("sets_hit_points", "game::gods::setting").
+% Only a charge against a door can pay this cost from a saved wound.
+owner("hurt_at_door", "game::skills::doorbash").
 % A cloud or the wind may update a position without wounding anyone.
 owner("update_position", "game::disasters::strike").
 owner("has_gold", "game::gods::setting"). owner("turns_mark", "game::gods::setting").

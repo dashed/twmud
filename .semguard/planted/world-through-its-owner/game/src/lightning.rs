@@ -65,6 +65,7 @@ fn planted_owners(
     world.waits_no_longer(who, Skill::GroupAttack); //~ world-through-its-owner
     let _ = world.are_areas_deadly(); //~ world-through-its-owner
     world.sets_hit_points(who, 1); //~ world-through-its-owner
+    world.hurt_at_door(who, 1); //~ world-through-its-owner
     world.update_position(who); //~ world-through-its-owner
     let _ = world.has_gold(Purse::Hand(who), 1); //~ world-through-its-owner
     let _ = world.is_trusted(who, 1); //~ world-through-its-owner

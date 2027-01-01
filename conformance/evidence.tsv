@@ -84,6 +84,10 @@ saves	model	spec/prepared.spock	bug_wrong_actor	step_property(Save::correct_deci
 saves	model	spec/prepared.spock	bug_uncertain_swap	step_property(Save::correct_decision)	any
 saves	model	spec/prepared.spock	bug_refusal_retires	step_property(Save::can_try_again)	any
 saves	model	saving	Saving.cfg	ok	any
+saves	model	saving	EventuallyChecked holds in Saving.cfg	ok	any
+saves	model	saving	EventuallyChecked fails in StalledEventuallyChecked.cfg	ok	any
+saves	model	saving	FreshCanFinish holds in Saving.cfg	ok	any
+saves	model	saving	FreshCanFinish fails in StalledFreshCanFinish.cfg	ok	any
 saves	model	saving	BrokenPartial.cfg	invariant(CurrentOnly)	any
 saves	model	saving	BrokenPublication.cfg	invariant(CurrentOnly)	any
 saves	model	saving	BrokenRefusal.cfg	invariant(KeptOnFailure)	any
@@ -473,6 +477,7 @@ login	live	doc-tests of game	world::live::character::login::Login #1	ok	any
 login	model	spec/session.spock	control	ok	any
 login	model	spec/session.spock	control_of_any	proved	any
 login	model	spec/session.spock	control_of_one	ok	any
+login	model	spec/session.spock	failed_entry	ok	any
 login	model	spec/session.spock	bug_both_play	invariant(Game::who_can_enter_is_out)	any
 login	model	spec/session.spock	bug_late_end_clears_the_controller	step_property(Game::nobody_else_ends_it)	any
 login	model	spec/session.spock	bug_late_line_is_done	step_property(Game::only_the_controller_acts)	any
@@ -528,6 +533,7 @@ time travel	model	spec/last_copy.spock	final_copy	ok	any
 time travel	model	spec/last_copy.spock	bug_missed_reply	invariant(Shutdown::accounts_for_replies)	any
 time travel	model	spec/last_copy.spock	bug_unseen_child	invariant(Shutdown::safe_to_restart)	any
 time travel	model	spec/last_copy.spock	bug_discarded_copy_runs	invariant(Shutdown::no_work_after_retirement)	any
+time travel	model	spec/last_copy.spock	bug_restart_without_confirmation	invariant(Shutdown::safe_to_restart)	any
 time travel	model	spec/timetravel.spock	design	ok	any
 time travel	model	spec/timetravel.spock	design_three	ok	any
 time travel	model	spec/timetravel.spock	design_settles	ok	any
@@ -549,6 +555,7 @@ time travel	model	spec/timetravel.spock	bug_abandoned_files_deleted	invariant(St
 time travel	live	suite	replay::host::the_recorded_command_reaches_both_saves	ok	any
 time travel	live	tw	replay::tests::reads_every_kind_of_entry_and_stops_at_half_of_one	ok	any
 time travel	live	tw	replay::tests::a_server_that_ends_early_is_a_failure	ok	any
+time travel	live	tw	timeline::tests::only_a_missing_group_allows_restart	ok	any
 time travel	proof	kani	game::pulse::recording::proofs::only_a_complete_pulse_can_be_kept	proved	linux
 time travel	proof	kani	game::pulse::recording::proofs::shared_turns_count_once	proved	linux
 time travel	proof	kani	game::pulse::recording::proofs::the_present_changes_only_with_its_files	proved	linux
@@ -568,6 +575,7 @@ time travel	live	timeline	rewinds_the_game_with_its_files_and_players_and_replay
 time travel	live	timeline	after_an_undo_a_rewind_stays_on_its_line_of_time	ok	macos
 time travel	live	timeline	a_replay_fails_the_write_that_failed	ok	macos
 time travel	live	timeline	a_replay_that_ends_early_fails	ok	macos
+time travel	live	timeline	a_stop_belongs_to_the_pulse_that_recorded_it	ok	macos
 position	model	spec/position.spock	rule	ok	any
 position	model	spec/position.spock	rule_for_any_hit_points	proved	any
 position	model	spec/position.spock	bug_dead_too_early	invariant(State::wounds_decide)	any
@@ -581,6 +589,7 @@ position	proof	lean	rules::position::one_wrong_number_is_noticed	refuted(rules::
 position	proof	kani	equal::position::every_position_is_the_same	proved	linux
 position	proof	kani	equal::position::one_wrong_number_here_is_noticed	refuted	linux
 position	proof	kani	equal::position::one_wrong_number_there_is_noticed	refuted	linux
+life	proof	kani	game::world::live::character::life::proofs::a_door_leaves_at_least_zero	proved	linux
 life	proof	kani	game::world::live::character::life::proofs::a_player_from_a_save_stands_until_the_first_change	proved	linux
 life	proof	kani	rules::life::proofs::a_new_life_is_sound	proved	linux
 life	proof	kani	rules::life::proofs::a_wound_kills_once	proved	linux
@@ -614,6 +623,7 @@ life	live	suite	life::both_do_what_the_spec_says	ok	any
 life	live	suite	life::people_live_and_die_as_in_the_server	ok	any
 life	live	suite	life::nothing_but_healing_lifts_the_dying	ok	any
 life	live	suite	life::a_wound_without_a_blow_is_a_wound	ok	any
+life	live	suite	stories::a_door_stuns_a_player_loaded_with_an_old_wound	ok	any
 life	live	suite	life::a_cure_takes_nothing	ok	any
 life	live	suite	life::an_alignment_moves_in_one_place	ok	any
 life	live	suite	game::healing_takes_nothing_from_anybody	ok	any
@@ -1279,6 +1289,8 @@ pulse	proof	lean	rules::timers::one_look_only_is_noticed	refuted(rules::timers::
 pulse	proof	lean	rules::timers::one_look_only_is_not_in_the_model	refuted(rules::timers::each_step_is_one_of_the_model)	linux
 pulse	proof	lean	rules::timers::one_look_only_forgets	refuted(rules::timers::what_is_due_goes_off_in_the_end)	linux
 corpses	model	custody	Custody.cfg	ok	any
+corpses	model	custody	EventuallyOpen holds in Custody.cfg	ok	any
+corpses	model	custody	EventuallyOpen fails in StalledEventuallyOpen.cfg	ok	any
 corpses	model	custody	Original.cfg	invariant(OneOwnerAtAdmission)	any
 corpses	model	custody	BrokenEarly.cfg	invariant(EveryItemPresent)	any
 corpses	model	custody	BrokenRetire.cfg	invariant(DecisionRetained)	any
@@ -1288,6 +1300,8 @@ corpses	model	custody	BrokenSuccessor.cfg	invariant(SuccessorSettled)	any
 corpses	model	custody	BrokenClaim.cfg	invariant(LiveClaim)	any
 corpses	model	custody	BrokenSuccess.cfg	invariant(SuccessMeansInstalled)	any
 corpses	model	pickup-mail	PickupMail.cfg	ok	any
+corpses	model	pickup-mail	EventuallyOpen holds in PickupMail.cfg	ok	any
+corpses	model	pickup-mail	EventuallyOpen fails in StalledEventuallyOpen.cfg	ok	any
 corpses	model	pickup-mail	BrokenEarly.cfg	invariant(SourceFirst)	any
 corpses	model	pickup-mail	BrokenGap.cfg	invariant(NoMarkerGap)	any
 corpses	model	pickup-mail	BrokenRelease.cfg	invariant(ExactlyOneAtAdmission)	any
@@ -1708,6 +1722,8 @@ abilities	refused	doc-tests of rules	merit::Merit - compile fail #1	ok	any
 abilities	proof	lean	rules::merit::merit_invariants	proved	linux
 abilities	proof	lean	rules::merit::zero_worth_merit_is_noticed	refuted(rules::merit::merit_invariants)	linux
 abilities	proof	lean	rules::merit::picking_non_max_merit_is_noticed	refuted(rules::merit::merit_invariants)	linux
+abilities	proof	lean	rules::merit::best_at_in_order	proved	linux
+abilities	proof	lean	rules::merit::always_taking_the_first_tie_is_noticed	refuted(rules::merit::best_at_in_order)	linux
 abilities	proof	kani	equal::ability::the_first_part_is_worth_as_much	proved	linux
 abilities	proof	kani	equal::ability::the_second_part_is_worth_as_much	proved	linux
 abilities	proof	kani	equal::ability::the_third_part_is_worth_as_much	proved	linux
@@ -2582,6 +2598,7 @@ checkers	live	prove-lean.sh	axiom	ok	linux
 checkers	live	prove-lean.sh	condition	ok	linux
 checkers	live	prove-lean.sh	foreign	ok	linux
 checkers	live	prove-lean.sh	harmless	ok	linux
+checkers	live	prove-lean.sh	mathlib-contents	ok	linux
 checkers	live	prove-lean.sh	missing	ok	linux
 checkers	live	prove-lean.sh	missing-artifact	ok	linux
 checkers	live	prove-lean.sh	official-rules	ok	linux

@@ -33,10 +33,34 @@ static volatile sig_atomic_t stopping;
 
 static void stop(int signal) { stopping = signal; }
 
+/* Run the two halves of the game's pulse without opening a listening socket.
+ * The recorder has already sampled pending signals when the sleep returns. */
+static volatile sig_atomic_t interrupted;
+static void interrupt(int signal) { interrupted = signal; }
+
+static void two_pulses(const char *timing)
+{
+    signal(SIGINT, interrupt);
+    for (int i = 0; i < 2; i++) {
+        struct timeval instant = {0, 0};
+        sigsetmask(sigmask(SIGTERM) | sigmask(SIGINT));
+        if (i == 0 && strcmp(timing, "before") == 0) raise(SIGTERM);
+        if (i == 0 && strcmp(timing, "both") == 0) raise(SIGINT);
+        if (select(0, NULL, NULL, NULL, &instant) < 0) exit(3);
+        if (i == 0 && (strcmp(timing, "after") == 0 || strcmp(timing, "both") == 0))
+            raise(SIGTERM);
+        sigsetmask(0);
+        putchar('0' + (stopping == SIGTERM) + 2 * (interrupted == SIGINT));
+    }
+    putchar('\n');
+    exit(0);
+}
+
 int main(int count, char **args)
 {
     signal(SIGTERM, stop);
     signal(SIGPIPE, SIG_IGN);
+    if (count == 3 && strcmp(args[1], "--pulses") == 0) two_pulses(args[2]);
     for (int i = 1; i < count; i++)
         if (strcmp(args[i], "-d") == 0 && chdir(args[i + 1]) < 0) return 1;
     struct sockaddr_in here = {.sin_family = AF_INET, .sin_port = htons(atoi(args[count - 1]))};
@@ -127,6 +151,37 @@ fn build(dir: &Path) -> PathBuf {
     let link = format!("-Wl,-needed_library,{}", dir.join(LIBRARY).display());
     cc(&["-o", "game", "game.c", &link]);
     dir.join("game")
+}
+
+/// A stop pending before the sample belongs to this pulse. One arriving between
+/// the sample and delivery must wait for the next, even with another stop pending.
+/// The replay gets no external signals. Only its recording can make it stop.
+#[test]
+fn a_stop_belongs_to_the_pulse_that_recorded_it() {
+    let dir = Folder(std::env::temp_dir().join(format!("tw-pulses-{}", std::process::id())));
+    fs::create_dir(&dir.0).unwrap();
+    let game = build(&dir.0);
+    for (when, want) in [
+        ("none", "00"),
+        ("before", "11"),
+        ("after", "01"),
+        ("both", "23"),
+    ] {
+        let path = dir.0.join(format!("{when}.rec"));
+        let observe = |key: &str, inject: &str| {
+            let out = Command::new(&game)
+                .env(key, &path)
+                .args(["--pulses", inject])
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{when} {key}: {out:?}");
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let live = observe("TW_RECORD", when);
+        let replay = observe("TW_REPLAY", "none");
+        assert_eq!(live, replay, "{when}: recording and replay disagree");
+        assert_eq!(live, format!("{want}\n"), "{when}: wrong pulse");
+    }
 }
 
 struct Player(BufReader<TcpStream>);

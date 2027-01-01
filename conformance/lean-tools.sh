@@ -25,7 +25,7 @@ LEAN=4.36.0
 SLEAN=$LEAN-slean.1.12.0
 AENEAS=nightly-2026.12.24-e70d34e
 MATHLIB=fc4f59e577feb1a4956671bc04ac18aaaf8cd842
-# Of the list that `sums` makes of DIR/mathlib: only files that were fetched.
+# Digest of the fetched files in DIR/mathlib, checked on every invocation.
 MATHLIB_FILES=3d1cf4648244a2f90b683c94ac3ecae48542d453b87221bf1925f38e0f15ce69
 # For Charon, as its release asks for it.
 CHARON_RUST=nightly-2026-11-25
@@ -57,8 +57,6 @@ get e96b5bb40e6c67c583b37ff2fe82060a5ece987c1e6d842aab5e1c4585edf890 \
   "$github/AeneasVerif/aeneas/releases/download/$AENEAS/lean-build-aeneas-x86_64-unknown-linux-gnu.tar.gz" \
   "$dir/aeneas-lean"
 
-sums() { (cd "$dir/mathlib" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1); }
-
 if ! [ -d "$dir/mathlib" ]; then
   # Mathlib's own tool gets what Mathlib's CI built. What slean builds for the tool itself is in files of
   # its own kind (.slean), so nothing that is built here is among those that are taken below.
@@ -80,12 +78,7 @@ if ! [ -d "$dir/mathlib" ]; then
   mv "$dir/mathlib.part" "$dir/mathlib"
   rm -rf "$source" "$dir/mathlib-cache"
 fi
-found=$(sums)
-if [ "$found" != "$MATHLIB_FILES" ]; then
-  echo "Mathlib's files are not the ones that are expected: $found" >&2
-  exit 1
-fi
-echo "$found" > "$dir/mathlib/.sum"
+bash "$here/lean-mathlib.sh" "$dir/mathlib" "$MATHLIB_FILES"
 
 rustup toolchain install "$CHARON_RUST" --profile minimal \
   --component rustc-dev,llvm-tools,rust-src,miri >&2
