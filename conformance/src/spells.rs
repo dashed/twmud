@@ -1667,7 +1667,7 @@ impl Scene {
             }
             let mut effects = ours.world.effects_mut(who).unwrap();
             assert!(effects.end(id));
-            id = effects.begin(effect);
+            id = effects.begin_raw_for_conformance(effect);
             if over.is_a_stun {
                 assert!(ours.world.stun(who));
             }
