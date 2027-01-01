@@ -46,8 +46,8 @@ jobs:
     env:
       # Keep the original declarations when updating the separately reviewed checker.
       FLOOR: e49c19d7e8bc6ec558d536d1d09f0220cbfabb95
-      REVIEWER: 699baa22381475ea88778f9355a197e5c305137e
-      REVIEWED_TREE: 380ff0f65ef63cc3fcf0936e506af912487c3ad0
+      REVIEWER: d09a23aea55185e4c97286e16217e4f9c19467ec
+      REVIEWED_TREE: 3d3df0c8892ea960598f5307ea21d51f6ccb30ff
       PR_BASE: ${{ github.event.pull_request.base.sha }}
       PR_HEAD: ${{ github.event.pull_request.head.sha }}
       PRIOR_MAIN: ${{ github.event.before }}
