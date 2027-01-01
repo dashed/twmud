@@ -1350,15 +1350,24 @@ player who goes on changing, and may promise this and no more:
   `World::put` moves a thing between two players without anybody being saved.
 - **B19** A table says what a kind of monster can do, and one function goes through all tables: ask how
   much use each thing is, pick the best, do it, pay. What is of no use cannot be a `Merit`, and only
-  those are picked from. Shown: `spec/abilities.spock`, proved for a table of any size, and both servers
-  driven by it; generated monsters that judge, pick and pay the same in both. Of the code Kani proves
-  the choice (nothing better is left in a set of up to eleven, as many as the server allows), Lean
-  proves `rules::merit::merit_invariants` for ability tables of arbitrary length (zero-worth
-  rejection, global maximality, and fair tie indexing, with compile-fail on `Merit` and planted
-  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`), and Kani proves
-  that each thing in the table of spells and skills is worth as much as the C++ server says, within the
-  bounds of the pair `ability` above. The server's own table says what judges what. `Occasion::worth`
-  decides and `judging` looks up the numbers and the place. That both servers find the same there is
+  those are picked from. In `spec/abilities.spock`, Spock proves `any_table` for a table of any
+  size. `turn_by_turn` drives both servers. Generated monsters judge, pick and pay the same in both.
+  Kani checks that the choice leaves nothing better in a set of up to eleven, as many as
+  the server allows.
+  Lean proves `rules::merit::merit_invariants` for tables of any length. This covers zero-worth
+  rejection, the count of ties and global maximality, with a compile failure on `Merit` and
+  refutations `zero_worth_merit_is_noticed` and `picking_non_max_merit_is_noticed`.
+  `rules::merit::best_at_in_order` compares the two Rust functions used by `choice::best`
+  with the list of all maximal positions in table order. `best_count` gives the length of
+  that list. `best_at` returns the position at the zero-based draw, or `None` exactly when
+  the draw is outside the list. With two equal abilities, draw 1 must select the second.
+  `always_taking_the_first_tie_is_noticed` catches a selector that sends every valid draw to
+  the first. Each tied entry has the same chance if the draw is uniform over the list.
+  The proof does not check the random number generator or how the table was built.
+  Kani proves that each thing in the table of spells and skills is worth as much as the
+  C++ server says, within the bounds of the pair `ability` above. The server's own table
+  says what judges what. `Occasion::worth` decides and `judging` looks up the numbers and
+  the place. That both servers find the same there is
   compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where only the levels decide a stun
   or pinch the server takes a power of e. Both games judge each skill at all 511 level differences
   with exactly enough movement. Kani uses the resulting scores wherever the C++ judge reaches the

@@ -1,6 +1,6 @@
 //! Best-merit ability selection for monsters (`best_ability` in engine.c).
 //!
-//! Kept in `rules` so Lean proves zero-worth rejection, global maximality, and fair tie indexing
+//! Kept in `rules` so Lean proves zero-worth rejection, global maximality, and ordered tie indexing
 //! for ability tables of arbitrary length.
 
 /// How good something is to do now, if it is of use at all. The greater one is better.

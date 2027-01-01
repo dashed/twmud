@@ -1701,6 +1701,8 @@ abilities	refused	doc-tests of rules	merit::Merit - compile fail #1	ok	any
 abilities	proof	lean	rules::merit::merit_invariants	proved	linux
 abilities	proof	lean	rules::merit::zero_worth_merit_is_noticed	refuted(rules::merit::merit_invariants)	linux
 abilities	proof	lean	rules::merit::picking_non_max_merit_is_noticed	refuted(rules::merit::merit_invariants)	linux
+abilities	proof	lean	rules::merit::best_at_in_order	proved	linux
+abilities	proof	lean	rules::merit::always_taking_the_first_tie_is_noticed	refuted(rules::merit::best_at_in_order)	linux
 abilities	proof	kani	equal::ability::the_first_part_is_worth_as_much	proved	linux
 abilities	proof	kani	equal::ability::the_second_part_is_worth_as_much	proved	linux
 abilities	proof	kani	equal::ability::the_third_part_is_worth_as_much	proved	linux

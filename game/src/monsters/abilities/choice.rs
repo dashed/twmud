@@ -7,8 +7,8 @@ pub(super) use rules::merit::Merit;
 #[cfg(kani)]
 mod proofs;
 
-/// The place of the best one. If there are several, each has the same chance. None if there is none, and
-/// then nothing is drawn.
+/// The place of the best one. A uniform draw gives each tied entry the same chance.
+/// An empty table returns `None` without a draw.
 pub(super) fn best(merits: &[Merit], random: &mut impl Random) -> Option<usize> {
     let count = rules::merit::best_count(merits);
     if count == 0 {
