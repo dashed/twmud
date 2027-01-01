@@ -138,13 +138,21 @@ private theorem when_due_spec (rules : Rules) (asleep empty has_void : Bool) :
 private theorem saturating_add_one_nonneg (a : Std.I32) (h : 0 ≤ a.val) :
     0 ≤ (core.num.I32.saturating_add a 1#i32).val := by
   simp only [core.num.I32.saturating_add, IScalar.saturating_add, IScalar.val,
-    BitVec.toInt_ofInt, Int.bmod_def]
-  have hbits : IScalarTy.I32.numBits = 32 := rfl
-  have hmin : IScalar.min IScalarTy.I32 = -2 ^ 31 := by decide
-  have hmax : IScalar.max IScalarTy.I32 = 2 ^ 31 - 1 := by decide
+    BitVec.toInt_ofInt]
   have h1 : (1#i32).bv.toInt = 1 := by decide
   have ha : 0 ≤ a.bv.toInt := h
-  rw [hbits, hmin, hmax, h1]
+  have hmin : IScalar.min IScalarTy.I32 = -2 ^ 31 := by scalar_tac
+  have hmax : IScalar.max IScalarTy.I32 = 2 ^ 31 - 1 := by scalar_tac
+  have hx : 0 ≤ max (IScalar.min IScalarTy.I32)
+      (min (IScalar.max IScalarTy.I32) (a.bv.toInt + (1#i32).bv.toInt)) ∧
+    max (IScalar.min IScalarTy.I32)
+      (min (IScalar.max IScalarTy.I32) (a.bv.toInt + (1#i32).bv.toInt)) ≤ 2 ^ 31 - 1 := by
+    rw [hmin, hmax, h1]
+    omega
+  generalize max (IScalar.min IScalarTy.I32)
+      (min (IScalar.max IScalarTy.I32) (a.bv.toInt + (1#i32).bv.toInt)) = x at hx ⊢
+  have hmod : (2 ^ IScalarTy.I32.numBits : Nat) = 2 ^ 32 := rfl
+  rw [hmod, Int.bmod_def]
   split <;> omega
 
 private theorem stepTurn_preserves (rules : Rules) (state : State) (timers : Nat) (by_hand : Bool)
