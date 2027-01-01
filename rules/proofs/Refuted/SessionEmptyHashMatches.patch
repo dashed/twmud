@@ -1,0 +1,12 @@
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -30,6 +30,9 @@ pub fn is_hash(bytes: &[u8]) -> bool {
+ 
+ /// Whether two hashes are of the same password. Of something that is no hash, nothing is.
+ pub fn same_password(kept: &[u8], made: &[u8]) -> bool {
++    if kept.len() == 0 && made.len() == 0 {
++        return true;
++    }
+     if !is_hash(kept) || !is_hash(made) {
+         return false;
+     }

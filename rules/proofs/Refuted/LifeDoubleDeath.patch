@@ -1,0 +1,12 @@
+--- a/src/life.rs
++++ b/src/life.rs
+@@ -197,9 +197,6 @@
+ 
+     /// An end that does not ask for hit points.
+     pub fn ended(self) -> (Life, Outcome) {
+-        if self.is_dead() {
+-            return (self, Outcome::Nothing);
+-        }
+         let life = Life {
+             hit_points: self.hit_points,
+             state: State::Died,
