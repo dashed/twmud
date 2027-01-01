@@ -625,9 +625,10 @@ player who goes on changing, and may promise this and no more:
 
 - **Ways around it:** in C++, whatever writes to `desc` and `original` of a character. In Rust, code
   in one file, `session/player.rs`: it alone makes a `Player`, who has shown that a character is
-  theirs (by the password, by `--no-passwords`, or by having made or played it), and of a `Player`
-  the `Seat` that controls the body. Only a new seat issues an `Arrival`. Reconnecting to an
-  existing body takes its seat without issuing another arrival. A god's load creates an adrift
+  theirs (by the password, by `--no-passwords`, or by having made or played it). Its private
+  wrapper holds the table of controllers and adrift bodies. A `Seat` shown to the world
+  during a callback only reports whose body it is. Only creating a new seat issues an
+  `Arrival`. Reconnecting takes back the existing body. A god's load creates an adrift
   seat and an arrival without a controller.
 - **Shown, one player (L4):** `spec/session.spock`, proved for any number of connections and
   characters, which drives both servers. Walks through `spec/body` run on both at once: who controls
@@ -691,7 +692,10 @@ player who goes on changing, and may promise this and no more:
 - **Boundary.** The proofs assume case-insensitive equality, faithful cloning, fresh
   Ids and room to grow the tables. They trust `crypt`, the saved account, the creation
   policy inputs, menu and name use, and the newest-first list with its playing link.
-  The proofs check the ownership operations on these inputs. The game supplies them,
+  The proofs check the ownership operations on these inputs. For an arrival, Lean follows
+  the permit returned by every operation, including spending it. For a login grant, Lean
+  checks the request and its use. Rust's move and copy restrictions prevent retaining a
+  second copy across calls. The game supplies the inputs to these operations,
   orders the callbacks, discards a failed entry and moves the files for a rename.
   Generated comparisons exercise that wiring. Identity continuity on disk, the other
   login stages and correspondence with all the bodies in `World` remain outside Lean.

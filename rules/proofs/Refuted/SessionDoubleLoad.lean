@@ -20,7 +20,8 @@ theorem loading_an_adrift_body_twice_is_noticed : ¬ OneLiveSeat := by
     subst c
     have fits : s.adrift.val.length < Usize.max := room.2
     have push : alloc.vec.Vec.push s.adrift () ⦃ v => v.val = s.adrift.val ++ [()] ⦄ := by
-      step
+      step as ⟨_, pushed⟩
+      exact pushed
     obtain ⟨v, pushed, _⟩ := answer push
     simp [Seats.load, Seats.may_load, seen, may_load, Permit.issue, single.copies, pushed] at did
 

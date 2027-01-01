@@ -69,7 +69,7 @@ theorem observations (h : Stable a s owners) : Observations a s owners := by
   refine ⟨h.sound, h.account, ?_, find_controller h, ?_, has a s⟩
   · intro id
     simp [Seats.body, h.observed.1, h.account.1]
-  · exact ⟨_, rfl, rfl⟩
+  · exact ⟨_, rfl, by simp [alloc.vec.Vec.deref, alloc.vec.Vec.val]⟩
 
 /-- Start with a real, successful load into a previously empty world. A second
 load, and taking this body back, are checked against this same premise. -/

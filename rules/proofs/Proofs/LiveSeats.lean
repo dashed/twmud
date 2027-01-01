@@ -18,10 +18,7 @@ theorem can_rename (h : Stable a s owners) (old new : N) (used : Bool) :
   · cases used <;> cases found <;>
       simp [Seats.may_rename, compared, did, seen, session_invariants.2.2.2.2.2.2.2,
         core.option.Option.is_some]
-  · simp [Target, Absent, ← same, ← present, ← clear, and_comm, and_left_comm, and_assoc]
-
-private theorem wide (i : U64) : (UScalar.cast .U128 i).val = i.val :=
-  UScalar.cast_val_mod_pow_greater_numBits_eq .U128 i (by simp)
+  · simp [Target, Absent, ← same, ← present, ← clear, and_comm, and_left_comm]
 
 theorem rename (h : Stable a s owners) : Rename a s owners := by
   intro old new used room
@@ -49,8 +46,8 @@ theorem rename (h : Stable a s owners) : Rename a s owners := by
     obtain ⟨⟨before, t⟩, inserted, was, _, _⟩ :=
       answer (table.insert_changes_one_key s.playing.connected h.sound.sorted
         (UScalar.cast .U128 id) new room.1)
-    have old_value : before = some n := by simp [was, wide, h.account.1, prior]
-    subst before
+    have old_value : before = some n := by simp [was, h.account.1, prior]
+    rw [old_value] at inserted
     have changed := History.rename h.played prior available.1 room.1 inserted
     have stable := h.moved (d := s.adrift) changed h.distinct (fun _ mem => mem) available.2
     exact ⟨true, some n, ⟨⟨t⟩, s.adrift⟩, checked, right,
@@ -66,14 +63,15 @@ theorem rename (h : Stable a s owners) : Rename a s owners := by
       obtain ⟨lt, same⟩ := what
       obtain ⟨l, r, whole, index⟩ := split_at _ _ lt
       have ok_ : Target a s s.adrift.val[i.val] new used := by simpa [Target, same] using target
-      have change : Seats.rename a.same a.copy s old new used ⦃ r t =>
-          r = some s.adrift.val[i.val] ∧ t.playing = s.playing ∧
+      have change : Seats.rename a.same a.copy s old new used ⦃ ans t =>
+          ans = some s.adrift.val[i.val] ∧ t.playing = s.playing ∧
           t.adrift.val = l ++ new :: r ⦄ := by
         unfold Seats.rename
         simp only [checked, bind_ok, ite_true, did, place]
         step as ⟨x, back, val, set⟩
-        refine ⟨val, rfl, ?_⟩
-        simp [set, whole, index, replace_at]
+        simp [val, set]
+        rw [whole]
+        exact (congrArg (fun j => (l ++ _ :: r).set j new) index).trans (replace_at _ _ _ _)
       obtain ⟨⟨answer_, t⟩, wrote, rfl, playing, written⟩ := answer change
       have now := written
       have stable : Stable a t owners := by

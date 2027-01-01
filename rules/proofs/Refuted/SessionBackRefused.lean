@@ -34,7 +34,7 @@ theorem missing_the_waiting_body_is_noticed : ¬ ReclaimsSeat := by
     (by simp [replaceAt]) (by simp [replaceAt]) (by simp [source, request, Grant.newcomer, g])
     rfl one
   obtain ⟨p, found, _⟩ := answer (locate single lost ())
-  have name : Grant.impl.confirmed g = ok () := rfl
-  cases p <;> simp [Seats.back, name, found] at took
+  have nameRead : Grant.impl.confirmed g = ok () := rfl
+  cases p <;> simp [Seats.back, nameRead, found] at took
 
 end rules.session.ownership.seats

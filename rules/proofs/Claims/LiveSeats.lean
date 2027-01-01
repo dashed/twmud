@@ -115,7 +115,7 @@ def Rename (a : Names N) (s : Seats N) (owners : Owners N) : Prop :=
     match answer with
     | none => t = s ∧ (allowed = false ∨ Absent a s old)
     | some prior => allowed = true ∧ a.key prior = a.key old ∧
-        ((∃ (id : U64) source, owners id.val = some (prior, source) ∧ t.adrift = s.adrift ∧
+        ((∃ id : U64, ∃ source, owners id.val = some (prior, source) ∧ t.adrift = s.adrift ∧
             Stable a t (replaceAt owners id (some (new, source)))) ∨
          (∃ left right, s.adrift.val = left ++ prior :: right ∧
             t.adrift.val = left ++ new :: right ∧ t.playing = s.playing ∧ Stable a t owners))

@@ -59,7 +59,8 @@ theorem load (h : Stable a s owners) : Load a s owners := by
       simp [Permit.issue, a.copies]
     have fits : s.adrift.val.length < Usize.max := room.2
     have push : alloc.vec.Vec.push s.adrift body ⦃ v => v.val = s.adrift.val ++ [body] ⦄ := by
-      step
+      step as ⟨_, pushed⟩
+      exact pushed
     obtain ⟨d, saved, pushed⟩ := answer push
     exact ⟨.Ok ⟨some body⟩, ⟨s.playing, d⟩, by simp [Seats.load, did, issued, saved],
       reply.1, reply.2, h.extra reply.1 pushed, rfl, pushed, rfl, .issue rfl issued⟩
@@ -81,7 +82,8 @@ theorem disconnect (h : Stable a s owners) : Disconnect a s owners := by
     subst r
     have fits : s.adrift.val.length < Usize.max := room
     have push : alloc.vec.Vec.push s.adrift n ⦃ v => v.val = s.adrift.val ++ [n] ⦄ := by
-      step
+      step as ⟨_, pushed⟩
+      exact pushed
     obtain ⟨d, saved, pushed⟩ := answer push
     exact ⟨⟨t, d⟩, by simp [Seats.disconnect, did, a.copies, saved],
       stable.extra (gone _ _ own) pushed, pushed⟩
@@ -96,9 +98,9 @@ private theorem grant_name {source : Admission} {i : U64} {n : N} {g : Grant N}
 theorem reconnect (h : Stable a s owners) : Reconnect a s owners := by
   intro source i n g issued id room
   obtain ⟨where_, found, what⟩ := answer (locate a s n)
-  have name := grant_name issued
+  have nameRead := grant_name issued
   cases where_ with
-  | none => exact ⟨.Absent g, s, by simp [Seats.back, name, found], rfl, rfl, what⟩
+  | none => exact ⟨.Absent g, s, by simp [Seats.back, nameRead, found], rfl, rfl, what⟩
   | some p =>
     obtain ⟨lt, same⟩ := what
     let x := s.adrift.val[p.val]
@@ -110,7 +112,7 @@ theorem reconnect (h : Stable a s owners) : Reconnect a s owners := by
     obtain ⟨_, read, rfl⟩ := answer (alloc.vec.Vec.index_usize_spec s.adrift p lt)
     have read_x : alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice N) s.adrift p = ok x :=
       read
-    simp only [Seats.back, name, bind_ok, found, read_x, a.copies, did]
+    simp only [Seats.back, nameRead, bind_ok, found, read_x, a.copies, did]
     cases r with
     | Err rejected =>
       exact ⟨.Refused, ⟨t, s.adrift⟩, rfl, by rw [reply.2.1], same ▸ mem,
@@ -119,7 +121,9 @@ theorem reconnect (h : Stable a s owners) : Reconnect a s owners := by
       cases u
       obtain ⟨⟨old, d⟩, erased, val, rest⟩ := answer (table.remove_spec alloc.alloc.Global s.adrift p lt)
       obtain ⟨l, r, whole, index⟩ := split_at _ _ lt
-      have taken : d.val = l ++ r := by rw [rest, whole, index, remove_at]
+      have taken : d.val = l ++ r := by
+        rw [rest, whole]
+        exact (congrArg (fun j => (l ++ _ :: r).eraseIdx j) index).trans (remove_at _ _ _)
       obtain ⟨distinct, keep, apart⟩ := h.without whole
       have stable : Stable a ⟨t, d⟩ (replaceAt owners id (some (x, source))) :=
         h.moved reply.2.1 (by rw [taken]; exact distinct) (by rw [taken]; exact keep)
@@ -155,7 +159,9 @@ theorem remove (h : Stable a s owners) : Remove a s owners := by
     obtain ⟨⟨old, d⟩, erased, val, rest⟩ :=
       answer (table.remove_spec alloc.alloc.Global s.adrift i lt)
     obtain ⟨l, r, whole, index⟩ := split_at _ _ lt
-    have taken : d.val = l ++ r := by rw [rest, whole, index, remove_at]
+    have taken : d.val = l ++ r := by
+      rw [rest, whole]
+      exact (congrArg (fun j => (l ++ _ :: r).eraseIdx j) index).trans (remove_at _ _ _)
     obtain ⟨distinct, keep, _⟩ := h.without whole
     refine ⟨true, ⟨s.playing, d⟩, by simp [Seats.gone, found, erased], ?_, rfl, ?_⟩
     · refine ⟨h.played, by simp only [drift, taken]; exact distinct, ?_⟩
