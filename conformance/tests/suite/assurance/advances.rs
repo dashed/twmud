@@ -56,9 +56,13 @@ fn anchors<'a>(bound: &'a limits::Support) -> impl Iterator<Item = &'a Id> {
         .chain(bound.controls.union(&bound.carried))
 }
 
-/// Only a separately reviewed checker can supply an entry. Each one is the
-/// complete change for one guarantee. An empty list authorizes no advances.
-const REVIEWED: &[&str] = &[];
+/// Only a separately reviewed checker can supply an entry. Each one freezes
+/// both sides of `change`, independently of the files under review.
+const REVIEWED: &[&str] = &[
+    // A1 keeps its existing comparison and partial level. Require the decoded
+    // fields and the C++ file comparison too, with the live character still open.
+    include_str!("a1-save-fields.txt"),
+];
 
 fn statement(row: &Row, bound: &limits::Support) -> String {
     [
