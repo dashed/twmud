@@ -17,16 +17,11 @@ static struct affected_type cpp_joined_node;
 
 void affect_remove(struct char_data *ch, struct affected_type *af)
 {
-    struct affected_type *hjp;
-
     if (ch->affected == af) {
 	ch->affected = af->next;
-	return;
+    } else if (ch->affected && ch->affected->next == af) {
+	ch->affected->next = af->next;
     }
-    for (hjp = ch->affected; hjp && hjp->next != af; hjp = hjp->next)
-	;
-    if (hjp)
-	hjp->next = af->next;
 }
 
 void affect_to_char(struct char_data *ch, struct affected_type *af)
@@ -39,19 +34,30 @@ void affect_to_char(struct char_data *ch, struct affected_type *af)
 #include "affect-any.part"
 #include "affect-join.part"
 
+static void fill_node(struct affected_type *node, const struct cpp_effect *item,
+		      struct affected_type *next)
+{
+    node->type = item->of;
+    node->duration = item->left;
+    node->location = item->on;
+    node->modifier = item->by;
+    node->bitvector = item->flags;
+    node->next = next;
+}
+
 static void build_list(struct char_data *ch, struct affected_type *nodes,
 		       const struct cpp_effect *items, int len)
 {
-    ch->affected = 0;
     /* items[0] is the newest (head of ch->affected), matching Effects::list(). */
-    for (int i = len - 1; i >= 0; i--) {
-	nodes[i].type = items[i].of;
-	nodes[i].duration = items[i].left;
-	nodes[i].location = items[i].on;
-	nodes[i].modifier = items[i].by;
-	nodes[i].bitvector = items[i].flags;
-	nodes[i].next = ch->affected;
-	ch->affected = &nodes[i];
+    if (len <= 0) {
+	ch->affected = 0;
+    } else if (len == 1) {
+	fill_node(&nodes[0], &items[0], 0);
+	ch->affected = &nodes[0];
+    } else {
+	fill_node(&nodes[1], &items[1], 0);
+	fill_node(&nodes[0], &items[0], &nodes[1]);
+	ch->affected = &nodes[0];
     }
 }
 
