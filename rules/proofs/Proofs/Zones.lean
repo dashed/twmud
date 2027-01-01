@@ -140,9 +140,9 @@ private theorem saturating_add_one_nonneg (a : Std.I32) (h : 0 ≤ a.val) :
   simp only [core.num.I32.saturating_add, IScalar.saturating_add, IScalar.val,
     BitVec.toInt_ofInt, Int.bmod_def]
   have hbits : IScalarTy.I32.numBits = 32 := rfl
-  have hmin : IScalar.min IScalarTy.I32 = -2 ^ 31 := rfl
-  have hmax : IScalar.max IScalarTy.I32 = 2 ^ 31 - 1 := rfl
-  have h1 : (1#i32).bv.toInt = 1 := rfl
+  have hmin : IScalar.min IScalarTy.I32 = -2 ^ 31 := by decide
+  have hmax : IScalar.max IScalarTy.I32 = 2 ^ 31 - 1 := by decide
+  have h1 : (1#i32).bv.toInt = 1 := by decide
   have ha : 0 ≤ a.bv.toInt := h
   rw [hbits, hmin, hmax, h1]
   split <;> omega
