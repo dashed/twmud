@@ -10,7 +10,7 @@ theorem zero_worth_merit_is_noticed : ¬ MeritInvariants := by
   intro h
   have hspec := h.1 0#i32 5#u8
   obtain ⟨r, hr, hp⟩ := rules.table.answer hspec
-  have hbug : Merit.new 0#i32 5#u8 = ok (some { worth := 0#u8, level := 5#u8 }) := by
+  have hbug : Merit.new 0#i32 5#u8 = ok (some { worth := IScalar.hcast .U8 0#i32, level := 5#u8 }) := by
     simp [Merit.new, lift]
   rw [hbug] at hr
   cases Result.ok_injective hr

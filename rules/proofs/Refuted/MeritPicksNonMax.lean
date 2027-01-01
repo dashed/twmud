@@ -25,7 +25,6 @@ theorem picking_non_max_merit_is_noticed : ¬ MeritInvariants := by
   have hnb := hmax 1 (by simp [merits])
   apply hnb
   left
-  simp only [h0, merits, low, high]
-  scalar_tac
+  simp [h0, merits, low, high]
 
 end rules.merit
