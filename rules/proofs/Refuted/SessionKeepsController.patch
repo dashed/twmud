@@ -1,0 +1,7 @@
+--- a/src/session/ownership.rs
++++ b/src/session/ownership.rs
+@@ -39,3 +39,3 @@
+     pub fn attach(&mut self, id: u64, body: N) -> Result<(), N> {
+-        if self.body(id).is_some() || self.controller(&body).is_some() {
++        if self.body(id).is_some() {
+             return Err(body);

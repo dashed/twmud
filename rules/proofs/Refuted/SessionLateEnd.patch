@@ -1,0 +1,7 @@
+--- a/src/session/ownership.rs
++++ b/src/session/ownership.rs
+@@ -48,3 +48,3 @@
+     pub fn release(&mut self, id: u64) -> Option<N> {
+-        self.connected.remove(id as u128)
++        self.connected.remove(0)
+     }
