@@ -197,7 +197,7 @@ theorem each_step_is_one_of_the_model : EachStepIsOneOfTheModel := by
   have shows := alongside_shows along
   refine ⟨shows, fun ev m' told' hdoes => ?_⟩
   cases ev with
-  | install at' save =>
+  | writeSave at' save =>
     have hleaves := install_leaves m at' save
     have hfw_spec := install_appended_flushed_whole m at' save
     rcases hdoes with ⟨hok, rfl⟩ | ⟨why, herr, rfl⟩

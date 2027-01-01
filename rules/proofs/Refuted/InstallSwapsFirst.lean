@@ -67,7 +67,7 @@ theorem a_name_before_the_bytes_is_not_in_the_model : ¬ EachStepIsOneOfTheModel
       ok (.Err { step := .Flush, why := () }, m1) := by
     simp [install, stage, finish, disk, Machine.operation, Machine.change_new, Machine.set_new,
       Machine.new, m0, m1, save, alloc.vec.Vec.deref]
-  have hdoes : Event.does m0 none (.install .tmp (alloc.vec.Vec.deref (alloc.vec.Vec.new U8))) m1 none :=
+  have hdoes : (Event.writeSave .tmp (alloc.vec.Vec.deref (alloc.vec.Vec.new U8))).does m0 none m1 none :=
     .inr ⟨{ step := .Flush, why := () }, hinstall, rfl⟩
   obtain ⟨d', hsteps, hshows⟩ := (claim m0 none .init (.start [.well, .well, .well])).2 _ m1 none hdoes
   have hinv := model_live_may_flushed hsteps ⟨Set.mem_singleton _, fun x hx => .inl (Set.mem_singleton_iff.mp hx)⟩

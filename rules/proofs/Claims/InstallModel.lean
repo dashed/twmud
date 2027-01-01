@@ -74,17 +74,19 @@ structure Shows (d : model.install.Disk) (m : Machine) (told : Option Nat) : Pro
 
 /-- High-level events on the machine running translated `rules::install::install`. -/
 inductive Event where
-  | install (at' : Beside) (save : Slice U8)
+  | writeSave (at' : Beside) (save : Slice U8)
   | stops (after : Machine)
   | cleared
 
 /-- Execute one event on `(m, told)` using translated `install`. -/
-def Event.does (m : Machine) (told : Option Nat) : Event → Machine → Option Nat → Prop
-  | .install at' save, m', told' =>
-      (install (disk at') m save = ok (.Ok (), m') ∧ told' = m'.live) ∨
-      (∃ why, install (disk at') m save = ok (.Err why, m') ∧ told' = told)
-  | .stops after, m', told' => Stops m after ∧ m' = after ∧ told' = told
-  | .cleared, m', told' => m' = { m with tmp := none, tmp_may := none :: m.tmp_may } ∧ told' = told
+def Event.does (ev : Event) (m : Machine) (told : Option Nat) (m' : Machine) (told' : Option Nat) :
+    Prop :=
+  match ev with
+  | .writeSave at' save =>
+      (rules.install.install (disk at') m save = ok (.Ok (), m') ∧ told' = m'.live) ∨
+      (∃ why, rules.install.install (disk at') m save = ok (.Err why, m') ∧ told' = told)
+  | .stops after => Stops m after ∧ m' = after ∧ told' = told
+  | .cleared => m' = { m with tmp := none, tmp_may := none :: m.tmp_may } ∧ told' = told
 
 /-- The Rust `install` machine and `model.install.Disk` stepping side by side since start. -/
 inductive Alongside : Machine → Option Nat → model.install.Disk → Prop
