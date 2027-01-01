@@ -38,6 +38,10 @@ start_at_stories() {
 if ((parts == 4)); then start_at_stories; fi
 from=$((all * (part - 1) / parts)) to=$((all * part / parts))
 cargo run -q -p conformance --locked --bin servers
+# Build the ordinary Rust server and launcher before tests run, so the first test
+# that invokes `program::build` does not pay the non-`conformance` compile inside its minute budget.
+cargo build -q -p server --bin server --locked
+cargo build -q -p tw --bin tw --locked
 echo "suite-part: tests $((from + 1)) to $to of $all"
 # The C++ board walks restart a whole game many times. Run them on
 # their own so competing builds do not push them past the minute limit.
