@@ -743,6 +743,12 @@ player who goes on changing, and may promise this and no more:
   `reclaims_seat` follows a takeover from the decision about which links to end,
   through the old player's disconnect and the new player's return, to a late lookup
   and disconnect for the old Id. It allows the two spellings of a name to differ.
+- **Inside callbacks.** `session::logins_go_the_same_way` also looks during entry,
+  link loss and return. `boards::a_board_conforms_to_its_model_in_rust` looks while
+  a departing player finishes a post. The connection and body must be hidden but
+  the name must still be reserved. Both a lookup and an attempted load with different
+  capital letters must report a body already in the world. The login comparison checks
+  that a player who leaves for the menu is then reported at the menu.
 - **Boundary.** The proofs assume case-insensitive equality, faithful cloning, fresh
   Ids and room to grow the tables. They trust `crypt`, the saved account, the creation
   policy inputs, menu and name use, and the newest-first list with its playing link.

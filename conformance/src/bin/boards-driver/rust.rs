@@ -10,6 +10,7 @@ use conformance::disk::Files;
 use conformance::land::{Character, Land, Ours, Room as LandRoom, Thing};
 use conformance::movement::flag::ACT_ISNPC;
 use conformance::places::{Place as In, blank};
+use conformance::session::both::assert_reserved;
 use conformance::shapes::{in_shape, somebody};
 use conformance::telling::seeded;
 use conformance::world::NOW;
@@ -61,6 +62,8 @@ struct Rest {
     boards: Boards,
     files: Files,
     people: BTreeMap<String, Plays>,
+    /// A departing writer must finish the post before the seat changes hands.
+    leaving: Option<(Id, Name)>,
     /// What each has read since they typed something.
     read: BTreeMap<CharacterId, Vec<u8>>,
     random: Generators,
@@ -111,6 +114,7 @@ impl Rest {
             boards: Boards::default(),
             files,
             people: BTreeMap::new(),
+            leaving: None,
             read: BTreeMap::new(),
             random: seeded(0),
         }
@@ -314,12 +318,16 @@ impl Server for Rust {
     fn leaves(&mut self, person: &str, way: Way) -> bool {
         let Plays { id, name, who } = self.rest.people.remove(person).unwrap();
         let logged = self.rest.files.log.len();
+        if self.prompt(id).is_some() {
+            self.rest.leaving = Some((id, name.clone()));
+        }
         if way == Way::HangsUp {
             self.sessions.lost(id, &mut self.rest);
         } else {
             let left = self.sessions.left_the_world(account(&name), &mut self.rest);
             assert_eq!(left.map(|sent| sent.to), Some(id));
         }
+        assert!(self.rest.leaving.is_none(), "missing final board post");
         let world = &mut self.rest.world;
         let body = world.body_of(who);
         let _ = world.extract_unsaved(body, Things::Go).unwrap();
@@ -430,7 +438,12 @@ impl Outside for Rest {
         Vec::new()
     }
 
-    fn posted(&mut self, _: &mut Sessions, ended: Ended) -> Option<Vec<u8>> {
+    fn posted(&mut self, sessions: &mut Sessions, ended: Ended) -> Option<Vec<u8>> {
+        if let Some((id, name)) = self.leaving.take() {
+            assert_eq!(sessions.at(id), None);
+            assert_eq!(sessions.body_of(id), None);
+            assert_reserved(sessions, &name);
+        }
         let saved = self.boards.add(ended, &mut self.files);
         let saved = saved.report(|line| self.files.log.push(line));
         (saved == Err(NotSaved)).then(|| NotSaved::TEXT.into())
