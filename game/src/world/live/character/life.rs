@@ -4,8 +4,8 @@
 //! Hit points and position change together, by [`rules::life`]: whoever changes the one cannot
 //! forget the other. Whatever kills, a blow, a trap, poison, the weather or a god, gets a [`Death`]
 //! for it, once for each life. [`World::reward`] takes it and gives whoever killed their experience,
-//! and a [`Settled`] back. A corpse, the way out of the game and another life cost that. So none of
-//! all this comes twice, and none without somebody who died.
+//! and a [`Settled`] back. Bringing them back to life costs that. By the time somebody is
+//! [`LaidOut`] they are alive, even if a trap laid them out without a wound.
 //!
 //! ```
 //! use game::random::Random;
@@ -154,8 +154,8 @@ pub struct AtHome(Settled);
 #[must_use = "whoever has died leaves a corpse"]
 pub struct Lost(Settled);
 
-/// All that they had is in their corpse or lies on the floor, and they are about to leave the game:
-/// [`World::let_go`] is next.
+/// All that they had is in their corpse or lies on the floor. They live again or survived a trap.
+/// This lets them leave the game, but cannot settle another death.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use = "whoever died leaves the game"]
 pub struct LaidOut {
@@ -271,6 +271,13 @@ impl Lost {
 impl LaidOut {
     pub fn who(&self) -> CharacterId {
         self.who
+    }
+
+    /// Ask before telling others that they are leaving. A new death in either
+    /// body belongs to whoever holds it. Check again when the world changes.
+    pub(crate) fn ready(&self, world: &World) -> Result<CharacterId, CannotLeave> {
+        world.living_bodies(self.who)?;
+        Ok(self.who)
     }
 
     /// What they carried is in it, and what they wore, the last slot and the last thing first. Their
@@ -802,9 +809,9 @@ impl World {
         }
     }
 
-    fn rises(&mut self, who: CharacterId) {
-        let body = self.body(who);
-        if let Some(who) = self.characters.get_mut(who) {
+    fn rises(&mut self, death: &Settled) {
+        let body = self.body(death.who);
+        if let Some(who) = self.characters.get_mut(death.who) {
             who.life.settle(who.life.now.risen(body));
         }
     }
@@ -821,7 +828,7 @@ impl World {
         }
         if self.whose(died) != died {
             // Whoever comes back out of a shape is not dead in their own body.
-            self.rises(died);
+            self.rises(&death);
         }
         let (who, back) = self.come_back_to_die(&death, shown);
         (AtHome(Settled { who, ..death }), back)
@@ -842,7 +849,6 @@ impl World {
         let hours = corpse.hours();
         let laid = self.lay_out(lost, corpse, hours, random)?;
         let (corpse, taken_to) = (laid.corpse, laid.taken_to);
-        self.rises(laid.who);
         let (character, left) = self.extract_unsaved(laid.who, Things::Go).ok()?;
         Some(Buried {
             character,
@@ -994,11 +1000,9 @@ impl World {
     }
 
     /// All that somebody had lies where they are, and they are about to leave the game as they are:
-    /// `StuffToRoom`. None if they are gone, or have died and leave a corpse.
+    /// `StuffToRoom`. None if they are gone or either body has a pending death.
     pub fn lay_down(&mut self, who: CharacterId) -> Option<LaidOut> {
-        if self.character(who)?.life.is_dead() {
-            return None;
-        }
+        self.living_bodies(who).ok()?;
         self.drops_all(who);
         Some(LaidOut {
             who,
@@ -1014,8 +1018,6 @@ impl World {
         laid: LaidOut,
         saved: Option<Installed>,
     ) -> Result<(Character, Left), CannotLeave> {
-        // Should something have killed them once more by now, that death finds nobody.
-        self.rises(laid.who);
         match saved {
             Some(saved) => self.extract_saved(laid.who, saved),
             None => self.extract_character(laid.who, Things::Go),
@@ -1025,10 +1027,10 @@ impl World {
     /// Whoever died is in the game again and has nothing, because nobody could write their file: what
     /// is written there is what they had before, and that is in the corpse now. They stand where they
     /// died, and nobody hunts or fights them. Whoever would read that a fight is over does so before,
-    /// while they lie there: what comes back is whoever has not.
-    pub fn starts_again(&mut self, laid: LaidOut) -> EndsWithThem {
-        let who = laid.who;
-        self.rises(who);
+    /// while they lie there: what comes back is whoever has not. A later death
+    /// still waiting to be settled prevents the return.
+    pub fn starts_again(&mut self, laid: LaidOut) -> Result<EndsWithThem, CannotLeave> {
+        let who = laid.ready(self)?;
         if self
             .character(who)
             .is_some_and(|is| is.life.hit_points() < 1)
@@ -1045,7 +1047,7 @@ impl World {
             too_few,
         };
         self.take_position(who, Position::Standing);
-        ends
+        Ok(ends)
     }
 
     /// The room to which a demon takes the corpse of somebody. None if it lies where they died.

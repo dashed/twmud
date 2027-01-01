@@ -652,6 +652,12 @@ player who goes on changing, and may promise this and no more:
   A deliberately retained file position allows a monster loaded stunned with
   one hit point to die twice. The Rust walk in `life::both_do_what_the_spec_says`
   tries a second death and a second revival at seven file positions.
+- **Finishing a departure.** In `life::an_earlier_departure_cannot_clear_a_pending_death`,
+  Rust holds a departure from a trap or a burial across a later death.
+  Neither leaving nor staying after a failed save can clear that pending death.
+  The check includes a player in another shape and a monster that needs no
+  save. This tests the world interface. Ordinary play has no known way to
+  interleave those calls. It does not cover an intervening complete revival.
 - **Boundary.** Lean follows the rules calls for one body. The Kani check
   connects consecutive changes without intervening writes. The temporary
   position seen by players can differ. Handing the game's `Death` and

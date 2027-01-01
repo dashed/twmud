@@ -344,7 +344,9 @@ fn a_demon_brings(scene: &mut impl Dying, corpse: ItemId, room: RoomId) {
 /// `extract_dead_char`. A player whose file nobody can write has to stay: what they had is in the
 /// corpse, and in their last file too.
 fn leaves(scene: &mut impl Dying, laid: LaidOut) {
-    let who = laid.who();
+    let Ok(who) = laid.ready(scene.world()) else {
+        return;
+    };
     let (mut saved, mut account) = (None, None);
     if is_player(scene.world(), who) {
         scene.hears_of_it(who);
@@ -363,7 +365,9 @@ fn leaves(scene: &mut impl Dying, laid: LaidOut) {
 
 /// `stay_dead_in_the_game`: they go on without anything, at home.
 fn stays(scene: &mut impl Dying, laid: LaidOut) {
-    let who = laid.who();
+    let Ok(who) = laid.ready(scene.world()) else {
+        return;
+    };
     let mut text = scene.world().name_of(who).unwrap_or_default().to_vec();
     text.truncate(MOST_OF_A_NAME);
     text.extend(b" died and stays: the save failed.");
@@ -382,7 +386,9 @@ fn stays(scene: &mut impl Dying, laid: LaidOut) {
     for attacker in scene.world().attackers_by_age(who) {
         stop(scene, attacker);
     }
-    let left = scene.world_mut().starts_again(laid);
+    let Ok(left) = scene.world_mut().starts_again(laid) else {
+        return;
+    };
     stop_all(scene, left);
     let player = scene.world().player_of(who);
     let home = player.map_or(RoomNumber::PORTAL, |player| {

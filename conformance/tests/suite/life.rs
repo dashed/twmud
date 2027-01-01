@@ -66,6 +66,84 @@ fn both_do_what_the_spec_says() {
     }
 }
 
+/// Rust can hold a departure across another death. Only that death can end
+/// the wait, whether the earlier departure was from a trap or an ordinary kill.
+#[test]
+fn an_earlier_departure_cannot_clear_a_pending_death() {
+    use conformance::life::player;
+    use conformance::places::{Lowest, MONSTER, blank, definitions};
+    use conformance::world::NOW;
+    use game::class::Levels;
+    use game::world::live::life::LaidOut;
+    use game::world::live::{CannotLeave, CharacterId, World};
+    use game::world::number::{ItemNumber, RoomNumber};
+
+    fn leaving(world: &mut World, who: CharacterId, trap: bool) -> LaidOut {
+        if trap {
+            return world.lay_down(who).unwrap();
+        }
+        let first = world.kill(who).unwrap();
+        let (home, _) = world.comes_home(first.unrewarded());
+        let lost = world.loses_nothing(home);
+        let laid = world
+            .lay_out(lost, blank(ItemNumber::NONE), 10, &mut Lowest)
+            .unwrap();
+        assert!(laid.corpse().is_some());
+        laid
+    }
+
+    fn while_pending(
+        world: &mut World,
+        who: CharacterId,
+        finish: impl FnOnce(&mut World) -> Result<(), CannotLeave>,
+    ) -> CannotLeave {
+        let pending = world.kill(who).unwrap();
+        let before = *world.character(who).unwrap().life();
+        assert!(before.is_dead());
+        let result = finish(world);
+        assert!(world.kill(who).is_none(), "second death during departure");
+        assert_eq!(*world.character(who).unwrap().life(), before);
+        world.revive(pending.unrewarded());
+        assert!(!world.character(who).unwrap().life().is_dead());
+        assert!(world.check().is_empty());
+        result.unwrap_err()
+    }
+
+    for trap in [true, false] {
+        let mut world = World::new(definitions().clone());
+        let room = world.find_room(RoomNumber(1)).unwrap();
+        let own = player(&mut world, 0, Levels::default());
+        let monster = world.new_monster(MONSTER, NOW, &mut Lowest).unwrap();
+        for who in [own, monster] {
+            let _ = world.enter(who, room).unwrap();
+        }
+        // A genuine failed save leaves them alive, even from a trap at zero.
+        assert!(world.hurt(own, HEALTHY).is_none());
+        assert_eq!(world.character(own).unwrap().life().hit_points(), 0);
+        let laid = leaving(&mut world, own, trap);
+        let _ = world.starts_again(laid).unwrap();
+        assert_eq!(world.character(own).unwrap().life().hit_points(), 1);
+
+        // A failed save, a missing save and a monster that needs no save.
+        let laid = leaving(&mut world, own, trap);
+        let refused = while_pending(&mut world, own, |w| w.starts_again(laid).map(drop));
+        assert_eq!(refused, CannotLeave::Dead);
+        for (who, why) in [(own, CannotLeave::Unsaved), (monster, CannotLeave::Dead)] {
+            let laid = leaving(&mut world, who, trap);
+            let refused = while_pending(&mut world, who, |w| w.let_go(laid, None).map(drop));
+            assert_eq!(refused, why);
+        }
+        // The waiting body cannot leave while its shape has a death pending.
+        let laid = leaving(&mut world, own, trap);
+        let _ = world.take_shape(own, monster, NOW).unwrap();
+        let refused = while_pending(&mut world, monster, |w| {
+            assert!(w.lay_down(own).is_none());
+            w.starts_again(laid).map(drop)
+        });
+        assert_eq!(refused, CannotLeave::Dead);
+    }
+}
+
 /// What somebody does or suffers, and to which of those who live: see [`meant`].
 type Choice = (u8, u8, u8);
 
