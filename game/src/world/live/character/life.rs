@@ -1163,6 +1163,11 @@ mod proofs {
         body: Body,
         keep: impl FnOnce(&mut Life, life::Life),
     ) {
+        kani::cover!(
+            next.is_dead()
+                && next.hit_points() == 1
+                && who.as_made == Some(Position::Stunned.into())
+        );
         keep(&mut who, next);
         let later = who.before(body);
         if next.is_dead() {
@@ -1186,6 +1191,8 @@ mod proofs {
             as_made: kani::any::<bool>().then(|| Coded::from_number(kani::any())),
             progress: Progress::new(0, Levels::default().0),
         };
+        kani::cover!(who.as_made.is_none() && next.hit_points() < 0 && !next.is_dead());
+        kani::cover!(who.as_made == Some(Coded::from_number(10)) && body.mounted);
         between_changes(who, next, body, Life::settle);
     }
 
