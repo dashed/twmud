@@ -313,15 +313,22 @@ mod proofs {
         }
     }
 
+    impl Life {
+        /// The world must keep even an unusual result of a change exactly.
+        pub fn any_for_proof() -> Self {
+            Life {
+                hit_points: kani::any(),
+                state: if kani::any() {
+                    State::Died
+                } else {
+                    State::At(any_position())
+                },
+            }
+        }
+    }
+
     fn any_life() -> Life {
-        let life = Life {
-            hit_points: kani::any(),
-            state: if kani::any() {
-                State::Died
-            } else {
-                State::At(any_position())
-            },
-        };
+        let life = Life::any_for_proof();
         kani::assume(is_sound(life));
         life
     }

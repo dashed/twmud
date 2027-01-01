@@ -1155,6 +1155,55 @@ mod proofs {
         }
     }
 
+    // The output of one rules call is the input of the next, even when
+    // the body initially showed the position written in the monster file.
+    fn between_changes(
+        mut who: Life,
+        next: life::Life,
+        body: Body,
+        keep: impl FnOnce(&mut Life, life::Life),
+    ) {
+        keep(&mut who, next);
+        let later = who.before(body);
+        if next.is_dead() {
+            let (_, second) = later.ended();
+            assert!(second == Outcome::Nothing, "a second death was issued");
+        }
+        assert!(later == next);
+        assert!(who.hit_points() == next.hit_points());
+        assert!(who.is_dead() == next.is_dead());
+    }
+
+    #[kani::proof]
+    fn the_next_change_begins_at_the_settled_life() {
+        let next = life::Life::any_for_proof();
+        let body = Body {
+            mounted: kani::any(),
+            paralysed: kani::any(),
+        };
+        let who = Life {
+            now: life::Life::any_for_proof(),
+            as_made: kani::any::<bool>().then(|| Coded::from_number(kani::any())),
+            progress: Progress::new(0, Levels::default().0),
+        };
+        between_changes(who, next, body, Life::settle);
+    }
+
+    #[kani::proof]
+    #[kani::should_panic]
+    fn a_file_position_that_issues_another_death_is_noticed() {
+        let who = Life::new(1, Position::Stunned.into(), 0, Levels::default());
+        let (pending, _) = who.before(Life::FREE).ended();
+        between_changes(who, pending, Life::FREE, |who, next| {
+            let shown = who.as_made;
+            who.settle(next);
+            // Wrong: keep the file position whenever hit points remain.
+            if next.hit_points() > 0 {
+                who.as_made = shown;
+            }
+        });
+    }
+
     #[kani::proof]
     fn a_player_from_a_save_stands_until_the_first_change() {
         let saved: i32 = kani::any();

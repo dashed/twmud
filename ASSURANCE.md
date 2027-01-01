@@ -596,10 +596,12 @@ player who goes on changing, and may promise this and no more:
 
 ### A6 Wounds decide who lies and who dies, and nobody dies twice
 
-- **Ways around it:** in Rust, none that compiles: only `live/character/life.rs` writes hit points and
-  position, both in one call, and only a `Death` buys a corpse or another life. A `Death` that is
-  dropped leaves somebody lying there, which the compiler warns of and `World::check` finds. In C++,
-  `explode` has a rule of its own.
+- **Ownership.** In Rust, `live/character/life.rs` owns the hit points and
+  position. A wound that kills issues one `Death`. The compiler warns about
+  an unused death and `World::check` finds a pending one. A lethal room can
+  instead drop a living character's things with `lay_down`. Extracting a living
+  monster can leave remains. Neither path settles a death from a wound.
+  In C++, `explode` has a rule of its own.
 - **Shown:** `rules::life` and `rules::position`, for every input, by Kani, and the position by Lean
   (`rules::position::updated_is_the_rule`). `update_pos` in the C++ server gives the same position for
   every input (`equal::position::every_position_is_the_same`). `spec/life.spock`, proved for any number
@@ -611,7 +613,7 @@ player who goes on changing, and may promise this and no more:
   saved wound stays, that the player cannot start a fight, and that recovery counts the wound.
   In `stories::whoever_is_purged_leaves_the_same` the player returns, sits and tries to stand.
   The wound then decides the position as usual.
-- **Traps** use the same `World::hurt` and give the death to `fight::dies` without a killer. In
+- **Traps in `spells::traps`** use `World::hurt` and give the death to `fight::dies` without a killer. In
   `stories::deaths_are_the_same` the first person caught dies. The others still feel it. The two
   Kani proofs of `spells::traps` cover which ways a trap guards and exactly when it spends one
   charge. What it does to each person is compared in whole games.
@@ -629,10 +631,17 @@ player who goes on changing, and may promise this and no more:
   or let the original body keep its health. The claim shares `restored` and saturating
   subtraction with the code. From sound starting states, Kani checks healing amounts,
   that wounds never add hit points and that drains never take the last one.
-- **The proof starts at the rules call** for one body. It covers the decisions `World::live`,
-  `drain_life`, `revive` and `rises` use. The temporary position from a file, handing the
-  game's `Death` and `Settled` to the right body and completing a burial or return after
-  callbacks remain outside it.
+- **Between changes.** `World::live` stores the result with `Life::settle`.
+  Kani checks that `Life::before` returns that result for the next change,
+  for every rules state, file position or absence of one and both body flags.
+  A deliberately retained file position allows a monster loaded stunned with
+  one hit point to die twice. The Rust walk in `life::both_do_what_the_spec_says`
+  tries a second death and a second revival at seven file positions.
+- **Boundary.** Lean follows the rules calls for one body. The Kani check
+  connects consecutive changes without intervening writes. The temporary
+  position seen by players can differ. Handing the game's `Death` and
+  `Settled` to the right body and completing a burial or return after
+  callbacks remain outside these proofs.
 
 ### A7 Experience and levels are neither lost nor doubled
 
