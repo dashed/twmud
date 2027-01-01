@@ -2,12 +2,9 @@ function	why
 aims::is_empty	only looks at one field
 aims::len	only looks at one field
 blows::blows_of_a_monster	proved by way of `game`: `equal::attacks::everybody_has_as_many_blows`
-effects::any_of	only compared with the C++ server, for lists by chance: `effects::histories::every_step_does_the_same`
 effects::is_like	only looks at one field
 effects::is_woman	only looks at one field
-effects::joined	only compared with the C++ server, for numbers by chance: `effects::histories::every_step_does_the_same`
 effects::leave_group	only calls `clear`, which has a proof
 effects::put_on	only driven, by `spec/flags.spock`
-experience::alone	only compared with the C++ server, for numbers by chance: `experience::a_group_shares_as_in_the_server`
 table::is_empty	only looks at one field
 timers::is_empty	only looks at one field

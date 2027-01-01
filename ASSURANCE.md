@@ -200,6 +200,7 @@ that no pair is missing here.
 |---|---|---|---|
 | `ability` | how much each of the 252 spells and skills is worth to a monster and when the judge asks to teach it disarm | one alone or two, 0 to 127 attackers each, hit points from −1,000,000,000 to 1,000,000,000 and maxima from 1 to 1,000,000,000, abilities cut as for a monster | the actual limits, room, lessons, effects and numbers of the two are compared in `abilities::a_monster_does_what_it_does_in_the_server`. Where stun or pinch depends on a power of e, all 511 level differences are compared with the C++ judges |
 | `afar` | whether something that is thrown or fired hits | up to 1,000 rooms away | what a race makes of abilities: `effects::abilities`; what comes of a hit: `blows::afar` |
+| `affect` | whether a spell is active and how a joined effect combines duration and modifier | up to 2 existing effects, any spell and apply slot, any `i16` duration, modifiers up to 2^60 either way, both averaging flags | longer lists and side-effecting flag updates are compared in `effects::histories::every_step_does_the_same` |
 | `alignment` | where somebody stands after a kill | up to 2,000,000,000 either way | nobody gets beyond 1,000 by playing |
 | `areas` | room ranges for a file, door commands and saved bits, length of a zone comment and the result or error of checking a teleport count | every pair of signed room numbers, all 16 bits of an exit, all comment lengths for a prefix of at most 66 bytes and all signed inputs to a clock, also with a missing count | reading the numbers, preparing the comment, setting a room and the order, text and durability of whole files in `stories::commands_of_gods_do_the_same`, `ends::a_room_is_read_back_with_the_longest_text_that_can_be_written` and `rules::install::proofs::a_replacement_waits_for_the_previous_file_to_be_safe` |
 | `armor` | what a piece is worth where it is worn | worth up to a third of an `int`, either way | - |
@@ -228,6 +229,7 @@ that no pair is missing here.
 | `shops` | the running total for the final bill | every nonnegative signed price and prior total. Rust also caps the wide sum of any two unsigned amounts | the prices, transfers and stock, including a keeper buying three lamps from the same purse, in `telling::shops::a_shop_trades_as_the_servers_does` |
 | `sight` | who sees whom, a thing, a room | all, if no monster and no shape has the trust of a god | that the `World` says the same of its people: `movement::everybody_sees_whom_they_see_in_the_server` |
 | `skill` | how well somebody can do something | two changes, up to a quarter of a `long` each | that more are added one by one is read |
+| `solo` | what a solo killer receives from a monster's experience before `gain_exp` | every nonnegative `i64` monster experience; negative values clamp to 0 in Rust | group shares are compared in `experience::a_group_shares_as_in_the_server` |
 | `stabs` | what comes of a stab from behind, and whether they turn around | all | who escapes a skill: `feats::as_many_are_safe_as_in_the_server` |
 | `strength` | steps of strength, and what it lets a monster wield | up to 12 steps, from every strength | that more only repeat the step is read; a loop around them: `effects::armed` |
 | `suggestion` | which commands a bard can suggest | command numbers 1 through 9,999, excluding the padding and end marker | `suggesting::the_same_commands_can_be_suggested` checks the number and result for every name in the command table |
@@ -436,7 +438,10 @@ player who goes on changing, and may promise this and no more:
     does, NAME.tmp stays as it was.
 
   Kani shows the same of each single step, and which copy is taken when there are more of them.
-  `spec/install.spock` is proved for any number of saves.
+  `spec/install.spock` is proved for any number of saves, and Lean proves step-by-step refinement
+  (`rules::install::each_step_is_one_of_the_model`, refuted by
+  `a_name_before_the_bytes_is_not_in_the_model`) connecting translated `install`, kills, and power
+  losses directly to `spec/install.spock`.
 - **Assumed:** what a disk does, as `rules/proofs/Claims/Install.lean` writes it down: what was flushed
   stays, and a folder whose flush has failed is flushed by the next one. Nobody deletes a character
   there, and there is no NAME.bak and no crash save.
@@ -477,7 +482,9 @@ player who goes on changing, and may promise this and no more:
   exactly if it has a place, and is on the list of that place alone, once; what it is in is there, and it is
   not in itself; a slot has one item at most; whoever comes is the first on the list, and nothing changes
   for the others; what goes takes with it all that is in it, each after what it was in; what is handed over
-  comes there in the order of the places. Kani proves that each `Place` has a number of its own there.
+  comes there in the order of the places. Lean also proves step-by-step refinement against `spec/places.spock`
+  (`rules::things::each_step_is_one_of_the_model`, refuted by `who_forgets_what_is_inside_is_not_in_the_model`).
+  Kani proves that each `Place` has a number of its own there.
 - **Shown, the world (L4 and L3):** by examples that do not compile, and by `World::check` after each step of
   the generated histories. `spec/places.spock`, proved for any number of items, drives both servers.
 - **Missing:** that every room and character that has things is there. `World::is_there` asks before each step,
@@ -518,7 +525,9 @@ player who goes on changing, and may promise this and no more:
   to the one function that writes it, which gives the gold back if there is no save.
 - **Shown, the code:** `rules::gold`, by Lean, for any number of purses: a payment moves what it says
   or changes nothing, nobody has less than nothing or more than a number can hold, all purses and the
-  world outside together have 0, and a purse goes only when it is empty. That `World` opens a purse for
+  world outside together have 0, and a purse goes only when it is empty. Lean also proves step-by-step
+  refinement against `spec/gold.spock` (`rules::gold::each_step_is_one_of_the_model`, refuted by
+  `a_purse_too_small_is_not_in_the_model`). That `World` opens a purse for
   whoever comes, and closes it when they go, is shown by `World::check` in the histories.
 - **Shown, both servers:** `spec/gold.spock`, proved for any number of purses, with what goes wrong
   when somebody pays themselves, when a payment does not fit, and when a split loses the rest;
@@ -600,7 +609,8 @@ player who goes on changing, and may promise this and no more:
   `Progress`, this holds for any number of steps. For what a kill is worth, nobody loses by a share, and none
   goes round the end of a number.
 - **Shown, as in the old game:** what somebody learns and forgets is proved equal to the C++ code (the pair
-  `experience`), and so is who rises with a guild master and what is left of their experience (`level`). Shares
+  `experience`), the solo kill cap is proved equal to `DamageEpilog` (the pair `solo`), and so is who rises
+  with a guild master and what is left of their experience (`level`). Shares
   of a group and what a death costs are compared for numbers by chance; `spec/character.spock` for logins. A
   death pays and costs once: anything else does not compile.
 - **Missing:** a level by a god, which nobody can get in Rust yet. The shares are counted in floating point
@@ -916,7 +926,9 @@ player who goes on changing, and may promise this and no more:
   flags or the own numbers from anywhere else; examples that do so do not compile. Shown:
   `spec/flags.spock` and `spec/effects.spock`, proved for any number of items and effects; both servers
   driven by them, and compared after each step of generated histories. Kani proves on the code how long
-  an effect lasts, and that two changes give the same flags in either order.
+  an effect lasts, that two changes give the same flags in either order, and that `Effects::any_of` and
+  `Effect::joined` match patched C++ `affected_by_spell` and `affect_join` (the pair
+  `affect`).
   For a stun it checks the twelve pulses to the next decision and whether the attacker,
   duration, bonus and saving throw allow another round. Letting a bonus of four save fails.
   The bonus goes down with Rust wrapping. A C++ decrement below the least signed integer
@@ -1362,7 +1374,9 @@ player who goes on changing, and may promise this and no more:
   the list of a save (A1).
   For the proposed transfer in `spec/kept.spock`, Lean checks the order, result and
   first error of `rules::install::handover::Pair` through the translated Rust calls to
-  publish, finish and retry (`the_pair_keeps_its_decision`). For one item under one
+  publish, finish and retry (`the_pair_keeps_its_decision`) and proves step-by-step
+  refinement against `spec/kept.spock` (`each_step_is_one_of_the_model`, refuted by
+  `changing_the_giver_first_is_not_in_the_model`). For one item under one
   decision, `every_attempt_keeps_the_owner` uses that order to show that only one
   owner can be admitted, even after any number of interrupted attempts. One successful
   recovery suffices. Repeating it leaves the same owner. Reversing the two installations
@@ -1389,7 +1403,10 @@ player who goes on changing, and may promise this and no more:
   (`away::write` / `away::change`), revalidating the actual on-disk bytes under
   the directory lock even after a world reopens with no cached digest.
   `rules::install::authority::only_current_draft_is_authorized` (with refutations
-  `ignoring_the_revision_is_noticed` and `trusting_an_unknown_disk_is_noticed`),
+  `ignoring_the_revision_is_noticed` and `trusting_an_unknown_disk_is_noticed`) and
+  step-by-step refinement against `spec/offline_authority.spock`
+  (`rules::install::authority::each_step_is_one_of_the_model`, refuted by
+  `trusting_an_unknown_disk_is_not_in_the_model`),
   `spec/offline_authority.spock`, and
   `install::reopened_world_rejects_stale_offline_save` verify this end to end.
   Remaining recovery limits: the filesystem and OS directory-lock guarantees are

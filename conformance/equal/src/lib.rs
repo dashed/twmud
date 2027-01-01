@@ -9,6 +9,8 @@ mod ability;
 #[cfg(all(kani, feature = "game"))]
 mod afar;
 #[cfg(kani)]
+mod affect;
+#[cfg(kani)]
 mod alignment;
 #[cfg(all(kani, feature = "game"))]
 mod areas;
@@ -66,6 +68,8 @@ mod shops;
 mod sight;
 #[cfg(kani)]
 mod skill;
+#[cfg(kani)]
+mod solo;
 #[cfg(all(kani, feature = "game"))]
 mod stabs;
 #[cfg(kani)]
