@@ -16,6 +16,7 @@ export function roomPlan(room, sky) {
 }
 
 const turn = Math.PI / 2;
+const tau = 2 * Math.PI;
 const iron = 0x494654,
   wood = 0x895033,
   oak = 0xbf8352,
@@ -77,6 +78,21 @@ function dice(seed) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
   };
+}
+
+// Sample one travelling swell at the position of each reflection or
+// mooring. Motion never consumes the dice used to lay out the room.
+const swell = (x, z, t) => 1.8 * t + 1.3 * x + 2.1 * z;
+
+function glint(m, x, y, z, width) {
+  const ripple = t => {
+    const phase = swell(x, z, t);
+    return { z: 0.08 * Math.cos(phase), sx: 0.66 + 0.34 * Math.sin(phase) };
+  };
+  m.animate([x, y, z], ripple, () => {
+    const end = width / 2;
+    m.quad([x - end, y, z], [x, y + 0.018, z + 0.043], [x + end, y, z], [x, y + 0.018, z - 0.043], 0x9be1e6);
+  });
 }
 
 function plinth(m, paint, top) {
@@ -156,7 +172,7 @@ function floor(m, plan, random, snow) {
         z = random() * 7.4 - 3.7;
       if (Math.abs(x) + Math.abs(z) > 6.7 || distance(x, z) < 0.87) continue;
       const y = height(x, z) + 0.025;
-      if (sea) m.box(x, y, z, 0.12 + random() * 0.43, 0.018, 0.04, 0x9be1e6);
+      if (sea) glint(m, x, y, z, 0.12 + random() * 0.43);
       else if (land === 'forest' || land === 'hills' || land === 'field') {
         m.round(x, y, z, 0.08, 0.006, 0.18 + random() * 0.15, leaf, 4);
         if (i % 3 === 0) m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
@@ -358,11 +374,26 @@ function fountain(m) {
   m.round(0, 1.1, 0, 0.21, 0.52, 0.18, chalk, 12, 0x428fbe);
   m.round(0, 1.28, 0, 0.09, 0.15, 0.34, 0x77d6e5);
   m.stone(0, 1.63, 0, 0.16, 0.19, 0.17, 0xaff1ef);
+  // A bead accelerates down each jet, disappears into the foam and
+  // kicks up a smaller drop. Both paths end below the water line.
+  const jet = u => [0.72 * u, 1.58 + u * (0.92 - 2.04 * u), 0];
   for (let i = 0; i < 6; i++)
-    m.at(0, 0, 0, (i * Math.PI) / 3, () => {
-      m.beam([0, 1.58, 0], [0.48, 1.36, 0], 0.046, 0x8fe4ec);
-      m.beam([0.48, 1.36, 0], [0.72, 0.46, 0], 0.036, 0x7cd3ee);
-      m.stone(0.72, 0.49, 0, 0.1, 0.065, 0.12, 0xbbfcfb);
+    m.at(0, 0, 0, (i * tau) / 6, () => {
+      for (let j = 0; j < 4; j++)
+        m.beam(jet(j / 4), jet((j + 1) / 4), 0.046 - j * 0.004, j < 2 ? 0x8fe4ec : 0x7cd3ee, 4);
+      const progress = t => (t / (0.68 + i * 0.013) + i * 0.38) % 1;
+      const bead = jet(0.6);
+      const fall = t => {
+        const [x, y] = jet(progress(t));
+        return { x: x - bead[0], y: y - bead[1] };
+      };
+      m.animate(bead, fall, () => m.stone(...bead, 0.067, 0.087, 0.067, -0xcefbff, 4));
+      m.stone(0.72, 0.49, 0, 0.1, 0.065, 0.12, 0xbbfcfb, 4);
+      const splash = t => {
+        const u = Math.min(1, 1.32 * progress(t));
+        return { x: 0.08 * u, y: 1.18 * u * (1 - u) - 0.08, z: 0.14 * u };
+      };
+      m.animate(jet(1), splash, () => m.round(0.72, 0.44, 0, 0.053, 0.026, 0.1, -0xd6ffff, 4));
     });
 }
 
@@ -462,7 +493,7 @@ function scene(m, plan, random, height, snow) {
   const { land, feature } = plan;
   // Dressing stays in the corners. The open cross, the steps to the
   // north-east and the hatch to the south-west belong to the exits.
-  const at = (x, z, turn, build) => m.at(x, height(x, z), z, turn, build);
+  const at = (x, z, turn, build) => m.at(x, height(x, z), z, turn, () => build(x, z));
   const back = build => at(-2.01, -2.14, -0.38, build);
   const right = build => at(2.62, -2.12, 0.32, build);
   const left = build => at(-2.71, 1.89, -0.78, build);
@@ -510,10 +541,19 @@ function scene(m, plan, random, height, snow) {
       }
     } else front(rocks);
   } else if (water.has(land)) {
-    if (!landmark) back(() => boat(m));
-    right(() => reeds(m));
+    if (!landmark)
+      back((x, z) => {
+        const rock = t => {
+          const phase = swell(x, z, t);
+          // The keel stays in the water. Pitch follows the slope of a wave.
+          return { y: 0.065 * (Math.sin(phase) - 1), pitch: 0.056 * Math.cos(phase), roll: 0.074 * Math.sin(1.3 * t) };
+        };
+        m.animate([0, 0, 0], rock, () => boat(m));
+      });
+    const bank = (x, z) => m.animate([0, 0, 0], t => ({ roll: 0.093 * Math.sin(swell(x, z, t)) }), () => reeds(m));
+    right(bank);
     left(rocks);
-    front(() => reeds(m));
+    front(bank);
   } else if (land === 'desert' || land === 'underwater') {
     const coral = land === 'underwater';
     if (!landmark) back(() => boulder(m, 1.88, coral ? slate : 0xbf6939, coral ? 0x6bb2a0 : 0xffc972));
