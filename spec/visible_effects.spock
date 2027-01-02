@@ -1,0 +1,164 @@
+// One player's view of Char.Appearance. The server may send the same
+// report twice, or send only a prefix of a long list. Between any two
+// reports a source can disappear, another can start, or the character
+// can leave. A missing effect in a partial list proves no change.
+//
+// Source: readAppearance in runner/web/appearance.js and activeEffects,
+// effectChanges and effectLayers in runner/web/effects.js. The driver
+// delivers complete GMCP messages to Panels and observes those functions.
+// A source here is one visible fact, not an item or who cast the spell.
+// Left out: why the game sets a condition (flags.spock), when a spell
+// expires (effects.spock), and the drawings of individual triangles.
+
+type Source =
+    | FireFlag
+    | FireSpell
+    | PoisonFlag
+    | RageFlag
+    | RageSkill
+
+type Name =
+    | Fire
+    | Poison
+    | Rage
+
+type Report =
+    | Missing
+    | Partial
+    | Full
+
+const TOGETHER: Bool;
+const RESPECT_MORE: Bool;
+
+fn name(source: Source) -> Name {
+    match source {
+        FireFlag => Fire,
+        FireSpell => Fire,
+        PoisonFlag => Poison,
+        RageFlag => Rage,
+        RageSkill => Rage,
+    }
+}
+
+struct Effects {
+    // All are replaced by a single delivery, or cleared at once.
+    report: Report,
+    sources: Set<Source>,
+    shown: Set<Name>,
+    labels: Nat,
+    layers: Set<Name>,
+    began: Set<Name>,
+    ended: Set<Name>,
+}
+
+impl Effects {
+    fn missing() -> Effects {
+        Effects {
+            report: Missing,
+            sources: {},
+            shown: {},
+            labels: 0,
+            layers: {},
+            began: {},
+            ended: {},
+        }
+    }
+
+    action init() -> Effects {
+        Effects::missing()
+    }
+
+    action replace(self, offered: Set<Source>, more: Bool) -> Effects {
+        let shown = {name(source) for source in offered};
+        let loses_poison = !TOGETHER && Fire in shown;
+        let certain = self.report != Missing && (!more || !RESPECT_MORE);
+        Effects {
+            report: if more { Partial } else { Full },
+            sources: offered,
+            shown,
+            labels: shown.len(),
+            layers: if loses_poison { shown - {Poison} } else { shown },
+            began: if self.report == Full { shown - self.shown } else { {} },
+            ended: if certain { self.shown - shown } else { {} },
+        }
+    }
+
+    action clear(self) -> Effects {
+        require self.report != Missing;
+        Effects::missing()
+    }
+
+    action next(self) -> Effects {
+        any {
+            any input in {FireFlag, FireSpell, PoisonFlag, RageFlag, RageSkill}.subsets(),
+            more: Bool { self.replace(input, more), },
+            self.clear(),
+        }
+    }
+
+    fn each_effect_once(self) -> Bool {
+        self.shown == {name(s) for s in self.sources}
+        && self.labels == self.shown.len()
+        && self.layers == self.shown
+    }
+
+    fn changes_have_evidence(self, next: Effects) -> Bool {
+        next.report == Missing || self.report == Missing ==> next.began == {} && next.ended == {}
+    }
+
+    fn only_a_full_list_proves_absence(self, next: Effects) -> Bool {
+        (next.report != Full ==> next.ended == {}) && (self.report != Full ==> next.began == {})
+    }
+
+    fn every_known_change_is_seen(self, next: Effects) -> Bool {
+        (self.report == Full && next.report != Missing ==> next.began == next.shown - self.shown)
+        && (next.report == Full && self.report != Missing ==> next.ended == self.shown - next.shown)
+    }
+}
+
+model visible_effects {
+    const TOGETHER = true;
+    const RESPECT_MORE = true;
+    init = Effects::init;
+    next = Effects::next;
+    invariants = [Effects::each_effect_once];
+    step_properties = [
+        Effects::changes_have_evidence,
+        Effects::only_a_full_list_proves_absence,
+        Effects::every_known_change_is_seen,
+    ];
+}
+
+// The first renderer drew only fire if the player was poisoned too.
+model original_one_aura {
+    ..visible_effects;
+    const TOGETHER = false;
+    expect = invariant(Effects::each_effect_once);
+}
+
+model bug_missing_means_expired {
+    ..visible_effects;
+    const RESPECT_MORE = false;
+    expect = step_property(Effects::only_a_full_list_proves_absence);
+}
+
+test page_effects {
+    model = visible_effects;
+    mode = drive;
+    runtime = node;
+    entry = "runner/tests/effects-driver.mjs";
+    seeds = 32;
+    steps = 50;
+}
+
+test page_drops_poison {
+    ..page_effects;
+    args = ["--only-fire"];
+    expect = diverges;
+}
+
+test page_claims_expiry {
+    ..page_effects;
+    args = ["--assume-complete"];
+    expect = diverges;
+}

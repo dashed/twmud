@@ -2479,6 +2479,10 @@ walk	live	page.test.mjs	an appearance replaces all gear and spells or clears the
 walk	live	page.test.mjs	each of the nineteen equipment slots has one label and only a bounded name	ok	any
 client	live	page.test.mjs	one visible effect keeps each reported source and rejects malformed reports	ok	any
 client	live	page.test.mjs	only known changes to active effects can be announced	ok	any
+client	model	spec/visible_effects.spock	visible_effects	ok	any
+client	model	spec/visible_effects.spock	original_one_aura	invariant(Effects::each_effect_once)	any
+client	model	spec/visible_effects.spock	bug_missing_means_expired	step_property(Effects::only_a_full_list_proves_absence)	any
+client	trace	suite	effects::specs::the_page_keeps_only_the_reported_effects	ok	any
 walk	live	page.test.mjs	visible equipment changes the figure and an unidentified slot gives nothing away	ok	any
 walk	live	page.test.mjs	effects reach the figure and a long list does not multiply the geometry	ok	any
 walk	live	page.test.mjs	the miniature in the room wears the current outfit without storing it on the map	ok	any

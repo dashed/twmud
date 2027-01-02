@@ -1,4 +1,4 @@
-//! `spec/flags.spock` and `spec/effects.spock` against both servers.
+//! Character effects on both servers and the effects shown by the page.
 
 use super::steps::program;
 use crate::spock_test;
@@ -29,4 +29,18 @@ fn both_do_what_the_specs_say() {
             &["effects", "ending", "added"],
         ),
     ]);
+}
+
+/// Spock sends reports through the browser's own reader, including overlapping
+/// sources and lists cut short, and checks that neither flaw can go unnoticed.
+#[test]
+fn the_page_keeps_only_the_reported_effects() {
+    const DRIVER: &str = "runner/tests/effects-driver.mjs";
+    spock_test("spec/visible_effects.spock")
+        .driver(DRIVER, conformance::repo().join(DRIVER))
+        .gives(&[
+            agrees("page_effects"),
+            differs("page_drops_poison", "Effects::replace", &["layers"]),
+            differs("page_claims_expiry", "Effects::replace", &["ended"]),
+        ]);
 }
