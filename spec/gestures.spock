@@ -2,6 +2,9 @@
 // movement only on release, lose capture, or replace the room under a press.
 // The driver observes captures, pending inspections and actual map callbacks.
 // Pan distances, pinch scale and which room to walk to belong to the map.
+//
+// Driven in neither server: `walk::only_a_press_activates_a_room` drives
+// the browser listeners that decide whether a press can issue a command.
 type Pointer =
     | Mouse
     | Thumb

@@ -9,6 +9,10 @@
 // A source here is one visible fact, not an item or who cast the spell.
 // Left out: why the game sets a condition (flags.spock), when a spell
 // expires (effects.spock), and the drawings of individual triangles.
+//
+// Driven in neither server: `effects::specs::the_page_keeps_only_the_reported_effects`
+// drives the browser's interpretation of the reports. The game drivers
+// in `spec/effects.spock` check the effects that produce those reports.
 
 type Source =
     | FireFlag
