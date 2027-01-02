@@ -1100,6 +1100,9 @@ test('each of the nineteen equipment slots has one label and only a bounded name
   const report = readAppearance(all);
   assert.equal(Object.keys(report.gear).length, 19);
   assert.deepEqual(Object.keys(report.gear), slots.map(([key]) => key));
+  const labels = slots.map(([, title]) => title);
+  assert.equal(new Set(labels).size, 19);
+  assert.deepEqual(labels.slice(3, 5), ['Neck [3]', 'Neck [4]']);
   assert.equal(report.gear.head, item);
   assert.equal(report.gear.weapon, item);
   for (const equipment of [false, [], { 0: 0 }, { '-1': item }, { 19: null }, { '06': item }, { 2: item + 'a' }]) {

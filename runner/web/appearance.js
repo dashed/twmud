@@ -1,7 +1,8 @@
 import { activeEffects } from './effects.js';
 
 // The order of the numbered slots printed by equipment. The keys are
-// private to the drawings. The labels also distinguish the paired slots.
+// private to the drawings. Disambiguate repeated labels by the number
+// used by remove, even when only the second slot is occupied.
 export const slots = [
   ['light', 'Light'], ['rightRing', 'Right finger'], ['leftRing', 'Left finger'],
   ['neck', 'Neck'], ['pendant', 'Neck'], ['body', 'Body'], ['head', 'Head'],
@@ -9,7 +10,10 @@ export const slots = [
   ['shield', 'Shield'], ['cloak', 'About body'], ['waist', 'Waist'],
   ['rightWrist', 'Right wrist'], ['leftWrist', 'Left wrist'], ['weapon', 'Wielded'],
   ['held', 'Held'], ['loaded', 'Loaded'],
-];
+].map(([key, title], number, all) => {
+  const repeated = all.some(([, other], i) => i !== number && other === title);
+  return [key, repeated ? `${title} [${number}]` : title];
+});
 
 function name(text) {
   return text.replace(/\$C[a-z]/gi, '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').trim();

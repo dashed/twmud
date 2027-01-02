@@ -196,7 +196,9 @@ Choose **your name** at the top to turn your character around and
 see your equipment and active effects, even with the map hidden.
 The same figure stands in the 3D room. Try `wear helmet` with the
 starting mining helmet, then `remove helmet`. The lamp comes and goes
-as you play. Drag or use the arrow keys to turn, pinch to zoom, and
+as you play. The two neck slots show their numbers from `equipment`.
+Use `remove 4` to take off the item in **Neck [4]**.
+Drag or use the arrow keys to turn, pinch to zoom, and
 choose the middle button to reset the view.
 
 The figure illustrates the names the game reports. A silver sword
