@@ -991,6 +991,7 @@ export class MapView {
     };
     this.cancelGesture = gestures(svg, {
       enabled,
+      focusTarget: this.container,
       hit: roomAt,
       activate: (room, mouse) => (mouse ? this.onPick : this.onDetails)(Number(room.dataset.num)),
       drag: (dx, dy) => this.pan(dx, dy),

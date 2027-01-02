@@ -10,7 +10,7 @@ const holdDelay = 500;
 
 // The surface owns the browser's capture. The returned cancellation also
 // revokes any delayed inspection, for example when leaving the game.
-export function gestures(surface, { enabled = () => true, drag, pinch, settle, hit, activate }) {
+export function gestures(surface, { enabled = () => true, focusTarget = surface, drag, pinch, settle, hit, activate }) {
   let state = idle;
   function disarm() {
     clearTimeout(state.timer);
@@ -47,6 +47,12 @@ export function gestures(surface, { enabled = () => true, drag, pinch, settle, h
         for (const event of ['keydown', 'click', 'wheel', 'visibilitychange']) {
           page.addEventListener(event, cancel, { capture: true, passive: true, signal });
         }
+        // A mouse press may focus the map. A touch may leave focus
+        // where it was. In either case moving focus away revokes the press.
+        focusTarget.addEventListener('blur', cancel, { signal });
+        page.addEventListener('focusin', () => {
+          if (page.activeElement !== focusTarget) cancel();
+        }, { capture: true, signal });
         page.defaultView?.addEventListener('blur', cancel, { signal });
       }
       if (target && !mouse) {

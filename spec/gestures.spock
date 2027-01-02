@@ -19,6 +19,7 @@ type Input =
     | Lost
     | Abort
     | Hold
+    | Focus
     | Clear
 
 type Signal =
@@ -102,6 +103,16 @@ impl Gesture {
         }
     }
 
+    // The press can focus the map itself. Moving focus away cuts off
+    // activation, even if it returns before release. A drag cannot activate.
+    action focus(self, inside: Bool) -> Gesture {
+        if inside || self.navigated {
+            Self { ..self, input: Focus, sent: [] }
+        } else {
+            Gesture { held: {}, navigated: false, waiting: false, input: Focus, sent: [] }
+        }
+    }
+
     action clear(self) -> Gesture {
         Gesture {
             held: {},
@@ -119,6 +130,7 @@ impl Gesture {
                 any small: Bool { self.motion(p, small), },
                 any end in {Up, Far, Replaced, Lost, Abort} { self.release(p, end), },
             },
+            any inside: Bool { self.focus(inside), },
             self.hold(),
             self.clear(),
         }
@@ -183,5 +195,11 @@ test page_ignores_release_motion {
 test page_leaks_inspection {
     ..page_gestures;
     args = ["--leak-timer"];
+    expect = diverges;
+}
+
+test page_ignores_focus {
+    ..page_gestures;
+    args = ["--ignore-focus"];
     expect = diverges;
 }

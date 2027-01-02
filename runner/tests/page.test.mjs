@@ -1517,6 +1517,13 @@ test('a map press cannot resume after another view or input takes over', t => {
     () => document.dispatchEvent(new Event('keydown')),
     () => document.dispatchEvent(new Event('click')),
     () => document.dispatchEvent(new Event('wheel')),
+    () => map.container.dispatchEvent(new Event('blur')),
+    () => {
+      document.activeElement = new EventTarget();
+      document.dispatchEvent(new Event('focusin'));
+      document.activeElement = map.container;
+      document.dispatchEvent(new Event('focusin'));
+    },
     () => document.dispatchEvent(new Event('visibilitychange')),
     () => document.defaultView.dispatchEvent(new Event('blur')),
   ]) {
@@ -1529,6 +1536,9 @@ test('a map press cannot resume after another view or input takes over', t => {
     }
   }
   emit('pointerdown', 'mouse');
+  // The initial pointerdown can itself focus the map.
+  document.activeElement = map.container;
+  document.dispatchEvent(new Event('focusin'));
   emit('pointerup', 'mouse');
   assert.deepEqual(lines, ['east']);
 });

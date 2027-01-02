@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline';
 import { gestures } from '../web/gestures.js';
 
 const ignoreRelease = process.argv.includes('--ignore-release');
+const ignoreFocus = process.argv.includes('--ignore-focus');
 const leakTimer = process.argv.includes('--leak-timer');
 const pointers = ['Mouse', 'Thumb', 'Finger'];
 const held = new Set(), timers = new Set();
@@ -19,6 +20,7 @@ function reset() {
   held.clear();
   timers.clear();
   surface = Object.assign(new EventTarget(), {
+    ownerDocument: new EventTarget(),
     setPointerCapture: id => held.add(id),
     hasPointerCapture: id => held.has(id),
     releasePointerCapture: id => held.delete(id),
@@ -54,6 +56,12 @@ const actions = {
       timers.delete(fire);
       fire();
     }
+  },
+  focus(inside) {
+    input = 'Focus';
+    const page = surface.ownerDocument;
+    page.activeElement = inside ? surface : null;
+    if (!ignoreFocus || !held.has(0)) page.dispatchEvent(new Event('focusin'));
   },
   clear() { input = 'Clear'; cancel(); },
 };

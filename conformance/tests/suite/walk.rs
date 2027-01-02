@@ -16,6 +16,7 @@ fn only_a_press_activates_a_room() {
             agrees("page_gestures"),
             differs("page_ignores_release_motion", "Gesture::release", &["sent"]),
             differs("page_leaks_inspection", "Gesture::clear", &["waiting"]),
+            differs("page_ignores_focus", "Gesture::focus", &["held"]),
         ]);
 }
 
