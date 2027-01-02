@@ -662,6 +662,20 @@ test('a walk ends when a room on its way is marked as dangerous', (t) => {
   walker.marked();
 });
 
+test('a malformed room cannot teach a destination to the last exit', () => {
+  for (const num of [-1, 1e7, 0.5, '8', undefined]) {
+    const atlas = new Atlas();
+    const trail = new Trail(() => 0);
+    const origin = atlas.enter(info(2, { n: {} }), null);
+    trail.typed('north');
+    const { room, way } = enter(atlas, 2, info(num, {}), trail);
+    assert.equal(room, null);
+    assert.equal(way, null);
+    assert.deepEqual(origin.exits.n, {});
+    assert.equal(atlas.rooms.size, 1);
+  }
+});
+
 test('lines typed ahead are not taken for a ride', () => {
   const atlas = new Atlas();
   atlas.enter(info(5, { e: { to: 2 } }), null);
@@ -799,7 +813,8 @@ test('losing sight clears the scene but the player can still inspect their outfi
   const { visit, map, sheet, scene, walker, send, identify, arrive, dress } = visiting(t);
   identify();
   for (const report of ['{', 'null', '{"num":null}', '{"num":null,"name":"Maze","exits":{}}',
-    '{"num":1}', '{"num":1,"name":"Field","exits":[]}', '{"name":"Field","num":1}']) {
+    '{"num":1}', '{"num":1,"name":"Field","exits":[]}', '{"name":"Field","num":1}',
+    '{"num":-1,"name":"Field","exits":{}}', '{"num":1e7,"name":"Field","exits":{}}']) {
     arrive();
     assert.ok(visit.walk(2));
     visit.toggleRoom();

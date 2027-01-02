@@ -2476,6 +2476,7 @@ walk	live	page.test.mjs	a way is found when it is clear what led there	ok	any
 walk	live	page.test.mjs	a room that only leads out is out of reach, until a recall leads there	ok	any
 walk	live	page.test.mjs	a recall is one line to one room, and is stored	ok	any
 walk	live	page.test.mjs	a walk ends when a room on its way is marked as dangerous	ok	any
+walk	live	page.test.mjs	a malformed room cannot teach a destination to the last exit	ok	any
 walk	live	page.test.mjs	lines typed ahead are not taken for a ride	ok	any
 walk	live	page.test.mjs	a displaced exit leaves by its door, stays between rooms and reads the same in reverse	ok	any
 walk	live	page.test.mjs	map styles share the same places, routes, marks and view	ok	any

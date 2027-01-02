@@ -76,16 +76,11 @@ export class Visit {
     this.#present();
   }
 
-  arrive(info) {
+  arrive(report) {
     if (!this.#live) return;
     const { map, walker, trail, onArrival } = this.#page;
     const { atlas, room: before } = this.#live;
-    // A malformed report gives us no more authority than darkness.
-    if (typeof info?.name !== 'string' || !info.name.trim()
-        || !info.exits || typeof info.exits !== 'object' || Array.isArray(info.exits)) info = null;
-    const { room, way } = info
-      ? enter(atlas, before?.num ?? null, info, trail, walker.active)
-      : { room: null, way: null };
+    const { info, room, way } = enter(atlas, before?.num ?? null, report, trail, walker.active);
     this.#live.room = room;
     map.show(atlas, room, info?.sky);
     this.#present();
