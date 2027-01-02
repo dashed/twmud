@@ -541,5 +541,5 @@ export function buildRoom(plan) {
   edges(m, plan, random);
   scene(m, plan, random, height, snow);
   traveler(m, water.has(plan.land) ? 0.12 : 0.066, plan.appearance);
-  return new Model(m, lighting(plan));
+  return new Model(m, lighting(plan), { compact: true });
 }

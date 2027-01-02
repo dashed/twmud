@@ -737,6 +737,10 @@ body {
   #layers:has(#map-level:not(:empty)) { padding: 0; }
   #map-level { display: none; }
 }
+@container (height < 310px) and (width < 460px) {
+  .map[inert] + .map-tools #room-view .back { display: none; }
+  .map[inert] + .map-tools #room-view { padding-inline: 8px; }
+}
 @container (width < 315px) {
   .map-tools { left: 8px; right: 8px; gap: 5px; }
   #room-view .cube { display: none; }

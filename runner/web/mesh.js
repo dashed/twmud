@@ -160,12 +160,37 @@ function shade({ a, b, c, paint }, lamps, sun, ambient, key) {
   return [...channels, ...channels.map((v, i) => v + base[i] * lit * key[i])];
 }
 
+// In a short viewport a low, wide room can fill more of the screen.
+// Measure the highest and lowest vertices in concentric bands once.
+// Using the outer radius of each band fits every turn of the camera,
+// so the model keeps its size when a corner turns towards the player.
+function fitHeight(faces, [cx, cy, cz], span) {
+  const rise = [];
+  function include([x, y, z]) {
+    const r = Math.ceil(8 * Math.hypot(x - cx, z - cz));
+    rise[r] = Math.max(rise[r] ?? 0, Math.abs(y - cy));
+  }
+  for (const { a, b, c } of faces) {
+    include(a);
+    include(b);
+    include(c);
+  }
+  return tilt => {
+    const s = Math.abs(Math.sin(tilt)), c = Math.abs(Math.cos(tilt));
+    let half = 0;
+    rise.forEach((y, r) => { half = Math.max(half, y * c + r / 8 * s); });
+    // Leave a margin at each edge and cap the extra magnification at 25%.
+    return Math.max(span / 1.25, 2 * half * 1.05);
+  };
+}
+
 export class Model {
-  constructor(mesh, { azimuth, elevation, ambient, key }, { target = [0, 0.86, 0], span = 11.6 } = {}) {
+  constructor(mesh, { azimuth, elevation, ambient, key }, { target = [0, 0.86, 0], span = 11.6, compact = false } = {}) {
     this.target = target;
     this.span = span;
     this.shadowScale = shadowSize / (span * 1.21);
     this.faces = mesh.faces;
+    this.heightAt = compact ? fitHeight(this.faces, target, span) : () => span;
     this.sun = axes(azimuth, elevation);
     this.colours = this.faces.map(face => shade(face, mesh.lights, this.sun[2], ambient, key));
     this.shadow = new Float32Array(shadowSize * shadowSize);
@@ -176,7 +201,7 @@ export class Model {
   // keeps a triangle from casting a shadow on its own surface.
   draw({ width, height, data }, { yaw, tilt, zoom }) {
     const camera = axes(yaw, tilt);
-    const scale = Math.min(width, height) * zoom / this.span;
+    const scale = Math.min(width / this.span, height / this.heightAt(tilt)) * zoom;
     if (this.depth?.length !== width * height) {
       this.depth = new Float32Array(width * height);
       this.visible = new Uint32Array(width * height);

@@ -887,6 +887,17 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
     model.draw(pixels, view);
     const visible = pixels.data.filter((a, i) => i % 4 === 3 && a);
     assert.ok(visible.length > 1500 && visible.length < 8100, plan.land);
+    const wide = frame(181, 95);
+    model.draw(wide, view);
+    const count = wide.data.filter((a, i) => i % 4 === 3 && a).length;
+    assert.ok(count > visible.length * 1.15, plan.land + ' uses the space beside the room');
+    for (const tilt of [0.12, camera.tilt, 1, Math.PI / 2]) {
+      model.draw(wide, { ...view, tilt });
+      for (const row of [0, wide.height - 1]) {
+        const edge = wide.data.subarray(4 * row * wide.width, 4 * (row + 1) * wide.width);
+        assert.ok(!edge.some(Boolean), plan.land + ' fits at ' + tilt);
+      }
+    }
     return pixels.data;
   };
   const lands = ['inside', 'city', 'field', 'forest', 'hills', 'mountain', 'water', 'river', 'air', 'underwater',
