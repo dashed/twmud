@@ -1136,6 +1136,9 @@ player who goes on changing, and may promise this and no more:
   `Sec-Fetch-Site`, navigation, local token, and proxy user header, with refutation controls for
   missing origin and unauthenticated local WebSocket access. `runner::web` gates every response and
   game session behind private `Admitted` / `AdmittedGame` witnesses enforced by `web-through-admit`.
+  Each event stream and command also has to match the original proxy identity or prove the local
+  key. The server serializes the writer check, ordinal claim and command handoff with replacement.
+  A resume never sends saved player input.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
   server starts, its first hour ends when the date changes. That the date is then the one that a restart

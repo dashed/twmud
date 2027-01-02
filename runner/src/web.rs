@@ -1,8 +1,9 @@
 //! `tw web`: play in a browser, with a map.
 //!
 //! A small web server, on 127.0.0.1 unless told otherwise, serves the page, whose files are built into `tw`
-//! (`runner/web/`), and joins each WebSocket from the page to a telnet connection to the
-//! game. That connection takes GMCP (compat/0063-gmcp.patch), so the page learns where the
+//! (`runner/web/`). Server-Sent Events carry game messages, with one POST per input. A
+//! reload can take over a game for one minute after the old stream detaches. Older pages
+//! use a WebSocket. Both share the telnet protocol and GMCP (compat/0063-gmcp.patch), so the page learns where the
 //! player is and how they are, and draws the map.
 //!
 //! Whoever can talk to the game port can play, and with `tw serve --no-passwords` play any
@@ -12,11 +13,10 @@
 //! - every request must name this server in `Host` (`127.0.0.1:PORT` or `localhost:PORT`),
 //!   which a page that points its own name at 127.0.0.1 (DNS rebinding) cannot do;
 //! - a request that says where it comes from (`Origin`, `Sec-Fetch-Site`) must come from
-//!   this server's own page, and the WebSocket must say so: browsers always send `Origin`
-//!   with one;
-//! - the WebSocket must carry the token that `tw web` prints in the address, compared in
+//!   this server's own page, and each game request must give its `Origin`;
+//! - each game request must carry the token that `tw web` prints in the address, compared in
 //!   constant time. The page reads it from the address's fragment, which browsers never
-//!   send to a server, and passes it on when it opens the WebSocket.
+//!   send to a server, and sends it in a request header for the stream and commands.
 //!
 //! With `--public-url` it is for others instead, behind a proxy that holds that https
 //! address and signs people in ([`Guard::Proxied`]). The proxy decides who may play, so there
@@ -37,6 +37,10 @@
 //!   echoes what is typed (a password follows) and `E1` it stops, `X` the game connection
 //!   has ended, and why;
 //! - from the page: `L` a line to send to the game, `G` a GMCP message to send.
+
+mod history;
+mod lease;
+mod stream;
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -138,12 +142,11 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     difference == 0
 }
 
-/// Why a request was refused.
 /// Witness that an ordinary request passed [`Guard::admit`].
 #[derive(Debug, PartialEq, Eq)]
 struct Admitted;
 
-/// Witness that a WebSocket game request passed [`Guard::admit_game`].
+/// Witness that a game request passed [`Guard::admit_game`].
 #[derive(Debug, PartialEq, Eq)]
 struct AdmittedGame<'h>(Option<&'h str>);
 
@@ -264,13 +267,17 @@ impl Guard {
         self.admit(head).map(|()| Admitted)
     }
 
-    /// The WebSocket to the game: also its `Origin`, which browsers always send, and the
+    /// A game request must give its `Origin`, which browsers always send, and the
     /// token or the name of who signed in. Returns that name, for the log.
     fn admit_game<'h>(&self, head: &'h Head) -> std::result::Result<Option<&'h str>, Refusal> {
         let (credentials, user) = match self {
             Guard::Local { token, .. } => (
                 policy::GameCredentials {
-                    token_matches: head.query_value("k").is_some_and(|given| token.is(given)),
+                    token_matches: match head.path.as_str() {
+                        "/ws" => head.query_value("k"),
+                        _ => head.only("x-tw-key").flatten(),
+                    }
+                    .is_some_and(|given| token.is(given)),
                     has_user: false,
                 },
                 None,
@@ -309,7 +316,7 @@ impl Guard {
         };
         format!(
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
-             connect-src {connect}; base-uri 'none'; \
+             connect-src 'self' {connect}; base-uri 'none'; \
              form-action 'none'; frame-ancestors 'none'"
         )
     }
@@ -513,10 +520,14 @@ const ASSETS: &[Asset] = &[
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        204 => "No Content",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        409 => "Conflict",
+        410 => "Gone",
+        413 => "Content Too Large",
         426 => "Upgrade Required",
         431 => "Request Header Fields Too Large",
         _ => "Service Unavailable",
@@ -535,12 +546,12 @@ fn respond_admitted(
     respond(stream, guard, status, kind, body);
 }
 
-fn respond(stream: &mut TcpStream, guard: &Guard, status: u16, kind: &str, body: &[u8]) {
+/// Shared by complete responses and the close-delimited event stream.
+fn headers(guard: &Guard, status: u16, kind: &str, length: Option<usize>) -> String {
     let mut head = format!(
         "HTTP/1.1 {status} {}\r\n\
          Content-Type: {kind}\r\n\
-         Content-Length: {}\r\n\
-         Cache-Control: no-store\r\n\
+         Cache-Control: no-store, no-transform\r\n\
          X-Content-Type-Options: nosniff\r\n\
          Referrer-Policy: no-referrer\r\n\
          X-Frame-Options: DENY\r\n\
@@ -549,13 +560,23 @@ fn respond(stream: &mut TcpStream, guard: &Guard, status: u16, kind: &str, body:
          Content-Security-Policy: {}\r\n\
          Connection: close\r\n",
         reason(status),
-        body.len(),
         guard.policy(),
     );
+    match length {
+        Some(n) if status != 204 => {
+            let _ = write!(head, "Content-Length: {n}\r\n");
+        }
+        None => head += "X-Accel-Buffering: no\r\n",
+        _ => {}
+    }
     if status == 405 {
         head += "Allow: GET\r\n";
     }
-    head += "\r\n";
+    head + "\r\n"
+}
+
+fn respond(stream: &mut TcpStream, guard: &Guard, status: u16, kind: &str, body: &[u8]) {
+    let head = headers(guard, status, kind, Some(body.len()));
     let _ = stream
         .write_all(head.as_bytes())
         .and_then(|()| stream.write_all(body))
@@ -598,6 +619,7 @@ struct Server {
     guard: Guard,
     game: SocketAddrV4,
     games: Arc<AtomicUsize>,
+    streams: stream::Streams,
 }
 
 impl Server {
@@ -615,6 +637,18 @@ impl Server {
         let Ok(admitted) = self.guard.admit_request(&head) else {
             return refuse(&mut stream, &self.guard, 403, "Refused");
         };
+        if head.method == "POST" && matches!(head.path.as_str(), "/events" | "/command") {
+            let Ok(game) = self.guard.admit_game_witness(&head) else {
+                return refuse(&mut stream, &self.guard, 403, "Refused");
+            };
+            return match stream::serve(self, &mut stream, &head, rest, game) {
+                Ok(stream::Reply::Streaming) => (),
+                Ok(stream::Reply::Accepted) => {
+                    respond_admitted(&mut stream, &self.guard, 204, "text/plain", b"", admitted)
+                }
+                Err(code) => refuse(&mut stream, &self.guard, code, reason(code)),
+            };
+        }
         if head.method != "GET" {
             return refuse(&mut stream, &self.guard, 405, "Only GET");
         }
@@ -887,6 +921,7 @@ pub fn run(port: u16, game_port: u16, public: Option<Public>) -> Result<ExitCode
         },
         game: SocketAddrV4::new(Ipv4Addr::LOCALHOST, game_port),
         games: Arc::new(AtomicUsize::new(0)),
+        streams: stream::Streams::default(),
     });
     let connections = Arc::new(AtomicUsize::new(0));
 
@@ -1288,9 +1323,9 @@ mod tests {
         assert!(policy.contains("script-src 'self';"));
         assert!(!policy.contains("unsafe"));
         assert!(policy.contains("frame-ancestors 'none'"));
-        assert!(policy.contains("connect-src ws://127.0.0.1:6552 ws://localhost:6552;"));
+        assert!(policy.contains("connect-src 'self' ws://127.0.0.1:6552 ws://localhost:6552;"));
         let public = proxied().policy();
-        assert!(public.contains("connect-src wss://mud.example.org;"));
+        assert!(public.contains("connect-src 'self' wss://mud.example.org;"));
         assert_eq!(
             public.replace("wss://mud.example.org", ""),
             policy.replace("ws://127.0.0.1:6552 ws://localhost:6552", "")
