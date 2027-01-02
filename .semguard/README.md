@@ -10,7 +10,7 @@ can say it: mostly "only this module may do that". If a type can say it, let the
 | `lib/twmud.dl` | what the rules share: what ships, what runs, what only tests and proofs build |
 | `planted/RULE/PATH` | mistakes that the rule must notice, and what it must leave alone. It goes to the end of `PATH` in a copy of the project; a line that has to be reported ends with `//~ RULE` |
 | `baseline.json` | what was there before its rule, each a debt. The list only gets shorter |
-| `../semguard.toml` | what is read, and which ready-made rules are on |
+| `../semguard.toml` | what is read, and which ready-made rules are on. The root `tsconfig.json` enables the JavaScript reader for the browser modules |
 | `cpp/` | the same for the C++ server with all patches: [cpp/README.md](cpp/README.md) |
 
 [ASSURANCE.md](../ASSURANCE.md) says which guarantee each rule belongs to, and what no rule sees.

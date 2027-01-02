@@ -1,0 +1,11 @@
+% The style catalogue alone joins map projections, ground painters and
+% tokens. A new style must not need its own navigation or storage path.
+paint("paintTiles"). paint("relief").
+art("runner/web/styles.js"). art("runner/web/tabletop.js"). art("runner/web/scenery.js").
+play("runner/web/app.js"). play("runner/web/map.js"). play("runner/web/panels.js"). play("runner/web/walk.js").
+bad(File, Line) :- ts:import(File, _, "runner/web/tabletop.js", _, Line),
+  startsWith(File, "runner/web/"), File != "runner/web/styles.js".
+bad(File, Line) :- ts:import(File, _, "runner/web/scenery.js", Name, Line),
+  startsWith(File, "runner/web/"), paint(Name), File != "runner/web/styles.js".
+bad(File, Line) :- ts:import(File, _, Target, _, Line), art(File), play(Target).
+bad(File, Line)

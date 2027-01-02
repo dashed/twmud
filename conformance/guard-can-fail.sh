@@ -18,7 +18,8 @@ if [[ ${1:-} == --cpp ]]; then
   check() { conformance/guard-cpp.sh "$work/src"; }
 else
   rules=.semguard
-  git ls-files -z -- '*.rs' '*.toml' '*.spock' Cargo.lock .semguard conformance/guard.sh |
+  git ls-files -z -- '*.rs' '*.toml' '*.spock' 'runner/web/*.js' 'runner/tests/*.mjs' \
+      tsconfig.json Cargo.lock .semguard conformance/guard.sh |
     xargs -0 cp --parents -t "$work"
   rm -r "$work/.semguard/planted" "$work/.semguard/cpp"
   check() { "$work/conformance/guard.sh"; }
@@ -29,7 +30,7 @@ fi
   mkdir -p "$(dirname "$work/$path")"
   cat "$rules/planted/$file" >> "$work/$path"
 done
-expected=$(cd "$work" && grep -rnoE '//~ [a-z/-]+$' --include='*.rs' --include='*.spock' --include='*.c' . |
+expected=$(cd "$work" && grep -rnoE '//~ [a-z/-]+$' --include='*.rs' --include='*.spock' --include='*.c' --include='*.js' . |
   sed -E 's#^\./([^:]+:[0-9]+)://~ #\1 #')
 found=$( (check || true) | sed -nE 's/^([^ ]+) +(error|warning)\[([a-z/-]+)\].*/\1 \3/p')
 if ! diff <(sort <<< "$expected") <(sort <<< "$found"); then

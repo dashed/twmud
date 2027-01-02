@@ -1,8 +1,8 @@
-# Rules about the shape of the server in Rust that neither a type nor clippy can say: `.semguard/rules`.
+# Ownership rules for Rust and the browser. The root tsconfig.json selects the JS modules.
 # `conformance/guard.sh` checks them, and `conformance/guard-can-fail.sh` shows that each can fail.
 
 [files]
-exclude = ["src/**", "lib/**", "compat/**", "target/**", "run/**", "sandbox/**", "runner/web/**",
+exclude = ["src/**", "lib/**", "compat/**", "target/**", "run/**", "sandbox/**",
   ".semguard/planted/**", ".semguard/cpp/**"]
 
 [rules]
