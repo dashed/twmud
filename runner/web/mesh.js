@@ -1,0 +1,209 @@
+// Orthographic miniatures, +Y up, north along -Z. A room has a few
+// thousand flat faces. Drawing those faces into an ImageData keeps the
+// view available on phones and web views without a WebGL context.
+// Only a change of room, camera, size or light costs another frame.
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [
+  a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0],
+];
+const unit = a => {
+  const size = Math.hypot(...a) || 1;
+  return [a[0] / size, a[1] / size, a[2] / size];
+};
+const ring = (count, at) => Array.from({ length: count }, (_, i) => at(2 * Math.PI * i / count));
+const identity = p => p;
+
+// All solids take their base at y, except a round stone which takes its
+// centre. Negative paint gives things like a candle their own light.
+export class Mesh {
+  faces = [];
+  lights = [];
+  point = identity;
+  wall = null;
+
+  // A local coordinate frame for a whole object, including its lights.
+  at(x, y, z, turn, build) {
+    const parent = this.point;
+    const c = Math.cos(turn), s = Math.sin(turn);
+    this.point = ([u, v, w]) => parent([x + c * u - s * w, y + v, z + s * u + c * w]);
+    build();
+    this.point = parent;
+  }
+
+  light(x, y, z, radius, colour) {
+    this.lights.push({ at: this.point([x, y, z]), reach: radius * radius, colour });
+  }
+
+  triangle(a, b, c, paint) {
+    this.faces.push({ a: this.point(a), b: this.point(b), c: this.point(c), paint, wall: this.wall });
+  }
+
+  quad(a, b, c, d, paint) {
+    this.triangle(a, b, c, paint);
+    this.triangle(a, c, d, paint);
+  }
+
+  // Two convex rings with corresponding vertices, clockwise from above.
+  solid(base, top, paint, lid = paint) {
+    for (let i = 0; i < base.length; i++) {
+      const j = (i + 1) % base.length;
+      this.quad(base[i], top[i], top[j], base[j], paint);
+      if (i > 0 && j !== 0) {
+        this.triangle(base[0], base[i], base[j], paint);
+        this.triangle(top[0], top[j], top[i], lid);
+      }
+    }
+  }
+
+  box(x, y, z, width, height, depth, paint, lid) {
+    const w = width / 2, d = depth / 2;
+    const corners = h => [[x - w, h, z - d], [x + w, h, z - d], [x + w, h, z + d], [x - w, h, z + d]];
+    this.solid(corners(y), corners(y + height), paint, lid);
+  }
+
+  round(x, y, z, radius, top, height, paint, sides = 8, lid) {
+    const circle = (r, h) => ring(sides, a => [x + r * Math.cos(a), h, z + r * Math.sin(a)]);
+    this.solid(circle(radius, y), circle(top, y + height), paint, lid);
+  }
+
+  stone(x, y, z, width, height, depth, paint, sides = 7) {
+    const rim = (r, h, turn) => ring(sides, a =>
+      [x + width * r * Math.cos(a + turn), y + h * height, z + depth * r * Math.sin(a + turn)]);
+    this.solid(rim(0.61, -0.82, 0), rim(1, 0, 0.18), paint);
+    this.solid(rim(1, 0, 0.18), rim(0.57, 0.87, 0.4), paint);
+  }
+
+  beam(from, to, radius, paint, sides = 5) {
+    const axis = unit(sub(to, from));
+    const u = unit(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1]));
+    const v = cross(u, axis);
+    const end = p => ring(sides, a => p.map((c, i) => c + radius * (u[i] * Math.cos(a) + v[i] * Math.sin(a))));
+    this.solid(end(from), end(to), paint);
+  }
+}
+
+// Orthonormal rows of the camera. The last row points back to the eye.
+// Looking from the sun uses exactly the same projection and depth test.
+function axes(yaw, tilt) {
+  const x = Math.sin(yaw), z = Math.cos(yaw);
+  const c = Math.cos(tilt), s = Math.sin(tilt);
+  return [[z, 0, -x], [s * x, -c, s * z], [c * x, s, c * z]];
+}
+
+const target = [0, 0.86, 0];
+const shadowSize = 512;
+const shadowScale = shadowSize / 14;
+
+// A depth buffer for a fixed light or for the player's camera. Pixel
+// centres are integral. Each scan line includes its left edge only.
+function project(faces, axes, width, height, scale, depth, visible) {
+  depth.fill(-Infinity);
+  const [right, down, eye] = axes;
+  const cx = (width - 1) / 2 - dot(target, right) * scale;
+  const cy = (height - 1) / 2 - dot(target, down) * scale;
+  for (let i = 0; i < faces.length; i++) {
+    const { a, b, c, wall } = faces[i];
+    // Lift off the near walls of the cutaway as the viewer turns it.
+    if (visible && wall && dot(wall, eye) > 0.04) continue;
+    const ax = cx + dot(a, right) * scale, ay = cy + dot(a, down) * scale;
+    const bx = cx + dot(b, right) * scale, by = cy + dot(b, down) * scale;
+    const cx1 = cx + dot(c, right) * scale, cy1 = cy + dot(c, down) * scale;
+    const area = (bx - ax) * (cy1 - ay) - (by - ay) * (cx1 - ax);
+    if (area >= -1e-7) continue;
+    const az = dot(a, eye), bz = dot(b, eye), cz = dot(c, eye);
+    const dx = ((bz - az) * (cy1 - ay) - (cz - az) * (by - ay)) / area;
+    const dy = ((bx - ax) * (cz - az) - (cx1 - ax) * (bz - az)) / area;
+    let x0 = ax, y0 = ay, x1 = bx, y1 = by, x2 = cx1, y2 = cy1;
+    if (y0 > y1) { [x0, x1] = [x1, x0]; [y0, y1] = [y1, y0]; }
+    if (y1 > y2) { [x1, x2] = [x2, x1]; [y1, y2] = [y2, y1]; }
+    if (y0 > y1) { [x0, x1] = [x1, x0]; [y0, y1] = [y1, y0]; }
+    const long = (x2 - x0) / (y2 - y0);
+    const upper = (x1 - x0) / (y1 - y0);
+    const lower = (x2 - x1) / (y2 - y1);
+    const end = Math.min(height, Math.ceil(y2));
+    for (let y = Math.max(0, Math.ceil(y0)); y < end; y++) {
+      const p = x0 + (y - y0) * long;
+      const q = y < y1 ? x0 + (y - y0) * upper : x1 + (y - y1) * lower;
+      const left = Math.max(0, Math.ceil(Math.min(p, q)));
+      const stop = y * width + Math.min(width, Math.ceil(Math.max(p, q)));
+      let z = az + (left - ax) * dx + (y - ay) * dy;
+      for (let k = y * width + left; k < stop; k++, z += dx) {
+        if (z <= depth[k]) continue;
+        depth[k] = z;
+        if (visible) visible[k] = i;
+      }
+    }
+  }
+}
+
+function rgb(paint) {
+  return [paint >> 16 & 255, paint >> 8 & 255, paint & 255];
+}
+
+// Bake flat shading and the lamp light into a pair of swatches per face.
+// The second swatch is used in direct sunlight.
+function shade({ a, b, c, paint }, lamps, sun, ambient, key) {
+  const base = rgb(Math.abs(paint));
+  if (paint < 0) return [...base, ...base];
+  const normal = unit(cross(sub(b, a), sub(c, a)));
+  const centre = a.map((n, i) => (n + b[i] + c[i]) / 3);
+  const sky = 0.78 + normal[1] * 0.22;
+  const lit = Math.max(0, dot(normal, sun));
+  const channels = base.map((n, i) => n * ambient[i] * sky);
+  for (const { at, reach, colour } of lamps) {
+    const delta = sub(at, centre);
+    const d = dot(delta, delta);
+    if (d >= reach) continue;
+    const power = (1 - d / reach) ** 2 * (0.18 + Math.max(0, dot(normal, unit(delta))));
+    for (let i = 0; i < 3; i++) channels[i] += (base[i] + 40) * power * colour[i];
+  }
+  return [...channels, ...channels.map((v, i) => v + base[i] * lit * key[i])];
+}
+
+export class Model {
+  constructor(mesh, { azimuth, elevation, ambient, key }) {
+    this.faces = mesh.faces;
+    this.sun = axes(azimuth, elevation);
+    this.colours = this.faces.map(face => shade(face, mesh.lights, this.sun[2], ambient, key));
+    this.shadow = new Float32Array(shadowSize * shadowSize);
+    project(this.faces, this.sun, shadowSize, shadowSize, shadowScale, this.shadow);
+  }
+
+  // Reproject visible pixels into the light's view. The slight bias
+  // keeps a triangle from casting a shadow on its own surface.
+  draw({ width, height, data }, { yaw, tilt, zoom }) {
+    const camera = axes(yaw, tilt);
+    const scale = Math.min(width / 11.6, height / 11.6) * zoom;
+    if (this.depth?.length !== width * height) {
+      this.depth = new Float32Array(width * height);
+      this.visible = new Uint32Array(width * height);
+    }
+    const { depth, visible, shadow } = this;
+    data.fill(0);
+    project(this.faces, camera, width, height, scale, depth, visible);
+    const [u, v, w] = this.sun.map(axis => camera.map(c => dot(c, axis)));
+    const tx = dot(target, camera[0]), ty = dot(target, camera[1]);
+    const mid = (shadowSize - 1) / 2;
+    const su = mid - dot(target, this.sun[0]) * shadowScale;
+    const sv = mid - dot(target, this.sun[1]) * shadowScale;
+    for (let row = 0, k = 0; row < height; row++) {
+      const y = ty + (row - (height - 1) / 2) / scale;
+      for (let column = 0; column < width; column++, k++) {
+        const z = depth[k];
+        if (z === -Infinity) continue;
+        const x = tx + (column - (width - 1) / 2) / scale;
+        const i = Math.round(su + shadowScale * (x * u[0] + y * u[1] + z * u[2]));
+        const j = Math.round(sv + shadowScale * (x * v[0] + y * v[1] + z * v[2]));
+        const d = x * w[0] + y * w[1] + z * w[2];
+        const shade = i >= 0 && j >= 0 && i < shadowSize && j < shadowSize && shadow[j * shadowSize + i] > d + 0.05;
+        const colours = this.colours[visible[k]], start = shade ? 0 : 3;
+        data[4 * k] = colours[start];
+        data[4 * k + 1] = colours[start + 1];
+        data[4 * k + 2] = colours[start + 2];
+        data[4 * k + 3] = 255;
+      }
+    }
+  }
+}

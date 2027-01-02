@@ -87,6 +87,22 @@
     </div>
 
     <div class="stage">
+      <div class="diorama" id="diorama" hidden>
+        <canvas id="room-model" class="miniature-view" tabindex="0" role="application" aria-roledescription="3D room" aria-label="Current room" aria-describedby="place-exits room-hint"></canvas>
+        <p id="room-hint" class="visually-hidden">Illustration of the current room. Drag or use arrow keys to rotate and tilt. Plus and minus zoom. C resets the camera.</p>
+        <button type="button" class="map-button compass" id="north" title="Face north" aria-label="Face north">
+          <span aria-hidden="true">N</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 6 21l6-4 6 4z" fill="currentColor"/></svg>
+        </button>
+        <div class="turns float">
+          <button type="button" class="map-button" id="turn-left" aria-label="Rotate left" title="Rotate left">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-5 5 5 5M3 11h12a5 5 0 0 1 0 10"/></svg>
+          </button>
+          <button type="button" class="map-button" id="turn-right" aria-label="Rotate right" title="Rotate right">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 6 5 5-5 5m5-5H9a5 5 0 0 0 0 10"/></svg>
+          </button>
+        </div>
+      </div>
       <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Visited rooms. Arrow keys pan, plus and minus zoom, Page Up and Page Down change level, C centres on you. Use Map options to inspect a room.">
         <svg class="map-svg" id="map-svg" aria-hidden="true">
           <defs>
@@ -298,6 +314,11 @@
         <button type="button" class="map-button float" id="layers" aria-label="Map options" title="Map options" aria-haspopup="dialog" aria-controls="options">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
           <span id="map-level"></span>
+        </button>
+        <button type="button" class="map-button float" id="room-view" aria-label="View current room in 3D" title="View current room in 3D" aria-controls="diorama" hidden>
+          <svg class="cube" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>
+          <svg class="back" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          <span>3D</span>
         </button>
         <div class="zoom float">
           <button type="button" class="map-button" id="zoom-out" aria-label="Zoom out" title="Zoom out">

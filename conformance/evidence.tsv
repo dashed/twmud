@@ -2470,6 +2470,10 @@ walk	live	page.test.mjs	lines typed ahead are not taken for a ride	ok	any
 walk	live	page.test.mjs	a displaced exit leaves by its door, stays between rooms and reads the same in reverse	ok	any
 walk	live	page.test.mjs	map styles share the same places, routes, marks and view	ok	any
 walk	live	page.test.mjs	only the current outdoor room has live weather and a change takes no step	ok	any
+walk	live	page.test.mjs	a miniature uses just this room and its visible thresholds	ok	any
+walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any
+walk	live	page.test.mjs	each landscape builds a bounded solid and daylight changes the same scene	ok	any
+walk	live	page.test.mjs	a moving camera limits pixels and closing a miniature cancels a pending frame	ok	any
 walk	live	page.test.mjs	tabletop bends both axes and keeps compass order and separate targets	ok	any
 walk	live	page.test.mjs	tabletop preserves a panned view and draws doors and marks on the same roads	ok	any
 walk	live	page.test.mjs	relief models resolve locally even when many rooms repeat the same tile	ok	any

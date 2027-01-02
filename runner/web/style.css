@@ -437,7 +437,7 @@ body {
   container-type: size;
   isolation: isolate;
 }
-.map {
+.map, .diorama {
   isolation: isolate;
   position: absolute;
   inset: 0;
@@ -461,7 +461,7 @@ body {
 /* An engraving at the foot of the map, behind the explored tiles. Crop just
    inside each panel to avoid a seam at fractional sizes. Both sheets are
    two columns of panoramas, with four rows of landscapes or three of terrain. */
-.map:not(.plain) {
+:is(.map, .diorama):not(.plain) {
   background:
     linear-gradient(var(--sun, transparent), transparent 76%),
     linear-gradient(var(--cloud, transparent), transparent),
@@ -469,17 +469,17 @@ body {
     radial-gradient(circle, color-mix(in srgb, var(--ink) 12%, transparent) 0.6px, transparent 0.9px) center / 18px 18px,
     var(--map-bg);
 }
-.map[data-light="dawn"] { --sun: #f9b25238; }
-.map[data-light="day"] { --sun: #f1d08019; }
-.map[data-light="dusk"] { --sun: #c0706644; }
-.map[data-light="night"] { --sun: #344f923d; }
-.map:is([data-weather="rain"], [data-weather="cloudy"]) { --cloud: #566a8024; }
-.map:is([data-weather="storm"], [data-weather="blizzard"]) { --cloud: #5b58864a; }
+:is(.map, .diorama)[data-light="dawn"] { --sun: #f9b25238; }
+:is(.map, .diorama)[data-light="day"] { --sun: #f1d08019; }
+:is(.map, .diorama)[data-light="dusk"] { --sun: #c0706644; }
+:is(.map, .diorama)[data-light="night"] { --sun: #344f923d; }
+:is(.map, .diorama):is([data-weather="rain"], [data-weather="cloudy"]) { --cloud: #566a8024; }
+:is(.map, .diorama):is([data-weather="storm"], [data-weather="blizzard"]) { --cloud: #5b58864a; }
 
 /* A single moving layer behind the rooms, never a timer per drop. */
-.map:is([data-weather="rain"], [data-weather="storm"]) { --drop: 0.9px 5px; }
-.map:is([data-weather="snow"], [data-weather="blizzard"]) { --drop: 1.8px 1.8px; }
-.map:not(.plain):is([data-weather="rain"], [data-weather="storm"], [data-weather="snow"], [data-weather="blizzard"])::after {
+:is(.map, .diorama):is([data-weather="rain"], [data-weather="storm"]) { --drop: 0.9px 5px; }
+:is(.map, .diorama):is([data-weather="snow"], [data-weather="blizzard"]) { --drop: 1.8px 1.8px; }
+:is(.map, .diorama):not(.plain):is([data-weather="rain"], [data-weather="storm"], [data-weather="snow"], [data-weather="blizzard"])::after {
   content: "";
   position: absolute;
   inset: -128px 0;
@@ -495,11 +495,11 @@ body {
   background-size: 85px 128px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .map:not(.plain)[data-weather]::after { animation: falling 1.7s linear infinite; }
-  .map:not(.plain):is([data-weather="snow"], [data-weather="blizzard"])::after { animation-duration: 6s; }
+  :is(.map, .diorama):not(.plain)[data-weather]::after { animation: falling 1.7s linear infinite; }
+  :is(.map, .diorama):not(.plain):is([data-weather="snow"], [data-weather="blizzard"])::after { animation-duration: 6s; }
 }
 @keyframes falling { to { transform: translateY(128px); } }
-.map:not(.plain, [data-scene="plain"])::before {
+:is(.map, .diorama):not(.plain, [data-scene="plain"])::before {
   content: "";
   position: absolute;
   left: 50%;
@@ -518,7 +518,7 @@ body {
   pointer-events: none;
 }
 @container (height < 310px) {
-  .map:not(.plain, [data-scene="plain"])::before { opacity: 0.24; bottom: -8%; }
+  :is(.map, .diorama):not(.plain, [data-scene="plain"])::before { opacity: 0.24; bottom: -8%; }
 }
 [data-scene="city"] { --ink: light-dark(#906637, #c0aa82); }
 [data-scene="forest"] { --col: 100%; --ink: light-dark(#427349, #88bb88); }
@@ -528,7 +528,7 @@ body {
 [data-scene="desert"] { --col: 100%; --row: 66.667%; --ink: light-dark(#b3651f, #f8b965); }
 [data-scene="ruins"] { --row: 100%; --ink: light-dark(#9e5734, #de9f7b); }
 [data-scene="sky"] { --col: 100%; --row: 100%; --ink: light-dark(#6b4c91, #d2b1ef); }
-.map:is([data-scene="inside"], [data-scene="field"], [data-scene="hills"], [data-scene="river"], [data-scene="underwater"], [data-scene="air"]) {
+:is(.map, .diorama):is([data-scene="inside"], [data-scene="field"], [data-scene="hills"], [data-scene="river"], [data-scene="underwater"], [data-scene="air"]) {
   --sheet: url("/terrain.webp");
   --sheet-height: 303%;
 }
@@ -727,6 +727,56 @@ body {
 .zoom::before { content: ""; height: 20px; width: 1px; background: var(--border); }
 #zoom-out { order: -1; }
 #centre { color: var(--accent-strong); }
+#room-view { padding-inline: 12px; }
+#room-view .back { display: none; }
+.map[inert] { visibility: hidden; }
+.map[inert] + .map-tools #room-view { margin-right: auto; }
+.map[inert] + .map-tools .cube { display: none; }
+.map[inert] + .map-tools #room-view .back { display: block; }
+@container (width < 400px) {
+  #layers:has(#map-level:not(:empty)) { padding: 0; }
+  #map-level { display: none; }
+}
+@container (width < 315px) {
+  .map-tools { left: 8px; right: 8px; gap: 5px; }
+  #room-view .cube { display: none; }
+}
+
+.miniature-view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  filter: drop-shadow(0 10px 12px light-dark(#38230f40, #0008));
+}
+.miniature-view:active { cursor: grabbing; }
+.miniature-view:focus-visible { outline-offset: -3px; }
+.diorama .miniature-view { height: calc(100% - 60px); }
+.diorama .compass, .diorama .turns {
+  position: absolute;
+  top: 12px;
+}
+.diorama .compass {
+  flex-direction: column;
+  gap: 2px;
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+  left: max(12px, env(safe-area-inset-left));
+}
+.diorama .turns { right: max(12px, env(safe-area-inset-right)); }
+@container (height < 382px) {
+  .diorama .miniature-view { height: 100%; }
+  .diorama .turns { display: none; }
+  .diorama .compass { top: 2px; left: 6px; }
+}
+@container (height < 134px) {
+  .diorama .compass { display: none; }
+}
 @media (hover: hover) {
   .map-button:enabled:hover { background: var(--surface-2); }
 }
@@ -911,7 +961,7 @@ body {
   #reconnect { white-space: nowrap; }
   .app:not(.expanded) .zoom { display: none; }
   .app:not(.expanded) .map-tools { inset: auto max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) 10px; }
-  .app:not(.expanded) .map.following + .map-tools #centre { display: none; }
+  .app:not(.expanded) .map.following:not([inert]) + .map-tools #centre { display: none; }
   .app:not(.expanded) .map.following + .map-tools #layers { padding: 0; }
   .app:not(.expanded) .map.following + .map-tools #map-level { display: none; }
   .sheet {

@@ -11,6 +11,9 @@ import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
 import { corners, describeSky, describeTerrain, landscape, landmark, readSky } from '../web/scenery.js';
 import { bendTrail, board } from '../web/tabletop.js';
+import { Mesh, Model } from '../web/mesh.js';
+import { Miniature, resolution } from '../web/miniature.js';
+import { buildRoom, roomPlan } from '../web/room.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
 
@@ -836,6 +839,115 @@ test('only the current outdoor room has live weather and a change takes no step'
   assert.equal(view.sky, null);
   assert.equal(view.container.dataset.weather, undefined);
   assert.equal(JSON.stringify(atlas), saved);
+});
+
+test('a miniature uses just this room and its visible thresholds', () => {
+  const sky = { light: 'dusk', weather: 'rain' };
+  const room = {
+    num: 25, name: 'Fountain Square', note: 'private', ways: [{ line: 'recall' }],
+    terrain: { type: 'city', outdoors: true },
+    exits: { n: { door: 'gate', to: 29 }, s: { to: 31 }, w: { closed: true }, u: {}, d: { closed: true } },
+  };
+  assert.deepEqual(roomPlan(room, sky), {
+    seed: 25, land: 'city', feature: 'fountain', sky,
+    exits: ['open', null, 'path', 'closed', 'path', 'closed'],
+  });
+  assert.equal(roomPlan(null, sky), null);
+  assert.equal(roomPlan({ ...room, num: null }, sky), null);
+});
+
+const frame = (width = 95, height = width) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
+const camera = { yaw: 0.5, tilt: 0.64, zoom: 1 };
+
+test('the nearer face wins in either order and turns reveal what was behind it', () => {
+  for (const order of [[1, -1], [-1, 1]]) {
+    const mesh = new Mesh();
+    for (const z of order) mesh.box(0, 0, z, 2, 2, 0.1, z === 1 ? -0xff0000 : -0x0000ff);
+    const model = new Model(mesh, { azimuth: 0, elevation: 1, ambient: [0, 0, 0], key: [0, 0, 0] });
+    const pixels = frame(101);
+    const centre = 4 * (50 * 101 + 50);
+    for (const [yaw, colour] of [[0, [255, 0, 0]], [Math.PI, [0, 0, 255]], [0, [255, 0, 0]]]) {
+      model.draw(pixels, { yaw, tilt: 0, zoom: 1 });
+      assert.deepEqual([...pixels.data.slice(centre, centre + 4)], [...colour, 255]);
+    }
+    model.draw(pixels, { yaw: Math.PI / 2, tilt: 0, zoom: 1 });
+    assert.deepEqual([...pixels.data.slice(centre, centre + 4)], [0, 0, 0, 0], 'no old face left behind');
+  }
+});
+
+test('each landscape builds a bounded solid and daylight changes the same scene', () => {
+  const exits = { n: {}, e: { door: 'gate', closed: true }, w: {}, s: {}, u: {}, d: {} };
+  const day = { light: 'day', weather: 'clear' };
+  const render = (plan, view) => {
+    const model = buildRoom(plan);
+    assert.ok(model.faces.length < 12000);
+    const pixels = frame();
+    model.draw(pixels, view);
+    const visible = pixels.data.filter((a, i) => i % 4 === 3 && a);
+    assert.ok(visible.length > 1500 && visible.length < 8100, plan.land);
+    return pixels.data;
+  };
+  const lands = ['inside', 'city', 'field', 'forest', 'hills', 'mountain', 'water', 'river', 'air', 'underwater',
+    'desert', 'sky', 'cave', 'ruins', 'plain'];
+  const plans = lands.map((land, i) => roomPlan({
+    num: i, exits, name: ['The Inn', 'The Market', 'A Gate', 'A Temple', 'A Fountain', 'A Portal'][i] ?? land,
+    terrain: i < 12 ? { type: land, outdoors: i !== 0 } : null,
+  }, day));
+  assert.deepEqual(plans.map(plan => plan.land), lands);
+  for (const plan of plans) render(plan, camera);
+  const plan = plans[4];
+  const initial = render(plan, camera);
+  assert.notDeepEqual(render({ ...plan, sky: { ...day, light: 'night' } }, camera), initial);
+  assert.notDeepEqual(render({ ...plan, sky: { ...day, weather: 'snow' } }, camera), initial);
+  assert.notDeepEqual(render({ ...plan, seed: 3001 }, camera), initial);
+  assert.notDeepEqual(render(plan, { ...camera, yaw: -1 }), initial);
+  assert.deepEqual(render(plan, camera), initial);
+});
+
+test('a moving camera limits pixels and closing a miniature cancels a pending frame', (t) => {
+  for (const w of [120, 375, 1220, 8000]) for (const h of [90, 768, 2160]) for (const moving of [true, false]) {
+    const { width, height } = resolution(w, h, 3, moving);
+    assert.ok(width * height <= (moving ? 180000 : 1350000));
+    assert.ok(width <= 2560 && height <= 2560);
+  }
+  let pending = null, builds = 0, draws = 0;
+  const stubs = {
+    window: { devicePixelRatio: 1 }, ResizeObserver: class { observe() {} },
+    requestAnimationFrame: draw => { assert.equal(pending, null); pending = draw; return 42; },
+    cancelAnimationFrame: id => { if (id === 42) pending = null; },
+  };
+  for (const [key, stub] of Object.entries(stubs)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    globalThis[key] = stub;
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+  const canvas = Object.assign(new EventTarget(), {
+    clientWidth: 100, clientHeight: 100,
+    getContext: () => ({ createImageData: frame, putImageData() {} }),
+    setPointerCapture() {}, hasPointerCapture() { return false; },
+  });
+  const flush = () => { const draw = pending; pending = null; draw(); };
+  const view = new Miniature(canvas, camera);
+  const build = () => { builds++; return { draw() { draws++; } }; };
+  view.show({ seed: 1 }, build);
+  view.show({ seed: 1 }, build);
+  flush();
+  view.show({ seed: 1 }, build);
+  assert.equal(pending, null);
+  const key = key => canvas.dispatchEvent(Object.assign(new Event('keydown'), { key }));
+  key('ArrowRight');
+  key('+');
+  flush();
+  assert.ok(view.camera.yaw > camera.yaw && view.camera.zoom > 1);
+  assert.equal(builds, 1);
+  key('Home');
+  assert.deepEqual(view.camera, camera);
+  view.show({ seed: 2 }, build);
+  view.clear();
+  assert.equal(pending, null);
+  assert.equal(view.model, null);
+  assert.equal(canvas.width, 0);
+  assert.deepEqual([builds, draws], [1, 2]);
 });
 
 test('tabletop bends both axes and keeps compass order and separate targets', () => {

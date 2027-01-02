@@ -33,7 +33,7 @@
 // CHARACTERS_MAX characters (the longest unplayed goes). What is read back is checked like
 // anything else from outside.
 
-import { defineScenery, describeTerrain, landscape, landmark, paintTiles, readSky, readTerrain, relief } from './scenery.js';
+import { defineScenery, describeTerrain, landscape, landmark, paintTiles, readSky, readTerrain, relief, showSky } from './scenery.js';
 import { board, bendTrail, paintBoard, trail } from './tabletop.js';
 
 export const ROOMS_MAX = 3000;
@@ -763,13 +763,7 @@ export class MapView {
     this.bounds = null;
     const atlas = this.atlas;
     const on = (room) => room && room.part === this.part && room.z === this.level;
-    if (this.sky && on(this.here)) {
-      this.container.dataset.light = this.sky.light;
-      this.container.dataset.weather = this.sky.weather;
-    } else {
-      delete this.container.dataset.light;
-      delete this.container.dataset.weather;
-    }
+    showSky(this.container, on(this.here) ? this.sky : null);
     if (!atlas || this.part === null) {
       delete this.container.dataset.scene;
       return;

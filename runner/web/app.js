@@ -7,7 +7,9 @@
 import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
-import { describeSky, describeTerrain } from './scenery.js';
+import { describeSky, describeTerrain, showSky } from './scenery.js';
+import { Miniature } from './miniature.js';
+import { buildRoom, roomPlan } from './room.js';
 import { Trail, Walker } from './walk.js';
 import { Panels, describeExits, describeRoom, enter, meters } from './panels.js';
 
@@ -54,6 +56,10 @@ const ui = {
   detailsWays: $('details-ways'),
   detailsWalk: $('details-walk'),
   map: $('map'),
+  roomView: $('room-view'),
+  diorama: $('diorama'),
+  model: $('room-model'),
+  north: $('north'),
   expand: $('expand'),
   svg: $('map-svg'),
   mapEmpty: $('map-empty'),
@@ -132,9 +138,14 @@ if (viewport) {
 function expandMap(expanded) {
   ui.app.classList.toggle('expanded', expanded);
   ui.expand.setAttribute('aria-expanded', String(expanded));
-  ui.expand.title = expanded ? 'Done viewing map' : 'Expand map';
+  expandLabel();
+  (expanded ? activeView() : ui.expand).focus({ preventScroll: true });
+}
+function expandLabel() {
+  const name = ui.diorama.hidden ? 'map' : '3D room';
+  ui.expand.title = (ui.app.classList.contains('expanded') ? 'Done viewing ' : 'Expand ') + name;
   ui.expand.setAttribute('aria-label', ui.expand.title);
-  (expanded ? ui.map : ui.expand).focus({ preventScroll: true });
+  ui.expand.setAttribute('aria-controls', ui.diorama.hidden ? 'map' : 'diorama');
 }
 ui.expand.addEventListener('click', () => expandMap(!ui.app.classList.contains('expanded')));
 
@@ -166,6 +177,46 @@ const view = new MapView(ui.map, ui.svg, {
   onDetails: showDetails,
   onView: showPlace,
 });
+const roomView = new Miniature(ui.model, {
+  yaw: 0.5,
+  tilt: 0.64,
+  onTurn: ({ yaw, tilt }) => {
+    const angle = Math.atan2(Math.sin(yaw), Math.cos(yaw) * Math.sin(tilt));
+    ui.north.querySelector('svg').style.transform = 'rotate(' + angle + 'rad)';
+  },
+});
+const activeView = () => ui.diorama.hidden ? ui.map : ui.model;
+
+// Keep the atlas at the same size and position while the miniature covers
+// it. Losing sight of the room also discards its model and any pending drag.
+function showRoom(enabled) {
+  const plan = enabled && open ? roomPlan(here, view.sky) : null;
+  const switching = ui.diorama.hidden !== (plan === null);
+  const hadFocus = ui.diorama.contains(document.activeElement);
+  if (switching) {
+    ui.map.inert = !!plan;
+    ui.diorama.hidden = !plan;
+    ui.layers.hidden = !!plan;
+    ui.roomView.querySelector('span').textContent = plan ? 'Map' : '3D';
+    ui.roomView.title = plan ? 'Return to map' : 'View current room in 3D';
+    ui.roomView.setAttribute('aria-label', ui.roomView.title);
+    ui.centre.title = plan ? 'Reset camera' : 'Back to your character';
+    ui.centre.setAttribute('aria-label', ui.centre.title);
+    expandLabel();
+  }
+  if (plan) {
+    ui.diorama.dataset.scene = plan.land;
+    showSky(ui.diorama, plan.sky);
+    ui.model.setAttribute('aria-label', here.name + ' in 3D');
+    roomView.show(plan, buildRoom);
+  } else if (switching) {
+    roomView.clear();
+    delete ui.diorama.dataset.scene;
+    showSky(ui.diorama, null);
+    ui.model.setAttribute('aria-label', 'Current room');
+  }
+  if (switching && (plan || hadFocus)) activeView().focus({ preventScroll: true });
+}
 const trail = new Trail();
 const walker = new Walker({
   send: (line) => send(line, true),
@@ -271,6 +322,8 @@ function showPlace() {
   ui.tools.hidden = !shown;
   ui.expand.hidden = !shown;
   ui.centre.disabled = !here;
+  ui.roomView.hidden = !here || !open || !roomView.context;
+  if (!ui.diorama.hidden) showRoom(!ui.roomView.hidden);
   const levels = shown && atlas.levels(view.part).length > 1;
   ui.level.textContent = !levels ? '' : view.level === 0 ? 'Level 0' : `Level ${view.level > 0 ? '+' : '−'}${Math.abs(view.level)}`;
   ui.layers.setAttribute('aria-label', levels ? `Map options, ${ui.level.textContent}` : 'Map options');
@@ -521,6 +574,8 @@ function connect() {
   socket.addEventListener('message', (event) => connected.receive(event.data));
   socket.addEventListener('close', () => {
     open = false;
+    showRoom(false);
+    ui.roomView.hidden = true;
     walker.stop('');
     if (saveTimer) save();
     setEcho(true);
@@ -587,6 +642,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (walker.active) walker.stop('Stopped walking.');
   else if (!ui.options.open && !ui.details.open && ui.app.classList.contains('expanded')) expandMap(false);
+  else if (!ui.details.open && !ui.diorama.hidden && event.target !== ui.command) showRoom(false);
 });
 
 // Typing anywhere but in a field or the map goes to the command line.
@@ -594,13 +650,17 @@ document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
   if (ui.app.classList.contains('expanded') || ui.options.open || ui.details.open) return;
   const target = event.target;
-  if (target === ui.map || target.closest?.('input, textarea, button, select, a')) return;
+  if (target === activeView() || target.closest?.('input, textarea, button, select, a')) return;
   ui.command.focus();
 });
 
-ui.zoomIn.addEventListener('click', () => view.zoomBy(1));
-ui.zoomOut.addEventListener('click', () => view.zoomBy(-1));
-ui.centre.addEventListener('click', () => view.follow());
+ui.roomView.addEventListener('click', () => showRoom(ui.diorama.hidden));
+ui.north.addEventListener('click', () => roomView.turn(-roomView.camera.yaw));
+$('turn-left').addEventListener('click', () => roomView.turn(-Math.PI / 4));
+$('turn-right').addEventListener('click', () => roomView.turn(Math.PI / 4));
+ui.zoomIn.addEventListener('click', () => (ui.diorama.hidden ? view : roomView).zoomBy(1));
+ui.zoomOut.addEventListener('click', () => (ui.diorama.hidden ? view : roomView).zoomBy(-1));
+ui.centre.addEventListener('click', () => ui.diorama.hidden ? view.follow() : roomView.reset());
 ui.stop.addEventListener('click', () => walker.stop('Stopped walking.'));
 ui.layers.addEventListener('click', () => {
   ui.options.showModal();

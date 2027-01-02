@@ -25,6 +25,16 @@ export function describeSky(sky) {
   return sky ? title(sky.light) + ' · ' + title(sky.weather) : '';
 }
 
+export function showSky(container, sky) {
+  if (sky) {
+    container.dataset.light = sky.light;
+    container.dataset.weather = sky.weather;
+  } else {
+    delete container.dataset.light;
+    delete container.dataset.weather;
+  }
+}
+
 // Only observed ground gets a label. Older maps can still have scenery.
 export function describeTerrain(terrain) {
   if (!terrain) return '';

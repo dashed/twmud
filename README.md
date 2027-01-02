@@ -181,6 +181,17 @@ directions of the exits stay the same. Switching styles keeps your
 position and zoom. Rooms of another zone are green. Zoom in for signs
 at the ways into them.
 
+Choose **3D** to look around your current room. Drag to turn or tilt
+the miniature, pinch or scroll to zoom, and tap the compass to face
+north. The arrow keys, +, - and C also work when the room has focus.
+The crosshair resets the camera. **Map** returns to the same map view.
+
+The paths, stairs up and hatch down follow the exits you can see.
+Red bars mean closed doors. Terrain, light and weather come from the
+game when available. The shapes, buildings and furnishings illustrate
+the room. Turning the model never moves you. A room the map cannot
+place has no miniature.
+
 Small triangles in a room are exits up and down. A dashed, bent line is an
 exit that does not lead where its direction says, and an arrow one that does
 not lead back. A small circle at the end of an exit means it leads off this
