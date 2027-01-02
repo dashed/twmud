@@ -2465,6 +2465,11 @@ client	proof	lean	rules::web::replay_window_is_exact	proved	linux
 client	proof	lean	rules::web::rejecting_the_oldest_cursor_is_noticed	refuted(rules::web::replay_window_is_exact)	linux
 client	proof	lean	rules::web::web_admission_is_sound	proved	linux
 client	proof	lean	rules::web::admitting_unauthenticated_local_game_is_noticed	refuted(rules::web::web_admission_is_sound)	linux
+client	model	spec/browser_recovery.spock	browser_recovery	ok	any
+client	model	spec/browser_recovery.spock	bug_repeats_a_command	invariant(Recovery::no_repetition)	any
+client	model	spec/browser_recovery.spock	bug_old_conflict_closes_new_turn	step_property(Recovery::old_replies_do_nothing)	any
+client	model	spec/browser_recovery.spock	bug_retry_clock_never_runs	property(Recovery::resumes_or_ends)	any
+client	trace	suite	walk::the_page_recovers_without_repeating_input	ok	any
 client	live	gmcp	refused::a_client_that_refuses_gmcp_gets_what_it_got_before	ok	macos
 client	live	page.test.mjs	stream reads fragmented UTF-8, ends once and ignores an inherited game on fresh navigation	ok	any
 client	live	page.test.mjs	one ordered command at a time, no resend or stale completion on a new turn	ok	any
