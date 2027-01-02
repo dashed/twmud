@@ -136,6 +136,15 @@ impl Game {
             .unwrap();
         stream
     }
+
+    fn no_new_connection(&self) {
+        self.listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            self.listener.accept().unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        self.listener.set_nonblocking(false).unwrap();
+    }
 }
 
 /// Read from `stream` until `want` has arrived, and return everything read.
@@ -309,12 +318,7 @@ fn other_hosts_sites_origins_and_tokens_are_refused() {
     assert_eq!(status(&no_origin), 403);
 
     // None of these reached the game; the right one does.
-    game.listener.set_nonblocking(true).unwrap();
-    assert!(
-        game.listener.accept().is_err(),
-        "a refused socket reached the game"
-    );
-    game.listener.set_nonblocking(false).unwrap();
+    game.no_new_connection();
     let _socket = web.play();
     game.accept();
 }
@@ -514,9 +518,7 @@ fn behind_a_proxy_whoever_signed_in_plays_and_nobody_else() {
         403,
         "by the address of the machine"
     );
-    game.listener.set_nonblocking(true).unwrap();
-    assert!(game.listener.accept().is_err(), "a refused one got through");
-    game.listener.set_nonblocking(false).unwrap();
+    game.no_new_connection();
 
     let get = |path: &str| {
         web.request(&format!(
@@ -664,6 +666,7 @@ struct Events {
     turn: u64,
     last: u64,
     reset: bool,
+    echo: bool,
 }
 
 /// Both the HTTP head and each event end with a blank line. Never read
@@ -724,6 +727,12 @@ impl<'a> Posts<'a> {
                 .starts_with("text/event-stream")
         );
         assert!(header(&head, "Cache-Control").unwrap().contains("no-store"));
+        assert!(
+            header(&head, "Cache-Control")
+                .unwrap()
+                .contains("no-transform")
+        );
+        assert_eq!(header(&head, "X-Accel-Buffering"), Some("no"));
         assert_eq!(header(&head, "Content-Length"), None);
         assert_eq!(header(&head, "Transfer-Encoding"), None);
         let first = record(&mut reader).expect("no ready event");
@@ -752,11 +761,14 @@ impl<'a> Posts<'a> {
             turn,
             last: if reset { 0 } else { after.unwrap() },
             reset,
+            echo: ready["echo"].as_bool().unwrap(),
         })
     }
 
     fn start(&self) -> Events {
-        self.attach(None, 1, None).unwrap()
+        let fresh = self.attach(None, 1, None).unwrap();
+        assert!(fresh.echo);
+        fresh
     }
 
     fn command_request(&self, page: &Events, ordinal: u64, message: &str) -> String {
@@ -772,11 +784,8 @@ impl<'a> Posts<'a> {
     }
 
     fn command(&self, page: &Events, ordinal: u64, message: &str) -> u16 {
-        status(
-            &self
-                .web
-                .request(&self.command_request(page, ordinal, message)),
-        )
+        let request = self.command_request(page, ordinal, message);
+        status(&self.web.request(&request))
     }
 }
 
@@ -824,11 +833,16 @@ impl Events {
     /// A fresh GMCP packet marks the end of replay, so the test needn't
     /// guess how long to wait for an old panel or a duplicate echo.
     fn snapshot(&mut self, server: &mut TcpStream, echo: &str) -> String {
+        assert_eq!(self.echo, echo == "E1", "ready must restore the input mode");
+        let (text, other) = self.before(echo);
+        assert_eq!(other, ["S"]);
+        assert!(self.last > 0);
         let mark = format!("Core.Ping {}", self.turn);
         server.write_all(&gmcp(&mark)).unwrap();
-        let (text, mut other) = self.before(&format!("G{mark}"));
-        other.sort();
-        assert_eq!(other, [echo, "S"]);
+        assert_eq!(
+            self.before(&format!("G{mark}")),
+            (String::new(), Vec::new())
+        );
         text
     }
 }
@@ -871,9 +885,12 @@ fn a_refresh_keeps_the_game_and_echo_but_requests_fresh_panels() {
     assert_eq!(browser.command(&playing, 1, &format!("G{supports}")), 204);
     assert_eq!(read_until(&mut server, &gmcp(supports)), gmcp(supports));
 
+    game.no_new_connection();
     drop(server);
+    let last_id = playing.last;
     let last = playing.next().unwrap();
     assert!(last.starts_with('X') && last.contains("closed"), "{last}");
+    assert_eq!(playing.last, last_id);
     assert_eq!(playing.next(), None);
     assert_eq!(browser.attach(Some(&session), 4, None).err(), Some(410));
     assert_eq!(browser.command(&playing, 2, "Llook"), 410);
@@ -914,4 +931,104 @@ fn a_retained_event_id_replays_only_the_unseen_tail() {
     server.write_all(&gmcp("Room.Info 3")).unwrap();
     assert_eq!(resumed.before("GRoom.Info 3"), (String::new(), Vec::new()));
     assert!(resumed.last > last);
+}
+
+#[test]
+fn commands_commit_once_in_order_only_after_the_body_on_the_current_turn() {
+    let game = Game::new();
+    let web = Web::start(6613, game.port());
+    let browser = Posts::local(&web);
+    let mut first = browser.start();
+    let mut server = game.accept();
+    server.write_all(&[IAC, WILL, GMCP]).unwrap();
+    first.before("S");
+    read_until(&mut server, &[IAC, DO, GMCP]);
+
+    assert_eq!(browser.command(&first, 2, "Least"), 409);
+    assert_eq!(browser.command(&first, 1, "Lnorth"), 204);
+    assert_eq!(browser.command(&first, 1, "Lsouth"), 409);
+    let pending = browser.command_request(&first, 2, "Lwest");
+    let (begin, end) = pending.as_bytes().split_at(pending.len() - 2);
+    let mut late = web.connect();
+    late.write_all(begin).unwrap();
+
+    // A refresh while a command is still arriving. The previous request
+    // must recheck the turn before committing anything to the game.
+    let id = Some(first.session.as_str());
+    let current = browser.attach(id, 3, None).unwrap();
+    late.write_all(end).unwrap();
+    let reply = record(&mut BufReader::new(late)).unwrap();
+    assert_eq!(status(&reply), 409);
+    assert_eq!(browser.attach(id, 2, None).err(), Some(409));
+    assert_eq!(browser.attach(id, 3, None).err(), Some(409));
+    assert_eq!(browser.command(&first, 2, "Ldown"), 409);
+    assert!(first.next().is_some_and(|message| message.starts_with('X')));
+    assert_eq!(first.next(), None);
+
+    // Split the current turn's first command inside a UTF-8 character.
+    // It must reach the game once, in Latin-1, as a single line.
+    let say = browser.command_request(&current, 1, "Lsay café\r\nhere");
+    let (begin, end) = say.as_bytes().split_at(say.find('é').unwrap() + 1);
+    let mut wire = web.connect();
+    wire.write_all(begin).unwrap();
+    assert_eq!(browser.command(&current, 2, "Lup"), 409);
+    wire.write_all(end).unwrap();
+    let reply = record(&mut BufReader::new(wire)).unwrap();
+    assert_eq!(status(&reply), 204);
+    assert_eq!(browser.command(&current, 2, "Llook"), 204);
+    assert_eq!(
+        read_until(&mut server, b"look\r\n"),
+        b"north\r\nsay caf\xe9here\r\nlook\r\n"
+    );
+}
+
+#[test]
+fn local_streams_and_commands_both_require_the_page_origin_and_key() {
+    let game = Game::new();
+    let web = Web::start(6614, game.port());
+    let browser = Posts::local(&web);
+    let first = browser.start();
+    let mut server = game.accept();
+    for field in ["Origin:", "X-Tw-Key:"] {
+        let headers = browser
+            .headers
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with(field))
+            .collect();
+        let incomplete = Posts { web: &web, headers };
+        assert_eq!(incomplete.attach(None, 1, None).err(), Some(403), "{field}");
+        assert_eq!(incomplete.command(&first, 1, "Lwest"), 403, "{field}");
+    }
+    game.no_new_connection();
+    assert_eq!(browser.command(&first, 1, "Llook"), 204);
+    assert_eq!(read_until(&mut server, b"look\r\n"), b"look\r\n");
+}
+
+#[test]
+fn proxy_streams_and_commands_stay_with_the_signed_in_player() {
+    let game = Game::new();
+    let web = behind_a_proxy(6615, game.port());
+    let signed = |name| Posts {
+        web: &web,
+        headers: format!(
+            "Host: mud.example.org\r\nOrigin: https://mud.example.org\r\nX-Signed-In: {name}\r\n"
+        ),
+    };
+    let (a, b, guest) = (signed("alice"), signed("bob"), signed(""));
+    let first = a.start();
+    let mut first_game = game.accept();
+    let second = b.start();
+    let mut second_game = game.accept();
+    assert_ne!(first.session, second.session);
+    assert_eq!(guest.attach(None, 1, None).err(), Some(403));
+    assert_eq!(guest.command(&first, 1, "Lwest"), 403);
+    assert_eq!(b.attach(Some(&first.session), 2, None).err(), Some(410));
+    assert_eq!(b.command(&first, 1, "Least"), 410);
+
+    let resumed = a.attach(Some(&first.session), 2, None).unwrap();
+    game.no_new_connection();
+    assert_eq!(a.command(&resumed, 1, "Lnorth"), 204);
+    assert_eq!(b.command(&second, 1, "Lsouth"), 204);
+    assert_eq!(read_until(&mut first_game, b"north\r\n"), b"north\r\n");
+    assert_eq!(read_until(&mut second_game, b"south\r\n"), b"south\r\n");
 }
