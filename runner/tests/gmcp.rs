@@ -556,6 +556,132 @@ fn worn_effects_and_hidden_items_follow_the_equipment_command() {
     }
 }
 
+#[test]
+#[ignore = "builds and runs both real servers: cargo test -p tw --test gmcp -- --ignored"]
+fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
+    use savefile::record::Effect;
+    use tw::saves::Whole;
+
+    const MANY: &str = "Gmcrowded";
+    const LINES: usize = 161;
+    let _turn = walk_ports();
+    let check = |name: &str, binary| {
+        let mut runtime = Runtime::new(name, port(0));
+        runtime.binary = binary;
+        let first = runtime.serve(&["--no-passwords"]);
+        for name in [MORTAL, MANY] {
+            let mut player = Telnet::connect(runtime.port, false);
+            player.create(name);
+            player.leave();
+        }
+        first.stop();
+
+        // Login reads the save in reverse and drops spells whose last hour
+        // is over. Keep the fixture independent of spell success and timers.
+        let under = |name: &str, spells: Vec<Effect>| {
+            let path = runtime
+                .dir()
+                .join("lib/players.d/g")
+                .join(name.to_lowercase());
+            let mut save = Whole::read(fs::read(&path).unwrap())
+                .unwrap()
+                .save()
+                .clone();
+            save.character.effects.0 = spells;
+            fs::write(path, Whole::of(save).unwrap().bytes()).unwrap();
+        };
+        let active = |spell| Effect {
+            spell,
+            duration: 12,
+            ..Effect::default()
+        };
+        let meditate = Effect {
+            flags: 1 << 29,
+            ..active(131)
+        };
+        let expired = Effect {
+            duration: 0,
+            ..active(45)
+        };
+        under(
+            MORTAL,
+            vec![
+                active(1),
+                active(1),
+                meditate,
+                active(1),
+                active(1),
+                expired,
+            ],
+        );
+        under(
+            MANY,
+            [1, 45]
+                .into_iter()
+                .cycle()
+                .take(LINES)
+                .map(active)
+                .collect(),
+        );
+
+        let _server = runtime.serve(&["--no-passwords"]);
+        let mut player = Telnet::connect(runtime.port, true);
+        player.log_in(MORTAL);
+        let before = player.latest("Char.Appearance", |_| true);
+        let armor = json!({"name":"armor", "kind":"spell"});
+        let meditation = json!({"name":"meditate", "kind":"skill"});
+        assert_eq!(before["effects"], json!([armor, meditation, armor]));
+        assert_eq!(before["more"], false);
+        assert!(
+            before["states"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("MEDITATE"))
+        );
+        let text = player.command("affects");
+        assert!(
+            text.contains("Spell : 'armor'\nSkill : 'meditate'\nSpell : 'armor'\n"),
+            "{text}"
+        );
+        assert!(!text.contains("sneak"));
+
+        // Standing ends meditation and makes both runs of armor adjacent.
+        player.command("sit");
+        assert!(player.command("stand").contains("stop meditating"));
+        let after = player.latest("Char.Appearance", |v| v != &before);
+        assert_eq!(after["effects"], json!([armor]));
+        assert_eq!(after["more"], false);
+        assert!(
+            !after["states"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("MEDITATE"))
+        );
+        let text = player.command("affects");
+        assert_eq!(text.matches("Spell : 'armor'").count(), 1, "{text}");
+        assert!(!text.contains("meditate"));
+
+        // A second body gets a prefix of *whole* entries and a continuation
+        // indication. Both servers must cut the snapshot at the same place.
+        let mut other = Telnet::connect(runtime.port, true);
+        other.log_in(MANY);
+        let crowded = other.latest("Char.Appearance", |_| true);
+        let entries = crowded["effects"].as_array().unwrap();
+        assert_eq!(crowded["more"], true);
+        assert!((1..LINES).contains(&entries.len()));
+        assert!(crowded.to_string().len() + b"Char.Appearance ".len() < 4096);
+        let sneak = json!({"name":"sneak", "kind":"skill"});
+        for (i, entry) in entries.iter().enumerate() {
+            assert_eq!(entry, if i % 2 == 0 { &armor } else { &sneak });
+        }
+        crowded
+    };
+    assert_eq!(
+        check("effects-cpp", None),
+        check("effects-rust", Some(game_binary()))
+    );
+}
+
 fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
     let _turn = walk_ports();
     let mut runtime = Runtime::new(name, port(0));
