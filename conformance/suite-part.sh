@@ -25,18 +25,30 @@ mapfile -t tests < <(
 all=${#tests[@]}
 # A list that was not understood would leave tests out in silence.
 [ "$all" -gt 0 ] && [ "$all" = "$(grep -c . <<< "$listed")" ] || { echo "suite-part: what is this list?" >&2; exit 1; }
+from=$((all * (part - 1) / parts)) to=$((all * part / parts))
 # Many of the longer tests are at the end, especially the stories.
 # On four machines start the list within the stories, sharing them
 # between the first and last parts. Each name is still there once.
-start_at_stories() {
-  local LC_ALL=C first=0
+share_long_walks() {
+  local LC_ALL=C first=0 cut
   while ((first < all)) && [[ ${tests[first]} < stories::o ]]; do
     ((first += 1))
   done
   tests=("${tests[@]:first}" "${tests[@]:0:first}")
+
+  # The body walks restart real servers. When the first cut drifted
+  # past them, competing with boards and stories took them over a
+  # minute. Keep the cut before bodies within the first two parts.
+  for ((cut = 1; cut < all / 2; cut++)); do
+    [[ ${tests[cut]} == bodies::* ]] || continue
+    case $part in
+      1) to=$cut ;;
+      2) from=$cut ;;
+    esac
+    break
+  done
 }
-if ((parts == 4)); then start_at_stories; fi
-from=$((all * (part - 1) / parts)) to=$((all * part / parts))
+if ((parts == 4)); then share_long_walks; fi
 cargo run -q -p conformance --locked --bin servers
 # Build the ordinary Rust server and launcher before tests run, so the first test
 # that invokes `program::build` does not pay the non-`conformance` compile inside its minute budget.
