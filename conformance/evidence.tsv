@@ -2428,6 +2428,8 @@ client	live	gmcp	effect_lines_change_when_a_skill_ends_and_truncate_only_between
 client	live	web	a_game_is_played_through_the_websocket	ok	any
 client	live	web	a_port_that_browsers_refuse_is_refused	ok	any
 client	live	web	a_real_proxy_says_much_more_than_a_name	ok	any
+client	live	web	a_refresh_keeps_the_game_and_echo_but_requests_fresh_panels	ok	any
+client	live	web	a_retained_event_id_replays_only_the_unseen_tail	ok	any
 client	live	web	behind_a_proxy_whoever_signed_in_plays_and_nobody_else	ok	any
 client	live	web	messages_and_games_are_limited	ok	any
 client	live	web	other_hosts_sites_origins_and_tokens_are_refused	ok	any

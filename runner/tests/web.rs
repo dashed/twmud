@@ -1,5 +1,5 @@
-//! `tw web` end to end, between a WebSocket client and a stand-in for the game that speaks
-//! telnet and GMCP as the patched server does.
+//! `tw web` end to end, between a browser (WebSocket or event stream) and a stand-in
+//! for the game that speaks telnet and GMCP as the patched server does.
 
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -17,6 +17,7 @@ const IAC: u8 = 255;
 const WILL: u8 = 251;
 const WONT: u8 = 252;
 const DO: u8 = 253;
+const DONT: u8 = 254;
 const SB: u8 = 250;
 const SE: u8 = 240;
 const GMCP: u8 = 201;
@@ -53,13 +54,18 @@ impl Web {
         Web { child, port, token }
     }
 
-    /// Send a raw request and return the whole response.
-    fn request(&self, text: &str) -> String {
-        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+    fn connect(&self) -> TcpStream {
+        let stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
         // A request that is wrongly let through does not hang the test.
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
+        stream
+    }
+
+    /// Send a raw request and return the whole response.
+    fn request(&self, text: &str) -> String {
+        let mut stream = self.connect();
         stream.write_all(text.as_bytes()).unwrap();
         let mut response = Vec::new();
         stream.read_to_end(&mut response).unwrap();
@@ -81,10 +87,7 @@ impl Web {
         request
             .headers_mut()
             .insert("Origin", HeaderValue::from_str(origin).unwrap());
-        let stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
+        let stream = self.connect();
         match tungstenite::client(request, stream) {
             Ok((socket, _)) => Ok(socket),
             Err(tungstenite::HandshakeError::Failure(tungstenite::Error::Http(response))) => {
@@ -245,6 +248,10 @@ fn the_page_is_served_with_a_strict_policy() {
         }
         let policy = header(&response, "Content-Security-Policy").unwrap();
         assert!(policy.contains("script-src 'self';"), "{policy}");
+        let port = web.port;
+        assert!(policy.contains(&format!(
+            "connect-src 'self' ws://127.0.0.1:{port} ws://localhost:{port};"
+        )));
         assert!(!policy.contains("unsafe"), "{policy}");
         assert_eq!(header(&response, "X-Frame-Options"), Some("DENY"));
         assert_eq!(header(&response, "X-Content-Type-Options"), Some("nosniff"));
@@ -520,7 +527,7 @@ fn behind_a_proxy_whoever_signed_in_plays_and_nobody_else() {
     assert!(access.contains("export const keyed = false;"), "{access}");
     let page = get("/");
     let policy = header(&page, "Content-Security-Policy").unwrap();
-    assert!(policy.contains("connect-src wss://mud.example.org;"));
+    assert!(policy.contains("connect-src 'self' wss://mud.example.org;"));
 
     let mut page = open(host, origin, "alice").unwrap();
     let mut server = game.accept();
@@ -642,4 +649,269 @@ fn a_port_that_browsers_refuse_is_refused() {
         .unwrap();
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("browsers refuse"));
+}
+
+/// The same browser sends both kinds of POST. Its next attachment can
+/// overlap the old one, so keep the two response readers independent.
+struct Posts<'a> {
+    web: &'a Web,
+    headers: String,
+}
+
+struct Events {
+    reader: BufReader<TcpStream>,
+    session: String,
+    turn: u64,
+    last: u64,
+    reset: bool,
+}
+
+/// Both the HTTP head and each event end with a blank line. Never read
+/// the whole response into a string: the stream stays open during play.
+fn record(reader: &mut BufReader<TcpStream>) -> Option<String> {
+    let mut block = String::new();
+    loop {
+        if reader.read_line(&mut block).expect("tw web went quiet") == 0 {
+            assert!(block.is_empty(), "truncated record");
+            return None;
+        }
+        if block.ends_with("\r\n\r\n") || block.ends_with("\n\n") {
+            return Some(block);
+        }
+    }
+}
+
+impl<'a> Posts<'a> {
+    fn local(web: &'a Web) -> Self {
+        let headers = format!(
+            "Host: 127.0.0.1:{}\r\nOrigin: {}\r\nX-Tw-Key: {}\r\n",
+            web.port,
+            web.origin(),
+            web.token
+        );
+        Self { web, headers }
+    }
+
+    fn post(&self, path: &str, fields: &str, body: &str) -> String {
+        format!(
+            "POST {path} HTTP/1.1\r\n{}{fields}Content-Length: {}\r\n\r\n{body}",
+            self.headers,
+            body.len()
+        )
+    }
+
+    fn attach(&self, session: Option<&str>, turn: u64, after: Option<u64>) -> Result<Events, u16> {
+        let mut fields = format!("X-Tw-Turn: {turn}\r\n");
+        if let Some(id) = session {
+            fields += &format!("X-Tw-Session: {id}\r\n");
+        }
+        if let Some(id) = after {
+            fields += &format!("Last-Event-ID: {id}\r\n");
+        }
+        let mut wire = self.web.connect();
+        wire.write_all(self.post("/events", &fields, "").as_bytes())
+            .unwrap();
+        let mut reader = BufReader::new(wire);
+        let head = record(&mut reader).expect("no HTTP response");
+        let code = status(&head);
+        if code != 200 {
+            return Err(code);
+        }
+        assert!(head.starts_with("HTTP/1.1 200 "));
+        assert!(
+            header(&head, "Content-Type")
+                .unwrap()
+                .starts_with("text/event-stream")
+        );
+        assert!(header(&head, "Cache-Control").unwrap().contains("no-store"));
+        assert_eq!(header(&head, "Content-Length"), None);
+        assert_eq!(header(&head, "Transfer-Encoding"), None);
+        let first = record(&mut reader).expect("no ready event");
+        let data = first
+            .strip_prefix("event: ready\ndata: ")
+            .expect("ready must precede any id");
+        let ready: serde_json::Value = serde_json::from_str(data).unwrap();
+        let id = ready["session"].as_str().unwrap();
+        assert_eq!(id.len(), 64);
+        assert!(
+            id.bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        );
+        if let Some(previous) = session {
+            assert_eq!(id, previous);
+        }
+        assert_eq!(ready["turn"], turn);
+        assert_eq!(ready["resumed"], session.is_some());
+        let reset = ready["reset"].as_bool().unwrap();
+        if after.is_none() {
+            assert!(reset, "a new document needs a snapshot");
+        }
+        Ok(Events {
+            reader,
+            session: id.to_owned(),
+            turn,
+            last: if reset { 0 } else { after.unwrap() },
+            reset,
+        })
+    }
+
+    fn start(&self) -> Events {
+        self.attach(None, 1, None).unwrap()
+    }
+
+    fn command_request(&self, page: &Events, ordinal: u64, message: &str) -> String {
+        self.post(
+            "/command",
+            &format!(
+                "X-Tw-Session: {}\r\nX-Tw-Turn: {}\r\nX-Tw-Ordinal: {ordinal}\r\n\
+                 Content-Type: text/plain; charset=UTF-8\r\n",
+                page.session, page.turn
+            ),
+            message,
+        )
+    }
+
+    fn command(&self, page: &Events, ordinal: u64, message: &str) -> u16 {
+        status(
+            &self
+                .web
+                .request(&self.command_request(page, ordinal, message)),
+        )
+    }
+}
+
+impl Events {
+    fn next(&mut self) -> Option<String> {
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            let frame = record(&mut self.reader)?;
+            if frame.starts_with(':') {
+                assert!(Instant::now() < end, "only heartbeats");
+                continue;
+            }
+            let payload = if let Some(indexed) = frame.strip_prefix("id: ") {
+                let (id, rest) = indexed.split_once('\n').unwrap();
+                let id = id.parse().unwrap();
+                assert!(id > self.last, "event order");
+                self.last = id;
+                rest
+            } else {
+                &frame
+            };
+            let data = payload.strip_prefix("data: ").expect("no data");
+            return Some(serde_json::from_str(data).unwrap());
+        }
+    }
+
+    /// The game may split its text at any byte. Collect it until a known
+    /// control or panel, preserving every intervening non-text message.
+    fn before(&mut self, marker: &str) -> (String, Vec<String>) {
+        let mut text = String::new();
+        let mut other = Vec::new();
+        loop {
+            let message = self.next().expect("game closed before marker");
+            if message == marker {
+                return (text, other);
+            }
+            if let Some(part) = message.strip_prefix('T') {
+                text.push_str(part);
+            } else {
+                other.push(message);
+            }
+        }
+    }
+
+    /// A fresh GMCP packet marks the end of replay, so the test needn't
+    /// guess how long to wait for an old panel or a duplicate echo.
+    fn snapshot(&mut self, server: &mut TcpStream, echo: &str) -> String {
+        let mark = format!("Core.Ping {}", self.turn);
+        server.write_all(&gmcp(&mark)).unwrap();
+        let (text, mut other) = self.before(&format!("G{mark}"));
+        other.sort();
+        assert_eq!(other, [echo, "S"]);
+        text
+    }
+}
+
+#[test]
+fn a_refresh_keeps_the_game_and_echo_but_requests_fresh_panels() {
+    let game = Game::new();
+    let web = Web::start(6611, game.port());
+    let browser = Posts::local(&web);
+    let mut first = browser.start();
+    let mut server = game.accept();
+    server.write_all(&[IAC, WILL, GMCP]).unwrap();
+    first.before("S");
+    read_until(&mut server, &[IAC, DO, GMCP]);
+    server.write_all(b"Password: ").unwrap();
+    server.write_all(&[IAC, WILL, ECHO]).unwrap();
+    assert_eq!(first.before("E0").0, "Password: ");
+    read_until(&mut server, &[IAC, DO, ECHO]);
+    let session = first.session.clone();
+    drop(first);
+
+    let mut login = browser.attach(Some(&session), 2, None).unwrap();
+    assert_eq!(login.snapshot(&mut server, "E0"), "Password: ");
+    assert_eq!(browser.command(&login, 1, "Ltest-input"), 204);
+    assert_eq!(read_until(&mut server, b"\r\n"), b"test-input\r\n");
+    server.write_all(&[IAC, WONT, ECHO]).unwrap();
+    login.before("E1");
+    read_until(&mut server, &[IAC, DONT, ECHO]);
+    let room = r#"Room.Info {"num":3005}"#;
+    server.write_all(b"\x1b[32mCaf\xe9\n\r").unwrap();
+    server.write_all(&gmcp(room)).unwrap();
+    assert_eq!(login.before(&format!("G{room}")).0, "\x1b[32mCafé\n\r");
+
+    // Another refresh before the previous stream has gone away.
+    let mut playing = browser.attach(Some(&session), 3, None).unwrap();
+    let text = playing.snapshot(&mut server, "E1");
+    assert!(text.ends_with("\x1b[32mCafé\n\r"));
+    assert!(!text.contains("test-input"));
+    let supports = r#"Core.Supports.Set ["Room 1","Char 1"]"#;
+    assert_eq!(browser.command(&playing, 1, &format!("G{supports}")), 204);
+    assert_eq!(read_until(&mut server, &gmcp(supports)), gmcp(supports));
+
+    drop(server);
+    let last = playing.next().unwrap();
+    assert!(last.starts_with('X') && last.contains("closed"), "{last}");
+    assert_eq!(playing.next(), None);
+    assert_eq!(browser.attach(Some(&session), 4, None).err(), Some(410));
+    assert_eq!(browser.command(&playing, 2, "Llook"), 410);
+}
+
+#[test]
+fn a_retained_event_id_replays_only_the_unseen_tail() {
+    let game = Game::new();
+    let web = Web::start(6612, game.port());
+    let browser = Posts::local(&web);
+    let mut first = browser.start();
+    let mut server = game.accept();
+    server.write_all(&[IAC, WILL, GMCP]).unwrap();
+    first.before("S");
+    read_until(&mut server, &[IAC, DO, GMCP]);
+    server.write_all(b"Old town\n\r").unwrap();
+    server.write_all(&gmcp("Room.Info 1")).unwrap();
+    assert_eq!(first.before("GRoom.Info 1").0, "Old town\n\r");
+    let checkpoint = first.last;
+    assert!(checkpoint > 0);
+
+    // Data in flight when the document disconnects. Read it here only to
+    // know exactly which messages and ids the next response must repeat.
+    server.write_all(b"Town gate\n\r").unwrap();
+    server.write_all(&gmcp("Room.Info 2")).unwrap();
+    let tail = first.before("GRoom.Info 2");
+    assert_eq!(tail.0, "Town gate\n\r");
+    assert!(tail.1.is_empty());
+    let last = first.last;
+    assert!(last > checkpoint);
+    let session = first.session.clone();
+    drop(first);
+
+    let mut resumed = browser.attach(Some(&session), 2, Some(checkpoint)).unwrap();
+    assert!(!resumed.reset);
+    assert_eq!(resumed.before("GRoom.Info 2"), tail);
+    assert_eq!(resumed.last, last);
+    server.write_all(&gmcp("Room.Info 3")).unwrap();
+    assert_eq!(resumed.before("GRoom.Info 3"), (String::new(), Vec::new()));
+    assert!(resumed.last > last);
 }
