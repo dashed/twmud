@@ -566,12 +566,13 @@ export class MapView {
   #style = mapStyle();
 
   // Mouse clicks walk. A tap, hold or right click inspects the room first.
-  constructor(container, svg, { onPick = () => {}, onDetails = () => {}, onView = () => {} } = {}) {
+  constructor(container, svg, { onPick = () => {}, onDetails = () => {}, onView = () => {}, onStep = () => {} } = {}) {
     this.container = container;
     this.svg = svg;
     this.onPick = onPick;
     this.onDetails = onDetails;
     this.onView = onView;
+    this.onStep = onStep;
     this.scale = SCALE;
     this.x = 0; // the screen position of the grid's origin
     this.y = 0;
@@ -606,12 +607,13 @@ export class MapView {
   // goes to them when they have moved; otherwise it stays with what the player looks at.
   show(atlas, here, sky = null) {
     const moved = here !== null && here.num !== this.here?.num;
+    const from = this.following && this.atlas === atlas && !this.container.inert ? this.here : null;
     if (this.here !== here) this.cancelGesture();
     this.atlas = atlas;
     this.here = here;
     this.sky = readSky(sky, here?.terrain);
     if (moved) {
-      this.follow();
+      this.follow(from);
       this.layer.querySelector('.here')?.classList.add('arrived');
     } else {
       this.draw();
@@ -620,14 +622,14 @@ export class MapView {
   }
 
   // Back to the character.
-  follow() {
+  follow(from = null) {
     if (!this.here) return;
     this.part = this.here.part;
     this.level = this.here.z;
     this.following = true;
     this.bounds = null;
     this.goTo(this.here, true);
-    this.draw();
+    this.draw(from);
     this.onView(this);
   }
 
@@ -739,7 +741,7 @@ export class MapView {
     this.draw();
   }
 
-  draw() {
+  draw(from = null) {
     this.layer.replaceChildren();
     this.bounds = null;
     const atlas = this.atlas;
@@ -754,6 +756,7 @@ export class MapView {
     const links = make('g', { class: 'links' }, this.layer);
     const rooms = make('g', { class: 'rooms' }, this.layer);
     const drawn = new Set();
+    let step = null;
     const centre = this.plane.at;
     const style = this.#style;
     const level = [...atlas.rooms.values()].filter(on);
@@ -800,6 +803,12 @@ export class MapView {
             door: exit.door ?? otherSide.door,
             closed: Boolean(exit.closed || otherSide.closed),
           };
+          // A drawn two-way road can run in either direction. Follow
+          // only a direct open exit from the last confirmed location.
+          if (from && straight && !both.closed && !from.danger && !this.here.danger) {
+            if (room === from && other === this.here) step = { path, reverse: false };
+            if (back && other === from && room === this.here) step = { path, reverse: true };
+          }
           if (both.door !== undefined || both.closed) {
             if (straight) door((cx + ox) / 2, (cy + oy) / 2, dir, both);
             else door(cx + dx * this.plane.bendDoor, cy + dy * this.plane.bendDoor, dir, both);
@@ -834,6 +843,7 @@ export class MapView {
         make('path', { d: `M${cx} ${cy}Q${bx} ${by} ${ox} ${oy}`, class: 'link way', 'marker-end': 'url(#arrow)' }, links);
       }
     }
+    let arrived;
     for (const room of shown) {
       const [cx, cy] = centre(room);
       const here = this.here && room.num === this.here.num;
@@ -845,6 +855,7 @@ export class MapView {
       // The hit area is wider than the ink. Leave the corners of the other levels exposed.
       make('circle', { cx, cy, r: 18, class: 'target' }, group);
       style.token(make, group, room, cx, cy, here);
+      if (here) arrived = group;
       if (room.danger) make('path', { d: `M${cx} ${cy - 5}V${cy + 1}M${cx} ${cy + 5}V${cy + 5}`, class: 'danger-mark' }, group);
       if (room.note !== '') make('circle', { cx: cx - 9, cy: cy - 9, r: 3, class: 'note-mark' }, group);
       if (room.ways.length > 0) {
@@ -857,6 +868,7 @@ export class MapView {
     for (const { text: words, x, y, anchor } of signs(atlas, shown, zone, taken, this.plane)) {
       make('text', { x, y, 'text-anchor': anchor, class: 'sign' }, this.layer).textContent = words;
     }
+    if (step && arrived) this.onStep(arrived, step);
   }
 
   // Tells of a room whether the map would walk there. A dangerous one has its own mark.

@@ -2559,6 +2559,7 @@ walk	live	page.test.mjs	each effect moves in the room and on the sheet without c
 walk	live	page.test.mjs	the scenery moves independently of the figure and returns to a still without drift	ok	any
 walk	live	page.test.mjs	the busiest landmarks leave space for fully equipped figures and active effects	ok	any
 walk	live	page.test.mjs	hills cannot bury a closed hatch beneath the moving scenery	ok	any
+walk	live	page.test.mjs	arrivals follow the actual open road in both directions in every style	ok	any
 walk	live	page.test.mjs	the device, the player and the visible dialog govern both animated views	ok	any
 walk	live	page.test.mjs	each landscape builds a bounded solid and daylight changes the same scene	ok	any
 walk	live	page.test.mjs	motion draws a still on request and does not count suspended time	ok	any

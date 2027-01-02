@@ -151,11 +151,6 @@ ui.latest.addEventListener('click', () => {
 const memory = new Memory(localStorage);
 let atlas = new Atlas();
 let saveTimer = null;
-const view = new MapView(ui.map, ui.svg, {
-  onPick: (num) => { if (!walk(num)) showDetails(num); },
-  onDetails: showDetails,
-  onView: showPlace,
-});
 const sheet = new CharacterSheet();
 const roomView = new Miniature(ui.model, {
   yaw: 0.5,
@@ -165,7 +160,13 @@ const roomView = new Miniature(ui.model, {
     ui.north.querySelector('svg').style.transform = 'rotate(' + angle + 'rad)';
   },
 });
-motionSettings(localStorage, roomView, sheet.view);
+const onStep = motionSettings(localStorage, roomView, sheet.view);
+const view = new MapView(ui.map, ui.svg, {
+  onPick: (num) => { if (!walk(num)) showDetails(num); },
+  onDetails: showDetails,
+  onStep,
+  onView: showPlace,
+});
 const trail = new Trail();
 const walker = new Walker({
   send: (line) => send(line, true),

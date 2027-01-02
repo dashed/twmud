@@ -90,7 +90,7 @@ export class Mesh {
 
   // Sample time in seconds, independently of frame rate. Children are
   // bound to this joint even when the build places more scenery within it.
-  animate(pivot, sample, build) {
+  joint(pivot, sample, build) {
     const parent = this.#joint, bind = this.#frame;
     const world = compose(parent?.world ?? identity, bind);
     this.#joint = { parent, bind, world, pivot, sample, points: [] };

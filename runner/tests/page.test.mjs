@@ -999,9 +999,9 @@ test('nested motion carries a lamp around its pivot and always returns to rest',
   const mesh = new Mesh();
   const quarter = Math.PI / 2;
   mesh.at(5, 0, 0, quarter, () => {
-    mesh.animate([0, 1, 0], t => ({ roll: t * quarter }), () => {
+    mesh.joint([0, 1, 0], t => ({ roll: t * quarter }), () => {
       mesh.at(1, 1, 0, 0, () => {
-        mesh.animate([0, 0, 0], t => ({ pitch: t * quarter }), () => {
+        mesh.joint([0, 0, 0], t => ({ pitch: t * quarter }), () => {
           mesh.light(0, 1, 0, 1, [1, 1, 1]);
           mesh.triangle([0, 1, 0], [1, 0, 0], [0, 0, 1], 0xffff00);
         });
@@ -1026,7 +1026,7 @@ test('nested motion carries a lamp around its pivot and always returns to rest',
 test('motion updates occlusion and light without rebuilding or leaving old frames', () => {
   const mesh = new Mesh();
   mesh.box(0, 0, 0, 2, 2, 0.1, 0xffffff);
-  mesh.animate([0, 1, 0], t => ({ x: t * 2 }), () => {
+  mesh.joint([0, 1, 0], t => ({ x: t * 2 }), () => {
     mesh.light(0, 1, 1, 1.8, [1, 0, 0]);
     mesh.box(0, 0, 1, 0.3, 2, 0.1, -0x0000ff);
   });
@@ -1183,11 +1183,40 @@ test('the device, the player and the visible dialog govern both animated views',
     assert.equal(document.documentElement['data-still'], !enabled);
     assert.equal(toggle.checked, enabled);
   };
-  motionSettings(storage, ...views);
+  const step = motionSettings(storage, ...views);
+  const moves = [];
+  const piece = {
+    animate(frames) {
+      const move = { frames, cancel() { this.cancelled = true; this.oncancel(); } };
+      moves.push(move);
+      return move;
+    },
+  };
+  const path = {
+    animate() { assert.fail('the road must never move'); },
+    getClientRects: () => [{}],
+    getTotalLength: () => 40,
+    getPointAtLength: d => ({ x: d, y: d * (40 - d) / 100 }),
+  };
+  const arrive = reverse => step({
+    querySelectorAll(selector) {
+      assert.equal(selector, '.location, .miniature');
+      return [piece];
+    },
+  }, { path, reverse });
   check([], true);
   intersect(views.map(view => ({ target: view.canvas, isIntersecting: true })));
+  arrive(false);
+  assert.deepEqual([0, 4, 8].map(i => moves[0].frames[i].transform),
+    ['translate(-40px, 0px)', 'translate(-20px, 1px)', 'translate(0px, 0px)']);
+  arrive(true);
+  assert.ok(moves[0].cancelled);
+  assert.equal(moves[1].frames[0].transform, 'translate(40px, 0px)');
   modal = dialog;
   dialogChanged();
+  assert.ok(moves[1].cancelled);
+  arrive(false);
+  assert.equal(moves.length, 2);
   check(['hero'], true);
   button.dispatchEvent(new Event('click'));
   check(['hero'], false);
@@ -1202,10 +1231,16 @@ test('the device, the player and the visible dialog govern both animated views',
   reduced.matches = false;
   reduced.dispatchEvent(new Event('change'));
   check(['room'], false);
+  arrive(false);
+  assert.equal(moves.length, 2);
   toggle.checked = true;
   toggle.dispatchEvent(new Event('change'));
   check(['room'], true);
+  arrive(false);
   page.dispatchEvent(new Event('pagehide'));
+  assert.ok(moves[2].cancelled);
+  arrive(false);
+  assert.equal(moves.length, 3);
   check([], true);
   document.hidden = true;
   page.dispatchEvent(new Event('pageshow'));
@@ -1213,6 +1248,49 @@ test('the device, the player and the visible dialog govern both animated views',
   document.hidden = false;
   document.dispatchEvent(new Event('visibilitychange'));
   check(['room'], true);
+});
+
+test('arrivals follow the actual open road in both directions in every style', t => {
+  const steps = [];
+  const { view, room, ink } = drawing(t, {
+    onStep: (to, { path, reverse }) => {
+      assert.equal(room(view.here.num), to);
+      assert.ok(ink.includes(path));
+      assert.ok(to.children.some(p => p.class === 'location'));
+      steps.push({ reverse, curve: path.d.includes('C') });
+    },
+  });
+  for (const style of mapStyles) {
+    const atlas = street(3);
+    const show = n => view.show(atlas, atlas.rooms.get(n));
+    const curve = style.id === 'tabletop';
+    view.setStyle(style.id);
+    show(1);
+    show(2);
+    show(2);
+    show(1);
+    assert.deepEqual(steps.splice(0), [{ reverse: false, curve }, { reverse: true, curve }]);
+    // Jumping, looking around and entering blocked or dangerous rooms
+    // must not suggest a route the game has never confirmed.
+    show(3);
+    view.locate(atlas.rooms.get(2));
+    show(2);
+    atlas.rooms.get(1).exits.e.closed = true;
+    show(1);
+    show(2);
+    atlas.rooms.get(3).danger = true;
+    show(3);
+    show(2);
+    assert.deepEqual(steps, []);
+    delete atlas.rooms.get(1).exits.e;
+    show(1);
+    show(2);
+    assert.deepEqual(steps.splice(0), [{ reverse: false, curve }], 'one-way road');
+    view.container.inert = true;
+    show(1);
+    view.container.inert = false;
+    assert.deepEqual(steps, []);
+  }
 });
 
 // A zoom of one should leave a transparent margin on every side, even

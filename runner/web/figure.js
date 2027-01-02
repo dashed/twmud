@@ -112,7 +112,7 @@ function legs(m, gear) {
 
 function torso(m, gear) {
   if (gear.cloak) {
-    m.animate([0, 0.91, -0.213], t => ({
+    m.joint([0, 0.91, -0.213], t => ({
       pitch: 0.054 + 0.046 * Math.sin(4 * phase(t)),
       roll: 0.042 * Math.sin(2 * phase(t) - 0.7),
     }), () => cloak(m, material(gear.cloak, 0x205975)));
@@ -154,7 +154,7 @@ function head(m, headgear, blind) {
   m.stone(0, 1.25, 0.155, 0.299, 0.318, 0.232, cap ? paint : fold, 10);
   m.stone(0, 1.224, 0.224, 0.26, 0.266, 0.179, dark, 10);
   if (blind) m.box(0, 1.208, 0.38, 0.47, 0.096, 0.07, 0x643a6a);
-  else m.animate([0, 1.263, 0.391], blink, () => {
+  else m.joint([0, 1.263, 0.391], blink, () => {
     for (const s of [-1, 1]) m.stone(s * 0.094, 1.263, 0.391, 0.033, 0.052, 0.025, amber, 6);
   });
   if (!cap) {
@@ -343,7 +343,7 @@ function arms(m, gear) {
   // Each shoulder carries the whole arm and everything in its hand.
   for (const s of [-1, 1]) {
     const shoulder = [s * 0.246, 0.907, 0];
-    m.animate(shoulder, t => ({
+    m.joint(shoulder, t => ({
       pitch: 0.036 * Math.sin(3 * phase(t) - 0.32) + s * 0.015 * Math.sin(2 * phase(t)),
       roll: s * 0.018 * Math.sin(3 * phase(t)),
     }), () => {
@@ -384,7 +384,7 @@ function around(m, count, build) {
 
 function halo(m, colour) {
   const orbit = wave(1, 0, a => ({ yaw: a, y: 0.017 * Math.sin(2 * a), roll: 0.023 * Math.cos(2 * a) }));
-  m.animate([0, 1.828, 0], orbit, () => {
+  m.joint([0, 1.828, 0], orbit, () => {
     around(m, 24, i => {
       m.beam([-0.065, 1.828, 0.458], [0.065, 1.828, 0.458], 0.012, colour, 4);
       if (i % 3 === 0) shard(m, [0, 1.794, 0.458], [0, 1.914, 0.458], 0.034, 0.025, colour, -0xfff2cd);
@@ -403,7 +403,7 @@ function wings(m, colour) {
         roll: s * 0.135 * Math.sin(a),
         yaw: s * (0.155 * Math.cos(a) - 0.075),
       }));
-      m.animate(root, stroke, () => {
+      m.joint(root, stroke, () => {
         shard(m, root, end, 0.095 - i * 0.004, 0.048, colour, 0x6ab8ce);
         m.beam([s * 0.482, 1.12 - i * 0.109, -0.269 - i * 0.014], end, 0.014, -0xe3fafa, 4);
       });
@@ -416,7 +416,7 @@ function speed(m, colour) {
     for (let i = 0; i < 2; i++) {
       const dash = wave(7, -1.32 * i, a => ({ y: 0.042 * Math.sin(a), roll: s * 0.094 * Math.cos(a) }));
       m.at(s * (0.833 + i * 0.111), 1.183 - i * 0.31, 0.033, 0, () => {
-        m.animate([0, 0, 0], dash, () => {
+        m.joint([0, 0, 0], dash, () => {
           m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
           m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, colour, 4);
           m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
@@ -430,14 +430,14 @@ function speed(m, colour) {
 // movement around it without turning the tall effects in front of the gear.
 function segment(cycles, pose, draw) {
   return (m, colour, height, offset) => {
-    m.animate([0, 0, 0], wave(cycles, offset, pose), () => draw(m, colour, height, offset));
+    m.joint([0, 0, 0], wave(cycles, offset, pose), () => draw(m, colour, height, offset));
   };
 }
 
 // Embers and bubbles rise on the near side of a small oval and shrink
 // as they recede. The path closes without popping in or flashing.
 function mote(m, centre, offset, draw) {
-  m.animate(centre, wave(6, offset, a => {
+  m.joint(centre, wave(6, offset, a => {
     const size = 0.68 + 0.32 * Math.cos(a);
     return { x: 0.036 * Math.cos(a), y: 0.081 * Math.sin(a), z: 0.062 * Math.cos(a), sx: size, sy: size, sz: size };
   }), draw);
@@ -506,16 +506,16 @@ export function traveler(m, base, appearance, grand = false) {
     pedestal(m, grand);
     m.at(0, 0.186, 0, 0, () => {
       legs(m, gear);
-      m.animate([0, 0.56, 0], breathe, () => {
+      m.joint([0, 0.56, 0], breathe, () => {
         torso(m, gear);
-        m.animate([0, 1.02, 0.07], look, () => head(m, gear.head, layers.some(layer => layer.id === 'blind')));
+        m.joint([0, 1.02, 0.07], look, () => head(m, gear.head, layers.some(layer => layer.id === 'blind')));
         arms(m, gear);
         for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
       });
       const ring = layers.filter(layer => segments[layer.id]);
       if (ring.length) {
         const sway = wave(2, 0, a => ({ yaw: 0.152 * Math.sin(a) }));
-        m.animate([0, 0, 0], sway, () => auras(m, ring));
+        m.joint([0, 0, 0], sway, () => auras(m, ring));
       }
     });
   });

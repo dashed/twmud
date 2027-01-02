@@ -85,6 +85,20 @@ export class Motion {
   }
 }
 
+// Use the very path the style drew, including its curves. Only move
+// the decoration. The destination, warnings and hit areas never shift.
+function stepFrames({ path, reverse }) {
+  const length = path.getTotalLength();
+  const at = t => path.getPointAtLength(length * (reverse ? 1 - t : t));
+  const end = at(1);
+  return Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    const { x, y } = at(t);
+    const lift = t === 1 ? 0 : 3 * Math.sin(Math.PI * t);
+    return { transform: `translate(${x - end.x}px, ${y - end.y - lift}px)` };
+  });
+}
+
 // One choice for the map and both 3D views. Visibility suspends time.
 // A preference for stills draws the resting pose and keeps camera input.
 export function motionSettings(storage, ...views) {
@@ -99,10 +113,29 @@ export function motionSettings(storage, ...views) {
   let away = false;
   const allowed = () => !paused && !reduced.matches;
 
+  const steps = new Set();
+  function stopSteps() {
+    for (const animation of steps) animation.cancel();
+    steps.clear();
+  }
+
+  const uncovered = () => !away && !document.hidden && !document.querySelector('dialog[open]');
+  function onStep(room, step) {
+    stopSteps();
+    if (!allowed() || !uncovered() || !step.path.animate || !step.path.getClientRects().length) return;
+    const frames = stepFrames(step);
+    for (const piece of room.querySelectorAll('.location, .miniature')) {
+      const animation = piece.animate(frames, { duration: 280, easing: 'ease-out' });
+      steps.add(animation);
+      animation.onfinish = animation.oncancel = () => steps.delete(animation);
+    }
+  }
+
   function present() {
     const dialog = document.querySelector('dialog[open]');
     const shown = !away && !document.hidden;
     root.toggleAttribute('data-covered', !shown || !!dialog);
+    if (!shown || dialog || !allowed()) stopSteps();
     for (const { canvas, motion } of views) {
       motion.set({
         visible: shown && visible.has(canvas) && (!dialog || dialog.contains(canvas)),
@@ -161,4 +194,5 @@ export function motionSettings(storage, ...views) {
     for (const { canvas } of views) visible.add(canvas);
   }
   apply();
+  return onStep;
 }

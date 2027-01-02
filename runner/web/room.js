@@ -95,7 +95,7 @@ function drift(m, centre, period, phase, fly, draw) {
     const size = Math.min(1, 6 * u, 6 * (1 - u));
     return { ...fly(u), sx: size, sy: size, sz: size };
   };
-  m.at(...centre, 0, () => m.animate([0, 0, 0], pose, draw));
+  m.at(...centre, 0, () => m.joint([0, 0, 0], pose, draw));
 }
 
 function glint(m, x, y, z, width) {
@@ -103,7 +103,7 @@ function glint(m, x, y, z, width) {
     const phase = swell(x, z, t);
     return { z: 0.08 * Math.cos(phase), sx: 0.66 + 0.34 * Math.sin(phase) };
   };
-  m.animate([x, y, z], ripple, () => {
+  m.joint([x, y, z], ripple, () => {
     const end = width / 2;
     m.quad([x - end, y, z], [x, y + 0.018, z + 0.043], [x + end, y, z], [x, y + 0.018, z - 0.043], 0x9be1e6);
   });
@@ -199,7 +199,7 @@ function floor(m, plan, random, snow) {
         const stem = () => m.round(x, y, z, 0.08, 0.006, h, leaf, 4);
         if (i % 3) stem();
         else
-          m.animate([x, y, z], t => ({ roll: -0.29 * breeze(x, z, t) }), () => {
+          m.joint([x, y, z], t => ({ roll: -0.29 * breeze(x, z, t) }), () => {
             stem();
             m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
           });
@@ -217,7 +217,7 @@ function flame(m, wick, draw) {
     const lean = 0.11 * Math.sin(3.6 * t + phase) + 0.06 * Math.sin(5.1 * t - phase);
     return { roll: lean, pitch: 0.09 * Math.cos(2.4 * t + phase), sy: 1 + 0.087 * Math.sin(4.3 * t + phase) };
   };
-  m.animate(wick, lick, draw);
+  m.joint(wick, lick, draw);
 }
 
 function lantern(m, x, y, z) {
@@ -232,7 +232,7 @@ function lantern(m, x, y, z) {
 
 function banner(m, x, z, colour) {
   m.beam([x - 0.54, 2.13, z], [x + 0.54, 2.13, z], 0.046, brass);
-  m.animate([x, 2.13, z], t => ({ pitch: -0.086 * (1 + breeze(x, z, t)) }), () => {
+  m.joint([x, 2.13, z], t => ({ pitch: -0.086 * (1 + breeze(x, z, t)) }), () => {
     m.box(x, 0.85, z, 0.74, 1.28, 0.06, colour);
     m.box(x, 0.94, z + 0.035, 0.72, 0.065, 0.025, brass);
     m.round(x, 1.36, z + 0.041, 0.17, 0.01, 0.34, brass, 4);
@@ -401,7 +401,7 @@ function market(m) {
       paint = i % 2 ? chalk : red;
     for (let j = 0; j < 3; j++) m.box(x, 1.92 - 0.145 * j, -0.5 + 0.44 * j, 0.295, 0.1, 0.45, paint);
     const flutter = t => ({ pitch: -0.25 * (1 + breeze(x * 2.5, 0, t * 1.36)) });
-    m.animate([x, 1.63, 0.6], flutter, () => m.box(x, 1.39, 0.6, 0.295, 0.24, 0.05, paint));
+    m.joint([x, 1.63, 0.6], flutter, () => m.box(x, 1.39, 0.6, 0.295, 0.24, 0.05, paint));
     m.stone(x * 0.86, 0.81, 0.38, 0.13, 0.12, 0.13, [leaf, 0xe27530, red][i % 3]);
   }
 }
@@ -450,13 +450,13 @@ function fountain(m) {
         const [x, y] = jet(progress(t));
         return { x: x - bead[0], y: y - bead[1] };
       };
-      m.animate(bead, fall, () => m.stone(...bead, 0.067, 0.087, 0.067, -0xcefbff, 4));
+      m.joint(bead, fall, () => m.stone(...bead, 0.067, 0.087, 0.067, -0xcefbff, 4));
       m.stone(0.72, 0.49, 0, 0.1, 0.065, 0.12, 0xbbfcfb, 4);
       const splash = t => {
         const u = Math.min(1, 1.32 * progress(t));
         return { x: 0.08 * u, y: 1.18 * u * (1 - u) - 0.08, z: 0.14 * u };
       };
-      m.animate(jet(1), splash, () => m.round(0.72, 0.44, 0, 0.053, 0.026, 0.1, -0xd6ffff, 4));
+      m.joint(jet(1), splash, () => m.round(0.72, 0.44, 0, 0.053, 0.026, 0.1, -0xd6ffff, 4));
     });
 }
 
@@ -498,10 +498,10 @@ function portal(m) {
   }
   const centre = [0, 1.37, 0];
   const orbit = t => ({ roll: 0.61 * t, pitch: 0.37 * Math.sin(0.82 * t) });
-  m.animate(centre, orbit, () => {
+  m.joint(centre, orbit, () => {
     for (let i = 0; i < 20; i += 3) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8, 4);
   });
-  m.animate(centre, t => ({ y: 0.12 * Math.sin(1.7 * t), yaw: -0.96 * t }), () => {
+  m.joint(centre, t => ({ y: 0.12 * Math.sin(1.7 * t), yaw: -0.96 * t }), () => {
     m.round(0, 1, 0, 0.005, 0.15, 0.37, -0xa8efff, 4);
     m.round(0, 1.37, 0, 0.15, 0.005, 0.37, -0xf5ebff, 4);
   });
@@ -617,7 +617,7 @@ function scene(m, plan, random, height, snow) {
         if (Math.abs(x) < 0.89 || Math.abs(z) < 0.89) continue;
         const star = [x, 0.39 + random() * 2.9, z];
         const float = t => ({ x: 0.06 * Math.cos(t + x), y: 0.13 * Math.sin(0.94 * t + z) });
-        m.animate(star, float, () => m.stone(...star, 0.035, 0.076, 0.036, -0xffe6a1, 4));
+        m.joint(star, float, () => m.stone(...star, 0.035, 0.076, 0.036, -0xffe6a1, 4));
       }
     } else front(rocks);
   } else if (water.has(land)) {
@@ -632,9 +632,9 @@ function scene(m, plan, random, height, snow) {
             roll: 0.074 * Math.sin(1.3 * t),
           };
         };
-        m.animate([0, 0, 0], rock, () => boat(m));
+        m.joint([0, 0, 0], rock, () => boat(m));
       });
-    const bank = (x, z) => m.animate([0, 0, 0], t => ({ roll: 0.093 * Math.sin(swell(x, z, t)) }), () => reeds(m));
+    const bank = (x, z) => m.joint([0, 0, 0], t => ({ roll: 0.093 * Math.sin(swell(x, z, t)) }), () => reeds(m));
     right(bank);
     left(rocks);
     front(bank);
@@ -658,7 +658,7 @@ function scene(m, plan, random, height, snow) {
     const wooded = land === 'forest';
     const plant = (x, z, h, broad) => {
       const sway = t => ({ roll: -0.051 * breeze(x, z, t), pitch: 0.018 * breeze(z, x, t) });
-      m.animate([0, 0, 0], sway, () => tree(m, h, broad, snow));
+      m.joint([0, 0, 0], sway, () => tree(m, h, broad, snow));
       if (!snow && (broad || (wooded && h > 2))) fallingLeaf(m, h, x);
     };
     const grove = (x, z) => plant(x, z, 2.35 + random() * 0.79, !high && random() < 0.53);
