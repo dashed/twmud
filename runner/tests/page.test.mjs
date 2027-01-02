@@ -14,6 +14,8 @@ import { bendTrail, board } from '../web/tabletop.js';
 import { mapStyle, mapStyles } from '../web/styles.js';
 import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
+import { Motion } from '../web/motion.js';
+import { MotionClock } from './motion-clock.mjs';
 import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
 import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
@@ -1035,6 +1037,96 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
   assert.notDeepEqual(render({ ...plan, seed: 3001 }, camera), initial);
   assert.notDeepEqual(render(plan, { ...camera, yaw: -1 }), initial);
   assert.deepEqual(render(plan, camera), initial);
+});
+
+test('motion draws a still on request and does not count suspended time', () => {
+  const clock = new MotionClock();
+  const frames = [];
+  const motion = new Motion(seconds => { frames.push(seconds); return true; }, clock);
+  const set = (visible, enabled) => motion.set({ visible, enabled });
+  motion.redraw();
+  assert.equal(clock.job, null);
+  motion.show();
+  clock.fire('Frame');
+  assert.equal(clock.job, null);
+  set(true, true);
+  clock.fire('Frame');
+  clock.now += 20;
+  set(false, true);
+  motion.show();
+  motion.redraw();
+  assert.equal(clock.job, null);
+  clock.now += 5000;
+  set(true, true);
+  clock.fire('Frame');
+  clock.now += 10;
+  set(true, false);
+  clock.fire('Frame');
+  set(true, false);
+  assert.equal(clock.job, null);
+  clock.now += 8000;
+  motion.redraw();
+  clock.fire('Frame');
+  set(true, true);
+  clock.fire('Frame');
+  motion.clear();
+  motion.show();
+  clock.fire('Frame');
+  assert.deepEqual(frames, [null, 0, 0.02, null, null, 0.03, 0]);
+});
+
+test('software paint costs limit motion while camera input skips the wait', () => {
+  const clock = new MotionClock();
+  const frames = [];
+  let cost = 4;
+  const motion = new Motion(seconds => { frames.push(seconds); clock.now += cost; return cost > 0; }, clock);
+  motion.set({ visible: true, enabled: true });
+  motion.show();
+  const first = clock.job;
+  motion.show();
+  motion.redraw();
+  assert.equal(clock.job, first);
+  clock.fire('Frame');
+  assert.ok(clock.job.due >= 1000 / 24 && clock.job.due < 43);
+  clock.fire('Timer');
+  const second = clock.now;
+  cost = 30;
+  clock.fire('Frame');
+  assert.ok(clock.job.due - second >= 3 * cost);
+  motion.redraw();
+  clock.late();
+  clock.fire('Frame');
+  motion.show();
+  cost = 0;
+  clock.fire('Frame');
+  assert.equal(clock.job, null);
+  assert.deepEqual(frames, [0, second / 1000, (second + 30) / 1000, (second + 60) / 1000]);
+});
+
+test('a stale paint cannot rearm a cleared or replaced scene', () => {
+  const clock = new MotionClock();
+  const frames = [];
+  const motion = new Motion(seconds => {
+    frames.push(seconds);
+    if (frames.length === 1) motion.show();
+    else if (frames.length === 2) motion.set({ visible: true, enabled: false });
+    else motion.clear();
+    return true;
+  }, clock);
+  motion.set({ visible: true, enabled: true });
+  motion.show();
+  motion.clear();
+  motion.show();
+  clock.late();
+  assert.deepEqual(frames, []);
+  clock.fire('Frame');
+  clock.now += 50;
+  clock.fire('Frame');
+  clock.fire('Frame');
+  clock.late();
+  motion.redraw();
+  assert.equal(clock.job, null);
+  assert.deepEqual(frames, [0, 0.05, null]);
 });
 
 test('a moving camera limits pixels and closing a miniature cancels a pending frame', (t) => {

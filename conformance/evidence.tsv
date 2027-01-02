@@ -2495,6 +2495,9 @@ walk	live	page.test.mjs	only the current outdoor room has live weather and a cha
 walk	live	page.test.mjs	a miniature uses just this room and its visible thresholds	ok	any
 walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any
 walk	live	page.test.mjs	each landscape builds a bounded solid and daylight changes the same scene	ok	any
+walk	live	page.test.mjs	motion draws a still on request and does not count suspended time	ok	any
+walk	live	page.test.mjs	software paint costs limit motion while camera input skips the wait	ok	any
+walk	live	page.test.mjs	a stale paint cannot rearm a cleared or replaced scene	ok	any
 walk	live	page.test.mjs	a moving camera limits pixels and closing a miniature cancels a pending frame	ok	any
 walk	live	page.test.mjs	an appearance replaces all gear and spells or clears the previous report	ok	any
 walk	live	page.test.mjs	each of the nineteen equipment slots has one label and only a bounded name	ok	any
