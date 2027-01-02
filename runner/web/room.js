@@ -541,5 +541,7 @@ export function buildRoom(plan) {
   edges(m, plan, random);
   scene(m, plan, random, height, snow);
   traveler(m, water.has(plan.land) ? 0.12 : 0.066, plan.appearance);
-  return new Model(m, lighting(plan), { compact: true });
+  // A low, wide room can fill up to 25% more of a short phone viewport.
+  const span = 11.6;
+  return new Model(m, lighting(plan), { target: [0, 0.86, 0], span, minHeight: span / 1.25 });
 }

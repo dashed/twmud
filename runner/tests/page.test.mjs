@@ -979,7 +979,8 @@ test('the nearer face wins in either order and turns reveal what was behind it',
   for (const order of [[1, -1], [-1, 1]]) {
     const mesh = new Mesh();
     for (const z of order) mesh.box(0, 0, z, 2, 2, 0.1, z === 1 ? -0xff0000 : -0x0000ff);
-    const model = new Model(mesh, { azimuth: 0, elevation: 1, ambient: [0, 0, 0], key: [0, 0, 0] });
+    const light = { azimuth: 0, elevation: 1, ambient: [0, 0, 0], key: [0, 0, 0] };
+    const model = new Model(mesh, light, { target: [0, 1, 0], span: 4 });
     const pixels = frame(101);
     const centre = 4 * (50 * 101 + 50);
     for (const [yaw, colour] of [[0, [255, 0, 0]], [Math.PI, [0, 0, 255]], [0, [255, 0, 0]]]) {
@@ -990,6 +991,14 @@ test('the nearer face wins in either order and turns reveal what was behind it',
     assert.deepEqual([...pixels.data.slice(centre, centre + 4)], [0, 0, 0, 0], 'no old face left behind');
   }
 });
+
+// A zoom of one should leave a transparent margin on every side, even
+// after turning a long weapon or a corner of the floor towards the camera.
+function assertFramed({ width, height, data }, label) {
+  const clear = index => data[4 * index + 3] === 0;
+  for (let x = 0; x < width; x++) assert.ok(clear(x) && clear((height - 1) * width + x), label);
+  for (let y = 0; y < height; y++) assert.ok(clear(y * width) && clear((y + 1) * width - 1), label);
+}
 
 test('each landscape builds a bounded solid and daylight changes the same scene', () => {
   const exits = { n: {}, e: { door: 'gate', closed: true }, w: {}, s: {}, u: {}, d: {} };
@@ -1007,10 +1016,7 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
     assert.ok(count > visible.length * 1.15, plan.land + ' uses the space beside the room');
     for (const tilt of [0.12, camera.tilt, 1, Math.PI / 2]) {
       model.draw(wide, { ...view, tilt });
-      for (const row of [0, wide.height - 1]) {
-        const edge = wide.data.subarray(4 * row * wide.width, 4 * (row + 1) * wide.width);
-        assert.ok(!edge.some(Boolean), plan.land + ' fits at ' + tilt);
-      }
+      assertFramed(wide, plan.land + ' fits at ' + tilt);
     }
     return pixels.data;
   };
@@ -1260,9 +1266,19 @@ test('effects reach the figure and a long list does not multiply the geometry', 
   assert.ok(few.faces.length < 7000);
   const pixels = frame(191);
   many.draw(pixels, { yaw: 0.23, tilt: 0.22, zoom: 1 });
-  for (let i = 0; i < pixels.width; i++) {
-    for (const j of [i, pixels.width * (pixels.height - 1) + i, i * pixels.width, (i + 1) * pixels.width - 1]) {
-      assert.equal(pixels.data[4 * j + 3], 0, 'fits in the initial view');
+  assertFramed(pixels, 'fits in the initial view');
+});
+
+test('the whole figure fits through a turn with long equipment and effects', () => {
+  for (const weapon of ['a spear', 'a staff', 'a longbow']) {
+    const model = portrait(appearance({ 6: 'a hat', 16: weapon }, ['HASTE', 'SANCTUARY', 'FLYING']));
+    for (const pixels of [frame(191, 131), frame(131, 191)]) {
+      for (const tilt of [0.22, 0.42, 0.66, Math.PI / 2]) {
+        for (const yaw of [0.23, 5 * Math.PI / 8, Math.PI, -Math.PI / 2]) {
+          model.draw(pixels, { yaw, tilt, zoom: 1 });
+          assertFramed(pixels, weapon + ' at tilt ' + tilt + ', yaw ' + yaw);
+        }
+      }
     }
   }
 });
