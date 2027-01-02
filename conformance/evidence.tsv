@@ -2470,6 +2470,8 @@ walk	live	page.test.mjs	a walk ends when a room on its way is marked as dangerou
 walk	live	page.test.mjs	lines typed ahead are not taken for a ride	ok	any
 walk	live	page.test.mjs	a displaced exit leaves by its door, stays between rooms and reads the same in reverse	ok	any
 walk	live	page.test.mjs	map styles share the same places, routes, marks and view	ok	any
+walk	live	page.test.mjs	ending or refreshing a visit revokes its walk, model and equipment together	ok	any
+walk	live	page.test.mjs	losing sight clears the scene but the player can still inspect their outfit	ok	any
 walk	live	page.test.mjs	only the current outdoor room has live weather and a change takes no step	ok	any
 walk	live	page.test.mjs	a miniature uses just this room and its visible thresholds	ok	any
 walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any

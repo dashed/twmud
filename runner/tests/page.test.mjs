@@ -18,6 +18,7 @@ import { readAppearance, effectNames, slots } from '../web/appearance.js';
 import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
+import { Visit } from '../web/visit.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
 
@@ -801,6 +802,107 @@ test('map styles share the same places, routes, marks and view', (t) => {
     if (style === 'relief') assert.deepEqual(uses(), ['#model-river', '#model-shop']);
     else assert.deepEqual(uses(), style === 'plain' ? [] : ['#mark-shop']);
   }
+});
+
+// A live visit uses the real map, walker and panel decoder. The two
+// displays below record exactly what they were asked to show.
+function visiting(t) {
+  const { view: map } = drawing(t);
+  const atlas = street(3);
+  const lines = [];
+  const walker = new Walker({ send: line => lines.push(line), say() {} });
+  t.after(() => walker.stop(''));
+  const sheet = {
+    identify(name) { this.name = name; this.update(null); },
+    update(data) { this.report = readAppearance(data); },
+  };
+  const scene = {
+    context: {}, plan: null,
+    show(plan) { this.plan = plan; },
+    clear() { this.plan = null; },
+  };
+  const visit = new Visit({
+    map, sheet, scene, walker, trail: new Trail(),
+    renderView() {}, onArrival() {}, onIdentity() {},
+  });
+  const page = new Panels({
+    playing() {}, send() {},
+    character: name => visit.identify(name, atlas),
+    appearance: data => visit.appearance(data),
+    room: data => visit.arrive(data),
+    died: num => visit.died(num),
+  });
+  const send = line => page.receive('G' + line);
+  const identify = () => send('Char.Name {"name":"Era"}');
+  const arrive = () => send('Room.Info ' + JSON.stringify({
+    num: 1, name: 'Field', exits: { e: { to: 2 } }, terrain: { type: 'field', outdoors: true },
+    sky: { light: 'dusk', weather: 'rain' },
+  }));
+  const dress = () => send('Char.Appearance {"equipment":{"6":"helmet"},"states":["HASTE"],"effects":[],"more":false}');
+  return { visit, map, atlas, sheet, scene, walker, lines, send, identify, arrive, dress };
+}
+
+test('ending or refreshing a visit revokes its walk, model and equipment together', t => {
+  const { visit, map, atlas, sheet, scene, walker, lines, send, identify, arrive, dress } = visiting(t);
+  const death = 'Char.Died {"num":1}';
+  for (const end of [death, death, 'Char.Died {', 'Char.Died {"num":null}', 'Char.Name {',
+    'Char.Name {"name":"Era"}', 'Char.Name {"name":"Sal"}', null]) {
+    identify();
+    arrive();
+    dress();
+    assert.ok(visit.walk(3));
+    assert.ok(walker.active);
+    visit.toggleExpanded();
+    visit.toggleRoom();
+    assert.equal(scene.plan.appearance.gear.head, 'helmet');
+    assert.equal(scene.plan.sky.weather, 'rain');
+    if (end) send(end);
+    else visit.identify('', atlas);
+    const count = lines.length;
+    visit.toggleRoom();
+    assert.equal(visit.walk(3), false);
+    assert.equal(visit.expanded || visit.inRoom || visit.canInspect || walker.active, false);
+    assert.deepEqual([visit.here, map.here, map.sky, scene.plan, sheet.report], Array(5).fill(null));
+    assert.ok(atlas.rooms.get(1).danger, 'the map keeps the mark');
+    if (!visit.active) {
+      arrive();
+      dress();
+      assert.equal(visit.here, null);
+      assert.equal(sheet.report, null);
+    }
+    assert.equal(lines.length, count);
+  }
+});
+
+test('losing sight clears the scene but the player can still inspect their outfit', t => {
+  const { visit, map, sheet, scene, walker, send, identify, arrive, dress } = visiting(t);
+  identify();
+  for (const report of ['{', 'null', '{"num":null}', '{"num":null,"name":"Maze","exits":{}}',
+    '{"num":1}', '{"num":1,"name":"Field","exits":[]}', '{"name":"Field","num":1}']) {
+    arrive();
+    assert.ok(visit.walk(2));
+    visit.toggleRoom();
+    visit.toggleExpanded();
+    send('Room.Info ' + report);
+    assert.equal(visit.expanded, true);
+    assert.equal(visit.inRoom || visit.canInspect || walker.active || visit.walk(2), false);
+    assert.deepEqual([visit.here, map.here, map.sky, scene.plan], Array(4).fill(null));
+    dress();
+    assert.equal(sheet.report.gear.head, 'helmet');
+    visit.toggleExpanded();
+  }
+  arrive();
+  visit.toggleRoom();
+  visit.toggleMap();
+  visit.toggleRoom();
+  assert.equal(visit.shown || visit.inRoom || visit.walk(2), false);
+  assert.equal(scene.plan, null);
+  assert.equal(sheet.report.gear.head, 'helmet');
+  visit.toggleMap();
+  scene.context = null;
+  visit.toggleRoom();
+  assert.ok(visit.shown && !visit.canInspect && !visit.inRoom);
+  assert.ok(visit.walk(2));
 });
 
 test('only the current outdoor room has live weather and a change takes no step', (t) => {
