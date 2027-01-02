@@ -2446,6 +2446,10 @@ walk	model	spec/walk.spock	bug_recall_as_a_shortcut	step_property(Walks::recall_
 walk	model	spec/walk.spock	original_walks_on	invariant(Walks::walks_are_safe)	any
 walk	model	spec/walk.spock	driven	ok	any
 walk	trace	suite	walk::the_page_walks_as_the_spec_says	ok	any
+walk	model	spec/gestures.spock	gestures	ok	any
+walk	model	spec/gestures.spock	original_ignores_release_motion	step_property(Gesture::only_a_press_activates)	any
+walk	model	spec/gestures.spock	bug_inspection_survives_teardown	invariant(Gesture::only_a_touch_waits)	any
+walk	trace	suite	walk::only_a_press_activates_a_room	ok	any
 walk	live	page.test.mjs	without terrain, scenery follows the visible room first and its zone second	ok	any
 walk	live	page.test.mjs	a numbered room learns its ground independently of its name, zone and shelter	ok	any
 walk	live	page.test.mjs	illustration hints never become observed terrain	ok	any
