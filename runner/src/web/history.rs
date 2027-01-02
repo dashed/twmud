@@ -42,8 +42,8 @@ impl History {
     }
 
     fn pending(&self, cursor: u64) -> Option<usize> {
-        let count = usize::try_from(self.last.checked_sub(cursor)?).ok()?;
-        self.messages.len().checked_sub(count)
+        let retained = u64::try_from(self.messages.len()).ok()?;
+        usize::try_from(rules::web::replay_start(self.last, retained, cursor)?).ok()
     }
 
     /// The initial response and the cursor it represents are taken under

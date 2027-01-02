@@ -1,4 +1,4 @@
-//! Admission policy for `tw web` (B3).
+//! Admission and replay policy for `tw web` (B3).
 //!
 //! Pure decision over request properties (`Host`, `Origin`, `Sec-Fetch-Site`, path/navigation,
 //! and local token vs proxy user header). Network parsing and socket handling stay in `runner::web`.
@@ -68,7 +68,7 @@ pub struct Request {
 /// Credentials checked on a WebSocket game connection by [`admit_game`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameCredentials {
-    /// In `Mode::Local`: constant-time token match for query parameter `k`.
+    /// In `Mode::Local`: constant-time token match for the game request.
     pub token_matches: bool,
     /// In `Mode::Proxied`: sole non-empty proxy user header present.
     pub has_user: bool,
@@ -94,7 +94,7 @@ pub fn admit(mode: Mode, request: Request) -> Result<(), Refusal> {
     }
 }
 
-/// Admit a WebSocket upgrade to play the game through `tw web`.
+/// Admit a stream, command or WebSocket to play the game through `tw web`.
 /// Requires [`admit`], an explicit matching `Origin`, and valid credentials for `mode`.
 pub fn admit_game(
     mode: Mode,
@@ -121,6 +121,20 @@ pub fn admit_game(
             }
         }
     }
+}
+
+/// The first retained message to send after a page consumed `cursor`
+/// messages. Only a complete suffix can be replayed. A gap, a future
+/// cursor or an inconsistent history calls for a fresh snapshot.
+pub fn replay_start(latest: u64, retained: u64, cursor: u64) -> Option<u64> {
+    if retained > latest {
+        return None;
+    }
+    let before = latest - retained;
+    if cursor < before || cursor > latest {
+        return None;
+    }
+    Some(cursor - before)
 }
 
 #[cfg(kani)]

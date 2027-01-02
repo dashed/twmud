@@ -1139,7 +1139,14 @@ player who goes on changing, and may promise this and no more:
   game session behind private `Admitted` / `AdmittedGame` witnesses enforced by `web-through-admit`.
   Each event stream and command also has to match the original proxy identity or prove the local
   key. The server serializes the writer check, ordinal claim and command handoff with replacement.
-  A resume never sends saved player input.
+  The controller retains bounded output. The browser never resends input on resume.
+  `spec/stream.spock` and `spec/lease/Lease.tla` check the writer and timeout against
+  the production lease, including a late close, repeated ordinal and takeover at expiry.
+  Lean proves `rules::web::replay_window_is_exact` for the Rust cursor decision. Every
+  combination of three 64-bit counts yields the exact unread suffix or a necessary
+  snapshot. A broken comparison at the oldest valid cursor refutes this claim.
+  This proof covers the index calculation. Integration tests exercise actual delivery,
+  authentication, eviction and command ordering on the sockets.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
   server starts, its first hour ends when the date changes. That the date is then the one that a restart

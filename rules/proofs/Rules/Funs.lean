@@ -20780,6 +20780,25 @@ def web.admit_game
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       Unit (core.convert.FromSame web.Refusal) residual
 
+/-- [rules::web::replay_start]:
+
+    Visibility: public -/
+def web.replay_start
+  (latest : Std.U64) (retained : Std.U64) (cursor : Std.U64) :
+  Result (Option Std.U64)
+  := do
+  if retained > latest
+  then ok none
+  else
+    let before ← latest - retained
+    if cursor < before
+    then ok none
+    else
+      if cursor > latest
+      then ok none
+      else let i ← cursor - before
+           ok (some i)
+
 /-- [rules::within::{impl core::clone::Clone for rules::within::Holder}::clone]:
 
     Visibility: public -/
