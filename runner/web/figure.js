@@ -203,11 +203,13 @@ function blade(m, length, paint, lean) {
   for (let i = 0; i < 4; i++) m.triangle(top[i], tip, top[(i + 1) % 4], i % 2 ? shine : paint);
 }
 
+const bow = /\b(?:long|short|cross|war|great)?bow\b/i;
+
 function weapon(m, name, loaded) {
   const paint = material(name, steel);
   if (/claws/i.test(name)) {
     for (let i = -1; i <= 1; i++) m.at(i * 0.078, 0.03, 0.127, 0, () => blade(m, 0.369, paint, -0.115));
-  } else if (/bow/i.test(name)) {
+  } else if (bow.test(name)) {
     for (const s of [-1, 1]) {
       const curve = [-0.186, s * 0.353, 0.04],
         tip = [-0.034, s * 0.662, 0];
@@ -219,7 +221,11 @@ function weapon(m, name, loaded) {
       m.beam([0.24, -0.23, 0.06], [-0.37, 0.4, 0.06], 0.016, leather);
       m.stone(-0.355, 0.416, 0.069, 0.049, 0.075, 0.033, shine, 4);
     }
-  } else if (/staff|stave|spear|lance|trident|pike|wand|rod/i.test(name)) {
+  } else if (/\bstick\b|\bcudgel\b/i.test(name)) {
+    m.beam([0.043, -0.224, 0], [-0.124, 0.422, 0], 0.047, leather, 6);
+    m.beam([-0.124, 0.414, 0], [-0.246, 0.69, -0.018], 0.066, copper, 6);
+    m.beam([-0.124, 0.409, 0], [-0.071, 0.542, 0], 0.037, copper);
+  } else if (/staff|stave|spear|lance|trident|pike|wand|\brod\b/i.test(name)) {
     const short = /wand|rod/i.test(name);
     m.beam([0, short ? -0.21 : -0.68, 0], [-0.155, 0.875, 0], 0.044, leather, 7);
     m.round(-0.15, 0.795, 0, 0.086, 0.091, 0.108, gold);
@@ -256,6 +262,38 @@ function lantern(m, x, y, z) {
   m.light(x, y + 0.132, z, 0.905, [1.34, 0.54, 0.14]);
 }
 
+// Coordinates relative to the grip. A bag hangs from its handle, while
+// a drinking cup and a book rest on the palm.
+function held(m, name, side) {
+  if (/\b(?:bag|pouch|sack|satchel|pack|backpack)\b/i.test(name)) {
+    const hide = material(name, 0xa4552a);
+    for (const s of [-1, 1]) m.beam([0, 0, 0], [s * 0.133, -0.186, 0.065], 0.024, leather);
+    m.box(0, -0.432, 0.063, 0.349, 0.268, 0.178, hide);
+    m.box(0, -0.42, 0.064, 0.36, 0.038, 0.191, boot);
+    m.box(0, -0.289, 0.081, 0.366, 0.139, 0.205, leather);
+    m.box(0, -0.343, 0.19, 0.058, 0.184, 0.023, hide);
+    m.box(0, -0.311, 0.207, 0.091, 0.066, 0.016, gold);
+    m.box(0, -0.3, 0.217, 0.051, 0.038, 0.014, boot);
+  } else if (/\b(?:cup|goblet|mug|tankard|chalice)\b/i.test(name)) {
+    m.round(0, 0.083, 0, 0.102, 0.078, 0.038, copper);
+    m.round(0, 0.118, 0, 0.086, 0.128, 0.181, material(name, steel));
+    m.round(0, 0.294, 0, 0.137, 0.137, 0.032, gold);
+    m.round(0, 0.325, 0, 0.106, 0.106, 0.004, dark);
+    for (const y of [0.163, 0.263]) m.beam([side * 0.086, y, 0], [side * 0.193, y, 0], 0.023, gold);
+    m.beam([side * 0.193, 0.161, 0], [side * 0.193, 0.267, 0], 0.023, gold);
+  } else if (/scroll|book|tome/i.test(name)) {
+    m.box(0, 0.091, 0, 0.218, 0.288, 0.095, red, gold);
+    m.box(0, 0.119, 0, 0.231, 0.237, 0.065, linen);
+  } else if (/sword|blade|dagger|knife|axe|mace|stick|hammer|spear|staff|wand/i.test(name)) {
+    m.at(0, 0, 0, side > 0 ? Math.PI : 0, () => weapon(m, name, false));
+  } else if (/torch|light|lamp|lantern|candle/i.test(name)) {
+    lantern(m, 0, 0.102, 0);
+  } else {
+    m.round(0, 0.09, 0, 0.08, 0.137, 0.059, gold);
+    m.stone(0, 0.235, 0, 0.119, 0.137, 0.118, material(name, jade));
+  }
+}
+
 function arms(m, gear) {
   for (const s of [-1, 1]) {
     const x = s * 0.393,
@@ -271,18 +309,14 @@ function arms(m, gear) {
   }
   if (gear.weapon) m.at(-0.412, 0.718, 0.287, 0, () => weapon(m, gear.weapon, gear.loaded));
   if (gear.shield) m.at(0.487, 0.687, 0.38, -0.35, () => shield(m, gear.shield));
-  if (gear.held) {
-    if (/torch|light|lamp|lantern|candle/i.test(gear.held)) lantern(m, 0.404, 0.82, 0.267);
-    else if (/scroll|book|tome/i.test(gear.held)) {
-      m.box(0.411, 0.809, 0.29, 0.218, 0.288, 0.095, red, gold);
-      m.box(0.411, 0.837, 0.283, 0.231, 0.237, 0.065, linen);
-    } else {
-      m.round(0.418, 0.808, 0.261, 0.08, 0.137, 0.059, gold);
-      m.stone(0.418, 0.953, 0.264, 0.119, 0.137, 0.118, material(gear.held, jade));
-    }
+  const side = gear.shield && !gear.weapon ? -1 : 1;
+  if (gear.held) m.at(0.411 * side, 0.718, 0.291, 0, () => held(m, gear.held, side));
+  if (gear.light) {
+    if (!gear.weapon && (!gear.held || side > 0)) lantern(m, -0.41, 0.815, 0.271);
+    else if (!gear.shield && !gear.held) lantern(m, 0.41, 0.815, 0.271);
+    else lantern(m, 0.239, 0.354, 0.238);
   }
-  if (gear.light) lantern(m, 0.239, 0.354, 0.238);
-  if (gear.loaded && !/bow/i.test(gear.weapon)) {
+  if (gear.loaded && !bow.test(gear.weapon)) {
     m.beam([0.184, 0.47, -0.289], [0.314, 1.129, -0.331], 0.091, leather);
     for (let i = 0; i < 3; i++) m.beam([0.253, 1.06, -0.329], [0.369 + i * 0.073, 1.311, -0.349], 0.021, linen);
   }

@@ -1009,7 +1009,8 @@ test('visible equipment changes the figure and an unidentified slot gives nothin
   for (const [slot, name] of [
     [6, 'a dwarven mining helmet'], [6, 'a steel helm'], [6, 'a wizard hat'], [11, 'a shield'],
     [16, 'a staff'], [16, 'a dagger'], [16, 'a sword'], [16, 'a bow'], [16, 'formed claws'],
-    [16, 'a hammer'], [16, 'a spear'], [17, 'a torch'], [17, 'a book'],
+    [16, 'a hammer'], [16, 'a spear'], [16, 'a wooden stick'], [17, 'a torch'], [17, 'a book'],
+    [17, 'a bag'], [17, 'a cup'], [17, 'a dagger'], [17, 'an orb'],
   ]) {
     const next = picture(appearance({ [slot]: name }));
     assert.ok(!pictures.some(previous => previous.every((byte, i) => byte === next[i])), name);
@@ -1017,6 +1018,11 @@ test('visible equipment changes the figure and an unidentified slot gives nothin
   }
   const bow = { 16: 'a bow' };
   assert.notDeepEqual(picture(appearance(bow)), picture(appearance({ ...bow, 18: 'an arrow' })));
+  assert.deepEqual(picture(appearance({ 16: 'a rainbow sword' })), picture(appearance({ 16: 'a sword' })));
+  const shield = picture(appearance({ 11: 'a shield' }));
+  for (const item of ['a bag', 'a cup', 'a torch']) {
+    assert.notDeepEqual(picture(appearance({ 11: 'a shield', 17: item })), shield);
+  }
   const cloak = appearance({ 12: 'a blue cloak' });
   assert.notDeepEqual(picture(cloak, Math.PI), picture(appearance(), Math.PI));
   assert.notDeepEqual(picture(cloak, Math.PI), picture(cloak));
