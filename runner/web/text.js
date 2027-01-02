@@ -136,13 +136,7 @@ export class Screen {
     this.output = output;
     this.onLine = onLine;
     this.onScroll = onScroll;
-    this.style = { ...RESET };
-    this.pending = '';
-    this.line = null;
-    this.plain = '';
-    this.length = 0;
-    this.login = true; // no character is in play: the page gives the text its colours
-    this.following = true; // the player is at the end, and stays there as text comes
+    this.clear();
     this.size = '';
     output.addEventListener('scroll', () => {
       // A change of size scrolls too, and is reported here first: that is not the player
@@ -156,6 +150,18 @@ export class Screen {
       this.size = this.sizeNow();
       if (this.following) this.toEnd();
     }).observe(output);
+  }
+
+  // After a gap even a partial ANSI sequence belongs to the old output.
+  clear() {
+    this.output.textContent = '';
+    this.style = { ...RESET };
+    this.pending = '';
+    this.line = null;
+    this.plain = '';
+    this.length = 0;
+    this.login = true; // no character is in play: the page gives the text its colours
+    this.following = true; // the player is at the end, and stays there as text comes
   }
 
   sizeNow() {

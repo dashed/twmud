@@ -22,6 +22,7 @@ import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
 import { CharacterSheet } from '../web/character.js';
 import { portrait, traveler } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
+import './stream-cases.mjs';
 import { Panels, connectPanels, enter, meters } from '../web/panels.js';
 import { browser, camera, drawing, frame, frames, street, visiting } from './drawing.mjs';
 

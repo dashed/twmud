@@ -485,6 +485,7 @@ const ASSETS: &[Asset] = &[
     script!("text"),
     script!("map"),
     script!("styles"),
+    script!("stream"),
     script!("scenery"),
     script!("tabletop"),
     script!("mesh"),

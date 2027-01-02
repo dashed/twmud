@@ -1,10 +1,11 @@
-// The page: one game through `tw web`'s WebSocket, the text, the points and the map.
+// One game through tw web. Server-Sent Events bring the game to this page.
 //
 // Messages from tw web begin with one letter: T game text, G a GMCP message, S the game
 // agreed to GMCP, E0 or E1 the game turned its echo off or on (off: a password is being
 // typed), X the game ended and why. Messages to it: L a line typed, G a GMCP message.
 
 import { keyed } from './access.js';
+import { gameStream } from './stream.js';
 import { Screen } from './text.js';
 import { mapStyle, mapStyles } from './styles.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
@@ -151,7 +152,7 @@ const memory = new Memory(localStorage);
 let atlas = new Atlas();
 let saveTimer = null;
 const view = new MapView(ui.map, ui.svg, {
-  onPick: (num) => { if (!visit.walk(num)) showDetails(num); },
+  onPick: (num) => { if (!walk(num)) showDetails(num); },
   onDetails: showDetails,
   onView: showPlace,
 });
@@ -235,6 +236,7 @@ function saveSoon() {
 }
 addEventListener('pagehide', () => {
   if (saveTimer) save();
+  try { sessionStorage.setItem('tw.room', visit.inRoom ? '1' : '0'); } catch { /* Optional. */ }
 });
 
 // The stored map belongs to its owner across visits. Replace it on a
@@ -274,6 +276,8 @@ function roomLabel(info) {
 
 function onArrival(info, before, way) {
   roomLabel(info);
+  if (restoreRoom && visit.canInspect && visit.shown && !visit.inRoom) visit.toggleRoom();
+  restoreRoom = false;
   if (visit.here) {
     if (visit.here !== before) setNote('');
     if (way) found(way);
@@ -373,7 +377,7 @@ function fillDetails() {
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;
   ui.detailsWalk.hidden = !here || room === here;
-  ui.detailsWalk.disabled = room.danger;
+  ui.detailsWalk.disabled = room.danger || !panels?.open;
   const forget = (text, drop) => {
     const item = document.createElement('li');
     const words = document.createElement('span');
@@ -451,17 +455,24 @@ function vitals(v) {
 // The connection.
 let panels = null;
 let echo = true;
+let restoreRoom = false;
 
 function setStatus(text, state) {
   ui.status.textContent = text;
   ui.status.dataset.state = state;
 }
 
-function setConnected(on) {
+function setConnected(on, placeholder = 'Not connected', focus = true) {
   ui.command.disabled = !on;
   ui.prompt.querySelector('.send').disabled = !on;
-  ui.command.placeholder = on ? '' : 'Not connected';
-  if (on) ui.command.focus();
+  ui.command.placeholder = on ? (echo ? '' : 'Password') : placeholder;
+  if (ui.details.open) fillDetails();
+  if (on && focus) ui.command.focus();
+}
+
+// A paused page may still inspect its last map, never start a delayed walk.
+function walk(num) {
+  return panels?.open && visit.walk(num);
 }
 
 function send(line, fromMap = false) {
@@ -517,12 +528,40 @@ function connect() {
   identify();
   screen.login = true;
   setStatus('Connecting…', 'connecting');
-  // A public page is https, and who may play was settled before it was served.
-  const url = keyed ? `ws://${location.host}/ws?k=${key}` : `wss://${location.host}/ws`;
-  panels = connectPanels(new WebSocket(url), {
-    open() {
+  setConnected(false, 'Connecting…');
+  let hadFocus = false;
+  panels = connectPanels(gameStream(key), {
+    open({ restored, echo }) {
+      if (restored) {
+        try { restoreRoom = sessionStorage.getItem('tw.room') === '1'; } catch { /* Optional. */ }
+      }
+      setEcho(echo ?? true);
       setStatus('Connected', 'open');
       setConnected(true);
+    },
+    pause(reason) {
+      hadFocus = document.activeElement === ui.command;
+      clearTimeout(askTimer);
+      askTimer = null;
+      walker.stop('');
+      trail.left();
+      if (!echo) ui.command.value = '';
+      setConnected(false, 'Reconnecting…');
+      setStatus('Reconnecting…', 'connecting');
+      if (reason) screen.note(reason);
+    },
+    reset() {
+      if (saveTimer) save();
+      restoreRoom = visit.inRoom;
+      identify();
+      screen.clear();
+      ui.latest.hidden = true;
+      screen.note('Some output was missed. Showing recent game text.');
+    },
+    resume(event) {
+      if (event.echo !== undefined && event.echo !== echo) setEcho(event.echo);
+      setStatus('Connected', 'open');
+      setConnected(true, '', hadFocus);
     },
     end: disconnect,
     text: (text) => screen.write(text),
@@ -537,6 +576,7 @@ function connect() {
 }
 
 function disconnect(reason) {
+  restoreRoom = false;
   clearTimeout(askTimer);
   askTimer = null;
   if (saveTimer) save();
@@ -579,6 +619,7 @@ const typed = {
 
 ui.prompt.addEventListener('submit', (event) => {
   event.preventDefault();
+  if (!panels?.open) return;
   const line = ui.command.value;
   if (echo) typed.add(line);
   ui.command.value = '';
@@ -694,7 +735,7 @@ sheetSize.observe(ui.svg);
 ui.detailsWalk.addEventListener('click', () => {
   const num = view.picked;
   ui.details.close();
-  visit.walk(num);
+  walk(num);
 });
 ui.detailsClose.addEventListener('click', () => ui.details.close());
 ui.details.addEventListener('close', () => {
