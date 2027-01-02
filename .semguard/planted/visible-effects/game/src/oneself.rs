@@ -8,4 +8,11 @@ mod own_listing {
         let mut reading = effects.listing();
         let _ = reading.take();
     }
+
+    mod different_names {
+        fn listed(summary: &Affects) { //~ visible-effects
+            let mut reading = summary.effects.listing();
+            let _ = reading.take().map(|_| "a spell");
+        }
+    }
 }

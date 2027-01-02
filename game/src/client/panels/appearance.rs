@@ -4,13 +4,14 @@
 use std::fmt::Write;
 
 use super::letter;
+use crate::oneself::NamedEffect;
 use crate::telling::Connections;
 use crate::world::live::CharacterId;
 use crate::{looking, oneself};
 
 // A single line of at most 48 Latin-1 bytes takes at most 101 bytes with
-// quotes and an ellipsis. Even 19 equipped items fit. Leave room for one final label,
-// closing punctuation and the GMCP frame in a 4096 byte message.
+// quotes and an ellipsis. Even 19 equipped items fit. Leave room for one
+// final label with its kind, closing punctuation and the GMCP frame.
 const LABEL: usize = 48;
 const LAST_LABEL: usize = 3850;
 
@@ -26,17 +27,32 @@ fn label(out: &mut String, text: &[u8]) {
     out.push('"');
 }
 
-fn names(out: &mut String, words: impl Iterator<Item = impl AsRef<str>>) -> bool {
-    for (i, word) in words.enumerate() {
+/// Write a prefix of whole entries. Return true only if all fit.
+fn entries<T>(
+    out: &mut String,
+    values: impl Iterator<Item = T>,
+    write: impl Fn(&mut String, T),
+) -> bool {
+    for (i, value) in values.enumerate() {
         if out.len() > LAST_LABEL {
             return false;
         }
         if i != 0 {
             out.push(',');
         }
-        label(out, word.as_ref().as_bytes());
+        write(out, value);
     }
     true
+}
+
+fn effect(out: &mut String, entry: NamedEffect) {
+    let (name, kind) = match entry {
+        NamedEffect::Skill(name) => (name, "skill"),
+        NamedEffect::Spell(name) => (name, "spell"),
+    };
+    out.push_str(r#"{"name":"#);
+    label(out, name.as_bytes());
+    let _ = write!(out, r#","kind":"{kind}"}}"#);
 }
 
 pub(super) fn describe(view: &impl Connections, who: CharacterId) -> Option<String> {
@@ -59,9 +75,15 @@ pub(super) fn describe(view: &impl Connections, who: CharacterId) -> Option<Stri
     }
     let summary = oneself::affecting(view, who)?;
     out.push_str(r#","states":["#);
-    let all = names(&mut out, summary.words.split_ascii_whitespace());
+    let all = entries(
+        &mut out,
+        summary.words.split_ascii_whitespace(),
+        |out, word| {
+            label(out, word.as_bytes());
+        },
+    );
     out.push_str(r#"],"effects":["#);
-    let more = !all || !names(&mut out, summary.names());
+    let more = !all || !entries(&mut out, summary.listed(), effect);
     let _ = write!(out, r#"],"more":{more}}}"#);
     Some(out)
 }

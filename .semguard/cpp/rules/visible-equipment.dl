@@ -5,8 +5,14 @@ needs("show_equiped", "as_worn"). needs("add_equipment", "as_worn").
 needs("char_appearance", "add_equipment").
 needs("char_appearance", "affect_summary"). needs("char_appearance", "listed_affect").
 needs("show_affect", "affect_summary"). needs("show_affect", "listed_affect").
+% Only the shared reader looks up a spell and its public name (0474).
+lookup("spell_name"). lookup("spell_by_number").
+needs("listed_affect", What) :- lookup(What).
 asks(F, What) :- call(C, What, _), inside(C, F).
 bad(Name, Line) :- function(F, Name, Line, _), needs(Name, What), !asks(F, What).
+bad(Name, Line) :- cpp:file("src/gmcp.c.cpp"), call(C, What, Line), lookup(What), in(C, Name).
+bad("show_affect", Line) :- call(C, What, Line), lookup(What), in(C, "show_affect").
+raw("equipment"). raw("affected").
 bad(Name, Line) :- cpp:file("src/gmcp.c.cpp"), cpp:node(N, "field_identifier", Line, _, _),
-  cpp:text(N, "equipment"), function(_, Name, From, To), Line >= From, Line <= To.
+  cpp:text(N, Field), raw(Field), function(_, Name, From, To), Line >= From, Line <= To.
 bad(Name, Line), cpp:file(File)

@@ -333,12 +333,14 @@ a saved map.
 
 [The character display](compat/0473-character-appearance.patch) adds
 `Char.Appearance` after the meters. A complete replacement can look like
-`{"equipment":{"6":"A dwarven mining helmet","16":null},"states":["HASTE"],"effects":["armor"],"more":false}`.
+`{"equipment":{"6":"A dwarven mining helmet","16":null},"states":["HASTE"],"effects":[{"name":"armor","kind":"spell"},{"name":"sneak","kind":"skill"}],"more":false}`.
 The keys are slot numbers from `equipment`. An absent slot is empty.
 A null value means the game says “Something” and withholds the name.
 If the character cannot check equipment, the whole field is null.
-The states and spells or skills are what `affects` shows. The display
-covers only the body the player is using. It never includes a pack's
+The states are the flag words from `affects`. Each [effect](compat/0474-listed-effects.patch)
+has the name and kind (`spell` or `skill`) from one line of that command,
+in the same order. Adjacent changes from one spell or skill share a line.
+The display covers only the body the player is using. It never includes a pack's
 contents, item numbers, effect times or spell strengths. Names are
 shortened after 48 Latin-1 bytes. If some effects do not fit, `more`
 is true and `affects` shows the full list.
