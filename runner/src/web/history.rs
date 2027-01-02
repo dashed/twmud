@@ -41,6 +41,10 @@ impl History {
         self.last
     }
 
+    pub(super) fn retained(&self) -> u64 {
+        u64::try_from(self.messages.len()).unwrap_or(u64::MAX)
+    }
+
     fn pending(&self, cursor: u64) -> Option<usize> {
         let retained = u64::try_from(self.messages.len()).ok()?;
         usize::try_from(rules::web::replay_start(self.last, retained, cursor)?).ok()
@@ -96,16 +100,27 @@ impl History {
     }
 
     /// A slow reader that lost events must negotiate a new snapshot.
-    pub(super) fn append(&self, cursor: &mut u64, output: &mut String) -> bool {
-        let Some(start) = self.pending(*cursor) else {
+    pub(super) fn append_from(&self, start: u64, cursor: &mut u64, output: &mut String) -> bool {
+        let Ok(start) = usize::try_from(start) else {
             return false;
         };
+        if start > self.messages.len() {
+            return false;
+        }
         for message in self.messages.range(start..) {
             *cursor += 1;
             let _ = writeln!(output, "id: {cursor}");
             data(output, message);
         }
         true
+    }
+
+    #[cfg(test)]
+    pub(super) fn append(&self, cursor: &mut u64, output: &mut String) -> bool {
+        let Some(start) = rules::web::replay_start(self.last, self.retained(), *cursor) else {
+            return false;
+        };
+        self.append_from(start, cursor, output)
     }
 }
 

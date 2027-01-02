@@ -1236,6 +1236,25 @@ structure web.GameCredentials where
   token_matches : Bool
   has_user : Bool
 
+/-- [rules::web::Lease]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive web.Lease where
+| Attached : Std.U64 → Std.U64 → web.Lease
+| Detached : Std.U64 → Std.U64 → web.Lease
+| Finished : Std.U64 → web.Lease
+
+/-- [rules::web::Delivery]
+
+    Visibility: public -/
+@[discriminant isize]
+inductive web.Delivery where
+| Replaced : web.Delivery
+| Resync : web.Delivery
+| Send : Std.U64 → web.Delivery
+| Finish : Std.U64 → web.Delivery
+
 /-- [rules::zones::Rules]
 
     Visibility: public -/

@@ -1142,11 +1142,18 @@ player who goes on changing, and may promise this and no more:
   The controller retains bounded output. The browser never resends input on resume.
   `spec/stream.spock` and `spec/lease/Lease.tla` check the writer and timeout against
   the production lease, including a late close, repeated ordinal and takeover at expiry.
-  Lean proves `rules::web::replay_window_is_exact` for the Rust cursor decision. Every
-  combination of three 64-bit counts yields the exact unread suffix or a necessary
-  snapshot. A broken comparison at the oldest valid cursor refutes this claim.
-  This proof covers the index calculation. Integration tests exercise actual delivery,
-  authentication, eviction and command ordering on the sockets.
+  Lean proves `rules::web::replay_window_is_exact` for the Rust cursor decision,
+  `rules::web::stream_lease_authority` for full-width 64-bit writer turns, detach
+  grace deadlines, and ordered command claims (`rules::web::Lease`), and
+  `rules::web::stream_delivery_during_handoff` for SSE output delivery (`rules::web::delivery`),
+  including replacement immediately before expiry and delivering the final unread suffix to the
+  active writer when the game ends during handoff while marking superseded turns replaced.
+  Planted defects at the oldest cursor boundary (`rejecting_the_oldest_cursor_is_noticed`),
+  stale-turn commands (`accepting_a_stale_command_is_noticed`), resumes at expiry
+  (`resuming_at_expiry_is_noticed`), and dropped final output on game end
+  (`dropping_final_output_on_end_is_noticed`) each refute their claims.
+  These proofs cover the pure state, cursor and delivery decisions. Integration tests exercise
+  actual socket I/O, authentication, eviction and command ordering end to end.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
   server starts, its first hour ends when the date changes. That the date is then the one that a restart

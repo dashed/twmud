@@ -1117,3 +1117,40 @@ fn an_evicted_cursor_restores_bounded_text_and_current_panels() {
     assert!(!text.contains("Old map"));
     assert!(text.ends_with("New map\n\r"));
 }
+
+#[test]
+fn a_game_ending_during_handoff_delivers_final_output_only_to_the_new_turn() {
+    let game = Game::new();
+    let web = Web::start(6618, game.port());
+    let browser = Posts::local(&web);
+    let mut first = browser.start();
+    let mut server = game.accept();
+    server.write_all(&[IAC, WILL, GMCP]).unwrap();
+    first.before("S");
+    read_until(&mut server, &[IAC, DO, GMCP]);
+    server.write_all(b"Before handoff\n\r").unwrap();
+    server.write_all(&gmcp("Room.Info 1")).unwrap();
+    assert_eq!(first.before("GRoom.Info 1").0, "Before handoff\n\r");
+    let checkpoint = first.last;
+
+    // Hand off to turn 2 while turn 1 is still open, then end the game with final text.
+    let mut second = browser
+        .attach(Some(&first.session), 2, Some(checkpoint))
+        .unwrap();
+    assert!(!second.reset);
+    server.write_all(b"Final farewell\n\r").unwrap();
+    drop(server);
+
+    // Turn 2 receives the final unread output followed by the game-closed reason.
+    let (tail, other) = second.before("XThe game closed the connection.");
+    assert_eq!(tail, "Final farewell\n\r");
+    assert!(other.is_empty(), "{other:?}");
+    assert_eq!(second.next(), None);
+
+    // Turn 1 was already superseded and must be told it was replaced without final output.
+    assert_eq!(
+        first.next().as_deref(),
+        Some("XThis game continued in another page.")
+    );
+    assert_eq!(first.next(), None);
+}

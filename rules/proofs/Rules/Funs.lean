@@ -20799,6 +20799,365 @@ def web.replay_start
       else let i ← cursor - before
            ok (some i)
 
+/-- [rules::web::{impl core::clone::Clone for rules::web::Lease}::clone]:
+
+    Visibility: public -/
+def web.Lease.Insts.CoreCloneClone.clone
+  (self : web.Lease) : Result web.Lease := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::Lease}]
+ -/
+@[reducible]
+def web.Lease.Insts.CoreCloneClone : core.clone.Clone web.Lease := {
+  clone := web.Lease.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::Lease}]
+ -/
+@[reducible]
+def web.Lease.Insts.CoreMarkerCopy : core.marker.Copy web.Lease := {
+  cloneInst := web.Lease.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::Lease}::fmt]:
+
+    Visibility: public -/
+def web.Lease.Insts.CoreFmtDebug.fmt
+  (self : web.Lease) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | web.Lease.Attached __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugU64 __self_0
+    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr
+      "Attached turn accepted") __self_01 __self_11
+  | web.Lease.Detached __self_0 __self_1 =>
+    let __self_01 := Dyn.mk _ core.fmt.DebugU64 __self_0
+    let __self_11 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_1
+    core.fmt.Formatter.debug_struct_field2_finish f (toStr
+      "Detached turn since") __self_01 __self_11
+  | web.Lease.Finished __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Finished last")
+      __self_01
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::Lease}]
+ -/
+@[reducible]
+def web.Lease.Insts.CoreFmtDebug : core.fmt.Debug web.Lease := {
+  fmt := web.Lease.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::Lease> for rules::web::Lease}::eq]:
+
+    Visibility: public -/
+def web.Lease.Insts.CoreCmpPartialEqLease.eq
+  (self : web.Lease) (other : web.Lease) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | web.Lease.Attached __self_0 __self_1 =>
+      match other with
+      | web.Lease.Attached __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+        if b
+        then lift (core.cmp.impls.PartialEqU64.eq __self_1 __arg1_1)
+        else ok false
+      | web.Lease.Detached _ _ => fail panic
+      | web.Lease.Finished _ => fail panic
+    | web.Lease.Detached __self_0 __self_1 =>
+      match other with
+      | web.Lease.Attached _ _ => fail panic
+      | web.Lease.Detached __arg1_0 __arg1_1 =>
+        let b ← lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+        if b
+        then lift (core.cmp.impls.PartialEqU64.eq __self_1 __arg1_1)
+        else ok false
+      | web.Lease.Finished _ => fail panic
+    | web.Lease.Finished __self_0 =>
+      match other with
+      | web.Lease.Attached _ _ => fail panic
+      | web.Lease.Detached _ _ => fail panic
+      | web.Lease.Finished __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::Lease> for rules::web::Lease}]
+ -/
+@[reducible]
+impl_def web.Lease.Insts.CoreCmpPartialEqLease : core.cmp.PartialEq web.Lease
+  web.Lease := {
+  eq := web.Lease.Insts.CoreCmpPartialEqLease.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.Lease.Insts.CoreCmpPartialEqLease
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::Lease}]
+ -/
+@[reducible]
+def web.Lease.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.Lease := {
+}
+
+/-- [rules::web::{impl core::cmp::Eq for rules::web::Lease}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def web.Lease.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : web.Lease) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::Lease}]
+ -/
+@[reducible]
+def web.Lease.Insts.CoreCmpEq : core.cmp.Eq web.Lease := {
+  partialEqInst := web.Lease.Insts.CoreCmpPartialEqLease
+  assert_fields_are_eq := web.Lease.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::web::{impl core::clone::Clone for rules::web::Delivery}::clone]:
+
+    Visibility: public -/
+def web.Delivery.Insts.CoreCloneClone.clone
+  (self : web.Delivery) : Result web.Delivery := do
+  ok self
+
+/-- Trait implementation: [rules::web::{impl core::clone::Clone for rules::web::Delivery}]
+ -/
+@[reducible]
+def web.Delivery.Insts.CoreCloneClone : core.clone.Clone web.Delivery := {
+  clone := web.Delivery.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::Copy for rules::web::Delivery}]
+ -/
+@[reducible]
+def web.Delivery.Insts.CoreMarkerCopy : core.marker.Copy web.Delivery := {
+  cloneInst := web.Delivery.Insts.CoreCloneClone
+}
+
+/-- [rules::web::{impl core::fmt::Debug for rules::web::Delivery}::fmt]:
+
+    Visibility: public -/
+def web.Delivery.Insts.CoreFmtDebug.fmt
+  (self : web.Delivery) (f : core.fmt.Formatter) :
+  Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+  := do
+  match self with
+  | web.Delivery.Replaced => core.fmt.Formatter.write_str f (toStr "Replaced")
+  | web.Delivery.Resync => core.fmt.Formatter.write_str f (toStr "Resync")
+  | web.Delivery.Send __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Send") __self_01
+  | web.Delivery.Finish __self_0 =>
+    let __self_01 := Dyn.mk _ (core.fmt.DebugShared core.fmt.DebugU64) __self_0
+    core.fmt.Formatter.debug_struct_field1_finish f (toStr "Finish") __self_01
+
+/-- Trait implementation: [rules::web::{impl core::fmt::Debug for rules::web::Delivery}]
+ -/
+@[reducible]
+def web.Delivery.Insts.CoreFmtDebug : core.fmt.Debug web.Delivery := {
+  fmt := web.Delivery.Insts.CoreFmtDebug.fmt
+}
+
+/-- [rules::web::{impl core::cmp::PartialEq<rules::web::Delivery> for rules::web::Delivery}::eq]:
+
+    Visibility: public -/
+def web.Delivery.Insts.CoreCmpPartialEqDelivery.eq
+  (self : web.Delivery) (other : web.Delivery) : Result Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | web.Delivery.Replaced => ok true
+    | web.Delivery.Resync => ok true
+    | web.Delivery.Send __self_0 =>
+      match other with
+      | web.Delivery.Replaced => ok true
+      | web.Delivery.Resync => ok true
+      | web.Delivery.Send __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+      | web.Delivery.Finish _ => ok true
+    | web.Delivery.Finish __self_0 =>
+      match other with
+      | web.Delivery.Replaced => ok true
+      | web.Delivery.Resync => ok true
+      | web.Delivery.Send _ => ok true
+      | web.Delivery.Finish __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
+  else ok false
+
+/-- Trait implementation: [rules::web::{impl core::cmp::PartialEq<rules::web::Delivery> for rules::web::Delivery}]
+ -/
+@[reducible]
+impl_def web.Delivery.Insts.CoreCmpPartialEqDelivery : core.cmp.PartialEq
+  web.Delivery web.Delivery := {
+  eq := web.Delivery.Insts.CoreCmpPartialEqDelivery.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    web.Delivery.Insts.CoreCmpPartialEqDelivery
+}
+
+/-- Trait implementation: [rules::web::{impl core::marker::StructuralPartialEq for rules::web::Delivery}]
+ -/
+@[reducible]
+def web.Delivery.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq web.Delivery := {
+}
+
+/-- [rules::web::{impl core::cmp::Eq for rules::web::Delivery}::assert_fields_are_eq]:
+
+    Visibility: public -/
+def web.Delivery.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : web.Delivery) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [rules::web::{impl core::cmp::Eq for rules::web::Delivery}]
+ -/
+@[reducible]
+def web.Delivery.Insts.CoreCmpEq : core.cmp.Eq web.Delivery := {
+  partialEqInst := web.Delivery.Insts.CoreCmpPartialEqDelivery
+  assert_fields_are_eq := web.Delivery.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [rules::web::{rules::web::Lease}::new]:
+
+    Visibility: public -/
+def web.Lease.new : Result web.Lease := do
+  ok (web.Lease.Attached 1#u64 0#u64)
+
+/-- [rules::web::{rules::web::Lease}::owns]:
+
+    Visibility: public -/
+def web.Lease.owns (self : web.Lease) (turn : Std.U64) : Result Bool := do
+  match self with
+  | web.Lease.Attached owner _ => ok (owner = turn)
+  | web.Lease.Detached _ _ => ok false
+  | web.Lease.Finished _ => ok false
+
+/-- [rules::web::{rules::web::Lease}::finish]:
+
+    Visibility: public -/
+def web.Lease.finish (self : web.Lease) : Result web.Lease := do
+  match self with
+  | web.Lease.Attached turn _ => ok (web.Lease.Finished turn)
+  | web.Lease.Detached turn _ => ok (web.Lease.Finished turn)
+  | web.Lease.Finished _ => ok self
+
+/-- [rules::web::{rules::web::Lease}::expire]:
+
+    Visibility: public -/
+def web.Lease.expire
+  (self : web.Lease) (now : Std.U64) (grace : Std.U64) :
+  Result (Bool × web.Lease)
+  := do
+  match self with
+  | web.Lease.Attached _ _ => ok (false, self)
+  | web.Lease.Detached turn since =>
+    let elapsed ← if now >= since
+                    then now - since
+                    else ok 0#u64
+    if elapsed >= grace
+    then ok (true, web.Lease.Finished turn)
+    else ok (false, self)
+  | web.Lease.Finished _ => ok (true, self)
+
+/-- [rules::web::{rules::web::Lease}::attach]:
+
+    Visibility: public -/
+def web.Lease.attach
+  (self : web.Lease) (turn : Std.U64) (now : Std.U64) (grace : Std.U64) :
+  Result (Bool × web.Lease)
+  := do
+  let (b, self1) ← web.Lease.expire self now grace
+  if b
+  then ok (false, self1)
+  else
+    match self1 with
+    | web.Lease.Attached turn1 _ =>
+      if turn <= turn1
+      then ok (false, self1)
+      else ok (true, web.Lease.Attached turn 0#u64)
+    | web.Lease.Detached turn1 _ =>
+      if turn <= turn1
+      then ok (false, self1)
+      else ok (true, web.Lease.Attached turn 0#u64)
+    | web.Lease.Finished _ => ok (false, self1)
+
+/-- [rules::web::{rules::web::Lease}::detach]:
+
+    Visibility: public -/
+def web.Lease.detach
+  (self : web.Lease) (turn : Std.U64) (now : Std.U64) : Result web.Lease := do
+  let b ← web.Lease.owns self turn
+  if b
+  then ok (web.Lease.Detached turn now)
+  else ok self
+
+/-- [rules::web::{rules::web::Lease}::claim]:
+
+    Visibility: public -/
+def web.Lease.claim
+  (self : web.Lease) (turn : Std.U64) (ordinal : Std.U64) :
+  Result (Bool × web.Lease)
+  := do
+  match self with
+  | web.Lease.Attached owner accepted =>
+    if owner != turn
+    then ok (false, self)
+    else
+      if accepted = core.num.U64.MAX
+      then ok (false, self)
+      else
+        let next ← accepted + 1#u64
+        if ordinal != next
+        then ok (false, self)
+        else ok (true, web.Lease.Attached owner next)
+  | web.Lease.Detached _ _ => ok (false, self)
+  | web.Lease.Finished _ => ok (false, self)
+
+/-- [rules::web::delivery]:
+
+    Visibility: public -/
+def web.delivery
+  (lease : web.Lease) (turn : Std.U64) (ended : Bool) (latest : Std.U64)
+  (retained : Std.U64) (cursor : Std.U64) :
+  Result web.Delivery
+  := do
+  match lease with
+  | web.Lease.Attached owner _ =>
+    if ended
+    then ok web.Delivery.Replaced
+    else
+      if owner != turn
+      then ok web.Delivery.Replaced
+      else
+        let o ← web.replay_start latest retained cursor
+        match o with
+        | none => ok web.Delivery.Resync
+        | some start =>
+          if ended
+          then ok (web.Delivery.Finish start)
+          else ok (web.Delivery.Send start)
+  | web.Lease.Detached _ _ => ok web.Delivery.Replaced
+  | web.Lease.Finished last =>
+    if ended
+    then
+      if last != turn
+      then ok web.Delivery.Replaced
+      else
+        let o ← web.replay_start latest retained cursor
+        match o with
+        | none => ok web.Delivery.Resync
+        | some start =>
+          if ended
+          then ok (web.Delivery.Finish start)
+          else ok (web.Delivery.Send start)
+    else ok web.Delivery.Replaced
+
 /-- [rules::within::{impl core::clone::Clone for rules::within::Holder}::clone]:
 
     Visibility: public -/

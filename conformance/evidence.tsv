@@ -2430,6 +2430,7 @@ client	live	web	a_port_that_browsers_refuse_is_refused	ok	any
 client	live	web	a_real_proxy_says_much_more_than_a_name	ok	any
 client	live	web	a_refresh_keeps_the_game_and_echo_but_requests_fresh_panels	ok	any
 client	live	web	a_retained_event_id_replays_only_the_unseen_tail	ok	any
+client	live	web	a_game_ending_during_handoff_delivers_final_output_only_to_the_new_turn	ok	any
 client	live	web	an_evicted_cursor_restores_bounded_text_and_current_panels	ok	any
 client	live	web	behind_a_proxy_whoever_signed_in_plays_and_nobody_else	ok	any
 client	live	web	commands_commit_once_in_order_only_after_the_body_on_the_current_turn	ok	any
@@ -2463,6 +2464,11 @@ client	proof	kani	rules::web::proofs::admit_game_requires_our_origin_and_mode_cr
 client	proof	kani	rules::web::proofs::admitting_a_game_without_origin_is_noticed	refuted	linux
 client	proof	lean	rules::web::replay_window_is_exact	proved	linux
 client	proof	lean	rules::web::rejecting_the_oldest_cursor_is_noticed	refuted(rules::web::replay_window_is_exact)	linux
+client	proof	lean	rules::web::stream_lease_authority	proved	linux
+client	proof	lean	rules::web::accepting_a_stale_command_is_noticed	refuted(rules::web::stream_lease_authority)	linux
+client	proof	lean	rules::web::resuming_at_expiry_is_noticed	refuted(rules::web::stream_lease_authority)	linux
+client	proof	lean	rules::web::stream_delivery_during_handoff	proved	linux
+client	proof	lean	rules::web::dropping_final_output_on_end_is_noticed	refuted(rules::web::stream_delivery_during_handoff)	linux
 client	proof	lean	rules::web::web_admission_is_sound	proved	linux
 client	proof	lean	rules::web::admitting_unauthenticated_local_game_is_noticed	refuted(rules::web::web_admission_is_sound)	linux
 client	model	spec/browser_recovery.spock	browser_recovery	ok	any

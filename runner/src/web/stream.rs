@@ -330,19 +330,45 @@ impl Subscription {
                 .map_err(|_| io::Error::other("game unavailable"))?;
             let end = live.end;
             output.clear();
-            if end.is_none() && !live.lease.owns(self.turn) {
-                history::data(&mut output, "XThis game continued in another page.");
-                drop(live);
-                return stream.write_all(output.as_bytes());
-            }
-            if !live.history.append(&mut self.cursor, &mut output) {
-                // A slow reader will ask for a snapshot upon reconnect.
-                return Ok(());
-            }
-            drop(live);
-            if let Some(reason) = end {
-                history::data(&mut output, &telnet::page::message('X', reason));
-                return stream.write_all(output.as_bytes());
+            match rules::web::delivery(
+                live.lease.state(),
+                self.turn,
+                end.is_some(),
+                live.history.last(),
+                live.history.retained(),
+                self.cursor,
+            ) {
+                rules::web::Delivery::Replaced => {
+                    history::data(&mut output, "XThis game continued in another page.");
+                    drop(live);
+                    return stream.write_all(output.as_bytes());
+                }
+                rules::web::Delivery::Resync => {
+                    // A slow reader will ask for a snapshot upon reconnect.
+                    return Ok(());
+                }
+                rules::web::Delivery::Send(start) => {
+                    if !live
+                        .history
+                        .append_from(start, &mut self.cursor, &mut output)
+                    {
+                        return Ok(());
+                    }
+                    drop(live);
+                }
+                rules::web::Delivery::Finish(start) => {
+                    if !live
+                        .history
+                        .append_from(start, &mut self.cursor, &mut output)
+                    {
+                        return Ok(());
+                    }
+                    drop(live);
+                    if let Some(reason) = end {
+                        history::data(&mut output, &telnet::page::message('X', reason));
+                        return stream.write_all(output.as_bytes());
+                    }
+                }
             }
             if output.is_empty() {
                 output.push_str(":ping\n\n");

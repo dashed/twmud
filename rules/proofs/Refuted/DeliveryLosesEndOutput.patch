@@ -1,0 +1,15 @@
+--- a/src/web.rs
++++ b/src/web.rs
+@@ -278,11 +278,7 @@
+             }
+         }
+         Lease::Detached { .. } => return Delivery::Replaced,
+-        Lease::Finished { last } => {
+-            if !ended || last != turn {
+-                return Delivery::Replaced;
+-            }
+-        }
++        Lease::Finished { .. } => return Delivery::Replaced,
+     }
+     match replay_start(latest, retained, cursor) {
+         Some(start) => {

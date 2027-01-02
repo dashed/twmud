@@ -5,6 +5,9 @@
 //
 // The retry delay and failed attachments are abstracted into a deadline.
 // Time must advance on an interrupted page. A cached page can stay frozen.
+//
+// Driven in neither server: `walk::the_page_recovers_without_repeating_input`
+// drives runner/web/stream.js through runner/tests/browser-recovery-driver.mjs.
 type Phase =
     | Live
     | Waiting
