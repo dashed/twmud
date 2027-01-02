@@ -83,6 +83,18 @@ function dice(seed) {
 // Sample one travelling swell at the position of each reflection or
 // mooring. Motion never consumes the dice used to lay out the room.
 const swell = (x, z, t) => 1.8 * t + 1.3 * x + 2.1 * z;
+const breeze = (x, z, t) => 0.7 * Math.sin(1.43 * t - x - z * 0.4) + 0.3 * Math.sin(2.32 * t - x * 0.62);
+
+// A short flight in the object's own frame. Start and finish at a point
+// so the return trip is invisible. The still shows the object at rest.
+function drift(m, centre, period, phase, fly, draw) {
+  const pose = t => {
+    const u = (t / period + phase) % 1;
+    const size = Math.min(1, 6 * u, 6 * (1 - u));
+    return { ...fly(u), sx: size, sy: size, sz: size };
+  };
+  m.at(...centre, 0, () => m.animate([0, 0, 0], pose, draw));
+}
 
 function glint(m, x, y, z, width) {
   const ripple = t => {
@@ -174,8 +186,14 @@ function floor(m, plan, random, snow) {
       const y = height(x, z) + 0.025;
       if (sea) glint(m, x, y, z, 0.12 + random() * 0.43);
       else if (land === 'forest' || land === 'hills' || land === 'field') {
-        m.round(x, y, z, 0.08, 0.006, 0.18 + random() * 0.15, leaf, 4);
-        if (i % 3 === 0) m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
+        const h = 0.18 + random() * 0.15;
+        const stem = () => m.round(x, y, z, 0.08, 0.006, h, leaf, 4);
+        if (i % 3) stem();
+        else
+          m.animate([x, y, z], t => ({ roll: -0.29 * breeze(x, z, t) }), () => {
+            stem();
+            m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
+          });
       } else m.stone(x, y, z, 0.08 + random() * 0.16, 0.09, 0.11, tint(top, 0.8), 5);
     }
   return height;
@@ -190,10 +208,12 @@ function lantern(m, x, y, z) {
 }
 
 function banner(m, x, z, colour) {
-  m.box(x, 0.85, z, 0.74, 1.28, 0.06, colour);
-  m.box(x, 0.94, z + 0.035, 0.72, 0.065, 0.025, brass);
   m.beam([x - 0.54, 2.13, z], [x + 0.54, 2.13, z], 0.046, brass);
-  m.round(x, 1.36, z + 0.041, 0.17, 0.01, 0.34, brass, 4);
+  m.animate([x, 2.13, z], t => ({ pitch: -0.086 * (1 + breeze(x, z, t)) }), () => {
+    m.box(x, 0.85, z, 0.74, 1.28, 0.06, colour);
+    m.box(x, 0.94, z + 0.035, 0.72, 0.065, 0.025, brass);
+    m.round(x, 1.36, z + 0.041, 0.17, 0.01, 0.34, brass, 4);
+  });
 }
 
 function wall(m, opening, random) {
@@ -297,6 +317,19 @@ function tree(m, h, broad, snow) {
   }
 }
 
+function fallingLeaf(m, h, x) {
+  const tumble = u => ({
+    x: 0.74 * (u - 0.5) + 0.15 * Math.sin(2 * tau * u),
+    y: h * 0.68 * (0.5 - u),
+    z: 0.18 * Math.cos(2 * tau * u),
+    yaw: tau * u,
+    roll: 0.83 * Math.cos(2 * tau * u),
+  });
+  drift(m, [Math.sign(x) * 0.66, 0.46 * h, 0.18], 2.3 + h * 0.45, 4 + x + h, tumble, () => {
+    m.stone(0, 0, 0, 0.145, 0.041, 0.085, 0xffbd3c, 4);
+  });
+}
+
 function boulder(m, size, colour, cap) {
   m.round(0, -0.28, 0, size * 0.57, size * 0.16, size + 0.28, colour, 6);
   m.round(0, size * 0.72, 0, size * 0.29, 0.015, size * 0.62, cap, 6);
@@ -338,7 +371,8 @@ function market(m) {
     const x = (i - 3) * 0.294,
       paint = i % 2 ? chalk : red;
     for (let j = 0; j < 3; j++) m.box(x, 1.92 - 0.145 * j, -0.5 + 0.44 * j, 0.295, 0.1, 0.45, paint);
-    m.box(x, 1.39, 0.6, 0.295, 0.24, 0.05, paint);
+    const flutter = t => ({ pitch: -0.25 * (1 + breeze(x * 2.5, 0, t * 1.36)) });
+    m.animate([x, 1.63, 0.6], flutter, () => m.box(x, 1.39, 0.6, 0.295, 0.24, 0.05, paint));
     m.stone(x * 0.86, 0.81, 0.38, 0.13, 0.12, 0.13, [leaf, 0xe27530, red][i % 3]);
   }
 }
@@ -563,15 +597,19 @@ function scene(m, plan, random, height, snow) {
   } else {
     const high = land === 'mountain';
     const wooded = land === 'forest';
-    const grove = () => tree(m, 2.35 + random() * 0.79, !high && random() < 0.53, snow);
-    if (!landmark) back(() => (high ? boulder(m, 2.61, slate, chalk) : grove()));
-    right(() => (high || land === 'hills' ? boulder(m, 1.59, stone, high || snow ? chalk : slate) : grove()));
-    left(() => (wooded || high ? grove() : fence(m)));
+    const plant = (x, z, h, broad) => {
+      const sway = t => ({ roll: -0.051 * breeze(x, z, t), pitch: 0.018 * breeze(z, x, t) });
+      m.animate([0, 0, 0], sway, () => tree(m, h, broad, snow));
+      if (!snow && (broad || (wooded && h > 2))) fallingLeaf(m, h, x);
+    };
+    const grove = (x, z) => plant(x, z, 2.35 + random() * 0.79, !high && random() < 0.53);
+    if (!landmark) back(high ? () => boulder(m, 2.61, slate, chalk) : grove);
+    right(high || land === 'hills' ? () => boulder(m, 1.59, stone, high || snow ? chalk : slate) : grove);
+    left(wooded || high ? grove : () => fence(m));
     front(rocks);
     if (wooded) {
-      at(3, -1.05, 0, () => tree(m, 1.79, false, snow));
-      at(-2.89, -1.21, 0, () => tree(m, 1.68, false, snow));
-      at(1.34, 2.83, 0, () => tree(m, 1.17, false, snow));
+      for (const [x, z, h] of [[3, -1.05, 1.79], [-2.89, -1.21, 1.68], [1.34, 2.83, 1.17]])
+        at(x, z, 0, () => plant(x, z, h, false));
     }
   }
 }
