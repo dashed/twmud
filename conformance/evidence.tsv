@@ -2445,6 +2445,12 @@ client	model	spec/stream.spock	bug_allows_gap	step_property(Stream::exactly_the_
 client	model	spec/stream.spock	bug_repeats_command	step_property(Stream::exactly_the_next_command)	any
 client	model	spec/stream.spock	bug_resumes_finished_game	step_property(Stream::an_end_is_final)	any
 client	trace	suite	stream::a_turn_accepts_its_commands_in_order	ok	any
+client	model	lease	Lease.cfg	ok	any
+client	model	lease	GraceSettles holds in Lease.cfg	ok	any
+client	model	lease	BrokenDuplicate.cfg	invariant(NoExtension)	any
+client	model	lease	BrokenRace.cfg	invariant(DeadlineWins)	any
+client	model	lease	GraceSettles fails in StalledGraceSettles.cfg	ok	any
+client	trace	suite	stream::the_deadline_wins_even_between_sweeps	ok	any
 client	proof	kani	rules::web::proofs::admit_enforces_host_origin_and_fetch_site	proved	linux
 client	proof	kani	rules::web::proofs::admit_game_requires_our_origin_and_mode_credentials	proved	linux
 client	proof	kani	rules::web::proofs::admitting_a_game_without_origin_is_noticed	refuted	linux
