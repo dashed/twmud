@@ -1,0 +1,9 @@
+% The map and the terrain command ask terrain_name for the same word (0471).
+% GMCP must pass the room_number test first, or terrain could distinguish maze rooms.
+shows("do_terrain"). shows("room_info").
+asks(F) :- call(C, "terrain_name", _), inside(C, F).
+numbered(C) :- cpp:parent(C, E, "consequence", _), cpp:parent(N, E, "condition", _),
+  call(N, "room_number", _).
+bad(Name, Line) :- function(F, Name, Line, _), shows(Name), !asks(F).
+bad(Name, Line) :- cpp:file("src/gmcp.c.cpp"), call(C, "terrain_name", Line), in(C, Name), !numbered(C).
+bad(Name, Line), cpp:file(File)

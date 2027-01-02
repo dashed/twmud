@@ -1,13 +1,14 @@
 //! What the map of a player's client may show of a room: `Room.Info` of GMCP, in `gmcp.c`. It is no
-//! more than `look` and `exits` tell. Whether they see the room at all is up to
+//! more than `look`, `exits` and `terrain` tell. Whether they see the room at all is up to
 //! [`crate::sight::sees_room`]; if not, the map shows nothing.
 //!
-//! The number of a room in a maze is told to gods only, as it would solve the maze.
+//! The map gives the number and terrain of a maze room to gods only.
 
 use std::collections::BTreeSet;
 
 use crate::find::first_letters;
 use crate::sight::{View, can_see_room, is_immortal};
+use crate::world::code::Sector;
 use crate::world::flags::DoorFlags;
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber};
@@ -16,9 +17,17 @@ use crate::world::template::{Exit, Room};
 /// What the map shows of the room that somebody is in, besides its name and its zone.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
-    /// The number of the room, if they may know it.
-    pub number: Option<RoomNumber>,
+    pub place: Option<Place>,
     pub exits: Vec<(Direction, ShownExit)>,
+}
+
+/// Only a room that can be placed on the map carries terrain. A sector
+/// called Inside and a room marked indoors are independent in this world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub number: RoomNumber,
+    pub sector: Option<Sector>,
+    pub outdoors: bool,
 }
 
 /// An exit as the map has it.
@@ -76,7 +85,11 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -
         Some((direction, exit(way)?))
     });
     Some(Shown {
-        number: number(world, who, mazes),
+        place: number(world, who, mazes).map(|number| Place {
+            number,
+            sector: room.sector.known(),
+            outdoors: world.outdoors(who),
+        }),
         exits: exits.collect(),
     })
 }

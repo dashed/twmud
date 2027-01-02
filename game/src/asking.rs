@@ -18,7 +18,6 @@ use crate::sight::is_player;
 use crate::skills::{NOBODY, Skill, Targets};
 use crate::spells::saving::{Saving, throw};
 use crate::telling::{Connections, Line, Pages, Telling};
-use crate::world::code::Sector;
 use crate::world::live::{CharacterId, Kind};
 use rules::experience;
 
@@ -61,26 +60,13 @@ pub fn terrain(game: &mut impl Connections, who: CharacterId) {
     let Some(room) = world.room_of(who).and_then(|room| world.room(room)) else {
         return;
     };
-    let ground = match room.sector.known() {
-        Some(Sector::Inside) => "inside",
-        Some(Sector::City) => "city",
-        Some(Sector::Field) => "field",
-        Some(Sector::Forest) => "forest",
-        Some(Sector::Hills) => "hills",
-        Some(Sector::Mountain) => "mountain",
-        Some(Sector::WaterSwim) => "water",
-        Some(Sector::WaterNoSwim) => "river",
-        Some(Sector::Air) => "air",
-        Some(Sector::Underwater) => "underwater",
-        Some(Sector::Desert) => "desert",
-        Some(Sector::Sky) => "sky",
-        None => {
-            let text = format!("Illegal sector type in room {}", room.number());
-            all_gods_read(game, &text);
-            let text = "Ack! Please report this room to a god, it's undefined.\n\r";
-            return game.tell(who, text);
-        }
+    let Some(sector) = room.sector.known() else {
+        let text = format!("Illegal sector type in room {}", room.number());
+        all_gods_read(game, &text);
+        let text = "Ack! Please report this room to a god, it's undefined.\n\r";
+        return game.tell(who, text);
     };
+    let ground = sector.terrain();
     let text = format!("The terrain of this {place} area is {ground}.\n\r");
     game.tell(who, &text);
 }

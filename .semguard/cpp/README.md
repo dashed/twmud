@@ -16,6 +16,7 @@ whoever does such work beside its owner. They read what is built, `src/` with al
 | `words-have-room` | An array for what somebody types has room for a whole line (0020, 0028, 0261) |
 | `nothing-stops-the-game` | No new `exit`, `abort` or `assert` |
 | `one-way-to-a-connection` | Nothing is written into the middle of a message of GMCP (0063) |
+| `map-terrain` | The map and the terrain command use `terrain_name`. GMCP asks only when `room_number` gives the player a number (0471) |
 | `passwords-have-one-owner` | Only `hash_password` and `password_is` call `crypt` (0103, 0132) |
 
 With only the patches up to 0019, `words-have-room` names 24 calls that wrote into a shorter array. Later
@@ -32,7 +33,7 @@ conformance/guard-cpp.sh --baseline         # after places have gone from the li
 
 They need g++ and Linux. CI runs both checks in the job "Server on Linux".
 
-`baseline.json` has the 784 places of before. It only gets shorter, and the check fails until what is gone is
+`baseline.json` has the 629 places still allowed. It only gets shorter, and the check fails until what is gone is
 gone from the list too, so a patch that mends a place brings the shorter list with it. Not each place is a
 fault: `leave-before-coming` also lists functions that are given something new, and `one-way-to-a-connection`
 the `echo on` and `echo off` at the login, where nothing else can wait.

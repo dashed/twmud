@@ -36,7 +36,10 @@ is_told(C, T) :- call(C, How, _), writes(How, At, Room), arg(C, At, A), bare(A, 
 fits(T) :- cpp:node(T, "field_expression", _, _, _).
 fits(T) :- cpp:node(T, "identifier", _, _, _), cpp:text(T, V), room(F, V), cpp:node(T, _, Line, _, _),
   function(F, _, From, To), Line >= From, Line <= To.
-unknown(C, How, Line) :- call(C, How, Line), target(C, T), !fits(T), !is_told(C, T).
+% gmcp.c's two-argument overload writes through add to a bounded message.
+% The add_text of bounded.h takes three arguments, including the space left.
+message(C) :- cpp:file("src/gmcp.c.cpp"), call(C, "add_text", _), !arg(C, 2, _).
+unknown(C, How, Line) :- call(C, How, Line), target(C, T), !message(C), !fits(T), !is_told(C, T).
 unknown(C, How, Line) :- call(C, How, Line), never(How).
 unknown(C, How, Line) :- call(C, How, Line), scans(How), arg(C, _, S), cpp:parent(T, S, _, _),
   cpp:node(T, "string_content", _, _, _), cpp:text(T, Format), matchesRegex(Format, "%l?(s|\[)").

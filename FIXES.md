@@ -566,6 +566,7 @@ These were not faults on the 32-bit Linux machines that the game was written for
 | A character made in a client that takes GMCP, such as the page of `tw web`, starts with colour on. Anywhere else a new character starts without it, as before, and typing `color` switches it. | [0072](compat/0072-colour-for-new-characters.patch) |
 | A client that takes GMCP is told when its character dies, and in which room. The page marked the room by guessing: after `quit` and another line typed at once it marked a safe one, and after a death trap the room before it. | [0077](compat/0077-gmcp-death.patch) |
 | `tw serve --rules rust` has the rules of the game that are ported to Rust decide instead of the C++ ones: so far, what hit points make of a character's position, from dead to standing. You cannot notice a difference, and without the option nothing changes. | [0078](compat/0078-rust-position-rule.patch) |
+| The map learns the ground and whether a room is outdoors from the same data as `terrain`. GMCP sends this only for the current room, when the player can see it and know its number and the ground has a name. | [0471](compat/0471-map-terrain.patch) |
 
 ### A warning after a rewind
 

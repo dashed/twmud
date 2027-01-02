@@ -88,7 +88,190 @@
 
     <div class="stage">
       <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Visited rooms. Arrow keys pan, plus and minus zoom, Page Up and Page Down change level, C centres on you. Use Map options to inspect a room.">
-        <svg class="map-svg" id="map-svg" aria-hidden="true"></svg>
+        <svg class="map-svg" id="map-svg" aria-hidden="true">
+          <defs>
+            <!-- North stays up. Light falls from the left. Leave the edges of each
+                 24-unit view clear for exits, door bars and the player's marks. -->
+            <symbol id="model-inside" viewBox="0 0 24 24">
+              <path fill="#75513f" d="M3 19V8l10-4 8 3v12l-9 3z"/>
+              <path fill="#cf965c" d="M3 18V7l10-4v12z"/>
+              <path fill="#9d6040" d="M13 3l8 3v12l-8-3z"/>
+              <path fill="#f3ce8e" d="M3 18l10-3 8 3-9 3z"/>
+              <path fill="#462f2c" d="M6 17v-6a2.5 3 0 0 1 5-2v6.6z"/>
+              <path fill="#ffc65e" d="M15 8l4 1.5v5L15 13z"/>
+              <path fill="#fff1b7" d="M16 9l2 .7v3.4l-2-.7z"/>
+            </symbol>
+            <symbol id="model-city" viewBox="0 0 24 24">
+              <ellipse cx="12" cy="18.5" rx="10" ry="3" fill="#604337" opacity=".36"/>
+              <path fill="#65433b" d="M4 10l5-6 10 2 2 7-2 1v5l-8 2-7-2z"/>
+              <path fill="#f4d197" d="M4 11l5-6 5 7v7l-10-2z"/>
+              <path fill="#ae7047" d="M14 12l6-1v6l-6 2z"/>
+              <path fill="#904438" d="M9 4l8-1 5 8-8 2z"/>
+              <path fill="#da7950" d="M2 11l6-8h9l-8 2-5 7z"/>
+              <path fill="#543637" d="M7 18v-5l3 .5V19zm4-6v-2l1.5.5V13zm5 4v-2l2-.5v2z"/>
+            </symbol>
+            <symbol id="model-field" viewBox="0 0 24 24">
+              <path fill="#8b9b42" d="M2 17l10-6 10 4-6 6-10-1z"/>
+              <path fill="#516731" d="M5 18L3 10l4 4 1-8 2 8 3-3-3 7zm8 1 2-10 2 5 3-6-2 11z"/>
+              <path fill="#cdd965" d="M7 19L6 12l3 5 2-3-1 5zm8 0 2-6 1 6z"/>
+              <g fill="#e89c36"><circle cx="7" cy="8" r="2.3"/><circle cx="17" cy="9" r="2.7"/></g>
+              <g fill="#fff0b0"><circle cx="6.5" cy="7.5" r="1"/><circle cx="16.5" cy="8.5" r="1.2"/><circle cx="12" cy="13" r="1.4"/></g>
+            </symbol>
+            <symbol id="model-forest" viewBox="0 0 24 24">
+              <ellipse cx="12" cy="19" rx="10" ry="3" fill="#2f503c" opacity=".45"/>
+              <path stroke="#633f26" stroke-width="2.5" d="M8 15v5m8-5v4"/>
+              <path fill="#275b48" d="M16 4l5 8h-2l4 6H10l3-6h-2z"/>
+              <path fill="#64a268" d="M16 4v13h-6l3-5h-2z"/>
+              <path fill="#174c3e" d="M8 1l5 9h-2l4 7H1l4-7H3z"/>
+              <path fill="#59965b" d="M8 1v16H1l4-7H3z"/>
+              <path fill="#a5cf74" d="M8 1 5 9l3-1-5 7H1l4-5H3z"/>
+            </symbol>
+            <symbol id="model-hills" viewBox="0 0 24 24">
+              <path fill="#4a7445" d="M3 18Q12-8 22 17l-8 4z"/>
+              <path fill="#96b553" d="M3 18Q9 1 14 7l-2 8z"/>
+              <path fill="#618a47" d="M1 18Q8 2 18 20l-8 2z"/>
+              <path fill="#bfce6c" d="M1 18Q5 9 10 13l-4 7z"/>
+              <path stroke="#f4e3ac" stroke-width="1.6" fill="none" d="M13 21q6-3 2-6t1-5"/>
+            </symbol>
+            <symbol id="model-mountain" viewBox="0 0 24 24">
+              <path fill="#45526c" d="M1 18 10 2l6 9 2-3 5 10-10 4z"/>
+              <path fill="#8496ac" d="m1 18 9-16 2 12-4 7zm10 3 7-13 1 10z"/>
+              <path fill="#fbf8e9" d="m5 11 5-9 5 8-4-1-1 3-2-3zm10 2 3-5 3 6-3-2z"/>
+              <path fill="#c3d6e5" d="m10 2 5 8-4-1zm8 6 3 6-3-2z"/>
+            </symbol>
+            <symbol id="model-water" viewBox="0 0 24 24">
+              <path fill="#227899" d="M2 12q5-6 10-3t10-1v9q-8 7-20 1z"/>
+              <path fill="#54b8bf" d="M2 10q5-6 10-3t10-1v8q-8 6-20 1z"/>
+              <path fill="none" stroke="#e1fff6" stroke-width="1.6" stroke-linecap="round" d="M4 11q3-3 7 0t9-1M7 16q3-2 6 0t6 0"/>
+            </symbol>
+            <symbol id="model-river" viewBox="0 0 24 24">
+              <path fill="#789951" d="M2 13l5-6 13-1 2 10-7 5-12-2z"/>
+              <path fill="#9ebc65" d="M2 13l5-6h10L4 18z"/>
+              <path fill="#217e9d" d="M5 20Q16 17 10 13T16 6l4 1q-11 3-4 6t-2 8z"/>
+              <path stroke="#81ece3" stroke-width="2" fill="none" d="M9 20q11-4 4-7t4-7"/>
+              <path fill="#406e48" d="M3 15 6 5l3 10zm13-5 3-8 3 8z"/>
+            </symbol>
+            <symbol id="model-air" viewBox="0 0 24 24">
+              <path fill="#6593bb" d="M6 19a4 4 0 0 1 0-8A6 6 0 0 1 18 10a5 5 0 0 1 0 10z"/>
+              <path fill="#cce9f6" d="M6 17a4 4 0 0 1 0-8 6 6 0 0 1 12 0 4 4 0 0 1 0 8z"/>
+              <path fill="#fffdf3" d="M3 13q0-4 5-4 1-7 8-4-5 0-5 6-5-1-8 2"/>
+              <path fill="none" stroke="#456181" stroke-width="1.6" stroke-linecap="round" d="M10 15h8q4 0 2-4M7 19h9"/>
+            </symbol>
+            <symbol id="model-underwater" viewBox="0 0 24 24">
+              <path fill="#2a668c" d="M3 15V9l4-5 12 1 3 4v9l-4 3H7l-4-3z"/>
+              <path fill="#3ba89f" d="M4 18 3 9l3 6q-2-7 1-9l1 14zm13 3q-2-7 4-9l-1 7z"/>
+              <path fill="#ffa55e" d="M5 13q4-6 10-2l4-3v8l-4-2q-6 4-10-1"/>
+              <circle cx="9" cy="12" r="1" fill="#462e32"/>
+              <g fill="#a1edf5"><circle cx="12" cy="5" r="1.7"/><circle cx="9" cy="8" r=".9"/></g>
+            </symbol>
+            <symbol id="model-desert" viewBox="0 0 24 24">
+              <path fill="#b35935" d="M2 16 11 4l10 12-9 5z"/>
+              <path fill="#f4be5c" d="M2 16 11 4l1 17z"/>
+              <path fill="#ffd990" d="M1 18Q14 12 23 14L12 21z"/>
+              <path fill="#da7f3b" d="M6 20q8-2 16-6-3 9-16 6"/>
+            </symbol>
+            <symbol id="model-sky" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" fill="#54457f"/>
+              <path fill="#ffdb8d" d="M11 4Q4 14 18 17C7 24-2 9 11 4"/>
+              <path fill="#fff2c2" d="m16 3 1 4 4 1-4 1-1 4-1-4-4-1 4-1zm-4 8 2 2-2 2-2-2z"/>
+            </symbol>
+            <symbol id="model-cave" viewBox="0 0 24 24">
+              <path fill="#54475e" d="M1 18 4 9l8-6 7 4 4 11-8 3z"/>
+              <path fill="#94869c" d="M1 18 4 9l8-6 2 5-7 4-1 7z"/>
+              <path fill="#c1aec2" d="m4 9 8-6 7 4-6-1z"/>
+              <path fill="#272030" d="m7 19 2-7 5-3 4 4 1 6z"/>
+              <path fill="#ffb355" d="m9 18 2-4 2 4z"/>
+            </symbol>
+            <symbol id="model-ruins" viewBox="0 0 24 24">
+              <path fill="#876146" d="m1 18 13-4 9 4-12 4z"/>
+              <path fill="#ae835e" d="M5 17V6h5v11zm9 1v-8h5v8z"/>
+              <path fill="#e6c497" d="M4 17V6h4v11zm9 1v-6h4v6z"/>
+              <path fill="#fff0c2" d="M3 4h9v3H3zm9 6 8-3v3l-8 3zM2 16h9v2H2z"/>
+              <path fill="#738342" d="m7 4 5-2v4l-2 4-2-4zm4 14 4-3 2 5z"/>
+            </symbol>
+
+            <!-- A few other silhouettes for long stretches of the same ground. -->
+            <symbol id="model-street" viewBox="0 0 24 24">
+              <path fill="#9d8270" d="m2 17 10-4 10 4-10 5z"/>
+              <path fill="#ebd9b8" d="m3 17 5-2 4 2-5 2zm6-3 5-2 4 2-5 2zm0 6 5-2 4 1-5 2z"/>
+              <path fill="#493e3a" d="M8 17h2l1-8H9L7 5l5-3 5 3-2 4h-2l1 8h2v2H8z"/>
+              <path fill="#ffd46c" d="M9 5h6l-1 3h-4z"/>
+              <path stroke="#fff9cd" d="M10 5h3"/>
+            </symbol>
+            <symbol id="model-oak" viewBox="0 0 24 24">
+              <ellipse cx="13" cy="19" rx="9" ry="3" fill="#466035" opacity=".54"/>
+              <path fill="#774c35" d="m9 20 1-11 5 1-1 9 2 2z"/>
+              <path fill="#31654c" d="M5 16a5 5 0 0 1-1-9 7 6 0 0 1 14 0c7 2 4 13-4 9z"/>
+              <circle cx="7" cy="11" r="5" fill="#75a448"/>
+              <circle cx="12" cy="8" r="6" fill="#699551"/>
+              <path fill="#afd166" d="M2 12Q2 8 6 7 8-1 16 4q-5 0-5 4-6-1-9 4z"/>
+            </symbol>
+            <symbol id="model-knoll" viewBox="0 0 24 24">
+              <path fill="#446f4f" d="M2 18q11-20 20-1L12 21z"/>
+              <path fill="#9db953" d="M2 18q6-11 13-10L9 20z"/>
+              <path fill="#c6d475" d="m2 18 5-6 2 2-3 5z"/>
+              <path fill="#374c32" d="M16 15V8h2v7z"/>
+              <path fill="#356243" d="M13 11q-3-1 0-5 3-7 7 0 4 3-1 5z"/>
+              <path fill="#7ea44c" d="M12 9q0-7 6-5l-3 5z"/>
+            </symbol>
+            <symbol id="model-hall" viewBox="0 0 24 24">
+              <path fill="#82543d" d="M3 19V9Q9-2 20 7v11l-7 3z"/>
+              <path fill="#473536" d="M7 18V9q4-6 9 0v9z"/>
+              <path fill="#c3925e" d="M3 19V9Q8-1 17 5 8 3 7 10v10z"/>
+              <path fill="#f3cb8b" d="M2 17h6v3H2zM2 9h6v2H2zm14 0h5v2h-5z"/>
+              <path fill="#fcc86f" d="M10 17v-6a1.5 1.5 0 0 1 3 0v5z"/>
+            </symbol>
+
+            <!-- Landmarks take precedence over a generic model of the terrain. -->
+            <symbol id="model-inn" viewBox="0 0 24 24">
+              <path d="M15 10h4q5 0 2 6l-6 2z" stroke="#99603b" stroke-width="2.6" fill="none"/>
+              <path fill="#794330" d="M3 7h14v12q-6 4-13 0z"/>
+              <path fill="#e99d3d" d="M4 7h10v12H5z"/>
+              <path stroke="#ffe081" stroke-width="2" d="M7 10v7m4-6v7"/>
+              <path fill="#fff3c9" d="M3 10Q0 5 5 5q2-6 7-2 6-1 6 4 0 4-5 2l-1 4-3-1-1-4z"/>
+            </symbol>
+            <symbol id="model-shop" viewBox="0 0 24 24">
+              <path fill="#744636" d="M4 8h16v12l-6 1-10-1z"/>
+              <path fill="#f6c577" d="M5 9h13v9H5z"/>
+              <path fill="#603537" d="M7 10h5v5H7zm7 2h3v7h-3z"/>
+              <path fill="#ac423a" d="M2 9l4-6h12l4 6q-2 5-5 1-2 4-5 0-3 4-5 0-3 4-5-1z"/>
+              <path fill="#fff4cc" d="M6 3h3l-2 7q-3 3-5-1zm6 0h3l2 7q-3 3-5 0z"/>
+              <path fill="#e67d49" d="M5 16h8v3H5z"/>
+            </symbol>
+            <symbol id="model-guild" viewBox="0 0 24 24">
+              <path fill="#724133" d="M2 6l10-4 10 4v6q-1 6-10 11Q3 18 2 12z"/>
+              <path fill="#f3bb5c" d="M2 5l10-4 10 4v6q-1 6-10 10Q3 17 2 11z"/>
+              <path fill="#23536a" d="m5 7 7-3 7 3v4q0 3-7 7-7-4-7-7z"/>
+              <path fill="#358482" d="m5 7 7-3v14q-7-4-7-7z"/>
+              <path fill="#fff0b5" d="m12 6 1 3 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+            </symbol>
+            <symbol id="model-temple" viewBox="0 0 24 24">
+              <path fill="#926946" d="M3 8h18v13H3z"/>
+              <path fill="#efcf94" d="M3 8h4v11H3zm6 0h4v11H9zm6 0h4v11h-4z"/>
+              <path fill="#ffebba" d="M1 8 12 1l11 7zM1 18h20v2H1z"/>
+              <path fill="#b87953" d="M7 7l5-4 6 4zM1 8h22v2H1zM4 20h18v2H4z"/>
+            </symbol>
+            <symbol id="model-gate" viewBox="0 0 24 24">
+              <path fill="#344255" d="M2 5h8v4h4V5h8v15l-10 1-10-1z"/>
+              <path fill="#8191a0" d="M3 7h5v11H3zm11 0h6v11h-6zM8 9h7v4H8z"/>
+              <path fill="#d9d4bf" d="M1 3h2v2h2V3h2v2h2V3h2v5H1zm12 0h2v2h2V3h2v2h2V3h2v5H13zM2 10h4v8H2zm12 0h3v8h-3z"/>
+              <path fill="#332f3b" d="M9 21v-6a3 3 0 0 1 6 0v6zM5 10h2v4H5zm12 0h2v4h-2z"/>
+            </symbol>
+            <symbol id="model-fountain" viewBox="0 0 24 24">
+              <ellipse cx="12" cy="18" rx="10" ry="4" fill="#647f85"/>
+              <ellipse cx="12" cy="16" rx="10" ry="4" fill="#bdeef2"/>
+              <ellipse cx="12" cy="16" rx="8" ry="3" fill="#348caa"/>
+              <path fill="#e0cfac" d="M10 16v-5q-5-1-5-4h14q-1 4-5 4v5z"/>
+              <path fill="none" stroke="#4dbde2" stroke-width="2" stroke-linecap="round" d="M12 7V2m0 5Q8 1 5 5m7 2q4-6 7-2M6 10l-1 5m13-5 1 5"/>
+            </symbol>
+            <symbol id="model-portal" viewBox="0 0 24 24">
+              <ellipse cx="12" cy="12" rx="9" ry="11" fill="#483561"/>
+              <ellipse cx="12" cy="12" rx="6" ry="9" fill="#8f62cc"/>
+              <path fill="#98eddf" d="M15 3C5 0 1 21 12 20 2 15 11 3 15 3M10 21c11 1 12-18 4-17 8 8-1 17-4 17"/>
+              <path fill="#fff5c3" d="m12 7 1 4 3 1-3 1-1 4-1-4-3-1 3-1z"/>
+            </symbol>
+          </defs>
+        </svg>
         <div class="map-empty" id="map-empty">
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle cx="60" cy="60" r="44"/><circle cx="60" cy="60" r="39" stroke-dasharray="1 4.1"/>
@@ -126,6 +309,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
         </button>
       </div>
+      <div class="map-styles" id="map-styles" role="radiogroup" aria-label="Map style">
+        <label><input class="visually-hidden" type="radio" name="map-style" value="plain">Plain</label>
+        <label><input class="visually-hidden" type="radio" name="map-style" value="illustrated" checked>Illustrated</label>
+        <label><input class="visually-hidden" type="radio" name="map-style" value="relief">Relief</label>
+      </div>
       <label id="parts">Area<select id="map-place"></select></label>
       <div class="map-levels" id="levels">
         <span id="options-level" aria-live="polite"></span>
@@ -137,11 +325,11 @@
         </button>
       </div>
       <label id="floor-setting">Show adjacent levels<input type="checkbox" role="switch" id="floors"></label>
-      <label>Scenery and landmarks<input type="checkbox" role="switch" id="scenery" checked></label>
       <label>Inspect a room<select id="map-room"></select></label>
       <details class="key">
         <summary>Map key</summary>
         <p>Tap or right-click a room to inspect it. Click with a mouse to walk there.</p>
+        <p>Room details show the terrain the game reported on your last visit. Scenery can also reflect room names.</p>
         <dl>
           <dt><span class="key-you"></span></dt><dd>Your location</dd>
           <dt><span class="key-zone"></span></dt><dd>Another zone</dd>
@@ -168,6 +356,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
         </button>
       </div>
+      <p id="details-terrain"></p>
       <p id="details-exits"></p>
       <label>Note<input id="details-note" type="text" autocomplete="off" enterkeyhint="done" placeholder="Add a note"></label>
       <label>Dangerous · avoid on walks<input type="checkbox" role="switch" id="details-danger"></label>

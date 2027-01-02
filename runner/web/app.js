@@ -7,6 +7,7 @@
 import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
+import { describeTerrain } from './scenery.js';
 import { Trail, Walker } from './walk.js';
 import { Panels, describeExits, describeRoom, enter, meters } from './panels.js';
 
@@ -44,6 +45,7 @@ const ui = {
   details: $('details'),
   detailsZone: $('details-zone'),
   detailsName: $('details-name'),
+  detailsTerrain: $('details-terrain'),
   detailsExits: $('details-exits'),
   detailsClose: $('details-close'),
   detailsNote: $('details-note'),
@@ -68,7 +70,7 @@ const ui = {
   levelUp: $('level-up'),
   floorSetting: $('floor-setting'),
   floors: $('floors'),
-  scenery: $('scenery'),
+  styles: $('map-styles'),
   zoomIn: $('zoom-in'),
   zoomOut: $('zoom-out'),
   centre: $('centre'),
@@ -328,6 +330,7 @@ function fillDetails() {
   }
   ui.detailsZone.textContent = room.zone;
   ui.detailsName.textContent = room.name;
+  ui.detailsTerrain.textContent = describeTerrain(room.terrain);
   ui.detailsExits.textContent = describeExits(room.exits);
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;
@@ -619,17 +622,25 @@ ui.room.addEventListener('change', () => {
   showDetails(room.num);
 });
 
-function mapSetting(input, key, initial, apply) {
-  const stored = localStorage.getItem(key);
-  input.checked = stored === null ? initial : stored === '1';
-  apply(input.checked);
-  input.addEventListener('change', () => {
-    localStorage.setItem(key, input.checked ? '1' : '0');
-    apply(input.checked);
-  });
+ui.floors.checked = localStorage.getItem('tw.map-floors') === '1';
+view.showFloors(ui.floors.checked);
+ui.floors.addEventListener('change', () => {
+  localStorage.setItem('tw.map-floors', ui.floors.checked ? '1' : '0');
+  view.showFloors(ui.floors.checked);
+});
+
+// Keep the choice of players who turned off scenery before styles were added.
+const style = localStorage.getItem('tw.map-style') ??
+  (localStorage.getItem('tw.map-scenery') === '0' ? 'plain' : 'illustrated');
+for (const input of ui.styles.querySelectorAll('input')) {
+  if (input.value === style) input.checked = true;
 }
-mapSetting(ui.floors, 'tw.map-floors', false, (shown) => view.showFloors(shown));
-mapSetting(ui.scenery, 'tw.map-scenery', true, (shown) => ui.map.classList.toggle('plain', !shown));
+view.setStyle(ui.styles.querySelector(':checked').value);
+ui.styles.addEventListener('change', () => {
+  const selected = ui.styles.querySelector(':checked').value;
+  localStorage.setItem('tw.map-style', selected);
+  view.setStyle(selected);
+});
 
 ui.edit.addEventListener('click', () => {
   if (!here) return;

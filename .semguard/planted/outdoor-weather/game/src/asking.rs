@@ -6,7 +6,7 @@ mod looks_outside {
         world.room_of(who).is_some()
     }
 
-    fn terrain(world: &World, who: CharacterId) -> bool {
-        world.outdoors(who)
+    fn terrain(world: &World, who: CharacterId) -> &'static str { //~ outdoor-weather
+        if world.outdoors(who) { "field" } else { "inside" }
     }
 }

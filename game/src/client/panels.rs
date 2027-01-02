@@ -66,13 +66,23 @@ pub fn room(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) ->
     let Some((here, shown)) = here.zip(map::shown(view, who, mazes)) else {
         return only(None);
     };
-    let mut out = starts(shown.number);
+    let mut out = starts(shown.place.map(|place| place.number));
     out.push_str(",\"name\":");
     quoted(&mut out, here.name.as_bytes(), ROOM);
     if let Some(zone) = world.zones().get(usize::from(here.zone.0)) {
         let _ = write!(out, ",\"zone\":{{\"num\":{},\"name\":", here.zone.0);
         quoted(&mut out, zone.name.as_bytes(), ZONE);
         out.push('}');
+    }
+    if let Some(place) = shown.place
+        && let Some(sector) = place.sector
+    {
+        let _ = write!(
+            out,
+            ",\"terrain\":{{\"type\":\"{}\",\"outdoors\":{}}}",
+            sector.terrain(),
+            place.outdoors
+        );
     }
     out.push_str(",\"exits\":{");
     for (n, (way, exit)) in shown.exits.into_iter().enumerate() {

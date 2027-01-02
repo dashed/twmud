@@ -1,9 +1,14 @@
 % OUTSIDE needs a current room. A room's sector alone does not settle it.
+% The terrain command and the map use the same player-facing names.
 asks("game/src/asking.rs", "weather").
 asks("game/src/asking.rs", "terrain").
+asks("game/src/map.rs", "shown").
 asks("game/src/telling.rs", "tell_all").
 asks("game/src/spells/working.rs", "is_around").
 asks("game/src/lightning.rs", "reaches").
 asks("game/src/disasters.rs", "strike").
-checks(F) :- rust:method_call(F, "outdoors", _, _).
-asks(File, Name), symbol(F, function, Name), defined_at(F, File, Line), runs(F, _), !checks(F)
+needs(File, Name, "outdoors") :- asks(File, Name).
+needs("game/src/asking.rs", "terrain", "terrain").
+needs("game/src/client/panels.rs", "room", "terrain").
+needs(File, Name, Method), symbol(F, function, Name), defined_at(F, File, Line), runs(F, _),
+  !rust:method_call(F, Method, _, _)

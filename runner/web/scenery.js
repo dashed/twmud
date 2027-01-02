@@ -1,6 +1,25 @@
-// The game describes a place by name. These are illustrations, never facts about
-// the terrain, destinations or possible moves. Work from the same words on old
-// maps as on new ones. In particular there is no lookup by room number.
+// Only the terrain command's words can come from the game or a saved map.
+// The indoor flag is independent of the sector, even for "inside".
+const terrainTypes = new Set([
+  'inside', 'city', 'field', 'forest', 'hills', 'mountain',
+  'water', 'river', 'air', 'underwater', 'desert', 'sky',
+]);
+
+export function readTerrain(value) {
+  if (!terrainTypes.has(value?.type) || typeof value.outdoors !== 'boolean') return null;
+  return { type: value.type, outdoors: value.outdoors };
+}
+
+// Only observed ground gets a label. Older maps can still have scenery.
+export function describeTerrain(terrain) {
+  if (!terrain) return '';
+  const { type, outdoors } = terrain;
+  // Many rooms use the sector called "inside" even out in the open.
+  if (type === 'inside') return outdoors ? '“Inside” terrain · Outdoors' : 'Indoors';
+  return type[0].toUpperCase() + type.slice(1) + (outdoors ? ' · Outdoors' : ' · Indoors');
+}
+
+// Illustration hints for old maps and servers. No lookup by room number.
 const scenes = [
   ['sky', /\b(portals?|astral|stars?|constellations?|sky|skies|clouds?|void|limbo|celestial|dimensional rift)\b/i],
   ['cave', /\b(caves?|caverns?|cavernous|catacombs?|dungeons?|mines?|mineshaft|sewers?|tunnels?|underground|cellars?|crypts?|grotto|burrow|stalagmites?)\b/i],
@@ -12,9 +31,16 @@ const scenes = [
   ['city', /\b(city|town|village|sanctuary|markets?|square|streets?|alley|gates?|inn|tavern|shops?|guilds?|guildhalls?|castle|tower|palace|warehouse|courtyard|fort|fortress|keep|house|dwellings?)\b/i],
 ];
 
-export function landscape({ name, zone }) {
+export function landscape({ name, zone, terrain }) {
+  if (terrain && terrain.type !== 'inside') return terrain.type;
   const match = (words) => scenes.find(([, pattern]) => pattern.test(words))?.[0];
-  return match(name) ?? match(zone) ?? 'plain';
+  const room = match(name);
+  if (!terrain) return room ?? match(zone) ?? 'plain';
+  // "Inside" covers everything from the Portal of Creation to a cellar.
+  // A forest zone shouldn't put trees inside a tavern, but can still
+  // illustrate its outdoor approach.
+  if (room === 'cave' || room === 'ruins' || room === 'sky') return room;
+  return terrain.outdoors ? room ?? match(zone) ?? 'inside' : 'inside';
 }
 
 // Landmarks use a small set of ink symbols, drawn in a 16 by 16 square.
@@ -34,9 +60,30 @@ export function landmark(name) {
   return landmarks.find(([, pattern]) => pattern.test(name))?.[0] ?? null;
 }
 
+// Relief uses the same ground and landmarks. Pick a stable silhouette
+// for each cell so rows of like terrain still have points of reference.
+const variants = new Map([
+  ['inside', 'hall'], ['city', 'street'], ['forest', 'oak'], ['hills', 'knoll'],
+]);
+
+export function relief(room, mark) {
+  const scene = landscape(room);
+  if (mark) return { scene, model: mark };
+  if (scene === 'plain') return null;
+  const other = variants.get(scene);
+  const alternate = (room.x + room.y * 2) % 3 !== 0;
+  return { scene, model: other && alternate ? other : scene };
+}
+
 // Each repeating tile spans four rooms. Marks sit mainly between the roads.
 // A shared pattern keeps the grain fixed to the grid when panning or zooming.
 const tiles = {
+  inside: 'M12 17l7-4 7 4v7l-7 4-7-4z M12 17l7 4 7-4 M19 21v7 M58 25h10l4-4 M17 68l6-3 6 3-6 3z M57 61l7-4 7 4v7l-7 4-7-4z M57 61l7 4 7-4 M64 65v7',
+  field: 'M11 21l3 5 M16 26v-8 M18 26l4-6 M26 17l2 3 M30 20l1-5 M59 24l4 4 M65 28v-8 M67 28l4-6 M17 67l3 5 M22 72l1-8 M25 72l3-5 M54 60l3 5 M59 65v-7 M61 65l3-4 M68 68l2 3 M72 71l2-6',
+  hills: 'M7 25q9-17 20 0 M22 19q8-10 15 5 M11 28h6 M56 24q10-14 20 0 M11 68q10-14 21 0 M53 70q9-13 18 0 M61 63q10-10 17 6 M65 73h8',
+  river: 'M7 26c11 1 11-11 27-9 M12 30c12 0 12-10 20-9 M56 14q8 11 19 9 M55 19q5 8 16 8 M10 62q12 11 20 8 M13 60q9 7 19 7 M55 71c9 1 12-12 23-10 M59 74c10-1 10-10 21-9',
+  underwater: 'M14 30q4-5 0-11 M18 29q-3-7 2-15 M22 28q-2-4 3-9 M26 15a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M60 19a3 3 0 1 0 6 0 3 3 0 0 0-6 0 M69 25h.2 M14 64a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M24 71h.2 M60 72q2-6-2-12 M64 72q-2-7 2-16 M68 72q-1-6 4-11 M71 55h.2',
+  air: 'M8 21h16a4 4 0 1 0-4-4 M13 25h14 M54 26h12a3 3 0 1 0-3-3 M62 15h11 M13 69h16 M12 65h10 M53 63h15a4 4 0 1 0-4-4 M61 67h12a3 3 0 1 1-3 3',
   city: 'M10 19h12v5H10 M16 24v5h12v-5h-6 M26 19h5 M62 25h6 M73 22h2 M18 59h8v4h-8z M21 67h9 M55 66h10v4H55z M65 66h8 M60 66v-5h11',
   forest: 'M11 28l5-9h-3l5-9 5 9h-3l5 9z M18 28v4 M25 26l4-9 5 9z M29 26v3 M60 26l6-12 6 12z M66 26v4 M58 31h5 M18 70l5-10 5 10z M23 70v4 M55 69l4-9 4 9z M59 69v3 M63 72l6-10h-3l5-9 5 9h-3l5 10z M71 72v4',
   water: 'M5 19q4 4 8 0t8 0t8 0t8 0 M13 25q4 4 8 0t8 0 M57 25q4 4 8 0t8 0t8 0 M58 19q4 4 8 0t8 0 M11 66q4 4 8 0t8 0 M49 64q4 4 8 0t8 0t8 0t8 0 M57 70q4 4 8 0t8 0',

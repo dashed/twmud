@@ -166,6 +166,27 @@ named! {
     }
 }
 
+impl Sector {
+    /// What players call the ground in `terrain` and on their maps. The
+    /// builder's names differ, especially for the two kinds of water.
+    pub fn terrain(self) -> &'static str {
+        match self {
+            Self::Inside => "inside",
+            Self::City => "city",
+            Self::Field => "field",
+            Self::Forest => "forest",
+            Self::Hills => "hills",
+            Self::Mountain => "mountain",
+            Self::WaterSwim => "water",
+            Self::WaterNoSwim => "river",
+            Self::Air => "air",
+            Self::Underwater => "underwater",
+            Self::Desert => "desert",
+            Self::Sky => "sky",
+        }
+    }
+}
+
 codes! {
     /// What can be in a bottle: `drinks`.
     Liquid {

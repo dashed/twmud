@@ -33,7 +33,7 @@
 // CHARACTERS_MAX characters (the longest unplayed goes). What is read back is checked like
 // anything else from outside.
 
-import { defineScenery, landscape, landmark, paintTiles } from './scenery.js';
+import { defineScenery, describeTerrain, landscape, landmark, paintTiles, readTerrain, relief } from './scenery.js';
 
 export const ROOMS_MAX = 3000;
 export const CHARACTERS_MAX = 6;
@@ -105,7 +105,7 @@ const cell = (part, x, y, z) => `${part}:${x},${y},${z}`;
 
 export class Atlas {
   constructor() {
-    // number -> {num, name, zone, part, x, y, z, exits, seen, note, danger, ways}
+    // number -> {num, name, zone, terrain, part, x, y, z, exits, seen, note, danger, ways}
     this.rooms = new Map();
     this.parts = 0; // parts of the map so far
     this.cells = new Map(); // cell -> number
@@ -138,6 +138,7 @@ export class Atlas {
     const exits = readExits(info.exits);
     const name = text(info.name, NAME_MAX);
     const zone = text(info.zone?.name, ZONE_MAX).trim();
+    const terrain = readTerrain(info.terrain);
     let room = this.rooms.get(info.num);
     if (room) {
       for (const dir of DIRECTIONS) {
@@ -147,12 +148,13 @@ export class Atlas {
       }
       room.name = name;
       room.zone = zone;
+      room.terrain = terrain;
       room.exits = exits;
       room.seen = ++this.clock;
       return room;
     }
     room = {
-      num: info.num, name, zone, part: 0, x: 0, y: 0, z: 0, exits, seen: ++this.clock, note: '', danger: false, ways: [],
+      num: info.num, name, zone, terrain, part: 0, x: 0, y: 0, z: 0, exits, seen: ++this.clock, note: '', danger: false, ways: [],
     };
     const [part, x, y, z, dir] = this.spot(room, this.rooms.get(from));
     room.part = part;
@@ -370,6 +372,7 @@ export class Atlas {
       rooms: [...this.rooms.values()].map((r) => {
         const more = {};
         if (r.zone !== '') more.zone = r.zone;
+        if (r.terrain) more.terrain = r.terrain;
         if (r.note !== '') more.note = r.note;
         if (r.danger) more.danger = true;
         if (r.ways.length > 0) more.ways = r.ways;
@@ -390,6 +393,7 @@ export class Atlas {
       const room = {
         num, name: text(name, NAME_MAX), part, x, y, z, exits: readExits(exits),
         zone: text(more?.zone, ZONE_MAX), // a map from before zones has none
+        terrain: readTerrain(more?.terrain),
         seen: Number.isSafeInteger(seen) ? seen : 0,
         note: text(more?.note, NOTE_MAX),
         danger: more?.danger === true,
@@ -478,6 +482,11 @@ const CUT_WORDS = 'No way there from here that you know of';
 const SIGN_HEIGHT = 12;
 const SIGN_LETTER = 5.5; // about as wide as a letter of a sign is
 const SIGN_APART = 6; // cells between two signs to the same zone, at least
+
+function roomTitle(room, where, reachable, ways = []) {
+  return [room.name, where, describeTerrain(room.terrain), room.danger ? 'Dangerous' : '',
+    reachable ? '' : CUT_WORDS, room.note, ...ways].filter(Boolean).join('\n');
+}
 
 // Keep a few rows outside the viewport so most pans only move one SVG group.
 // Check both ends of a road. A long exit can cross the view even when both
@@ -589,6 +598,7 @@ export class MapView {
     this.bounds = null;
     this.picked = null; // the room whose details are shown
     this.floors = false; // whether the levels above and below show through
+    this.style = 'illustrated';
     const defs = make('defs', {}, svg);
     defineScenery(make, defs, CELL);
     // Keep the tip outside the destination, which is painted over the end of the line.
@@ -697,6 +707,15 @@ export class MapView {
     this.draw();
   }
 
+  // Change only the drawing. The character, selected floor, pan and zoom
+  // belong to the same map in every style.
+  setStyle(style) {
+    if (this.style === style) return;
+    this.style = style;
+    this.container.classList.toggle('plain', style === 'plain');
+    this.draw();
+  }
+
   // Coordinates on the grid, with a margin of `pad` cells.
   viewport(pad) {
     const [w, h] = this.size();
@@ -741,7 +760,7 @@ export class MapView {
     const last = level.reduce((last, room) => !last || room.seen > last.seen ? room : last, null);
     const focal = on(this.here) ? this.here : last;
     this.container.dataset.scene = focal && this.here ? landscape(focal) : 'plain';
-    paintTiles(make, terrain, shown, CELL);
+    if (this.style === 'illustrated') paintTiles(make, terrain, shown, CELL);
     const zone = this.here?.part === this.part ? this.here.zone : last?.zone ?? '';
     const reach = this.reach();
     // What a sign must not hide, as boxes: doors, and the rooms behind.
@@ -813,16 +832,26 @@ export class MapView {
       const kinds = ['room', here ? 'here' : '', abroad ? 'abroad' : '', room.danger ? 'danger' : '', reach(room) ? '' : 'cut', room.num === this.picked ? 'picked' : ''];
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, rooms);
       const ways = room.ways.map(({ line, to }) => `${line || 'carried on'} → ${atlas.rooms.get(to)?.name ?? 'a room not on the map'}`);
-      make('title', {}, group).textContent = [room.name, abroad ? room.zone : '', room.danger ? 'Dangerous' : '', reach(room) ? '' : CUT_WORDS, room.note, ...ways].filter(Boolean).join('\n');
+      make('title', {}, group).textContent = roomTitle(room, abroad ? room.zone : '', reach(room), ways);
       // The hit area is wider than the ink. Leave the corners of the other levels exposed.
       make('circle', { cx, cy, r: 18, class: 'target' }, group);
-      const mark = !here && !room.danger && landmark(room.name);
-      const side = here || mark || room.danger ? BOX : 16;
+      const decorate = !here && !room.danger && this.style !== 'plain';
+      const mark = decorate && landmark(room.name);
+      const tile = decorate && this.style === 'relief' && relief(room, mark);
+      const side = here || mark || tile || room.danger ? BOX : 16;
+      if (tile) {
+        group.dataset.scene = tile.scene;
+        make('rect', { x: cx - BOX / 2, y: cy - BOX / 2 + 2, width: BOX, height: BOX, rx: 5, class: 'base' }, group);
+      }
       make('rect', {
         x: cx - side / 2, y: cy - side / 2, width: side, height: side, rx: here ? side / 2 : 5, class: 'box',
       }, group);
       if (here && !room.danger) make('circle', { cx, cy, r: 4, class: 'location' }, group);
-      if (mark) make('use', { x: cx - 8, y: cy - 8, href: '#mark-' + mark, class: 'landmark' }, group);
+      if (tile) {
+        make('use', { x: cx - 12, y: cy - 14, width: 24, height: 24, href: '#model-' + tile.model, class: 'miniature' }, group);
+      } else if (mark) {
+        make('use', { x: cx - 8, y: cy - 8, href: '#mark-' + mark, class: 'landmark' }, group);
+      }
       if (room.danger) make('path', { d: `M${cx} ${cy - 5}V${cy + 1}M${cx} ${cy + 5}V${cy + 5}`, class: 'danger-mark' }, group);
       if (room.note !== '') make('circle', { cx: cx - 9, cy: cy - 9, r: 3, class: 'note-mark' }, group);
       if (room.ways.length > 0) {
@@ -878,7 +907,7 @@ export class MapView {
       const [cx, cy] = at(room);
       const kinds = ['room', room.num === this.here?.num ? 'here' : '', room.danger ? 'danger' : '', reach(room) ? '' : 'cut', room.num === this.picked ? 'picked' : ''];
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, layer);
-      make('title', {}, group).textContent = [room.name, by > 0 ? 'One level up' : 'One level down', room.danger ? 'Dangerous' : '', reach(room) ? '' : CUT_WORDS, room.note].filter(Boolean).join('\n');
+      make('title', {}, group).textContent = roomTitle(room, by > 0 ? 'One level up' : 'One level down', reach(room));
       make('rect', { x: cx - FLOOR_BOX / 2, y: cy - FLOOR_BOX / 2, width: FLOOR_BOX, height: FLOOR_BOX, rx: 3, class: 'box' }, group);
       const [x, y] = [cx + by, cy - by];
       make('path', { d: `M${x - 3.5} ${y + by * 2.2}L${x} ${y - by * 2.2}L${x + 3.5} ${y + by * 2.2}z`, class: 'floor-mark' }, group);

@@ -159,11 +159,19 @@ button opens **Map options**. There you can change level, inspect a room
 by name and see the map key. **Show adjacent levels** lets you see and pick
 rooms one level above (blue) and below (copper).
 
-The little drawings of woods, streets, waves and other scenery come from
-words in room and zone names. They are illustrations only. Turn off
-**Scenery and landmarks** for a plain map. Rooms of another zone are green.
-Zoom in for signs at the ways into them. A map from before zones learns the
-zone of each room when you are there again.
+The map learns the terrain of each room as you visit it. Inspect a room
+to see the ground and whether it is outdoors, as the `terrain` command
+reports them. The background follows the room you are in. The little
+drawings along the paths show the ground you have explored. On older
+maps and servers, room and zone names suggest illustrations until the
+game reports terrain. A name can also distinguish a cave from a hall
+when both are classed as inside.
+
+Choose **Plain**, **Illustrated** or **Relief** in **Map options**.
+Illustrated shows small drawings between the paths. Relief puts the
+terrain and landmarks on raised tiles. Switching styles keeps your
+position and zoom. Rooms of another zone are green. Zoom in for signs
+at the ways into them.
 
 Small triangles in a room are exits up and down. A dashed, bent line is an
 exit that does not lead where its direction says, and an arrow one that does
@@ -279,7 +287,10 @@ The game tells the page where you are with GMCP, which other MUD clients
 understand too; [compat/0063-gmcp.patch](compat/0063-gmcp.patch) says what it
 sends, and what it keeps from mortals, and
 [compat/0077-gmcp-death.patch](compat/0077-gmcp-death.patch) how it tells of a
-death.
+death. [Terrain on the map](compat/0471-map-terrain.patch) adds an optional
+`terrain` object to `Room.Info`, for example
+`{"type":"hills","outdoors":true}`. Only visible, numbered rooms with a
+known sector have one. Exits carry no terrain.
 
 Their tests: `cargo test -p tw --test web` for `tw web` itself, `cargo test
 -p tw --test gmcp -- --ignored` for GMCP on the real server (it builds the

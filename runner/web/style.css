@@ -458,7 +458,8 @@ body {
 .map-svg:active { cursor: grabbing; }
 
 /* An engraving at the foot of the map, behind the explored tiles. Crop just
-   inside each of the 2 × 4 panels to avoid a seam at fractional sizes. */
+   inside each panel to avoid a seam at fractional sizes. Both sheets are
+   two columns of panoramas, with four rows of landscapes or three of terrain. */
 .map:not(.plain) {
   background:
     radial-gradient(ellipse at 50% 40%, transparent 10%, color-mix(in srgb, var(--ink) 16%, transparent)),
@@ -474,10 +475,10 @@ body {
   width: clamp(102cqw, 88cqh, 140cqw);
   aspect-ratio: 2;
   background: var(--ink);
-  mask-image: linear-gradient(transparent, black 80%), url("/landscapes.webp");
+  mask-image: linear-gradient(transparent, black 80%), var(--sheet, url("/landscapes.webp"));
   mask-mode: alpha, luminance;
   mask-composite: subtract;
-  mask-size: 100% 100%, 201% 404%;
+  mask-size: 100% 100%, 201% var(--sheet-height, 404%);
   mask-position: center, var(--col, 0%) var(--row, 0%);
   mask-repeat: no-repeat;
   opacity: 0.42;
@@ -494,9 +495,19 @@ body {
 [data-scene="desert"] { --col: 100%; --row: 66.667%; --ink: light-dark(#b3651f, #f8b965); }
 [data-scene="ruins"] { --row: 100%; --ink: light-dark(#9e5734, #de9f7b); }
 [data-scene="sky"] { --col: 100%; --row: 100%; --ink: light-dark(#6b4c91, #d2b1ef); }
+.map:is([data-scene="inside"], [data-scene="field"], [data-scene="hills"], [data-scene="river"], [data-scene="underwater"], [data-scene="air"]) {
+  --sheet: url("/terrain.webp");
+  --sheet-height: 303%;
+}
+[data-scene="inside"] { --ink: light-dark(#895534, #d4ae88); }
+[data-scene="field"] { --col: 100%; --ink: light-dark(#727525, #bcc978); }
+[data-scene="hills"] { --row: 50%; --ink: light-dark(#4a7142, #a5c389); }
+[data-scene="river"] { --col: 100%; --row: 50%; --ink: light-dark(#227272, #7ecac2); }
+[data-scene="underwater"] { --row: 100%; --ink: light-dark(#285286, #6ea8da); }
+[data-scene="air"] { --col: 100%; --row: 100%; --ink: light-dark(#45729b, #b3d4f0); }
 .tiles { pointer-events: none; }
 .texture { fill: none; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; stroke-linecap: round; opacity: 0.23; }
-.plain :is(.tiles, .landmark), .overview :is(.tiles, .landmark), .map-svg:not(.close-up) .sign { display: none; }
+.overview :is(.tiles, .landmark, .miniature, .base), .map-svg:not(.close-up) .sign { display: none; }
 .map-empty {
   position: absolute;
   inset: 0;
@@ -536,6 +547,11 @@ body {
   stroke-width: 1.3;
 }
 .room.abroad .box { fill: var(--room-abroad); }
+.room .base { fill: color-mix(in srgb, var(--ink) 70%, #251d17); }
+.room.cut .base { display: none; }
+.map-svg:not(.overview) .room[data-scene]:not(.abroad, .cut) .box {
+  fill: color-mix(in srgb, var(--ink) 21%, var(--room));
+}
 .room .target { fill: transparent; pointer-events: all; }
 .landmark {
   fill: none;
@@ -551,7 +567,7 @@ body {
 .floor .link { stroke: var(--floor-edge); stroke-width: 1.25; }
 .floor-mark { fill: var(--floor-edge); }
 .room.cut .box { fill: var(--map-bg); stroke-dasharray: 3 2.5; }
-.room.cut .landmark { opacity: 0.6; }
+.room.cut :is(.landmark, .miniature) { opacity: 0.6; }
 .room.here .box, .key-you {
   fill: var(--pin);
   stroke: var(--pin-edge);
@@ -691,6 +707,31 @@ body {
   min-height: 54px;
   border-top: 1px solid var(--border);
 }
+.map-styles {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.map-styles label {
+  flex: 1;
+  justify-content: center;
+  border: none;
+  border-radius: 11px;
+  min-height: 44px;
+  padding: 0 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.map-styles label:has(:checked) {
+  color: var(--accent-strong);
+  background: var(--surface);
+  font-weight: 650;
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.14);
+}
+.map-styles label:has(:focus-visible) { outline: 2px solid var(--focus); }
 .map-levels > span { margin-right: auto; }
 .map-levels button { background: var(--surface-2); }
 .sheet select, #details-note {
@@ -731,6 +772,8 @@ body {
 .sheet input:checked { background: var(--move); }
 .sheet input:checked::before { transform: translateX(18px); }
 #details-danger:checked { background: var(--danger); }
+#details-terrain { margin: 0 0 4px; font-weight: 550; }
+#details-terrain:empty { display: none; }
 #details-exits { margin: 0 0 14px; }
 .details-ways { margin: 0; padding: 0; list-style: none; }
 .details-ways li { padding: 5px 0; }
@@ -886,7 +929,8 @@ body {
 @media (forced-colors: active) {
   .sheet input[type="checkbox"] { appearance: auto; }
   .sheet input[type="checkbox"]::before { display: none; }
-  .tiles, .map::before { display: none; }
+  .tiles, .map::before, .miniature, .base { display: none; }
+  .map-styles label:has(:checked) { border: 2px solid Highlight; }
   .room.here .box, .vital-fill { fill: Highlight; background: Highlight; }
   .link, .stub, .room .box { stroke: CanvasText; }
   .location { fill: HighlightText; }

@@ -6,15 +6,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
-import { corners, landscape, landmark } from '../web/scenery.js';
+import { corners, describeTerrain, landscape, landmark } from '../web/scenery.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
 
-test('scenery follows the visible room first and its zone second', () => {
+test('without terrain, scenery follows the visible room first and its zone second', () => {
   for (const [name, zone, scene] of [
     ['Fountain Square', 'Sanctuary Proper', 'city'],
     ['Along the river', 'Sanctuary Proper', 'water'],
@@ -34,6 +35,75 @@ test('scenery follows the visible room first and its zone second', () => {
   assert.equal(landmark('Old Tower Weapon Shop'), 'shop');
   assert.equal(landmark('The Beginning'), null);
   assert.equal(landmark('Outside the Tower Inn'), null);
+});
+
+test('a numbered room learns its ground independently of its name, zone and shelter', () => {
+  const atlas = new Atlas();
+  for (const type of ['inside', 'city', 'field', 'forest', 'hills', 'mountain', 'water', 'river', 'air', 'underwater', 'desert', 'sky']) {
+    for (const outdoors of [false, true]) {
+      const terrain = { type, outdoors };
+      const room = atlas.enter({ num: 25, name: 'A bend', terrain }, 25);
+      assert.deepEqual(room.terrain, terrain);
+      assert.equal(landscape(room), type);
+    }
+  }
+  const terrain = { type: 'hills', outdoors: true };
+  const info = { num: 25, name: 'Rolling Hills and Trees', zone: { name: 'The Forest' }, terrain };
+  assert.equal(landscape(atlas.enter(info, 25)), 'hills');
+  assert.equal(atlas.enter({ ...info, num: null }, 25), null);
+  assert.equal(atlas.rooms.size, 1);
+  assert.equal(landscape(atlas.enter({ ...info, terrain: { type: 'river', outdoors: false } }, 25)), 'river');
+  assert.equal(landscape(atlas.enter({ ...info, terrain: undefined }, 25)), 'forest');
+  assert.equal(atlas.rooms.get(25).terrain, null, 'no invented terrain on an older server');
+});
+
+test('illustration hints never become observed terrain', () => {
+  const inside = { type: 'inside', outdoors: false };
+  const room = { name: 'The Tower Inn', zone: 'Forest', terrain: inside };
+  assert.equal(landscape(room), 'inside');
+  assert.equal(landscape({ ...room, name: 'A deep cellar' }), 'cave');
+  assert.equal(landscape({ ...room, name: 'Portal of Creation' }), 'sky');
+  assert.equal(landscape({ ...room, name: 'A winding path', terrain: { ...inside, outdoors: true } }), 'forest');
+  assert.equal(describeTerrain({ type: 'hills', outdoors: true }), 'Hills · Outdoors');
+  assert.equal(describeTerrain({ type: 'city', outdoors: false }), 'City · Indoors');
+  assert.equal(describeTerrain(inside), 'Indoors');
+  assert.equal(describeTerrain({ ...inside, outdoors: true }), '“Inside” terrain · Outdoors');
+  assert.equal(describeTerrain(null), '');
+});
+
+test('an old map gains terrain on visits and keeps its marks, position and exits', () => {
+  const old = { v: 1, rooms: [
+    [6, 'Market', 3, 5, -2, 0, { n: { to: 7 } }, 1, { note: 'East gate', danger: true }],
+    [7, 'Tower', 3, 5, -3, 0, {}, 2],
+  ] };
+  const atlas = Atlas.fromJSON(old);
+  const market = atlas.rooms.get(6);
+  assert.equal(market.terrain, null);
+  assert.equal(landscape(market), 'city');
+  const terrain = { type: 'field', outdoors: true };
+  atlas.enter({ num: 6, name: market.name, exits: { n: {} }, terrain: { ...terrain, extra: 'ignored' } }, 7);
+  const data = JSON.parse(JSON.stringify(atlas));
+  assert.deepEqual(data.rooms[0][8], { ...old.rooms[0][8], terrain });
+  assert.deepEqual(data.rooms[1], old.rooms[1]);
+  const saved = Atlas.fromJSON(data).rooms.get(6);
+  assert.deepEqual(saved, market);
+  assert.equal(landscape(saved), 'field');
+  assert.deepEqual([saved.part, saved.x, saved.y, saved.z, saved.exits.n.to], [3, 5, -2, 0, 7]);
+});
+
+test('messages and saved maps discard malformed terrain and unknown types alike', () => {
+  const atlas = new Atlas();
+  for (const terrain of [null, 'desert', 1, [], {}, { type: 'sky' }, { type: 'air', outdoors: 'false' },
+    ...['cave', 'unknown', '__proto__', 'constructor', ['hills'], 2].map((type) => ({ type, outdoors: true }))]) {
+    const room = atlas.enter({ num: 1, name: 'A street', terrain }, null);
+    assert.equal(room.terrain, null);
+    const data = atlas.toJSON();
+    assert.equal(data.rooms[0].length, 8);
+    data.rooms[0].push({ terrain });
+    const saved = Atlas.fromJSON(data).rooms.get(1);
+    assert.equal(saved.terrain, null);
+    assert.equal(landscape(saved), 'city');
+  }
 });
 
 test('one pattern at most fits between rooms, including where landscapes meet', () => {
@@ -690,6 +760,65 @@ function drawing(t, callbacks, hit) {
   const view = new MapView(Object.assign(new EventTarget(), node()), svg, callbacks);
   return { view, ink, room };
 }
+
+test('map styles share the same places, routes, marks and view', (t) => {
+  const atlas = street(5, { 5: '' });
+  const here = atlas.rooms.get(3);
+  const shop = atlas.rooms.get(2);
+  shop.name = 'The Old Shop';
+  shop.note = 'Bread';
+  shop.terrain = { type: 'inside', outdoors: false };
+  here.terrain = { type: 'forest', outdoors: true };
+  atlas.rooms.get(1).terrain = { type: 'river', outdoors: true };
+  atlas.rooms.get(4).name = 'The Old Inn';
+  atlas.rooms.get(4).danger = true;
+  const { view, ink } = drawing(t);
+  view.show(atlas, here);
+  view.pan(10, -5);
+  view.zoom(1.6);
+  const state = () => [view.part, view.level, view.x, view.y, view.scale, view.following, JSON.stringify(atlas)];
+  const before = state();
+  const uses = () => ink.filter((n) => n.href).map((n) => n.href);
+  const links = () => ink.filter((n) => n.class === 'link').map((n) => n.d);
+  const lines = links();
+  assert.equal(lines.length, 4);
+  assert.deepEqual(uses(), ['#mark-shop']);
+  assert.equal(view.container.dataset.scene, 'forest');
+  for (const style of ['relief', 'plain', 'illustrated']) {
+    view.setStyle(style);
+    assert.deepEqual(state(), before);
+    assert.deepEqual(links(), lines);
+    assert.ok(ink.some((n) => n.class === 'note-mark'));
+    assert.ok(ink.some((n) => n.class === 'danger-mark'));
+    assert.ok(ink.some((n) => n.textContent?.includes('Forest · Outdoors')));
+    assert.equal(ink.some((n) => n.fill === 'url(#tile-river)'), style === 'illustrated');
+    if (style === 'relief') assert.deepEqual(uses(), ['#model-river', '#model-shop']);
+    else assert.deepEqual(uses(), style === 'plain' ? [] : ['#mark-shop']);
+  }
+});
+
+test('relief models resolve locally even when many rooms repeat the same tile', (t) => {
+  const page = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  const symbols = [...page.matchAll(/<symbol id="(model-[a-z]+)"/g)].map(([, id]) => '#' + id);
+  const { view, ink } = drawing(t);
+  view.setStyle('relief');
+  const seen = new Set();
+  // A row of three covers both silhouettes for ground that has variants.
+  for (const name of ['inside', 'city', 'field', 'forest', 'hills', 'mountain', 'water', 'river',
+    'air', 'underwater', 'desert', 'sky', 'cave', 'ruins', 'gate', 'inn', 'shop', 'temple', 'guild', 'fountain', 'portal']) {
+    const atlas = street(4);
+    for (const room of atlas.rooms.values()) {
+      atlas.enter({ num: room.num, name, exits: room.exits, terrain: { type: name, outdoors: true } }, null);
+    }
+    view.show(atlas, atlas.rooms.get(1));
+    for (const node of ink.filter((n) => n.class === 'miniature')) {
+      assert.ok(symbols.includes(node.href), node.href);
+      seen.add(node.href);
+    }
+    assert.ok(seen.has('#model-' + name), name);
+  }
+  assert.equal(seen.size, symbols.length);
+});
 
 test('panning and zooming a large map paint nearby rooms and roads crossing the view', (t) => {
   const atlas = street(101);

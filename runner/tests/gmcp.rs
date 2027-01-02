@@ -553,6 +553,13 @@ fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
             .unwrap_or_else(|| panic!("no way {step}: {from}"));
         page.send(step);
         let room = page.room(|r| r["num"] == json!(to));
+        if to == 3005 {
+            // Fountain Square is a city sector, but marked indoors. Check
+            // both pieces against what a player actually reads.
+            assert_eq!(room["terrain"], json!({"type": "city", "outdoors": false}));
+            page.send("terrain");
+            page.expect("The terrain of this indoor area is city.");
+        }
         assert_eq!(
             god.where_is(MORTAL),
             to,
@@ -565,6 +572,10 @@ fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
     god.command("goto 3001");
     god.command(&format!("transfer {}", MORTAL.to_lowercase()));
     let destination = page.room(|r| r["num"] == json!(3001));
+    assert_eq!(
+        destination["terrain"],
+        json!({"type": "inside", "outdoors": false})
+    );
     assert_eq!(god.where_is(MORTAL), 3001);
 
     // Wait for the room to see the loss before opening a fresh page.
@@ -579,6 +590,7 @@ fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
     god.expect("has reconnected.");
     let here = back.room(|r| r["num"].is_i64());
     assert_eq!(here["num"], destination["num"]);
+    assert_eq!(here["terrain"], destination["terrain"]);
     assert_eq!(here["num"], json!(god.where_is(MORTAL)));
     player(&mut back);
 }
@@ -655,8 +667,10 @@ fn what_the_game_hides_from_a_mortal_is_not_sent() {
     // A maze, whose rooms look alike: no number for the room, nor for the maze around it.
     let seen = bring(&mut god, 2738);
     assert_eq!(seen["name"], json!("A maze of side Streets"));
+    assert!(seen["terrain"].is_object(), "{seen}");
     let room = mortal.room(|r| r["name"] == json!("A maze of side Streets"));
     assert_eq!(room["num"], json!(null), "{room}");
+    assert!(room.get("terrain").is_none(), "{room}");
     assert_eq!(
         room["exits"],
         json!({"n": {}, "e": {}, "s": {"to": 2722}, "w": {}}),

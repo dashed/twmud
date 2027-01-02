@@ -1,0 +1,183 @@
+Tell a GMCP client the ground of the room it can place on its map.
+
+Room.Info gains an optional member such as
+  "terrain":{"type":"hills","outdoors":true}
+The type is the word the player gets from the terrain command. Whether
+the room is outdoors is independent of the sector. Omit the whole member
+when the room has no number for this player or the sector has no name.
+A different sector could otherwise tell two maze rooms apart. No exit
+carries terrain and Char.Died still has just the number.
+
+--- a/src/constants.h
++++ b/src/constants.h
+@@ -52,6 +52,7 @@
+ extern const char* sector_types[];
+ int sector_in(const struct room_data* room);
+ const char* sector_name(const struct room_data* room);
++const char* terrain_name(const struct room_data* room);
+ extern const char* equipment_types[];
+ extern const char* affected_bits[];
+ extern const char* affected2_bits[];
+--- a/src/constants.c
++++ b/src/constants.c
+@@ -841,6 +841,27 @@
+   return sector_types[sector_in(room)];
+ }
+ 
++/* The word a player gets from terrain and on the map. A sector
++   outside the table has no terrain name, even if it costs like Inside. */
++const char *terrain_name(const struct room_data *room)
++{
++  switch (room->sector_type) {
++    case SECT_INSIDE:       return "inside";
++    case SECT_CITY:         return "city";
++    case SECT_FIELD:        return "field";
++    case SECT_FOREST:       return "forest";
++    case SECT_HILLS:        return "hills";
++    case SECT_MOUNTAIN:     return "mountain";
++    case SECT_WATER_SWIM:   return "water";
++    case SECT_WATER_NOSWIM: return "river";
++    case SECT_AIR:          return "air";
++    case SECT_UNDERWATER:   return "underwater";
++    case SECT_DESERT:       return "desert";
++    case SECT_SKY:          return "sky";
++    default:                return NULL;
++  }
++}
++
+ const char *sector_types[] =
+ {
+   "Inside",
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4598,56 +4598,18 @@
+ {
+   char buf[MAX_STRING_LENGTH];
+ 
+-  if (OUTSIDE(ch))
+-    sprintf(buf, "The terrain of this outdoor area is ");
+-  else
+-    sprintf(buf, "The terrain of this indoor area is ");
+-
+-
+-  switch (real_roomp(ch->in_room)->sector_type) {
+-    case SECT_INSIDE:
+-      strcat(buf, "inside.");
+-      break;
+-    case SECT_CITY:
+-      strcat(buf, "city.");
+-      break;
+-    case SECT_FIELD:
+-      strcat(buf, "field.");
+-      break;
+-    case SECT_FOREST:
+-      strcat(buf, "forest.");
+-      break;
+-    case SECT_HILLS:
+-      strcat(buf, "hills.");
+-      break;
+-    case SECT_MOUNTAIN:
+-      strcat(buf, "mountain.");
+-      break;
+-    case SECT_WATER_SWIM:
+-      strcat(buf, "water.");
+-      break;
+-    case SECT_WATER_NOSWIM:
+-      strcat(buf, "river.");
+-      break;
+-    case SECT_AIR:
+-      strcat(buf, "air.");
+-      break;
+-    case SECT_UNDERWATER:
+-      strcat(buf, "underwater.");
+-      break;
+-    case SECT_DESERT:
+-      strcat(buf, "desert.");
+-      break;
+-    case SECT_SKY:
+-      strcat(buf, "sky.");
+-      break;
+-    default:
+-      sprintf(buf, "Illegal sector type in room %p", real_roomp(ch->in_room));
+-      log_msg(buf);
+-      sprintf(buf, "Ack! Please report this room to a god, it's undefined.");
+-      break;
+-  }
+-  strcat(buf, "\n\r");
++  struct room_data *room = real_roomp(ch->in_room);
++  if (!room)
++    return;
++  const char *ground = terrain_name(room);
++  if (ground)
++    snprintf(buf, sizeof(buf), "The terrain of this %s area is %s.\n\r",
++             OUTSIDE(ch) ? "outdoor" : "indoor", ground);
++  else {
++    snprintf(buf, sizeof(buf), "Illegal sector type in room %p", (void *)room);
++    log_msg(buf);
++    snprintf(buf, sizeof(buf), "Ack! Please report this room to a god, it's undefined.\n\r");
++  }
+   send_to_char(buf, ch);
+ }
+ 
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -6,7 +6,7 @@
+  * the server offers GMCP to every connection and sends nothing more to one that does not
+  * accept. To one that does, it sends Char.Name, Room.Info and Char.Vitals whenever they
+  * differ from what it sent last, checked once per pulse, so that every way of changing
+- * room counts. Room.Info tells no more than `look` and `exits` would.
++ * room counts. Room.Info tells no more than `look`, `exits` and `terrain` would.
+  */
+ 
+ #include "config.h"
+@@ -36,7 +36,7 @@
+ enum { IN_DATA, IN_IAC, IN_OPTION, IN_SUB_OPTION, IN_SUB, IN_SUB_IAC };
+ 
+ /* The most bytes of a name that a message carries. Each byte takes at most six in JSON,
+-   so a Room.Info with six doors is at most about 3,200 bytes, inside GMCP_MESSAGE_MAX. */
++   so a Room.Info with six doors is at most about 3,300 bytes, inside GMCP_MESSAGE_MAX. */
+ #define ROOM_NAME_MOST 160
+ #define ZONE_NAME_MOST 80
+ #define DOOR_NAME_MOST 40
+@@ -430,12 +430,14 @@
+ }
+ 
+ /* The number of the room that `ch` is in, or null where it would solve a maze. */
+-static void room_number(struct message *m, struct char_data *ch, struct room_data *rp)
+-{
+-    if (IS_IMMORTAL(ch) || !in_maze(rp))
++static int room_number(struct message *m, struct char_data *ch, struct room_data *rp)
++{
++    if (IS_IMMORTAL(ch) || !in_maze(rp)) {
+ 	add_number(m, rp->number);
+-    else
+-	add_text(m, "null");
++	return 1;
++    }
++    add_text(m, "null");
++    return 0;
+ }
+ 
+ static void room_info(struct message *m, struct char_data *ch)
+@@ -450,7 +452,8 @@
+ 	return;
+     }
+     add_text(m, "{\"num\":");
+-    room_number(m, ch, rp);
++    /* Different ground could distinguish two otherwise identical maze rooms. */
++    const char *ground = room_number(m, ch, rp) ? terrain_name(rp) : NULL;
+     add_text(m, ",\"name\":");
+     add_string(m, rp->name, ROOM_NAME_MOST);
+     if (rp->zone >= 0 && rp->zone <= top_of_zone_table) {
+@@ -460,6 +463,11 @@
+ 	add_text(m, ",\"name\":");
+ 	add_string(m, zone_table[rp->zone].name, ZONE_NAME_MOST);
+ 	add_text(m, "}");
++    }
++    if (ground) {
++	add_text(m, ",\"terrain\":{\"type\":");
++	add_string(m, ground, strlen(ground));
++	add_text(m, OUTSIDE(ch) ? ",\"outdoors\":true}" : ",\"outdoors\":false}");
+     }
+     add_text(m, ",\"exits\":{");
+     for (dir = 0; dir < NUM_OF_DIRS; dir++)

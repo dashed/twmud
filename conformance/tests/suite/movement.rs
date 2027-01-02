@@ -1018,6 +1018,66 @@ fn note(land: &Land, who: usize, way: usize, walked: &Walked) {
     cover(is_caught && is_a_god && !waits(who), others[13]);
 }
 
+/// A client can learn the terrain of its own numbered room. The sector and
+/// the INDOORS flag vary independently, even in the shipped world.
+#[test]
+fn terrain_follows_the_room_a_player_can_map() {
+    let mut server = Server::new(program());
+    let mut land = street_and_house();
+    land.characters.push(Character::new(0));
+    // There is no exit south. Inspect the same room without entering
+    // water or air, which would take a boat or flight.
+    let mut panel = |land: &Land| {
+        let walk = both(&mut server, land, 0, SOUTH);
+        walk.after.characters[0].as_ref().unwrap().map.clone()
+    };
+    let names = [
+        "inside",
+        "city",
+        "field",
+        "forest",
+        "hills",
+        "mountain",
+        "water",
+        "river",
+        "air",
+        "underwater",
+        "desert",
+        "sky",
+    ];
+    for (sector, name) in names.into_iter().enumerate() {
+        land.rooms[0].sector = sector;
+        for flags in [0, INDOORS] {
+            land.rooms[0].flags = flags;
+            let room = panel(&land);
+            assert_eq!(
+                room["terrain"],
+                json!({"type": name, "outdoors": flags == 0})
+            );
+            assert!(room["exits"]["n"].get("terrain").is_none());
+        }
+    }
+
+    // A sector outside the table still has a room, with unknown terrain.
+    land.rooms[0].sector = names.len();
+    let unknown = panel(&land);
+    assert!(unknown["num"].is_number() && unknown.get("terrain").is_none());
+
+    land.rooms[0].sector = Sector::Forest as usize;
+    land.rooms[0].flags = DARK;
+    assert_eq!(panel(&land), json!({"num": null}));
+
+    // Two otherwise identical rooms with different ground and no return
+    // exit. Revealing the terrain here would distinguish the maze rooms.
+    land.rooms[0].flags = 0;
+    land.rooms[1].name = land.rooms[0].name;
+    land.rooms[1].exits[SOUTH] = None;
+    land.mazes = true;
+    let maze = panel(&land);
+    assert!(maze["name"].is_string() && maze["num"].is_null());
+    assert!(maze.get("terrain").is_none());
+}
+
 /// Whether each sees each and the room around them, with each flag that has to do with it and without.
 /// In the light and in the dark: that is asked only of those whom nothing else decides about. That the
 /// rules are the same for all flags together, `equal::sight` proves.
