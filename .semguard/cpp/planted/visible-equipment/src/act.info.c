@@ -13,4 +13,6 @@ bool alternate::listed_affect(struct affect_view &entry) //~ visible-equipment
 void show_affect(struct char_data *ch, struct char_data *to) //~ visible-equipment
 {
     send_to_char(spell_name(ch->affected->type), to); //~ visible-equipment
+    struct affect_view entry;
+    entry.name = "armor"; //~ visible-equipment
 }

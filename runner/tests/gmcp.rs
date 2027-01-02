@@ -542,6 +542,9 @@ fn worn_effects_and_hidden_items_follow_the_equipment_command() {
             v["equipment"].get("6") == Some(&Value::Null)
         });
         assert!(!hidden.to_string().contains("helmet"));
+        // The helmet changes flags. It adds no spell or skill of its own.
+        assert_eq!(hidden["effects"], bare["effects"]);
+        assert_eq!(hidden["more"], bare["more"]);
         assert!(player.command("equipment").contains("Something"));
         let effects = player.command("affects");
         for word in ["BLIND", "HASTE"] {

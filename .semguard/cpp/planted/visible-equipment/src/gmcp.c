@@ -15,4 +15,6 @@ static void char_appearance(struct message *m, struct char_data *ch) //~ visible
     add_equipment(m, ch);
     add_label(m, spell_name(ch->affected->type)); //~ visible-equipment
     add_label(m, spell_by_number(1)->name); //~ visible-equipment
+    struct affect_view entry;
+    entry.kind = LISTED_SPELL; //~ visible-equipment
 }

@@ -4,3 +4,7 @@ mod different_effects {
         let _ = summary.names();
     }
 }
+
+fn made_up(name: String) -> NamedEffect {
+    NamedEffect::Spell(name) //~ visible-effects
+}
