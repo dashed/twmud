@@ -12,7 +12,7 @@ import { Miniature } from './miniature.js';
 import { CharacterSheet } from './character.js';
 import { Visit } from './visit.js';
 import { Trail, Walker } from './walk.js';
-import { Panels, describeExits, describeRoom, meters } from './panels.js';
+import { connectPanels, describeExits, describeRoom, meters } from './panels.js';
 
 const HISTORY_MAX = 200;
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
@@ -131,7 +131,7 @@ const screen = new Screen(ui.output, {
     // tw's own line after a rewind: the game has moved, so ask it for everything again.
     if (/^\*\*\* (went back |undone: )/.test(line)) askAgain();
     // The first choice of the game's menu.
-    if (line === '0] Exit from Thieves World.') identify();
+    if (line === '0] Exit from Thieves World.' && visit.active) identify();
   },
   onScroll: (atEnd) => {
     ui.latest.hidden = atEnd;
@@ -260,7 +260,7 @@ function setNote(text) {
 function roomLabel(info) {
   const { zone, name, exits } = describeRoom(info);
   ui.zone.textContent = zone;
-  ui.name.textContent = name;
+  ui.name.textContent = info === undefined && visit.active ? 'Waiting for room information…' : name;
   ui.exits.textContent = exits;
   ui.location.hidden = info === undefined && view.part === null;
 }
@@ -437,8 +437,6 @@ function vitals(v) {
 }
 
 // The connection.
-let socket = null;
-let open = false;
 let panels = null;
 let echo = true;
 
@@ -455,7 +453,7 @@ function setConnected(on) {
 }
 
 function send(line, fromMap = false) {
-  if (!open || (fromMap && !visit.here)) return;
+  if (!panels?.open || (fromMap && !visit.here)) return;
   if (!fromMap) {
     walker.stop('');
     if (echo) trail.typed(line);
@@ -479,7 +477,7 @@ function askAgain() {
     return;
   }
   asked = performance.now();
-  if (open) panels.ask();
+  panels?.ask();
 }
 
 function setEcho(on) {
@@ -493,7 +491,7 @@ function setEcho(on) {
 }
 
 function connect() {
-  if (socket) return;
+  if (panels && !panels.closed) return;
   const key = token();
   if (keyed && !key) {
     setStatus('No key', 'ended');
@@ -508,22 +506,15 @@ function connect() {
   screen.login = true;
   setStatus('Connecting…', 'connecting');
   // A public page is https, and who may play was settled before it was served.
-  socket = new WebSocket(keyed ? `ws://${location.host}/ws?k=${key}` : `wss://${location.host}/ws`);
-  let ended = '';
-  // Scope listeners to this socket. A queued delivery from an old
-  // connection must never be treated as part of the next visit.
-  const lifetime = new AbortController();
-  const listen = (event, receive) => socket.addEventListener(event, receive, { signal: lifetime.signal });
-  listen('open', () => {
-    open = true;
-    setStatus('Connected', 'open');
-    setConnected(true);
-  });
-  const connected = new Panels({
-    send: (text) => { if (open) socket.send(text); },
+  const socket = new WebSocket(keyed ? `ws://${location.host}/ws?k=${key}` : `wss://${location.host}/ws`);
+  panels = connectPanels(socket, {
+    open() {
+      setStatus('Connected', 'open');
+      setConnected(true);
+    },
+    end: disconnect,
     text: (text) => screen.write(text),
     echo: setEcho,
-    end: (why) => { ended = why; },
     playing: () => { screen.login = false; },
     character: identify,
     appearance: data => visit.appearance(data),
@@ -531,25 +522,20 @@ function connect() {
     died,
     vitals,
   });
-  panels = connected;
-  listen('message', (event) => { if (open) connected.receive(event.data); });
-  listen('close', () => {
-    lifetime.abort();
-    socket = null;
-    open = false;
-    clearTimeout(askTimer);
-    askTimer = null;
-    if (saveTimer) save();
-    identify();
-    setEcho(true);
-    const why = ended || (keyed ? 'The connection to tw web closed.'
-      : 'The connection closed. If it does not come back, reload the page to sign in again.');
-    screen.note(why);
-    setStatus('Not connected', 'ended');
-    setConnected(false);
-    ui.reconnect.hidden = false;
-    ui.reconnect.focus();
-  });
+}
+
+function disconnect(reason) {
+  clearTimeout(askTimer);
+  askTimer = null;
+  if (saveTimer) save();
+  identify();
+  setEcho(true);
+  screen.note(reason || (keyed ? 'The connection to tw web closed.'
+    : 'The connection closed. If it does not come back, reload the page to sign in again.'));
+  setStatus('Not connected', 'ended');
+  setConnected(false);
+  ui.reconnect.hidden = false;
+  ui.reconnect.focus();
 }
 ui.reconnect.addEventListener('click', () => {
   screen.note('Connecting again…');
@@ -687,6 +673,7 @@ ui.detailsClose.addEventListener('click', () => ui.details.close());
 ui.details.addEventListener('close', () => {
   if (ui.details.open) return;
   view.pick(null);
+  ui.detailsSky.textContent = '';
   ui.detailsWays.replaceChildren();
   ui.detailsNote.value = '';
 });

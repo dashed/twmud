@@ -4,6 +4,38 @@ import { DIRECTIONS, WORDS, isRoomNumber } from './map.js';
 
 const SUPPORTS = 'GCore.Supports.Set ["Char 1","Room 1"]';
 
+// One transport per connection. The game can end before the browser
+// delivers close. Either event immediately revokes both directions. Keep
+// the last name for saving edits to the disconnected character's map.
+export function connectPanels(socket, page) {
+  let state = 'connecting';
+  const lifetime = new AbortController();
+  const listen = (event, receive) => socket.addEventListener(event, receive, { signal: lifetime.signal });
+  const end = reason => {
+    state = 'closed';
+    lifetime.abort();
+    page.end(reason);
+  };
+  const panels = new Panels({
+    ...page, end,
+    send: text => { if (state === 'open') socket.send(text); },
+  });
+  listen('open', () => {
+    if (state !== 'connecting') return;
+    state = 'open';
+    listen('message', event => panels.receive(event.data));
+    page.open();
+  });
+  listen('close', () => end(''));
+  return {
+    get name() { return panels.name; },
+    get open() { return state === 'open'; },
+    get closed() { return state === 'closed'; },
+    ask: () => panels.ask(),
+    line: text => panels.line(text),
+  };
+}
+
 export class Panels {
   constructor(page) {
     this.page = page;

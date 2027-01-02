@@ -2441,6 +2441,7 @@ client	live	page.test.mjs	game text shows the same however it is split into mess
 client	live	page.test.mjs	colours, line ends and escape sequences	ok	any
 client	live	page.test.mjs	the login screens get colour, and lose no text	ok	any
 client	live	page.test.mjs	a change of size keeps the end in view, and a player who scrolled back where they are	ok	any
+client	live	page.test.mjs	the first connection end stops both late reports and writes	ok	any
 walk	model	spec/walk.spock	walks	ok	any
 walk	model	spec/walk.spock	bug_recall_as_a_shortcut	step_property(Walks::recall_is_the_last_resort)	any
 walk	model	spec/walk.spock	original_walks_on	invariant(Walks::walks_are_safe)	any

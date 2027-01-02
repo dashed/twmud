@@ -17,7 +17,7 @@ import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
 import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
-import { Panels, enter, meters } from '../web/panels.js';
+import { Panels, connectPanels, enter, meters } from '../web/panels.js';
 import { camera, drawing, frame, frames, street, visiting } from './drawing.mjs';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
@@ -586,6 +586,46 @@ test('a death marks the room that the game names', () => {
   assert.equal(map.rooms.get(99).name, 'Shop');
   assert.equal(map.rooms.get(99).danger, false);
   assert.equal(atlas.rooms.get(99).danger, true, 'the first map keeps its own marks');
+});
+
+test('the first connection end stops both late reports and writes', () => {
+  for (const ending of ['before open', 'close', 'game']) {
+    const sent = [], received = [];
+    const socket = Object.assign(new EventTarget(), { send: text => sent.push(text) });
+    const event = type => socket.dispatchEvent(new Event(type));
+    const feed = data => socket.dispatchEvent(Object.assign(new Event('message'), { data }));
+    const connection = connectPanels(socket, {
+      open: () => received.push('open'),
+      playing() {},
+      character: name => received.push(name),
+      end(reason) {
+        assert.ok(connection.closed && !connection.open);
+        received.push(reason);
+      },
+    });
+    feed('GChar.Name {"name":"Early"}');
+    connection.line('west');
+    assert.deepEqual([received, sent], [[], []]);
+    if (ending !== 'before open') {
+      event('open');
+      feed('S');
+      feed('GChar.Name {"name":"Era"}');
+      connection.line('east');
+      assert.equal(sent.at(-1), 'Least');
+      sent.length = 0;
+    }
+    if (ending === 'game') feed('XEnded');
+    else event('close');
+    connection.ask();
+    connection.line('north');
+    event('open');
+    feed('GChar.Name {"name":"Late"}');
+    feed('XToo late');
+    event('close');
+    assert.deepEqual(sent, []);
+    assert.deepEqual(received, ending === 'before open' ? [''] : ['open', 'Era', ending === 'game' ? 'Ended' : '']);
+    assert.equal(connection.name, ending === 'before open' ? null : 'Era', 'the map still has an owner');
+  }
 });
 
 // A room that only leads out, as the Portal of Creation does, down to a street of three.
