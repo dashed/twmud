@@ -992,6 +992,58 @@ test('the nearer face wins in either order and turns reveal what was behind it',
   }
 });
 
+test('nested motion carries a lamp around its pivot and always returns to rest', () => {
+  const mesh = new Mesh();
+  const quarter = Math.PI / 2;
+  mesh.at(5, 0, 0, quarter, () => {
+    mesh.animate([0, 1, 0], t => ({ roll: t * quarter }), () => {
+      mesh.at(1, 1, 0, 0, () => {
+        mesh.animate([0, 0, 0], t => ({ pitch: t * quarter }), () => {
+          mesh.light(0, 1, 0, 1, [1, 1, 1]);
+          mesh.triangle([0, 1, 0], [1, 0, 0], [0, 0, 1], 0xffff00);
+        });
+      });
+    });
+  });
+  mesh.light(8, 8, 8, 1, [1, 1, 1]);
+  const [moving, fixed] = mesh.lights;
+  const check = expected => {
+    assert.ok(expected.every((n, i) => Math.abs(moving.at[i] - n) < 1e-10));
+    assert.deepEqual(mesh.faces[0].a, moving.at);
+    assert.deepEqual(fixed.at, [8, 8, 8]);
+  };
+  check([5, 2, 1]);
+  for (const t of [1, 0, 1, 9.8, 1000, 1, null]) {
+    mesh.pose(t);
+    if (t === 1) check([4, 2, 0]);
+    if (!t) check([5, 2, 1]);
+  }
+});
+
+test('motion updates occlusion and light without rebuilding or leaving old frames', () => {
+  const mesh = new Mesh();
+  mesh.box(0, 0, 0, 2, 2, 0.1, 0xffffff);
+  mesh.animate([0, 1, 0], t => ({ x: t * 2 }), () => {
+    mesh.light(0, 1, 1, 1.8, [1, 0, 0]);
+    mesh.box(0, 0, 1, 0.3, 2, 0.1, -0x0000ff);
+  });
+  const lamp = { azimuth: 0, elevation: 1, ambient: [0.1, 0.1, 0.1], key: [0, 0, 0] };
+  const model = new Model(mesh, lamp, { target: [0, 1, 0], span: 5 });
+  const pixels = frame(101);
+  const draw = t => {
+    model.draw(pixels, { yaw: 0, tilt: 0, zoom: 1 }, t);
+    return pixels.data.slice();
+  };
+  const first = draw(null), moved = draw(1);
+  const centre = 4 * (50 * 101 + 50);
+  assert.deepEqual([...first.slice(centre, centre + 3)], [0, 0, 255]);
+  assert.ok(moved[centre + 2] < 100);
+  assert.ok(first.some((n, i) => i % 4 === 0 && n > moved[i]));
+  assert.deepEqual(draw(0), first);
+  assert.deepEqual(draw(1), moved);
+  assert.deepEqual(draw(null), first);
+});
+
 // A zoom of one should leave a transparent margin on every side, even
 // after turning a long weapon or a corner of the floor towards the camera.
 function assertFramed({ width, height, data }, label) {

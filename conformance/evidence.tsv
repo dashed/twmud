@@ -2494,6 +2494,8 @@ walk	live	page.test.mjs	losing sight clears the scene but the player can still i
 walk	live	page.test.mjs	only the current outdoor room has live weather and a change takes no step	ok	any
 walk	live	page.test.mjs	a miniature uses just this room and its visible thresholds	ok	any
 walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any
+walk	live	page.test.mjs	nested motion carries a lamp around its pivot and always returns to rest	ok	any
+walk	live	page.test.mjs	motion updates occlusion and light without rebuilding or leaving old frames	ok	any
 walk	live	page.test.mjs	each landscape builds a bounded solid and daylight changes the same scene	ok	any
 walk	live	page.test.mjs	a moving camera limits pixels and closing a miniature cancels a pending frame	ok	any
 walk	live	page.test.mjs	an appearance replaces all gear and spells or clears the previous report	ok	any

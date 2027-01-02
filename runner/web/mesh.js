@@ -1,7 +1,8 @@
 // Orthographic miniatures, +Y up, north along -Z. A room has a few
 // thousand flat faces. Drawing those faces into an ImageData keeps the
 // view available on phones and web views without a WebGL context.
-// Only a change of room, camera, size or light costs another frame.
+// Build the solids once. Posing a joint carries everything attached to
+// it, including lamps, without building any new triangles.
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -13,31 +14,113 @@ const unit = a => {
   return [a[0] / size, a[1] / size, a[2] / size];
 };
 const ring = (count, at) => Array.from({ length: count }, (_, i) => at(2 * Math.PI * i / count));
-const identity = p => p;
+const origin = [0, 0, 0];
+const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+// An affine frame, three rows of axes and an offset. Compose frames once
+// per joint. All its vertices then share the same local-to-world transform.
+function compose(a, b) {
+  if (a === identity) return b;
+  if (b === identity) return a;
+  const c = [];
+  for (let i = 0; i < 12; i += 4) {
+    for (let j = 0; j < 4; j++) c.push(a[i] * b[j] + a[i + 1] * b[j + 4] + a[i + 2] * b[j + 8]);
+    c[i + 3] += a[i + 3];
+  }
+  return c;
+}
+
+function place(a, p, out = []) {
+  const x = p[0], y = p[1], z = p[2];
+  out[0] = a[0] * x + a[1] * y + a[2] * z + a[3];
+  out[1] = a[4] * x + a[5] * y + a[6] * z + a[7];
+  out[2] = a[8] * x + a[9] * y + a[10] * z + a[11];
+  return out;
+}
+
+// Scale and rotate around a local pivot, then translate. A positive yaw
+// turns +X towards +Z, as it does when placing scenery on the board.
+function transform({ x = 0, y = 0, z = 0, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = 1, sz = 1 }, pivot = origin) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  let m = [c, 0, -s, x, 0, 1, 0, y, s, 0, c, z];
+  if (pitch) {
+    const u = Math.cos(pitch), v = Math.sin(pitch);
+    m = compose(m, [1, 0, 0, 0, 0, u, -v, 0, 0, v, u, 0]);
+  }
+  if (roll) {
+    const u = Math.cos(roll), v = Math.sin(roll);
+    m = compose(m, [u, -v, 0, 0, v, u, 0, 0, 0, 0, 1, 0]);
+  }
+  for (let i = 0; i < 12; i += 4) {
+    m[i] *= sx;
+    m[i + 1] *= sy;
+    m[i + 2] *= sz;
+    m[i + 3] += pivot[i / 4] - (m[i] * pivot[0] + m[i + 1] * pivot[1] + m[i + 2] * pivot[2]);
+  }
+  return m;
+}
 
 // All solids take their base at y, except a round stone which takes its
 // centre. Negative paint gives things like a candle their own light.
 export class Mesh {
   faces = [];
   lights = [];
-  point = identity;
   wall = null;
+  #frame = identity;
+  #joint = null;
+  #joints = [];
+  #time = null;
+
+  get animated() { return this.#joints.length !== 0; }
+
+  #point(p) {
+    const local = place(this.#frame, p);
+    if (!this.#joint) return local;
+    const world = place(this.#joint.world, local);
+    this.#joint.points.push(local, world);
+    return world;
+  }
 
   // A local coordinate frame for a whole object, including its lights.
   at(x, y, z, turn, build) {
-    const parent = this.point;
-    const c = Math.cos(turn), s = Math.sin(turn);
-    this.point = ([u, v, w]) => parent([x + c * u - s * w, y + v, z + s * u + c * w]);
-    build();
-    this.point = parent;
+    const previous = this.#frame;
+    this.#frame = compose(previous, transform({ x, y, z, yaw: turn }));
+    try { build(); } finally { this.#frame = previous; }
+  }
+
+  // Sample time in seconds, independently of frame rate. Children are
+  // bound to this joint even when the build places more scenery within it.
+  animate(pivot, sample, build) {
+    const parent = this.#joint, bind = this.#frame;
+    const world = compose(parent?.world ?? identity, bind);
+    this.#joint = { parent, bind, world, pivot, sample, points: [] };
+    this.#joints.push(this.#joint);
+    this.#frame = identity;
+    try { build(); } finally {
+      this.#frame = bind;
+      this.#joint = parent;
+    }
+  }
+
+  // Parents appear before children. Always work from rest coordinates,
+  // so a skipped frame, a pause or going back to a still cannot drift.
+  pose(seconds) {
+    if (!this.animated || seconds === this.#time) return;
+    for (const joint of this.#joints) {
+      const { parent, bind, pivot, sample, points } = joint;
+      const local = seconds === null ? bind : compose(bind, transform(sample(seconds), pivot));
+      joint.world = compose(parent?.world ?? identity, local);
+      for (let i = 0; i < points.length; i += 2) place(joint.world, points[i], points[i + 1]);
+    }
+    this.#time = seconds;
   }
 
   light(x, y, z, radius, colour) {
-    this.lights.push({ at: this.point([x, y, z]), reach: radius * radius, colour });
+    this.lights.push({ at: this.#point([x, y, z]), reach: radius * radius, colour });
   }
 
   triangle(a, b, c, paint) {
-    this.faces.push({ a: this.point(a), b: this.point(b), c: this.point(c), paint, wall: this.wall });
+    this.faces.push({ a: this.#point(a), b: this.#point(b), c: this.#point(c), paint, wall: this.wall });
   }
 
   quad(a, b, c, d, paint) {
@@ -189,20 +272,37 @@ function framing(faces, [cx, cy, cz], span, minHeight) {
 }
 
 export class Model {
+  #time = null;
+
   constructor(mesh, { azimuth, elevation, ambient, key }, { target, span, minHeight = span }) {
+    this.mesh = mesh;
+    this.ambient = ambient;
+    this.key = key;
+    mesh.pose(null);
     this.target = target;
     this.faces = mesh.faces;
     this.framing = framing(this.faces, target, span, minHeight);
     this.shadowScale = shadowSize / (this.framing.width * 1.21);
     this.sun = axes(azimuth, elevation);
-    this.colours = this.faces.map(face => shade(face, mesh.lights, this.sun[2], ambient, key));
     this.shadow = new Float32Array(shadowSize * shadowSize);
-    project(this.faces, this.sun, target, shadowSize, shadowSize, this.shadowScale, this.shadow);
+    this.#light();
+  }
+
+  get animated() { return this.mesh.animated; }
+
+  #light() {
+    this.colours = this.faces.map(face => shade(face, this.mesh.lights, this.sun[2], this.ambient, this.key));
+    project(this.faces, this.sun, this.target, shadowSize, shadowSize, this.shadowScale, this.shadow);
   }
 
   // Reproject visible pixels into the light's view. The slight bias
   // keeps a triangle from casting a shadow on its own surface.
-  draw({ width, height, data }, { yaw, tilt, zoom }) {
+  draw({ width, height, data }, { yaw, tilt, zoom }, seconds = null) {
+    if (this.animated) {
+      this.mesh.pose(seconds);
+      if (this.#time !== seconds) this.#light();
+      this.#time = seconds;
+    }
     const camera = axes(yaw, tilt);
     const scale = this.framing.scale(width, height, tilt) * zoom;
     if (this.depth?.length !== width * height) {
