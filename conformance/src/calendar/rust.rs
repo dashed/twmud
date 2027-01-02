@@ -14,7 +14,7 @@ use super::{Answer, Clock, HOUR, Note, State, When};
 
 const SKIES: [Sky; 4] = [Sky::Cloudless, Sky::Cloudy, Sky::Raining, Sky::Lightning];
 
-fn number_of(sky: Sky) -> i64 {
+pub(crate) fn number_of(sky: Sky) -> i64 {
     SKIES.iter().position(|s| *s == sky).unwrap() as i64
 }
 
@@ -233,13 +233,16 @@ fn when(shown: Shown) -> When {
 }
 
 fn sky(shown: Shown) -> [i64; 2] {
-    let sunlight = match shown.sunlight() {
+    [shown.moon().stage().into(), sunlight(shown.sunlight())]
+}
+
+pub(crate) fn sunlight(light: Sunlight) -> i64 {
+    match light {
         Sunlight::Dark => 0,
         Sunlight::Rise => 1,
         Sunlight::Light => 2,
         Sunlight::Set => 3,
-    };
-    [shown.moon().stage().into(), sunlight]
+    }
 }
 
 fn escaped(text: &str) -> String {

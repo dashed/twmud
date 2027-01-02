@@ -1,6 +1,6 @@
 //! The weather: `weather_change` and `ChangeWeather` in weather.c.
 
-use super::Month;
+use super::{Month, Sunlight};
 use crate::random::Random;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -10,6 +10,36 @@ pub enum Sky {
     /// Or snowing: [`it_rains`].
     Raining,
     Lightning,
+}
+
+/// One observation at the hour the player sees. No dice are rolled when
+/// a player asks again or a client checks for a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub sunlight: Sunlight,
+    pub sky: Sky,
+    pub month: Month,
+    pub warm_wind: bool,
+}
+
+/// A short name for the map and the same condition in a sentence.
+pub struct Condition {
+    pub name: &'static str,
+    pub words: &'static str,
+}
+
+impl Report {
+    pub fn condition(self) -> Condition {
+        let (name, words) = match self.sky {
+            Sky::Cloudless => ("clear", "cloudless"),
+            Sky::Cloudy => ("cloudy", "cloudy"),
+            Sky::Raining if it_rains(self.month) => ("rain", "rainy"),
+            Sky::Raining => ("snow", "snowy"),
+            Sky::Lightning if it_rains(self.month) => ("storm", "lit by flashes of lightning"),
+            Sky::Lightning => ("blizzard", "white with blowing snow"),
+        };
+        Condition { name, words }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

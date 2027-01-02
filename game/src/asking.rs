@@ -10,7 +10,7 @@ pub(crate) use calculation::evaluated;
 pub use world::world;
 
 use crate::calendar::Shown;
-use crate::calendar::weather::{Sky, Weather};
+use crate::calendar::weather::Report;
 use crate::channels::log::all_gods_read;
 use crate::class::Class;
 use crate::commands::{Command, Groups, whole};
@@ -31,17 +31,12 @@ pub fn time(game: &mut impl Connections, who: CharacterId, clock: Shown) {
     game.tell(who, clock.to_string().as_bytes());
 }
 
-pub fn weather(game: &mut impl Connections, who: CharacterId, weather: Weather) {
+pub fn weather(game: &mut impl Connections, who: CharacterId, weather: Report) {
     if !game.world().outdoors(who) {
         return game.tell(who, "You have no feeling about the weather at all.\n\r");
     }
-    let sky = match weather.sky() {
-        Sky::Cloudless => "cloudless",
-        Sky::Cloudy => "cloudy",
-        Sky::Raining => "rainy",
-        Sky::Lightning => "lit by flashes of lightning",
-    };
-    let next = if weather.change() >= 0 {
+    let sky = weather.condition().words;
+    let next = if weather.warm_wind {
         "you feel a warm wind from south"
     } else {
         "your foot tells you bad weather is due"

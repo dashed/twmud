@@ -7,7 +7,6 @@ use std::path::Path;
 use game::aliases;
 use game::asking;
 use game::calendar::hour::Calendar;
-use game::calendar::weather::Sky;
 use game::calendar::{Clock, UnixTime};
 use game::carrying;
 use game::channels::log::LogLine;
@@ -360,12 +359,7 @@ impl Server {
     /// Sets the clock and the weather.
     pub fn begin(&mut self, calendar: &Calendar) {
         let (clock, weather) = (calendar.shows(), calendar.weather);
-        let sky = match weather.sky() {
-            Sky::Cloudless => 0,
-            Sky::Cloudy => 1,
-            Sky::Raining => 2,
-            Sky::Lightning => 3,
-        };
+        let sky = crate::calendar::rust::number_of(weather.sky());
         let (hour, day, month) = (clock.hour(), clock.day(), clock.month().number());
         let change = weather.change();
         self.0
@@ -747,7 +741,7 @@ impl<'a> Ours<'a> {
             Handler::Equipment => looking::equipment(self, who),
             Handler::Calculate => asking::calculate(self, who, argument),
             Handler::Time => asking::time(self, who, calendar().shows()),
-            Handler::Weather => asking::weather(self, who, calendar().weather),
+            Handler::Weather => asking::weather(self, who, calendar().report()),
             Handler::Terrain => asking::terrain(self, who),
             Handler::Levels => asking::levels(self, who, argument),
             Handler::Commands => asking::commands(self, who),

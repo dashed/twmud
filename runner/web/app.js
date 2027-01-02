@@ -7,7 +7,7 @@
 import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
-import { describeTerrain } from './scenery.js';
+import { describeSky, describeTerrain } from './scenery.js';
 import { Trail, Walker } from './walk.js';
 import { Panels, describeExits, describeRoom, enter, meters } from './panels.js';
 
@@ -46,6 +46,7 @@ const ui = {
   detailsZone: $('details-zone'),
   detailsName: $('details-name'),
   detailsTerrain: $('details-terrain'),
+  detailsSky: $('details-sky'),
   detailsExits: $('details-exits'),
   detailsClose: $('details-close'),
   detailsNote: $('details-note'),
@@ -250,7 +251,7 @@ function roomInfo(info) {
     here = null;
     setNote('These rooms look alike: the map cannot place this one.');
   }
-  view.show(atlas, here);
+  view.show(atlas, here, info.sky);
   showMarks();
   walker.arrived(room ? room.num : null);
 }
@@ -331,6 +332,7 @@ function fillDetails() {
   ui.detailsZone.textContent = room.zone;
   ui.detailsName.textContent = room.name;
   ui.detailsTerrain.textContent = describeTerrain(room.terrain);
+  ui.detailsSky.textContent = room === here ? describeSky(view.sky) : '';
   ui.detailsExits.textContent = describeExits(room.exits);
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;

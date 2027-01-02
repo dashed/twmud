@@ -22,7 +22,7 @@
 
 use std::collections::VecDeque;
 
-use super::weather::Weather;
+use super::weather::{Report, Weather};
 use super::{BeforeTheCalendar, Date, Month, Phase, Shown, Stroke, UnixTime};
 use crate::random::Random;
 use crate::telling::{Audience, Line};
@@ -347,6 +347,17 @@ impl Calendar {
         Shown {
             date: self.date,
             stroke,
+        }
+    }
+
+    /// Both the weather command and the map see the same stroke of the hour.
+    pub fn report(&self) -> Report {
+        let now = self.shows();
+        Report {
+            sunlight: now.sunlight(),
+            sky: self.weather.sky(),
+            month: now.month(),
+            warm_wind: self.weather.change() >= 0,
         }
     }
 

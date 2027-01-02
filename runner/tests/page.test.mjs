@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
-import { corners, describeTerrain, landscape, landmark } from '../web/scenery.js';
+import { corners, describeSky, describeTerrain, landscape, landmark, readSky } from '../web/scenery.js';
 import { bendTrail, board } from '../web/tabletop.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
@@ -796,6 +796,46 @@ test('map styles share the same places, routes, marks and view', (t) => {
     if (style === 'relief') assert.deepEqual(uses(), ['#model-river', '#model-shop']);
     else assert.deepEqual(uses(), style === 'plain' ? [] : ['#mark-shop']);
   }
+});
+
+test('only the current outdoor room has live weather and a change takes no step', (t) => {
+  const { view } = drawing(t);
+  const atlas = street(3, {}, { 2: { u: { to: 4 } } });
+  const here = atlas.rooms.get(2);
+  atlas.enter({ num: 4, name: 'Upstairs', exits: { d: { to: 2 } } }, 2);
+  const forecast = { light: 'dusk', weather: 'snow', other: 42 };
+  assert.equal(readSky(forecast, null), null);
+  assert.equal(readSky(forecast, { type: 'city', outdoors: false }), null);
+  here.terrain = { type: 'field', outdoors: true };
+  for (const bad of [null, {}, 1, { weather: 'rain' }, { ...forecast, light: 'custom' }, { ...forecast, weather: ['snow'] }]) {
+    assert.equal(readSky(bad, here.terrain), null);
+  }
+  const saved = JSON.stringify(atlas);
+  view.show(atlas, here, forecast);
+  assert.deepEqual(view.sky, { light: 'dusk', weather: 'snow' });
+  assert.equal(describeSky(view.sky), 'Dusk · Snow');
+  view.pan(31, -8);
+  const [x, y] = [view.x, view.y];
+  for (const light of ['dawn', 'day', 'dusk', 'night']) {
+    for (const weather of ['clear', 'cloudy', 'rain', 'snow', 'storm', 'blizzard']) {
+      view.show(atlas, here, { light, weather });
+      assert.equal(view.container.dataset.weather, weather);
+      assert.equal(view.container.dataset.light, light);
+      assert.deepEqual([view.x, view.y, view.following], [x, y, false]);
+    }
+  }
+  view.changeLevel(1);
+  assert.equal(view.container.dataset.weather, undefined);
+  view.follow();
+  assert.equal(view.container.dataset.weather, 'blizzard');
+  view.show(atlas, null, forecast);
+  assert.equal(view.sky, null);
+  assert.equal(view.container.dataset.light, undefined);
+  view.show(atlas, here, forecast);
+  view.show(atlas, atlas.rooms.get(1));
+  assert.equal(view.sky, null);
+  assert.equal(view.container.dataset.weather, undefined);
+  assert.equal(JSON.stringify(atlas), saved);
 });
 
 test('tabletop bends both axes and keeps compass order and separate targets', () => {

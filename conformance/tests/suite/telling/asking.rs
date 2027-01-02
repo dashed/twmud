@@ -4,6 +4,7 @@
 use conformance::movement::flag::{ACT_POLYSELF, ACT_SHIFTER};
 use conformance::telling::{PLR_CONTINUOUS, seeded};
 use game::calendar::hour::Calendar;
+use game::calendar::weather::Sky;
 use game::calendar::{EPOCH, UnixTime};
 use game::class::Class;
 use game::telling::{Attention, Connections};
@@ -185,6 +186,24 @@ fn answered(server: &mut Server, ours: &mut Ours, ask: &Say) -> Vec<Text> {
 #[test]
 fn everybody_gets_the_servers_answers() {
     let mut server = Server::new(program());
+    // The first month is winter. A report of rain or lightning here
+    // used to disagree with what the game told everyone outside.
+    for (sky, words) in [
+        (Sky::Raining, "snowy"),
+        (Sky::Lightning, "white with blowing snow"),
+    ] {
+        let mut calendar = clock(EPOCH.0, 0);
+        calendar.weather.set_sky(sky);
+        let table = scene(vec![somebody("Alia"), somebody("Borin")]);
+        server.lay_out(&table);
+        server.begin(&calendar);
+        let mut ours = Ours::new(&table);
+        ours.calendar = Some(&calendar);
+        let texts = answered(&mut server, &mut ours, &asks(ASKS, "weather", ""));
+        let answer = format!("The sky is {words} and you feel a warm wind from south.\n\r");
+        assert_eq!(texts.len(), 1);
+        assert_eq!(texts[0].as_bytes(), answer.as_bytes());
+    }
     let table = scene(vec![somebody("Alia")]);
     server.lay_out(&table);
     let mut ours = Ours::new(&table);

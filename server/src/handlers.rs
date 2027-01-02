@@ -536,7 +536,7 @@ pub fn doing(handler: Handler) -> Option<Does> {
         Handler::Wake => |play, given| posture::wake(play, given.who, given.argument),
         Handler::Wear => |play, given| wearing::wear(play, given.who, given.argument),
         Handler::Weather => |play, given| {
-            let weather = play.game.calendar.weather;
+            let weather = play.game.calendar.report();
             asking::weather(play, given.who, weather);
         },
         Handler::Where => |play, given| looking::whereabouts(play, given.who, given.argument),

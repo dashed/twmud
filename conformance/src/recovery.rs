@@ -133,12 +133,7 @@ impl Server {
 
     pub fn storm(&mut self, storm: Storm) -> Vec<String> {
         self.0.tell(&format!("seed {}", storm.seed));
-        let sky = match storm.sky {
-            Sky::Cloudless => 0,
-            Sky::Cloudy => 1,
-            Sky::Raining => 2,
-            Sky::Lightning => 3,
-        };
+        let sky = crate::calendar::rust::number_of(storm.sky);
         self.0
             .lines(&format!("storm {} {sky}", i32::from(storm.peace)))
     }

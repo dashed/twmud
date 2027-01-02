@@ -1,11 +1,12 @@
 //! What the map of a player's client may show of a room: `Room.Info` of GMCP, in `gmcp.c`. It is no
-//! more than `look`, `exits` and `terrain` tell. Whether they see the room at all is up to
+//! more than `look`, `exits`, `terrain`, `time` and `weather` tell. Whether they see the room at all is up to
 //! [`crate::sight::sees_room`]; if not, the map shows nothing.
 //!
 //! The map gives the number and terrain of a maze room to gods only.
 
 use std::collections::BTreeSet;
 
+use crate::calendar::weather::Report;
 use crate::find::first_letters;
 use crate::sight::{View, can_see_room, is_immortal};
 use crate::world::code::Sector;
@@ -13,6 +14,13 @@ use crate::world::flags::DoorFlags;
 use crate::world::live::{CharacterId, RoomId, World};
 use crate::world::number::{Direction, RoomNumber};
 use crate::world::template::{Exit, Room};
+
+/// The map knows the mazes found at boot and what the sky is doing now.
+/// The clock is independent of the light by which a player can see.
+pub trait Survey: View {
+    fn mazes(&self) -> &BTreeSet<RoomNumber>;
+    fn weather_report(&self) -> Report;
+}
 
 /// What the map shows of the room that somebody is in, besides its name and its zone.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,7 +35,7 @@ pub struct Shown {
 pub struct Place {
     pub number: RoomNumber,
     pub sector: Option<Sector>,
-    pub outdoors: bool,
+    pub outdoors: Option<Report>,
 }
 
 /// An exit as the map has it.
@@ -40,9 +48,8 @@ pub struct ShownExit {
     pub closed: bool,
 }
 
-/// What somebody's map shows now, or nothing if they do not see where they are. `mazes` are those of
-/// [`mazes`].
-pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> Option<Shown> {
+/// What somebody's map shows now, or nothing if they do not see where they are.
+pub fn shown(view: &impl Survey, who: CharacterId) -> Option<Shown> {
     if !can_see_room(view, who) {
         return None;
     }
@@ -70,9 +77,9 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -
             None if closed => Some(Vec::new()),
             name => name.filter(|_| closed || has(DoorFlags::ISDOOR)),
         };
-        let to = world
-            .find_room(exit.to)
-            .filter(|to| immortal || (view.light(*to).shows_people() && !mazes.contains(&exit.to)));
+        let to = world.find_room(exit.to).filter(|to| {
+            immortal || (view.light(*to).shows_people() && !view.mazes().contains(&exit.to))
+        });
         Some(ShownExit {
             to: to.map(|_| exit.to),
             door,
@@ -85,10 +92,10 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -
         Some((direction, exit(way)?))
     });
     Some(Shown {
-        place: number(world, who, mazes).map(|number| Place {
+        place: number(view, who).map(|number| Place {
             number,
             sector: room.sector.known(),
-            outdoors: world.outdoors(who),
+            outdoors: world.outdoors(who).then(|| view.weather_report()),
         }),
         exits: exits.collect(),
     })
@@ -96,10 +103,11 @@ pub fn shown(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -
 
 /// The number that may go in a map or a notice of death. A death can be
 /// reported even to somebody who could no longer see the room.
-pub fn number(world: &World, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> Option<RoomNumber> {
+pub fn number(view: &impl Survey, who: CharacterId) -> Option<RoomNumber> {
+    let world = view.world();
     let at = world.room(world.room_of(who)?)?.number();
     let immortal = is_immortal(world.character(who)?, &world.rank(who));
-    (immortal || !mazes.contains(&at)).then_some(at)
+    (immortal || !view.mazes().contains(&at)).then_some(at)
 }
 
 /// The rooms of all mazes: `gmcp_boot`. A maze is a group of rooms with the same name and

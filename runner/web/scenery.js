@@ -10,6 +10,21 @@ export function readTerrain(value) {
   return { type: value.type, outdoors: value.outdoors };
 }
 
+// Unlike the ground, the sky belongs to this visit. A change can arrive
+// without a step, and an older server may omit it altogether.
+const light = new Set(['dawn', 'day', 'dusk', 'night']);
+const weather = new Set(['clear', 'cloudy', 'rain', 'snow', 'storm', 'blizzard']);
+
+export function readSky(value, terrain) {
+  if (!terrain?.outdoors || !light.has(value?.light) || !weather.has(value.weather)) return null;
+  return { light: value.light, weather: value.weather };
+}
+
+export function describeSky(sky) {
+  const title = word => word[0].toUpperCase() + word.slice(1);
+  return sky ? title(sky.light) + ' · ' + title(sky.weather) : '';
+}
+
 // Only observed ground gets a label. Older maps can still have scenery.
 export function describeTerrain(terrain) {
   if (!terrain) return '';

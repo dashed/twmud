@@ -4,13 +4,12 @@
 #[cfg(kani)]
 mod proofs;
 
-use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use super::Client;
-use crate::calendar::UnixTime;
+use crate::calendar::{Sunlight, UnixTime};
+use crate::map::Survey;
 use crate::session::gmcp::{Panel, Terminal, frame};
-use crate::sight::View;
 use crate::world::live::CharacterId;
 use crate::world::number::RoomNumber;
 use crate::{map, recovery};
@@ -60,10 +59,10 @@ fn only(at: Option<RoomNumber>) -> String {
 }
 
 /// The JSON of `Room.Info`, including a room that somebody cannot see.
-pub fn room(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> String {
+pub fn room(view: &impl Survey, who: CharacterId) -> String {
     let world = view.world();
     let here = world.room_of(who).and_then(|at| world.room(at));
-    let Some((here, shown)) = here.zip(map::shown(view, who, mazes)) else {
+    let Some((here, shown)) = here.zip(map::shown(view, who)) else {
         return only(None);
     };
     let mut out = starts(shown.place.map(|place| place.number));
@@ -81,8 +80,21 @@ pub fn room(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) ->
             out,
             ",\"terrain\":{{\"type\":\"{}\",\"outdoors\":{}}}",
             sector.terrain(),
-            place.outdoors
+            place.outdoors.is_some()
         );
+        if let Some(report) = place.outdoors {
+            let light = match report.sunlight {
+                Sunlight::Dark => "night",
+                Sunlight::Rise => "dawn",
+                Sunlight::Light => "day",
+                Sunlight::Set => "dusk",
+            };
+            let weather = report.condition().name;
+            let _ = write!(
+                out,
+                ",\"sky\":{{\"light\":\"{light}\",\"weather\":\"{weather}\"}}"
+            );
+        }
     }
     out.push_str(",\"exits\":{");
     for (n, (way, exit)) in shown.exits.into_iter().enumerate() {
@@ -114,19 +126,18 @@ pub struct Message {
     bytes: Vec<u8>,
 }
 
-fn location(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> Option<Message> {
+fn location(view: &impl Survey, who: CharacterId) -> Option<Message> {
     Some(Message {
         kind: Panel::Room,
-        bytes: frame("Room.Info", &room(view, who, mazes))?,
+        bytes: frame("Room.Info", &room(view, who))?,
     })
 }
 
 /// The real name, but the body that acts for them in the other two.
 pub fn message(
     kind: Panel,
-    view: &impl View,
+    view: &impl Survey,
     who: CharacterId,
-    mazes: &BTreeSet<RoomNumber>,
     now: UnixTime,
 ) -> Option<Message> {
     let world = view.world();
@@ -138,7 +149,7 @@ pub fn message(
             out.push('}');
             frame("Char.Name", &out)?
         }
-        Panel::Room => return location(view, who, mazes),
+        Panel::Room => return location(view, who),
         Panel::Vitals => {
             let is = world.character(who)?;
             let most = recovery::limits(world, who, now)?;
@@ -166,15 +177,15 @@ pub struct Death {
     notice: Vec<u8>,
 }
 
-pub fn death(view: &impl View, who: CharacterId, mazes: &BTreeSet<RoomNumber>) -> Option<Death> {
+pub fn death(view: &impl Survey, who: CharacterId) -> Option<Death> {
     let world = view.world();
     if !world.character(who)?.is_player() {
         return None;
     }
     world.room(world.room_of(who)?)?;
-    let at = map::number(world, who, mazes);
+    let at = map::number(view, who);
     Some(Death {
-        here: location(view, who, mazes)?,
+        here: location(view, who)?,
         notice: frame("Char.Died", &only(at))?,
     })
 }

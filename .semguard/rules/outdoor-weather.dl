@@ -1,5 +1,6 @@
 % OUTSIDE needs a current room. A room's sector alone does not settle it.
 % The terrain command and the map use the same player-facing names.
+% Weather and the sky on the map share the calendar's seasonal condition.
 asks("game/src/asking.rs", "weather").
 asks("game/src/asking.rs", "terrain").
 asks("game/src/map.rs", "shown").
@@ -10,5 +11,7 @@ asks("game/src/disasters.rs", "strike").
 needs(File, Name, "outdoors") :- asks(File, Name).
 needs("game/src/asking.rs", "terrain", "terrain").
 needs("game/src/client/panels.rs", "room", "terrain").
+needs("game/src/asking.rs", "weather", "condition").
+needs("game/src/client/panels.rs", "room", "condition").
 needs(File, Name, Method), symbol(F, function, Name), defined_at(F, File, Line), runs(F, _),
   !rust:method_call(F, Method, _, _)

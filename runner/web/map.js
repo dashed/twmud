@@ -33,7 +33,7 @@
 // CHARACTERS_MAX characters (the longest unplayed goes). What is read back is checked like
 // anything else from outside.
 
-import { defineScenery, describeTerrain, landscape, landmark, paintTiles, readTerrain, relief } from './scenery.js';
+import { defineScenery, describeTerrain, landscape, landmark, paintTiles, readSky, readTerrain, relief } from './scenery.js';
 import { board, bendTrail, paintBoard, trail } from './tabletop.js';
 
 export const ROOMS_MAX = 3000;
@@ -598,6 +598,7 @@ export class MapView {
     this.y = 0;
     this.atlas = null;
     this.here = null;
+    this.sky = null;
     this.level = null;
     this.part = null;
     this.following = true; // the map keeps to the character, until the player moves it
@@ -625,10 +626,11 @@ export class MapView {
 
   // Draw the map with the character in `here`, or, with null, where the map cannot tell. It
   // goes to them when they have moved; otherwise it stays with what the player looks at.
-  show(atlas, here) {
+  show(atlas, here, sky = null) {
     const moved = here !== null && here.num !== this.here?.num;
     this.atlas = atlas;
     this.here = here;
+    this.sky = readSky(sky, here?.terrain);
     if (moved) {
       this.follow();
       this.layer.querySelector('.here')?.classList.add('arrived');
@@ -748,6 +750,7 @@ export class MapView {
   clear() {
     this.atlas = null;
     this.here = null;
+    this.sky = null;
     this.part = null;
     this.level = null;
     this.following = true;
@@ -759,6 +762,14 @@ export class MapView {
     this.layer.replaceChildren();
     this.bounds = null;
     const atlas = this.atlas;
+    const on = (room) => room && room.part === this.part && room.z === this.level;
+    if (this.sky && on(this.here)) {
+      this.container.dataset.light = this.sky.light;
+      this.container.dataset.weather = this.sky.weather;
+    } else {
+      delete this.container.dataset.light;
+      delete this.container.dataset.weather;
+    }
     if (!atlas || this.part === null) {
       delete this.container.dataset.scene;
       return;
@@ -768,7 +779,6 @@ export class MapView {
     const links = make('g', { class: 'links' }, this.layer);
     const rooms = make('g', { class: 'rooms' }, this.layer);
     const drawn = new Set();
-    const on = (room) => room && room.part === this.part && room.z === this.level;
     const centre = this.plane.at;
     const tabletop = this.plane === board;
     const level = [...atlas.rooms.values()].filter(on);

@@ -1,0 +1,146 @@
+Let outdoor players see the same sky on their maps and in the game.
+
+The calendar's seasonal changes and spells distinguish snow from rain,
+and a blizzard from a thunderstorm. The weather command used to call
+both kinds of precipitation rain and both storms lightning. Ask one
+function for the words and the short name. Room.Info reports the light
+and weather together, only for the current numbered room outdoors.
+The ordinary panel comparison delivers changes even when nobody moves.
+
+--- a/src/weather.h
++++ b/src/weather.h
+@@ -5,6 +5,12 @@
+ void beware_lightning(void);
+ int it_rains(void);
+ 
++struct sky_report {
++    const char *name;
++    const char *words;
++};
++struct sky_report current_sky(void);
++
+ #define MOON_STAGES 28
+ extern unsigned char moontype;
+ 
+--- a/src/weather.c
++++ b/src/weather.c
+@@ -669,6 +669,26 @@
+     return time_info.month > 3 && time_info.month < 11;
+ }
+ 
++/* The same name in Room.Info and the weather command, even in winter. */
++struct sky_report current_sky(void)
++{
++    static const struct sky_report clear = { "clear", "cloudless" };
++    static const struct sky_report cloudy = { "cloudy", "cloudy" };
++    static const struct sky_report rain = { "rain", "rainy" };
++    static const struct sky_report snow = { "snow", "snowy" };
++    static const struct sky_report storm = { "storm", "lit by flashes of lightning" };
++    static const struct sky_report blizzard = { "blizzard", "white with blowing snow" };
++    static const struct sky_report unknown = { NULL, "unclear" };
++
++    switch (weather_info.sky) {
++    case SKY_CLOUDLESS: return clear;
++    case SKY_CLOUDY: return cloudy;
++    case SKY_RAINING: return it_rains() ? rain : snow;
++    case SKY_LIGHTNING: return it_rains() ? storm : blizzard;
++    default: return unknown;
++    }
++}
++
+ void ChangeWeather( int change)
+ {
+     int rains = it_rains();
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -13,6 +13,7 @@
+ #include "handler.h"
+ #include "interpreter.h"
+ #include "db.h"
++#include "weather.h"
+ #include "spells.h"
+ #include "limits.h"
+ #include "race.h"
+@@ -2614,20 +2615,14 @@
+ 
+ void do_weather(struct char_data *ch, char *argument, int cmd)
+ {
+-  static char buf[100];
+-  static char *sky_look[4]= {
+-    "cloudless",
+-    "cloudy",
+-    "rainy",
+-    "lit by flashes of lightning"};
++  char buf[128];
+ 
+   if (OUTSIDE(ch)) {
+-    sprintf(buf,
+-	    "The sky is %s and %s.\n\r",
+-	    sky_look[weather_info.sky],
+-	    (weather_info.change >=0 ? "you feel a warm wind from south" :
+-	     "your foot tells you bad weather is due"));
+-    send_to_char(buf,ch);
++    snprintf(buf, sizeof(buf), "The sky is %s and %s.\n\r",
++             current_sky().words,
++             weather_info.change >= 0 ? "you feel a warm wind from south" :
++             "your foot tells you bad weather is due");
++    send_to_char(buf, ch);
+   } else
+     send_to_char("You have no feeling about the weather at all.\n\r", ch);
+ }
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -6,7 +6,7 @@
+  * the server offers GMCP to every connection and sends nothing more to one that does not
+  * accept. To one that does, it sends Char.Name, Room.Info and Char.Vitals whenever they
+  * differ from what it sent last, checked once per pulse, so that every way of changing
+- * room counts. Room.Info tells no more than `look`, `exits` and `terrain` would.
++ * room counts. Room.Info tells what a player can see and learn about this room.
+  */
+ 
+ #include "config.h"
+@@ -24,6 +24,7 @@
+ #include "utility.h"
+ #include "constants.h"
+ #include "gmcp.h"
++#include "weather.h"
+ 
+ /* Telnet commands (RFC 854). */
+ enum { T_SE = 240, T_SB = 250, T_WILL = 251, T_WONT = 252, T_DO = 253, T_DONT = 254,
+@@ -440,6 +441,25 @@
+     return 0;
+ }
+ 
++static void add_sky(struct message *m)
++{
++    const char *light;
++    switch (weather_info.sunlight) {
++    case SUN_DARK: light = "night"; break;
++    case SUN_RISE: light = "dawn"; break;
++    case SUN_LIGHT: light = "day"; break;
++    case SUN_SET: light = "dusk"; break;
++    default: return;
++    }
++    const char *sky = current_sky().name;
++    if (!sky) return;
++    add_text(m, ",\"sky\":{\"light\":");
++    add_string(m, light, strlen(light));
++    add_text(m, ",\"weather\":");
++    add_string(m, sky, strlen(sky));
++    add_text(m, "}");
++}
++
+ static void room_info(struct message *m, struct char_data *ch)
+ {
+     struct room_data *rp = real_roomp(ch->in_room);
+@@ -467,7 +487,9 @@
+     if (ground) {
+ 	add_text(m, ",\"terrain\":{\"type\":");
+ 	add_string(m, ground, strlen(ground));
+-	add_text(m, OUTSIDE(ch) ? ",\"outdoors\":true}" : ",\"outdoors\":false}");
++	const bool outside = OUTSIDE(ch);
++        add_text(m, outside ? ",\"outdoors\":true}" : ",\"outdoors\":false}");
++        if (outside) add_sky(m);
+     }
+     add_text(m, ",\"exits\":{");
+     for (dir = 0; dir < NUM_OF_DIRS; dir++)

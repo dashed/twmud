@@ -7,6 +7,8 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use game::attacking::retreat;
+use game::calendar::weather::{Report, Sky};
+use game::calendar::{Month, Sunlight};
 use game::channels::log::LogLine;
 use game::commands::Group;
 use game::effects::Effects;
@@ -147,6 +149,8 @@ pub struct Land {
     pub things: Vec<Thing>,
     /// Mazes are looked for, as the server does when it starts.
     pub mazes: bool,
+    /// What a map can learn of the sky on this walk.
+    pub weather: Option<Report>,
 }
 
 /// An item that opens and closes, or a key.
@@ -350,6 +354,15 @@ impl Character {
 }
 
 impl Land {
+    fn report(&self) -> Report {
+        self.weather.unwrap_or(Report {
+            sunlight: Sunlight::Dark,
+            sky: Sky::Cloudless,
+            month: Month::Breen,
+            warm_wind: true,
+        })
+    }
+
     /// The zones that sleep.
     fn asleep(&self) -> impl Iterator<Item = usize> {
         let mortals = self.characters.iter().filter(|who| who.is_mortal_player());
@@ -543,6 +556,13 @@ impl Server {
 
     fn goes(&mut self, land: &Land, request: String) -> Result<Walked, String> {
         let mut requests = land.requests();
+        let report = land.report();
+        requests.push(format!(
+            "sky {} {} {}",
+            crate::calendar::rust::sunlight(report.sunlight),
+            crate::calendar::rust::number_of(report.sky),
+            report.month.number(),
+        ));
         if land.mazes {
             requests.push("mazes".to_string());
         }
@@ -618,14 +638,14 @@ impl Server {
         );
         for _ in 0..2 {
             for kind in Panel::ALL {
-                let message = panels::message(kind, &game, who, &game.in_mazes, UnixTime(0));
+                let message = panels::message(kind, &game, who, UnixTime(0));
                 if let Some(message) = message {
                     client.update(&mut terminal, message);
                 }
                 read(&mut client);
             }
         }
-        if let Some(death) = panels::death(&game, who, &game.in_mazes) {
+        if let Some(death) = panels::death(&game, who) {
             client.died(&mut terminal, death);
         }
         read(&mut client);
@@ -1073,7 +1093,7 @@ impl<'a> Ours<'a> {
 
     /// Room.Info
     fn map(&self, who: CharacterId) -> Value {
-        let text = game::client::panels::room(self, who, &self.in_mazes);
+        let text = game::client::panels::room(self, who);
         serde_json::from_str(&text).unwrap()
     }
 
@@ -1123,6 +1143,16 @@ impl View for Ours<'_> {
     fn night(&self, room: RoomId) -> bool {
         let room = self.rooms.iter().position(|id| *id == room);
         room.is_some_and(|room| self.land.rooms[room].night)
+    }
+}
+
+impl game::map::Survey for Ours<'_> {
+    fn mazes(&self) -> &BTreeSet<RoomNumber> {
+        &self.in_mazes
+    }
+
+    fn weather_report(&self) -> Report {
+        self.land.report()
     }
 }
 

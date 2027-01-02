@@ -770,7 +770,7 @@ impl<H: Host> Server<H> {
                 return;
             }
             let play = self.play();
-            let message = client::panels::message(kind, &play, who, &play.game.mazes, now);
+            let message = client::panels::message(kind, &play, who, now);
             let Some(message) = message else { continue };
             let client = self.game.clients.get_mut(&id);
             if let Some((client, terminal)) = client.zip(self.sessions.terminal(id)) {

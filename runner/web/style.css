@@ -438,6 +438,7 @@ body {
   isolation: isolate;
 }
 .map {
+  isolation: isolate;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -462,10 +463,42 @@ body {
    two columns of panoramas, with four rows of landscapes or three of terrain. */
 .map:not(.plain) {
   background:
+    linear-gradient(var(--sun, transparent), transparent 76%),
+    linear-gradient(var(--cloud, transparent), transparent),
     radial-gradient(ellipse at 50% 40%, transparent 10%, color-mix(in srgb, var(--ink) 16%, transparent)),
     radial-gradient(circle, color-mix(in srgb, var(--ink) 12%, transparent) 0.6px, transparent 0.9px) center / 18px 18px,
     var(--map-bg);
 }
+.map[data-light="dawn"] { --sun: #f9b25238; }
+.map[data-light="day"] { --sun: #f1d08019; }
+.map[data-light="dusk"] { --sun: #c0706644; }
+.map[data-light="night"] { --sun: #344f923d; }
+.map:is([data-weather="rain"], [data-weather="cloudy"]) { --cloud: #566a8024; }
+.map:is([data-weather="storm"], [data-weather="blizzard"]) { --cloud: #5b58864a; }
+
+/* A single moving layer behind the rooms, never a timer per drop. */
+.map:is([data-weather="rain"], [data-weather="storm"]) { --drop: 0.9px 5px; }
+.map:is([data-weather="snow"], [data-weather="blizzard"]) { --drop: 1.8px 1.8px; }
+.map:not(.plain):is([data-weather="rain"], [data-weather="storm"], [data-weather="snow"], [data-weather="blizzard"])::after {
+  content: "";
+  position: absolute;
+  inset: -128px 0;
+  z-index: -1;
+  pointer-events: none;
+  color: light-dark(#48617d, #e3f0ff);
+  opacity: 0.28;
+  background:
+    radial-gradient(ellipse var(--drop) at 14% 12%, currentColor 50%, transparent),
+    radial-gradient(ellipse var(--drop) at 68% 28%, currentColor 50%, transparent),
+    radial-gradient(ellipse var(--drop) at 36% 60%, currentColor 50%, transparent),
+    radial-gradient(ellipse var(--drop) at 96% 79%, currentColor 50%, transparent);
+  background-size: 85px 128px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .map:not(.plain)[data-weather]::after { animation: falling 1.7s linear infinite; }
+  .map:not(.plain):is([data-weather="snow"], [data-weather="blizzard"])::after { animation-duration: 6s; }
+}
+@keyframes falling { to { transform: translateY(128px); } }
 .map:not(.plain, [data-scene="plain"])::before {
   content: "";
   position: absolute;
@@ -801,7 +834,8 @@ body {
 .sheet input:checked::before { transform: translateX(18px); }
 #details-danger:checked { background: var(--danger); }
 #details-terrain { margin: 0 0 4px; font-weight: 550; }
-#details-terrain:empty { display: none; }
+#details-sky { margin: 0 0 4px; color: var(--muted); }
+#details-terrain:empty, #details-sky:empty { display: none; }
 #details-exits { margin: 0 0 14px; }
 .details-ways { margin: 0; padding: 0; list-style: none; }
 .details-ways li { padding: 5px 0; }
@@ -957,7 +991,7 @@ body {
 @media (forced-colors: active) {
   .sheet input[type="checkbox"] { appearance: auto; }
   .sheet input[type="checkbox"]::before { display: none; }
-  .tiles, .map::before, .miniature, .base, .track { display: none; }
+  .tiles, .map::before, .map::after, .miniature, .base, .track { display: none; }
   .tabletop .map-svg:not(.overview) .rooms .here:not(.danger) .location { visibility: visible; }
   .tabletop .track + .link { stroke: CanvasText; stroke-width: 2; }
   .map-styles label:has(:checked) { border: 2px solid Highlight; }

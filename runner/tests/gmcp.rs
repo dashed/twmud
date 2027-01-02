@@ -557,6 +557,7 @@ fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
             // Fountain Square is a city sector, but marked indoors. Check
             // both pieces against what a player actually reads.
             assert_eq!(room["terrain"], json!({"type": "city", "outdoors": false}));
+            assert!(room.get("sky").is_none(), "{room}");
             page.send("terrain");
             page.expect("The terrain of this indoor area is city.");
         }
@@ -611,6 +612,26 @@ fn what_the_game_hides_from_a_mortal_is_not_sent() {
         god.command(&format!("goto {room}"));
         god.room(|r| r["num"] == json!(room))
     };
+
+    // Both clients see the sky over the hills, never the sky of a destination.
+    let hills = bring(&mut god, 1901);
+    let outdoors = mortal.room(|r| r["num"] == json!(1901));
+    assert_eq!(outdoors["sky"], hills["sky"]);
+    assert!(matches!(
+        outdoors["sky"]["light"].as_str(),
+        Some("dawn" | "day" | "dusk" | "night")
+    ));
+    assert!(matches!(
+        outdoors["sky"]["weather"].as_str(),
+        Some("clear" | "cloudy" | "rain" | "snow" | "storm" | "blizzard")
+    ));
+    assert!(
+        outdoors["exits"]
+            .as_object()
+            .unwrap()
+            .values()
+            .all(|exit| exit.get("sky").is_none())
+    );
 
     // A dark room: nothing of it, as `look` shows nothing.
     let seen = bring(&mut god, 111);
@@ -671,6 +692,7 @@ fn what_the_game_hides_from_a_mortal_is_not_sent() {
     let room = mortal.room(|r| r["name"] == json!("A maze of side Streets"));
     assert_eq!(room["num"], json!(null), "{room}");
     assert!(room.get("terrain").is_none(), "{room}");
+    assert!(room.get("sky").is_none(), "{room}");
     assert_eq!(
         room["exits"],
         json!({"n": {}, "e": {}, "s": {"to": 2722}, "w": {}}),

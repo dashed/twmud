@@ -168,7 +168,7 @@ impl<P> Play<'_, P> {
         if !self.sessions.terminal(id).is_some_and(|one| one.enabled()) {
             return;
         }
-        let Some(death) = game::client::panels::death(self, who, &self.game.mazes) else {
+        let Some(death) = game::client::panels::death(self, who) else {
             return;
         };
         let client = self.game.clients.get_mut(&id);
@@ -306,6 +306,16 @@ impl<P> View for Play<'_, P> {
     /// `switch_light` in weather.c.
     fn night(&self, _: RoomId) -> bool {
         false
+    }
+}
+
+impl<P> game::map::Survey for Play<'_, P> {
+    fn mazes(&self) -> &std::collections::BTreeSet<RoomNumber> {
+        &self.game.mazes
+    }
+
+    fn weather_report(&self) -> game::calendar::weather::Report {
+        self.game.calendar.report()
     }
 }
 

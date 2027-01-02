@@ -14,6 +14,8 @@ use conformance::movement::{
 use conformance::session::{Game, hex};
 use conformance::world::{shipped, shipped_items};
 use ephyra::Source;
+use game::calendar::weather::{Report, Sky};
+use game::calendar::{Month, Sunlight};
 use game::map::mazes;
 use game::world::code::Sector;
 use game::world::live::World;
@@ -647,6 +649,7 @@ fn some_land(g: &mut Source) -> (Land, usize, usize) {
         then: Vec::new(),
         things: Vec::new(),
         mazes: g.bool_with(0.3),
+        weather: None,
     };
     let who = usize::from(land.characters.len() > 1 && g.bool_with(0.3));
     let way = g.int(0..=5);
@@ -1055,6 +1058,38 @@ fn terrain_follows_the_room_a_player_can_map() {
                 json!({"type": name, "outdoors": flags == 0})
             );
             assert!(room["exits"]["n"].get("terrain").is_none());
+            assert!(room["exits"]["n"].get("sky").is_none());
+            assert_eq!(room.get("sky").is_some(), flags == 0);
+        }
+    }
+
+    // The light of the sky changes even in a lit room. In winter the
+    // same changes in the weather bring snow and blizzards.
+    land.rooms[0].flags = 0;
+    for (sunlight, light) in [
+        (Sunlight::Rise, "dawn"),
+        (Sunlight::Light, "day"),
+        (Sunlight::Set, "dusk"),
+        (Sunlight::Dark, "night"),
+    ] {
+        for (sky, month, weather) in [
+            (Sky::Cloudless, Month::Breen, "clear"),
+            (Sky::Cloudy, Month::Eseris, "cloudy"),
+            (Sky::Raining, Month::Drellan, "snow"),
+            (Sky::Raining, Month::Eseris, "rain"),
+            (Sky::Lightning, Month::Escharia, "storm"),
+            (Sky::Lightning, Month::Volanr, "blizzard"),
+        ] {
+            land.weather = Some(Report {
+                sunlight,
+                sky,
+                month,
+                warm_wind: false,
+            });
+            assert_eq!(
+                panel(&land)["sky"],
+                json!({ "light": light, "weather": weather })
+            );
         }
     }
 
@@ -1062,6 +1097,7 @@ fn terrain_follows_the_room_a_player_can_map() {
     land.rooms[0].sector = names.len();
     let unknown = panel(&land);
     assert!(unknown["num"].is_number() && unknown.get("terrain").is_none());
+    assert!(unknown.get("sky").is_none());
 
     land.rooms[0].sector = Sector::Forest as usize;
     land.rooms[0].flags = DARK;
@@ -1076,6 +1112,7 @@ fn terrain_follows_the_room_a_player_can_map() {
     let maze = panel(&land);
     assert!(maze["name"].is_string() && maze["num"].is_null());
     assert!(maze.get("terrain").is_none());
+    assert!(maze.get("sky").is_none());
 }
 
 /// Whether each sees each and the room around them, with each flag that has to do with it and without.

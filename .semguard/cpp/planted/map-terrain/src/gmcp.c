@@ -9,3 +9,13 @@ static void do_terrain(struct room_data *rp) //~ map-terrain
 {
     sector_name(rp);
 }
+
+static void add_sky(struct message *m, int sky) //~ map-terrain
+{
+    add_number(m, sky);
+}
+
+static void do_weather(struct message *m)
+{
+    add_text(m, current_sky().words);
+}

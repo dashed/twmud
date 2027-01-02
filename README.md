@@ -167,6 +167,11 @@ maps and servers, room and zone names suggest illustrations until the
 game reports terrain. A name can also distinguish a cave from a hall
 when both are classed as inside.
 
+Outdoors, the light changes through dawn, day, dusk and night. Rain
+and snow follow the game’s seasons. Inspect the room you are in to
+read the current conditions. Plain hides the effects. If you prefer
+reduced motion, the drops and snowflakes stay still.
+
 Choose **Plain**, **Illustrated**, **Relief** or **Tabletop** in **Map options**.
 Illustrated shows small drawings between the paths. Relief puts the
 terrain and landmarks on raised tiles. Tabletop puts a red-cloaked
@@ -294,6 +299,13 @@ death. [Terrain on the map](compat/0471-map-terrain.patch) adds an optional
 `terrain` object to `Room.Info`, for example
 `{"type":"hills","outdoors":true}`. Only visible, numbered rooms with a
 known sector have one. Exits carry no terrain.
+
+[The sky](compat/0472-map-sky.patch) travels in the same message when
+that room is outdoors. For example, `"sky":{"light":"dusk","weather":"snow"}`.
+The light can be dawn, day, dusk or night. The weather can be clear,
+cloudy, rain, snow, storm or blizzard. A change can arrive while a player
+stands still. The current sky belongs to this visit, never to an exit or
+a saved map.
 
 Their tests: `cargo test -p tw --test web` for `tw web` itself, `cargo test
 -p tw --test gmcp -- --ignored` for GMCP on the real server (it builds the

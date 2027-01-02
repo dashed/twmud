@@ -8,6 +8,7 @@
  * Its input is a request on each line, with numbers. Rooms and characters count from 0.
  *
  *   new                     start again, with nothing there
+ *   sky SUN SKY MONTH       the light of the sky, weather and season
  *   room FLAGS SECTOR ZONE LIMIT NIGHT NAME       NAME is a number, which rooms can share
  *   exit ROOM DIRECTION TO INFO KEY [KEYWORD...]  TO -1 leads nowhere, -2 to a room that is not there
  *   character ROOM          a player, standing. They come after those who are there
@@ -707,6 +708,11 @@ static void be(void)
 static bool obey(char *kind)
 {
     if (!strcmp(kind, "new")) start_again();
+    else if (!strcmp(kind, "sky")) {
+        weather_info.sunlight = number();
+        weather_info.sky = number();
+        time_info.month = number();
+    }
     else if (!strcmp(kind, "room")) new_room();
     else if (!strcmp(kind, "exit")) new_exit();
     else if (!strcmp(kind, "character")) new_character();
