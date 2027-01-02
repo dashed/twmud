@@ -409,6 +409,18 @@ fn the_page_learns_when_nothing_is_listening() {
     assert!(why.contains("Nothing is listening"), "{why}");
 }
 
+/// A game gives its place back when the bridge sees the close.
+fn when_available<T>(mut open: impl FnMut() -> Result<T, u16>) -> T {
+    let until = Instant::now() + Duration::from_secs(5);
+    loop {
+        match open() {
+            Ok(connection) => return connection,
+            Err(503) if Instant::now() < until => thread::sleep(Duration::from_millis(20)),
+            Err(status) => panic!("opening a game returned {status}"),
+        }
+    }
+}
+
 #[test]
 fn messages_and_games_are_limited() {
     let game = Game::new();
@@ -444,27 +456,26 @@ fn messages_and_games_are_limited() {
     let mut open = vec![small];
     let mut servers = vec![small_server];
     for _ in 0..15 {
-        // The closed games give their places back as soon as tw web sees them closed.
-        let until = Instant::now() + Duration::from_secs(5);
-        let socket = loop {
-            match web.socket(&web.origin(), &web.token) {
-                Ok(socket) => break socket,
-                Err(503) if Instant::now() < until => thread::sleep(Duration::from_millis(20)),
-                Err(status) => panic!("{status}"),
-            }
-        };
-        open.push(socket);
+        open.push(when_available(|| web.socket(&web.origin(), &web.token)));
         servers.push(game.accept());
     }
+    let browser = Posts::local(&web);
     assert_eq!(web.socket(&web.origin(), &web.token).err(), Some(503));
-    // Closing one makes room.
+    assert_eq!(browser.attach(None, 1, None).err(), Some(503));
+    // Both transports share the limit. A refresh can reuse the last
+    // place without having to obtain a seventeenth game.
     drop(open.pop());
     drop(servers.pop());
-    let until = Instant::now() + Duration::from_secs(5);
-    while web.socket(&web.origin(), &web.token).is_err() {
-        assert!(Instant::now() < until, "no room after a game closed");
-        thread::sleep(Duration::from_millis(50));
-    }
+    let last = when_available(|| browser.attach(None, 1, None));
+    let last_game = game.accept();
+    let mut resumed = browser.attach(Some(&last.session), 2, None).unwrap();
+    assert_eq!(resumed.next().as_deref(), Some("E1"));
+    assert_eq!(resumed.last, 0, "no game output to acknowledge yet");
+    assert_eq!(web.socket(&web.origin(), &web.token).err(), Some(503));
+    drop(last_game);
+    assert!(resumed.next().unwrap().starts_with('X'));
+    // The game ending releases its slot.
+    when_available(|| web.socket(&web.origin(), &web.token));
 }
 
 /// `tw web` behind a proxy, which these tests play the part of. Its token is empty.
@@ -684,6 +695,15 @@ fn record(reader: &mut BufReader<TcpStream>) -> Option<String> {
     }
 }
 
+/// Send a whole POST or its final bytes. Stop at the response headers
+/// even if an unexpected success leaves the connection open.
+fn reply(mut wire: TcpStream, bytes: &[u8]) -> (String, BufReader<TcpStream>) {
+    wire.write_all(bytes).unwrap();
+    let mut reader = BufReader::new(wire);
+    let head = record(&mut reader).expect("no HTTP response");
+    (head, reader)
+}
+
 impl<'a> Posts<'a> {
     fn local(web: &'a Web) -> Self {
         let headers = format!(
@@ -711,11 +731,8 @@ impl<'a> Posts<'a> {
         if let Some(id) = after {
             fields += &format!("Last-Event-ID: {id}\r\n");
         }
-        let mut wire = self.web.connect();
-        wire.write_all(self.post("/events", &fields, "").as_bytes())
-            .unwrap();
-        let mut reader = BufReader::new(wire);
-        let head = record(&mut reader).expect("no HTTP response");
+        let request = self.post("/events", &fields, "");
+        let (head, mut reader) = reply(self.web.connect(), request.as_bytes());
         let code = status(&head);
         if code != 200 {
             return Err(code);
@@ -785,7 +802,7 @@ impl<'a> Posts<'a> {
 
     fn command(&self, page: &Events, ordinal: u64, message: &str) -> u16 {
         let request = self.command_request(page, ordinal, message);
-        status(&self.web.request(&request))
+        status(&reply(self.web.connect(), request.as_bytes()).0)
     }
 }
 
@@ -956,9 +973,7 @@ fn commands_commit_once_in_order_only_after_the_body_on_the_current_turn() {
     // must recheck the turn before committing anything to the game.
     let id = Some(first.session.as_str());
     let current = browser.attach(id, 3, None).unwrap();
-    late.write_all(end).unwrap();
-    let reply = record(&mut BufReader::new(late)).unwrap();
-    assert_eq!(status(&reply), 409);
+    assert_eq!(status(&reply(late, end).0), 409);
     assert_eq!(browser.attach(id, 2, None).err(), Some(409));
     assert_eq!(browser.attach(id, 3, None).err(), Some(409));
     assert_eq!(browser.command(&first, 2, "Ldown"), 409);
@@ -972,9 +987,7 @@ fn commands_commit_once_in_order_only_after_the_body_on_the_current_turn() {
     let mut wire = web.connect();
     wire.write_all(begin).unwrap();
     assert_eq!(browser.command(&current, 2, "Lup"), 409);
-    wire.write_all(end).unwrap();
-    let reply = record(&mut BufReader::new(wire)).unwrap();
-    assert_eq!(status(&reply), 204);
+    assert_eq!(status(&reply(wire, end).0), 204);
     assert_eq!(browser.command(&current, 2, "Llook"), 204);
     assert_eq!(
         read_until(&mut server, b"look\r\n"),
@@ -1031,4 +1044,76 @@ fn proxy_streams_and_commands_stay_with_the_signed_in_player() {
     assert_eq!(b.command(&second, 1, "Lsouth"), 204);
     assert_eq!(read_until(&mut first_game, b"north\r\n"), b"north\r\n");
     assert_eq!(read_until(&mut second_game, b"south\r\n"), b"south\r\n");
+}
+
+#[test]
+fn invalid_stream_requests_leave_the_next_command_available() {
+    let game = Game::new();
+    let web = Web::start(6616, game.port());
+    let browser = Posts::local(&web);
+    let code = |request: &str| status(&reply(web.connect(), request.as_bytes()).0);
+    let fresh = browser.post("/events", "X-Tw-Turn: 1\r\n", "");
+    assert_eq!(code(&fresh.replace("Content-Length: 0\r\n", "")), 400);
+    assert_eq!(code(&browser.post("/events", "X-Tw-Turn: 1\r\n", "a")), 400);
+    for turn in [0, 2, 1 << 53] {
+        assert_eq!(browser.attach(None, turn, None).err(), Some(400));
+    }
+    game.no_new_connection();
+
+    let page = browser.start();
+    let mut server = game.accept();
+    let id = Some(page.session.as_str());
+    assert_eq!(browser.attach(id, 2, Some(0)).err(), Some(400));
+    assert_eq!(browser.attach(id, 1 << 53, None).err(), Some(400));
+    assert_eq!(browser.command(&page, 1 << 53, "Llook"), 400);
+    assert_eq!(browser.command(&page, 1, ""), 400);
+    assert_eq!(browser.command(&page, 1, "X"), 400);
+    let valid = browser.command_request(&page, 1, "Llook");
+    assert_eq!(code(&valid.replace("text/plain", "application/json")), 400);
+
+    let limit = format!("L{}", "x".repeat(4095));
+    assert_eq!(browser.command(&page, 1, &format!("{limit}x")), 413);
+    assert_eq!(browser.command(&page, 1, &limit), 204);
+    let next = browser.command_request(&page, 2, "Llook");
+    assert_eq!(code(&next.replace("; charset=UTF-8", "")), 204);
+    // The telnet bridge has its own, shorter bound on a typed line.
+    let delivered = read_until(&mut server, b"look\r\n");
+    assert_eq!(
+        delivered,
+        format!("{}\r\nlook\r\n", "x".repeat(1024)).as_bytes()
+    );
+}
+
+#[test]
+fn an_evicted_cursor_restores_bounded_text_and_current_panels() {
+    let game = Game::new();
+    let web = Web::start(6617, game.port());
+    let browser = Posts::local(&web);
+    let mut first = browser.start();
+    let mut server = game.accept();
+    server.write_all(&[IAC, WILL, GMCP]).unwrap();
+    first.before("S");
+    read_until(&mut server, &[IAC, DO, GMCP]);
+    let checkpoint = first.last;
+
+    // Cross the history byte limit in batches. The receipt of each
+    // marker keeps the reader caught up regardless of TCP read sizes.
+    server.write_all(b"Old map\n\r").unwrap();
+    let mut batch = vec![b'.'; 24 * 1024];
+    batch.extend(gmcp("Room.Info 1"));
+    for _ in 0..12 {
+        server.write_all(&batch).unwrap();
+        first.before("GRoom.Info 1");
+    }
+    server.write_all(b"New map\n\r").unwrap();
+    server.write_all(&gmcp("Room.Info 2")).unwrap();
+    first.before("GRoom.Info 2");
+    let mut fresh = browser
+        .attach(Some(&first.session), 2, Some(checkpoint))
+        .unwrap();
+    assert!(fresh.reset);
+    let text = fresh.snapshot(&mut server, "E1");
+    assert!(text.len() <= 32 * 1024);
+    assert!(!text.contains("Old map"));
+    assert!(text.ends_with("New map\n\r"));
 }
