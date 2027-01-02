@@ -2259,6 +2259,7 @@ movement	live	suite	movement::whoever_arrives_may_be_moved_or_ended	ok	any
 movement	live	suite	movement::retreats::somebody_retreats_as_in_the_server	ok	any
 movement	live	suite	movement::nobody_comes_into_a_zone_that_sleeps_on	ok	any
 movement	live	suite	movement::everybody_sees_whom_they_see_in_the_server	ok	any
+movement	live	suite	movement::terrain_follows_the_room_a_player_can_map	ok	any
 movement	live	suite	movement::mazes_are_those_of_the_server	ok	any
 movement	live	suite	movement::the_mazes_of_the_world_are_those_of_the_server	ok	any
 movement	live	suite	movement::whoever_is_thrown_out_is_on_no_mount	ok	any
@@ -2444,6 +2445,12 @@ walk	model	spec/walk.spock	bug_recall_as_a_shortcut	step_property(Walks::recall_
 walk	model	spec/walk.spock	original_walks_on	invariant(Walks::walks_are_safe)	any
 walk	model	spec/walk.spock	driven	ok	any
 walk	trace	suite	walk::the_page_walks_as_the_spec_says	ok	any
+walk	live	page.test.mjs	without terrain, scenery follows the visible room first and its zone second	ok	any
+walk	live	page.test.mjs	a numbered room learns its ground independently of its name, zone and shelter	ok	any
+walk	live	page.test.mjs	illustration hints never become observed terrain	ok	any
+walk	live	page.test.mjs	an old map gains terrain on visits and keeps its marks, position and exits	ok	any
+walk	live	page.test.mjs	messages and saved maps discard malformed terrain and unknown types alike	ok	any
+walk	live	page.test.mjs	one pattern at most fits between rooms, including where landscapes meet	ok	any
 walk	live	page.test.mjs	rooms are placed by the way they were reached	ok	any
 walk	live	page.test.mjs	walking takes known exits only	ok	any
 walk	live	page.test.mjs	no path goes through a dangerous room	ok	any
@@ -2460,6 +2467,11 @@ walk	live	page.test.mjs	a room that only leads out is out of reach, until a reca
 walk	live	page.test.mjs	a recall is one line to one room, and is stored	ok	any
 walk	live	page.test.mjs	a walk ends when a room on its way is marked as dangerous	ok	any
 walk	live	page.test.mjs	lines typed ahead are not taken for a ride	ok	any
+walk	live	page.test.mjs	a displaced exit leaves by its door, stays between rooms and reads the same in reverse	ok	any
+walk	live	page.test.mjs	map styles share the same places, routes, marks and view	ok	any
+walk	live	page.test.mjs	relief models resolve locally even when many rooms repeat the same tile	ok	any
+walk	live	page.test.mjs	panning and zooming a large map paint nearby rooms and roads crossing the view	ok	any
+walk	live	page.test.mjs	a finger inspects, the mouse walks, and a gesture or a redraw does neither	ok	any
 walk	live	page.test.mjs	a sign stands where a way leads into another zone	ok	any
 walk	live	page.test.mjs	stairs into another zone have a sign too	ok	any
 walk	live	page.test.mjs	one sign to a zone is enough in a neighbourhood	ok	any
