@@ -1,4 +1,4 @@
-//! Drive gestures, walks and visits in the real browser modules with Node.
+//! Drive gestures, walks, visits and recovery in the real browser modules with Node.
 
 use std::process::Command;
 
@@ -6,6 +6,32 @@ use crate::{not_in_the_model, spock_test};
 use conformance::repo;
 use conformance::spock::{agrees, differs};
 use serde_json::{Value, json};
+
+#[test]
+fn the_page_recovers_without_repeating_input() {
+    const DRIVER: &str = "runner/tests/browser-recovery-driver.mjs";
+    spock_test("spec/browser_recovery.spock")
+        .driver(DRIVER, repo().join(DRIVER))
+        .gives(&[
+            agrees("page_recovers"),
+            differs(
+                "page_repeats_a_command",
+                "Recovery::reconnect",
+                &["pending", "posts"],
+            ),
+            differs("page_replays_a_report", "Recovery::reconnect", &["reports"]),
+            differs(
+                "page_replaces_another_claim",
+                "Recovery::restore",
+                &["claim", "phase", "reports", "retried"],
+            ),
+            differs(
+                "page_confuses_the_two_replies",
+                "Recovery::late_conflict",
+                &["claim", "pending", "phase"],
+            ),
+        ]);
+}
 
 #[test]
 fn only_a_press_activates_a_room() {

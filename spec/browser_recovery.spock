@@ -31,6 +31,7 @@ const OLD_CAN_CLOSE: Bool;
 struct Recovery {
     phase: Phase,
     claim: Claim,
+    retried: Bool,
     reports: Seq<Report>,
     typed: Nat,
     posts: Seq<Line>,
@@ -44,6 +45,7 @@ impl Recovery {
         Recovery {
             phase: Live,
             claim: Mine,
+            retried: false,
             reports: [Before],
             typed: 0,
             posts: [],
@@ -99,6 +101,7 @@ impl Recovery {
         Self {
             ..self,
             phase: Resumed,
+            retried: true,
             reports: [Before, After],
             posts:
                 if resend { self.posts ++ [self.posts[self.posts.len() - 1]] } else { self.posts },
@@ -130,6 +133,7 @@ impl Recovery {
             ..self,
             phase: Ended,
             claim: Vacant,
+            retried: true,
         }
     }
 
@@ -168,8 +172,11 @@ impl Recovery {
     }
 
     fn no_repetition(self) -> Bool {
-        self.posts in {[], [First], [Second], [First, Second]}
-        && self.reports in {[Before], [Before, After]}
+        self.posts in {[], [First], [First, Second]} && self.reports in {[Before], [Before, After]}
+    }
+
+    fn keeps_another_claim(self) -> Bool {
+        self.claim == Another ==> self.phase == Ended && !self.retried
     }
 
     fn sends_only_while_online(self, next: Recovery) -> Bool {
@@ -210,7 +217,10 @@ model browser_recovery {
     const OLD_CAN_CLOSE = false;
     init = Recovery::init;
     next = Recovery::next;
-    invariants = [Recovery::no_repetition];
+    invariants = [
+        Recovery::no_repetition,
+        Recovery::keeps_another_claim,
+    ];
     step_properties = [
         Recovery::old_replies_do_nothing,
         Recovery::sends_only_while_online,
@@ -241,4 +251,37 @@ model bug_retry_clock_never_runs {
     ..browser_recovery;
     fairness = [];
     expect = property(Recovery::resumes_or_ends);
+}
+
+test page_recovers {
+    model = browser_recovery;
+    mode = drive;
+    runtime = node;
+    entry = "runner/tests/browser-recovery-driver.mjs";
+    seeds = 256;
+    steps = 10;
+}
+
+test page_repeats_a_command {
+    ..page_recovers;
+    args = ["--resend"];
+    expect = diverges;
+}
+
+test page_replays_a_report {
+    ..page_recovers;
+    args = ["--forget-cursor"];
+    expect = diverges;
+}
+
+test page_replaces_another_claim {
+    ..page_recovers;
+    args = ["--overwrite-tab"];
+    expect = diverges;
+}
+
+test page_confuses_the_two_replies {
+    ..page_recovers;
+    args = ["--misroute-conflict"];
+    expect = diverges;
 }
