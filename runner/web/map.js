@@ -54,7 +54,7 @@ export const WORDS = { n: 'north', e: 'east', s: 'south', w: 'west', u: 'up', d:
 const STEP = { n: [0, -1, 0], e: [1, 0, 0], s: [0, 1, 0], w: [-1, 0, 0], u: [0, 0, 1], d: [0, 0, -1] };
 const BACK = { n: 's', e: 'w', s: 'n', w: 'e', u: 'd', d: 'u' };
 
-const isRoomNumber = (n) => Number.isInteger(n) && n >= 0 && n < 1e7;
+export const isRoomNumber = (n) => Number.isInteger(n) && n >= 0 && n < 1e7;
 const isCoord = (n) => Number.isInteger(n) && Math.abs(n) <= COORD_MAX;
 const text = (s, max) => (typeof s === 'string' ? s.slice(0, max) : '');
 

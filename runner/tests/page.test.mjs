@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dress, parse, select, Screen } from '../web/text.js';
-import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
+import { Atlas, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
 import { corners, describeSky, describeTerrain, landscape, landmark, readSky } from '../web/scenery.js';
 import { bendTrail, board } from '../web/tabletop.js';
 import { mapStyle, mapStyles } from '../web/styles.js';
@@ -20,8 +20,8 @@ import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
 import { CharacterSheet } from '../web/character.js';
 import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
-import { Panels, enter, meters } from '../web/panels.js';
-import { Visit } from '../web/visit.js';
+import { Panels, connectPanels, enter, meters } from '../web/panels.js';
+import { browser, camera, drawing, frame, frames, street, visiting } from './drawing.mjs';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
 
@@ -591,6 +591,46 @@ test('a death marks the room that the game names', () => {
   assert.equal(atlas.rooms.get(99).danger, true, 'the first map keeps its own marks');
 });
 
+test('the first connection end stops both late reports and writes', () => {
+  for (const ending of ['before open', 'close', 'game']) {
+    const sent = [], received = [];
+    const socket = Object.assign(new EventTarget(), { send: text => sent.push(text) });
+    const event = type => socket.dispatchEvent(new Event(type));
+    const feed = data => socket.dispatchEvent(Object.assign(new Event('message'), { data }));
+    const connection = connectPanels(socket, {
+      open: () => received.push('open'),
+      playing() {},
+      character: name => received.push(name),
+      end(reason) {
+        assert.ok(connection.closed && !connection.open);
+        received.push(reason);
+      },
+    });
+    feed('GChar.Name {"name":"Early"}');
+    connection.line('west');
+    assert.deepEqual([received, sent], [[], []]);
+    if (ending !== 'before open') {
+      event('open');
+      feed('S');
+      feed('GChar.Name {"name":"Era"}');
+      connection.line('east');
+      assert.equal(sent.at(-1), 'Least');
+      sent.length = 0;
+    }
+    if (ending === 'game') feed('XEnded');
+    else event('close');
+    connection.ask();
+    connection.line('north');
+    event('open');
+    feed('GChar.Name {"name":"Late"}');
+    feed('XToo late');
+    event('close');
+    assert.deepEqual(sent, []);
+    assert.deepEqual(received, ending === 'before open' ? [''] : ['open', 'Era', ending === 'game' ? 'Ended' : '']);
+    assert.equal(connection.name, ending === 'before open' ? null : 'Era', 'the map still has an owner');
+  }
+});
+
 // A room that only leads out, as the Portal of Creation does, down to a street of three.
 function portal() {
   const atlas = street(3);
@@ -665,6 +705,20 @@ test('a walk ends when a room on its way is marked as dangerous', (t) => {
   walker.marked();
 });
 
+test('a malformed room cannot teach a destination to the last exit', () => {
+  for (const num of [-1, 1e7, 0.5, '8', undefined]) {
+    const atlas = new Atlas();
+    const trail = new Trail(() => 0);
+    const origin = atlas.enter(info(2, { n: {} }), null);
+    trail.typed('north');
+    const { room, way } = enter(atlas, 2, info(num, {}), trail);
+    assert.equal(room, null);
+    assert.equal(way, null);
+    assert.deepEqual(origin.exits.n, {});
+    assert.equal(atlas.rooms.size, 1);
+  }
+});
+
 test('lines typed ahead are not taken for a ride', () => {
   const atlas = new Atlas();
   atlas.enter(info(5, { e: { to: 2 } }), null);
@@ -701,16 +755,6 @@ test('lines typed ahead are not taken for a ride', () => {
   assert.deepEqual(atlas.rooms.get(9).ways, []);
 });
 
-// A street of `length` rooms from west to east, from room 1 on, each in the zone that
-// `zones` gives for its number, or in Town.
-function street(length, zones = {}, more = {}) {
-  const atlas = new Atlas();
-  for (let num = 1; num <= length; num++) {
-    const exits = { ...(num > 1 && { w: { to: num - 1 } }), ...(num < length && { e: { to: num + 1 } }), ...more[num] };
-    atlas.enter({ num, name: `R${num}`, zone: { num: 0, name: zones[num] ?? 'Town' }, exits }, num - 1 || null);
-  }
-  return atlas;
-}
 const signsOf = (atlas, zone, taken) => signs(atlas, [...atlas.rooms.values()].filter((room) => room.z === 0), zone, taken);
 
 test('a displaced exit leaves by its door, stays between rooms and reads the same in reverse', () => {
@@ -738,38 +782,6 @@ test('a displaced exit leaves by its door, stays between rooms and reads the sam
     }
   }
 });
-
-// Record what the real map paints, with the pointer over a chosen room. Only
-// the browser supplies layout, hit testing and pointer capture.
-function drawing(t, callbacks, hit) {
-  const ink = [];
-  const room = (num) => ink.find((node) => node.dataset.num === String(num));
-  const node = () => ({
-    dataset: {}, style: {}, children: [], classList: { toggle() {} },
-    setAttribute(name, value) {
-      if (name === 'data-num') this.dataset.num = value;
-      else this[name] = value;
-    },
-    append(child) { this.children.push(child); ink.push(child); },
-    replaceChildren() { this.children.length = ink.length = 0; },
-    closest() { return this; },
-    querySelector() { return null; },
-  });
-  const svg = Object.assign(new EventTarget(), node(), {
-    contains: (element) => ink.includes(element),
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 240 }),
-    setPointerCapture() {},
-  });
-  const before = globalThis.ResizeObserver;
-  globalThis.ResizeObserver = class { observe() {} };
-  globalThis.document = { createElementNS: node, elementFromPoint: () => room(hit) };
-  t.after(() => {
-    delete globalThis.document;
-    globalThis.ResizeObserver = before;
-  });
-  const view = new MapView(Object.assign(new EventTarget(), node()), svg, callbacks);
-  return { view, ink, room };
-}
 
 test('map styles share the same places, routes, marks and view', (t) => {
   const atlas = street(5, { 5: '' });
@@ -843,44 +855,6 @@ test('every registered style preserves the centre and the meaning of the map', (
   }
 });
 
-// A live visit uses the real map, walker and panel decoder. The two
-// displays below record exactly what they were asked to show.
-function visiting(t) {
-  const { view: map } = drawing(t);
-  const atlas = street(3);
-  const lines = [];
-  const walker = new Walker({ send: line => lines.push(line), say() {} });
-  t.after(() => walker.stop(''));
-  const sheet = {
-    identify(name) { this.name = name; this.update(null); },
-    update(data) { this.report = readAppearance(data); },
-  };
-  const scene = {
-    context: {}, plan: null,
-    show(plan) { this.plan = plan; },
-    clear() { this.plan = null; },
-  };
-  const visit = new Visit({
-    map, sheet, scene, walker, trail: new Trail(),
-    renderView() {}, onArrival() {}, onIdentity() {},
-  });
-  const page = new Panels({
-    playing() {}, send() {},
-    character: name => visit.identify(name, atlas),
-    appearance: data => visit.appearance(data),
-    room: data => visit.arrive(data),
-    died: num => visit.died(num),
-  });
-  const send = line => page.receive('G' + line);
-  const identify = () => send('Char.Name {"name":"Era"}');
-  const arrive = () => send('Room.Info ' + JSON.stringify({
-    num: 1, name: 'Field', exits: { e: { to: 2 } }, terrain: { type: 'field', outdoors: true },
-    sky: { light: 'dusk', weather: 'rain' },
-  }));
-  const dress = () => send('Char.Appearance {"equipment":{"6":"helmet"},"states":["HASTE"],"effects":[],"more":false}');
-  return { visit, map, atlas, sheet, scene, walker, lines, send, identify, arrive, dress };
-}
-
 test('ending or refreshing a visit revokes its walk, model and equipment together', t => {
   const { visit, map, atlas, sheet, scene, walker, lines, send, identify, arrive, dress } = visiting(t);
   const death = 'Char.Died {"num":1}';
@@ -893,15 +867,16 @@ test('ending or refreshing a visit revokes its walk, model and equipment togethe
     assert.ok(walker.active);
     visit.toggleExpanded();
     visit.toggleRoom();
-    assert.equal(scene.plan.appearance.gear.head, 'helmet');
-    assert.equal(scene.plan.sky.weather, 'rain');
+    const plan = JSON.parse(scene.sceneKey);
+    assert.equal(plan.appearance.gear.head, 'helmet');
+    assert.equal(plan.sky.weather, 'rain');
     if (end) send(end);
     else visit.identify('', atlas);
     const count = lines.length;
     visit.toggleRoom();
     assert.equal(visit.walk(3), false);
     assert.equal(visit.expanded || visit.inRoom || visit.canInspect || walker.active, false);
-    assert.deepEqual([visit.here, map.here, map.sky, scene.plan, sheet.report], Array(5).fill(null));
+    assert.deepEqual([visit.here, map.here, map.sky, scene.sceneKey, sheet.report], Array(5).fill(null));
     assert.ok(atlas.rooms.get(1).danger, 'the map keeps the mark');
     if (!visit.active) {
       arrive();
@@ -917,7 +892,8 @@ test('losing sight clears the scene but the player can still inspect their outfi
   const { visit, map, sheet, scene, walker, send, identify, arrive, dress } = visiting(t);
   identify();
   for (const report of ['{', 'null', '{"num":null}', '{"num":null,"name":"Maze","exits":{}}',
-    '{"num":1}', '{"num":1,"name":"Field","exits":[]}', '{"name":"Field","num":1}']) {
+    '{"num":1}', '{"num":1,"name":"Field","exits":[]}', '{"name":"Field","num":1}',
+    '{"num":-1,"name":"Field","exits":{}}', '{"num":1e7,"name":"Field","exits":{}}']) {
     arrive();
     assert.ok(visit.walk(2));
     visit.toggleRoom();
@@ -925,7 +901,7 @@ test('losing sight clears the scene but the player can still inspect their outfi
     send('Room.Info ' + report);
     assert.equal(visit.expanded, true);
     assert.equal(visit.inRoom || visit.canInspect || walker.active || visit.walk(2), false);
-    assert.deepEqual([visit.here, map.here, map.sky, scene.plan], Array(4).fill(null));
+    assert.deepEqual([visit.here, map.here, map.sky, scene.sceneKey], Array(4).fill(null));
     dress();
     assert.equal(sheet.report.gear.head, 'helmet');
     visit.toggleExpanded();
@@ -935,7 +911,7 @@ test('losing sight clears the scene but the player can still inspect their outfi
   visit.toggleMap();
   visit.toggleRoom();
   assert.equal(visit.shown || visit.inRoom || visit.walk(2), false);
-  assert.equal(scene.plan, null);
+  assert.equal(scene.sceneKey, null);
   assert.equal(sheet.report.gear.head, 'helmet');
   visit.toggleMap();
   scene.context = null;
@@ -999,9 +975,6 @@ test('a miniature uses just this room and its visible thresholds', () => {
   assert.equal(roomPlan({ ...room, num: null }, sky), null);
 });
 
-const frame = (width = 95, height = width) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) });
-const camera = { yaw: 0.5, tilt: 0.64, zoom: 1 };
-
 test('the nearer face wins in either order and turns reveal what was behind it', () => {
   for (const order of [[1, -1], [-1, 1]]) {
     const mesh = new Mesh();
@@ -1058,39 +1031,22 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
   assert.deepEqual(render(plan, camera), initial);
 });
 
-function stubGlobals(t, stubs) {
-  for (const [key, stub] of Object.entries(stubs)) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    globalThis[key] = stub;
-    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
-  }
-}
-
 test('a moving camera limits pixels and closing a miniature cancels a pending frame', (t) => {
   for (const w of [120, 375, 1220, 8000]) for (const h of [90, 768, 2160]) for (const moving of [true, false]) {
     const { width, height } = resolution(w, h, 3, moving);
     assert.ok(width * height <= (moving ? 180000 : 1350000));
     assert.ok(width <= 2560 && height <= 2560);
   }
-  let pending = null, builds = 0, draws = 0;
-  stubGlobals(t, {
-    window: { devicePixelRatio: 1 }, ResizeObserver: class { observe() {} },
-    requestAnimationFrame: draw => { assert.equal(pending, null); pending = draw; return 42; },
-    cancelAnimationFrame: id => { if (id === 42) pending = null; },
-  });
-  const canvas = Object.assign(new EventTarget(), {
-    clientWidth: 100, clientHeight: 100,
-    getContext: () => ({ createImageData: frame, putImageData() {} }),
-    setPointerCapture() {}, hasPointerCapture() { return false; },
-  });
-  const flush = () => { const draw = pending; pending = null; draw(); };
+  const clock = frames(t);
+  const { canvas, flush } = clock;
+  let builds = 0, draws = 0;
   const view = new Miniature(canvas, camera);
   const build = () => { builds++; return { draw() { draws++; } }; };
   view.show({ seed: 1 }, build);
   view.show({ seed: 1 }, build);
   flush();
   view.show({ seed: 1 }, build);
-  assert.equal(pending, null);
+  assert.equal(clock.pending, null);
   const key = key => canvas.dispatchEvent(Object.assign(new Event('keydown'), { key }));
   key('ArrowRight');
   key('+');
@@ -1101,7 +1057,7 @@ test('a moving camera limits pixels and closing a miniature cancels a pending fr
   assert.deepEqual(view.camera, camera);
   view.show({ seed: 2 }, build);
   view.clear();
-  assert.equal(pending, null);
+  assert.equal(clock.pending, null);
   assert.equal(view.model, null);
   assert.equal(canvas.width, 0);
   assert.deepEqual([builds, draws], [1, 2]);
@@ -1219,7 +1175,7 @@ test('the open character sheet names sources and announces confirmed changes onc
     if (!elements.has(id)) elements.set(id, node());
     return elements.get(id);
   };
-  stubGlobals(t, {
+  browser(t, {
     document: { getElementById: get, createElement: node },
     ResizeObserver: class { observe() {} }, cancelAnimationFrame() {},
   });

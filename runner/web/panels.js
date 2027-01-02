@@ -1,8 +1,40 @@
 // Messages of one connection to tw web. All display and input stay with the page.
 
-import { DIRECTIONS, WORDS } from './map.js';
+import { DIRECTIONS, WORDS, isRoomNumber } from './map.js';
 
 const SUPPORTS = 'GCore.Supports.Set ["Char 1","Room 1"]';
+
+// One transport per connection. The game can end before the browser
+// delivers close. Either event immediately revokes both directions. Keep
+// the last name for saving edits to the disconnected character's map.
+export function connectPanels(socket, page) {
+  let state = 'connecting';
+  const lifetime = new AbortController();
+  const listen = (event, receive) => socket.addEventListener(event, receive, { signal: lifetime.signal });
+  const end = reason => {
+    state = 'closed';
+    lifetime.abort();
+    page.end(reason);
+  };
+  const panels = new Panels({
+    ...page, end,
+    send: text => { if (state === 'open') socket.send(text); },
+  });
+  listen('open', () => {
+    if (state !== 'connecting') return;
+    state = 'open';
+    listen('message', event => panels.receive(event.data));
+    page.open();
+  });
+  listen('close', () => end(''));
+  return {
+    get name() { return panels.name; },
+    get open() { return state === 'open'; },
+    get closed() { return state === 'closed'; },
+    ask: () => panels.ask(),
+    line: text => panels.line(text),
+  };
+}
 
 export class Panels {
   constructor(page) {
@@ -71,11 +103,18 @@ export class Panels {
 // it as uncertain, as when coming out of the dark. Place the new room
 // relative to the real origin in either case.
 export function enter(atlas, origin, info, trail, walking = false) {
+  // Validate before the trail can write a destination to the previous
+  // room's exits. A maze has a name but no number. A broken report has
+  // no more authority than darkness.
+  if (typeof info?.name !== 'string' || !info.name.trim()
+      || (info.num !== null && !isRoomNumber(info.num))
+      || !info.exits || typeof info.exits !== 'object' || Array.isArray(info.exits)) info = null;
   const from = walking ? null : origin;
-  const way = from === info.num || !trail ? null : trail.moved(atlas, from, info.num);
+  const to = info?.num ?? null;
+  const way = from === to || !trail ? null : trail.moved(atlas, from, to);
   const room = atlas.enter(info, origin);
   if (room && way?.line === '') atlas.addWay(way.from, '', way.to);
-  return { room, way };
+  return { info, room, way };
 }
 
 export function describeExits(exits) {

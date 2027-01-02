@@ -182,6 +182,8 @@ everystate conform -trace RUN.jsonl -config Recording.cfg Group.tla   # in spec/
 everystate conform -trace RUN.jsonl -config Recording.cfg Custody.tla # in spec/custody
 everystate conform -hidden 0 -trace RUN.jsonl -config Recording.cfg PickupMail.tla # in spec/pickup-mail
 everystate conform -hidden 0 -trace RUN.jsonl -config Recording.cfg Saving.tla # in spec/saving
+node runner/tests/visit-driver.mjs > visit.json
+everystate conform -trace visit.json -config spec/visit/Recording.cfg spec/visit/Visit.tla
 ```
 
 `trace_original` is for the unpatched server, and reports a crash that damaged the save.

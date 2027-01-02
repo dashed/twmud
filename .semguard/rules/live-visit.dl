@@ -13,4 +13,9 @@ bad(File, Line) :- ts:import(File, _, "runner/web/room.js", _, Line),
   startsWith(File, "runner/web/"), File != "runner/web/visit.js".
 bad(File, Line) :- ts:import(File, _, "runner/web/panels.js", "enter", Line),
   startsWith(File, "runner/web/"), File != "runner/web/visit.js".
+% A raw decoder outlives the transport. The page uses connectPanels so an
+% ended connection can neither report a room nor send another command.
+bad(File, Line) :- ts:import(File, _, "runner/web/panels.js", "Panels", Line),
+  startsWith(File, "runner/web/").
+bad(File, Line) :- ts:method_call(_, "send", File, Line), File = "runner/web/app.js".
 bad(File, Line)
