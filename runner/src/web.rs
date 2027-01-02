@@ -484,6 +484,7 @@ const ASSETS: &[Asset] = &[
     script!("room"),
     script!("gestures"),
     script!("miniature"),
+    script!("effects"),
     script!("appearance"),
     script!("figure"),
     script!("character"),

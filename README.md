@@ -201,7 +201,12 @@ choose the middle button to reset the view.
 
 The figure illustrates the names the game reports. A silver sword
 and a staff look different. Flight gives the figure wings and sanctuary
-a halo. The lists show the names, including effects without a drawing.
+a halo. On the tabletop, the rim of your piece takes the colour of
+one active effect. A danger mark always takes precedence.
+
+The sheet lists each effect by name and shows whether it comes from
+a condition, a spell, a skill or a combination. It announces changes
+while open. If the list is incomplete, type `affects` to see the rest.
 An item you cannot identify reads “Something” and adds nothing to the
 figure. The map never saves an outfit or effects.
 

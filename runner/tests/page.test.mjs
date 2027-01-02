@@ -16,6 +16,8 @@ import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
 import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
+import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
+import { CharacterSheet } from '../web/character.js';
 import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
@@ -1056,6 +1058,14 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
   assert.deepEqual(render(plan, camera), initial);
 });
 
+function stubGlobals(t, stubs) {
+  for (const [key, stub] of Object.entries(stubs)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    globalThis[key] = stub;
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+}
+
 test('a moving camera limits pixels and closing a miniature cancels a pending frame', (t) => {
   for (const w of [120, 375, 1220, 8000]) for (const h of [90, 768, 2160]) for (const moving of [true, false]) {
     const { width, height } = resolution(w, h, 3, moving);
@@ -1063,16 +1073,11 @@ test('a moving camera limits pixels and closing a miniature cancels a pending fr
     assert.ok(width <= 2560 && height <= 2560);
   }
   let pending = null, builds = 0, draws = 0;
-  const stubs = {
+  stubGlobals(t, {
     window: { devicePixelRatio: 1 }, ResizeObserver: class { observe() {} },
     requestAnimationFrame: draw => { assert.equal(pending, null); pending = draw; return 42; },
     cancelAnimationFrame: id => { if (id === 42) pending = null; },
-  };
-  for (const [key, stub] of Object.entries(stubs)) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    globalThis[key] = stub;
-    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
-  }
+  });
   const canvas = Object.assign(new EventTarget(), {
     clientWidth: 100, clientHeight: 100,
     getContext: () => ({ createImageData: frame, putImageData() {} }),
@@ -1119,7 +1124,7 @@ test('an appearance replaces all gear and spells or clears the previous report',
   assert.deepEqual(effectNames(reports[0]), ['Haste', 'Fire shield', 'Detect invisible', 'Armor']);
   assert.ok(reports[0].more);
   send({});
-  assert.deepEqual(reports[1], { gear: {}, states: [], effects: [], more: false });
+  assert.deepEqual(reports[1], { gear: {}, effects: [], more: false });
   send(null);
   assert.equal(reports[2].gear, null, 'the entire list can be unavailable');
   page.receive('GChar.Appearance {');
@@ -1145,6 +1150,112 @@ test('each of the nineteen equipment slots has one label and only a bounded name
 
 const appearance = (equipment = {}, states = [], effects = []) =>
   readAppearance({ equipment, states, effects, more: false });
+
+test('one visible effect keeps each reported source and rejects malformed reports', () => {
+  const fire = { kind: 'spell', name: 'fireshield' };
+  const report = appearance({}, ['FIRESHIELD', 'TRUESIGHT'], [
+    fire, fire, { kind: 'skill', name: 'Fire Shield' }, 'true sight',
+    { kind: 'spell', name: 'detect poison' }, { kind: 'skill', name: '$Cyblind fighting$CN' },
+  ]);
+  assert.deepEqual(report.effects, [
+    { name: 'Fire shield', sources: ['condition', 'spell', 'skill'] },
+    { name: 'True sight', sources: ['condition', 'effect'] },
+    { name: 'Detect poison', sources: ['spell'] },
+    { name: 'Blind fighting', sources: ['skill'] },
+  ]);
+  assert.deepEqual(effectLayers(report).map(layer => layer.id), ['fire', 'spark']);
+  assert.match(effectCue(report), /^#[a-f0-9]{6}$/);
+  assert.equal(effectCue(null), null);
+  assert.equal(effectCue(appearance({}, ['FOLLOW'])), null);
+  for (const bad of [false, null, {}, [], { kind: 'spell' }, { ...fire, name: null },
+    { ...fire, kind: 'item' }, { ...fire, name: 'a'.repeat(52) }, { ...fire, name: '$Cy' }]) {
+    assert.equal(appearance({}, [], [fire, bad]), null);
+  }
+  assert.equal(appearance({}, [], Array(1025).fill(fire)), null);
+  for (const [flag, name] of [
+    ['BLIND', 'blindness'], ['DETECT-INVISIBLE', 'detect invisibility'], ['INVISIBLE', 'invisibility'],
+    ['FLYING', 'fly'], ['REGENERATION', 'regenerate'], ['POISONGAS-BREATH', 'poison gas breath'],
+  ]) {
+    const spell = { kind: 'spell', name };
+    const both = appearance({}, [flag], [spell]);
+    assert.deepEqual(both.effects.map(entry => entry.sources), [['condition', 'spell']], name);
+    assert.deepEqual(effectChanges(both, appearance({}, [], [spell])), { began: [], ended: [] });
+  }
+  // The blindfold needs the condition even when the spell is still listed.
+  const blindness = [{ kind: 'spell', name: 'blindness' }];
+  assert.deepEqual(effectLayers(appearance({}, [], blindness)).map(layer => layer.id), ['spark']);
+  assert.deepEqual(effectLayers(appearance({}, ['BLIND'], blindness)).map(layer => layer.id), ['blind']);
+});
+
+test('only known changes to active effects can be announced', () => {
+  const empty = appearance();
+  const spell = { kind: 'spell', name: 'haste' };
+  const both = appearance({}, ['HASTE'], [spell]);
+  const last = appearance({}, [], [spell]);
+  const partial = { ...empty, more: true };
+  const same = { began: [], ended: [] };
+  for (const [before, after] of [[null, both], [both, last], [both, both], [last, null],
+    [last, partial], [partial, last]]) {
+    assert.deepEqual(effectChanges(before, after), same);
+  }
+  assert.deepEqual(effectChanges(empty, both), { began: ['Haste'], ended: [] });
+  assert.deepEqual(effectChanges(last, empty), { began: [], ended: ['Haste'] });
+  const poison = { ...appearance({}, ['POISON']), more: true };
+  assert.deepEqual(effectChanges(last, poison), { began: ['Poison'], ended: [] });
+  assert.deepEqual(effectChanges(poison, last), { began: [], ended: ['Poison'] });
+});
+
+test('the open character sheet names sources and announces confirmed changes once', t => {
+  // No canvas support. A player can still read the entire report.
+  const elements = new Map();
+  const node = () => Object.assign(new EventTarget(), {
+    classList: new Set(), style: { setProperty() {} }, getContext() { return null; },
+    replaceChildren(...children) { this.children = children; },
+    append(...children) { this.children = children; },
+    showModal() { this.open = true; },
+    close() { this.open = false; this.dispatchEvent(new Event('close')); },
+  });
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  stubGlobals(t, {
+    document: { getElementById: get, createElement: node },
+    ResizeObserver: class { observe() {} }, cancelAnimationFrame() {},
+  });
+  const sheet = new CharacterSheet();
+  const announce = () => get('effects-change').textContent;
+  const empty = { equipment: {}, states: [], effects: [], more: false };
+  const named = { ...empty, effects: [{ name: 'haste', kind: 'spell' }, { name: 'dodge', kind: 'skill' }] };
+  sheet.identify('Mai');
+  sheet.update({ ...named, states: ['HASTE'] });
+  get('who').dispatchEvent(new Event('click'));
+  assert.equal(announce(), '');
+  const badges = get('effects').children;
+  assert.deepEqual(badges.map(b => b.children.map(c => c.textContent)),
+    [['Haste', 'Condition · Spell'], ['Dodge', 'Skill']]);
+  const initialGear = get('equipment').children;
+  sheet.update(named);
+  assert.equal(announce(), '');
+  assert.equal(get('equipment').children, initialGear);
+  sheet.update({ ...empty, more: true });
+  assert.match(announce(), /full list/);
+  assert.doesNotMatch(announce(), /ended/);
+  sheet.update(named);
+  assert.equal(announce(), '');
+  sheet.update(empty);
+  assert.equal(announce(), 'Haste, Dodge ended.');
+  sheet.update(named);
+  assert.equal(announce(), 'Haste, Dodge began.');
+  const current = get('effects').children;
+  sheet.update(named);
+  assert.equal(get('effects').children, current);
+  sheet.identify('Lin');
+  assert.equal(announce(), '');
+  assert.equal(sheet.dialog.open, false);
+  assert.deepEqual(get('effects').children, []);
+});
+
 const picture = (report, yaw = 0.23) => {
   const pixels = frame(107);
   portrait(report).draw(pixels, { yaw, tilt: 0.22, zoom: 1 });
@@ -1180,13 +1291,15 @@ test('visible equipment changes the figure and an unidentified slot gives nothin
 
 test('effects reach the figure and a long list does not multiply the geometry', () => {
   const normal = picture(appearance());
-  const states = ['HASTE', 'BLIND', 'SANCTUARY', 'FLYING', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE'];
+  const states = ['HASTE', 'BLIND', 'SANCTUARY', 'FLYING', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE',
+    'REGENERATION', 'INVISIBLE'];
   for (const state of states) assert.notDeepEqual(picture(appearance({}, [state])), normal, state);
-  assert.notDeepEqual(picture(appearance({}, [], ['armor'])), normal);
+  const spells = ['armor', 'unknown'];
+  for (const name of spells) assert.notDeepEqual(picture(appearance({}, [], [name])), normal, name);
   const equipment = Object.fromEntries(slots.map((_, slot) => [slot, 'gold']));
   Object.assign(equipment, { 6: 'a crown', 16: 'an axe', 17: 'a lantern' });
-  const few = portrait(appearance(equipment, states, ['armor']));
-  const many = portrait(appearance(equipment, states, Array(400).fill('armor')));
+  const few = portrait(appearance(equipment, states, spells));
+  const many = portrait(appearance(equipment, states, Array(400).fill(spells).flat()));
   assert.equal(few.faces.length, many.faces.length);
   assert.ok(few.faces.length < 7000);
   const pixels = frame(191);
@@ -1195,6 +1308,30 @@ test('effects reach the figure and a long list does not multiply the geometry', 
     for (const j of [i, pixels.width * (pixels.height - 1) + i, i * pixels.width, (i + 1) * pixels.width - 1]) {
       assert.equal(pixels.data[4 * j + 3], 0, 'fits in the initial view');
     }
+  }
+});
+
+test('overlapping effects stay visible in both miniatures regardless of source order', () => {
+  const states = ['FIRESHIELD', 'POISON', 'COLDSHIELD'];
+  const report = appearance({}, states);
+  const same = appearance({}, states.reverse(), [{ name: 'fire shield', kind: 'spell' }, 'poison']);
+  assert.equal(effectCue(report), effectCue(same));
+  const layers = effectLayers(report);
+  assert.deepEqual(layers.map(layer => layer.id), ['venom', 'fire', 'frost']);
+  const plan = roomPlan({ num: 25, name: 'Fountain Square', exits: {} }, null);
+  const room = look => {
+    const pixels = frame(175);
+    buildRoom({ ...plan, appearance: look }).draw(pixels, camera);
+    return pixels.data;
+  };
+  for (const draw of [picture, room]) {
+    const pixels = draw(report);
+    assert.deepEqual(pixels, draw(same));
+    const seen = new Set();
+    for (let i = 0; i < pixels.length; i += 4) {
+      seen.add(pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2]);
+    }
+    for (const { id, colour } of layers) assert.ok(seen.has(colour), id);
   }
 });
 

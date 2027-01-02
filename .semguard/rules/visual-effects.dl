@@ -1,0 +1,8 @@
+% The sheet accepts raw appearances. Its decoder alone combines conditions
+% and named effects. The effects policy depends on no drawing or page code.
+owned("runner/web/appearance.js", "readAppearance", "runner/web/character.js").
+owned("runner/web/effects.js", "activeEffects", "runner/web/appearance.js").
+bad(File, Line) :- ts:import(File, _, Module, Name, Line), startsWith(File, "runner/web/"),
+  owned(Module, Name, Owner), File != Owner.
+bad(File, Line) :- ts:import(File, _, _, _, Line), File = "runner/web/effects.js".
+bad(File, Line)

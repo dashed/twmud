@@ -11,6 +11,7 @@ import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { describeSky, describeTerrain, showSky } from './scenery.js';
 import { Miniature } from './miniature.js';
 import { CharacterSheet } from './character.js';
+import { effectCue } from './effects.js';
 import { Visit } from './visit.js';
 import { Trail, Walker } from './walk.js';
 import { Panels, describeExits, describeRoom, meters } from './panels.js';
@@ -180,6 +181,9 @@ const activeView = () => visit.inRoom ? ui.model : ui.map;
 function renderView(previous, plan) {
   const { shown, inRoom, expanded, here } = visit;
   const hadFocus = ui.diorama.contains(document.activeElement);
+  const cue = here && effectCue(sheet.report);
+  if (cue) ui.map.style.setProperty('--effect', cue);
+  else ui.map.style.removeProperty('--effect');
   ui.app.classList.toggle('no-map', !shown);
   ui.toggleMap.setAttribute('aria-expanded', String(shown));
   ui.app.classList.toggle('expanded', expanded);

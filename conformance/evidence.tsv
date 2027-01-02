@@ -2488,8 +2488,16 @@ walk	live	page.test.mjs	each landscape builds a bounded solid and daylight chang
 walk	live	page.test.mjs	a moving camera limits pixels and closing a miniature cancels a pending frame	ok	any
 walk	live	page.test.mjs	an appearance replaces all gear and spells or clears the previous report	ok	any
 walk	live	page.test.mjs	each of the nineteen equipment slots has one label and only a bounded name	ok	any
+client	live	page.test.mjs	one visible effect keeps each reported source and rejects malformed reports	ok	any
+client	live	page.test.mjs	only known changes to active effects can be announced	ok	any
+client	live	page.test.mjs	the open character sheet names sources and announces confirmed changes once	ok	any
+client	model	spec/visible_effects.spock	visible_effects	ok	any
+client	model	spec/visible_effects.spock	original_one_aura	invariant(Effects::each_effect_once)	any
+client	model	spec/visible_effects.spock	bug_missing_means_expired	step_property(Effects::only_a_full_list_proves_absence)	any
+client	trace	suite	effects::specs::the_page_keeps_only_the_reported_effects	ok	any
 walk	live	page.test.mjs	visible equipment changes the figure and an unidentified slot gives nothing away	ok	any
 walk	live	page.test.mjs	effects reach the figure and a long list does not multiply the geometry	ok	any
+client	live	page.test.mjs	overlapping effects stay visible in both miniatures regardless of source order	ok	any
 walk	live	page.test.mjs	the miniature in the room wears the current outfit without storing it on the map	ok	any
 walk	live	page.test.mjs	tabletop bends both axes and keeps compass order and separate targets	ok	any
 walk	live	page.test.mjs	tabletop preserves a panned view and draws doors and marks on the same roads	ok	any

@@ -404,6 +404,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
       </button>
     </div>
+    <span class="visually-hidden" id="effects-change" role="status" aria-atomic="true"></span>
     <div class="character-body">
       <div class="portrait" id="portrait">
         <canvas id="character-model" class="miniature-view" tabindex="0" role="application" aria-roledescription="3D miniature" aria-labelledby="character-name" aria-describedby="character-hint"></canvas>
@@ -426,13 +427,13 @@
           </button>
         </div>
       </div>
-      <section class="outfit" id="outfit" aria-label="Character details" aria-live="polite" tabindex="0">
+      <section class="outfit" id="outfit" aria-label="Character details" tabindex="0">
         <h4>Effects</h4>
-        <ul id="effects"></ul>
+        <ul id="effects" role="list"></ul>
         <p id="effects-note" hidden></p>
         <h4>Equipment</h4>
-        <dl id="equipment"></dl>
-        <p id="equipment-note" hidden></p>
+        <dl id="equipment" aria-live="polite"></dl>
+        <p id="equipment-note" aria-live="polite" hidden></p>
       </section>
     </div>
   </dialog>

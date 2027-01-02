@@ -1,3 +1,5 @@
+import { activeEffects } from './effects.js';
+
 // The order of the numbered slots printed by equipment. The keys are
 // private to the drawings. The labels also distinguish the paired slots.
 export const slots = [
@@ -17,9 +19,20 @@ function name(text) {
 // slot is empty. A null slot is occupied but the item can't be identified.
 export function readAppearance(data) {
   const valid = value => typeof value === 'string' && value.length <= 51;
-  const list = values => Array.isArray(values) && values.length <= 1024 && values.every(valid);
+  const list = values => Array.isArray(values) && values.length <= 1024;
   if (!list(data?.states) || !list(data.effects) || typeof data.more !== 'boolean') return null;
   const { equipment, states, effects, more } = data;
+  for (const word of states) if (!valid(word) || !/^[A-Z0-9-]+$/.test(word)) return null;
+  const named = [];
+  for (const item of effects) {
+    // Older reports give a name alone. Do not guess its kind.
+    const legacy = typeof item === 'string';
+    const text = legacy ? item : item?.name;
+    if (!valid(text) || (!legacy && item.kind !== 'spell' && item.kind !== 'skill')) return null;
+    const label = name(text);
+    if (!label) return null;
+    named.push({ name: label, kind: legacy ? 'effect' : item.kind });
+  }
   const gear = {};
   if (equipment !== null) {
     if (typeof equipment !== 'object' || Array.isArray(equipment)) return null;
@@ -32,27 +45,11 @@ export function readAppearance(data) {
   }
   return {
     gear: equipment === null ? null : gear,
-    states: states.filter(word => /^[A-Z0-9-]+$/.test(word)),
-    effects: effects.map(name).filter(Boolean),
+    effects: activeEffects(states, named),
     more,
   };
 }
 
-const words = {
-  FIRESHIELD: 'Fire shield', ELECSHIELD: 'Electric shield', POISONSHIELD: 'Poison shield',
-  ENERGYSHIELD: 'Energy shield', VAMPSHIELD: 'Vampire shield', MANASHIELD: 'Mana shield',
-  ACIDSHIELD: 'Acid shield', COLDSHIELD: 'Cold shield', MOVESHIELD: 'Move shield',
-  MINDPROTECT: 'Mind protection', TRUESIGHT: 'True sight',
-};
-
-// A spell and the condition it gives can have the same name.
-export function effectNames({ states, effects }) {
-  const title = text => text[0].toUpperCase() + text.slice(1);
-  const names = states.map(word => words[word] ?? title(word.toLowerCase().replaceAll('-', ' ')));
-  const unique = new Map();
-  for (const name of [...names, ...effects.map(title)]) {
-    const key = name.toLowerCase();
-    if (!unique.has(key)) unique.set(key, name);
-  }
-  return [...unique.values()];
+export function effectNames({ effects }) {
+  return effects.map(entry => entry.name);
 }

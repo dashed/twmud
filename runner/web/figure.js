@@ -2,7 +2,7 @@
 // Materials and silhouettes are illustrations suggested by *visible* names.
 // Nothing here decides statistics, what someone wears or what a spell does.
 import { Mesh, Model } from './mesh.js';
-import { effectNames } from './appearance.js';
+import { effectLayers } from './effects.js';
 
 const iron = 0x484755,
   steel = 0x94a9bb,
@@ -322,75 +322,125 @@ function arms(m, gear) {
   }
 }
 
-// A small selection of sculpted effects. A spell can have both a name
-// and a state. Keep one silhouette per family, even with a long list.
-function magic(m, report) {
-  const effects = new Set(effectNames(report).map(text => text.toLowerCase()));
-  const has = (...names) => names.some(name => effects.has(name));
-  if (has('sanctuary', 'life protection', 'continual light')) {
-    for (let i = 0; i < 24; i++)
-      m.at(0, 1.836, 0, (tau * i) / 24, () => {
-        m.beam([-0.065, 0, 0.458], [0.065, 0, 0.458], 0.014, amber, 4);
-        if (i % 3 === 0) m.stone(0, 0.02, 0.454, 0.032, 0.061, 0.032, -0xfff2cd, 4);
-      });
-    m.light(0, 1.93, 0.37, 1.25, [0.65, 0.47, 0.12]);
+// A tapered, four-sided crystal. Its ridge runs from the base to the
+// point. The two faces on one side pick up the brighter colour.
+function shard(m, base, tip, width, depth, colour, glint) {
+  const dx = tip[0] - base[0], dy = tip[1] - base[1];
+  const unit = width / Math.hypot(dx, dy);
+  const [x, y, z] = base.map((v, i) => v * 0.6 + tip[i] * 0.4);
+  const rim = [
+    [x + dy * unit, y - dx * unit, z], [x, y, z + depth],
+    [x - dy * unit, y + dx * unit, z], [x, y, z - depth],
+  ];
+  for (let i = 0; i < rim.length; i++) {
+    const a = rim[i], b = rim[(i + 1) % rim.length];
+    m.triangle(base, a, b, i === 0 || i === 3 ? colour : glint);
+    m.triangle(a, tip, b, i === 0 || i === 3 ? glint : colour);
   }
-  if (has('flying', 'flight', 'fly'))
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        const end = [s * (1.027 - i * 0.065), 1.53 - i * 0.169, -0.397];
-        const root = [s * 0.191, 0.931 - i * 0.057, -0.161];
-        m.beam(root, end, 0.072, 0x9fe5ef, 4);
-        m.beam([s * 0.534, 1.128 - i * 0.111, -0.334], end, 0.036, -0xc8faff, 4);
-      }
+}
+
+function around(m, count, build) {
+  for (let i = 0; i < count; i++) m.at(0, 0, 0, tau * i / count, () => build(i));
+}
+
+function halo(m, colour) {
+  around(m, 24, i => {
+    m.beam([-0.065, 1.828, 0.458], [0.065, 1.828, 0.458], 0.012, colour, 4);
+    if (i % 3 === 0) shard(m, [0, 1.794, 0.458], [0, 1.914, 0.458], 0.034, 0.025, colour, -0xfff2cd);
+  });
+  m.light(0, 1.934, 0.37, 1.25, [0.65, 0.47, 0.12]);
+}
+
+function wings(m, colour) {
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      const end = [s * (0.965 - i * 0.061), 1.418 - i * 0.14, -0.326 - i * 0.025];
+      const root = [s * 0.187, 0.937 - i * 0.06, -0.224];
+      shard(m, root, end, 0.095 - i * 0.004, 0.048, colour, 0x6ab8ce);
+      m.beam([s * 0.482, 1.12 - i * 0.109, -0.269 - i * 0.014], end, 0.014, -0xe3fafa, 4);
     }
-  if (has('haste', 'berserk', 'rage'))
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 2; i++) {
-        m.at(s * (0.833 + i * 0.111), 1.183 - i * 0.31, 0.033, 0, () => {
-          m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
-          m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, -0xff9f3a, 4);
-          m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
-        });
-      }
+  }
+}
+
+function speed(m, colour) {
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 2; i++) {
+      m.at(s * (0.833 + i * 0.111), 1.183 - i * 0.31, 0.033, 0, () => {
+        m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
+        m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, colour, 4);
+        m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
+      });
     }
-  const fire = has('fire shield', 'fireshield', 'fire breath');
-  const poison = has('poison', 'poison shield', 'acid shield', 'regeneration');
-  let aura;
-  if (fire) aura = -0xff6c31;
-  else if (poison) aura = -0x95ed76;
-  else if (has('curse', 'vampire shield', 'despair', 'paralysis')) aura = -0xdf78f0;
-  else if (has('invisible', 'invisibility', 'cold shield', 'armor', 'electric shield', 'mana shield', 'energy shield'))
-    aura = -0x78eeff;
-  else if (report.effects.length) aura = -0xc7abff;
-  else return;
-  const r = 0.733;
-  const height = i => 0.132 + 0.168 * (1 + Math.cos(i * tau * 2 / 16));
-  const width = r * Math.tan(tau / 32);
-  for (let i = 0; i < 16; i++)
-    m.at(0, 0, 0, (i * tau) / 16, () => {
-      const h = height(i);
-      m.beam([-width, height(i + 0.5), r], [width, height(i - 0.5), r], 0.017, aura, 4);
-      if (fire) {
-        m.round(0, h - 0.026, r, 0.09, 0.007, i % 2 ? 0.185 : 0.333, aura, 5);
-        m.round(0, h - 0.024, r + 0.05, 0.048, 0.007, i % 2 ? 0.099 : 0.201, amber, 5);
-      }
-      const size = i % 2 ? 0.027 : 0.046;
-      m.stone(0, h + (i % 3) * 0.322 + 0.254, r + 0.067, size, poison ? size : size * 1.63, size, aura, 4);
-    });
-  const lamp = [16, 8, 0].map(bits => ((-aura >> bits) & 255) / 300);
+  }
+}
+
+// Decorative segments in a local frame at the edge of the pedestal.
+// Each receives a colour and a height that varies around the ring.
+const segments = {
+  fire(m, colour, h) {
+    shard(m, [0, -0.062, 0], [0.068, h, 0], 0.089, 0.065, colour, -0xf04c35);
+    shard(m, [0, -0.046, 0.052], [-0.034, h * 0.64, 0.074], 0.039, 0.022, amber, colour);
+    shard(m, [0.009, h + 0.056, 0], [0.044, h + 0.143, 0], 0.021, 0.014, colour, amber);
+  },
+  frost(m, colour, h) {
+    shard(m, [0.025, -0.054, 0], [0.057, h + 0.082, -0.067], 0.066, 0.048, colour, -0xe0ffff);
+    shard(m, [0.004, -0.024, 0], [-0.094, h * 0.59, 0.068], 0.042, 0.029, -0x588cfd, colour);
+  },
+  venom(m, colour, h) {
+    m.stone(-0.02, 0.082, 0, 0.063, 0.071, 0.06, 0x7abf4f, 5);
+    m.stone(0.054, h + 0.049, 0.025, 0.034, 0.039, 0.034, colour, 4);
+  },
+  hex(m, colour, h) {
+    shard(m, [0.015, -0.028, 0], [-0.087, h, 0], 0.032, 0.025, colour, -0x9942bb);
+    shard(m, [-0.03, 0.061, 0], [0.101, h * 0.81, 0], 0.025, 0.021, colour, -0xfed2fd);
+  },
+  ward(m, colour, h) {
+    shard(m, [0, -0.098, 0], [0, h * 0.62, 0], 0.082, 0.039, colour, -0xd9e6ff);
+  },
+  growth(m, colour, h) {
+    for (const s of [-1, 1])
+      shard(m, [0, 0, 0], [s * 0.101, h * 0.8, 0.04], 0.046, 0.022, colour, -0xb4ffb1);
+  },
+  veil(m, colour, h) {
+    m.beam([-0.107, h, 0], [0.107, h - 0.073, 0.009], 0.013, colour, 4);
+  },
+  spark(m, colour, h) {
+    shard(m, [0, h - 0.12, 0], [0, h + 0.068, 0], 0.036, 0.025, colour, -0xf7ecff);
+  },
+};
+
+// Share a bounded number of segments between all active auras. Each occurs
+// on both sides. Height falls at the front to leave the equipment in view.
+// Two lamps share the available light, regardless of how many spells apply.
+function auras(m, layers) {
+  const radius = 0.758, count = 2 * Math.max(8, layers.length);
+  const half = radius * Math.tan(Math.PI / count);
+  const height = i => 0.078 + 0.21 * Math.sin(i * tau / count) ** 2;
+  around(m, count, i => {
+    const { id, colour } = layers[(i % (count / 2)) % layers.length];
+    m.beam([-half, height(i + 0.5), radius], [half, height(i - 0.5), radius], 0.012, -colour, 4);
+    const h = 0.17 + (i % 2 ? 0.096 : 0) + height(i) * 0.4;
+    m.at(0, height(i), radius, 0, () => segments[id](m, -colour, h));
+  });
+  const lamp = [16, 8, 0].map(bits =>
+    layers.reduce((sum, { colour }) => sum + ((colour >> bits) & 255), 0) / (layers.length * 330));
   for (const s of [-1, 1]) m.light(s * 0.501, 0.283, 0.413, 1, lamp);
 }
 
+const silhouettes = { halo, wings, speed };
+
 export function traveler(m, base, appearance, grand = false) {
   const gear = appearance?.gear ?? {};
+  const layers = effectLayers(appearance);
   m.at(0, base, 0, grand ? 0 : -0.37, () => {
     pedestal(m, grand);
     m.at(0, 0.186, 0, 0, () => {
       torso(m, gear);
-      head(m, gear.head, appearance?.states.includes('BLIND'));
+      head(m, gear.head, layers.some(layer => layer.id === 'blind'));
       arms(m, gear);
-      if (appearance) magic(m, appearance);
+      for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
+      const ring = layers.filter(layer => segments[layer.id]);
+      if (ring.length) auras(m, ring);
     });
   });
 }
