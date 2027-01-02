@@ -2463,6 +2463,12 @@ walk	model	spec/gestures.spock	gestures	ok	any
 walk	model	spec/gestures.spock	original_ignores_release_motion	step_property(Gesture::only_a_press_activates)	any
 walk	model	spec/gestures.spock	bug_inspection_survives_teardown	invariant(Gesture::only_a_touch_waits)	any
 walk	trace	suite	walk::only_a_press_activates_a_room	ok	any
+walk	model	spec/motion.spock	motion	ok	any
+walk	model	spec/motion.spock	bug_keeps_job_after_clear	invariant(Motion::work_belongs_to_a_visible_scene)	any
+walk	model	spec/motion.spock	bug_repeats_a_still	invariant(Motion::only_motion_repeats)	any
+walk	model	spec/motion.spock	bug_accepts_late_frame	step_property(Motion::only_a_current_frame_draws)	any
+walk	model	spec/motion.spock	limit_timer_never_fires	property(Motion::paints_or_cancels)	any
+walk	trace	suite	walk::only_live_scenes_animate	ok	any
 walk	live	page.test.mjs	without terrain, scenery follows the visible room first and its zone second	ok	any
 walk	live	page.test.mjs	a numbered room learns its ground independently of its name, zone and shelter	ok	any
 walk	live	page.test.mjs	illustration hints never become observed terrain	ok	any
