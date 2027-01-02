@@ -4,6 +4,7 @@ import { readAppearance, slots } from './appearance.js';
 import { effectChanges, effectColour } from './effects.js';
 import { portrait } from './figure.js';
 import { Miniature } from './miniature.js';
+import { configureWikiAnchor, wikiSearchHref } from './wiki-links.js';
 
 const $ = id => document.getElementById(id);
 function label(tag, text) {
@@ -22,8 +23,9 @@ function effectBadge(entry, fresh) {
   const colour = effectColour(entry);
   if (colour) badge.style.setProperty('--effect', colour);
   if (fresh) badge.classList.add('began');
-  const title = label('span', entry.name);
+  const title = configureWikiAnchor(label('a', entry.name), wikiSearchHref(entry.name));
   title.className = 'effect-name';
+  title.title = `Look up ${entry.name} in the wiki`;
   const sources = entry.sources.map(kind => kind[0].toUpperCase() + kind.slice(1));
   badge.append(title, label('small', sources.join(' · ')));
   return badge;

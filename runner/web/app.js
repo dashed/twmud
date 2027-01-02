@@ -17,6 +17,7 @@ import { effectCue } from './effects.js';
 import { Visit } from './visit.js';
 import { Trail, Walker } from './walk.js';
 import { connectPanels, describeExits, describeRoom, meters } from './panels.js';
+import { bindWikiLinks, configureWikiAnchor, topicHref, wikiSearchHref } from './wiki-links.js';
 
 const HISTORY_MAX = 200;
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
@@ -58,6 +59,7 @@ const ui = {
   detailsNote: $('details-note'),
   detailsDanger: $('details-danger'),
   detailsWays: $('details-ways'),
+  detailsWikiZone: $('details-wiki-zone'),
   detailsWalk: $('details-walk'),
   map: $('map'),
   roomView: $('room-view'),
@@ -371,6 +373,9 @@ function fillDetails() {
     return;
   }
   detail(ui.detailsZone, room.zone);
+  const zone = room.zone?.trim();
+  configureWikiAnchor(ui.detailsWikiZone, zone ? wikiSearchHref(zone) : topicHref('zones'));
+  detail(ui.detailsWikiZone, zone ? `Look up ${zone}` : 'Zones');
   detail(ui.detailsName, room.name);
   detail(ui.detailsTerrain, describeTerrain(room.terrain));
   detail(ui.detailsSky, room === here ? describeSky(view.sky) : '');
@@ -745,6 +750,8 @@ ui.details.addEventListener('close', () => {
   ui.detailsSky.textContent = '';
   ui.detailsWays.replaceChildren();
   ui.detailsNote.value = '';
+  configureWikiAnchor(ui.detailsWikiZone, topicHref('zones'));
+  detail(ui.detailsWikiZone, 'Zones');
 });
 ui.details.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && event.target === ui.detailsNote) {
@@ -769,6 +776,7 @@ ui.offerNo.addEventListener('click', () => {
   closeOffer();
 });
 
+bindWikiLinks(document);
 renderView({ inRoom: false, expanded: false }, null);
 showPlace();
 connect();

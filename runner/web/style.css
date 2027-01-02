@@ -225,6 +225,7 @@ body {
   background: var(--surface-2);
   color: var(--text);
   font: 500 13px/1 var(--ui);
+  text-decoration: none;
   cursor: pointer;
   transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
 }
@@ -1084,8 +1085,39 @@ body {
   outline-offset: -2px;
 }
 .portrait[hidden] + .outfit { grid-column: 1 / -1; }
-.outfit h4 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.outfit h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 600;
+}
 .outfit h4:not(:first-child) { margin-top: 20px; }
+.wiki-inline {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent, var(--muted));
+  text-decoration: none;
+  white-space: nowrap;
+}
+.wiki-inline:hover { text-decoration: underline; }
+.wiki-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.wiki-links a {
+  color: var(--accent, var(--text));
+  text-decoration: none;
+  padding: 4px 0;
+}
+.wiki-links a:hover { text-decoration: underline; }
 .outfit p { margin: 0; color: var(--muted); }
 .outfit ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .outfit li {
@@ -1110,6 +1142,14 @@ body {
   border-radius: 3px;
   background: var(--effect, transparent);
   border: 1px solid light-dark(rgb(43 24 6 / 0.4), rgb(255 255 255 / 0.3));
+}
+.effect-name {
+  color: inherit;
+  text-decoration: none;
+}
+.effect-name:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
 }
 .outfit small { font-size: 12px; font-weight: 450; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) {

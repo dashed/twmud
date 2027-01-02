@@ -2442,6 +2442,7 @@ client	live	web	others_reach_it_only_with_a_proxy_that_names_them	ok	any
 client	live	web	proxy_streams_and_commands_stay_with_the_signed_in_player	ok	any
 client	live	web	the_page_is_served_with_a_strict_policy	ok	any
 client	live	web	the_page_learns_when_nothing_is_listening	ok	any
+client	live	web	the_wiki_is_served_with_all_pages_and_strict_policy	ok	any
 client	live	stream_lease	a_refresh_takes_over_once_and_starts_its_own_sequence	ok	any
 client	live	stream_lease	a_detached_game_resumes_only_before_its_deadline	ok	any
 client	live	stream_lease	a_finished_game_cannot_have_another_writer	ok	any
