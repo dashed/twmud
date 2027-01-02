@@ -1033,6 +1033,19 @@ test('one visible effect keeps each reported source and rejects malformed report
     assert.equal(appearance({}, [], [fire, bad]), null);
   }
   assert.equal(appearance({}, [], Array(1025).fill(fire)), null);
+  for (const [flag, name] of [
+    ['BLIND', 'blindness'], ['DETECT-INVISIBLE', 'detect invisibility'], ['INVISIBLE', 'invisibility'],
+    ['FLYING', 'fly'], ['REGENERATION', 'regenerate'], ['POISONGAS-BREATH', 'poison gas breath'],
+  ]) {
+    const spell = { kind: 'spell', name };
+    const both = appearance({}, [flag], [spell]);
+    assert.deepEqual(both.effects.map(entry => entry.sources), [['condition', 'spell']], name);
+    assert.deepEqual(effectChanges(both, appearance({}, [], [spell])), { began: [], ended: [] });
+  }
+  // The blindfold needs the condition even when the spell is still listed.
+  const blindness = [{ kind: 'spell', name: 'blindness' }];
+  assert.deepEqual(effectLayers(appearance({}, [], blindness)).map(layer => layer.id), ['spark']);
+  assert.deepEqual(effectLayers(appearance({}, ['BLIND'], blindness)).map(layer => layer.id), ['blind']);
 });
 
 test('only known changes to active effects can be announced', () => {

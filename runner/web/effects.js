@@ -2,6 +2,10 @@
 // character. They can coincide. A name is a display identity, never an
 // item, a caster, the strength of a spell or how long it has to run.
 const aliases = new Map([
+  // Exact spell and flag pairs in spells/gives.rs. The source survives
+  // even when a spell and its condition have different printed names.
+  ['blindness', 'blind'], ['regenerate', 'regeneration'], ['fly', 'flying'],
+  ['invisibility', 'invisible'], ['detect invisibility', 'detect invisible'],
   ['fireshield', 'fire shield'], ['elecshield', 'electric shield'],
   ['poisonshield', 'poison shield'], ['energyshield', 'energy shield'],
   ['vampshield', 'vampire shield'], ['manashield', 'mana shield'],
@@ -47,19 +51,19 @@ export function effectChanges(previous, current) {
 // also supplies the small marker on the map. All colours are local constants.
 const motifs = [
   ['blind', 0xcaa7ff, ['blind']],
-  ['venom', 0x9fee65, ['poison', 'poison shield', 'acid shield', 'acid breath', 'poison gas breath']],
-  ['hex', 0xe180fe, ['curse', 'despair', 'paralysis', 'fear', 'slow', 'vampire shield']],
+  ['venom', 0x9fee65, ['poison', 'poison shield', 'acid shield', 'acid ward', 'acid breath', 'poison gas breath']],
+  ['hex', 0xe180fe, ['curse', 'despair', 'paralysis', 'fear', 'slow', 'sleep', 'vampire shield']],
   ['fire', 0xff753d, ['fire shield', 'fire breath', 'fire ward']],
   ['frost', 0x81dfff, ['cold shield', 'frost breath', 'cold ward']],
-  ['speed', 0xffc054, ['haste', 'berserk', 'rage', 'lightning breath', 'electric shield']],
+  ['speed', 0xffc054, ['haste', 'berserk', 'rage', 'lightning breath', 'electric shield', 'electric ward']],
   ['halo', 0xffe399, ['sanctuary', 'life protection', 'continual light', 'bless']],
-  ['wings', 0x9beced, ['flying', 'flight', 'fly', 'wings', 'group fly']],
+  ['wings', 0x9beced, ['flying', 'flight', 'wings', 'group fly']],
   ['ward', 0x83a9ff, ['armor', 'shield', 'group armor', 'energy shield', 'mana shield', 'move shield',
-    'mind protection', 'spell shield', 'stone skin']],
-  ['veil', 0xb8abff, ['invisible', 'invisibility', 'illusion', 'illusionary shroud', 'blur']],
-  ['growth', 0x53eab4, ['regeneration', 'regenerate', 'meditate']],
+    'mind protection', 'spell shield', 'stone skin', 'energy ward']],
+  ['veil', 0xb8abff, ['invisible', 'group invisible', 'illusion', 'illusionary shroud', 'blur']],
+  ['growth', 0x53eab4, ['regeneration', 'meditate']],
   ['spark', 0xd8beff, []],
-].map(([id, colour, names]) => ({ id, colour, names }));
+].map(([id, colour, names]) => Object.freeze({ id, colour, names: Object.freeze(names) }));
 
 const byName = new Map(motifs.flatMap(motif => motif.names.map(name => [name, motif])));
 const unnamed = motifs.find(motif => motif.id === 'spark');
