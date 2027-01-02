@@ -154,6 +154,12 @@ cleanup or parcel collection in recovery, respectively, and `EventuallyOpen`
 fails. These faults disable a step. Weak fairness requires progress only
 while a step remains enabled.
 
+`visit/Visit.tla` checks which reports the browser may display and when it
+may start walking. Two connected outdoor rooms and an unplaced character
+cover movement and loss of sight. `FrameSettles` assumes that the browser
+eventually paints a pending 3D frame if its canvas stays visible and has
+a size. Canceling the frame when the room goes away also settles it.
+
 `login/Login.mmd` is the login chart, drawn from `Chart.cfg` with `view.py` by the `statechart`
 skill's script, with `--engine everystate`. Arrows from a box apply to every state inside it. A
 first or second wrong password asks again, and the chart does not draw that. `body/Body.mmd` is
