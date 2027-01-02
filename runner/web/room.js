@@ -28,6 +28,8 @@ const red = 0xbc3b2e,
   pine = 0x286453,
   leaf = 0x699e4f;
 const fire = [1.32, 0.53, 0.13];
+const stairs = [1.38, 0, -1.45];
+const hatch = [-1.3, 0, 1.41];
 const water = new Set(['river', 'water']);
 const rooms = new Set(['inside', 'ruins']);
 const skylands = new Set(['air', 'sky']);
@@ -137,9 +139,14 @@ function floor(m, plan, random, snow) {
   const { land, exits, seed } = plan;
   const sea = water.has(land);
   const amplitude = { forest: 0.33, hills: 1.05, mountain: 0.92, desert: 0.54, cave: 0.35, field: 0.3 }[land] ?? 0;
+  // Keep the surrounding half-unit terrain vertices level too. A raised
+  // corner can otherwise bury a hatch or the first steps in a hillside.
+  const landings = [exits[4] && stairs, exits[5] && hatch].filter(Boolean);
+  const landing = (x, z) => landings.some(([u, , v]) => Math.abs(x - u) < 0.95 && Math.abs(z - v) < 1.1);
   const distance = (x, z) =>
     Math.min(Math.hypot(x, z), exits[z < 0 ? 0 : 2] ? Math.abs(x) : 9, exits[x < 0 ? 3 : 1] ? Math.abs(z) : 9);
   const height = (x, z) => {
+    if (landing(x, z)) return 0;
     const edge = Math.min(4 - Math.abs(x), 4 - Math.abs(z));
     const rise = Math.max(0, Math.min(1, (distance(x, z) - 0.58) * 0.74, edge * 1.6));
     return amplitude * rise * (0.66 + 0.22 * Math.sin(seed + x * 1.8) + 0.22 * Math.cos(seed + z * 1.44));
@@ -183,10 +190,12 @@ function floor(m, plan, random, snow) {
       const x = random() * 7.4 - 3.7,
         z = random() * 7.4 - 3.7;
       if (Math.abs(x) + Math.abs(z) > 6.7 || distance(x, z) < 0.87) continue;
+      const size = random(); // Keep later scenery in place even if we omit this tuft.
+      if (landing(x, z)) continue;
       const y = height(x, z) + 0.025;
-      if (sea) glint(m, x, y, z, 0.12 + random() * 0.43);
+      if (sea) glint(m, x, y, z, 0.12 + size * 0.43);
       else if (land === 'forest' || land === 'hills' || land === 'field') {
-        const h = 0.18 + random() * 0.15;
+        const h = 0.18 + size * 0.15;
         const stem = () => m.round(x, y, z, 0.08, 0.006, h, leaf, 4);
         if (i % 3) stem();
         else
@@ -194,7 +203,7 @@ function floor(m, plan, random, snow) {
             stem();
             m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
           });
-      } else m.stone(x, y, z, 0.08 + random() * 0.16, 0.09, 0.11, tint(top, 0.8), 5);
+      } else m.stone(x, y, z, 0.08 + size * 0.16, 0.09, 0.11, tint(top, 0.8), 5);
     }
   return height;
 }
@@ -284,16 +293,18 @@ function edges(m, plan, random) {
       for (const sign of [-1, 1]) m.beam([sign * 0.19, 0.13, -3.12], [0, 0.13, -3.35], 0.048, paint);
     });
   }
-  if (exits[4]) {
-    for (let i = 0; i < 6; i++) m.box(1.38, 0, -0.82 - i * 0.25, 0.86, 0.26 + i * 0.21, 0.255, slate, stone);
-    if (exits[4] === 'closed') m.box(1.38, 1.32, -2.1, 0.95, 0.1, 0.3, red);
-  }
-  if (exits[5]) {
-    m.box(-1.3, 0.05, 1.41, 1.09, 0.08, 1.12, slate, 0x211c29);
-    for (const x of [-1.77, -0.83]) m.box(x, 0.13, 1.41, 0.1, 0.09, 1.08, oak);
-    if (exits[5] === 'closed') m.box(-1.3, 0.13, 1.41, 0.86, 0.11, 1.09, red);
-    else for (let i = 0; i < 3; i++) m.box(-1.3, 0.14, 1.21 + 0.27 * i, 0.88, 0.06, 0.09, oak);
-  }
+  if (exits[4])
+    m.at(...stairs, 0, () => {
+      for (let i = 0; i < 6; i++) m.box(0, 0, 0.63 - i * 0.25, 0.86, 0.26 + i * 0.21, 0.255, slate, stone);
+      if (exits[4] === 'closed') m.box(0, 1.32, -0.65, 0.95, 0.1, 0.3, red);
+    });
+  if (exits[5])
+    m.at(...hatch, 0, () => {
+      m.box(0, 0.05, 0, 1.09, 0.08, 1.12, slate, 0x211c29);
+      for (const x of [-0.47, 0.47]) m.box(x, 0.13, 0, 0.1, 0.09, 1.08, oak);
+      if (exits[5] === 'closed') m.box(0, 0.13, 0, 0.86, 0.11, 1.09, red);
+      else for (let i = 0; i < 3; i++) m.box(0, 0.14, -0.2 + 0.27 * i, 0.88, 0.06, 0.09, oak);
+    });
 }
 
 function tree(m, h, broad, snow) {
