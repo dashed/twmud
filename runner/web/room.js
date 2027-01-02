@@ -79,7 +79,7 @@ function dice(seed) {
   };
 }
 
-function plinth(m, paint) {
+function plinth(m, paint, top) {
   const rim = (r, h) => {
     const q = r - 0.85;
     return [
@@ -96,7 +96,7 @@ function plinth(m, paint) {
   m.solid(rim(3.77, -0.83), rim(4.09, -0.56), 0x56372e);
   m.solid(rim(4.1, -0.56), rim(4.1, -0.48), brass);
   m.solid(rim(4.1, -0.48), rim(4.03, -0.1), 0x845133);
-  m.solid(rim(4.03, -0.1), rim(4, 0), paint);
+  m.solid(rim(4.03, -0.1), rim(4, top), paint);
   for (let i = 0; i < 4; i++)
     m.at(0, 0, 0, i * turn, () => {
       for (const x of [-2.93, 2.93]) m.stone(x, -0.29, -4.06, 0.12, 0.12, 0.08, brass, 5);
@@ -117,8 +117,8 @@ function floor(m, plan, random, snow) {
     return amplitude * rise * (0.66 + 0.22 * Math.sin(seed + x * 1.8) + 0.22 * Math.cos(seed + z * 1.44));
   };
   const top = ground[land];
-  plinth(m, tint(top, 0.78));
   const paved = rooms.has(land) || land === 'city';
+  plinth(m, tint(top, 0.78), paved ? 0.032 : 0);
   const columns = 16,
     rows = land === 'inside' ? 6 : 16;
   for (let i = 0; i < columns; i++)
@@ -129,7 +129,10 @@ function floor(m, plan, random, snow) {
         z = (j + 0.5) * d - 4;
       if (paved) {
         if (Math.abs(x) + Math.abs(z) > 7.1) continue;
-        m.box(x, 0, z, w - 0.018, 0.038, d - 0.018, tint(top, 0.89 + random() * 0.21));
+        // The plinth supplies the grout. Only the top of each inlaid tile
+        // is exposed, saving ten triangles per tile in the busiest rooms.
+        const corner = (dx, dz) => [x + dx * (w / 2 - 0.009), 0.038, z + dz * (d / 2 - 0.009)];
+        m.quad(corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1), tint(top, 0.89 + random() * 0.21));
       } else {
         const corner = (x, z) => {
           const trim = Math.max(0, (Math.abs(x) + Math.abs(z) - 7.15) / 2);
@@ -166,7 +169,7 @@ function lantern(m, x, y, z) {
   m.round(x, y, z, 0.19, 0.2, 0.075, iron, 6);
   m.round(x, y + 0.07, z, 0.145, 0.165, 0.34, -0xffcf67, 6);
   m.round(x, y + 0.4, z, 0.24, 0.075, 0.17, iron, 6);
-  m.stone(x, y + 0.59, z, 0.065, 0.08, 0.065, brass);
+  m.stone(x, y + 0.59, z, 0.065, 0.08, 0.065, brass, 5);
   m.light(x, y + 0.23, z, 2.4, fire);
 }
 
@@ -394,9 +397,9 @@ function portal(m) {
   m.round(0, 0.25, 0, 0.97, 0.92, 0.12, brass, 12);
   const arc = (i, r) => [r * Math.cos((i * Math.PI) / 10), 1.37 + r * Math.sin((i * Math.PI) / 10), 0];
   for (let i = 0; i < 20; i++) {
-    m.beam(arc(i, 1.03), arc(i + 1, 1.03), 0.17, i % 5 ? 0x8658a2 : brass, 7);
-    m.beam(arc(i, 0.84), arc(i + 1, 0.84), 0.056, -0x96edff);
-    if (i % 3 === 0) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8);
+    m.beam(arc(i, 1.03), arc(i + 1, 1.03), 0.17, i % 5 ? 0x8658a2 : brass);
+    m.beam(arc(i, 0.84), arc(i + 1, 0.84), 0.056, -0x96edff, 4);
+    if (i % 3 === 0) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8, 4);
   }
   m.round(0, 1, 0, 0.005, 0.15, 0.37, -0xa8efff, 4);
   m.round(0, 1.37, 0, 0.15, 0.005, 0.37, -0xf5ebff, 4);
