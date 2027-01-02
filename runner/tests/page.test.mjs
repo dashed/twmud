@@ -11,6 +11,7 @@ import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
 import { corners, describeSky, describeTerrain, landscape, landmark, readSky } from '../web/scenery.js';
 import { bendTrail, board } from '../web/tabletop.js';
+import { mapStyle, mapStyles } from '../web/styles.js';
 import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
 import { buildRoom, roomPlan } from '../web/room.js';
@@ -741,13 +742,13 @@ function drawing(t, callbacks, hit) {
   const ink = [];
   const room = (num) => ink.find((node) => node.dataset.num === String(num));
   const node = () => ({
-    dataset: {}, style: {}, classList: { toggle() {} },
+    dataset: {}, style: {}, children: [], classList: { toggle() {} },
     setAttribute(name, value) {
       if (name === 'data-num') this.dataset.num = value;
       else this[name] = value;
     },
-    append(child) { ink.push(child); },
-    replaceChildren() { ink.length = 0; },
+    append(child) { this.children.push(child); ink.push(child); },
+    replaceChildren() { this.children.length = ink.length = 0; },
     closest() { return this; },
     querySelector() { return null; },
   });
@@ -800,6 +801,42 @@ test('map styles share the same places, routes, marks and view', (t) => {
     assert.equal(ink.some((n) => n.fill === 'url(#tile-river)'), style === 'illustrated');
     if (style === 'relief') assert.deepEqual(uses(), ['#model-river', '#model-shop']);
     else assert.deepEqual(uses(), style === 'plain' ? [] : ['#mark-shop']);
+  }
+});
+
+test('every registered style preserves the centre and the meaning of the map', (t) => {
+  const { view, ink, room } = drawing(t);
+  const atlas = street(5);
+  const here = atlas.rooms.get(3);
+  Object.assign(here, { danger: true, note: 'Trap', name: 'Old Inn' });
+  here.exits.e = { to: 4, closed: true, door: 'gate' };
+  here.exits.d = {};
+  const stored = JSON.stringify(atlas);
+  view.show(atlas, here);
+  view.pan(10, -5);
+  view.zoom(1.13);
+  const focus = () => view.plane.cell((180 - view.x) / view.scale, (120 - view.y) / view.scale);
+  const start = focus();
+  assert.equal(new Set(mapStyles.map(s => s.id)).size, mapStyles.length);
+  assert.equal(mapStyle(null, '0').id, 'plain');
+  assert.equal(mapStyle('relief', '0').id, 'relief');
+  for (const id of ['__proto__', 'constructor', 'unknown', '', null]) {
+    assert.equal(mapStyle(id).id, 'illustrated');
+  }
+  for (const { id, plane } of mapStyles) {
+    view.setStyle(id);
+    assert.equal(view.plane, plane);
+    assert.ok(Math.hypot(focus().x - start.x, focus().y - start.y) < 1e-8, id);
+    assert.equal(view.following, false);
+    assert.equal(JSON.stringify(atlas), stored);
+    assert.deepEqual(ink.filter(n => n.dataset.num).map(n => n.dataset.num), ['1', '2', '3', '4', '5']);
+    assert.equal(ink.filter(n => n.class === 'link').length, 4);
+    assert.equal(ink.filter(n => n.class === 'door closed').length, 1);
+    const marks = room(3).children;
+    for (const name of ['target', 'box', 'danger-mark', 'note-mark', 'updown']) {
+      assert.equal(marks.filter(n => n.class === name).length, 1, id + ' ' + name);
+    }
+    assert.ok(!marks.some(n => n.href || n.class === 'location'), id + ' covered the warning');
   }
 });
 

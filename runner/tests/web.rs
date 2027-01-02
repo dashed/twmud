@@ -205,29 +205,39 @@ fn header<'a>(response: &'a str, name: &str) -> Option<&'a str> {
 fn the_page_is_served_with_a_strict_policy() {
     let game = Game::new();
     let web = Web::start(6561, game.port());
-    for path in [
+    // Exercise every module through HTTP. A newly imported file left out of
+    // the bridge used to be invisible to the page tests running from disk.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+    let mut modules = Vec::new();
+    for file in std::fs::read_dir(&folder).unwrap() {
+        let name = file.unwrap().file_name().into_string().unwrap();
+        if name.ends_with(".js") {
+            modules.push(format!("/{name}"));
+        }
+    }
+    modules.sort();
+    let fixed = [
         "/",
         "/access.js",
-        "/app.js",
-        "/map.js",
-        "/scenery.js",
-        "/tabletop.js",
-        "/mesh.js",
-        "/room.js",
-        "/miniature.js",
-        "/appearance.js",
-        "/figure.js",
-        "/character.js",
         "/landscapes.webp",
         "/terrain.webp",
-        "/text.js",
-        "/walk.js",
-        "/panels.js",
         "/style.css",
         "/icon.svg",
-    ] {
+    ];
+    for path in fixed.into_iter().chain(modules.iter().map(String::as_str)) {
         let response = web.get(path, "Sec-Fetch-Site: same-origin\r\n");
         assert_eq!(status(&response), 200, "{path}");
+        if path.ends_with(".js") {
+            assert_eq!(
+                header(&response, "Content-Type"),
+                Some("text/javascript; charset=utf-8")
+            );
+            if path != "/access.js" {
+                let body = response.split_once("\r\n\r\n").unwrap().1;
+                let source = std::fs::read_to_string(folder.join(&path[1..])).unwrap();
+                assert_eq!(body, source, "{path}");
+            }
+        }
         if path.ends_with(".webp") {
             assert_eq!(header(&response, "Content-Type"), Some("image/webp"));
             let body = response.split_once("\r\n\r\n").unwrap().1;

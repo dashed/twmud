@@ -6,6 +6,7 @@
 
 import { keyed } from './access.js';
 import { Screen } from './text.js';
+import { mapStyle, mapStyles } from './styles.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { describeSky, describeTerrain, showSky } from './scenery.js';
 import { Miniature } from './miniature.js';
@@ -700,18 +701,26 @@ ui.floors.addEventListener('change', () => {
   view.showFloors(ui.floors.checked);
 });
 
-// Keep the choice of players who turned off scenery before styles were added.
-const style = localStorage.getItem('tw.map-style') ??
-  (localStorage.getItem('tw.map-scenery') === '0' ? 'plain' : 'illustrated');
-for (const input of ui.styles.querySelectorAll('input')) {
-  if (input.value === style) input.checked = true;
+// The menu and the renderer draw from the same catalogue. An unknown
+// stored choice can never select an unregistered painter or CSS class.
+const selected = mapStyle(localStorage.getItem('tw.map-style'), localStorage.getItem('tw.map-scenery'));
+for (const style of mapStyles) {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = 'map-style';
+  input.value = style.id;
+  input.className = 'visually-hidden';
+  input.checked = style === selected;
+  input.addEventListener('change', () => {
+    if (!input.checked) return;
+    localStorage.setItem('tw.map-style', style.id);
+    view.setStyle(style.id);
+  });
+  label.append(input, style.label);
+  ui.styles.append(label);
 }
-view.setStyle(ui.styles.querySelector(':checked').value);
-ui.styles.addEventListener('change', () => {
-  const selected = ui.styles.querySelector(':checked').value;
-  localStorage.setItem('tw.map-style', selected);
-  view.setStyle(selected);
-});
+view.setStyle(selected.id);
 
 ui.edit.addEventListener('click', () => {
   if (!here) return;

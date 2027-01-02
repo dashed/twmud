@@ -451,6 +451,18 @@ struct Asset {
 
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 
+// Keep each public module's route tied to its source at compile time.
+// Only files explicitly registered here can be served by the bridge.
+macro_rules! script {
+    ($module:literal) => {
+        Asset {
+            path: concat!("/", $module, ".js"),
+            kind: SCRIPT,
+            body: include_bytes!(concat!("../web/", $module, ".js")),
+        }
+    };
+}
+
 /// The page's files, built into `tw`. `/access.js` is made by [`Guard::script`].
 const ASSETS: &[Asset] = &[
     Asset {
@@ -463,56 +475,20 @@ const ASSETS: &[Asset] = &[
         kind: "text/css; charset=utf-8",
         body: include_bytes!("../web/style.css"),
     },
-    Asset {
-        path: "/text.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/text.js"),
-    },
-    Asset {
-        path: "/map.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/map.js"),
-    },
-    Asset {
-        path: "/scenery.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/scenery.js"),
-    },
-    Asset {
-        path: "/tabletop.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/tabletop.js"),
-    },
-    Asset {
-        path: "/mesh.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/mesh.js"),
-    },
-    Asset {
-        path: "/room.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/room.js"),
-    },
-    Asset {
-        path: "/miniature.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/miniature.js"),
-    },
-    Asset {
-        path: "/appearance.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/appearance.js"),
-    },
-    Asset {
-        path: "/figure.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/figure.js"),
-    },
-    Asset {
-        path: "/character.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/character.js"),
-    },
+    script!("text"),
+    script!("map"),
+    script!("styles"),
+    script!("scenery"),
+    script!("tabletop"),
+    script!("mesh"),
+    script!("room"),
+    script!("miniature"),
+    script!("appearance"),
+    script!("figure"),
+    script!("character"),
+    script!("walk"),
+    script!("panels"),
+    script!("app"),
     Asset {
         path: "/landscapes.webp",
         kind: "image/webp",
@@ -522,21 +498,6 @@ const ASSETS: &[Asset] = &[
         path: "/terrain.webp",
         kind: "image/webp",
         body: include_bytes!("../web/terrain.webp"),
-    },
-    Asset {
-        path: "/walk.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/walk.js"),
-    },
-    Asset {
-        path: "/panels.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/panels.js"),
-    },
-    Asset {
-        path: "/app.js",
-        kind: SCRIPT,
-        body: include_bytes!("../web/app.js"),
     },
     Asset {
         path: "/icon.svg",
