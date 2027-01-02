@@ -1485,6 +1485,38 @@ test('a late release, lost capture or second finger can never activate a room', 
   }
 });
 
+test('a map press cannot resume after another view or input takes over', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { visit, map, identify, arrive, lines } = visiting(t, 3, 2);
+  identify();
+  arrive();
+  map.onPick = num => visit.walk(num);
+  map.onDetails = () => lines.push('inspect');
+  const emit = (kind, type) => map.svg.dispatchEvent(Object.assign(new Event(kind), {
+    pointerId: 1, pointerType: type, clientX: 180, clientY: 120, button: 0,
+  }));
+  for (const interrupt of [
+    () => { visit.toggleRoom(); visit.toggleRoom(); },
+    () => { visit.toggleExpanded(); visit.toggleExpanded(); },
+    () => document.dispatchEvent(new Event('keydown')),
+    () => document.dispatchEvent(new Event('click')),
+    () => document.dispatchEvent(new Event('wheel')),
+    () => document.dispatchEvent(new Event('visibilitychange')),
+    () => document.defaultView.dispatchEvent(new Event('blur')),
+  ]) {
+    for (const type of ['mouse', 'touch']) {
+      emit('pointerdown', type);
+      interrupt();
+      t.mock.timers.tick(600);
+      emit('pointerup', type);
+      assert.deepEqual(lines, [], String(interrupt));
+    }
+  }
+  emit('pointerdown', 'mouse');
+  emit('pointerup', 'mouse');
+  assert.deepEqual(lines, ['east']);
+});
+
 test('a sign stands where a way leads into another zone', () => {
   const texts = (...from) => signsOf(...from).map(({ text }) => text);
   assert.deepEqual(texts(street(4), 'Town'), [], 'no other zone');

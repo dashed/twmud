@@ -12,10 +12,15 @@ const holdDelay = 500;
 // revokes any delayed inspection, for example when leaving the game.
 export function gestures(surface, { enabled = () => true, drag, pinch, settle, hit, activate }) {
   let state = idle;
+  function disarm() {
+    clearTimeout(state.timer);
+    state.interruptions?.abort();
+  }
+
   function cancel() {
-    const { first, second, timer } = state;
+    const { first, second } = state;
+    disarm();
     state = idle;
-    clearTimeout(timer);
     for (const p of [first, second]) {
       if (p && surface.hasPointerCapture?.(p.id)) surface.releasePointerCapture(p.id);
     }
@@ -26,13 +31,24 @@ export function gestures(surface, { enabled = () => true, drag, pinch, settle, h
     surface.setPointerCapture(event.pointerId);
     const first = point(event);
     if (state !== idle) {
-      clearTimeout(state.timer);
+      disarm();
       state = { kind: 'pinch', first: state.first, second: first };
     } else if (hit) {
       const target = hit(first);
       const mouse = event.pointerType === 'mouse';
       const press = { kind: 'press', first, target, mouse };
       state = press;
+      // Capture can survive opening and closing a modal or switching tabs.
+      // Only a possible activation needs to listen for intervening input.
+      if (target && surface.ownerDocument) {
+        const page = surface.ownerDocument;
+        press.interruptions = new AbortController();
+        const { signal } = press.interruptions;
+        for (const event of ['keydown', 'click', 'wheel', 'visibilitychange']) {
+          page.addEventListener(event, cancel, { capture: true, passive: true, signal });
+        }
+        page.defaultView?.addEventListener('blur', cancel, { signal });
+      }
       if (target && !mouse) {
         press.timer = setTimeout(() => {
           if (state !== press || !enabled() || hit(first) !== target) return;
@@ -51,7 +67,7 @@ export function gestures(surface, { enabled = () => true, drag, pinch, settle, h
     if (!enabled()) return cancel();
     if (state.kind === 'press') {
       if (distance(first, now) < tapRadius) return;
-      clearTimeout(state.timer);
+      disarm();
     }
     if (state.kind === 'pinch') {
       const [was, other] = first.id === now.id ? [first, second] : [second, first];
@@ -70,15 +86,15 @@ export function gestures(surface, { enabled = () => true, drag, pinch, settle, h
   });
 
   function release(event) {
-    const { first, second, target, mouse, kind, timer } = state;
+    const { first, second, target, mouse, kind } = state;
     const id = event.pointerId;
     if (id !== first?.id && id !== second?.id) return;
     if (kind === 'pinch') {
       state = { kind: 'drag', first: id === first.id ? second : first };
       return;
     }
+    disarm();
     state = idle;
-    clearTimeout(timer);
     if (!enabled()) return;
     settle?.();
     if (kind !== 'press' || event.type !== 'pointerup' || !target) return;

@@ -27,6 +27,7 @@ export class Visit {
   #present(mode = this.#mode, expanded = this.#expanded) {
     const { map, scene, sheet, renderView } = this.#page;
     const previous = { inRoom: this.inRoom, expanded: this.expanded };
+    if (mode !== this.#mode || expanded !== this.#expanded) map.cancelGesture();
     this.#mode = mode === 'room' && !this.canInspect ? 'map' : mode;
     this.#expanded = this.shown && expanded;
     const plan = this.inRoom ? roomPlan(this.here, map.sky) : null;

@@ -1,0 +1,184 @@
+// Map input in runner/web/gestures.js. The browser may deliver the last
+// movement only on release, lose capture, or replace the room under a press.
+// The driver observes captures, pending inspections and actual map callbacks.
+// Pan distances, pinch scale and which room to walk to belong to the map.
+type Pointer =
+    | Mouse
+    | Thumb
+    | Finger
+
+type Input =
+    | Down
+    | Move
+    | Up
+    | Far
+    | Replaced
+    | Lost
+    | Abort
+    | Hold
+    | Clear
+
+type Signal =
+    | Pan
+    | Zoom
+    | Inspect
+    | Walk
+
+const CHECK_RELEASE: Bool;
+const CANCEL_HOLD: Bool;
+
+struct Gesture {
+    held: Set<Pointer>,
+    navigated: Bool, // a pan or two captured pointers since first contact
+    waiting: Bool,
+    input: Input,
+    sent: Seq<Signal>,
+}
+
+impl Gesture {
+    action init() -> Gesture {
+        Gesture { held: {}, navigated: false, waiting: false, input: Clear, sent: [] }
+    }
+
+    action press(self, p: Pointer, right: Bool) -> Gesture {
+        require !right || p == Mouse;
+        if right || p in self.held || self.held.len() == 2 {
+            Self {
+                ..self,
+                input: Down,
+                sent: [],
+            }
+        } else {
+            Gesture {
+                held: self.held | {p},
+                navigated: self.held != {},
+                waiting: self.held == {} && p != Mouse,
+                input: Down,
+                sent: [],
+            }
+        }
+    }
+
+    action motion(self, p: Pointer, small: Bool) -> Gesture {
+        require p in self.held;
+        let pan = self.navigated || !small;
+        Self {
+            ..self,
+            input: Move,
+            navigated: pan,
+            waiting: self.waiting && !pan,
+            sent: if !pan { [] } else if self.held.len() == 2 { [Zoom] } else { [Pan] },
+        }
+    }
+
+    action release(self, p: Pointer, input: Input) -> Gesture {
+        // Even after a hold or teardown, a late pointerup can still arrive.
+        require p in self.held || input == Up;
+        let rest = self.held - {p};
+        let tap = self.held == {p}
+        && !self.navigated
+        && (input == Up || (input == Far && !CHECK_RELEASE));
+        Gesture {
+            held: rest,
+            navigated: self.navigated && rest != {},
+            waiting: self.waiting && rest != {},
+            input,
+            sent: if !tap { [] } else if p == Mouse { [Walk] } else { [Inspect] },
+        }
+    }
+
+    action hold(self) -> Gesture {
+        if self.waiting {
+            Gesture { held: {}, navigated: false, waiting: false, input: Hold, sent: [Inspect] }
+        } else {
+            Self {
+                ..self,
+                input: Hold,
+                sent: [],
+            }
+        }
+    }
+
+    action clear(self) -> Gesture {
+        Gesture {
+            held: {},
+            navigated: false,
+            waiting: self.waiting && !CANCEL_HOLD,
+            input: Clear,
+            sent: [],
+        }
+    }
+
+    action next(self) -> Gesture {
+        any {
+            any p: Pointer {
+                any right: Bool { self.press(p, right), },
+                any small: Bool { self.motion(p, small), },
+                any end in {Up, Far, Replaced, Lost, Abort} { self.release(p, end), },
+            },
+            self.hold(),
+            self.clear(),
+        }
+    }
+
+    fn only_a_touch_waits(self) -> Bool {
+        self.waiting == (self.held.len() == 1 && !(Mouse in self.held) && !self.navigated)
+    }
+
+    fn a_pinch_leaves_a_drag(self, next: Gesture) -> Bool {
+        self.held.len() == 2
+        && next.held.len() == 1
+        ==> next.navigated && !next.waiting && next.sent == []
+    }
+
+    fn only_a_press_activates(self, next: Gesture) -> Bool {
+        let tap = next.input == Up && self.held.len() == 1 && next.held == {} && !self.navigated;
+        (next.sent == [Walk]) == (tap && Mouse in self.held)
+        && (next.sent == [Inspect]) == (self.waiting && (tap || next.input == Hold))
+    }
+}
+
+model gestures {
+    const CHECK_RELEASE = true;
+    const CANCEL_HOLD = true;
+    init = Gesture::init;
+    next = Gesture::next;
+    invariants = [Gesture::only_a_touch_waits];
+    step_properties = [
+        Gesture::only_a_press_activates,
+        Gesture::a_pinch_leaves_a_drag,
+    ];
+}
+
+model original_ignores_release_motion {
+    ..gestures;
+    const CHECK_RELEASE = false;
+    expect = step_property(Gesture::only_a_press_activates);
+}
+
+model bug_inspection_survives_teardown {
+    ..gestures;
+    const CANCEL_HOLD = false;
+    expect = invariant(Gesture::only_a_touch_waits);
+}
+
+test page_gestures {
+    model = gestures;
+    mode = drive;
+    runtime = node;
+    entry = "runner/tests/gestures-driver.mjs";
+    seeds = 32;
+    steps = 50;
+}
+
+test page_ignores_release_motion {
+    ..page_gestures;
+    args = ["--ignore-release"];
+    expect = diverges;
+}
+
+test page_leaks_inspection {
+    ..page_gestures;
+    args = ["--leak-timer"];
+    expect = diverges;
+}

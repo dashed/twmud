@@ -51,7 +51,11 @@ export function drawing(t, callbacks, hit) {
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 240 }),
     setPointerCapture() {},
   });
-  browser(t, { document: { createElementNS: node, elementFromPoint: () => room(hit) } });
+  const page = Object.assign(new EventTarget(), {
+    defaultView: new EventTarget(), createElementNS: node, elementFromPoint: () => room(hit),
+  });
+  svg.ownerDocument = page;
+  browser(t, { document: page });
   const view = new MapView(Object.assign(new EventTarget(), node()), svg, callbacks);
   return { view, ink, room };
 }
@@ -76,8 +80,8 @@ export function frames(t) {
   return { canvas, flush, get pending() { return pending; } };
 }
 
-export function visiting(t, length = 3) {
-  const { view: map } = drawing(t);
+export function visiting(t, length = 3, hit) {
+  const { view: map } = drawing(t, undefined, hit);
   const clock = frames(t);
   const scene = new Miniature(clock.canvas, camera);
   const elements = new Map();

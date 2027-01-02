@@ -2456,6 +2456,10 @@ walk	model	visit	Original.cfg	invariant(PlacedIsLive)	any
 walk	model	visit	FrameSettles fails in StalledFrameSettles.cfg	ok	any
 walk	trace	suite	walk::the_page_walks_as_the_spec_says	ok	any
 walk	trace	suite	walk::the_visit_matches_the_chart	ok	any
+walk	model	spec/gestures.spock	gestures	ok	any
+walk	model	spec/gestures.spock	original_ignores_release_motion	step_property(Gesture::only_a_press_activates)	any
+walk	model	spec/gestures.spock	bug_inspection_survives_teardown	invariant(Gesture::only_a_touch_waits)	any
+walk	trace	suite	walk::only_a_press_activates_a_room	ok	any
 walk	live	page.test.mjs	without terrain, scenery follows the visible room first and its zone second	ok	any
 walk	live	page.test.mjs	a numbered room learns its ground independently of its name, zone and shelter	ok	any
 walk	live	page.test.mjs	illustration hints never become observed terrain	ok	any
@@ -2507,6 +2511,7 @@ walk	live	page.test.mjs	tabletop preserves a panned view and draws doors and mar
 walk	live	page.test.mjs	relief models resolve locally even when many rooms repeat the same tile	ok	any
 walk	live	page.test.mjs	panning and zooming a large map paint nearby rooms and roads crossing the view	ok	any
 walk	live	page.test.mjs	a late release, lost capture or second finger can never activate a room	ok	any
+walk	live	page.test.mjs	a map press cannot resume after another view or input takes over	ok	any
 walk	live	page.test.mjs	a finger inspects, the mouse walks, and a gesture or a redraw does neither	ok	any
 walk	live	page.test.mjs	a sign stands where a way leads into another zone	ok	any
 walk	live	page.test.mjs	stairs into another zone have a sign too	ok	any

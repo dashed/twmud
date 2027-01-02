@@ -1,4 +1,4 @@
-//! The browser page's walker and live visits, driven in Node.
+//! Drive gestures, walks and visits in the real browser modules with Node.
 
 use std::process::Command;
 
@@ -7,10 +7,21 @@ use conformance::repo;
 use conformance::spock::{agrees, differs};
 use serde_json::{Value, json};
 
-const DRIVER: &str = "runner/tests/walk-driver.mjs";
+#[test]
+fn only_a_press_activates_a_room() {
+    const DRIVER: &str = "runner/tests/gestures-driver.mjs";
+    spock_test("spec/gestures.spock")
+        .driver(DRIVER, repo().join(DRIVER))
+        .gives(&[
+            agrees("page_gestures"),
+            differs("page_ignores_release_motion", "Gesture::release", &["sent"]),
+            differs("page_leaks_inspection", "Gesture::clear", &["waiting"]),
+        ]);
+}
 
 #[test]
 fn the_page_walks_as_the_spec_says() {
+    const DRIVER: &str = "runner/tests/walk-driver.mjs";
     spock_test("spec/walk.spock")
         .driver(DRIVER, repo().join(DRIVER))
         .gives(&[
