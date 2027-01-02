@@ -219,28 +219,40 @@ function project(faces, axes, target, width, height, scale, depth, visible) {
   }
 }
 
-function rgb(paint) {
-  return [paint >> 16 & 255, paint >> 8 & 255, paint & 255];
-}
-
-// Bake flat shading and the lamp light into a pair of swatches per face.
-// The second swatch is used in direct sunlight.
-function shade({ a, b, c, paint }, lamps, sun, ambient, key) {
-  const base = rgb(Math.abs(paint));
-  if (paint < 0) return [...base, ...base];
+// Reuse two RGB swatches per face. The sun and each lamp are evaluated
+// at the new pose, without allocating a new palette on every frame.
+function shade({ a, b, c, paint }, lamps, sun, ambient, key, colours, index) {
+  const base = Math.abs(paint);
+  const r = base >> 16 & 255, g = base >> 8 & 255, b0 = base & 255;
+  if (paint < 0) {
+    colours[index] = colours[index + 3] = r;
+    colours[index + 1] = colours[index + 4] = g;
+    colours[index + 2] = colours[index + 5] = b0;
+    return;
+  }
   const normal = unit(cross(sub(b, a), sub(c, a)));
-  const centre = a.map((n, i) => (n + b[i] + c[i]) / 3);
   const sky = 0.78 + normal[1] * 0.22;
   const lit = Math.max(0, dot(normal, sun));
-  const channels = base.map((n, i) => n * ambient[i] * sky);
+  let red = r * ambient[0] * sky, green = g * ambient[1] * sky, blue = b0 * ambient[2] * sky;
+  const x = (a[0] + b[0] + c[0]) / 3;
+  const y = (a[1] + b[1] + c[1]) / 3;
+  const z = (a[2] + b[2] + c[2]) / 3;
   for (const { at, reach, colour } of lamps) {
-    const delta = sub(at, centre);
-    const d = dot(delta, delta);
+    const dx = at[0] - x, dy = at[1] - y, dz = at[2] - z;
+    const d = dx * dx + dy * dy + dz * dz;
     if (d >= reach) continue;
-    const power = (1 - d / reach) ** 2 * (0.18 + Math.max(0, dot(normal, unit(delta))));
-    for (let i = 0; i < 3; i++) channels[i] += (base[i] + 40) * power * colour[i];
+    const facing = dot(normal, unit([dx, dy, dz]));
+    const power = (1 - d / reach) ** 2 * (0.18 + Math.max(0, facing));
+    red += (r + 40) * power * colour[0];
+    green += (g + 40) * power * colour[1];
+    blue += (b0 + 40) * power * colour[2];
   }
-  return [...channels, ...channels.map((v, i) => v + base[i] * lit * key[i])];
+  colours[index] = red;
+  colours[index + 1] = green;
+  colours[index + 2] = blue;
+  colours[index + 3] = red + r * lit * key[0];
+  colours[index + 4] = green + g * lit * key[1];
+  colours[index + 5] = blue + b0 * lit * key[2];
 }
 
 // A scene sets the minimum field of view. A tall weapon, wings or a
@@ -285,13 +297,16 @@ export class Model {
     this.shadowScale = shadowSize / (this.framing.width * 1.21);
     this.sun = axes(azimuth, elevation);
     this.shadow = new Float32Array(shadowSize * shadowSize);
+    this.colours = new Uint8ClampedArray(this.faces.length * 6);
     this.#light();
   }
 
   get animated() { return this.mesh.animated; }
 
   #light() {
-    this.colours = this.faces.map(face => shade(face, this.mesh.lights, this.sun[2], this.ambient, this.key));
+    for (let i = 0; i < this.faces.length; i++) {
+      shade(this.faces[i], this.mesh.lights, this.sun[2], this.ambient, this.key, this.colours, i * 6);
+    }
     project(this.faces, this.sun, this.target, shadowSize, shadowSize, this.shadowScale, this.shadow);
   }
 
@@ -309,7 +324,7 @@ export class Model {
       this.depth = new Float32Array(width * height);
       this.visible = new Uint32Array(width * height);
     }
-    const { depth, visible, shadow, shadowScale, target } = this;
+    const { depth, visible, shadow, shadowScale, target, colours } = this;
     data.fill(0);
     project(this.faces, camera, target, width, height, scale, depth, visible);
     const [u, v, w] = this.sun.map(axis => camera.map(c => dot(c, axis)));
@@ -327,7 +342,7 @@ export class Model {
         const j = Math.round(sv + shadowScale * (x * v[0] + y * v[1] + z * v[2]));
         const d = x * w[0] + y * w[1] + z * w[2];
         const shade = i >= 0 && j >= 0 && i < shadowSize && j < shadowSize && shadow[j * shadowSize + i] > d + 1.85 / shadowScale;
-        const colours = this.colours[visible[k]], start = shade ? 0 : 3;
+        const start = visible[k] * 6 + (shade ? 0 : 3);
         data[4 * k] = colours[start];
         data[4 * k + 1] = colours[start + 1];
         data[4 * k + 2] = colours[start + 2];
