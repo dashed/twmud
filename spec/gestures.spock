@@ -107,7 +107,11 @@ impl Gesture {
     // activation, even if it returns before release. A drag cannot activate.
     action focus(self, inside: Bool) -> Gesture {
         if inside || self.navigated {
-            Self { ..self, input: Focus, sent: [] }
+            Self {
+                ..self,
+                input: Focus,
+                sent: [],
+            }
         } else {
             Gesture { held: {}, navigated: false, waiting: false, input: Focus, sent: [] }
         }
