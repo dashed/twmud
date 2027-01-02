@@ -90,6 +90,17 @@
       <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Visited rooms. Arrow keys pan, plus and minus zoom, Page Up and Page Down change level, C centres on you. Use Map options to inspect a room.">
         <svg class="map-svg" id="map-svg" aria-hidden="true">
           <defs>
+            <symbol id="traveler" viewBox="0 0 28 28">
+              <ellipse cx="14" cy="23" rx="8" ry="3" fill="#573926"/>
+              <ellipse cx="14" cy="22" rx="8" ry="3" fill="#e1ae53"/>
+              <path d="M10 10Q7 17 4 21Q10 25 21 21L17 10Z" fill="#8b3020" stroke="#fff1d0"/>
+              <path d="M12 12 7 21 13 19 16 22 17 12Z" fill="#d35336"/>
+              <path d="M7 10Q7 3 14 1Q20 3 20 10L14 14Z" fill="#c4442a" stroke="#ffedbe"/>
+              <path d="M10 10Q10 6 14 5Q18 6 18 10L14 12Z" fill="#362b2d"/>
+              <path d="M12 9h1m2 0h1" stroke="#fff1ba" stroke-width="1.5"/>
+              <path d="M21 22 23 7" stroke="#613922" stroke-width="2"/>
+              <circle cx="23" cy="6" r="2.5" fill="#ffdb6c" stroke="#956033"/>
+            </symbol>
             <!-- North stays up. Light falls from the left. Leave the edges of each
                  24-unit view clear for exits, door bars and the player's marks. -->
             <symbol id="model-inside" viewBox="0 0 24 24">
@@ -313,6 +324,7 @@
         <label><input class="visually-hidden" type="radio" name="map-style" value="plain">Plain</label>
         <label><input class="visually-hidden" type="radio" name="map-style" value="illustrated" checked>Illustrated</label>
         <label><input class="visually-hidden" type="radio" name="map-style" value="relief">Relief</label>
+        <label><input class="visually-hidden" type="radio" name="map-style" value="tabletop">Tabletop</label>
       </div>
       <label id="parts">Area<select id="map-place"></select></label>
       <div class="map-levels" id="levels">
@@ -330,6 +342,7 @@
         <summary>Map key</summary>
         <p>Tap or right-click a room to inspect it. Click with a mouse to walk there.</p>
         <p>Room details show the terrain the game reported on your last visit. Scenery can also reflect room names.</p>
+        <p>Tabletop bends the paths around patches of ground. North stays up. Follow the lines between tokens to see where you can go.</p>
         <dl>
           <dt><span class="key-you"></span></dt><dd>Your location</dd>
           <dt><span class="key-zone"></span></dt><dd>Another zone</dd>

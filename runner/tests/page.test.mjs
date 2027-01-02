@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dress, parse, select, Screen } from '../web/text.js';
 import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
 import { corners, describeTerrain, landscape, landmark } from '../web/scenery.js';
+import { bendTrail, board } from '../web/tabletop.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
 
@@ -795,6 +796,64 @@ test('map styles share the same places, routes, marks and view', (t) => {
     if (style === 'relief') assert.deepEqual(uses(), ['#model-river', '#model-shop']);
     else assert.deepEqual(uses(), style === 'plain' ? [] : ['#mark-shop']);
   }
+});
+
+test('tabletop bends both axes and keeps compass order and separate targets', () => {
+  const at = (x, y) => board.at({ x, y });
+  assert.notEqual(at(0, 0)[0], at(0, 1)[0]);
+  assert.notEqual(at(0, 0)[1], at(1, 0)[1]);
+  for (const origin of [-99990, -10, 99990]) {
+    for (let x = origin; x < origin + 20; x++) {
+      for (let y = -24; y <= 24; y++) {
+        const [u, v] = at(x, y);
+        const decoded = board.cell(u, v);
+        assert.ok(Math.abs(decoded.x - x) < 1e-8 && Math.abs(decoded.y - y) < 1e-8);
+        assert.ok(at(x + 1, y)[0] > u && at(x, y + 1)[1] > v);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+          if (!i && !j) continue;
+          const [a, b] = at(x + i, y + j);
+          assert.ok(Math.hypot(u - a, v - b) >= 44);
+        }
+      }
+    }
+  }
+  const far = [[-100000, 0.5], [100000, 0.5]];
+  const bounds = { left: -9, right: 12, top: -10, bottom: 10 };
+  const path = bendTrail(far, bounds);
+  assert.ok(path.length > 10 && path.length < 30);
+  assert.deepEqual(bendTrail(far.reverse(), bounds).reverse(), path);
+});
+
+test('tabletop preserves a panned view and draws doors and marks on the same roads', (t) => {
+  const { view, ink } = drawing(t);
+  const atlas = street(40);
+  const here = atlas.rooms.get(19);
+  here.exits.e = { to: 20, closed: true, door: 'gate' };
+  here.exits.d = {};
+  here.terrain = { type: 'forest', outdoors: true };
+  const next = atlas.rooms.get(20);
+  next.danger = true;
+  next.note = 'Trap';
+  const saved = JSON.stringify(atlas);
+  view.show(atlas, here);
+  view.pan(31, -42);
+  view.zoom(1.3);
+  const [x, y, scale] = [view.x, view.y, view.scale];
+  view.setStyle('tabletop');
+  const [u, v] = board.at(here);
+  const [a, b] = board.at(next);
+  assert.ok(ink.some(n => n.href === '#traveler' && n.x === String(u - 14) && n.y === String(v - 19)));
+  assert.ok(ink.some(n => n.class === 'link' && n.d.startsWith(`M${u} ${v}C`) && n.d.endsWith(` ${a} ${b}`)));
+  assert.ok(ink.some(n => n.class === 'door closed' && n.d.startsWith(`M${(u + a) / 2} ${(v + b) / 2 - 5}`)));
+  for (const name of ['ground', 'brush', 'updown', 'danger-mark', 'note-mark']) {
+    assert.ok(ink.some(n => n.class === name), name);
+  }
+  assert.ok(!ink.some(n => /NaN|Infinity/.test(n.d)));
+  view.setStyle('illustrated');
+  assert.ok(Math.abs(view.x - x) < 1e-8 && Math.abs(view.y - y) < 1e-8);
+  assert.equal(view.scale, scale);
+  assert.equal(view.following, false);
+  assert.equal(JSON.stringify(atlas), saved);
 });
 
 test('relief models resolve locally even when many rooms repeat the same tile', (t) => {

@@ -479,6 +479,11 @@ const ASSETS: &[Asset] = &[
         body: include_bytes!("../web/scenery.js"),
     },
     Asset {
+        path: "/tabletop.js",
+        kind: SCRIPT,
+        body: include_bytes!("../web/tabletop.js"),
+    },
+    Asset {
         path: "/landscapes.webp",
         kind: "image/webp",
         body: include_bytes!("../web/landscapes.webp"),

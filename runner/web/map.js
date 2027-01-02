@@ -34,6 +34,7 @@
 // anything else from outside.
 
 import { defineScenery, describeTerrain, landscape, landmark, paintTiles, readTerrain, relief } from './scenery.js';
+import { board, bendTrail, paintBoard, trail } from './tabletop.js';
 
 export const ROOMS_MAX = 3000;
 export const CHARACTERS_MAX = 6;
@@ -469,6 +470,11 @@ export class Memory {
 // Drawing. One grid cell is CELL units; the view is moved and zoomed as a whole.
 const SVG = 'http://www.w3.org/2000/svg';
 const CELL = 44;
+const grid = {
+  step: CELL,
+  at: ({ x, y }) => [x * CELL, y * CELL],
+  cell: (x, y) => ({ x: x / CELL, y: y / CELL }),
+};
 const BOX = 22;
 const SCALE = 1.25; // a room has a 45px touch target at the initial scale
 const ZOOM_MIN = 0.35;
@@ -523,7 +529,7 @@ export function turns(from, to, dir) {
 function road(cx, cy, bends, ox, oy) {
   let d = `M${cx} ${cy}`;
   if (bends.length) {
-    const points = [[cx, cy], ...bends.map(([x, y]) => [x * CELL, y * CELL]), [ox, oy]];
+    const points = [[cx, cy], ...bends, [ox, oy]];
     for (let i = 1; i < points.length - 1; i++) {
       const [x, y] = points[i];
       // Round the corner, keeping a straight stretch for the door and arrow.
@@ -538,7 +544,7 @@ function road(cx, cy, bends, ox, oy) {
 // The signs at the ways out of `zone`: {text, x, y, anchor}, for the rooms of one level. They
 // stand in the gaps between the rows of rooms, off what is in `taken` and off each other;
 // where there is no space there is no sign. Boxes are [left, top, right, bottom].
-export function signs(atlas, rooms, zone, taken = []) {
+export function signs(atlas, rooms, zone, taken = [], plane = grid) {
   const placed = [];
   if (zone === '') return placed;
   const boxes = [...taken];
@@ -550,11 +556,11 @@ export function signs(atlas, rooms, zone, taken = []) {
       const near = (sign) => sign.zone === other.zone
         && Math.max(Math.abs(sign.room.x - room.x), Math.abs(sign.room.y - room.y)) < SIGN_APART;
       if (placed.some(near)) continue;
-      const [cx, cy] = [room.x * CELL, room.y * CELL];
+      const [cx, cy] = plane.at(room);
       const [dx, dy, dz] = STEP[dir];
       const words = `${dz > 0 ? 'up ' : dz < 0 ? 'down ' : ''}to ${other.zone}`;
       const width = words.length * SIGN_LETTER;
-      const gap = CELL / 2;
+      const gap = plane.step / 2;
       // Beside a way north or south; over or under any other.
       const spots = dy !== 0
         ? [['start', cx + 5, cy + dy * gap], ['end', cx - 5, cy + dy * gap]]
@@ -599,6 +605,7 @@ export class MapView {
     this.picked = null; // the room whose details are shown
     this.floors = false; // whether the levels above and below show through
     this.style = 'illustrated';
+    this.plane = grid;
     const defs = make('defs', {}, svg);
     defineScenery(make, defs, CELL);
     // Keep the tip outside the destination, which is painted over the end of the line.
@@ -713,13 +720,24 @@ export class MapView {
     if (this.style === style) return;
     this.style = style;
     this.container.classList.toggle('plain', style === 'plain');
+    const plane = style === 'tabletop' ? board : grid;
+    this.container.classList.toggle('tabletop', plane === board);
+    if (plane !== this.plane) {
+      const [w, h] = this.size();
+      const focus = this.plane.cell((w / 2 - this.x) / this.scale, (h / 2 - this.y) / this.scale);
+      this.plane = plane;
+      this.bounds = null;
+      this.goTo(focus);
+    }
     this.draw();
   }
 
   // Coordinates on the grid, with a margin of `pad` cells.
   viewport(pad) {
     const [w, h] = this.size();
-    const step = CELL * this.scale;
+    const step = this.plane.step * this.scale;
+    // Neither axis of the tabletop moves a room more than one cell.
+    if (this.plane === board) pad++;
     return {
       left: -this.x / step - pad, top: -this.y / step - pad,
       right: (w - this.x) / step + pad, bottom: (h - this.y) / step + pad,
@@ -751,7 +769,8 @@ export class MapView {
     const rooms = make('g', { class: 'rooms' }, this.layer);
     const drawn = new Set();
     const on = (room) => room && room.part === this.part && room.z === this.level;
-    const centre = (room) => [room.x * CELL, room.y * CELL];
+    const centre = this.plane.at;
+    const tabletop = this.plane === board;
     const level = [...atlas.rooms.values()].filter(on);
     const bounds = this.viewport(MARGIN);
     const shown = level.filter((room) => intersects(bounds, room));
@@ -761,10 +780,15 @@ export class MapView {
     const focal = on(this.here) ? this.here : last;
     this.container.dataset.scene = focal && this.here ? landscape(focal) : 'plain';
     if (this.style === 'illustrated') paintTiles(make, terrain, shown, CELL);
+    if (tabletop) paintBoard(make, terrain, shown);
     const zone = this.here?.part === this.part ? this.here.zone : last?.zone ?? '';
     const reach = this.reach();
     // What a sign must not hide, as boxes: doors, and the rooms behind.
     const taken = [];
+    if (tabletop) for (const room of shown) {
+      const [x, y] = centre(room);
+      taken.push([x - 14, y - 14, x + 14, y + 14]);
+    }
     if (this.floors) for (const by of [-1, 1]) taken.push(...this.floor(floors, by, reach, bounds));
     const door = (x, y, dir, exit) => {
       this.door(links, x, y, dir, exit);
@@ -787,25 +811,31 @@ export class MapView {
           const bends = turns(room, other, dir);
           const straight = bends.length === 0;
           const kind = ['link', straight ? '' : 'bent', back ? '' : 'oneway'].join(' ').trim();
-          const path = make('path', { d: road(cx, cy, bends, ox, oy), class: kind }, links);
+          const points = tabletop ? bendTrail(bends, bounds) : bends.map(([x, y]) => centre({ x, y }));
+          const d = tabletop && straight ? trail(cx, cy, ox, oy, dx, dy) : road(cx, cy, points, ox, oy);
+          if (tabletop && straight) make('path', { d, class: 'track' }, links);
+          const path = make('path', { d, class: kind }, links);
           if (!back) path.setAttribute('marker-end', 'url(#arrow)');
           const otherSide = back ? other.exits[BACK[dir]] : {};
           const both = {
             door: exit.door ?? otherSide.door,
             closed: Boolean(exit.closed || otherSide.closed),
           };
-          const at = straight ? CELL / 2 : BOX * 0.75;
-          if (both.door !== undefined || both.closed) door(cx + dx * at, cy + dy * at, dir, both);
+          if (both.door !== undefined || both.closed) {
+            if (straight) door((cx + ox) / 2, (cy + oy) / 2, dir, both);
+            else door(cx + dx * BOX * 0.75, cy + dy * BOX * 0.75, dir, both);
+          }
         } else {
           if (!intersects(bounds, room)) continue;
           // An exit to a room not drawn here: unknown, in another part, on another level.
           const away = other ? (other.part !== this.part ? 'away' : 'level') : 'unknown';
-          const ex = cx + dx * CELL * 0.38;
-          const ey = cy + dy * CELL * 0.38;
+          const ex = cx + dx * this.plane.step * 0.38;
+          const ey = cy + dy * this.plane.step * 0.38;
           make('path', { d: `M${cx} ${cy}L${ex} ${ey}`, class: `stub ${away}` }, links);
           const end = make('circle', { cx: ex, cy: ey, r: 2.5, class: `stub-end ${away}` }, links);
           if (other) make('title', {}, end).textContent = other.name;
-          if (exit.door !== undefined || exit.closed) door(cx + dx * BOX * 0.6, cy + dy * BOX * 0.6, dir, exit);
+          const at = tabletop ? 19 : BOX * 0.6;
+          if (exit.door !== undefined || exit.closed) door(cx + dx * at, cy + dy * at, dir, exit);
         }
       }
     }
@@ -837,16 +867,19 @@ export class MapView {
       make('circle', { cx, cy, r: 18, class: 'target' }, group);
       const decorate = !here && !room.danger && this.style !== 'plain';
       const mark = decorate && landmark(room.name);
-      const tile = decorate && this.style === 'relief' && relief(room, mark);
+      const tile = decorate && (this.style === 'relief' || tabletop) && relief(room, mark);
       const side = here || mark || tile || room.danger ? BOX : 16;
       if (tile) {
         group.dataset.scene = tile.scene;
-        make('rect', { x: cx - BOX / 2, y: cy - BOX / 2 + 2, width: BOX, height: BOX, rx: 5, class: 'base' }, group);
+        if (!tabletop) make('rect', { x: cx - BOX / 2, y: cy - BOX / 2 + 2, width: BOX, height: BOX, rx: 5, class: 'base' }, group);
       }
       make('rect', {
-        x: cx - side / 2, y: cy - side / 2, width: side, height: side, rx: here ? side / 2 : 5, class: 'box',
+        x: cx - side / 2, y: cy - side / 2, width: side, height: side, rx: here || tabletop ? side / 2 : 5, class: 'box',
       }, group);
-      if (here && !room.danger) make('circle', { cx, cy, r: 4, class: 'location' }, group);
+      if (here && !room.danger) {
+        make('circle', { cx, cy, r: 4, class: 'location' }, group);
+        if (tabletop) make('use', { x: cx - 14, y: cy - 19, width: 28, height: 28, href: '#traveler', class: 'miniature' }, group);
+      }
       if (tile) {
         make('use', { x: cx - 12, y: cy - 14, width: 24, height: 24, href: '#model-' + tile.model, class: 'miniature' }, group);
       } else if (mark) {
@@ -861,7 +894,7 @@ export class MapView {
       if (room.exits.u) this.updown(group, cx, cy, 'u', room.exits.u);
       if (room.exits.d) this.updown(group, cx, cy, 'd', room.exits.d);
     }
-    for (const { text: words, x, y, anchor } of signs(atlas, shown, zone, taken)) {
+    for (const { text: words, x, y, anchor } of signs(atlas, shown, zone, taken, this.plane)) {
       make('text', { x, y, 'text-anchor': anchor, class: 'sign' }, this.layer).textContent = words;
     }
   }
@@ -881,9 +914,11 @@ export class MapView {
     const layer = make('g', { class: `floor ${by > 0 ? 'above' : 'below'}` }, floors);
     const { atlas, part, level } = this;
     const on = (room, z) => room && room.part === part && room.z === z;
-    const at = (room) => (room.z === level
-      ? [room.x * CELL, room.y * CELL]
-      : [room.x * CELL + by * FLOOR_SHIFT, room.y * CELL - by * FLOOR_SHIFT]);
+    const at = (room) => {
+      const [x, y] = this.plane.at(room);
+      const shift = room.z === level ? 0 : by * FLOOR_SHIFT;
+      return [x + shift, y - shift];
+    };
     const rooms = [];
     // Under the rooms, so what shows of short stairs is little; the arrow is half-way.
     const link = (room, dir, kind) => {
@@ -954,8 +989,9 @@ export class MapView {
   // Put a room in the middle.
   goTo(room, smooth = false) {
     const [w, h] = this.size();
-    this.x = w / 2 - room.x * CELL * this.scale;
-    this.y = h / 2 - room.y * CELL * this.scale;
+    const [x, y] = this.plane.at(room);
+    this.x = w / 2 - x * this.scale;
+    this.y = h / 2 - y * this.scale;
     this.apply(smooth);
   }
 

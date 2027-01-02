@@ -167,9 +167,12 @@ maps and servers, room and zone names suggest illustrations until the
 game reports terrain. A name can also distinguish a cave from a hall
 when both are classed as inside.
 
-Choose **Plain**, **Illustrated** or **Relief** in **Map options**.
+Choose **Plain**, **Illustrated**, **Relief** or **Tabletop** in **Map options**.
 Illustrated shows small drawings between the paths. Relief puts the
-terrain and landmarks on raised tiles. Switching styles keeps your
+terrain and landmarks on raised tiles. Tabletop puts a red-cloaked
+traveler on the map. Roads wind through the countryside and between
+stone chambers. Follow the roads to see which rooms connect. The compass
+directions of the exits stay the same. Switching styles keeps your
 position and zoom. Rooms of another zone are green. Zoom in for signs
 at the ways into them.
 
