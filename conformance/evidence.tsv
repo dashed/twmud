@@ -2454,6 +2454,7 @@ walk	model	visit	BrokenWeather.cfg	invariant(SkyFollowsRoom)	any
 walk	model	visit	Original.cfg	invariant(PlacedIsLive)	any
 walk	model	visit	FrameSettles fails in StalledFrameSettles.cfg	ok	any
 walk	trace	suite	walk::the_page_walks_as_the_spec_says	ok	any
+walk	trace	suite	walk::the_visit_matches_the_chart	ok	any
 walk	live	page.test.mjs	without terrain, scenery follows the visible room first and its zone second	ok	any
 walk	live	page.test.mjs	a numbered room learns its ground independently of its name, zone and shelter	ok	any
 walk	live	page.test.mjs	illustration hints never become observed terrain	ok	any

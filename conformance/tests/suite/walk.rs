@@ -1,9 +1,11 @@
-//! The map and the walker of the browser page, `runner/web/map.js` and `walk.js`, do what
-//! `spec/walk.spock` says. The driver, `runner/tests/walk-driver.mjs`, needs Node.
+//! The browser page's walker and live visits, driven in Node.
 
-use crate::spock_test;
+use std::process::Command;
+
+use crate::{not_in_the_model, spock_test};
 use conformance::repo;
 use conformance::spock::{agrees, differs};
+use serde_json::{Value, json};
 
 const DRIVER: &str = "runner/tests/walk-driver.mjs";
 
@@ -15,4 +17,46 @@ fn the_page_walks_as_the_spec_says() {
             agrees("page_walks"),
             differs("page_walks_into_danger", "Walks::marks", &["plan"]),
         ]);
+}
+
+#[test]
+fn the_visit_matches_the_chart() {
+    let output = Command::new("node")
+        .arg(repo().join("runner/tests/visit-driver.mjs"))
+        .output()
+        .expect("record the browser visit with Node");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let trace: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(not_in_the_model("visit/Visit", &[], &trace), None);
+
+    // Keep an old observation across the first event that should clear it.
+    // Even a new visit under the same name must get a fresh outfit.
+    for (action, argument, field) in [
+        ("Reset", json!("death"), "here"),
+        ("Reset", json!("refresh"), "outfit"),
+        ("Look", json!(0), "sky"),
+        ("Look", json!(0), "walking"),
+        ("Look", json!(0), "frame"),
+    ] {
+        let at = trace
+            .windows(2)
+            .position(|pair| {
+                pair[1]["action"] == action
+                    && pair[1]["params"][0] == argument
+                    && pair[1]["state"][field] != pair[0]["state"][field]
+            })
+            .unwrap()
+            + 1;
+        let mut wrong = trace[..=at].to_vec();
+        wrong[at]["state"][field] = trace[at - 1]["state"][field].clone();
+        assert_eq!(
+            not_in_the_model("visit/Visit", &[], &wrong),
+            Some(at + 1),
+            "stale {field}"
+        );
+    }
 }
