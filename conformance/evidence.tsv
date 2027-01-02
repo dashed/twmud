@@ -2428,15 +2428,36 @@ client	live	gmcp	effect_lines_change_when_a_skill_ends_and_truncate_only_between
 client	live	web	a_game_is_played_through_the_websocket	ok	any
 client	live	web	a_port_that_browsers_refuse_is_refused	ok	any
 client	live	web	a_real_proxy_says_much_more_than_a_name	ok	any
+client	live	web	a_refresh_keeps_the_game_and_echo_but_requests_fresh_panels	ok	any
+client	live	web	a_retained_event_id_replays_only_the_unseen_tail	ok	any
+client	live	web	an_evicted_cursor_restores_bounded_text_and_current_panels	ok	any
 client	live	web	behind_a_proxy_whoever_signed_in_plays_and_nobody_else	ok	any
+client	live	web	commands_commit_once_in_order_only_after_the_body_on_the_current_turn	ok	any
+client	live	web	invalid_stream_requests_leave_the_next_command_available	ok	any
+client	live	web	local_streams_and_commands_both_require_the_page_origin_and_key	ok	any
 client	live	web	messages_and_games_are_limited	ok	any
 client	live	web	other_hosts_sites_origins_and_tokens_are_refused	ok	any
 client	live	web	others_reach_it_only_with_a_proxy_that_names_them	ok	any
+client	live	web	proxy_streams_and_commands_stay_with_the_signed_in_player	ok	any
 client	live	web	the_page_is_served_with_a_strict_policy	ok	any
 client	live	web	the_page_learns_when_nothing_is_listening	ok	any
 client	live	stream_lease	a_refresh_takes_over_once_and_starts_its_own_sequence	ok	any
 client	live	stream_lease	a_detached_game_resumes_only_before_its_deadline	ok	any
 client	live	stream_lease	a_finished_game_cannot_have_another_writer	ok	any
+client	model	spec/stream.spock	stream	ok	any
+client	model	spec/stream.spock	bug_reuses_turn	step_property(Stream::a_refresh_moves_forward)	any
+client	model	spec/stream.spock	bug_late_close	step_property(Stream::only_the_owner_detaches)	any
+client	model	spec/stream.spock	bug_late_command	step_property(Stream::exactly_the_next_command)	any
+client	model	spec/stream.spock	bug_allows_gap	step_property(Stream::exactly_the_next_command)	any
+client	model	spec/stream.spock	bug_repeats_command	step_property(Stream::exactly_the_next_command)	any
+client	model	spec/stream.spock	bug_resumes_finished_game	step_property(Stream::an_end_is_final)	any
+client	trace	suite	stream::a_turn_accepts_its_commands_in_order	ok	any
+client	model	lease	Lease.cfg	ok	any
+client	model	lease	GraceSettles holds in Lease.cfg	ok	any
+client	model	lease	BrokenDuplicate.cfg	invariant(NoExtension)	any
+client	model	lease	BrokenRace.cfg	invariant(DeadlineWins)	any
+client	model	lease	GraceSettles fails in StalledGraceSettles.cfg	ok	any
+client	trace	suite	stream::the_deadline_wins_even_between_sweeps	ok	any
 client	proof	kani	rules::web::proofs::admit_enforces_host_origin_and_fetch_site	proved	linux
 client	proof	kani	rules::web::proofs::admit_game_requires_our_origin_and_mode_credentials	proved	linux
 client	proof	kani	rules::web::proofs::admitting_a_game_without_origin_is_noticed	refuted	linux
