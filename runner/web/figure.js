@@ -22,6 +22,26 @@ const jade = 0x45dec2,
   dark = 0x201b2a;
 const tau = 2 * Math.PI;
 
+// Twelve seconds, shared by the miniature in the room and the portrait.
+// The pose depends only on the clock, so a change of gear can join it at
+// any point. Three breaths, two glances, a blink before each glance.
+const phase = seconds => (seconds % 12) * tau / 12;
+
+function breathe(seconds) {
+  const a = phase(seconds), lift = Math.sin(3 * a);
+  return { y: 0.018 * lift, pitch: -0.02 * lift, yaw: 0.033 * Math.sin(a), roll: 0.01 * Math.sin(2 * a) };
+}
+
+function look(seconds) {
+  const a = phase(seconds), turn = Math.sin(a) ** 5;
+  return { yaw: 0.218 * turn, roll: -0.028 * turn, pitch: 0.038 * turn * turn + 0.022 * Math.sin(3 * a - 0.6) };
+}
+
+function blink(seconds) {
+  const open = Math.min(1, Math.abs(seconds % 6 - 1.5) / 0.15);
+  return { sy: 0.09 + 0.91 * open * open * (3 - 2 * open) };
+}
+
 function material(name, fallback) {
   if (/gold|sun|yellow|brass/i.test(name)) return gold;
   if (/copper|bronze|dwarv/i.test(name)) return copper;
@@ -70,9 +90,7 @@ function cloak(m, colour) {
     }
 }
 
-function torso(m, gear) {
-  if (gear.cloak) cloak(m, material(gear.cloak, 0x205975));
-  else m.stone(0, 0.62, -0.19, 0.34, 0.42, 0.22, fold);
+function legs(m, gear) {
   for (const s of [-1, 1]) {
     const x = s * 0.146,
       z = s * 0.045;
@@ -89,6 +107,15 @@ function torso(m, gear) {
   }
   m.round(0, 0.373, 0, 0.296, 0.2, 0.25, gear.body ? iron : wool, 10);
   m.round(0, 0.372, 0, 0.297, 0.284, 0.036, gear.body ? gold : fold, 10);
+}
+
+function torso(m, gear) {
+  if (gear.cloak) {
+    m.animate([0, 0.91, -0.213], t => ({
+      pitch: 0.054 + 0.046 * Math.sin(4 * phase(t)),
+      roll: 0.042 * Math.sin(2 * phase(t) - 0.7),
+    }), () => cloak(m, material(gear.cloak, 0x205975)));
+  } else m.stone(0, 0.62, -0.19, 0.34, 0.42, 0.22, fold);
   const armour = gear.body ? material(gear.body, steel) : 0x70435b;
   m.round(0, 0.566, 0, 0.208, 0.301, 0.36, armour, 10);
   if (gear.body) {
@@ -126,7 +153,9 @@ function head(m, headgear, blind) {
   m.stone(0, 1.25, 0.155, 0.299, 0.318, 0.232, cap ? paint : fold, 10);
   m.stone(0, 1.224, 0.224, 0.26, 0.266, 0.179, dark, 10);
   if (blind) m.box(0, 1.208, 0.38, 0.47, 0.096, 0.07, 0x643a6a);
-  else for (const s of [-1, 1]) m.stone(s * 0.094, 1.263, 0.391, 0.033, 0.052, 0.025, amber, 6);
+  else m.animate([0, 1.263, 0.391], blink, () => {
+    for (const s of [-1, 1]) m.stone(s * 0.094, 1.263, 0.391, 0.033, 0.052, 0.025, amber, 6);
+  });
   if (!cap) {
     m.round(0, 1.426, 0, 0.304, 0.205, 0.151, scarlet, 10);
     m.stone(0, 1.55, -0.08, 0.211, 0.137, 0.23, scarlet);
@@ -294,28 +323,37 @@ function held(m, name, side) {
   }
 }
 
+function arm(m, gear, s, shoulder) {
+  const x = s * 0.393,
+    elbow = [s * 0.397, 0.631, 0.047];
+  m.beam(shoulder, elbow, 0.106, gear.arms ? material(gear.arms, steel) : fold, 8);
+  m.stone(...elbow, 0.109, 0.113, 0.123, gear.arms ? iron : wool);
+  m.beam(elbow, [x, 0.732, 0.255], 0.092, gear.arms ? steel : wool, 7);
+  const wrist = s < 0 ? gear.rightWrist : gear.leftWrist;
+  if (wrist) m.beam([x, 0.674, 0.158], [x, 0.701, 0.207], 0.115, material(wrist, gold), 8);
+  m.stone(x, 0.718, 0.264, 0.112, 0.112, 0.103, gear.hands ? material(gear.hands, iron) : leather);
+  const ring = s < 0 ? gear.rightRing : gear.leftRing;
+  if (ring) m.stone(x, 0.741, 0.366, 0.031, 0.032, 0.021, material(ring, gold), 6);
+}
+
 function arms(m, gear) {
+  const grip = gear.shield && !gear.weapon ? -1 : 1;
+  const light = !gear.weapon && (!gear.held || grip > 0) ? -1 : !gear.shield && !gear.held ? 1 : 0;
+  // Each shoulder carries the whole arm and everything in its hand.
   for (const s of [-1, 1]) {
-    const x = s * 0.393,
-      elbow = [s * 0.397, 0.631, 0.047];
-    m.beam([s * 0.246, 0.907, 0], elbow, 0.106, gear.arms ? material(gear.arms, steel) : fold, 8);
-    m.stone(...elbow, 0.109, 0.113, 0.123, gear.arms ? iron : wool);
-    m.beam(elbow, [x, 0.732, 0.255], 0.092, gear.arms ? steel : wool, 7);
-    const wrist = s < 0 ? gear.rightWrist : gear.leftWrist;
-    if (wrist) m.beam([x, 0.674, 0.158], [x, 0.701, 0.207], 0.115, material(wrist, gold), 8);
-    m.stone(x, 0.718, 0.264, 0.112, 0.112, 0.103, gear.hands ? material(gear.hands, iron) : leather);
-    const ring = s < 0 ? gear.rightRing : gear.leftRing;
-    if (ring) m.stone(x, 0.741, 0.366, 0.031, 0.032, 0.021, material(ring, gold), 6);
+    const shoulder = [s * 0.246, 0.907, 0];
+    m.animate(shoulder, t => ({
+      pitch: 0.036 * Math.sin(3 * phase(t) - 0.32) + s * 0.015 * Math.sin(2 * phase(t)),
+      roll: s * 0.018 * Math.sin(3 * phase(t)),
+    }), () => {
+      arm(m, gear, s, shoulder);
+      if (gear.weapon && s < 0) m.at(-0.412, 0.718, 0.287, 0, () => weapon(m, gear.weapon, gear.loaded));
+      if (gear.shield && s > 0) m.at(0.487, 0.687, 0.38, -0.35, () => shield(m, gear.shield));
+      if (gear.held && grip === s) m.at(0.411 * s, 0.718, 0.291, 0, () => held(m, gear.held, s));
+      if (gear.light && light === s) lantern(m, s * 0.41, 0.815, 0.271);
+    });
   }
-  if (gear.weapon) m.at(-0.412, 0.718, 0.287, 0, () => weapon(m, gear.weapon, gear.loaded));
-  if (gear.shield) m.at(0.487, 0.687, 0.38, -0.35, () => shield(m, gear.shield));
-  const side = gear.shield && !gear.weapon ? -1 : 1;
-  if (gear.held) m.at(0.411 * side, 0.718, 0.291, 0, () => held(m, gear.held, side));
-  if (gear.light) {
-    if (!gear.weapon && (!gear.held || side > 0)) lantern(m, -0.41, 0.815, 0.271);
-    else if (!gear.shield && !gear.held) lantern(m, 0.41, 0.815, 0.271);
-    else lantern(m, 0.239, 0.354, 0.238);
-  }
+  if (gear.light && !light) lantern(m, 0.239, 0.354, 0.238);
   if (gear.loaded && !bow.test(gear.weapon)) {
     m.beam([0.184, 0.47, -0.289], [0.314, 1.129, -0.331], 0.091, leather);
     for (let i = 0; i < 3; i++) m.beam([0.253, 1.06, -0.329], [0.369 + i * 0.073, 1.311, -0.349], 0.021, linen);
@@ -435,10 +473,13 @@ export function traveler(m, base, appearance, grand = false) {
   m.at(0, base, 0, grand ? 0 : -0.37, () => {
     pedestal(m, grand);
     m.at(0, 0.186, 0, 0, () => {
-      torso(m, gear);
-      head(m, gear.head, layers.some(layer => layer.id === 'blind'));
-      arms(m, gear);
-      for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
+      legs(m, gear);
+      m.animate([0, 0.56, 0], breathe, () => {
+        torso(m, gear);
+        m.animate([0, 1.02, 0.07], look, () => head(m, gear.head, layers.some(layer => layer.id === 'blind')));
+        arms(m, gear);
+        for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
+      });
       const ring = layers.filter(layer => segments[layer.id]);
       if (ring.length) auras(m, ring);
     });
