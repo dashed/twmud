@@ -1,4 +1,4 @@
-//! Drive gestures, walks and visits in the real browser modules with Node.
+//! Drive gestures, motion, walks and visits in the real browser modules with Node.
 
 use std::process::Command;
 
@@ -17,6 +17,18 @@ fn only_a_press_activates_a_room() {
             differs("page_ignores_release_motion", "Gesture::release", &["sent"]),
             differs("page_leaks_inspection", "Gesture::clear", &["waiting"]),
             differs("page_ignores_focus", "Gesture::focus", &["held"]),
+        ]);
+}
+
+#[test]
+fn only_live_scenes_animate() {
+    const DRIVER: &str = "runner/tests/motion-driver.mjs";
+    spock_test("spec/motion.spock")
+        .driver(DRIVER, repo().join(DRIVER))
+        .gives(&[
+            agrees("page_motion"),
+            differs("page_keeps_job_after_clear", "Motion::clear", &["pending"]),
+            differs("page_keeps_polling", "Motion::paint", &["pending"]),
         ]);
 }
 

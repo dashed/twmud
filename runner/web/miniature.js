@@ -1,11 +1,11 @@
-// One camera per canvas. No animation clock. Movement is direct manipulation,
-// with a cheaper frame during a gesture and a sharp one when it finishes.
+// Direct manipulation can preempt animation. Both render the same model.
+import { Motion } from './motion.js';
 import { gestures, navigation } from './gestures.js';
 
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
-export function resolution(w, h, deviceScale, moving) {
-  const budget = moving ? 180000 : 1350000;
+export function resolution(w, h, deviceScale, moving, animated = false) {
+  const budget = moving ? 180000 : animated ? 430000 : 1350000;
   const scale = Math.min(moving ? 1 : Math.max(1.75, deviceScale), Math.sqrt(budget / (w * h)), 2560 / Math.max(w, h));
   return { width: Math.max(1, Math.floor(w * scale)), height: Math.max(1, Math.floor(h * scale)) };
 }
@@ -13,6 +13,7 @@ export function resolution(w, h, deviceScale, moving) {
 export class Miniature {
   constructor(canvas, { yaw, tilt, onTurn = () => {} }) {
     this.canvas = canvas;
+    this.motion = new Motion(seconds => this.#paint(seconds));
     this.context = canvas.getContext('2d');
     this.initial = { yaw, tilt, zoom: 1 };
     this.onTurn = onTurn;
@@ -60,19 +61,20 @@ export class Miniature {
 
   // A repeated room report or a new note shouldn't rebuild a scene.
   show(plan, build) {
+    if (!this.context) return;
     const key = JSON.stringify(plan);
     if (this.sceneKey === key) return;
     this.sceneKey = key;
     this.build = () => build(plan);
     this.model = null;
-    this.redraw();
+    this.moving = false;
+    this.motion.show();
   }
 
   clear() {
     this.build = this.model = this.frame = this.sceneKey = null;
     clearTimeout(this.timer);
-    cancelAnimationFrame(this.pending);
-    this.pending = null;
+    this.motion.clear();
     this.cancelGesture();
     this.canvas.width = this.canvas.height = 0;
     this.reset();
@@ -81,21 +83,26 @@ export class Miniature {
   redraw(moving = false) {
     if (!this.build || !this.context) return;
     this.moving = moving;
-    if (this.pending !== null) return;
-    this.pending = requestAnimationFrame(() => {
-      this.pending = null;
-      const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-      if (!w || !h) return;
-      const { width, height } = resolution(w, h, window.devicePixelRatio, this.moving);
-      if (width !== this.frame?.width || height !== this.frame.height) {
-        this.canvas.width = width;
-        this.canvas.height = height;
-        this.frame = this.context.createImageData(width, height);
-      }
-      this.model ??= this.build();
-      this.model.draw(this.frame, this.camera);
-      this.context.putImageData(this.frame, 0, 0);
+    this.motion.redraw();
+  }
+
+  #paint(seconds) {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    if (!w || !h || !this.context) return false;
+    this.model ??= this.build();
+    const live = seconds !== null && this.model.animated;
+    const { width, height } = resolution(w, h, window.devicePixelRatio, this.moving, live);
+    if (width !== this.frame?.width || height !== this.frame.height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+      this.frame = this.context.createImageData(width, height);
+    }
+    this.model.draw(this.frame, this.camera, seconds);
+    this.context.putImageData(this.frame, 0, 0);
+    if (this.reported !== this.camera) {
+      this.reported = this.camera;
       this.onTurn(this.camera);
-    });
+    }
+    return live;
   }
 }
