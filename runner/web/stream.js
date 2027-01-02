@@ -140,8 +140,11 @@ export function gameStream(key) {
     if (key) headers['X-Tw-Key'] = key;
     if (ticket) headers['X-Tw-Session'] = ticket.session;
     headers['X-Tw-Turn'] = String(link.turn);
+    // A no-referrer document can otherwise send Origin: null on a
+    // same-origin POST. Keep the explicit origin check on every request.
     return fetch(path, {
-      method: 'POST', mode: 'same-origin', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+      method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+      referrerPolicy: 'same-origin', redirect: 'error', cache: 'no-store',
       signal: link.abort.signal, headers, body,
     });
   }
@@ -230,7 +233,7 @@ export function gameStream(key) {
     try {
       const headers = { Accept: 'text/event-stream' };
       if (cursor > 0) headers['Last-Event-ID'] = String(cursor);
-      const response = await post(link, '/events', headers);
+      const response = await post(link, '/events', headers, '');
       if (state !== link) return;
       if (response.status !== 200) return failed(link, response.status);
       if (!response.body || !/^text\/event-stream(?:;|$)/i.test(response.headers.get('Content-Type')))

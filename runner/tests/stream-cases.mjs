@@ -76,6 +76,8 @@ test('stream reads fragmented UTF-8, ends once and ignores an inherited game on 
   await flush();
   const [first] = requests;
   assert.equal(first.path, '/events');
+  assert.equal(first.body, '', 'empty POST is explicitly framed');
+  assert.deepEqual([first.mode, first.referrerPolicy], ['same-origin', 'same-origin']);
   assert.deepEqual([first.method, first.credentials, first.cache, first.redirect], ['POST', 'same-origin', 'no-store', 'error']);
   assert.equal(first.headers['X-Tw-Key'], 'a'.repeat(64));
   assert.equal(first.headers['X-Tw-Turn'], '1');
@@ -131,7 +133,7 @@ test('one ordered command at a time, no resend or stale completion on a new turn
   assert.deepEqual(current(), { ...ticket, turn: 2 });
   assert.equal(values.size, 1);
   socket.send('Lnew');
-  assert.deepEqual(requests.map(r => r.body), [undefined, 'Lone', 'Ltwo', undefined, 'Lnew']);
+  assert.deepEqual(requests.map(r => r.body), ['', 'Lone', 'Ltwo', '', 'Lnew']);
   assert.equal(requests[4].headers['X-Tw-Turn'], '2');
   assert.equal(requests[4].headers['X-Tw-Ordinal'], '1');
   requests[4].answer(204);
