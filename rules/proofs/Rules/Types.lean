@@ -441,6 +441,14 @@ structure effects.Effects (W : Type _) where
   by_hand : effects.change.Flags
   held_down : effects.change.Flags
 
+/-- [rules::effects::Listing]
+
+    Visibility: public -/
+structure effects.Listing (W : Type _) where
+  effects : effects.Effects W
+  next : Std.Usize
+  previous : Std.I16
+
 /-- [rules::effects::Over]
 
     Visibility: public -/

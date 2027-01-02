@@ -133,6 +133,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `return-from-at` | The `at` and `mpat` commands cannot call `come_into` directly. Both ask `movement::visit` to carry out the command and return whoever stayed there (B7) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 | `visible-equipment` | The passive display cannot read worn items or raw effects directly. The equipment command and the panel share the visibility and shapeshifter checks. Live tests cover a hidden item that affects its wearer in both sets of flags. |
+| `visible-effects` | The command and the character panel share one reading of the effects. Each reading starts with a fresh `rules::effects::Listing` for one body. |
 | `outdoor-weather` | Weather reports, terrain, the map, announcements, spells, disasters and lightning ask `World::outdoors` about the character’s current room. The map and the commands share `Sector::terrain` and `Report::condition` for the ground and the seasonal weather. Someone with no room hears indoor announcements. Lightning also checks the sector. |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |

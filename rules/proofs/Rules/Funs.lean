@@ -5568,6 +5568,60 @@ def effects.Effects.Insts.CoreFmtDebug {W : Type _} (corefmtDebugInst :
     coremarkerCopyInst
 }
 
+/-- [rules::effects::{rules::effects::Listing<'_0, W>}::take]: loop body 0:
+
+    Visibility: public -/
+@[rust_loop_body]
+def effects.Listing.take_loop.body
+  {W : Type _} (e : effects.Effects W) (i : Std.I16) (i1 : Std.Usize) :
+  Result (ControlFlow Std.Usize ((Option Std.I16) × (alloc.vec.Vec
+    (effects.EffectId × (effects.lasting.Effect W))) × Std.U64 ×
+    effects.change.Flags × effects.change.Flags × Std.Usize × Std.I16))
+  := do
+  let i2 := alloc.vec.Vec.len e.list
+  if i1 < i2
+  then
+    let (_, e1) ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice
+        (effects.EffectId × (effects.lasting.Effect W))) e.list i1
+    let i3 ← i1 + 1#usize
+    if e1.of != i
+    then
+      ok (done (some e1.of, e.list, e.came, e.by_hand, e.held_down, i3, e1.of))
+    else ok (cont i3)
+  else ok (done (none, e.list, e.came, e.by_hand, e.held_down, i1, i))
+
+/-- [rules::effects::{rules::effects::Listing<'_0, W>}::take]: loop 0:
+
+    Visibility: public -/
+@[rust_loop]
+def effects.Listing.take_loop
+  {W : Type _} (e : effects.Effects W) (i : Std.Usize) (i1 : Std.I16) :
+  Result ((Option Std.I16) × (alloc.vec.Vec (effects.EffectId ×
+    (effects.lasting.Effect W))) × Std.U64 × effects.change.Flags ×
+    effects.change.Flags × Std.Usize × Std.I16)
+  := do
+  loop
+    (fun i2 => effects.Listing.take_loop.body e i1 i2)
+    i
+
+/-- [rules::effects::{rules::effects::Listing<'_0, W>}::take]:
+
+    Visibility: public -/
+def effects.Listing.take
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Listing W) :
+  Result ((Option Std.I16) × (effects.Listing W))
+  := do
+  let (o, v, i, f, f1, i1, i2) ←
+    effects.Listing.take_loop self.effects self.next self.previous
+  ok (o,
+    {
+      effects := { list := v, came := i, by_hand := f, held_down := f1 },
+      next := i1,
+      previous := i2
+    })
+
 /-- [rules::effects::{impl core::clone::Clone for rules::effects::Over<W>}::clone]:
 
     Visibility: public -/
@@ -5658,6 +5712,16 @@ def effects.Effects.impl.list
   Result (Slice (effects.EffectId × (effects.lasting.Effect W)))
   := do
   ok (alloc.vec.Vec.deref self.list)
+
+/-- [rules::effects::{rules::effects::Effects<W>}::listing]:
+
+    Visibility: public -/
+def effects.Effects.listing
+  {W : Type _} (coremarkerCopyInst : core.marker.Copy W)
+  (self : effects.Effects W) :
+  Result (effects.Listing W)
+  := do
+  ok { effects := self, next := 0#usize, previous := 0#i16 }
 
 /-- [rules::effects::{rules::effects::Effects<W>}::place]: loop body 0:
  -/

@@ -1,0 +1,10 @@
+% The text command and the character panel must ask the same question about each run.
+% The run boundary is the one in rules::effects::Listing, checked on the translated Rust.
+report(F) :- symbol(F, function, "listed"), within(F, "game::oneself"), runs(F, _).
+needs(F, "listing") :- report(F).
+needs(F, "take") :- report(F).
+needs(F, "listed") :- symbol(F, function, "affects_for"), within(F, "game::oneself"), runs(F, _).
+needs(F, "listed") :- symbol(F, function, "names"), within(F, "game::oneself::Affects"), runs(F, _).
+bad(F, File, Line) :- needs(F, Name), defined_at(F, File, Line), !rust:method_call(F, Name, _, _).
+bad(F, File, Line) :- report(F), rust:method_call(F, "list", File, Line).
+bad(F, File, Line)

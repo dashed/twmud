@@ -74,11 +74,8 @@ pub(crate) struct Affects<'a> {
 
 impl Affects<'_> {
     fn listed(&self) -> impl Iterator<Item = i16> {
-        let mut before = 0;
-        self.effects.list().iter().filter_map(move |(_, effect)| {
-            let previous = std::mem::replace(&mut before, effect.of);
-            (previous != effect.of).then_some(effect.of)
-        })
+        let mut listing = self.effects.listing();
+        std::iter::from_fn(move || listing.take())
     }
 
     pub fn names(&self) -> impl Iterator<Item = String> {
