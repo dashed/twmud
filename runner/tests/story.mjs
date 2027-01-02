@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createInterface } from 'node:readline';
 import { Panels, describeRoom, enter, meters } from '../web/panels.js';
+import { effectNames, readAppearance } from '../web/appearance.js';
 import { parse } from '../web/text.js';
 import { Atlas, Memory } from '../web/map.js';
 import { Trail } from '../web/walk.js';
@@ -82,6 +83,11 @@ const display = {
   died(num) {
     atlas.died(num);
     note('died', num);
+  },
+  appearance(data) {
+    const report = readAppearance(data);
+    assert.ok(report, 'the page must accept every appearance sent by the game');
+    seen.push({ kind: 'appearance', gear: report.gear, effects: effectNames(report), more: report.more });
   },
   vitals(v) {
     for (const key of ['hp', 'mana', 'move']) {

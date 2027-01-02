@@ -149,6 +149,7 @@ pub(super) fn check(name: &str, there: &[Value], events: &[Value]) {
     let names = of("character").map(|v| v["name"].as_str().unwrap());
     let dies = matches!(name, "deaths" | "daylight");
     assert!(names.eq(std::iter::repeat_n(want, 1 + usize::from(dies))));
+    assert!(of("appearance").count() >= of("character").count());
     assert!(of("vitals").count() > 1);
     assert_eq!(of("died").count(), usize::from(dies));
     if dies {
