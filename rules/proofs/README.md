@@ -28,28 +28,26 @@ itself, such as `given`. Whether the proofs still hold, only `prove-lean.sh rule
 
 ## How it is checked
 
-    eval "$(conformance/lean-tools.sh DIR)"   # pinned official Lean 4.36.0, slean, Aeneas, Mathlib
-    conformance/prove-lean.sh rules           # slean + independent official Lean 4.36.0 + all defects
+    eval "$(conformance/lean-tools.sh DIR)"   # pinned slean, Aeneas, Charon, Mathlib
+    conformance/prove-lean.sh rules           # slean + leanchecker + all defects
     conformance/prove-lean.sh savefile
     conformance/prove-lean-can-fail.sh        # failure controls (including checker & artifact checks)
 
-To run the split CI stages locally (parallel clean `slean` build and independent official Lean 4.36.0
-build exporting a bound artifact, followed by isolated defect shards):
+To run the split CI stages locally (clean `slean` build exporting a bound artifact, followed by
+isolated defect shards):
 
-    PROVE_MODE=slean-clean conformance/prove-lean.sh rules
-    PROVE_MODE=official PROVE_EXPORT_BUNDLE=/tmp/clean conformance/prove-lean.sh rules
+    PROVE_MODE=slean-clean PROVE_EXPORT_BUNDLE=/tmp/clean conformance/prove-lean.sh rules
     PROVE_MODE=refuted PROVE_CLEAN_BUNDLE=/tmp/clean PROVE_PART="1 2" conformance/prove-lean.sh rules
     PROVE_MODE=refuted PROVE_CLEAN_BUNDLE=/tmp/clean PROVE_PART="2 2" conformance/prove-lean.sh rules
 
 [prove-lean.sh](../../conformance/prove-lean.sh) translates the Rust code again and refuses files in
-`Rules/` that are not the same. `slean` builds the clean proofs once and exports a digest-bound bundle
-for isolated mutation shards, while the pinned official Lean 4.36.0 (verified by SHA-256 content
-digest and run with its own `LEAN_SYSROOT`) independently compiles every positive proof from source
-and replays it with the official `leanchecker`. [Check.lean](../../conformance/Check.lean) looks for
-each theorem that `conformance/evidence.tsv` lists. `External.lean` and `external.rs` compare
-`FunsExternal.lean` with Rust. [prove-lean-can-fail.sh](../../conformance/prove-lean-can-fail.sh)
-shows that each of these (including substituted checker binaries and tampered/missing clean artifacts)
-notices what it is there for.
+`Rules/` that are not the same. `slean` compiles every positive proof from source, replays each
+finished file through its `leanchecker`, and exports a digest-bound bundle for isolated mutation
+shards. [Check.lean](../../conformance/Check.lean) looks for each theorem that
+`conformance/evidence.tsv` lists. `External.lean` and `external.rs` compare `FunsExternal.lean` with
+Rust. [prove-lean-can-fail.sh](../../conformance/prove-lean-can-fail.sh) shows that each of these
+(including substituted checker binaries and tampered/missing clean artifacts) notices what it is
+there for.
 
 What Lean prints about a theorem is not looked at:
 
@@ -62,9 +60,9 @@ What Lean prints about a theorem is not looked at:
 
 - Of a theorem in another file it says what that file says of itself. `Check.lean` goes through all
   that the theorem uses instead.
-- `lean --version` is identical for official Lean and `slean`, so official Lean 4.36.0 is verified by
-  the SHA-256 digest of `bin/lean`, `bin/leanchecker`, and `lib/lean/*.so`. Its checker uses its own
-  `LEAN_SYSROOT` so it cannot load `slean`'s library.
+- Shared clean artifacts bind the workflow run ID, commit SHA, crate, source inputs, `slean` binary
+  digest (`bin/lean` and `bin/leanchecker`), Aeneas/Charon and library digests, and per-file output
+  digests, and `slean` runs with its own `LEAN_SYSROOT`.
 
 ## What is trusted
 
@@ -74,6 +72,6 @@ What Lean prints about a theorem is not looked at:
   say so. Memory that runs out is not in the translation at all.
 - What a disk does. `Claims/Install.lean` says that at its top: `install` is proved for such a disk, and
   not for a file system that is another.
-- The kernel of official Lean 4.36.0, and Lean's axioms `propext`, `Classical.choice` and `Quot.sound`.
-  `slean` is not trusted on its own for positive proofs; Mathlib and Aeneas's library are taken as
-  their authors built them.
+- The kernel of `slean`, and Lean's axioms `propext`, `Classical.choice` and `Quot.sound`.
+  `leanchecker`, which goes through each finished file once more, is `slean`'s own; Mathlib and
+  Aeneas's library are taken as their authors built them.

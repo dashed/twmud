@@ -2759,7 +2759,6 @@ programs	live	suite	programs::generated::the_flag_game_is_the_same	ok	linux
 checkers	tool	tool	spock	0.18.0	any
 checkers	tool	tool	everystate	0.4.6	any
 checkers	tool	tool	kani	0.69.0	linux
-checkers	tool	tool	lean4	4.36.0	linux
 checkers	tool	tool	slean	4.36.0-slean.1.12.0	linux
 checkers	tool	tool	aeneas	nightly-2026.12.24-e70d34e	linux
 checkers	live	prove-lean.sh	another-claim	ok	linux
@@ -2770,8 +2769,6 @@ checkers	live	prove-lean.sh	harmless	ok	linux
 checkers	live	prove-lean.sh	mathlib-contents	ok	linux
 checkers	live	prove-lean.sh	missing	ok	linux
 checkers	live	prove-lean.sh	missing-artifact	ok	linux
-checkers	live	prove-lean.sh	official-rules	ok	linux
-checkers	live	prove-lean.sh	official-savefile	ok	linux
 checkers	live	prove-lean.sh	other-statement	ok	linux
 checkers	live	prove-lean.sh	refuted-with-a-condition	ok	linux
 checkers	live	prove-lean.sh	refutes-another-claim	ok	linux

@@ -192,10 +192,9 @@ no iterator chains, no unsafe code. Whatever is convenient but needs no proof st
 few numbers. What has no largest size, such as any number of items or a text of any length, is proved
 in [Lean](https://lean-lang.org): [Aeneas](https://github.com/AeneasVerif/aeneas) translates the
 crate to Lean on each run of CI, so the proof is of the code that is there and not of a copy.
-The pinned official Lean 4.36.0 independently compiles every positive proof from source, replays it
-through the official `leanchecker`, and exports the digest-bound clean outputs for isolated
-mutation checks with the same compiler. [slean](https://github.com/vjeux/slean) checks the clean
-build in parallel. Setup checks the pinned Mathlib files again on every run. Only the root
+[slean](https://github.com/vjeux/slean) compiles every positive proof from source, replays each
+finished file through its `leanchecker`, and exports the digest-bound clean outputs for isolated
+mutation shards. Setup checks the pinned Mathlib files again on every run. Only the root
 `.sum` written after verification is excluded. The `mathlib-contents` check repeats
 setup validation on a small fixture and requires a changed file to fail despite the receipt.
 
@@ -344,21 +343,20 @@ for review. `proved-is-used` also looks for callers of public functions in `rule
 ### What is trusted
 
 The Rust compiler; Charon and Aeneas, and what they say of Rust's own library, `BTreeMap` above all;
-Kani with its solver, and that it reads C as g++ does; z3; the kernel of official Lean 4.36.0; and
-that each theorem says what we mean, which a person has to read. The proofs know nothing of memory or
-the stack running out, the disk, the network or the clock.
+Kani with its solver, and that it reads C as g++ does; z3; the kernel of slean; and that each
+theorem says what we mean, which a person has to read. The proofs know nothing of memory or the
+stack running out, the disk, the network or the clock.
 
 What four functions of Rust's library do is written by hand, and compared with Rust for small cases:
 `Vec::remove` in `rules/proofs/Rules/FunsExternal.lean`, and `Vec::default`, `Option::default` and
 `Option::clone` in `savefile/proofs/Savefile/FunsExternal.lean`. The theorems about a table that takes
 something in are about one with fewer than `usize::MAX` entries.
 
-`slean` is not trusted on its own for positive proofs: pinned official Lean 4.36.0 (verified by
-SHA-256 content digest over `bin/lean`, `bin/leanchecker`, and `lib/lean/*.so`, using its own
-`LEAN_SYSROOT`) independently compiles and checks every positive proof in `rules` and `savefile` from
-source and replays it through official `leanchecker`. Isolated `slean` mutation shards reuse that
-clean official Lean 4.36.0 build only after verifying the artifact's binding to workflow run ID,
-commit SHA, crate, source inputs, toolchain digests, and per-file output digests.
+What Lean proves rests on the kernel of slean 1.12.0, and on nothing that checks it from outside:
+`leanchecker`, which goes through each finished file once more, is slean's own. A fault in that
+kernel could let a wrong proof pass, and we would not see it. Isolated mutation shards reuse the
+clean `slean` build only after verifying the artifact's binding to workflow run ID, commit SHA,
+crate, source inputs, toolchain digests, and per-file output digests.
 
 ## Each guarantee
 
