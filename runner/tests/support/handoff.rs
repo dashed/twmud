@@ -177,12 +177,11 @@ fn carried(bytes: Vec<u8>, greeting: &str) {
 #[test]
 #[ignore = "builds and runs both real servers: cargo test -p tw --test gmcp -- --ignored"]
 fn the_same_player_returns_across_both_servers() {
-    // Port 3 is free. Only macOS uses 6 and 7 for the replay of a refusal.
-    let mut runtime = Runtime::new("handoff", port(6));
+    let mut runtime = Runtime::new("handoff");
     let cpp = Path::new(env!("CARGO_MANIFEST_DIR")).join("../build/normal/thievesworld");
     let rust = game_binary();
     assert!(rust.ends_with("server"));
-    let web = Web::start(port(3), runtime.port);
+    let web = Web::start(&runtime);
     let mut previous: Option<[Vec<u8>; 2]> = None;
     let mut greeting = "Well met";
     for (round, binary) in [&cpp, &rust, &cpp, &rust].into_iter().enumerate() {

@@ -7,7 +7,7 @@
 //! cargo test -p tw --test gmcp -- --ignored
 //! ```
 //!
-//! They listen on 6570 to 6583, or from `TW_GMCP_PORT` on (each game on two ports: its own
+//! They listen on 6570 to 6594, or from `TW_GMCP_PORT` on (each game on two ports: its own
 //! and the next one, for `whod`). Their characters are new ones.
 
 #[path = "support/fresh_world.rs"]
@@ -23,7 +23,8 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -40,9 +41,16 @@ const GOD: &str = "Gmwatcher";
 const MORTAL: &str = "Gmwalker";
 const SUPPORTS: &str = r#"Core.Supports.Set ["Char 1","Room 1"]"#;
 
-fn port(offset: u16) -> u16 {
-    let base = std::env::var("TW_GMCP_PORT").map_or(6570, |p| p.parse().unwrap());
-    base + offset
+/// Give each server its own listeners for the whole run. Waiting for another
+/// world's walk to finish counts against the minute allowed for our own.
+fn ports(count: u32) -> u16 {
+    static NEXT: LazyLock<AtomicU32> = LazyLock::new(|| {
+        let base: u16 = std::env::var("TW_GMCP_PORT").map_or(6570, |p| p.parse().unwrap());
+        AtomicU32::new(base.into())
+    });
+    let first = NEXT.fetch_add(count, Ordering::Relaxed);
+    assert!(first + count <= 65536, "not enough ports from TW_GMCP_PORT");
+    first as u16
 }
 
 fn tw() -> Command {
@@ -61,14 +69,14 @@ struct Runtime {
 }
 
 impl Runtime {
-    fn new(name: &str, port: u16) -> Runtime {
+    fn new(name: &str) -> Runtime {
         let tmp = std::env::temp_dir().join(format!("tw-gmcp-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
         let runtime = Runtime {
             binary: None,
             tmp,
-            port,
+            port: ports(2), // game and whod
         };
         fresh_world::create(&runtime.dir().join("lib"));
         runtime
@@ -404,10 +412,11 @@ struct Web {
 }
 
 impl Web {
-    fn start(port: u16, game_port: u16) -> Web {
+    fn start(game: &Runtime) -> Web {
+        let port = ports(1);
         let mut child = tw()
             .args(["web", "--port", &port.to_string(), "--game-port"])
-            .arg(game_port.to_string())
+            .arg(game.port.to_string())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -511,19 +520,11 @@ fn game_binary() -> PathBuf {
     GAME.get_or_init(|| program::build("server")).clone()
 }
 
-// Use the same three listeners in turn, in independent worlds.
-fn walk_ports() -> std::sync::MutexGuard<'static, ()> {
-    static WALK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    WALK.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 #[test]
 #[ignore = "builds and runs both real servers: cargo test -p tw --test gmcp -- --ignored"]
 fn worn_effects_and_hidden_items_follow_the_equipment_command() {
-    let _turn = walk_ports();
     for (name, binary) in [("gear-cpp", None), ("gear-rust", Some(game_binary()))] {
-        let mut runtime = Runtime::new(name, port(0));
+        let mut runtime = Runtime::new(name);
         runtime.binary = binary;
         // Give the starting helmet BLIND and HASTE in just this copy
         // of the world. The effects come from different sets of flags.
@@ -567,9 +568,8 @@ fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
 
     const MANY: &str = "Gmcrowded";
     const LINES: usize = 161;
-    let _turn = walk_ports();
     let check = |name: &str, binary| {
-        let mut runtime = Runtime::new(name, port(0));
+        let mut runtime = Runtime::new(name);
         runtime.binary = binary;
         let first = runtime.serve(&["--no-passwords"]);
         for name in [MORTAL, MANY] {
@@ -690,11 +690,10 @@ fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
 }
 
 fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
-    let _turn = walk_ports();
-    let mut runtime = Runtime::new(name, port(0));
+    let mut runtime = Runtime::new(name);
     runtime.binary = binary;
     let _server = runtime.with_god();
-    let web = Web::start(port(2), runtime.port);
+    let web = Web::start(&runtime);
     let mut god = Telnet::connect(runtime.port, false);
     god.log_in(GOD);
 
@@ -791,7 +790,7 @@ fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
 #[test]
 #[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
 fn what_the_game_hides_from_a_mortal_is_not_sent() {
-    let runtime = Runtime::new("hidden", port(4));
+    let runtime = Runtime::new("hidden");
     let _server = runtime.with_god();
     let mut god = Telnet::connect(runtime.port, true);
     god.log_in(GOD);
@@ -926,7 +925,7 @@ fn a_death_is_told_with_its_room() {
     const PORTAL: i64 = 3001;
     // One of the world's two death traps. No exit leads there, so the test digs one.
     const TRAP: i64 = 2634;
-    let runtime = Runtime::new("death", port(12));
+    let runtime = Runtime::new("death");
     let _server = runtime.with_god_in(|world| {
         let find = |text: &str, from: usize| {
             from + world[from..]
@@ -1003,7 +1002,7 @@ fn a_death_is_told_with_its_room() {
 #[test]
 #[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
 fn telnet_commands_in_odd_places_are_taken_out_of_what_is_typed() {
-    let runtime = Runtime::new("input", port(8));
+    let runtime = Runtime::new("input");
     let _server = runtime.serve(&["--no-passwords"]);
     let mut player = Telnet::connect(runtime.port, false);
     player.create("Gmodd");
@@ -1046,7 +1045,7 @@ fn telnet_commands_in_odd_places_are_taken_out_of_what_is_typed() {
 #[test]
 #[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
 fn endless_telnet_commands_do_not_hold_up_the_others() {
-    let runtime = Runtime::new("flood", port(10));
+    let runtime = Runtime::new("flood");
     let _server = runtime.serve(&["--no-passwords"]);
     let mut player = Telnet::connect(runtime.port, false);
     player.create("Gmpatient");
@@ -1150,7 +1149,7 @@ mod refused {
     #[test]
     #[ignore = "builds and runs the real server: cargo test -p tw --test gmcp -- --ignored"]
     fn a_client_that_refuses_gmcp_gets_what_it_got_before() {
-        let runtime = Runtime::new("refused", port(6));
+        let runtime = Runtime::new("refused");
         let server = runtime.serve(&["--record"]);
         let mut player = Telnet::connect(runtime.port, false);
         player.create("Gmrefuser");
