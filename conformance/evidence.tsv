@@ -2437,6 +2437,14 @@ client	live	web	the_page_learns_when_nothing_is_listening	ok	any
 client	live	stream_lease	a_refresh_takes_over_once_and_starts_its_own_sequence	ok	any
 client	live	stream_lease	a_detached_game_resumes_only_before_its_deadline	ok	any
 client	live	stream_lease	a_finished_game_cannot_have_another_writer	ok	any
+client	model	spec/stream.spock	stream	ok	any
+client	model	spec/stream.spock	bug_reuses_turn	step_property(Stream::a_refresh_moves_forward)	any
+client	model	spec/stream.spock	bug_late_close	step_property(Stream::only_the_owner_detaches)	any
+client	model	spec/stream.spock	bug_late_command	step_property(Stream::exactly_the_next_command)	any
+client	model	spec/stream.spock	bug_allows_gap	step_property(Stream::exactly_the_next_command)	any
+client	model	spec/stream.spock	bug_repeats_command	step_property(Stream::exactly_the_next_command)	any
+client	model	spec/stream.spock	bug_resumes_finished_game	step_property(Stream::an_end_is_final)	any
+client	trace	suite	stream::a_turn_accepts_its_commands_in_order	ok	any
 client	proof	kani	rules::web::proofs::admit_enforces_host_origin_and_fetch_site	proved	linux
 client	proof	kani	rules::web::proofs::admit_game_requires_our_origin_and_mode_credentials	proved	linux
 client	proof	kani	rules::web::proofs::admitting_a_game_without_origin_is_noticed	refuted	linux

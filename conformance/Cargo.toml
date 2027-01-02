@@ -101,6 +101,11 @@ path = "src/bin/session-driver.rs"
 test = false
 
 [[bin]]
+name = "stream-driver"
+path = "src/bin/stream-driver.rs"
+test = false
+
+[[bin]]
 name = "fights-driver"
 path = "src/bin/fights-driver.rs"
 test = false

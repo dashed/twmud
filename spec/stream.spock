@@ -1,0 +1,221 @@
+// One admitted browser game at a fixed instant. Refresh may overtake the
+// previous writer's close or its command. Three turns and three commands
+// include a gap, a stale turn, a retry and zero as an invalid number.
+// The timed chart deals with the deadline. The driver reports the writer
+// observed by owns(), the result of expire() and the history of successful
+// requests. The model remembers accepted commands as a set.
+//
+// Driven in neither server: `stream::a_turn_accepts_its_commands_in_order`
+// drives runner/src/web/lease.rs through conformance/src/bin/stream-driver.rs.
+
+type Request =
+    Attach(Int)
+    | Detach(Int)
+    | Claim(Int, Int)
+    | Finish
+
+type Fault =
+    Sound
+    | RepeatTurn
+    | LateClose
+    | LateCommand
+    | Gap
+    | Duplicate
+    | Revive
+
+const FAULT: Fault;
+
+struct Stream {
+    writer: Int,
+    ended: Bool,
+    accepted: Bool,
+    latest: Int,
+    seen: Set<Int>,
+    #request: Request,
+}
+
+impl Stream {
+    action init() -> Stream {
+        Stream {
+            writer: 1,
+            ended: false,
+            accepted: true,
+            latest: 1,
+            seen: {},
+            #request: Attach(1),
+        }
+    }
+
+    action attach(self, turn: Int) -> Stream {
+        let newer = turn > self.latest || (FAULT == RepeatTurn && turn == self.latest);
+        if newer && (!self.ended || FAULT == Revive) {
+            Stream {
+                writer: turn,
+                ended: false,
+                accepted: true,
+                latest: turn,
+                seen: {},
+                #request: Attach(turn),
+            }
+        } else {
+            Self {
+                ..self,
+                accepted: false,
+                #request: Attach(turn),
+            }
+        }
+    }
+
+    action detach(self, turn: Int) -> Stream {
+        let stale = turn > 0 && turn < self.writer;
+        let closes = turn == self.writer || (stale && FAULT == LateClose);
+        Self {
+            ..self,
+            writer: if closes { 0 } else { self.writer },
+            accepted: false,
+            #request: Detach(turn),
+        }
+    }
+
+    action claim(self, turn: Int, ordinal: Int) -> Stream {
+        let caller = turn == self.writer || (turn < self.writer && FAULT == LateCommand);
+        let fresh = !(ordinal in self.seen) || FAULT == Duplicate;
+        let contiguous = ordinal == 1 || ordinal - 1 in self.seen || FAULT == Gap;
+        let ok = turn > 0 && ordinal > 0 && caller && fresh && contiguous;
+        Self {
+            ..self,
+            accepted: ok,
+            seen: if ok { self.seen | {ordinal} } else { self.seen },
+            #request: Claim(turn, ordinal),
+        }
+    }
+
+    action finish(self) -> Stream {
+        Self {
+            ..self,
+            writer: 0,
+            ended: true,
+            accepted: false,
+            #request: Finish,
+        }
+    }
+
+    action next(self) -> Stream {
+        any {
+            any turn in {0, 1, 2, 3} {
+                self.attach(turn),
+                self.detach(turn),
+                any ordinal in {0, 1, 2, 3} { self.claim(turn, ordinal), },
+            },
+            self.finish(),
+        }
+    }
+
+    fn a_refresh_moves_forward(self, after: Stream) -> Bool {
+        match after.#request {
+            Attach(turn) => self.ended
+            || (
+                after.accepted == (turn > self.latest)
+                && (after.accepted ==> after.writer == turn && after.seen == {})
+                && (!after.accepted ==> after.writer == self.writer && after.seen == self.seen)
+            ),
+            _ => true,
+        }
+    }
+
+    fn only_the_owner_detaches(self, after: Stream) -> Bool {
+        match after.#request {
+            Detach(turn) => after.writer == (if turn == self.writer { 0 } else { self.writer }),
+            _ => true,
+        }
+    }
+
+    fn exactly_the_next_command(self, after: Stream) -> Bool {
+        match after.#request {
+            Claim(turn, ordinal) => after.accepted == (
+                self.writer != 0 && self.writer == turn
+                && ordinal == self.seen.len() + 1
+            ),
+            _ => true,
+        }
+    }
+
+    fn an_end_is_final(self, after: Stream) -> Bool {
+        self.ended ==> after.ended && after.writer == 0 && !after.accepted
+    }
+}
+
+model stream {
+    const FAULT = Sound;
+    init = Stream::init;
+    next = Stream::next;
+    step_properties = [
+        Stream::a_refresh_moves_forward,
+        Stream::only_the_owner_detaches,
+        Stream::exactly_the_next_command,
+        Stream::an_end_is_final,
+    ];
+}
+
+model bug_reuses_turn {
+    ..stream;
+    const FAULT = RepeatTurn;
+    expect = step_property(Stream::a_refresh_moves_forward);
+}
+
+model bug_late_close {
+    ..stream;
+    const FAULT = LateClose;
+    expect = step_property(Stream::only_the_owner_detaches);
+}
+
+model bug_late_command {
+    ..stream;
+    const FAULT = LateCommand;
+    expect = step_property(Stream::exactly_the_next_command);
+}
+
+model bug_allows_gap {
+    ..stream;
+    const FAULT = Gap;
+    expect = step_property(Stream::exactly_the_next_command);
+}
+
+model bug_repeats_command {
+    ..stream;
+    const FAULT = Duplicate;
+    expect = step_property(Stream::exactly_the_next_command);
+}
+
+model bug_resumes_finished_game {
+    ..stream;
+    const FAULT = Revive;
+    expect = step_property(Stream::an_end_is_final);
+}
+
+test game_stream {
+    model = stream;
+    mode = drive;
+    runtime = exec;
+    entry = "stream-driver";
+    seeds = 96;
+    steps = 40;
+}
+
+test late_close {
+    ..game_stream;
+    args = ["--late-close"];
+    expect = diverges;
+}
+
+test late_command {
+    ..game_stream;
+    args = ["--late-command"];
+    expect = diverges;
+}
+
+test skips_first {
+    ..game_stream;
+    args = ["--skip-first"];
+    expect = diverges;
+}
