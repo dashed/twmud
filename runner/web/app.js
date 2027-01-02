@@ -351,6 +351,11 @@ function showDetails(num) {
   fillDetails();
   ui.details.showModal();
 }
+// A keystroke refreshes the map. Leave unchanged text in place so the
+// sheet keeps its scroll position and the sky is announced only on change.
+function detail(field, text) {
+  if (field.textContent !== text) field.textContent = text;
+}
 function fillDetails() {
   const { here } = visit;
   const room = atlas.rooms.get(view.picked);
@@ -358,11 +363,11 @@ function fillDetails() {
     ui.details.close();
     return;
   }
-  ui.detailsZone.textContent = room.zone;
-  ui.detailsName.textContent = room.name;
-  ui.detailsTerrain.textContent = describeTerrain(room.terrain);
-  ui.detailsSky.textContent = room === here ? describeSky(view.sky) : '';
-  ui.detailsExits.textContent = describeExits(room.exits);
+  detail(ui.detailsZone, room.zone);
+  detail(ui.detailsName, room.name);
+  detail(ui.detailsTerrain, describeTerrain(room.terrain));
+  detail(ui.detailsSky, room === here ? describeSky(view.sky) : '');
+  detail(ui.detailsExits, describeExits(room.exits));
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;
   ui.detailsWalk.hidden = !here || room === here;
@@ -673,9 +678,16 @@ ui.detailsNote.maxLength = NOTE_MAX;
 ui.detailsNote.addEventListener('input', () => mark({ note: ui.detailsNote.value }));
 ui.detailsDanger.addEventListener('change', () => mark({ danger: ui.detailsDanger.checked }));
 const sheetSize = new ResizeObserver(() => {
-  if (ui.details.open) view.keepSelectionVisible(ui.details.getBoundingClientRect());
+  if (!ui.details.open) return;
+  view.keepSelectionVisible(ui.details.getBoundingClientRect());
+  // The keyboard can shrink the sheet after focus. A new exit or weather
+  // report can move the editor even when the sheet itself stays the same size.
+  if (viewport?.scale === 1 && document.activeElement === ui.detailsNote) {
+    ui.detailsNote.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 });
 sheetSize.observe(ui.details);
+for (const row of ui.details.children) sheetSize.observe(row);
 sheetSize.observe(ui.svg);
 ui.detailsWalk.addEventListener('click', () => {
   const num = view.picked;
