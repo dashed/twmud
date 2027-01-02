@@ -11,9 +11,9 @@ import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { describeSky, describeTerrain, showSky } from './scenery.js';
 import { Miniature } from './miniature.js';
 import { CharacterSheet } from './character.js';
-import { buildRoom, roomPlan } from './room.js';
+import { Visit } from './visit.js';
 import { Trail, Walker } from './walk.js';
-import { Panels, describeExits, describeRoom, enter, meters } from './panels.js';
+import { Panels, describeExits, describeRoom, meters } from './panels.js';
 
 const HISTORY_MAX = 200;
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
@@ -114,14 +114,6 @@ ui.theme.addEventListener('click', () => {
   setTheme(THEMES[(THEMES.indexOf(now) + 1) % THEMES.length]);
 });
 
-function showMap(shown) {
-  ui.app.classList.toggle('no-map', !shown);
-  ui.toggleMap.setAttribute('aria-expanded', String(shown));
-  localStorage.setItem('tw.map-shown', shown ? '1' : '0');
-  if (shown && here) view.follow();
-}
-ui.toggleMap.addEventListener('click', () => showMap(ui.app.classList.contains('no-map')));
-
 // On phones the keyboard can cover the layout viewport. Keep the command line
 // and the bottom of an open sheet in the visible area, without fighting page zoom.
 const viewport = window.visualViewport;
@@ -134,29 +126,13 @@ if (viewport) {
   fitKeyboard();
 }
 
-// Expand the same map, retaining its pan and zoom. This is a temporary view,
-// independent of whether the player usually keeps the map open.
-function expandMap(expanded) {
-  ui.app.classList.toggle('expanded', expanded);
-  ui.expand.setAttribute('aria-expanded', String(expanded));
-  expandLabel();
-  (expanded ? activeView() : ui.expand).focus({ preventScroll: true });
-}
-function expandLabel() {
-  const name = ui.diorama.hidden ? 'map' : '3D room';
-  ui.expand.title = (ui.app.classList.contains('expanded') ? 'Done viewing ' : 'Expand ') + name;
-  ui.expand.setAttribute('aria-label', ui.expand.title);
-  ui.expand.setAttribute('aria-controls', ui.diorama.hidden ? 'map' : 'diorama');
-}
-ui.expand.addEventListener('click', () => expandMap(!ui.app.classList.contains('expanded')));
-
 // The game text.
 const screen = new Screen(ui.output, {
   onLine: (line) => {
     // tw's own line after a rewind: the game has moved, so ask it for everything again.
     if (/^\*\*\* (went back |undone: )/.test(line)) askAgain();
     // The first choice of the game's menu.
-    if (line === '0] Exit from Thieves World.') outOfPlay();
+    if (line === '0] Exit from Thieves World.') identify();
   },
   onScroll: (atEnd) => {
     ui.latest.hidden = atEnd;
@@ -171,10 +147,9 @@ ui.latest.addEventListener('click', () => {
 // The map, and where the character is.
 const memory = new Memory(localStorage);
 let atlas = new Atlas();
-let here = null; // the room on the map the character is in, or null
 let saveTimer = null;
 const view = new MapView(ui.map, ui.svg, {
-  onPick: (num) => !here || !open || num === here.num ? showDetails(num) : walkTo(num),
+  onPick: (num) => { if (!visit.walk(num)) showDetails(num); },
   onDetails: showDetails,
   onView: showPlace,
 });
@@ -187,44 +162,60 @@ const roomView = new Miniature(ui.model, {
     ui.north.querySelector('svg').style.transform = 'rotate(' + angle + 'rad)';
   },
 });
-const activeView = () => ui.diorama.hidden ? ui.map : ui.model;
-
-// Keep the atlas at the same size and position while the miniature covers
-// it. Losing sight of the room also discards its model and any pending drag.
-function showRoom(enabled) {
-  const plan = enabled && open ? roomPlan(here, view.sky) : null;
-  const switching = ui.diorama.hidden !== (plan === null);
-  const hadFocus = ui.diorama.contains(document.activeElement);
-  if (switching) {
-    ui.map.inert = !!plan;
-    ui.diorama.hidden = !plan;
-    ui.layers.hidden = !!plan;
-    ui.roomView.querySelector('span').textContent = plan ? 'Map' : '3D';
-    ui.roomView.title = plan ? 'Return to map' : 'View current room in 3D';
-    ui.roomView.setAttribute('aria-label', ui.roomView.title);
-    ui.centre.title = plan ? 'Reset camera' : 'Back to your character';
-    ui.centre.setAttribute('aria-label', ui.centre.title);
-    expandLabel();
-  }
-  if (plan) {
-    ui.diorama.dataset.scene = plan.land;
-    showSky(ui.diorama, plan.sky);
-    ui.model.setAttribute('aria-label', here.name + ' in 3D');
-    roomView.show({ ...plan, appearance: sheet.report }, buildRoom);
-  } else if (switching) {
-    roomView.clear();
-    delete ui.diorama.dataset.scene;
-    showSky(ui.diorama, null);
-    ui.model.setAttribute('aria-label', 'Current room');
-  }
-  if (switching && (plan || hadFocus)) activeView().focus({ preventScroll: true });
-}
 const trail = new Trail();
 const walker = new Walker({
   send: (line) => send(line, true),
   say: setNote,
   forgot: () => changed(),
 });
+
+const visit = new Visit({
+  map: view, sheet, scene: roomView, walker, trail, renderView, onArrival, onIdentity,
+}, localStorage.getItem('tw.map-shown') !== '0');
+
+const activeView = () => visit.inRoom ? ui.model : ui.map;
+
+// Keep the atlas in place under the room. These controls reflect the
+// visit, including changes while a native dialog has focus.
+function renderView(previous, plan) {
+  const { shown, inRoom, expanded, here } = visit;
+  const hadFocus = ui.diorama.contains(document.activeElement);
+  ui.app.classList.toggle('no-map', !shown);
+  ui.toggleMap.setAttribute('aria-expanded', String(shown));
+  ui.app.classList.toggle('expanded', expanded);
+  ui.expand.setAttribute('aria-expanded', String(expanded));
+  ui.expand.title = (expanded ? 'Done viewing ' : 'Expand ') + (inRoom ? '3D room' : 'map');
+  ui.expand.setAttribute('aria-label', ui.expand.title);
+  ui.expand.setAttribute('aria-controls', inRoom ? 'diorama' : 'map');
+  ui.roomView.hidden = !visit.canInspect;
+  ui.map.inert = inRoom;
+  ui.diorama.hidden = !inRoom;
+  ui.layers.hidden = inRoom;
+  ui.roomView.querySelector('span').textContent = inRoom ? 'Map' : '3D';
+  ui.roomView.title = inRoom ? 'Return to map' : 'View current room in 3D';
+  ui.roomView.setAttribute('aria-label', ui.roomView.title);
+  ui.centre.title = inRoom ? 'Reset camera' : 'Back to your character';
+  ui.centre.setAttribute('aria-label', ui.centre.title);
+  if (plan) {
+    ui.diorama.dataset.scene = plan.land;
+    showSky(ui.diorama, plan.sky);
+    ui.model.setAttribute('aria-label', here.name + ' in 3D');
+  } else if (previous.inRoom) {
+    delete ui.diorama.dataset.scene;
+    showSky(ui.diorama, null);
+    ui.model.setAttribute('aria-label', 'Current room');
+  }
+  if (expanded !== previous.expanded) {
+    (expanded ? activeView() : ui.expand).focus({ preventScroll: true });
+  } else if (shown && inRoom !== previous.inRoom && (inRoom || hadFocus)) {
+    activeView().focus({ preventScroll: true });
+  }
+}
+ui.toggleMap.addEventListener('click', () => {
+  visit.toggleMap();
+  localStorage.setItem('tw.map-shown', visit.shown ? '1' : '0');
+});
+ui.expand.addEventListener('click', () => visit.toggleExpanded());
 
 function save(character = panels?.name) {
   clearTimeout(saveTimer);
@@ -240,30 +231,26 @@ addEventListener('pagehide', () => {
   if (saveTimer) save();
 });
 
-function setCharacter(character, previous) {
-  // On returning to the same character the room may be different, too.
-  here = null;
-  if (character === previous) return;
-  if (saveTimer) save(previous);
-  refused.clear();
-  setNote('');
-  atlas = memory.load(character);
-  sheet.identify(character);
-  document.title = `${character} · Thieves' World`;
-  view.clear();
-  outOfPlay();
+// The stored map belongs to its owner across visits. Replace it on a
+// change of character and always start with a clean live view.
+function identify(character = '', previous = null) {
+  if (character && character !== previous) {
+    if (saveTimer) save(previous);
+    refused.clear();
+    atlas = memory.load(character);
+  }
+  visit.identify(character, atlas);
 }
 
-// A new connection starts outside the game, with no character yet.
-function leaveGame() {
-  if (saveTimer) save();
-  panels = null;
-  sheet.identify('');
+function onIdentity(character) {
+  ui.vitals.hidden = true;
+  closeOffer();
+  ui.details.close();
+  ui.options.close();
+  roomLabel();
+  showMarks();
   setNote('');
-  document.title = "Thieves' World";
-  atlas = new Atlas();
-  view.clear();
-  outOfPlay();
+  document.title = character ? character + " · Thieves' World" : "Thieves' World";
 }
 
 function setNote(text) {
@@ -279,33 +266,16 @@ function roomLabel(info) {
   ui.location.hidden = info === undefined && view.part === null;
 }
 
-function roomInfo(info) {
-  if (!info || typeof info !== 'object') return;
+function onArrival(info, before, way) {
   roomLabel(info);
-  const from = here ? here.num : null;
-  if (typeof info.name !== 'string') {
-    // The game shows this character nothing of the room.
-    here = null;
-    setNote('');
-    view.show(atlas, null);
-    showMarks();
-    walker.arrived(null);
-    return;
-  }
-  // Before the room is placed: this can tell an exit where it leads.
-  const { room, way } = enter(atlas, from, info, trail, walker.active);
-  if (room) {
-    if (room !== here) setNote('');
-    here = room;
+  if (visit.here) {
+    if (visit.here !== before) setNote('');
     if (way) found(way);
     saveSoon();
   } else {
-    here = null;
-    setNote('These rooms look alike: the map cannot place this one.');
+    setNote(info ? 'These rooms look alike: the map cannot place this one.' : '');
   }
-  view.show(atlas, here, info.sky);
   showMarks();
-  walker.arrived(room ? room.num : null);
 }
 
 // The map was changed by the player, or by what the page found out.
@@ -322,9 +292,7 @@ function showPlace() {
   ui.mapEmpty.hidden = shown;
   ui.tools.hidden = !shown;
   ui.expand.hidden = !shown;
-  ui.centre.disabled = !here;
-  ui.roomView.hidden = !here || !open || !roomView.context;
-  if (!ui.diorama.hidden) showRoom(!ui.roomView.hidden);
+  ui.centre.disabled = !visit.here;
   const levels = shown && atlas.levels(view.part).length > 1;
   ui.level.textContent = !levels ? '' : view.level === 0 ? 'Level 0' : `Level ${view.level > 0 ? '+' : '−'}${Math.abs(view.level)}`;
   ui.layers.setAttribute('aria-label', levels ? `Map options, ${ui.level.textContent}` : 'Map options');
@@ -334,6 +302,7 @@ function showPlace() {
 
 // Keep long lists out of both the map and its pan/zoom path.
 function fillOptions(levels) {
+  const { here } = visit;
   ui.levels.hidden = ui.floorSetting.hidden = !levels;
   ui.optionsLevel.textContent = ui.level.textContent;
   for (const [button, by] of [[ui.levelUp, 1], [ui.levelDown, -1]]) {
@@ -357,6 +326,7 @@ function fillOptions(levels) {
 
 // The player's marks on the room that the character is in.
 function showMarks() {
+  const { here } = visit;
   ui.edit.hidden = !here;
   ui.marks.hidden = !here || (!here.danger && here.note === '');
   ui.marks.replaceChildren();
@@ -378,6 +348,7 @@ function showDetails(num) {
   ui.details.showModal();
 }
 function fillDetails() {
+  const { here } = visit;
   const room = atlas.rooms.get(view.picked);
   if (!room) {
     ui.details.close();
@@ -390,7 +361,7 @@ function fillDetails() {
   ui.detailsExits.textContent = describeExits(room.exits);
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;
-  ui.detailsWalk.hidden = !here || !open || room === here;
+  ui.detailsWalk.hidden = !here || room === here;
   ui.detailsWalk.disabled = room.danger;
   const forget = (text, drop) => {
     const item = document.createElement('li');
@@ -423,28 +394,9 @@ function mark(marks) {
   changed();
 }
 
-// Keep the map and its marks at the menu, but nobody is standing on it.
-function outOfPlay() {
-  sheet.update(null);
-  walker.stop('');
-  trail.left();
-  here = null;
-  ui.vitals.hidden = true;
-  roomLabel();
-  closeOffer();
-  ui.details.close();
-  ui.options.close();
-  if (ui.app.classList.contains('expanded')) expandMap(false);
-  view.show(atlas, null);
-  showMarks();
-}
-
 // The game says so of a death, and tells the room of it first. In a maze it has no number.
 function died(num) {
-  sheet.update(null);
-  if (!ui.diorama.hidden) showRoom(false);
-  walker.stop('');
-  const room = atlas.died(num);
+  const room = visit.died(num);
   if (!room) return;
   changed();
   setNote(`${room.name} is marked as dangerous: you died there.`);
@@ -471,9 +423,10 @@ function closeOffer() {
 }
 
 function vitals(v) {
-  if (!v || typeof v !== 'object') return;
-  ui.vitals.hidden = false;
-  for (const { id, now, top, part, low, words, text } of meters(v)) {
+  const bars = visit.active && v ? meters(v) : [];
+  ui.vitals.hidden = bars.length !== 3;
+  if (ui.vitals.hidden) return;
+  for (const { id, now, top, part, low, words, text } of bars) {
     const meter = $(id);
     meter.setAttribute('aria-valuenow', String(now));
     meter.setAttribute('aria-valuemax', String(top));
@@ -482,10 +435,6 @@ function vitals(v) {
     meter.querySelector('.vital-value').textContent = text;
     meter.classList.toggle('low', low);
   }
-}
-
-function walkTo(num) {
-  if (here && open) walker.start(atlas, here.num, num);
 }
 
 // The connection.
@@ -507,7 +456,7 @@ function setConnected(on) {
 }
 
 function send(line, fromMap = false) {
-  if (!open) return;
+  if (!open || (fromMap && !visit.here)) return;
   if (!fromMap) {
     walker.stop('');
     if (echo) trail.typed(line);
@@ -545,6 +494,7 @@ function setEcho(on) {
 }
 
 function connect() {
+  if (socket) return;
   const key = token();
   if (keyed && !key) {
     setStatus('No key', 'ended');
@@ -552,13 +502,20 @@ function connect() {
     return;
   }
   ui.reconnect.hidden = true;
-  leaveGame();
+  if (saveTimer) save();
+  panels = null;
+  atlas = new Atlas();
+  identify();
   screen.login = true;
   setStatus('Connecting…', 'connecting');
   // A public page is https, and who may play was settled before it was served.
   socket = new WebSocket(keyed ? `ws://${location.host}/ws?k=${key}` : `wss://${location.host}/ws`);
   let ended = '';
-  socket.addEventListener('open', () => {
+  // Scope listeners to this socket. A queued delivery from an old
+  // connection must never be treated as part of the next visit.
+  const lifetime = new AbortController();
+  const listen = (event, receive) => socket.addEventListener(event, receive, { signal: lifetime.signal });
+  listen('open', () => {
     open = true;
     setStatus('Connected', 'open');
     setConnected(true);
@@ -569,34 +526,28 @@ function connect() {
     echo: setEcho,
     end: (why) => { ended = why; },
     playing: () => { screen.login = false; },
-    character: setCharacter,
-    appearance: data => {
-      if (!open || !connected.name) return;
-      sheet.update(data);
-      if (!ui.diorama.hidden) showRoom(true);
-    },
-    room: roomInfo,
+    character: identify,
+    appearance: data => visit.appearance(data),
+    room: info => visit.arrive(info),
     died,
     vitals,
   });
   panels = connected;
-  socket.addEventListener('message', (event) => connected.receive(event.data));
-  socket.addEventListener('close', () => {
+  listen('message', (event) => { if (open) connected.receive(event.data); });
+  listen('close', () => {
+    lifetime.abort();
+    socket = null;
     open = false;
-    sheet.update(null);
-    showRoom(false);
-    ui.roomView.hidden = true;
-    walker.stop('');
+    clearTimeout(askTimer);
+    askTimer = null;
     if (saveTimer) save();
+    identify();
     setEcho(true);
     const why = ended || (keyed ? 'The connection to tw web closed.'
       : 'The connection closed. If it does not come back, reload the page to sign in again.');
     screen.note(why);
     setStatus('Not connected', 'ended');
     setConnected(false);
-    ui.details.close();
-    ui.options.close();
-    if (ui.app.classList.contains('expanded')) expandMap(false);
     ui.reconnect.hidden = false;
     ui.reconnect.focus();
   });
@@ -651,26 +602,27 @@ ui.command.addEventListener('keydown', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || sheet.dialog.open) return;
   if (walker.active) walker.stop('Stopped walking.');
-  else if (!ui.options.open && !ui.details.open && ui.app.classList.contains('expanded')) expandMap(false);
-  else if (!ui.details.open && !ui.diorama.hidden && event.target !== ui.command) showRoom(false);
+  else if (ui.options.open || ui.details.open) return;
+  else if (visit.expanded) visit.toggleExpanded();
+  else if (visit.inRoom && event.target !== ui.command) visit.toggleRoom();
 });
 
 // Typing anywhere but in a field or the map goes to the command line.
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
-  if (ui.app.classList.contains('expanded') || ui.options.open || ui.details.open || sheet.dialog.open) return;
+  if (visit.expanded || ui.options.open || ui.details.open || sheet.dialog.open) return;
   const target = event.target;
   if (target === activeView() || target.closest?.('input, textarea, button, select, a')) return;
   ui.command.focus();
 });
 
-ui.roomView.addEventListener('click', () => showRoom(ui.diorama.hidden));
+ui.roomView.addEventListener('click', () => visit.toggleRoom());
 ui.north.addEventListener('click', () => roomView.turn(-roomView.camera.yaw));
 $('turn-left').addEventListener('click', () => roomView.turn(-Math.PI / 4));
 $('turn-right').addEventListener('click', () => roomView.turn(Math.PI / 4));
-ui.zoomIn.addEventListener('click', () => (ui.diorama.hidden ? view : roomView).zoomBy(1));
-ui.zoomOut.addEventListener('click', () => (ui.diorama.hidden ? view : roomView).zoomBy(-1));
-ui.centre.addEventListener('click', () => ui.diorama.hidden ? view.follow() : roomView.reset());
+ui.zoomIn.addEventListener('click', () => (visit.inRoom ? roomView : view).zoomBy(1));
+ui.zoomOut.addEventListener('click', () => (visit.inRoom ? roomView : view).zoomBy(-1));
+ui.centre.addEventListener('click', () => visit.inRoom ? roomView.reset() : view.follow());
 ui.stop.addEventListener('click', () => walker.stop('Stopped walking.'));
 ui.layers.addEventListener('click', () => {
   ui.options.showModal();
@@ -723,8 +675,8 @@ for (const style of mapStyles) {
 view.setStyle(selected.id);
 
 ui.edit.addEventListener('click', () => {
-  if (!here) return;
-  showDetails(here.num);
+  if (!visit.here) return;
+  showDetails(visit.here.num);
   ui.detailsNote.focus();
 });
 ui.detailsNote.maxLength = NOTE_MAX;
@@ -738,7 +690,7 @@ sheetSize.observe(ui.svg);
 ui.detailsWalk.addEventListener('click', () => {
   const num = view.picked;
   ui.details.close();
-  walkTo(num);
+  visit.walk(num);
 });
 ui.detailsClose.addEventListener('click', () => ui.details.close());
 ui.details.addEventListener('close', () => {
@@ -770,6 +722,6 @@ ui.offerNo.addEventListener('click', () => {
   closeOffer();
 });
 
-showMap(localStorage.getItem('tw.map-shown') !== '0');
+renderView({ inRoom: false, expanded: false }, null);
 showPlace();
 connect();

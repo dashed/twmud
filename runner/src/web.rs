@@ -489,6 +489,7 @@ const ASSETS: &[Asset] = &[
     script!("character"),
     script!("walk"),
     script!("panels"),
+    script!("visit"),
     script!("app"),
     Asset {
         path: "/landscapes.webp",

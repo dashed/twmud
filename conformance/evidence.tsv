@@ -2445,6 +2445,14 @@ walk	model	spec/walk.spock	walks	ok	any
 walk	model	spec/walk.spock	bug_recall_as_a_shortcut	step_property(Walks::recall_is_the_last_resort)	any
 walk	model	spec/walk.spock	original_walks_on	invariant(Walks::walks_are_safe)	any
 walk	model	spec/walk.spock	driven	ok	any
+walk	model	visit	Visit.cfg	ok	any
+walk	model	visit	FrameSettles holds in Visit.cfg	ok	any
+walk	model	visit	BrokenAppearance.cfg	invariant(OwnAppearance)	any
+walk	model	visit	BrokenFrame.cfg	invariant(OnlyVisibleRoom)	any
+walk	model	visit	BrokenWalk.cfg	invariant(WalkFromSight)	any
+walk	model	visit	BrokenWeather.cfg	invariant(SkyFollowsRoom)	any
+walk	model	visit	Original.cfg	invariant(PlacedIsLive)	any
+walk	model	visit	FrameSettles fails in StalledFrameSettles.cfg	ok	any
 walk	trace	suite	walk::the_page_walks_as_the_spec_says	ok	any
 walk	live	page.test.mjs	without terrain, scenery follows the visible room first and its zone second	ok	any
 walk	live	page.test.mjs	a numbered room learns its ground independently of its name, zone and shelter	ok	any
@@ -2471,6 +2479,8 @@ walk	live	page.test.mjs	lines typed ahead are not taken for a ride	ok	any
 walk	live	page.test.mjs	a displaced exit leaves by its door, stays between rooms and reads the same in reverse	ok	any
 walk	live	page.test.mjs	map styles share the same places, routes, marks and view	ok	any
 walk	live	page.test.mjs	every registered style preserves the centre and the meaning of the map	ok	any
+walk	live	page.test.mjs	ending or refreshing a visit revokes its walk, model and equipment together	ok	any
+walk	live	page.test.mjs	losing sight clears the scene but the player can still inspect their outfit	ok	any
 walk	live	page.test.mjs	only the current outdoor room has live weather and a change takes no step	ok	any
 walk	live	page.test.mjs	a miniature uses just this room and its visible thresholds	ok	any
 walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any

@@ -1,0 +1,16 @@
+% The page may steer the cameras and stop the walker. Only Visit may
+% place a room, dress a player or start a walk using live observations.
+present("runner/web/app.js#view", "show").
+present("runner/web/app.js#view", "clear").
+present("runner/web/app.js#roomView", "show").
+present("runner/web/app.js#roomView", "clear").
+present("runner/web/app.js#sheet", "identify").
+present("runner/web/app.js#sheet", "update").
+present("runner/web/app.js#walker", "start").
+bad(File, Line) :- ref(From, Target, "value", File, Line),
+  ts:method_call(From, Name, File, Line), present(Target, Name).
+bad(File, Line) :- ts:import(File, _, "runner/web/room.js", _, Line),
+  startsWith(File, "runner/web/"), File != "runner/web/visit.js".
+bad(File, Line) :- ts:import(File, _, "runner/web/panels.js", "enter", Line),
+  startsWith(File, "runner/web/"), File != "runner/web/visit.js".
+bad(File, Line)

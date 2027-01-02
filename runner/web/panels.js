@@ -45,12 +45,15 @@ export class Panels {
       try {
         data = JSON.parse(body.slice(space + 1));
       } catch {
-        if (name === 'char.appearance') this.page.appearance(null);
-        return;
+        // A broken replacement cannot authorize the last room or outfit.
+        // Deliver an unavailable panel just as for one with no payload.
       }
     }
     if (name === 'char.name') {
-      if (typeof data?.name !== 'string' || data.name === '') return;
+      if (typeof data?.name !== 'string' || !data.name.trim()) {
+        this.page.character('', this.name);
+        return;
+      }
       const previous = this.name;
       this.name = data.name.slice(0, 40);
       this.page.character(this.name, previous);
