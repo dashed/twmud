@@ -12,13 +12,15 @@ const refused = {
 };
 
 function saved() {
-  try { return JSON.parse(sessionStorage.getItem(storage)); } catch { return null; }
+  try { return sessionStorage.getItem(storage); } catch { return undefined; }
 }
 
 function remember(ticket) {
   try {
-    if (ticket) sessionStorage.setItem(storage, JSON.stringify(ticket));
+    const text = ticket ? JSON.stringify(ticket) : null;
+    if (ticket) sessionStorage.setItem(storage, text);
     else sessionStorage.removeItem(storage);
+    return text;
   } catch { /* The same document can still reattach without storage. */ }
 }
 
@@ -72,7 +74,10 @@ export function gameStream(key) {
   const message = data => socket.dispatchEvent(new MessageEvent('message', { data }));
   // A new tab can inherit a copy of sessionStorage from its opener.
   const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload';
-  let ticket = reload ? saved() : null;
+  let recorded = reload ? saved() : null;
+  let ticket = null;
+  // Another page in this tab may have taken over while we were cached.
+  const displaced = () => recorded !== undefined && saved() !== recorded;
   let cursor = null; // No output has been opened in this document yet.
   let state = { kind: 'starting' };
 
@@ -101,9 +106,8 @@ export function gameStream(key) {
     if (state.kind === 'closed') return;
     const why = terminal ? terminal.slice(1) : reason(note);
     replace({ kind: 'closed' });
-    const current = saved();
-    if (!valid(current) || (ticket?.session === current.session && ticket.turn === current.turn)) remember(null);
-    ticket = null;
+    if (!displaced()) remember(null);
+    recorded = ticket = null;
     if (terminal) message(terminal);
     emit('close', why);
   }
@@ -177,8 +181,9 @@ export function gameStream(key) {
       if (event !== 'ready' || id !== undefined || !valid(data) || data.turn !== link.turn
         || data.resumed !== !!ticket || (ticket && data.session !== ticket.session)
         || typeof data.reset !== 'boolean') throw new InvalidStream();
+      if (displaced()) return finish(refused[409]);
       ticket = { session: data.session, turn: data.turn };
-      remember(ticket);
+      recorded = remember(ticket);
       const first = cursor === null;
       if (first || data.reset) cursor = 0;
       link.snapshot = data.reset;
@@ -205,14 +210,16 @@ export function gameStream(key) {
   }
 
   async function attach() {
-    const remaining = state.until === undefined ? timeout : state.until - performance.now();
+    const now = performance.now(), until = state.until ?? now + patience;
+    const remaining = until - now;
     if (remaining <= 0) return finish('The game could not be reached in time.');
+    if (ticket && displaced()) return finish(refused[409]);
     const turn = ticket ? ticket.turn + 1 : 1;
     if (!Number.isSafeInteger(turn)) return finish('The connection limit was reached.');
     if (ticket) ticket = { session: ticket.session, turn };
-    remember(ticket); // Reserve the turn before sending, even if the response is lost.
+    recorded = remember(ticket); // Reserve the turn even if the response is lost.
     const link = { kind: 'attaching', abort: new AbortController(), turn, ordinal: 0, queue: [],
-      delay: state.delay, until: state.until };
+      delay: state.delay, until };
     replace(link);
     watch(link, Math.min(remaining, timeout));
     try {
@@ -250,8 +257,11 @@ export function gameStream(key) {
   }, { signal: lifetime.signal });
   queueMicrotask(() => {
     if (state.kind !== 'starting') return;
-    if (ticket && !valid(ticket)) finish('The previous game could not be restored.');
-    else attach();
+    if (recorded != null) {
+      try { ticket = JSON.parse(recorded); } catch { /* invalid below */ }
+      if (!valid(ticket)) return finish('The previous game could not be restored.');
+    }
+    attach();
   });
   return Object.assign(socket, { send, close: () => finish('') });
 }
