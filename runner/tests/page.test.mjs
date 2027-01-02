@@ -20,7 +20,7 @@ import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
 import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
 import { CharacterSheet } from '../web/character.js';
-import { portrait } from '../web/figure.js';
+import { portrait, traveler } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, connectPanels, enter, meters } from '../web/panels.js';
 import { browser, camera, drawing, frame, frames, street, visiting } from './drawing.mjs';
@@ -1044,6 +1044,112 @@ test('motion updates occlusion and light without rebuilding or leaving old frame
   assert.deepEqual(draw(0), first);
   assert.deepEqual(draw(1), moved);
   assert.deepEqual(draw(null), first);
+});
+
+test('the idle traveler keeps boots planted while glancing and blinking', () => {
+  const mesh = new Mesh();
+  traveler(mesh, 0, appearance({ 8: 'leather boots' }), true);
+  // Only the eyes emit light in this outfit. The leather is above the plinth.
+  const shoes = () => mesh.faces.map(face => face.a).filter(([, y]) => y > 0.19 && y < 0.43);
+  const rest = shoes().map(p => [...p]);
+  assert.ok(rest.length);
+  const light = t => {
+    mesh.pose(t);
+    assert.deepEqual(shoes(), rest);
+    const eyes = mesh.faces.filter(face => face.paint < 0).map(face => face.a);
+    const y = eyes.map(p => p[1]);
+    return { x: eyes.reduce((sum, p) => sum + p[0], 0) / eyes.length, height: Math.max(...y) - Math.min(...y) };
+  };
+  assert.ok(Math.abs(light(3).x - light(9).x) > 0.1);
+  assert.ok(light(1.5).height < light(1.75).height / 4);
+  const blind = new Mesh();
+  traveler(blind, 0, appearance({}, ['BLIND']));
+  blind.pose(1.75);
+  assert.ok(blind.faces.every(face => face.paint >= 0));
+});
+
+test('each effect moves in the room and on the sheet without changing the still pose', () => {
+  const outfit = appearance({ 6: 'a hat', 16: 'a spear' }, [
+    'HASTE', 'FLYING', 'SANCTUARY', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE', 'INVISIBLE', 'REGENERATION',
+  ], ['armor', 'unknown']);
+  for (const grand of [false, true]) {
+    const mesh = new Mesh();
+    traveler(mesh, 0, outfit, grand);
+    for (const { id, colour } of effectLayers(outfit)) {
+      const points = () => mesh.faces.filter(f => f.paint === -colour).map(f => f.a);
+      mesh.pose(0.125);
+      const first = points().map(p => [...p]);
+      mesh.pose(1.625);
+      assert.notDeepEqual(points(), first, id);
+      mesh.pose(12.125);
+      assert.deepEqual(points(), first, id);
+    }
+  }
+  const model = portrait(outfit);
+  const pixels = frame(191, 131);
+  const camera = { yaw: 1.04, tilt: 0.96, zoom: 1 };
+  model.draw(pixels, camera);
+  const still = pixels.data.slice();
+  for (const t of [0.75, 1.125, 3.5, 4.75, 9]) {
+    model.draw(pixels, camera, t);
+    assertFramed(pixels, 'moving at ' + t);
+    assert.notDeepEqual(pixels.data, still);
+  }
+  model.draw(pixels, camera);
+  assert.deepEqual(pixels.data, still);
+});
+
+test('the scenery moves independently of the figure and returns to a still without drift', () => {
+  const exits = ['open', 'closed', 'path', 'path', 'path', 'path'];
+  for (const [land, feature] of [
+    ['city', 'fountain'], ['water'], ['forest'], ['inside', 'inn'],
+    ['sky', 'portal'], ['cave'], ['desert'], ['underwater'],
+  ]) {
+    const model = buildRoom({ seed: 3005, land, feature, exits });
+    const pixels = frame(193, 149);
+    const paint = seconds => {
+      model.draw(pixels, camera, seconds);
+      assertFramed(pixels, land);
+      return pixels.data.slice();
+    };
+    const still = paint();
+    const first = paint(0.31);
+    const before = model.faces.map(face => face.a.slice());
+    assert.ok(paint(1.37).some((n, i) => n !== first[i]), land);
+    // Keep a moving character, its aura or a change of light from passing
+    // this check by itself. A vertex in the scenery has to move too.
+    assert.ok(model.faces.some(({ a }, i) => Math.hypot(a[0], a[2]) > 2 &&
+      a.some((n, k) => Math.abs(n - before[i][k]) > 0.001)), land);
+    assert.deepEqual(paint(0.31), first, land);
+    assert.deepEqual(paint(), still, land);
+    assert.equal(model.faces.length, before.length);
+  }
+});
+
+test('the busiest landmarks leave space for fully equipped figures and active effects', () => {
+  const gear = Object.fromEntries(slots.map((_, slot) => [slot, 'gold']));
+  Object.assign(gear, { 6: 'a crown', 16: 'an axe', 17: 'an axe' });
+  const look = appearance(gear, ['HASTE', 'FLYING', 'SANCTUARY', 'POISON']);
+  for (const feature of ['fountain', 'portal']) {
+    const model = buildRoom({ seed: 26, land: 'ruins', feature, exits: Array(6).fill('closed'), appearance: look });
+    assert.ok(model.faces.length < 12000, feature);
+  }
+});
+
+test('hills cannot bury a closed hatch beneath the moving scenery', () => {
+  const view = { yaw: 0, tilt: Math.PI / 2, zoom: 1 };
+  const pixels = frame(231);
+  for (const land of ['hills', 'mountain']) {
+    const model = buildRoom({ seed: 3005, land, exits: ['open', 'closed', 'path', 'path', 'closed', 'closed'] });
+    model.draw(pixels, view, 0.6);
+    const scale = model.framing.scale(pixels.width, pixels.height, view.tilt);
+    const pixel = n => Math.round((pixels.width - 1) / 2 + scale * n);
+    const paint = (x, z) => model.faces[model.visible[pixel(z) * pixels.width + pixel(x)]].paint;
+    // In a view from above, the whole lid should show the same closed
+    // marker as the bar across the stairs, even on the uphill side.
+    for (const x of [-1.61, -1.3, -0.99]) for (const z of [1.01, 1.41, 1.8])
+      assert.equal(paint(x, z), paint(1.38, -2.1), land);
+  }
 });
 
 // A zoom of one should leave a transparent margin on every side, even

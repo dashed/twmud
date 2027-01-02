@@ -2502,6 +2502,11 @@ walk	live	page.test.mjs	a miniature uses just this room and its visible threshol
 walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any
 walk	live	page.test.mjs	nested motion carries a lamp around its pivot and always returns to rest	ok	any
 walk	live	page.test.mjs	motion updates occlusion and light without rebuilding or leaving old frames	ok	any
+walk	live	page.test.mjs	the idle traveler keeps boots planted while glancing and blinking	ok	any
+walk	live	page.test.mjs	each effect moves in the room and on the sheet without changing the still pose	ok	any
+walk	live	page.test.mjs	the scenery moves independently of the figure and returns to a still without drift	ok	any
+walk	live	page.test.mjs	the busiest landmarks leave space for fully equipped figures and active effects	ok	any
+walk	live	page.test.mjs	hills cannot bury a closed hatch beneath the moving scenery	ok	any
 walk	live	page.test.mjs	each landscape builds a bounded solid and daylight changes the same scene	ok	any
 walk	live	page.test.mjs	motion draws a still on request and does not count suspended time	ok	any
 walk	live	page.test.mjs	software paint costs limit motion while camera input skips the wait	ok	any
