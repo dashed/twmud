@@ -7,6 +7,9 @@ branch holds the revival work: compatibility patches in `compat/`, and the `tw`
 tool that builds and runs the game on a current machine.
 [FIXES.md](FIXES.md) lists everything that was fixed in the original game.
 [ASSURANCE.md](ASSURANCE.md) says what is guaranteed, and how well that is shown.
+The [Thieves' World Wiki](docs/wiki/Home.md) provides the player manual, web
+client guide, command/combat/spell/class reference, world atlas, glossary, and
+builder/gods manual.
 
 Thieves' World is a text multiplayer game (a MUD). The game server is the C++
 program in `src/` and the world and player data are in `lib/`. The `tw` tool in
