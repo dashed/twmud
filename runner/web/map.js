@@ -35,6 +35,7 @@
 
 import { defineScenery, describeTerrain, landscape, readSky, readTerrain, showSky } from './scenery.js';
 import { grid, mapStyle } from './styles.js';
+import { gestures, navigation } from './gestures.js';
 
 export const ROOMS_MAX = 3000;
 export const CHARACTERS_MAX = 6;
@@ -473,8 +474,6 @@ const SCALE = 1.25; // a room has a 45px touch target at the initial scale
 const ZOOM_MIN = 0.35;
 const ZOOM_MAX = 3;
 const MARGIN = 5; // grid cells beyond the view, including one for partial rooms and bends
-const CLICK_MOVES = 6; // a pointer that moves less than this many pixels clicks
-const HOLD = 500; // a finger held this long asks for a room's details, in milliseconds
 const FLOOR_BOX = 13;
 const FLOOR_SHIFT = 15; // small enough to leave the opposite level in the next cell clear
 const CUT_WORDS = 'No way there from here that you know of';
@@ -607,6 +606,7 @@ export class MapView {
   // goes to them when they have moved; otherwise it stays with what the player looks at.
   show(atlas, here, sky = null) {
     const moved = here !== null && here.num !== this.here?.num;
+    if (this.here !== here) this.cancelGesture();
     this.atlas = atlas;
     this.here = here;
     this.sky = readSky(sky, here?.terrain);
@@ -701,6 +701,7 @@ export class MapView {
   setStyle(name) {
     const next = mapStyle(name);
     if (this.#style === next) return;
+    this.cancelGesture();
     const previous = this.plane;
     this.container.classList.toggle(this.#style.id, false);
     this.#style = next;
@@ -727,6 +728,7 @@ export class MapView {
 
   // Show nothing, as before any room.
   clear() {
+    this.cancelGesture();
     this.atlas = null;
     this.here = null;
     this.sky = null;
@@ -977,114 +979,47 @@ export class MapView {
   }
 
   listen() {
-    const pointers = new Map();
-    let moved = 0;
-    let pressed = null;
-    let held = null;
     const svg = this.svg;
-    const roomAt = (event) => {
-      const room = document.elementFromPoint(event.clientX, event.clientY)?.closest('.room');
+    const enabled = () => !this.container.inert;
+    const roomAt = ({ x, y }) => {
+      const room = document.elementFromPoint(x, y)?.closest('.room');
       return room && svg.contains(room) ? room : null;
     };
-    const inspect = (room) => {
-      clearTimeout(held);
-      pointers.clear(); // Lifting or moving after a hold mustn't move the map behind the sheet.
-      pressed = null;
-      this.onDetails(Number(room.dataset.num));
+    const relative = ({ x, y }) => {
+      const box = svg.getBoundingClientRect();
+      return [x - box.left, y - box.top];
     };
-    svg.addEventListener('contextmenu', (event) => {
-      const room = roomAt(event);
+    this.cancelGesture = gestures(svg, {
+      enabled,
+      hit: roomAt,
+      activate: (room, mouse) => (mouse ? this.onPick : this.onDetails)(Number(room.dataset.num)),
+      drag: (dx, dy) => this.pan(dx, dy),
+      pinch: point => {
+        this.x += point.dx;
+        this.y += point.dy;
+        this.following = false;
+        this.zoom(point.scale, relative(point));
+      },
+    });
+    svg.addEventListener('contextmenu', event => {
+      if (!enabled()) return;
+      const room = roomAt({ x: event.clientX, y: event.clientY });
       if (!room) return;
       event.preventDefault();
-      inspect(room);
+      this.cancelGesture();
+      this.onDetails(Number(room.dataset.num));
     });
-    // Pointers handle all map gestures. A synthetic click after a tap can
-    // dismiss the new sheet or activate a control that opened under the finger.
-    svg.addEventListener('touchend', (event) => {
+    // Suppress any synthetic click that could dismiss a newly opened sheet.
+    svg.addEventListener('touchend', event => {
       if (event.cancelable) event.preventDefault();
     }, { passive: false });
-    svg.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      svg.setPointerCapture(event.pointerId);
-      pointers.set(event.pointerId, [event.clientX, event.clientY]);
-      clearTimeout(held);
-      if (pointers.size === 1) {
-        moved = 0;
-        pressed = roomAt(event);
-        if (pressed && event.pointerType !== 'mouse') {
-          held = setTimeout(() => {
-            if (roomAt(event) === pressed) inspect(pressed);
-          }, HOLD);
-        }
-      } else {
-        pressed = null; // Even a stationary second finger cancels the tap.
-      }
-    });
-    svg.addEventListener('pointermove', (event) => {
-      const last = pointers.get(event.pointerId);
-      if (!last) return;
-      const dx = event.clientX - last[0];
-      const dy = event.clientY - last[1];
-      pointers.set(event.pointerId, [event.clientX, event.clientY]);
-      moved += Math.abs(dx) + Math.abs(dy);
-      if (moved >= CLICK_MOVES) clearTimeout(held);
-      if (pointers.size === 1) {
-        // A hand is never quite still: a click moves nothing.
-        if (moved >= CLICK_MOVES) this.pan(dx, dy);
-      } else if (pointers.size === 2) {
-        // The browser reports one finger at a time. Move the midpoint by
-        // half that finger's travel, then zoom about its new position.
-        const [[id, a], [, b]] = pointers;
-        const [x, y] = id === event.pointerId ? b : a;
-        const before = Math.hypot(last[0] - x, last[1] - y);
-        const after = Math.hypot(event.clientX - x, event.clientY - y);
-        const box = svg.getBoundingClientRect();
-        this.x += dx / 2;
-        this.y += dy / 2;
-        this.following = false;
-        this.zoom(before && after ? after / before : 1, [(x + event.clientX) / 2 - box.left, (y + event.clientY) / 2 - box.top]);
-      }
-    });
-    const up = (event) => {
-      if (!pointers.delete(event.pointerId) || pointers.size) return;
-      clearTimeout(held);
-      const room = pressed;
-      pressed = null;
-      if (event.type !== 'pointerup' || moved >= CLICK_MOVES) return;
-      // An arrival or a map refresh can replace a room under a still finger.
-      if (!room || roomAt(event) !== room) return;
-      if (event.pointerType === 'mouse') this.onPick(Number(room.dataset.num));
-      else inspect(room);
-    };
-    svg.addEventListener('pointerup', up);
-    svg.addEventListener('pointercancel', up);
-    svg.addEventListener('lostpointercapture', up);
-    svg.addEventListener('wheel', (event) => {
-      event.preventDefault();
-      const box = svg.getBoundingClientRect();
-      const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
-      this.zoom(Math.exp(-event.deltaY * lines * 0.0015), [event.clientX - box.left, event.clientY - box.top]);
-    }, { passive: false });
-    this.container.addEventListener('keydown', (event) => {
-      if (event.target !== this.container || event.altKey || event.ctrlKey || event.metaKey) return;
-      const step = 48;
-      const keys = {
-        ArrowLeft: () => this.pan(step, 0),
-        ArrowRight: () => this.pan(-step, 0),
-        ArrowUp: () => this.pan(0, step),
-        ArrowDown: () => this.pan(0, -step),
-        '+': () => this.zoomBy(1),
-        '=': () => this.zoomBy(1),
-        '-': () => this.zoomBy(-1),
-        c: () => this.follow(),
-        C: () => this.follow(),
-        PageUp: () => this.changeLevel(1),
-        PageDown: () => this.changeLevel(-1),
-      };
-      if (keys[event.key]) {
-        event.preventDefault();
-        keys[event.key]();
-      }
+    navigation(this.container, {
+      enabled,
+      arrows: (x, y) => this.pan(-48 * x, 48 * y),
+      zoom: step => this.zoomBy(step),
+      reset: () => this.follow(),
+      level: by => this.changeLevel(by),
+      wheel: (delta, point) => this.zoom(Math.exp(-delta * 0.0015), relative(point)),
     });
     let size = this.size();
     new ResizeObserver(() => {

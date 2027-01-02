@@ -482,6 +482,7 @@ const ASSETS: &[Asset] = &[
     script!("tabletop"),
     script!("mesh"),
     script!("room"),
+    script!("gestures"),
     script!("miniature"),
     script!("appearance"),
     script!("figure"),

@@ -1256,6 +1256,40 @@ test('a finger inspects, the mouse walks, and a gesture or a redraw does neither
   assert.deepEqual(actions, []);
 });
 
+test('a late release, lost capture or second finger can never activate a room', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const actions = [];
+  const { view } = drawing(t, {
+    onDetails: num => actions.push(['inspect', num]),
+    onPick: num => actions.push(['walk', num]),
+  }, 2);
+  const atlas = street(3);
+  view.show(atlas, atlas.rooms.get(1));
+  const emit = (kind, id, type, x) => view.svg.dispatchEvent(
+    Object.assign(new Event(kind), { pointerId: id, clientX: x, clientY: 120, pointerType: type, button: 0 }));
+  for (const type of ['touch', 'mouse', 'pen']) {
+    // The browser may coalesce the last move into pointerup. Both
+    // positions are on the same target, but this was a drag.
+    emit('pointerdown', 1, type, 180);
+    emit('pointerup', 1, type, 194);
+    emit('pointerdown', 2, type, 180);
+    emit('lostpointercapture', 2, type, 180);
+    t.mock.timers.tick(600);
+    emit('pointerup', 2, type, 180);
+    for (const first of [1, 2]) {
+      emit('pointerdown', 1, type, 180);
+      emit('pointerdown', 2, type, 180);
+      emit('pointerup', first, type, 180);
+      t.mock.timers.tick(600);
+      emit('pointerup', 3 - first, type, 180);
+    }
+    assert.deepEqual(actions, [], type);
+    emit('pointerdown', 3, type, 180);
+    emit('pointerup', 3, type, 182);
+    assert.deepEqual(actions.splice(0), [[type === 'mouse' ? 'walk' : 'inspect', 2]], 'a fresh touch works');
+  }
+});
+
 test('a sign stands where a way leads into another zone', () => {
   const texts = (...from) => signsOf(...from).map(({ text }) => text);
   assert.deepEqual(texts(street(4), 'Town'), [], 'no other zone');

@@ -1,7 +1,8 @@
 // One camera per canvas. No animation clock. Movement is direct manipulation,
 // with a cheaper frame during a gesture and a sharp one when it finishes.
+import { gestures, navigation } from './gestures.js';
+
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
-const separation = (a, b) => Math.max(8, Math.hypot(a.x - b.x, a.y - b.y));
 
 export function resolution(w, h, deviceScale, moving) {
   const budget = moving ? 180000 : 1350000;
@@ -15,56 +16,29 @@ export class Miniature {
     this.context = canvas.getContext('2d');
     this.initial = { yaw, tilt, zoom: 1 };
     this.onTurn = onTurn;
-    this.pointers = new Map();
+    const enabled = () => !!this.build;
+    this.cancelGesture = gestures(canvas, {
+      enabled,
+      drag: (dx, dy) => {
+        const unit = Math.PI / Math.max(160, canvas.clientWidth * 0.7);
+        this.turn(-dx * unit, dy * unit * 0.62, 1, true);
+      },
+      pinch: ({ scale }) => this.turn(0, 0, scale, true),
+      settle: () => this.redraw(),
+    });
     this.clear();
     new ResizeObserver(() => this.redraw()).observe(canvas);
-    canvas.addEventListener('keydown', event => this.key(event));
-    canvas.addEventListener('wheel', event => {
-      if (!this.build || event.ctrlKey) return;
-      event.preventDefault();
-      const delta = event.deltaY * (event.deltaMode ? 16 : 1);
-      this.turn(0, 0, Math.exp(clamp(-delta * 0.002, -0.5, 0.5)), true);
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.redraw(), 120);
-    }, { passive: false });
-    canvas.addEventListener('pointerdown', event => {
-      if (!this.build || event.button !== 0 || this.pointers.size >= 2) return;
-      canvas.setPointerCapture(event.pointerId);
-      this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    navigation(canvas, {
+      enabled,
+      arrows: (x, y) => this.turn(x * Math.PI / 8, y * 0.13),
+      zoom: step => this.zoomBy(step),
+      reset: () => this.reset(),
+      wheel: delta => {
+        this.turn(0, 0, Math.exp(clamp(-delta * 0.002, -0.5, 0.5)), true);
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.redraw(), 120);
+      },
     });
-    canvas.addEventListener('pointermove', event => {
-      const was = this.pointers.get(event.pointerId);
-      if (!was) return;
-      const now = { x: event.clientX, y: event.clientY };
-      if (this.pointers.size === 1) {
-        const unit = Math.PI / Math.max(160, canvas.clientWidth * 0.7);
-        this.turn((was.x - now.x) * unit, (now.y - was.y) * unit * 0.62, 1, true);
-      } else {
-        const [a, b] = this.pointers.values();
-        const other = was === a ? b : a;
-        this.turn(0, 0, separation(now, other) / separation(was, other), true);
-      }
-      this.pointers.set(event.pointerId, now);
-    });
-    const release = event => {
-      if (this.pointers.delete(event.pointerId) && !this.pointers.size) this.redraw();
-    };
-    for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, release);
-  }
-
-  key(event) {
-    if (!this.build || event.altKey || event.metaKey || event.ctrlKey) return;
-    switch (event.key) {
-      case 'ArrowLeft': this.turn(-Math.PI / 8); break;
-      case 'ArrowRight': this.turn(Math.PI / 8); break;
-      case 'ArrowUp': this.turn(0, 0.13); break;
-      case 'ArrowDown': this.turn(0, -0.13); break;
-      case '+': case '=': this.zoomBy(1); break;
-      case '-': this.zoomBy(-1); break;
-      case 'c': case 'C': case 'Home': this.reset(); break;
-      default: return;
-    }
-    event.preventDefault();
   }
 
   zoomBy(step) { this.turn(0, 0, 1.23 ** step); }
@@ -99,10 +73,7 @@ export class Miniature {
     clearTimeout(this.timer);
     cancelAnimationFrame(this.pending);
     this.pending = null;
-    for (const id of this.pointers.keys()) {
-      if (this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id);
-    }
-    this.pointers.clear();
+    this.cancelGesture();
     this.canvas.width = this.canvas.height = 0;
     this.reset();
   }

@@ -1,0 +1,5 @@
+% The map and both 3D surfaces share one gesture lifecycle. Any other
+% capture can turn the end of a drag or pinch into a walk.
+capture("setPointerCapture"). capture("releasePointerCapture").
+ts:method_call(From, Name, File, Line), startsWith(File, "runner/web/"),
+capture(Name), File != "runner/web/gestures.js"
