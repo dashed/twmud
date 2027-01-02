@@ -208,12 +208,26 @@ function floor(m, plan, random, snow) {
   return height;
 }
 
+// A flame leans from the wick. The light moves with it, so there is no
+// brightness switch to flicker when frames are skipped.
+function flame(m, wick, draw) {
+  const [x, y, z] = wick;
+  const phase = 2 * x + 3 * y + z;
+  const lick = t => {
+    const lean = 0.11 * Math.sin(3.6 * t + phase) + 0.06 * Math.sin(5.1 * t - phase);
+    return { roll: lean, pitch: 0.09 * Math.cos(2.4 * t + phase), sy: 1 + 0.087 * Math.sin(4.3 * t + phase) };
+  };
+  m.animate(wick, lick, draw);
+}
+
 function lantern(m, x, y, z) {
   m.round(x, y, z, 0.19, 0.2, 0.075, iron, 6);
-  m.round(x, y + 0.07, z, 0.145, 0.165, 0.34, -0xffcf67, 6);
+  flame(m, [x, y + 0.07, z], () => {
+    m.round(x, y + 0.07, z, 0.145, 0.125, 0.34, -0xffcf67, 6);
+    m.light(x, y + 0.23, z, 2.4, fire);
+  });
   m.round(x, y + 0.4, z, 0.24, 0.075, 0.17, iron, 6);
   m.stone(x, y + 0.59, z, 0.065, 0.08, 0.065, brass, 5);
-  m.light(x, y + 0.23, z, 2.4, fire);
 }
 
 function banner(m, x, z, colour) {
@@ -355,6 +369,10 @@ function crystals(m, h, colour) {
   ]) {
     m.round(x, -0.2, z, 0.19, 0.24, r * h + 0.2, colour, 5);
     m.round(x, r * h, z, 0.24, 0.01, 0.48, tint(colour, 1.35), 5);
+    const spiral = u => ({ x: 0.16 * Math.cos(tau * u), y: u - 0.5, z: 0.16 * Math.sin(tau * u) });
+    drift(m, [x, r * h + 0.74, z], 2.4 + r, h + x, spiral, () => {
+      m.round(0, -0.06, 0, 0.058, 0.006, 0.16, -0xcdffff, 4);
+    });
   }
   m.light(0, 0.75, 0.32, 2.25, [0.19, 0.51, 0.98]);
 }
@@ -464,8 +482,10 @@ function shrine(m) {
   m.box(0, 2.28, 0, 2.15, 0.26, 0.69, chalk);
   m.box(0, 0.2, 0.21, 0.84, 0.63, 0.77, stone);
   m.round(0, 0.83, 0.21, 0.21, 0.39, 0.2, brass);
-  m.stone(0, 1.32, 0.21, 0.22, 0.36, 0.22, -0xffdf77);
-  m.light(0, 1.33, 0.21, 2.5, fire);
+  flame(m, [0, 1.02, 0.21], () => {
+    m.stone(0, 1.32, 0.21, 0.22, 0.36, 0.22, -0xffdf77);
+    m.light(0, 1.33, 0.21, 2.5, fire);
+  });
 }
 
 function portal(m) {
@@ -475,10 +495,16 @@ function portal(m) {
   for (let i = 0; i < 20; i++) {
     m.beam(arc(i, 1.03), arc(i + 1, 1.03), 0.17, i % 5 ? 0x8658a2 : brass);
     m.beam(arc(i, 0.84), arc(i + 1, 0.84), 0.056, -0x96edff, 4);
-    if (i % 3 === 0) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8, 4);
   }
-  m.round(0, 1, 0, 0.005, 0.15, 0.37, -0xa8efff, 4);
-  m.round(0, 1.37, 0, 0.15, 0.005, 0.37, -0xf5ebff, 4);
+  const centre = [0, 1.37, 0];
+  const orbit = t => ({ roll: 0.61 * t, pitch: 0.37 * Math.sin(0.82 * t) });
+  m.animate(centre, orbit, () => {
+    for (let i = 0; i < 20; i += 3) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8, 4);
+  });
+  m.animate(centre, t => ({ y: 0.12 * Math.sin(1.7 * t), yaw: -0.96 * t }), () => {
+    m.round(0, 1, 0, 0.005, 0.15, 0.37, -0xa8efff, 4);
+    m.round(0, 1.37, 0, 0.15, 0.005, 0.37, -0xf5ebff, 4);
+  });
   m.light(0, 1.39, 0.23, 3.55, [0.39, 0.62, 1.53]);
 }
 
@@ -493,6 +519,13 @@ function cactus(m, h, coral) {
     const y = h * (0.39 + side * 0.1);
     m.beam([0, y, 0], [side * 0.38, y, 0], 0.116, colour, 6);
     branch(side * 0.38, y - 0.09, h * 0.33);
+    if (coral) {
+      const rise = u => ({ y: 1.62 * (u - 0.5), x: 0.13 * Math.sin(2 * tau * u), z: 0.08 * Math.cos(tau * u) });
+      drift(m, [0.38 * side, y + h * 0.33 + 0.87, 0.13], 2.8 + side * 0.39, y, rise, () => {
+        m.stone(0, 0, 0, 0.092, 0.1, 0.09, 0x9fe5ee, 5);
+        m.stone(0.034, 0.057, 0.044, 0.033, 0.032, 0.034, -0xe9ffff, 4);
+      });
+    }
   }
   m.stone(0, h + 0.17, 0, 0.08, 0.07, 0.1, coral ? chalk : red);
 }
@@ -582,7 +615,9 @@ function scene(m, plan, random, height, snow) {
         const x = (random() - 0.5) * 7.1,
           z = (random() - 0.5) * 7.1;
         if (Math.abs(x) < 0.89 || Math.abs(z) < 0.89) continue;
-        m.stone(x, 0.39 + random() * 2.9, z, 0.035, 0.076, 0.036, -0xffe6a1, 4);
+        const star = [x, 0.39 + random() * 2.9, z];
+        const float = t => ({ x: 0.06 * Math.cos(t + x), y: 0.13 * Math.sin(0.94 * t + z) });
+        m.animate(star, float, () => m.stone(...star, 0.035, 0.076, 0.036, -0xffe6a1, 4));
       }
     } else front(rocks);
   } else if (water.has(land)) {
@@ -591,7 +626,11 @@ function scene(m, plan, random, height, snow) {
         const rock = t => {
           const phase = swell(x, z, t);
           // The keel stays in the water. Pitch follows the slope of a wave.
-          return { y: 0.065 * (Math.sin(phase) - 1), pitch: 0.056 * Math.cos(phase), roll: 0.074 * Math.sin(1.3 * t) };
+          return {
+            y: 0.065 * (Math.sin(phase) - 1),
+            pitch: 0.056 * Math.cos(phase),
+            roll: 0.074 * Math.sin(1.3 * t),
+          };
         };
         m.animate([0, 0, 0], rock, () => boat(m));
       });
@@ -604,7 +643,16 @@ function scene(m, plan, random, height, snow) {
     if (!landmark) back(() => boulder(m, 1.88, coral ? slate : 0xbf6939, coral ? 0x6bb2a0 : 0xffc972));
     right(() => cactus(m, 1.86, coral));
     left(() => cactus(m, 1.27, coral));
-    front(rocks);
+    front(() => {
+      rocks();
+      if (coral) return;
+      // Sand lifts over the rocks, then settles on the sheltered side.
+      const gust = u => ({ x: 2.1 * (u - 0.5), y: 1.9 * u * (1 - u) - 0.41, z: 0.08 * Math.sin(tau * u) });
+      for (let i = 0; i < 5; i++)
+        drift(m, [0, 0.6 + i * 0.055, i * 0.21 - 0.42], 2.7 + i * 0.14, 0.36 * i, gust, () => {
+          m.stone(0, 0, 0, 0.15, 0.038, 0.058, 0xffdb94, 4);
+        });
+    });
   } else {
     const high = land === 'mountain';
     const wooded = land === 'forest';
