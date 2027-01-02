@@ -84,3 +84,81 @@ export class Motion {
     }, delay);
   }
 }
+
+// One choice for the map and both 3D views. Visibility suspends time.
+// A preference for stills draws the resting pose and keeps camera input.
+export function motionSettings(storage, ...views) {
+  const root = document.documentElement;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const toggle = document.getElementById('animations');
+  const label = document.getElementById('animations-label');
+  const buttons = document.querySelectorAll('.motion-toggle');
+  const preference = 'tw.animations';
+  const visible = new Set();
+  let paused = storage.getItem(preference) === '0';
+  let away = false;
+  const allowed = () => !paused && !reduced.matches;
+
+  function present() {
+    const dialog = document.querySelector('dialog[open]');
+    const shown = !away && !document.hidden;
+    root.toggleAttribute('data-covered', !shown || !!dialog);
+    for (const { canvas, motion } of views) {
+      motion.set({
+        visible: shown && visible.has(canvas) && (!dialog || dialog.contains(canvas)),
+        enabled: allowed(),
+      });
+    }
+  }
+
+  function apply() {
+    const enabled = allowed();
+    root.toggleAttribute('data-still', !enabled);
+    toggle.disabled = reduced.matches;
+    toggle.checked = enabled;
+    label.textContent = reduced.matches ? 'Animations off · Reduce Motion' : 'Animations';
+    for (const button of buttons) {
+      button.hidden = reduced.matches;
+      button.title = enabled ? 'Pause animations' : 'Resume animations';
+      button.setAttribute('aria-label', button.title);
+      button.querySelector('path').setAttribute('d', enabled ? 'M8 5v14M16 5v14' : 'M7 4v16l12-8z');
+    }
+    present();
+  }
+
+  function change(enabled) {
+    paused = !enabled;
+    storage.setItem(preference, paused ? '0' : '1');
+    apply();
+  }
+
+  for (const button of buttons) button.addEventListener('click', () => change(paused));
+  toggle.addEventListener('change', () => change(toggle.checked));
+  reduced.addEventListener('change', apply);
+  addEventListener('storage', event => {
+    if (event.key === preference || event.key === null) {
+      paused = storage.getItem(preference) === '0';
+      apply();
+    }
+  });
+  document.addEventListener('visibilitychange', present);
+  addEventListener('pagehide', () => { away = true; present(); });
+  addEventListener('pageshow', () => { away = false; present(); });
+  const dialogs = new MutationObserver(present);
+  for (const dialog of document.querySelectorAll('dialog')) {
+    dialogs.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+  }
+  if ('IntersectionObserver' in globalThis) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      present();
+    });
+    for (const { canvas } of views) observer.observe(canvas);
+  } else {
+    for (const { canvas } of views) visible.add(canvas);
+  }
+  apply();
+}

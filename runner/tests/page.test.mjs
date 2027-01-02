@@ -14,7 +14,7 @@ import { bendTrail, board } from '../web/tabletop.js';
 import { mapStyle, mapStyles } from '../web/styles.js';
 import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
-import { Motion } from '../web/motion.js';
+import { Motion, motionSettings } from '../web/motion.js';
 import { MotionClock } from './motion-clock.mjs';
 import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
@@ -1150,6 +1150,68 @@ test('hills cannot bury a closed hatch beneath the moving scenery', () => {
     for (const x of [-1.61, -1.3, -0.99]) for (const z of [1.01, 1.41, 1.8])
       assert.equal(paint(x, z), paint(1.38, -2.1), land);
   }
+});
+
+test('the device, the player and the visible dialog govern both animated views', t => {
+  const page = new EventTarget(), document = new EventTarget();
+  const reduced = Object.assign(new EventTarget(), { matches: false });
+  const button = Object.assign(new EventTarget(), { setAttribute() {}, querySelector: () => button });
+  const toggle = new EventTarget();
+  const storage = { getItem: () => '1', setItem(key, value) { this[key] = value; } };
+  let modal = null, intersect, dialogChanged;
+  const dialog = { contains: canvas => canvas === 'hero' };
+  Object.assign(document, {
+    documentElement: { toggleAttribute(name, on) { this[name] = on; } },
+    getElementById: id => id === 'animations' ? toggle : {},
+    querySelectorAll: selector => selector === 'dialog' ? [dialog] : [button],
+    querySelector: () => modal,
+  });
+  browser(t, {
+    document, matchMedia: () => reduced,
+    addEventListener: page.addEventListener.bind(page),
+    MutationObserver: class { constructor(f) { dialogChanged = f; } observe() {} },
+    IntersectionObserver: class { constructor(f) { intersect = f; } observe() {} },
+  });
+  const views = ['room', 'hero'].map(canvas => ({
+    canvas, motion: { set(state) { this.state = state; } },
+  }));
+  const check = (visible, enabled) => {
+    for (const { canvas, motion } of views) {
+      assert.deepEqual(motion.state, { visible: visible.includes(canvas), enabled });
+    }
+    assert.equal(document.documentElement['data-still'], !enabled);
+    assert.equal(toggle.checked, enabled);
+  };
+  motionSettings(storage, ...views);
+  check([], true);
+  intersect(views.map(view => ({ target: view.canvas, isIntersecting: true })));
+  modal = dialog;
+  dialogChanged();
+  check(['hero'], true);
+  button.dispatchEvent(new Event('click'));
+  check(['hero'], false);
+  assert.equal(storage['tw.animations'], '0');
+  reduced.matches = true;
+  reduced.dispatchEvent(new Event('change'));
+  assert.ok(toggle.disabled && button.hidden);
+  modal = null;
+  dialogChanged();
+  intersect([{ target: 'hero', isIntersecting: false }]);
+  check(['room'], false);
+  reduced.matches = false;
+  reduced.dispatchEvent(new Event('change'));
+  check(['room'], false);
+  toggle.checked = true;
+  toggle.dispatchEvent(new Event('change'));
+  check(['room'], true);
+  page.dispatchEvent(new Event('pagehide'));
+  check([], true);
+  document.hidden = true;
+  page.dispatchEvent(new Event('pageshow'));
+  check([], true);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  check(['room'], true);
 });
 
 // A zoom of one should leave a transparent margin on every side, even

@@ -9,6 +9,7 @@ import { Screen } from './text.js';
 import { mapStyle, mapStyles } from './styles.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { describeSky, describeTerrain, showSky } from './scenery.js';
+import { motionSettings } from './motion.js';
 import { Miniature } from './miniature.js';
 import { CharacterSheet } from './character.js';
 import { effectCue } from './effects.js';
@@ -163,6 +164,7 @@ const roomView = new Miniature(ui.model, {
     ui.north.querySelector('svg').style.transform = 'rotate(' + angle + 'rad)';
   },
 });
+motionSettings(localStorage, roomView, sheet.view);
 const trail = new Trail();
 const walker = new Walker({
   send: (line) => send(line, true),
