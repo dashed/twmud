@@ -60,11 +60,33 @@ fn messages(client: &Client) -> Vec<(String, Value)> {
         let text = std::str::from_utf8(message).expect("GMCP is UTF-8");
         let (name, body) = text.split_once(' ').unwrap_or((text, ""));
         let known = ["Char.Name", "Room.Info", "Char.Vitals", "Char.Appearance"].contains(&name);
-        let body = serde_json::from_str(body).ok().filter(|_| known);
-        (
-            name.to_owned(),
-            body.unwrap_or_else(|| panic!("a broken message: {text:?}")),
-        )
+        let body: Value = serde_json::from_str(body)
+            .ok()
+            .filter(|_| known)
+            .unwrap_or_else(|| panic!("a broken message: {text:?}"));
+        if name == "Char.Appearance" {
+            // Every replacement is whole, including updates on a slow
+            // connection. Only the name and kind of each line are public.
+            assert_eq!(body.as_object().unwrap().len(), 4);
+            assert!(
+                body.get("equipment")
+                    .is_some_and(|v| v.is_object() || v.is_null())
+            );
+            assert!(
+                body["states"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(Value::is_string)
+            );
+            for entry in body["effects"].as_array().unwrap() {
+                assert_eq!(entry.as_object().unwrap().len(), 2);
+                assert!(entry["name"].is_string());
+                assert!(matches!(entry["kind"].as_str(), Some("skill" | "spell")));
+            }
+            assert!(body["more"].is_boolean());
+        }
+        (name.to_owned(), body)
     };
     client.gmcp.iter().map(read).collect()
 }
@@ -88,9 +110,6 @@ fn display(heard: &[(String, Value)], player: &str) -> Value {
     }
     assert_eq!(appearance.0, "Char.Appearance");
     assert!(appearance.1["equipment"].is_object(), "{appearance:?}");
-    assert!(appearance.1["states"].is_array());
-    assert!(appearance.1["effects"].is_array());
-    assert!(appearance.1["more"].is_boolean());
     place.1.clone()
 }
 

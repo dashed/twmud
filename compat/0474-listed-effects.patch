@@ -1,0 +1,121 @@
+Tell skills from spells in Char.Appearance (#1050)
+
+The command and GMCP consume one read-only view of the name and kind
+of each effect on this body. No source, strength or clock is sent.
+The space reserved for the last label in 0473 also fits the wrapper.
+
+--- a/src/act.h
++++ b/src/act.h
+@@ -12,7 +12,20 @@
+ };
+ struct worn_view as_worn(struct char_data *who, struct char_data *other, int slot);
+ void affect_summary(struct char_data *ch, char (&words)[MAX_STRING_LENGTH]);
+-struct affected_type *listed_affect(struct affected_type *aff, int previous);
++enum affect_kind { LISTED_SPELL, LISTED_SKILL };
++struct affect_view {
++    enum affect_kind kind;
++    const char *name;
++};
++
++class affect_listing {
++    const struct affected_type *remaining;
++    int previous;
++public:
++    explicit affect_listing(const struct char_data *ch);
++    bool has_effects() const { return remaining != 0; }
++    bool listed_affect(struct affect_view &entry);
++};
+ 
+ int shifter_form_test(int position);
+ int shifter_plate_test(int position);
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -4461,11 +4461,25 @@
+         sprintbit(AFF2_FLAGS(ch), affected2_bits, words + strlen(words));
+ }
+ 
+-struct affected_type *listed_affect(struct affected_type *aff, int previous)
++affect_listing::affect_listing(const struct char_data *ch)
++    : remaining(ch->affected), previous(0)
+ {
+-    while (aff && aff->type == previous)
+-        aff = aff->next;
+-    return aff;
++}
++
++/* Each reader starts fresh. A run of changes by one skill or spell
++   is a single entry. spell_name may reuse its storage on the next call. */
++bool affect_listing::listed_affect(struct affect_view &entry)
++{
++    while (remaining && remaining->type == previous)
++        remaining = remaining->next;
++    if (!remaining)
++        return false;
++    previous = remaining->type;
++    remaining = remaining->next;
++    struct spell_info *spell = spell_by_number(previous);
++    entry.kind = spell && IS_SET(spell->targets, TAR_SKILL) ? LISTED_SKILL : LISTED_SPELL;
++    entry.name = spell_name(previous);
++    return true;
+ }
+ 
+ void show_affect(struct char_data *ch, struct char_data *to)
+@@ -4477,15 +4491,12 @@
+         strcat(buf, "\n\r\n\r");
+         send_to_char_formatted(buf, to);
+     }
+-    if (ch->affected) {
++    affect_listing effects(ch);
++    if (effects.has_effects()) {
+         send_to_char_formatted("\n\r$CRAffecting Spells/Skills:\n\r------------------------$CN\n\r", to);
+-        for (struct affected_type *aff = listed_affect(ch->affected, 0); aff;
+-             aff = listed_affect(aff->next, aff->type)) {
+-            struct spell_info *spell = spell_by_number(aff->type);
+-            if (spell && IS_SET(spell->targets, TAR_SKILL))
+-                sprintf(buf, "Skill : '%s'\n\r", spell_name(aff->type));
+-            else
+-                sprintf(buf, "Spell : '%s'\n\r", spell_name(aff->type));
++        struct affect_view entry;
++        while (effects.listed_affect(entry)) {
++            sprintf(buf, "%s : '%s'\n\r", entry.kind == LISTED_SKILL ? "Skill" : "Spell", entry.name);
+             send_to_char(buf, to);
+         }
+     } else
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -26,7 +26,6 @@
+ #include "gmcp.h"
+ #include "weather.h"
+ #include "act.h"
+-#include "spelltab.h"
+ 
+ /* Telnet commands (RFC 854). */
+ enum { T_SE = 240, T_SB = 250, T_WILL = 251, T_WONT = 252, T_DO = 253, T_DONT = 254,
+@@ -595,15 +594,22 @@
+         word = space ? space : word + strlen(word);
+     }
+     add_text(m, "],\"effects\":[");
+-    struct affected_type *aff = listed_affect(ch->affected, 0);
++    affect_listing effects(ch);
++    struct affect_view entry;
++    bool more = *word != 0;
+     count = 0;
+-    while (aff && m->length <= limit) {
++    while (!more && effects.listed_affect(entry)) {
++        if (m->length > limit) {
++            more = true;
++            break;
++        }
+         if (count++)
+             add_text(m, ",");
+-        add_label(m, spell_name(aff->type));
+-        aff = listed_affect(aff->next, aff->type);
++        add_text(m, "{\"name\":");
++        add_label(m, entry.name);
++        add_text(m, entry.kind == LISTED_SKILL ? ",\"kind\":\"skill\"}" : ",\"kind\":\"spell\"}");
+     }
+-    add_text(m, *word || aff ? "],\"more\":true}" : "],\"more\":false}");
++    add_text(m, more ? "],\"more\":true}" : "],\"more\":false}");
+     end(m);
+ }
+ 

@@ -81,6 +81,30 @@ pub struct Effects<W: Copy> {
     held_down: Flags,
 }
 
+/// One reading of the effects of a single body, newest first. The list
+/// cannot change underneath it and no state carries over to another reading.
+pub struct Listing<'a, W: Copy> {
+    effects: &'a Effects<W>,
+    next: usize,
+    previous: i16,
+}
+
+impl<W: Copy> Listing<'_, W> {
+    /// What to name next. A single spell can change several things in a
+    /// row. Keep its first entry, and any later one after a different spell.
+    pub fn take(&mut self) -> Option<i16> {
+        while self.next < self.effects.list.len() {
+            let of = self.effects.list[self.next].1.of;
+            self.next += 1;
+            if of != self.previous {
+                self.previous = of;
+                return Some(of);
+            }
+        }
+        None
+    }
+}
+
 /// An effect whose hour or round is over.
 #[derive(Clone, Copy, Debug)]
 pub struct Over<W: Copy> {
@@ -108,6 +132,15 @@ impl<W: Copy> Effects<W> {
     /// From the newest to the oldest.
     pub fn list(&self) -> &[(EffectId, Effect<W>)] {
         &self.list
+    }
+
+    /// As in `show_affect`, zero is the number before the first one.
+    pub fn listing(&self) -> Listing<'_, W> {
+        Listing {
+            effects: self,
+            next: 0,
+            previous: 0,
+        }
     }
 
     /// Where it is in the list.

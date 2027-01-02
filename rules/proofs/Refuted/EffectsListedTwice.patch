@@ -1,0 +1,11 @@
+--- a/src/effects/mod.rs
++++ b/src/effects/mod.rs
+@@ -96,7 +96,7 @@
+         while self.next < self.effects.list.len() {
+             let of = self.effects.list[self.next].1.of;
+             self.next += 1;
+-            if of != self.previous {
++            if of != 0 {
+                 self.previous = of;
+                 return Some(of);
+             }

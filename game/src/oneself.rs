@@ -73,16 +73,35 @@ pub(crate) struct Affects<'a> {
 }
 
 impl Affects<'_> {
-    fn listed(&self) -> impl Iterator<Item = i16> {
-        let mut before = 0;
-        self.effects.list().iter().filter_map(move |(_, effect)| {
-            let previous = std::mem::replace(&mut before, effect.of);
-            (previous != effect.of).then_some(effect.of)
-        })
+    pub fn listed(&self) -> impl Iterator<Item = NamedEffect> {
+        let mut listing = self.effects.listing();
+        std::iter::from_fn(move || listing.take()).map(NamedEffect::of)
+    }
+}
+
+/// All a player learns about one entry. The command and the character
+/// panel need no access to the cause, its strength or its remaining time.
+pub(crate) enum NamedEffect {
+    Skill(String),
+    Spell(String),
+}
+
+impl NamedEffect {
+    fn of(number: i16) -> Self {
+        let skill = Skill::from_number(number.into());
+        let name = Skill::name_of(number.into());
+        if skill.is_some_and(|is| is.terms().targets.has(Targets::SKILL)) {
+            Self::Skill(name)
+        } else {
+            Self::Spell(name)
+        }
     }
 
-    pub fn names(&self) -> impl Iterator<Item = String> {
-        self.listed().map(|number| Skill::name_of(number.into()))
+    fn line(self) -> String {
+        match self {
+            Self::Skill(name) => format!("Skill : '{name}'\n\r"),
+            Self::Spell(name) => format!("Spell : '{name}'\n\r"),
+        }
     }
 }
 
@@ -112,20 +131,15 @@ pub(crate) fn affects_for(game: &mut impl Connections, who: CharacterId, reader:
         true => "$CGYou have nothing affecting you at this time.$CN\n\r",
         false => "\n\r$CRAffecting Spells/Skills:\n\r------------------------$CN\n\r",
     });
-    for of in summary.listed() {
-        pieces.plain(name_of_effect(of));
+    for effect in summary.listed() {
+        pieces.plain(effect.line());
     }
     pieces.tell(game, reader);
 }
 
 /// The line for what somebody is under, by its number.
 pub(crate) fn name_of_effect(of: i16) -> String {
-    let skill = Skill::from_number(of.into());
-    let kind = match skill.is_some_and(|is| is.terms().targets.has(Targets::SKILL)) {
-        true => "Skill",
-        false => "Spell",
-    };
-    format!("{kind} : '{}'\n\r", Skill::name_of(of.into()))
+    NamedEffect::of(of).line()
 }
 
 /// What they are like. The higher their level, the more they learn.

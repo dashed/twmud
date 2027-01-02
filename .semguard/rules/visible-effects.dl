@@ -1,0 +1,15 @@
+% The text command and the character panel must ask the same question about each run.
+% The run boundary is the one in rules::effects::Listing, checked on the translated Rust.
+report(F) :- symbol(F, function, "listed"), within(F, "game::oneself"), runs(F, _).
+needs(F, "listing") :- report(F).
+needs(F, "take") :- report(F).
+needs(F, "listed") :- symbol(F, function, "affects_for"), within(F, "game::oneself"), runs(F, _).
+needs(F, "listed") :- symbol(F, function, "describe"), within(F, "game::client::panels::appearance"), runs(F, _).
+bad(F, File, Line) :- needs(F, Name), defined_at(F, File, Line), !rust:method_call(F, Name, _, _).
+bad(F, File, Line) :- report(F), rust:method_call(F, "list", File, Line).
+bad(F, File, Line) :- report(F), defined_at(F, File, Line), !ref(F, "game::oneself::NamedEffect::of", _, _, _).
+% Readers may match these variants. Only the skill-table lookup may make one.
+entry("game::oneself::NamedEffect::Skill"). entry("game::oneself::NamedEffect::Spell").
+bad(F, File, Line) :- ref(F, Variant, call, File, Line), entry(Variant), runs(F, _),
+  F != "game::oneself::NamedEffect::of".
+bad(F, File, Line)

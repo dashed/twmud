@@ -1074,6 +1074,8 @@ effects	proof	lean	rules::effects::begin_adds_one	proved	linux
 effects	proof	lean	rules::effects::each_effect_counts_once	proved	linux
 effects	proof	lean	rules::effects::only_effects_without_upkeep_are_written_in_order	proved	linux
 effects	proof	lean	rules::effects::reversing_the_effects_in_a_save_is_noticed	refuted(rules::effects::only_effects_without_upkeep_are_written_in_order)	linux
+effects	proof	lean	rules::effects::one_line_per_run	proved	linux
+effects	proof	lean	rules::effects::repeating_a_line_is_noticed	refuted(rules::effects::one_line_per_run)	linux
 effects	proof	lean	rules::effects::an_hour_changes_one	proved	linux
 effects	proof	lean	rules::effects::every_step_keeps_the_order	proved	linux
 effects	proof	lean	rules::effects::no_order_matters	proved	linux
@@ -2422,6 +2424,7 @@ client	live	gmcp	handoff::the_same_player_returns_across_both_servers	ok	linux
 client	live	gmcp	the_page_follows_the_player_on_the_rust_server	ok	any
 client	live	gmcp	what_the_game_hides_from_a_mortal_is_not_sent	ok	any
 client	live	gmcp	worn_effects_and_hidden_items_follow_the_equipment_command	ok	any
+client	live	gmcp	effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines	ok	any
 client	live	web	a_game_is_played_through_the_websocket	ok	any
 client	live	web	a_port_that_browsers_refuse_is_refused	ok	any
 client	live	web	a_real_proxy_says_much_more_than_a_name	ok	any

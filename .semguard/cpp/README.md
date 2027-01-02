@@ -16,7 +16,7 @@ whoever does such work beside its owner. They read what is built, `src/` with al
 | `words-have-room` | An array for what somebody types has room for a whole line (0020, 0028, 0261) |
 | `nothing-stops-the-game` | No new `exit`, `abort` or `assert` |
 | `one-way-to-a-connection` | Nothing is written into the middle of a message of GMCP (0063) |
-| `visible-equipment` | The character display and the text commands share `as_worn`, `affect_summary` and `listed_affect`. GMCP cannot read the equipment array (0473). |
+| `visible-equipment` | The character display and the text commands share `as_worn`, `affect_summary` and `listed_affect`. GMCP cannot read the equipment array, walk the raw effects or look up a spell (0473, 0474). |
 | `map-terrain` | The map and the terrain command use `terrain_name`. GMCP asks only when `room_number` gives the player a number (0471). The map and the weather command share `current_sky` and its seasonal rain test (0472). |
 | `passwords-have-one-owner` | Only `hash_password` and `password_is` call `crypt` (0103, 0132) |
 

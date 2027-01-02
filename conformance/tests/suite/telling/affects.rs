@@ -1,9 +1,6 @@
-//! What `affects` shows of the flags and spells that somebody has. `game` does not show it yet: this
-//! holds what was mended in the server.
+//! What both servers show of the flags, spells and skills that somebody has.
 
-use conformance::telling::Does;
-use game::commands::Command;
-
+use super::looking::{both, shown, text_for};
 use super::*;
 
 /// APPLY_SPELL2, and AFF2_HASTE.
@@ -15,13 +12,7 @@ pub fn answers(
     argument: &str,
     who: usize,
 ) -> Vec<(usize, String)> {
-    let named = |is: &Command| is.name() == command;
-    let does = Does {
-        who,
-        command: Command::all().find(named).expect("a command"),
-        argument: argument.into(),
-    };
-    let events = server.say(&Say::Do(does)).into_iter();
+    let events = server.say(&does(who, command, argument)).into_iter();
     let texts = events.filter_map(|event| match event {
         Event::Read(who, text) => {
             Some((who, String::from_utf8_lossy(text.as_bytes()).into_owned()))
@@ -53,20 +44,28 @@ fn affects_begins_anew_each_time() {
         effects: vec![HASTE],
         ..thing("ring", "a ring")
     }];
-    server.lay_out(&scene);
+    // Two changes from one spell count as one line. The same spell after
+    // a skill has a new line. The newest effect is at the front.
+    scene.land.characters.push(Character {
+        under: vec![3, 1, 45, 45, 1, 1, 0],
+        ..called("Eli")
+    });
+    scene.connections.push(Some(4));
+    let mut ours = both(&mut server, &scene, 1);
 
     let nothing = "You have nothing affecting you at this time.\n\r";
     let shows = |flags: &str| {
         let text = format!("\n\rAffects Summary:\n\r----------------\n\r{flags} \n\r\n\r{nothing}");
         text
     };
-    let mut affects = |who| -> String {
-        let read = answers(&mut server, "affects", "", who).into_iter();
-        read.map(|(reader, text)| {
-            assert_eq!(reader, who);
-            text
-        })
-        .collect()
+    let mut affects = |who| {
+        let events = shown(&mut server, &mut ours, &does(who, "affects", ""));
+        assert!(
+            events
+                .iter()
+                .all(|e| matches!(e, Event::Read(reader, _) if *reader == who))
+        );
+        text_for(who, &events)
     };
     for _ in 0..500 {
         assert_eq!(affects(0), shows("HASTE"));
@@ -80,6 +79,10 @@ fn affects_begins_anew_each_time() {
     let effects = "\n\rAffecting Spells/Skills:\n\r------------------------\n\r\
         Spell : 'Illegal Spell #9999'\n\r";
     assert_eq!(affects(3), effects);
+    let mixed = "\n\rAffecting Spells/Skills:\n\r------------------------\n\r\
+        Spell : 'armor'\n\rSkill : 'sneak'\n\rSpell : 'armor'\n\rSpell : 'bless'\n\r";
+    assert_eq!(affects(4), mixed);
+    assert_eq!(affects(4), mixed);
 
     // Whom a god looks at reads nothing of it.
     let read = answers(&mut server, "player", " aff alia", 2);
