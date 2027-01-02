@@ -606,6 +606,7 @@ fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
         under(
             MORTAL,
             vec![
+                active(3),
                 active(1),
                 active(1),
                 meditate,
@@ -629,8 +630,9 @@ fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
         player.log_in(MORTAL);
         let before = player.latest("Char.Appearance", |_| true);
         let armor = json!({"name":"armor", "kind":"spell"});
+        let bless = json!({"name":"bless", "kind":"spell"});
         let meditation = json!({"name":"meditate", "kind":"skill"});
-        assert_eq!(before["effects"], json!([armor, meditation, armor]));
+        assert_eq!(before["effects"], json!([armor, meditation, armor, bless]));
         assert_eq!(before["more"], false);
         assert!(
             before["states"]
@@ -640,7 +642,9 @@ fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
         );
         let text = player.command("affects");
         assert!(
-            text.contains("Spell : 'armor'\nSkill : 'meditate'\nSpell : 'armor'\n"),
+            text.contains(
+                "Spell : 'armor'\nSkill : 'meditate'\nSpell : 'armor'\nSpell : 'bless'\n"
+            ),
             "{text}"
         );
         assert!(!text.contains("sneak"));
@@ -649,7 +653,7 @@ fn effect_lines_change_when_a_skill_ends_and_truncate_only_between_lines() {
         player.command("sit");
         assert!(player.command("stand").contains("stop meditating"));
         let after = player.latest("Char.Appearance", |v| v != &before);
-        assert_eq!(after["effects"], json!([armor]));
+        assert_eq!(after["effects"], json!([armor, bless]));
         assert_eq!(after["more"], false);
         assert!(
             !after["states"]

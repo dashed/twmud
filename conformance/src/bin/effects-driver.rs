@@ -475,6 +475,17 @@ impl Lives {
     }
 
     fn state(&self, side: &Side) -> Value {
+        // Each effect in spec/effects.spock has its own spell number. While
+        // in the game the public cursor must account for each exactly once,
+        // in body order, also after login, expiration or a late timer.
+        if let (Side::Rust(rust), None) = (side, &self.outside) {
+            let effects = rust.effects();
+            let mut shown = effects.listing();
+            for (_, effect) in effects.list() {
+                assert_eq!(shown.take(), Some(effect.of));
+            }
+            assert_eq!(shown.take(), None);
+        }
         let (costly, ending, weight) = match &self.outside {
             Some(left) => {
                 let ending = left.effects.iter().filter(|e| e.duration == 0);

@@ -47,7 +47,7 @@ fn affects_begins_anew_each_time() {
     // Two changes from one spell count as one line. The same spell after
     // a skill has a new line. The newest effect is at the front.
     scene.land.characters.push(Character {
-        under: vec![1, 45, 45, 1, 1, 0],
+        under: vec![3, 1, 45, 45, 1, 1, 0],
         ..called("Eli")
     });
     scene.connections.push(Some(4));
@@ -80,7 +80,7 @@ fn affects_begins_anew_each_time() {
         Spell : 'Illegal Spell #9999'\n\r";
     assert_eq!(affects(3), effects);
     let mixed = "\n\rAffecting Spells/Skills:\n\r------------------------\n\r\
-        Spell : 'armor'\n\rSkill : 'sneak'\n\rSpell : 'armor'\n\r";
+        Spell : 'armor'\n\rSkill : 'sneak'\n\rSpell : 'armor'\n\rSpell : 'bless'\n\r";
     assert_eq!(affects(4), mixed);
     assert_eq!(affects(4), mixed);
 
