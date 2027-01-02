@@ -2485,6 +2485,7 @@ client	model	spec/visible_effects.spock	bug_missing_means_expired	step_property(
 client	trace	suite	effects::specs::the_page_keeps_only_the_reported_effects	ok	any
 walk	live	page.test.mjs	visible equipment changes the figure and an unidentified slot gives nothing away	ok	any
 walk	live	page.test.mjs	effects reach the figure and a long list does not multiply the geometry	ok	any
+client	live	page.test.mjs	overlapping effects stay visible in both miniatures regardless of source order	ok	any
 walk	live	page.test.mjs	the miniature in the room wears the current outfit without storing it on the map	ok	any
 walk	live	page.test.mjs	tabletop bends both axes and keeps compass order and separate targets	ok	any
 walk	live	page.test.mjs	tabletop preserves a panned view and draws doors and marks on the same roads	ok	any

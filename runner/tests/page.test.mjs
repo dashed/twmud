@@ -1084,13 +1084,15 @@ test('visible equipment changes the figure and an unidentified slot gives nothin
 
 test('effects reach the figure and a long list does not multiply the geometry', () => {
   const normal = picture(appearance());
-  const states = ['HASTE', 'BLIND', 'SANCTUARY', 'FLYING', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE'];
+  const states = ['HASTE', 'BLIND', 'SANCTUARY', 'FLYING', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE',
+    'REGENERATION', 'INVISIBLE'];
   for (const state of states) assert.notDeepEqual(picture(appearance({}, [state])), normal, state);
-  assert.notDeepEqual(picture(appearance({}, [], ['armor'])), normal);
+  const spells = ['armor', 'unknown'];
+  for (const name of spells) assert.notDeepEqual(picture(appearance({}, [], [name])), normal, name);
   const equipment = Object.fromEntries(slots.map((_, slot) => [slot, 'gold']));
   Object.assign(equipment, { 6: 'a crown', 16: 'an axe', 17: 'a lantern' });
-  const few = portrait(appearance(equipment, states, ['armor']));
-  const many = portrait(appearance(equipment, states, Array(400).fill('armor')));
+  const few = portrait(appearance(equipment, states, spells));
+  const many = portrait(appearance(equipment, states, Array(400).fill(spells).flat()));
   assert.equal(few.faces.length, many.faces.length);
   assert.ok(few.faces.length < 7000);
   const pixels = frame(191);
@@ -1099,6 +1101,30 @@ test('effects reach the figure and a long list does not multiply the geometry', 
     for (const j of [i, pixels.width * (pixels.height - 1) + i, i * pixels.width, (i + 1) * pixels.width - 1]) {
       assert.equal(pixels.data[4 * j + 3], 0, 'fits in the initial view');
     }
+  }
+});
+
+test('overlapping effects stay visible in both miniatures regardless of source order', () => {
+  const states = ['FIRESHIELD', 'POISON', 'COLDSHIELD'];
+  const report = appearance({}, states);
+  const same = appearance({}, states.reverse(), [{ name: 'fire shield', kind: 'spell' }, 'poison']);
+  assert.equal(effectCue(report), effectCue(same));
+  const layers = effectLayers(report);
+  assert.deepEqual(layers.map(layer => layer.id), ['venom', 'fire', 'frost']);
+  const plan = roomPlan({ num: 25, name: 'Fountain Square', exits: {} }, null);
+  const room = look => {
+    const pixels = frame(175);
+    buildRoom({ ...plan, appearance: look }).draw(pixels, camera);
+    return pixels.data;
+  };
+  for (const draw of [picture, room]) {
+    const pixels = draw(report);
+    assert.deepEqual(pixels, draw(same));
+    const seen = new Set();
+    for (let i = 0; i < pixels.length; i += 4) {
+      seen.add(pixels[i] << 16 | pixels[i + 1] << 8 | pixels[i + 2]);
+    }
+    for (const { id, colour } of layers) assert.ok(seen.has(colour), id);
   }
 });
 
