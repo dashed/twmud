@@ -2434,6 +2434,9 @@ client	live	web	other_hosts_sites_origins_and_tokens_are_refused	ok	any
 client	live	web	others_reach_it_only_with_a_proxy_that_names_them	ok	any
 client	live	web	the_page_is_served_with_a_strict_policy	ok	any
 client	live	web	the_page_learns_when_nothing_is_listening	ok	any
+client	live	stream_lease	a_refresh_takes_over_once_and_starts_its_own_sequence	ok	any
+client	live	stream_lease	a_detached_game_resumes_only_before_its_deadline	ok	any
+client	live	stream_lease	a_finished_game_cannot_have_another_writer	ok	any
 client	proof	kani	rules::web::proofs::admit_enforces_host_origin_and_fetch_site	proved	linux
 client	proof	kani	rules::web::proofs::admit_game_requires_our_origin_and_mode_credentials	proved	linux
 client	proof	kani	rules::web::proofs::admitting_a_game_without_origin_is_noticed	refuted	linux
