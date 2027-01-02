@@ -192,6 +192,19 @@ game when available. The shapes, buildings and furnishings illustrate
 the room. Turning the model never moves you. A room the map cannot
 place has no miniature.
 
+Choose **your name** at the top to turn your character around and
+see your equipment and active effects, even with the map hidden.
+The same figure stands in the 3D room. Try `wear helmet` with the
+starting mining helmet, then `remove helmet`. The lamp comes and goes
+as you play. Drag or use the arrow keys to turn, pinch to zoom, and
+choose the middle button to reset the view.
+
+The figure illustrates the names the game reports. A silver sword
+and a staff look different. Flight gives the figure wings and sanctuary
+a halo. The lists show the names, including effects without a drawing.
+An item you cannot identify reads “Something” and adds nothing to the
+figure. The map never saves an outfit or effects.
+
 Small triangles in a room are exits up and down. A dashed, bent line is an
 exit that does not lead where its direction says, and an arrow one that does
 not lead back. A small circle at the end of an exit means it leads off this

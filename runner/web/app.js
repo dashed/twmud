@@ -9,6 +9,7 @@ import { Screen } from './text.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { describeSky, describeTerrain, showSky } from './scenery.js';
 import { Miniature } from './miniature.js';
+import { CharacterSheet } from './character.js';
 import { buildRoom, roomPlan } from './room.js';
 import { Trail, Walker } from './walk.js';
 import { Panels, describeExits, describeRoom, enter, meters } from './panels.js';
@@ -25,7 +26,6 @@ const ui = {
   command: $('command'),
   commandLabel: $('command-label'),
   status: $('status'),
-  who: $('who'),
   reconnect: $('reconnect'),
   theme: $('theme'),
   themeName: $('theme-name'),
@@ -177,6 +177,7 @@ const view = new MapView(ui.map, ui.svg, {
   onDetails: showDetails,
   onView: showPlace,
 });
+const sheet = new CharacterSheet();
 const roomView = new Miniature(ui.model, {
   yaw: 0.5,
   tilt: 0.64,
@@ -208,7 +209,7 @@ function showRoom(enabled) {
     ui.diorama.dataset.scene = plan.land;
     showSky(ui.diorama, plan.sky);
     ui.model.setAttribute('aria-label', here.name + ' in 3D');
-    roomView.show(plan, buildRoom);
+    roomView.show({ ...plan, appearance: sheet.report }, buildRoom);
   } else if (switching) {
     roomView.clear();
     delete ui.diorama.dataset.scene;
@@ -246,8 +247,7 @@ function setCharacter(character, previous) {
   refused.clear();
   setNote('');
   atlas = memory.load(character);
-  ui.who.textContent = character;
-  ui.who.hidden = false;
+  sheet.identify(character);
   document.title = `${character} · Thieves' World`;
   view.clear();
   outOfPlay();
@@ -257,7 +257,7 @@ function setCharacter(character, previous) {
 function leaveGame() {
   if (saveTimer) save();
   panels = null;
-  ui.who.hidden = true;
+  sheet.identify('');
   setNote('');
   document.title = "Thieves' World";
   atlas = new Atlas();
@@ -424,6 +424,7 @@ function mark(marks) {
 
 // Keep the map and its marks at the menu, but nobody is standing on it.
 function outOfPlay() {
+  sheet.update(null);
   walker.stop('');
   trail.left();
   here = null;
@@ -439,6 +440,8 @@ function outOfPlay() {
 
 // The game says so of a death, and tells the room of it first. In a maze it has no number.
 function died(num) {
+  sheet.update(null);
+  if (!ui.diorama.hidden) showRoom(false);
   walker.stop('');
   const room = atlas.died(num);
   if (!room) return;
@@ -566,6 +569,11 @@ function connect() {
     end: (why) => { ended = why; },
     playing: () => { screen.login = false; },
     character: setCharacter,
+    appearance: data => {
+      if (!open || !connected.name) return;
+      sheet.update(data);
+      if (!ui.diorama.hidden) showRoom(true);
+    },
     room: roomInfo,
     died,
     vitals,
@@ -574,6 +582,7 @@ function connect() {
   socket.addEventListener('message', (event) => connected.receive(event.data));
   socket.addEventListener('close', () => {
     open = false;
+    sheet.update(null);
     showRoom(false);
     ui.roomView.hidden = true;
     walker.stop('');
@@ -639,7 +648,7 @@ ui.command.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
+  if (event.key !== 'Escape' || sheet.dialog.open) return;
   if (walker.active) walker.stop('Stopped walking.');
   else if (!ui.options.open && !ui.details.open && ui.app.classList.contains('expanded')) expandMap(false);
   else if (!ui.details.open && !ui.diorama.hidden && event.target !== ui.command) showRoom(false);
@@ -648,7 +657,7 @@ document.addEventListener('keydown', (event) => {
 // Typing anywhere but in a field or the map goes to the command line.
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
-  if (ui.app.classList.contains('expanded') || ui.options.open || ui.details.open) return;
+  if (ui.app.classList.contains('expanded') || ui.options.open || ui.details.open || sheet.dialog.open) return;
   const target = event.target;
   if (target === activeView() || target.closest?.('input, textarea, button, select, a')) return;
   ui.command.focus();

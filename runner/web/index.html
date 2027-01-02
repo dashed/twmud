@@ -14,7 +14,10 @@
 <div class="app">
   <header class="bar">
     <h1 class="title"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect class="mark-ground" x="1" y="1" width="30" height="30" rx="8"/><path class="mark-key" d="M16 7.5a5.5 5.5 0 0 0-2.6 10.35L12 24.5h8l-1.4-6.65A5.5 5.5 0 0 0 16 7.5z"/></svg><span class="title-text">Thieves' World</span></h1>
-    <p class="who" id="who" hidden></p>
+    <button type="button" class="map-button who" id="who" hidden disabled aria-haspopup="dialog" aria-controls="character">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1z"/></svg>
+      <span id="who-name"></span>
+    </button>
     <p class="status" id="status" role="status">Connecting…</p>
     <div class="bar-tools">
       <button type="button" class="button" id="reconnect" hidden>Connect again</button>
@@ -399,6 +402,45 @@
       <button type="button" class="button details-walk" id="details-walk">Walk here</button>
     </dialog>
   </aside>
+  <dialog class="sheet character" id="character" aria-labelledby="character-name" closedby="any">
+    <div class="sheet-title">
+      <h3 id="character-name"></h3>
+      <button type="button" class="map-button" id="character-close" aria-label="Close character" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <div class="character-body">
+      <div class="portrait" id="portrait">
+        <canvas id="character-model" class="miniature-view" tabindex="0" role="application" aria-roledescription="3D miniature" aria-labelledby="character-name" aria-describedby="character-hint"></canvas>
+        <p class="visually-hidden" id="character-hint">Illustration of your character. Drag or use arrow keys to rotate and tilt. Plus and minus zoom. C resets the camera.</p>
+        <div class="portrait-controls">
+          <button type="button" class="map-button" id="character-left" aria-label="Rotate left" title="Rotate left">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-5 5 5 5M3 11h12a5 5 0 0 1 0 10"/></svg>
+          </button>
+          <button type="button" class="map-button" id="character-out" aria-label="Zoom out" title="Zoom out">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" class="map-button" id="character-reset" aria-label="Reset camera" title="Reset camera">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/><circle cx="12" cy="12" r="4"/></svg>
+          </button>
+          <button type="button" class="map-button" id="character-in" aria-label="Zoom in" title="Zoom in">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          </button>
+          <button type="button" class="map-button" id="character-right" aria-label="Rotate right" title="Rotate right">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 6 5 5-5 5m5-5H9a5 5 0 0 0 0 10"/></svg>
+          </button>
+        </div>
+      </div>
+      <section class="outfit" id="outfit" aria-label="Character details" aria-live="polite" tabindex="0">
+        <h4>Effects</h4>
+        <ul id="effects"></ul>
+        <p id="effects-note" hidden></p>
+        <h4>Equipment</h4>
+        <dl id="equipment"></dl>
+        <p id="equipment-note" hidden></p>
+      </section>
+    </div>
+  </dialog>
 </div>
 </body>
 </html>

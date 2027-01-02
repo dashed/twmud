@@ -499,6 +499,21 @@ const ASSETS: &[Asset] = &[
         body: include_bytes!("../web/miniature.js"),
     },
     Asset {
+        path: "/appearance.js",
+        kind: SCRIPT,
+        body: include_bytes!("../web/appearance.js"),
+    },
+    Asset {
+        path: "/figure.js",
+        kind: SCRIPT,
+        body: include_bytes!("../web/figure.js"),
+    },
+    Asset {
+        path: "/character.js",
+        kind: SCRIPT,
+        body: include_bytes!("../web/character.js"),
+    },
+    Asset {
         path: "/landscapes.webp",
         kind: "image/webp",
         body: include_bytes!("../web/landscapes.webp"),

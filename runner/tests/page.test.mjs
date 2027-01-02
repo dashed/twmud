@@ -14,6 +14,8 @@ import { bendTrail, board } from '../web/tabletop.js';
 import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
 import { buildRoom, roomPlan } from '../web/room.js';
+import { readAppearance, effectNames, slots } from '../web/appearance.js';
+import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
 
@@ -948,6 +950,111 @@ test('a moving camera limits pixels and closing a miniature cancels a pending fr
   assert.equal(view.model, null);
   assert.equal(canvas.width, 0);
   assert.deepEqual([builds, draws], [1, 2]);
+});
+
+test('an appearance replaces all gear and spells or clears the previous report', () => {
+  const reports = [];
+  const page = new Panels({
+    playing() {},
+    appearance: data => reports.push(readAppearance(data)),
+  });
+  const gear = { 6: '$CyA dwarven mining helmet$CN', 16: null, 17: 'A\nbook', 18: 'An arrow' };
+  const send = (equipment, states = [], effects = [], more = false) => {
+    page.receive('GCHAR.APPEARANCE ' + JSON.stringify({ equipment, states, effects, more }));
+  };
+  send(gear, ['HASTE', 'FIRESHIELD', 'DETECT-INVISIBLE'], ['HASTE', 'fire shield', 'armor'], true);
+  assert.deepEqual(reports[0].gear, {
+    head: 'A dwarven mining helmet', weapon: null, held: 'A book', loaded: 'An arrow',
+  });
+  assert.deepEqual(effectNames(reports[0]), ['Haste', 'Fire shield', 'Detect invisible', 'Armor']);
+  assert.ok(reports[0].more);
+  send({});
+  assert.deepEqual(reports[1], { gear: {}, states: [], effects: [], more: false });
+  send(null);
+  assert.equal(reports[2].gear, null, 'the entire list can be unavailable');
+  page.receive('GChar.Appearance {');
+  assert.equal(reports[3], null);
+});
+
+test('each of the nineteen equipment slots has one label and only a bounded name', () => {
+  const item = 'É'.repeat(48) + '...';
+  const all = { states: [], effects: [], more: false,
+    equipment: Object.fromEntries(Array.from({ length: 19 }, (_, i) => [i, item])) };
+  const report = readAppearance(all);
+  assert.equal(Object.keys(report.gear).length, 19);
+  assert.deepEqual(Object.keys(report.gear), slots.map(([key]) => key));
+  assert.equal(report.gear.head, item);
+  assert.equal(report.gear.weapon, item);
+  for (const equipment of [false, [], { 0: 0 }, { '-1': item }, { 19: null }, { '06': item }, { 2: item + 'a' }]) {
+    assert.equal(readAppearance({ ...all, equipment }), null);
+  }
+  for (const bad of [null, {}, { ...all, states: [4] }, { ...all, effects: item }, { ...all, more: 1 }]) {
+    assert.equal(readAppearance(bad), null);
+  }
+});
+
+const appearance = (equipment = {}, states = [], effects = []) =>
+  readAppearance({ equipment, states, effects, more: false });
+const picture = (report, yaw = 0.23) => {
+  const pixels = frame(107);
+  portrait(report).draw(pixels, { yaw, tilt: 0.22, zoom: 1 });
+  return pixels.data;
+};
+
+test('visible equipment changes the figure and an unidentified slot gives nothing away', () => {
+  const bare = picture(appearance());
+  assert.deepEqual(picture(appearance(null)), bare);
+  assert.deepEqual(picture(appearance({ 6: null, 16: null })), bare);
+  const pictures = [bare];
+  for (const [slot, name] of [
+    [6, 'a dwarven mining helmet'], [6, 'a steel helm'], [6, 'a wizard hat'], [11, 'a shield'],
+    [16, 'a staff'], [16, 'a dagger'], [16, 'a sword'], [16, 'a bow'], [16, 'formed claws'],
+    [16, 'a hammer'], [16, 'a spear'], [17, 'a torch'], [17, 'a book'],
+  ]) {
+    const next = picture(appearance({ [slot]: name }));
+    assert.ok(!pictures.some(previous => previous.every((byte, i) => byte === next[i])), name);
+    pictures.push(next);
+  }
+  const bow = { 16: 'a bow' };
+  assert.notDeepEqual(picture(appearance(bow)), picture(appearance({ ...bow, 18: 'an arrow' })));
+  const cloak = appearance({ 12: 'a blue cloak' });
+  assert.notDeepEqual(picture(cloak, Math.PI), picture(appearance(), Math.PI));
+  assert.notDeepEqual(picture(cloak, Math.PI), picture(cloak));
+});
+
+test('effects reach the figure and a long list does not multiply the geometry', () => {
+  const normal = picture(appearance());
+  const states = ['HASTE', 'BLIND', 'SANCTUARY', 'FLYING', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE'];
+  for (const state of states) assert.notDeepEqual(picture(appearance({}, [state])), normal, state);
+  assert.notDeepEqual(picture(appearance({}, [], ['armor'])), normal);
+  const equipment = Object.fromEntries(slots.map((_, slot) => [slot, 'gold']));
+  Object.assign(equipment, { 6: 'a crown', 16: 'an axe', 17: 'a lantern' });
+  const few = portrait(appearance(equipment, states, ['armor']));
+  const many = portrait(appearance(equipment, states, Array(400).fill('armor')));
+  assert.equal(few.faces.length, many.faces.length);
+  assert.ok(few.faces.length < 7000);
+  const pixels = frame(191);
+  many.draw(pixels, { yaw: 0.23, tilt: 0.22, zoom: 1 });
+  for (let i = 0; i < pixels.width; i++) {
+    for (const j of [i, pixels.width * (pixels.height - 1) + i, i * pixels.width, (i + 1) * pixels.width - 1]) {
+      assert.equal(pixels.data[4 * j + 3], 0, 'fits in the initial view');
+    }
+  }
+});
+
+test('the miniature in the room wears the current outfit without storing it on the map', () => {
+  const atlas = new Atlas();
+  const report = appearance({ 6: 'a dwarven mining helmet', 16: 'a sword' }, ['HASTE']);
+  const room = atlas.enter({ num: 15, exits: { w: {} }, name: 'Fountain Square', appearance: report }, null);
+  const plan = roomPlan(room, null);
+  const draw = look => {
+    const pixels = frame(175);
+    buildRoom({ ...plan, appearance: look }).draw(pixels, camera);
+    return pixels.data;
+  };
+  assert.notDeepEqual(draw(report), draw(appearance()));
+  assert.deepEqual(draw(appearance({ 6: null })), draw(null));
+  assert.doesNotMatch(JSON.stringify([plan, atlas.toJSON()]), /helmet|HASTE|sword/);
 });
 
 test('tabletop bends both axes and keeps compass order and separate targets', () => {

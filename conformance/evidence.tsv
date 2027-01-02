@@ -2475,6 +2475,11 @@ walk	live	page.test.mjs	a miniature uses just this room and its visible threshol
 walk	live	page.test.mjs	the nearer face wins in either order and turns reveal what was behind it	ok	any
 walk	live	page.test.mjs	each landscape builds a bounded solid and daylight changes the same scene	ok	any
 walk	live	page.test.mjs	a moving camera limits pixels and closing a miniature cancels a pending frame	ok	any
+walk	live	page.test.mjs	an appearance replaces all gear and spells or clears the previous report	ok	any
+walk	live	page.test.mjs	each of the nineteen equipment slots has one label and only a bounded name	ok	any
+walk	live	page.test.mjs	visible equipment changes the figure and an unidentified slot gives nothing away	ok	any
+walk	live	page.test.mjs	effects reach the figure and a long list does not multiply the geometry	ok	any
+walk	live	page.test.mjs	the miniature in the room wears the current outfit without storing it on the map	ok	any
 walk	live	page.test.mjs	tabletop bends both axes and keeps compass order and separate targets	ok	any
 walk	live	page.test.mjs	tabletop preserves a panned view and draws doors and marks on the same roads	ok	any
 walk	live	page.test.mjs	relief models resolve locally even when many rooms repeat the same tile	ok	any

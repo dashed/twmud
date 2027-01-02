@@ -45,6 +45,7 @@ export class Panels {
       try {
         data = JSON.parse(body.slice(space + 1));
       } catch {
+        if (name === 'char.appearance') this.page.appearance(null);
         return;
       }
     }
@@ -58,6 +59,7 @@ export class Panels {
     } else if (name === 'room.info') this.page.room(data);
     else if (name === 'char.died') this.page.died(data?.num);
     else if (name === 'char.vitals') this.page.vitals(data);
+    else if (name === 'char.appearance') this.page.appearance(data);
   }
 }
 

@@ -92,13 +92,11 @@ function axes(yaw, tilt) {
   return [[z, 0, -x], [s * x, -c, s * z], [c * x, s, c * z]];
 }
 
-const target = [0, 0.86, 0];
 const shadowSize = 512;
-const shadowScale = shadowSize / 14;
 
 // A depth buffer for a fixed light or for the player's camera. Pixel
 // centres are integral. Each scan line includes its left edge only.
-function project(faces, axes, width, height, scale, depth, visible) {
+function project(faces, axes, target, width, height, scale, depth, visible) {
   depth.fill(-Infinity);
   const [right, down, eye] = axes;
   const cx = (width - 1) / 2 - dot(target, right) * scale;
@@ -163,26 +161,29 @@ function shade({ a, b, c, paint }, lamps, sun, ambient, key) {
 }
 
 export class Model {
-  constructor(mesh, { azimuth, elevation, ambient, key }) {
+  constructor(mesh, { azimuth, elevation, ambient, key }, { target = [0, 0.86, 0], span = 11.6 } = {}) {
+    this.target = target;
+    this.span = span;
+    this.shadowScale = shadowSize / (span * 1.21);
     this.faces = mesh.faces;
     this.sun = axes(azimuth, elevation);
     this.colours = this.faces.map(face => shade(face, mesh.lights, this.sun[2], ambient, key));
     this.shadow = new Float32Array(shadowSize * shadowSize);
-    project(this.faces, this.sun, shadowSize, shadowSize, shadowScale, this.shadow);
+    project(this.faces, this.sun, target, shadowSize, shadowSize, this.shadowScale, this.shadow);
   }
 
   // Reproject visible pixels into the light's view. The slight bias
   // keeps a triangle from casting a shadow on its own surface.
   draw({ width, height, data }, { yaw, tilt, zoom }) {
     const camera = axes(yaw, tilt);
-    const scale = Math.min(width / 11.6, height / 11.6) * zoom;
+    const scale = Math.min(width, height) * zoom / this.span;
     if (this.depth?.length !== width * height) {
       this.depth = new Float32Array(width * height);
       this.visible = new Uint32Array(width * height);
     }
-    const { depth, visible, shadow } = this;
+    const { depth, visible, shadow, shadowScale, target } = this;
     data.fill(0);
-    project(this.faces, camera, width, height, scale, depth, visible);
+    project(this.faces, camera, target, width, height, scale, depth, visible);
     const [u, v, w] = this.sun.map(axis => camera.map(c => dot(c, axis)));
     const tx = dot(target, camera[0]), ty = dot(target, camera[1]);
     const mid = (shadowSize - 1) / 2;
@@ -197,7 +198,7 @@ export class Model {
         const i = Math.round(su + shadowScale * (x * u[0] + y * u[1] + z * u[2]));
         const j = Math.round(sv + shadowScale * (x * v[0] + y * v[1] + z * v[2]));
         const d = x * w[0] + y * w[1] + z * w[2];
-        const shade = i >= 0 && j >= 0 && i < shadowSize && j < shadowSize && shadow[j * shadowSize + i] > d + 0.05;
+        const shade = i >= 0 && j >= 0 && i < shadowSize && j < shadowSize && shadow[j * shadowSize + i] > d + 1.85 / shadowScale;
         const colours = this.colours[visible[k]], start = shade ? 0 : 3;
         data[4 * k] = colours[start];
         data[4 * k + 1] = colours[start + 1];

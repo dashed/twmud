@@ -2,6 +2,7 @@
 // openings. Everything else is set dressing. There is deliberately no
 // atlas, destination, player note or way to issue a command here.
 import { DIRECTIONS } from './map.js';
+import { traveler } from './figure.js';
 import { Mesh, Model } from './mesh.js';
 import { landscape, landmark } from './scenery.js';
 
@@ -159,32 +160,6 @@ function floor(m, plan, random, snow) {
       } else m.stone(x, y, z, 0.08 + random() * 0.16, 0.09, 0.11, tint(top, 0.8), 5);
     }
   return height;
-}
-
-function traveler(m, base) {
-  m.round(0, base, 0, 0.56, 0.57, 0.1, iron, 18);
-  m.round(0, base + 0.1, 0, 0.57, 0.54, 0.065, brass, 18, 0x684338);
-  m.at(0, base + 0.17, 0, -0.37, () => {
-    for (const x of [-0.15, 0.15]) {
-      m.box(x, 0, 0.06, 0.18, 0.22, 0.26, 0x4e3025);
-      m.round(x, 0.2, 0, 0.085, 0.105, 0.24, iron, 6);
-    }
-    m.round(0, 0.33, 0, 0.27, 0.19, 0.62, 0x563844);
-    m.round(0, 0.56, 0, 0.26, 0.26, 0.09, wood);
-    m.box(0, 0.56, 0.245, 0.1, 0.09, 0.04, brass);
-    m.stone(0, 0.58, -0.19, 0.4, 0.57, 0.24, 0xa7282c);
-    m.round(0, 0.8, 0, 0.37, 0.26, 0.2, red);
-    m.stone(0, 1.21, 0, 0.345, 0.39, 0.34, 0xd64431, 9);
-    m.round(0, 1.45, 0, 0.23, 0.05, 0.21, 0xd64431);
-    m.stone(0, 1.17, 0.219, 0.26, 0.26, 0.17, 0x2d2330);
-    for (const x of [-0.092, 0.092]) m.stone(x, 1.21, 0.367, 0.032, 0.05, 0.03, -0xffdb82, 5);
-    m.stone(0, 0.9, 0.33, 0.075, 0.075, 0.04, brass);
-    m.beam([0.24, 0.84, 0.06], [0.44, 0.71, 0.26], 0.095, red);
-    m.beam([0.47, 0, 0.24], [0.41, 1.47, 0.3], 0.044, wood);
-    m.stone(0.44, 0.74, 0.26, 0.11, 0.095, 0.12, oak);
-    m.stone(0.41, 1.47, 0.3, 0.12, 0.16, 0.12, -0xffd865);
-    m.light(0.41, 1.51, 0.4, 1.9, [0.81, 0.42, 0.12]);
-  });
 }
 
 function lantern(m, x, y, z) {
@@ -565,6 +540,6 @@ export function buildRoom(plan) {
   const height = floor(m, plan, random, snow);
   edges(m, plan, random);
   scene(m, plan, random, height, snow);
-  traveler(m, water.has(plan.land) ? 0.12 : 0.066);
+  traveler(m, water.has(plan.land) ? 0.12 : 0.066, plan.appearance);
   return new Model(m, lighting(plan));
 }
