@@ -2477,6 +2477,8 @@ walk	live	page.test.mjs	each landscape builds a bounded solid and daylight chang
 walk	live	page.test.mjs	a moving camera limits pixels and closing a miniature cancels a pending frame	ok	any
 walk	live	page.test.mjs	an appearance replaces all gear and spells or clears the previous report	ok	any
 walk	live	page.test.mjs	each of the nineteen equipment slots has one label and only a bounded name	ok	any
+client	live	page.test.mjs	one visible effect keeps each reported source and rejects malformed reports	ok	any
+client	live	page.test.mjs	only known changes to active effects can be announced	ok	any
 walk	live	page.test.mjs	visible equipment changes the figure and an unidentified slot gives nothing away	ok	any
 walk	live	page.test.mjs	effects reach the figure and a long list does not multiply the geometry	ok	any
 walk	live	page.test.mjs	the miniature in the room wears the current outfit without storing it on the map	ok	any

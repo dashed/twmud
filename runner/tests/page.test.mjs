@@ -15,6 +15,7 @@ import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
 import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
+import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
 import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
@@ -980,7 +981,7 @@ test('an appearance replaces all gear and spells or clears the previous report',
   assert.deepEqual(effectNames(reports[0]), ['Haste', 'Fire shield', 'Detect invisible', 'Armor']);
   assert.ok(reports[0].more);
   send({});
-  assert.deepEqual(reports[1], { gear: {}, states: [], effects: [], more: false });
+  assert.deepEqual(reports[1], { gear: {}, effects: [], more: false });
   send(null);
   assert.equal(reports[2].gear, null, 'the entire list can be unavailable');
   page.receive('GChar.Appearance {');
@@ -1006,6 +1007,48 @@ test('each of the nineteen equipment slots has one label and only a bounded name
 
 const appearance = (equipment = {}, states = [], effects = []) =>
   readAppearance({ equipment, states, effects, more: false });
+
+test('one visible effect keeps each reported source and rejects malformed reports', () => {
+  const fire = { kind: 'spell', name: 'fireshield' };
+  const report = appearance({}, ['FIRESHIELD', 'TRUESIGHT'], [
+    fire, fire, { kind: 'skill', name: 'Fire Shield' }, 'true sight',
+    { kind: 'spell', name: 'detect poison' }, { kind: 'skill', name: '$Cyblind fighting$CN' },
+  ]);
+  assert.deepEqual(report.effects, [
+    { name: 'Fire shield', sources: ['condition', 'spell', 'skill'] },
+    { name: 'True sight', sources: ['condition', 'effect'] },
+    { name: 'Detect poison', sources: ['spell'] },
+    { name: 'Blind fighting', sources: ['skill'] },
+  ]);
+  assert.deepEqual(effectLayers(report).map(layer => layer.id), ['fire', 'spark']);
+  assert.match(effectCue(report), /^#[a-f0-9]{6}$/);
+  assert.equal(effectCue(null), null);
+  assert.equal(effectCue(appearance({}, ['FOLLOW'])), null);
+  for (const bad of [false, null, {}, [], { kind: 'spell' }, { ...fire, name: null },
+    { ...fire, kind: 'item' }, { ...fire, name: 'a'.repeat(52) }, { ...fire, name: '$Cy' }]) {
+    assert.equal(appearance({}, [], [fire, bad]), null);
+  }
+  assert.equal(appearance({}, [], Array(1025).fill(fire)), null);
+});
+
+test('only known changes to active effects can be announced', () => {
+  const empty = appearance();
+  const spell = { kind: 'spell', name: 'haste' };
+  const both = appearance({}, ['HASTE'], [spell]);
+  const last = appearance({}, [], [spell]);
+  const partial = { ...empty, more: true };
+  const same = { began: [], ended: [] };
+  for (const [before, after] of [[null, both], [both, last], [both, both], [last, null],
+    [last, partial], [partial, last]]) {
+    assert.deepEqual(effectChanges(before, after), same);
+  }
+  assert.deepEqual(effectChanges(empty, both), { began: ['Haste'], ended: [] });
+  assert.deepEqual(effectChanges(last, empty), { began: [], ended: ['Haste'] });
+  const poison = { ...appearance({}, ['POISON']), more: true };
+  assert.deepEqual(effectChanges(last, poison), { began: ['Poison'], ended: [] });
+  assert.deepEqual(effectChanges(poison, last), { began: [], ended: ['Poison'] });
+});
+
 const picture = (report, yaw = 0.23) => {
   const pixels = frame(107);
   portrait(report).draw(pixels, { yaw, tilt: 0.22, zoom: 1 });

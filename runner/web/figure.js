@@ -354,7 +354,7 @@ function magic(m, report) {
         });
       }
     }
-  const fire = has('fire shield', 'fireshield', 'fire breath');
+  const fire = has('fire shield', 'fire breath');
   const poison = has('poison', 'poison shield', 'acid shield', 'regeneration');
   let aura;
   if (fire) aura = -0xff6c31;
@@ -362,7 +362,7 @@ function magic(m, report) {
   else if (has('curse', 'vampire shield', 'despair', 'paralysis')) aura = -0xdf78f0;
   else if (has('invisible', 'invisibility', 'cold shield', 'armor', 'electric shield', 'mana shield', 'energy shield'))
     aura = -0x78eeff;
-  else if (report.effects.length) aura = -0xc7abff;
+  else if (report.effects.some(effect => effect.sources.some(source => source !== 'condition'))) aura = -0xc7abff;
   else return;
   const r = 0.733;
   const height = i => 0.132 + 0.168 * (1 + Math.cos(i * tau * 2 / 16));
@@ -388,7 +388,7 @@ export function traveler(m, base, appearance, grand = false) {
     pedestal(m, grand);
     m.at(0, 0.186, 0, 0, () => {
       torso(m, gear);
-      head(m, gear.head, appearance?.states.includes('BLIND'));
+      head(m, gear.head, appearance?.effects.some(effect => effect.name === 'Blind' && effect.sources.includes('condition')));
       arms(m, gear);
       if (appearance) magic(m, appearance);
     });
