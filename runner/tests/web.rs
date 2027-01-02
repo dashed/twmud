@@ -210,6 +210,8 @@ fn the_page_is_served_with_a_strict_policy() {
         "/access.js",
         "/app.js",
         "/map.js",
+        "/scenery.js",
+        "/landscapes.webp",
         "/text.js",
         "/walk.js",
         "/panels.js",
@@ -218,6 +220,11 @@ fn the_page_is_served_with_a_strict_policy() {
     ] {
         let response = web.get(path, "Sec-Fetch-Site: same-origin\r\n");
         assert_eq!(status(&response), 200, "{path}");
+        if path == "/landscapes.webp" {
+            assert_eq!(header(&response, "Content-Type"), Some("image/webp"));
+            let body = response.split_once("\r\n\r\n").unwrap().1;
+            assert!(body.starts_with("RIFF") && body.contains("WEBP"));
+        }
         let policy = header(&response, "Content-Security-Policy").unwrap();
         assert!(policy.contains("script-src 'self';"), "{policy}");
         assert!(!policy.contains("unsafe"), "{policy}");

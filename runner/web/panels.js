@@ -73,7 +73,7 @@ export function enter(atlas, origin, info, trail, walking = false) {
   return { room, way };
 }
 
-function describeExits(exits) {
+export function describeExits(exits) {
   const parts = [];
   for (const dir of DIRECTIONS) {
     const exit = exits?.[dir];

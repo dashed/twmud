@@ -7,11 +7,47 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dress, parse, select, Screen } from '../web/text.js';
-import { Atlas, ROOMS_MAX, WAYS_MAX, signs } from '../web/map.js';
+import { Atlas, MapView, ROOMS_MAX, WAYS_MAX, signs, turns } from '../web/map.js';
+import { corners, landscape, landmark } from '../web/scenery.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
 
 const PLAIN = Object.freeze({ fg: -1, bg: -1, bold: false, underline: false, inverse: false });
+
+test('scenery follows the visible room first and its zone second', () => {
+  for (const [name, zone, scene] of [
+    ['Fountain Square', 'Sanctuary Proper', 'city'],
+    ['Along the river', 'Sanctuary Proper', 'water'],
+    ['A narrow trail', 'Haon-Dor Forest', 'forest'],
+    ['The Temple', 'Haon-Dor Forest', 'ruins'],
+    ['The Phoenix', 'Newbie Academy', 'ruins'],
+    ['Under the mountain', '', 'mountain'],
+    ['A deep tunnel', 'Frost Mountain', 'cave'],
+    ['The Dunes', 'The Realm', 'desert'],
+    ['Portal of Creation', 'Sanctuary Proper', 'sky'],
+    ['A room', '', 'plain'],
+    ['Seat of the Forester', 'Township', 'plain'],
+  ]) {
+    assert.equal(landscape({ name, zone }), scene, name);
+  }
+  assert.equal(landmark('The Tower Inn'), 'inn');
+  assert.equal(landmark('Old Tower Weapon Shop'), 'shop');
+  assert.equal(landmark('The Beginning'), null);
+  assert.equal(landmark('Outside the Tower Inn'), null);
+});
+
+test('one pattern at most fits between rooms, including where landscapes meet', () => {
+  const rooms = [
+    { name: 'Forest', x: -1, y: -1 }, { name: 'Beach', x: -1, y: 0 },
+    { name: 'Beach', x: 0, y: -1 }, { name: 'Town', x: 0, y: 0 },
+    { name: 'Unknown', x: 5, y: 5 },
+  ];
+  const all = [...corners(rooms)];
+  assert.equal(all.length, 9);
+  assert.equal(new Set(all.map(({ x, y }) => `${x},${y}`)).size, 9);
+  assert.deepEqual(all.slice(0, 4), [...corners(rooms.slice(0, 1))], 'the first room keeps its tree');
+  assert.deepEqual(new Set(all.map(({ scene }) => scene)), new Set(['forest', 'water', 'city']));
+});
 
 // Each character with its style, and line ends: what the page shows of some pieces.
 const shown = (pieces) =>
@@ -596,6 +632,128 @@ function street(length, zones = {}, more = {}) {
   return atlas;
 }
 const signsOf = (atlas, zone, taken) => signs(atlas, [...atlas.rooms.values()].filter((room) => room.z === 0), zone, taken);
+
+test('a displaced exit leaves by its door, stays between rooms and reads the same in reverse', () => {
+  // Path of Money can be three cells south of the tavern, with two other
+  // rooms between them. Also try turns in every direction and self loops.
+  const from = { x: -1, y: 1 };
+  for (const [dir, back, dx, dy] of [['n', 's', 0, -1], ['e', 'w', 1, 0], ['s', 'n', 0, 1], ['w', 'e', -1, 0]]) {
+    for (let x = -6; x <= 6; x++) {
+      for (let y = -6; y <= 6; y++) {
+        const to = { x, y };
+        const path = turns(from, to, dir);
+        assert.deepEqual(path, turns(to, from, back).reverse());
+        if (x === from.x + dx && y === from.y + dy) {
+          assert.deepEqual(path, []);
+          continue;
+        }
+        assert.deepEqual(path[0], [from.x + dx / 2, from.y + dy / 2]);
+        assert.deepEqual(path.at(-1), [x - dx / 2, y - dy / 2]);
+        for (let i = 1; i < path.length; i++) {
+          const [a, b] = path[i - 1];
+          const [u, v] = path[i];
+          assert.ok((a === u && !Number.isInteger(a)) || (b === v && !Number.isInteger(b)));
+        }
+      }
+    }
+  }
+});
+
+// Record what the real map paints, with the pointer over a chosen room. Only
+// the browser supplies layout, hit testing and pointer capture.
+function drawing(t, callbacks, hit) {
+  const ink = [];
+  const room = (num) => ink.find((node) => node.dataset.num === String(num));
+  const node = () => ({
+    dataset: {}, style: {}, classList: { toggle() {} },
+    setAttribute(name, value) {
+      if (name === 'data-num') this.dataset.num = value;
+      else this[name] = value;
+    },
+    append(child) { ink.push(child); },
+    replaceChildren() { ink.length = 0; },
+    closest() { return this; },
+    querySelector() { return null; },
+  });
+  const svg = Object.assign(new EventTarget(), node(), {
+    contains: (element) => ink.includes(element),
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 240 }),
+    setPointerCapture() {},
+  });
+  const before = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class { observe() {} };
+  globalThis.document = { createElementNS: node, elementFromPoint: () => room(hit) };
+  t.after(() => {
+    delete globalThis.document;
+    globalThis.ResizeObserver = before;
+  });
+  const view = new MapView(Object.assign(new EventTarget(), node()), svg, callbacks);
+  return { view, ink, room };
+}
+
+test('panning and zooming a large map paint nearby rooms and roads crossing the view', (t) => {
+  const atlas = street(101);
+  atlas.rooms.get(1).exits.w = { to: 101 };
+  const { view, ink, room } = drawing(t);
+  view.show(atlas, atlas.rooms.get(51));
+  assert.ok(room(51) && !room(1) && !room(101));
+  assert.ok(ink.some((node) => node.class === 'link bent oneway'), 'neither end is on screen');
+  assert.equal(ink.filter((node) => node.fill === 'url(#tile-city)').length, 1, 'one pattern for the street');
+  view.pan(-50 * 44 * view.scale, 0);
+  assert.ok(!room(51) && room(101), 'pan to the far end');
+  view.pan(2 * 44 * view.scale, 0);
+  assert.ok(!room(91), 'a small pan keeps the existing drawing');
+  view.zoom(0.3);
+  assert.ok(room(91) && room(101), 'zoom out past the old margin');
+  view.follow();
+  assert.ok(room(51) && !room(101), 'back at the player');
+});
+
+test('a finger inspects, the mouse walks, and a gesture or a redraw does neither', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const actions = [];
+  const { view } = drawing(t, {
+    onDetails: (num) => actions.push(['inspect', num]),
+    onPick: (num) => actions.push(['walk', num]),
+  }, 2);
+  const atlas = street(3);
+  view.show(atlas, atlas.rooms.get(1));
+  const pointer = (kind, id = 1, x = 180, type = 'touch') => view.svg.dispatchEvent(
+    Object.assign(new Event('pointer' + kind), { pointerId: id, clientX: x, clientY: 120, pointerType: type, button: 0 }));
+  for (const type of ['touch', 'mouse']) {
+    pointer('down', 1, 180, type);
+    pointer('up', 1, 180, type);
+  }
+  pointer('down');
+  t.mock.timers.tick(600);
+  pointer('move', 1, 200);
+  pointer('up');
+  assert.deepEqual(actions.splice(0), [['inspect', 2], ['walk', 2], ['inspect', 2]]);
+  assert.equal(view.x, 180, 'moving after the hold leaves the map still');
+  pointer('down');
+  pointer('cancel');
+  pointer('down');
+  view.draw();
+  pointer('up');
+  pointer('down');
+  pointer('down', 2, 200);
+  pointer('up', 2);
+  pointer('up');
+  const scale = view.scale;
+  pointer('down', 1, 140);
+  pointer('down', 2, 220);
+  pointer('move', 1, 110);
+  pointer('move', 2, 270);
+  pointer('up', 1, 110);
+  pointer('up', 2, 270);
+  assert.equal(view.scale, scale * 2);
+  assert.equal(view.x, 190, 'the point between two fingers travels with them');
+  pointer('down');
+  pointer('move', 1, 240);
+  pointer('up');
+  t.mock.timers.tick(600);
+  assert.deepEqual(actions, []);
+});
 
 test('a sign stands where a way leads into another zone', () => {
   const texts = (...from) => signsOf(...from).map(({ text }) => text);

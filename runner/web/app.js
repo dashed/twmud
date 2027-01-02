@@ -8,7 +8,7 @@ import { keyed } from './access.js';
 import { Screen } from './text.js';
 import { Atlas, Memory, MapView, NOTE_MAX } from './map.js';
 import { Trail, Walker } from './walk.js';
-import { Panels, describeRoom, enter, meters } from './panels.js';
+import { Panels, describeExits, describeRoom, enter, meters } from './panels.js';
 
 const HISTORY_MAX = 200;
 const ASK_AGAIN = 10000; // between two requests for everything, in milliseconds
@@ -25,34 +25,50 @@ const ui = {
   who: $('who'),
   reconnect: $('reconnect'),
   theme: $('theme'),
+  themeName: $('theme-name'),
   toggleMap: $('toggle-map'),
   vitals: $('vitals'),
+  location: document.querySelector('.place'),
   zone: $('place-zone'),
   name: $('place-name'),
   exits: $('place-exits'),
   marks: $('place-marks'),
   edit: $('place-edit'),
   note: $('place-note'),
+  stop: $('stop'),
   offer: $('offer'),
   offerText: $('offer-text'),
   offerThere: $('offer-there'),
   offerAnywhere: $('offer-anywhere'),
   offerNo: $('offer-no'),
   details: $('details'),
+  detailsZone: $('details-zone'),
   detailsName: $('details-name'),
+  detailsExits: $('details-exits'),
   detailsClose: $('details-close'),
   detailsNote: $('details-note'),
   detailsDanger: $('details-danger'),
   detailsWays: $('details-ways'),
   detailsWalk: $('details-walk'),
   map: $('map'),
+  expand: $('expand'),
   svg: $('map-svg'),
   mapEmpty: $('map-empty'),
+  tools: $('map-tools'),
+  layers: $('layers'),
+  options: $('options'),
+  optionsClose: $('options-close'),
+  optionsLevel: $('options-level'),
+  parts: $('parts'),
   place: $('map-place'),
+  room: $('map-room'),
+  levels: $('levels'),
   level: $('map-level'),
   levelDown: $('level-down'),
   levelUp: $('level-up'),
+  floorSetting: $('floor-setting'),
   floors: $('floors'),
+  scenery: $('scenery'),
   zoomIn: $('zoom-in'),
   zoomOut: $('zoom-out'),
   centre: $('centre'),
@@ -72,13 +88,14 @@ function token() {
 
 // Colours: follow the system, or the choice made here.
 const THEMES = ['auto', 'dark', 'light'];
-const THEME_WORDS = { auto: '◐ Auto', dark: '◐ Dark', light: '◐ Light' };
+const THEME_WORDS = { auto: 'Auto', dark: 'Dark', light: 'Light' };
 function setTheme(theme) {
   if (!THEMES.includes(theme)) theme = 'auto';
   if (theme === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
-  ui.theme.textContent = THEME_WORDS[theme];
-  ui.theme.setAttribute('aria-label', theme === 'auto' ? 'Colours: follow the system' : `Colours: ${theme}`);
+  ui.themeName.textContent = THEME_WORDS[theme];
+  ui.theme.title = theme === 'auto' ? 'Auto colours follow the system' : THEME_WORDS[theme] + ' colours';
+  ui.theme.setAttribute('aria-label', ui.theme.title);
   localStorage.setItem('tw.theme', theme);
 }
 setTheme(localStorage.getItem('tw.theme'));
@@ -91,9 +108,32 @@ function showMap(shown) {
   ui.app.classList.toggle('no-map', !shown);
   ui.toggleMap.setAttribute('aria-expanded', String(shown));
   localStorage.setItem('tw.map-shown', shown ? '1' : '0');
-  if (shown) view.centre(false);
+  if (shown && here) view.follow();
 }
 ui.toggleMap.addEventListener('click', () => showMap(ui.app.classList.contains('no-map')));
+
+// On phones the keyboard can cover the layout viewport. Keep the command line
+// and the bottom of an open sheet in the visible area, without fighting page zoom.
+const viewport = window.visualViewport;
+function fitKeyboard() {
+  const covered = viewport.scale === 1 && viewport.height < innerHeight;
+  ui.app.style.setProperty('--play-height', covered ? `${viewport.height}px` : '');
+}
+if (viewport) {
+  viewport.addEventListener('resize', fitKeyboard);
+  fitKeyboard();
+}
+
+// Expand the same map, retaining its pan and zoom. This is a temporary view,
+// independent of whether the player usually keeps the map open.
+function expandMap(expanded) {
+  ui.app.classList.toggle('expanded', expanded);
+  ui.expand.setAttribute('aria-expanded', String(expanded));
+  ui.expand.title = expanded ? 'Done viewing map' : 'Expand map';
+  ui.expand.setAttribute('aria-label', ui.expand.title);
+  (expanded ? ui.map : ui.expand).focus({ preventScroll: true });
+}
+ui.expand.addEventListener('click', () => expandMap(!ui.app.classList.contains('expanded')));
 
 // The game text.
 const screen = new Screen(ui.output, {
@@ -119,9 +159,9 @@ let atlas = new Atlas();
 let here = null; // the room on the map the character is in, or null
 let saveTimer = null;
 const view = new MapView(ui.map, ui.svg, {
-  onPick: (num) => walkTo(num),
-  onDetails: (num) => showDetails(num),
-  onView: () => showPlace(),
+  onPick: (num) => !here || !open || num === here.num ? showDetails(num) : walkTo(num),
+  onDetails: showDetails,
+  onView: showPlace,
 });
 const trail = new Trail();
 const walker = new Walker({
@@ -173,6 +213,7 @@ function leaveGame() {
 
 function setNote(text) {
   ui.note.textContent = text;
+  ui.stop.hidden = !walker.active;
 }
 
 function roomLabel(info) {
@@ -180,6 +221,7 @@ function roomLabel(info) {
   ui.zone.textContent = zone;
   ui.name.textContent = name;
   ui.exits.textContent = exits;
+  ui.location.hidden = info === undefined && view.part === null;
 }
 
 function roomInfo(info) {
@@ -191,7 +233,6 @@ function roomInfo(info) {
     here = null;
     setNote('');
     view.show(atlas, null);
-    showPlace();
     showMarks();
     walker.arrived(null);
     return;
@@ -208,7 +249,6 @@ function roomInfo(info) {
     setNote('These rooms look alike: the map cannot place this one.');
   }
   view.show(atlas, here);
-  showPlace();
   showMarks();
   walker.arrived(room ? room.num : null);
 }
@@ -218,7 +258,6 @@ function changed() {
   view.draw();
   showPlace();
   showMarks();
-  if (!ui.details.hidden) fillDetails();
   saveSoon();
 }
 
@@ -226,17 +265,26 @@ function changed() {
 function showPlace() {
   const shown = view.part !== null;
   ui.mapEmpty.hidden = shown;
-  ui.level.textContent = !shown ? '' : view.level === 0 ? 'Level 0' : `Level ${view.level > 0 ? '+' : '−'}${Math.abs(view.level)}`;
+  ui.tools.hidden = !shown;
+  ui.expand.hidden = !shown;
+  ui.centre.disabled = !here;
   const levels = shown && atlas.levels(view.part).length > 1;
+  ui.level.textContent = !levels ? '' : view.level === 0 ? 'Level 0' : `Level ${view.level > 0 ? '+' : '−'}${Math.abs(view.level)}`;
+  ui.layers.setAttribute('aria-label', levels ? `Map options, ${ui.level.textContent}` : 'Map options');
+  if (ui.details.open) fillDetails();
+  if (ui.options.open) fillOptions(levels);
+}
+
+// Keep long lists out of both the map and its pan/zoom path.
+function fillOptions(levels) {
+  ui.levels.hidden = ui.floorSetting.hidden = !levels;
+  ui.optionsLevel.textContent = ui.level.textContent;
   for (const [button, by] of [[ui.levelUp, 1], [ui.levelDown, -1]]) {
-    button.hidden = !levels;
     button.disabled = view.next(by) === null;
   }
-  ui.floors.hidden = !levels;
   // A coach's stops are a part each: one room is nothing to look at.
-  const places = shown ? atlas.places().filter(({ part, rooms }) => rooms > 1 || part === here?.part || part === view.part) : [];
-  ui.place.hidden = places.length < 2;
-  if (ui.place.hidden) return;
+  const places = atlas.places().filter(({ part, rooms }) => rooms > 1 || part === here?.part || part === view.part);
+  ui.parts.hidden = places.length < 2;
   const options = places.map(({ part, rooms, name }) => {
     const option = document.createElement('option');
     option.value = String(part);
@@ -245,6 +293,9 @@ function showPlace() {
   });
   ui.place.replaceChildren(...options);
   ui.place.value = String(view.part);
+  const rooms = atlas.recent(view.part, view.level);
+  ui.room.replaceChildren(new Option('Choose…', ''), ...rooms.map((room) =>
+    new Option([room.name, room === here && 'Here', room.danger && 'Dangerous', room.note].filter(Boolean).join(' · '), room.num)));
 }
 
 // The player's marks on the room that the character is in.
@@ -266,19 +317,22 @@ function showMarks() {
 function showDetails(num) {
   if (!atlas.rooms.has(num)) return;
   view.pick(num);
-  ui.details.hidden = false;
   fillDetails();
+  ui.details.showModal();
 }
 function fillDetails() {
   const room = atlas.rooms.get(view.picked);
   if (!room) {
-    closeDetails();
+    ui.details.close();
     return;
   }
+  ui.detailsZone.textContent = room.zone;
   ui.detailsName.textContent = room.name;
+  ui.detailsExits.textContent = describeExits(room.exits);
   if (ui.detailsNote.value !== room.note) ui.detailsNote.value = room.note;
   ui.detailsDanger.checked = room.danger;
-  ui.detailsWalk.hidden = room === here;
+  ui.detailsWalk.hidden = !here || !open || room === here;
+  ui.detailsWalk.disabled = room.danger;
   const forget = (text, drop) => {
     const item = document.createElement('li');
     const words = document.createElement('span');
@@ -302,11 +356,6 @@ function fillDetails() {
   if (atlas.recall?.to === room.num) ways.push(forget(`“${atlas.recall.line}” leads here from anywhere`, () => atlas.dropRecall()));
   ui.detailsWays.replaceChildren(...ways);
 }
-function closeDetails() {
-  if (ui.details.hidden) return;
-  ui.details.hidden = true;
-  view.pick(null);
-}
 function mark(marks) {
   const room = atlas.rooms.get(view.picked);
   if (!room) return;
@@ -323,9 +372,10 @@ function outOfPlay() {
   ui.vitals.hidden = true;
   roomLabel();
   closeOffer();
-  closeDetails();
+  ui.details.close();
+  ui.options.close();
+  if (ui.app.classList.contains('expanded')) expandMap(false);
   view.show(atlas, null);
-  showPlace();
   showMarks();
 }
 
@@ -474,6 +524,9 @@ function connect() {
     screen.note(why);
     setStatus('Not connected', 'ended');
     setConnected(false);
+    ui.details.close();
+    ui.options.close();
+    if (ui.app.classList.contains('expanded')) expandMap(false);
     ui.reconnect.hidden = false;
     ui.reconnect.focus();
   });
@@ -526,30 +579,57 @@ ui.command.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') walker.stop('Stopped walking.');
+  if (event.key !== 'Escape') return;
+  if (walker.active) walker.stop('Stopped walking.');
+  else if (!ui.options.open && !ui.details.open && ui.app.classList.contains('expanded')) expandMap(false);
 });
 
 // Typing anywhere but in a field or the map goes to the command line.
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+  if (ui.app.classList.contains('expanded') || ui.options.open || ui.details.open) return;
   const target = event.target;
   if (target === ui.map || target.closest?.('input, textarea, button, select, a')) return;
   ui.command.focus();
 });
 
-ui.zoomIn.addEventListener('click', () => view.zoom(1.25));
-ui.zoomOut.addEventListener('click', () => view.zoom(0.8));
+ui.zoomIn.addEventListener('click', () => view.zoomBy(1));
+ui.zoomOut.addEventListener('click', () => view.zoomBy(-1));
 ui.centre.addEventListener('click', () => view.follow());
-ui.levelUp.addEventListener('click', () => view.look(view.part, view.next(1)));
-ui.levelDown.addEventListener('click', () => view.look(view.part, view.next(-1)));
-function showFloors(shown) {
-  ui.floors.setAttribute('aria-pressed', String(shown));
-  localStorage.setItem('tw.map-floors', shown ? '1' : '0');
-  view.showFloors(shown);
-}
-ui.floors.addEventListener('click', () => showFloors(!view.floors));
-showFloors(localStorage.getItem('tw.map-floors') !== '0');
+ui.stop.addEventListener('click', () => walker.stop('Stopped walking.'));
+ui.layers.addEventListener('click', () => {
+  ui.options.showModal();
+  showPlace();
+});
+ui.optionsClose.addEventListener('click', () => ui.options.close());
+ui.options.addEventListener('close', () => {
+  if (ui.options.open) return;
+  ui.place.replaceChildren();
+  ui.room.replaceChildren();
+});
+ui.levelUp.addEventListener('click', () => view.changeLevel(1));
+ui.levelDown.addEventListener('click', () => view.changeLevel(-1));
 ui.place.addEventListener('change', () => view.look(Number(ui.place.value)));
+ui.room.addEventListener('change', () => {
+  if (ui.room.value === '') return;
+  const room = atlas.rooms.get(Number(ui.room.value));
+  if (!room) return;
+  ui.options.close();
+  view.locate(room);
+  showDetails(room.num);
+});
+
+function mapSetting(input, key, initial, apply) {
+  const stored = localStorage.getItem(key);
+  input.checked = stored === null ? initial : stored === '1';
+  apply(input.checked);
+  input.addEventListener('change', () => {
+    localStorage.setItem(key, input.checked ? '1' : '0');
+    apply(input.checked);
+  });
+}
+mapSetting(ui.floors, 'tw.map-floors', false, (shown) => view.showFloors(shown));
+mapSetting(ui.scenery, 'tw.map-scenery', true, (shown) => ui.map.classList.toggle('plain', !shown));
 
 ui.edit.addEventListener('click', () => {
   if (!here) return;
@@ -559,17 +639,27 @@ ui.edit.addEventListener('click', () => {
 ui.detailsNote.maxLength = NOTE_MAX;
 ui.detailsNote.addEventListener('input', () => mark({ note: ui.detailsNote.value }));
 ui.detailsDanger.addEventListener('change', () => mark({ danger: ui.detailsDanger.checked }));
-ui.detailsWalk.addEventListener('click', () => walkTo(view.picked));
-function leaveDetails() {
-  closeDetails();
-  (ui.edit.hidden ? ui.map : ui.edit).focus();
-}
-ui.detailsClose.addEventListener('click', leaveDetails);
+const sheetSize = new ResizeObserver(() => {
+  if (ui.details.open) view.keepSelectionVisible(ui.details.getBoundingClientRect());
+});
+sheetSize.observe(ui.details);
+sheetSize.observe(ui.svg);
+ui.detailsWalk.addEventListener('click', () => {
+  const num = view.picked;
+  ui.details.close();
+  walkTo(num);
+});
+ui.detailsClose.addEventListener('click', () => ui.details.close());
+ui.details.addEventListener('close', () => {
+  if (ui.details.open) return;
+  view.pick(null);
+  ui.detailsWays.replaceChildren();
+  ui.detailsNote.value = '';
+});
 ui.details.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !walker.active) leaveDetails();
   if (event.key === 'Enter' && event.target === ui.detailsNote) {
-    event.preventDefault(); // or it presses the button that gets the focus
-    leaveDetails();
+    event.preventDefault();
+    ui.details.close();
   }
 });
 

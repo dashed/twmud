@@ -18,8 +18,17 @@
     <p class="status" id="status" role="status">Connecting…</p>
     <div class="bar-tools">
       <button type="button" class="button" id="reconnect" hidden>Connect again</button>
-      <button type="button" class="button toggle-map" id="toggle-map" aria-controls="side" aria-expanded="true">Map</button>
-      <button type="button" class="button" id="theme" aria-label="Colours: follow the system">◐ Auto</button>
+      <button type="button" class="button toggle-map" id="toggle-map" aria-controls="side" aria-expanded="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>Map
+      </button>
+      <button type="button" class="button" id="theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="auto"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></g>
+          <path class="moon" d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11z"/>
+          <g class="sun"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+        </svg>
+        <span id="theme-name">Auto</span>
+      </button>
     </div>
   </header>
 
@@ -48,51 +57,123 @@
     </form>
   </main>
 
-  <aside class="side" id="side" aria-label="Where you are">
+  <aside class="side" id="side" aria-label="Map and location">
     <div class="place">
-      <p class="place-zone" id="place-zone"></p>
-      <h2 class="place-name" id="place-name">Not in the game</h2>
-      <p class="place-exits" id="place-exits"></p>
-      <p class="place-marks" id="place-marks" hidden></p>
-      <button type="button" class="button place-edit" id="place-edit" aria-controls="details" hidden>Note</button>
-      <p class="place-note" id="place-note" role="status"></p>
-      <div class="offer" id="offer" role="status" hidden>
-        <p class="offer-text" id="offer-text"></p>
-        <button type="button" class="button" id="offer-there">Only from there</button>
-        <button type="button" class="button" id="offer-anywhere">From anywhere</button>
-        <button type="button" class="button" id="offer-no">No</button>
+      <div class="place-heading">
+        <div class="location-label">
+          <p class="place-zone" id="place-zone"></p>
+          <h2 class="place-name" id="place-name">Not in the game</h2>
+        </div>
+        <button type="button" class="map-button" id="place-edit" aria-label="Edit room note" title="Edit room note" aria-haspopup="dialog" aria-controls="details" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M9 15l.8-3.6L18.6 2.6a2 2 0 0 1 2.8 2.8l-8.8 8.8zM17 4l3 3"/></svg>
+        </button>
+        <button type="button" class="button" id="stop" title="Stop walking (Escape)" aria-keyshortcuts="Escape" hidden>Stop</button>
+        <button type="button" class="map-button" id="expand" aria-label="Expand map" title="Expand map" aria-controls="map" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-6 6M4 14v6h6M4 20l6-6"/></svg>
+          <span>Done</span>
+        </button>
+      </div>
+      <div class="place-info">
+        <p class="place-note" id="place-note" role="status"></p>
+        <div class="offer" id="offer" role="status" hidden>
+          <p class="offer-text" id="offer-text"></p>
+          <button type="button" class="button" id="offer-there">From there</button>
+          <button type="button" class="button" id="offer-anywhere">Anywhere</button>
+          <button type="button" class="button" id="offer-no">No</button>
+        </div>
+        <p class="place-exits" id="place-exits"></p>
+        <p class="place-marks" id="place-marks" hidden></p>
       </div>
     </div>
-    <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Map of the rooms you have been in. Arrow keys move it, plus and minus zoom, Page Up and Page Down change the level, C centres on you.">
-      <svg class="map-svg" id="map-svg" aria-hidden="true"></svg>
-      <p class="map-empty" id="map-empty">The map fills in as you walk.</p>
+
+    <div class="stage">
+      <div class="map" id="map" tabindex="0" role="application" aria-roledescription="map" aria-label="Visited rooms. Arrow keys pan, plus and minus zoom, Page Up and Page Down change level, C centres on you. Use Map options to inspect a room.">
+        <svg class="map-svg" id="map-svg" aria-hidden="true"></svg>
+        <div class="map-empty" id="map-empty">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="44"/><circle cx="60" cy="60" r="39" stroke-dasharray="1 4.1"/>
+            <path d="M28 28l32 21 32-21-21 32 21 32-32-21-32 21 21-32z"/>
+            <path class="rose" d="M60 4l10 46 46 10-46 10-10 46-10-46L4 60l46-10z"/>
+            <path class="needle" d="M60 4v56l10-10zM116 60H60l10 10zM60 116V60L50 70zM4 60h56L50 50z"/>
+            <circle class="rose" cx="60" cy="60" r="6"/>
+          </svg>
+          <p>The map fills in as you walk.</p>
+        </div>
+      </div>
+      <div class="map-tools" id="map-tools" hidden>
+        <button type="button" class="map-button float" id="layers" aria-label="Map options" title="Map options" aria-haspopup="dialog" aria-controls="options">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+          <span id="map-level"></span>
+        </button>
+        <div class="zoom float">
+          <button type="button" class="map-button" id="zoom-out" aria-label="Zoom out" title="Zoom out">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+          <button type="button" class="map-button" id="zoom-in" aria-label="Zoom in" title="Zoom in">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          </button>
+        </div>
+        <button type="button" class="map-button float" id="centre" aria-label="Back to your character" title="Back to your character">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>
+        </button>
+      </div>
     </div>
-    <section class="details" id="details" aria-labelledby="details-name" hidden>
-      <h3 class="details-name" id="details-name"></h3>
-      <button type="button" class="button icon details-close" id="details-close" aria-label="Close">×</button>
-      <label class="details-label" for="details-note">Note</label>
-      <input class="details-note" id="details-note" type="text" autocomplete="off" enterkeyhint="done">
-      <label class="details-check"><input type="checkbox" id="details-danger"> Dangerous: never walk through it</label>
+
+    <dialog class="sheet" id="options" aria-labelledby="options-name" closedby="any">
+      <div class="sheet-title">
+        <h3 id="options-name">Map options</h3>
+        <button type="button" class="map-button" id="options-close" aria-label="Close map options" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <label id="parts">Area<select id="map-place"></select></label>
+      <div class="map-levels" id="levels">
+        <span id="options-level" aria-live="polite"></span>
+        <button type="button" class="map-button" id="level-down" aria-label="Next level down">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button type="button" class="map-button" id="level-up" aria-label="Next level up">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+        </button>
+      </div>
+      <label id="floor-setting">Show adjacent levels<input type="checkbox" role="switch" id="floors"></label>
+      <label>Scenery and landmarks<input type="checkbox" role="switch" id="scenery" checked></label>
+      <label>Inspect a room<select id="map-room"></select></label>
+      <details class="key">
+        <summary>Map key</summary>
+        <p>Tap or right-click a room to inspect it. Click with a mouse to walk there.</p>
+        <dl>
+          <dt><span class="key-you"></span></dt><dd>Your location</dd>
+          <dt><span class="key-zone"></span></dt><dd>Another zone</dd>
+          <dt>▲ ▼</dt><dd>Exits up and down</dd>
+          <dt><svg aria-hidden="true"><path class="stub unknown" d="M2 9h20"/><circle class="stub-end" cx="23" cy="9" r="3"/></svg></dt><dd>Exit off this level or map</dd>
+          <dt><svg aria-hidden="true"><path class="link" d="M2 9h20"/><path class="arrow" d="M20 5l8 4-8 4z"/></svg></dt><dd>One-way exit</dd>
+          <dt><svg aria-hidden="true"><path class="link bent" d="M2 14Q8 14 14 9T28 4"/></svg></dt><dd>Indirect exit</dd>
+          <dt><svg aria-hidden="true"><path class="link" d="M2 9h26"/><path class="door" d="M15 3v12"/></svg></dt><dd>Door, red when closed</dd>
+          <dt><svg aria-hidden="true"><circle class="note-mark" cx="15" cy="9" r="5"/></svg></dt><dd>Your note</dd>
+          <dt><svg aria-hidden="true"><path class="way-mark" d="M15 2l7 7-7 7-7-7z"/></svg></dt><dd>A remembered way</dd>
+          <dt><span class="key-cut"></span></dt><dd>No known safe route</dd>
+          <dt class="key-danger">!</dt><dd>Dangerous room</dd>
+        </dl>
+      </details>
+    </dialog>
+
+    <dialog class="sheet" id="details" aria-labelledby="details-name" closedby="any">
+      <div class="sheet-title">
+        <div>
+          <p class="place-zone" id="details-zone"></p>
+          <h3 id="details-name"></h3>
+        </div>
+        <button type="button" class="map-button" id="details-close" aria-label="Close room details" autofocus>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
+        </button>
+      </div>
+      <p id="details-exits"></p>
+      <label>Note<input id="details-note" type="text" autocomplete="off" enterkeyhint="done" placeholder="Add a note"></label>
+      <label>Dangerous · avoid on walks<input type="checkbox" role="switch" id="details-danger"></label>
       <ul class="details-ways" id="details-ways" aria-label="Ways that are no exits"></ul>
       <button type="button" class="button details-walk" id="details-walk">Walk here</button>
-    </section>
-    <div class="map-tools">
-      <select class="map-place" id="map-place" aria-label="Part of the map" hidden></select>
-      <span class="map-levels">
-        <button type="button" class="button icon" id="level-down" aria-label="One level down">▾</button>
-        <span class="map-level" id="map-level"></span>
-        <button type="button" class="button icon" id="level-up" aria-label="One level up">▴</button>
-        <button type="button" class="button icon floors" id="floors" aria-label="Show the levels above and below" aria-pressed="true" title="Show the levels above and below">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="6.5" y="1.5" width="8" height="8" rx="1.5"/><rect x="1.5" y="6.5" width="8" height="8" rx="1.5"/></svg>
-        </button>
-      </span>
-      <span class="spacer"></span>
-      <button type="button" class="button icon" id="zoom-out" aria-label="Zoom out">−</button>
-      <button type="button" class="button icon" id="zoom-in" aria-label="Zoom in">+</button>
-      <button type="button" class="button icon" id="centre" aria-label="Back to your character" title="Back to your character">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3M8 8h.01" stroke-width="1.6" stroke-linecap="round"/></svg>
-      </button>
-    </div>
+    </dialog>
   </aside>
 </div>
 </body>

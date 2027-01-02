@@ -147,37 +147,43 @@ it are your hit points, mana and moves, and a map. `--port` picks the page's
 port and `--game-port` the game's (6000 unless you give another). Ctrl-C stops
 `tw web`; a character in the game stays there as after a dropped line.
 
-The map shows the rooms you have been in and the exits you saw from them, one
-level at a time, with north up. Small triangles in a room are exits up and
-down. A dashed, bent line is an exit that does not lead where its direction
-says, and an arrow one that does not lead back. An exit that ends in a small
-circle leads off the map: to a room you have not been in, or to another level.
-A door is a bar across its exit, red when it is closed. Drag to move the map,
-scroll or pinch to zoom, and ▴ and ▾ show the level above and below; on the
-map, the arrow keys, + and -, Page Up and Page Down do the same. The round
-button at the end comes back to you.
+The map shows the rooms you have been in and the exits you saw from them.
+North is up. The bright circle is you. On a phone the map fits above the
+game text, or beside it in landscape. The diagonal arrows by the room name
+expand it to fill the screen. **Done** or Escape brings back the text.
 
-The next levels show through behind the rooms: the one above in blue with a ▴,
-a little up and to the right, and the one below in copper with a ▾, down and to
-the left. ▴ and ▾ under the map have the same colours. These rooms can be
-clicked as well, and the button with two squares hides them. The rooms of
-another zone than yours are green, and a sign says where a way leads into it.
-A map from before this learns the zone of each room when you are there again.
+Drag to move the map, scroll or pinch to zoom, and use the crosshair to come
+back to your character. With the map in focus, the arrow keys pan, + and -
+zoom, Page Up and Page Down change level, and C brings you back. The layers
+button opens **Map options**. There you can change level, inspect a room
+by name and see the map key. **Show adjacent levels** lets you see and pick
+rooms one level above (blue) and below (copper).
+
+The little drawings of woods, streets, waves and other scenery come from
+words in room and zone names. They are illustrations only. Turn off
+**Scenery and landmarks** for a plain map. Rooms of another zone are green.
+Zoom in for signs at the ways into them. A map from before zones learns the
+zone of each room when you are there again.
+
+Small triangles in a room are exits up and down. A dashed, bent line is an
+exit that does not lead where its direction says, and an arrow one that does
+not lead back. A small circle at the end of an exit means it leads off this
+map or level. A door is a bar across its exit, red when closed.
 
 A room drawn as a dashed outline is one that you know no way to from where you
 are, or none past the rooms you marked as dangerous. Some rooms only lead out,
-such as the Portal of Creation, where the game puts you: only a recall goes
-back there.
+such as the Portal of Creation. Only a recall goes back there.
 
-Click a room you have been in to walk there, one step at a time, checked on
-each arrival; Escape or a command of your own stops it. The walk opens closed
-doors, unless there is a short way round. A door that does not open, because it
-is locked, is left alone as long as another way exists.
+Click a room to walk there. On a touch screen, tap it to see its details,
+then choose **Walk here**. Each step is checked on arrival. **Stop**, Escape
+or a command of your own stops the walk. The walk opens closed doors unless
+there is a short way round. A door that does not open, because it is locked,
+is left alone as long as another way exists.
 
-Click a room with the right button, or hold a finger on it, for its details,
-or press Note for the room you are in. Write a note on it, or mark it as
-dangerous: no walk goes through a dangerous room. The room where you die is
-marked by itself, when the game says that you died. The map cannot warn of what you have not met, but it never
+Right-click a room for its details, or press the pencil by the room name
+for the room you are in. Write a note or mark it as dangerous. No walk goes
+through a dangerous room. The map marks the room where you die when the game
+says that you died. It cannot warn of what you have not met, but it never
 walks into a room that you have not been in.
 
 Some rooms are left by no exit. The Sanctuary Coach and some 260 other rooms
@@ -192,10 +198,11 @@ Rooms are placed as you find them, each one step from the room it is reached
 from, so that the map grows like the paths you walk. The world does not fit a
 grid: where a room's place is taken, it goes to the nearest free one and its
 exit is drawn bent, and a room you reach by no exit starts a part of the map
-of its own. With more than one part, a list under the map picks the one to
-look at. The map knows only what the game shows you: a dark room, a secret
-door, and the rooms of a maze, which look alike, are not on it. It is kept in
-this browser for each character, six characters at most, with your notes.
+of its own. With more than one part, choose **Area** in **Map options** to
+look at another. The map knows only what the game shows you. A dark room,
+a secret door, and the rooms of a maze, which look alike, are not on it.
+It is kept in this browser for each character, six characters at most, with
+your notes.
 
 Only this machine can open the page, and only with the key in its address:
 `tw web` listens on 127.0.0.1, and refuses a request that names another host,

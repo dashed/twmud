@@ -33,6 +33,8 @@
 // CHARACTERS_MAX characters (the longest unplayed goes). What is read back is checked like
 // anything else from outside.
 
+import { defineScenery, landscape, landmark, paintTiles } from './scenery.js';
+
 export const ROOMS_MAX = 3000;
 export const CHARACTERS_MAX = 6;
 export const NOTE_MAX = 200;
@@ -339,6 +341,13 @@ export class Atlas {
     return [...levels].sort((a, b) => a - b);
   }
 
+  // Visited rooms of an area or level, most recently seen first.
+  recent(part, level = null) {
+    return [...this.rooms.values()]
+      .filter((room) => room.part === part && (level === null || room.z === level))
+      .sort((a, b) => b.seen - a.seen);
+  }
+
   // The parts of the map, the last visited first: {part, rooms, name, seen}, with the name of
   // the room that it began with.
   places() {
@@ -457,16 +466,65 @@ export class Memory {
 const SVG = 'http://www.w3.org/2000/svg';
 const CELL = 44;
 const BOX = 22;
+const SCALE = 1.25; // a room has a 45px touch target at the initial scale
 const ZOOM_MIN = 0.35;
 const ZOOM_MAX = 3;
+const MARGIN = 5; // grid cells beyond the view, including one for partial rooms and bends
 const CLICK_MOVES = 6; // a pointer that moves less than this many pixels clicks
 const HOLD = 500; // a finger held this long asks for a room's details, in milliseconds
-const FLOOR_BOX = 18;
-const FLOOR_SHIFT = 13; // the level above sits this far up and right of this one, the one below down and left
+const FLOOR_BOX = 13;
+const FLOOR_SHIFT = 15; // small enough to leave the opposite level in the next cell clear
 const CUT_WORDS = 'No way there from here that you know of';
 const SIGN_HEIGHT = 12;
 const SIGN_LETTER = 5.5; // about as wide as a letter of a sign is
 const SIGN_APART = 6; // cells between two signs to the same zone, at least
+
+// Keep a few rows outside the viewport so most pans only move one SVG group.
+// Check both ends of a road. A long exit can cross the view even when both
+// rooms lie outside it.
+function intersects(bounds, from, to = from, bend = from) {
+  const { left, top, right, bottom } = bounds;
+  return Math.max(from.x, to.x, bend.x) >= left && Math.min(from.x, to.x, bend.x) <= right
+    && Math.max(from.y, to.y, bend.y) >= top && Math.min(from.y, to.y, bend.y) <= bottom;
+}
+
+// Where a road turns, in grid cells. An exit may skip rooms in the same
+// row or column. Travel along cell edges between the two doorways so the
+// line never appears to connect the rooms in between. Read the same road
+// from either end, even when two edges are equally near the middle.
+export function turns(from, to, dir) {
+  const [dx, dy] = STEP[dir];
+  const a = [from.x + dx / 2, from.y + dy / 2];
+  const b = [to.x - dx / 2, to.y - dy / 2];
+  if (a[0] === b[0] && a[1] === b[1]) return [];
+  // Stagger parallel exits from consecutive rooms so they don't lie on
+  // top of one another when both skip a room.
+  const edge = (u, v, start) => u === v && start % 2 ? u + 0.5 : Math.ceil((u + v) / 2) - 0.5;
+  if (dx && a[0] !== b[0]) {
+    const y = edge(from.y, to.y, Math.min(from.x, to.x));
+    return [a, [a[0], y], [b[0], y], b];
+  }
+  if (dy && a[1] !== b[1]) {
+    const x = edge(from.x, to.x, Math.min(from.y, to.y));
+    return [a, [x, a[1]], [x, b[1]], b];
+  }
+  return [a, b];
+}
+
+function road(cx, cy, bends, ox, oy) {
+  let d = `M${cx} ${cy}`;
+  if (bends.length) {
+    const points = [[cx, cy], ...bends.map(([x, y]) => [x * CELL, y * CELL]), [ox, oy]];
+    for (let i = 1; i < points.length - 1; i++) {
+      const [x, y] = points[i];
+      // Round the corner, keeping a straight stretch for the door and arrow.
+      const half = (n) => Math.min(CELL / 2, Math.max(-CELL / 2, n / 2));
+      const near = ([u, v]) => `${x + half(u - x)} ${y + half(v - y)}`;
+      d += `L${near(points[i - 1])}Q${x} ${y} ${near(points[i + 1])}`;
+    }
+  }
+  return d + `L${ox} ${oy}`;
+}
 
 // The signs at the ways out of `zone`: {text, x, y, anchor}, for the rooms of one level. They
 // stand in the gaps between the rows of rooms, off what is in `taken` and off each other;
@@ -513,15 +571,14 @@ function make(name, attributes = {}, parent = null) {
 }
 
 export class MapView {
-  // `onPick` is told the number of a room that was clicked, `onDetails` that of one that was
-  // clicked with the right button or held, and `onView` that something else is shown.
+  // Mouse clicks walk. A tap, hold or right click inspects the room first.
   constructor(container, svg, { onPick = () => {}, onDetails = () => {}, onView = () => {} } = {}) {
     this.container = container;
     this.svg = svg;
     this.onPick = onPick;
     this.onDetails = onDetails;
     this.onView = onView;
-    this.scale = 1;
+    this.scale = SCALE;
     this.x = 0; // the screen position of the grid's origin
     this.y = 0;
     this.atlas = null;
@@ -529,21 +586,22 @@ export class MapView {
     this.level = null;
     this.part = null;
     this.following = true; // the map keeps to the character, until the player moves it
+    this.bounds = null;
     this.picked = null; // the room whose details are shown
-    this.floors = true; // whether the levels above and below show through
+    this.floors = false; // whether the levels above and below show through
     const defs = make('defs', {}, svg);
+    defineScenery(make, defs, CELL);
+    // Keep the tip outside the destination, which is painted over the end of the line.
     const arrow = make('marker', {
-      id: 'arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse',
+      id: 'arrow', viewBox: '0 0 8 8', refX: 24, refY: 4, markerUnits: 'userSpaceOnUse',
+      markerWidth: 7, markerHeight: 7, orient: 'auto',
     }, defs);
     make('path', { d: 'M0 0L8 4L0 8z', class: 'arrow' }, arrow);
     for (const id of ['above', 'below']) {
       const small = make('marker', { id: `${id}-arrow`, viewBox: '0 0 8 8', refX: 4, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto', class: id }, defs);
       make('path', { d: 'M0 0L8 4L0 8z', class: 'floor-mark' }, small);
     }
-    const grid = make('pattern', { id: 'grid', width: CELL, height: CELL, patternUnits: 'userSpaceOnUse', x: -CELL / 2, y: -CELL / 2 }, defs);
-    make('circle', { cx: CELL / 2, cy: CELL / 2, r: 1, class: 'grid-dot' }, grid);
     this.view = make('g', { class: 'view' }, svg);
-    make('rect', { x: -COORD_MAX, y: -COORD_MAX, width: 2 * COORD_MAX, height: 2 * COORD_MAX, fill: 'url(#grid)' }, this.view);
     this.layer = make('g', {}, this.view);
     this.listen();
   }
@@ -554,38 +612,41 @@ export class MapView {
     const moved = here !== null && here.num !== this.here?.num;
     this.atlas = atlas;
     this.here = here;
-    if (moved) this.follow();
-    else this.draw();
+    if (moved) {
+      this.follow();
+      this.layer.querySelector('.here')?.classList.add('arrived');
+    } else {
+      this.draw();
+      this.onView(this);
+    }
   }
 
   // Back to the character.
   follow() {
-    if (this.here) {
-      this.part = this.here.part;
-      this.level = this.here.z;
-    }
+    if (!this.here) return;
+    this.part = this.here.part;
+    this.level = this.here.z;
+    this.following = true;
+    this.bounds = null;
+    this.goTo(this.here, true);
     this.draw();
-    this.centre(true);
+    this.onView(this);
   }
 
   // Look at another part or level: at the same place if it has a room in view, else at the
   // room seen last there.
   look(part, level = null) {
-    const seen = [...this.atlas.rooms.values()]
-      .filter((room) => room.part === part && (level === null || room.z === level))
-      .sort((a, b) => b.seen - a.seen);
+    const seen = this.atlas.recent(part, level);
     if (seen.length === 0) return;
     const stay = part === this.part;
     this.part = part;
     this.level = seen[0].z;
     this.following = false;
+    this.bounds = null;
+    const view = this.viewport(0);
+    if (stay && seen.some((room) => room.z === this.level && intersects(view, room))) this.apply(false);
+    else this.goTo(seen[0]);
     this.draw();
-    const [w, h] = this.size();
-    const inView = ({ x, y }) => {
-      const [px, py] = [this.x + x * CELL * this.scale, this.y + y * CELL * this.scale];
-      return px >= 0 && px <= w && py >= 0 && py <= h;
-    };
-    if (!stay || !seen.some((room) => room.z === this.level && inView(room))) this.goTo(seen[0]);
     this.onView(this);
   }
 
@@ -596,9 +657,38 @@ export class MapView {
     return levels.length === 0 ? null : by > 0 ? levels[0] : levels[levels.length - 1];
   }
 
+  changeLevel(by) {
+    const level = this.next(by);
+    if (level !== null) this.look(this.part, level);
+  }
+
   pick(num) {
+    this.view.style.translate = '';
+    this.layer.querySelector('.picked')?.classList.remove('picked');
     this.picked = num;
-    this.draw();
+    if (num !== null) this.layer.querySelector(`[data-num="${num}"]`)?.classList.add('picked');
+  }
+
+  // Lift a selected room clear of the details sheet where space permits.
+  // This offset lasts only while inspecting, leaving the pan and zoom alone.
+  keepSelectionVisible(sheet) {
+    this.view.style.translate = '';
+    const box = this.layer.querySelector('.picked .box')?.getBoundingClientRect();
+    const gap = 16;
+    if (!box || box.bottom + gap < sheet.top || box.right + gap < sheet.left || box.left - gap > sheet.right) return;
+    const map = this.svg.getBoundingClientRect();
+    if (sheet.top - map.top > box.height + gap * 2) {
+      this.view.style.translate = `0 ${sheet.top - box.bottom - gap}px`;
+    } else if (map.right - sheet.right > box.width + gap * 2) {
+      this.view.style.translate = `${sheet.right - box.left + gap}px 0`;
+    }
+  }
+
+  // Inspect a room chosen from the list for this level, even when it is offscreen.
+  locate(room) {
+    if (room.part !== this.part || room.z !== this.level) return;
+    this.following = room === this.here;
+    this.goTo(room);
   }
 
   // Whether to show the levels above and below behind this one.
@@ -607,11 +697,14 @@ export class MapView {
     this.draw();
   }
 
-  // The zone that the map is read from: the character's, or in another part that of the room
-  // seen last.
-  zone(rooms) {
-    if (this.here && this.here.part === this.part) return this.here.zone;
-    return rooms.reduce((last, room) => (last && last.seen > room.seen ? last : room), null)?.zone ?? '';
+  // Coordinates on the grid, with a margin of `pad` cells.
+  viewport(pad) {
+    const [w, h] = this.size();
+    const step = CELL * this.scale;
+    return {
+      left: -this.x / step - pad, top: -this.y / step - pad,
+      right: (w - this.x) / step + pad, bottom: (h - this.y) / step + pad,
+    };
   }
 
   // Show nothing, as before any room.
@@ -621,32 +714,44 @@ export class MapView {
     this.part = null;
     this.level = null;
     this.following = true;
-    this.picked = null;
+    this.pick(null);
     this.draw();
   }
 
   draw() {
     this.layer.replaceChildren();
+    this.bounds = null;
     const atlas = this.atlas;
-    if (!atlas || this.part === null) return;
+    if (!atlas || this.part === null) {
+      delete this.container.dataset.scene;
+      return;
+    }
+    const terrain = make('g', { class: 'tiles' }, this.layer);
     const floors = make('g', {}, this.layer);
     const links = make('g', { class: 'links' }, this.layer);
     const rooms = make('g', { class: 'rooms' }, this.layer);
     const drawn = new Set();
     const on = (room) => room && room.part === this.part && room.z === this.level;
     const centre = (room) => [room.x * CELL, room.y * CELL];
-    const shown = [...atlas.rooms.values()].filter(on);
-    const zone = this.zone(shown);
+    const level = [...atlas.rooms.values()].filter(on);
+    const bounds = this.viewport(MARGIN);
+    const shown = level.filter((room) => intersects(bounds, room));
+    if (shown.length < level.length || this.floors) this.bounds = bounds;
+    // Panning must not change the backdrop or the zone from which signs are read.
+    const last = level.reduce((last, room) => !last || room.seen > last.seen ? room : last, null);
+    const focal = on(this.here) ? this.here : last;
+    this.container.dataset.scene = focal && this.here ? landscape(focal) : 'plain';
+    paintTiles(make, terrain, shown, CELL);
+    const zone = this.here?.part === this.part ? this.here.zone : last?.zone ?? '';
     const reach = this.reach();
     // What a sign must not hide, as boxes: doors, and the rooms behind.
     const taken = [];
-    if (this.floors) for (const by of [-1, 1]) taken.push(...this.floor(floors, by, reach));
+    if (this.floors) for (const by of [-1, 1]) taken.push(...this.floor(floors, by, reach, bounds));
     const door = (x, y, dir, exit) => {
       this.door(links, x, y, dir, exit);
       taken.push([x - 6, y - 6, x + 6, y + 6]);
     };
-    for (const room of atlas.rooms.values()) {
-      if (!on(room)) continue;
+    for (const room of level) {
       const [cx, cy] = centre(room);
       for (const dir of ['n', 'e', 's', 'w']) {
         const exit = room.exits[dir];
@@ -654,23 +759,16 @@ export class MapView {
         const [dx, dy] = STEP[dir];
         const other = exit.to === undefined ? null : atlas.rooms.get(exit.to);
         if (on(other)) {
+          if (!intersects(bounds, room, other)) continue;
           const back = other.exits[BACK[dir]]?.to === room.num;
           const key = back ? [Math.min(room.num, other.num), Math.max(room.num, other.num)].join('-') : `${room.num}>${other.num}`;
           if (drawn.has(key)) continue;
           drawn.add(key);
           const [ox, oy] = centre(other);
-          const straight = other.x === room.x + dx && other.y === room.y + dy;
+          const bends = turns(room, other, dir);
+          const straight = bends.length === 0;
           const kind = ['link', straight ? '' : 'bent', back ? '' : 'oneway'].join(' ').trim();
-          let d;
-          if (straight) {
-            d = `M${cx} ${cy}L${ox} ${oy}`;
-          } else {
-            // Leave in the exit's direction, then bend to the other room.
-            const sx = cx + dx * BOX;
-            const sy = cy + dy * BOX;
-            d = `M${cx} ${cy}L${sx} ${sy}Q${sx + dx * CELL * 0.6} ${sy + dy * CELL * 0.6} ${ox} ${oy}`;
-          }
-          const path = make('path', { d, class: kind }, links);
+          const path = make('path', { d: road(cx, cy, bends, ox, oy), class: kind }, links);
           if (!back) path.setAttribute('marker-end', 'url(#arrow)');
           const otherSide = back ? other.exits[BACK[dir]] : {};
           const both = {
@@ -680,29 +778,35 @@ export class MapView {
           const at = straight ? CELL / 2 : BOX * 0.75;
           if (both.door !== undefined || both.closed) door(cx + dx * at, cy + dy * at, dir, both);
         } else {
+          if (!intersects(bounds, room)) continue;
           // An exit to a room not drawn here: unknown, in another part, on another level.
           const away = other ? (other.part !== this.part ? 'away' : 'level') : 'unknown';
-          const ex = cx + dx * CELL * 0.45;
-          const ey = cy + dy * CELL * 0.45;
+          const ex = cx + dx * CELL * 0.38;
+          const ey = cy + dy * CELL * 0.38;
           make('path', { d: `M${cx} ${cy}L${ex} ${ey}`, class: `stub ${away}` }, links);
           const end = make('circle', { cx: ex, cy: ey, r: 2.5, class: `stub-end ${away}` }, links);
           if (other) make('title', {}, end).textContent = other.name;
-          if (exit.door !== undefined || exit.closed) door(cx + dx * BOX * 0.75, cy + dy * BOX * 0.75, dir, exit);
+          if (exit.door !== undefined || exit.closed) door(cx + dx * BOX * 0.6, cy + dy * BOX * 0.6, dir, exit);
         }
       }
     }
-    for (const room of atlas.rooms.values()) {
-      if (!on(room)) continue;
+    for (const room of level) {
+      if (!room.ways.length) continue;
       const [cx, cy] = centre(room);
       for (const { to } of room.ways) {
         const other = atlas.rooms.get(to);
         if (!on(other)) continue;
+        const bend = {
+          x: (room.x + other.x) / 2 + (other.y - room.y) / 4,
+          y: (room.y + other.y) / 2 - (other.x - room.x) / 4,
+        };
+        if (!intersects(bounds, room, other, bend)) continue;
         const [ox, oy] = centre(other);
-        make('path', { d: `M${cx} ${cy}Q${(cx + ox) / 2 + (oy - cy) / 4} ${(cy + oy) / 2 - (ox - cx) / 4} ${ox} ${oy}`, class: 'link way', 'marker-end': 'url(#arrow)' }, links);
+        const [bx, by] = centre(bend);
+        make('path', { d: `M${cx} ${cy}Q${bx} ${by} ${ox} ${oy}`, class: 'link way', 'marker-end': 'url(#arrow)' }, links);
       }
     }
-    for (const room of atlas.rooms.values()) {
-      if (!on(room)) continue;
+    for (const room of shown) {
       const [cx, cy] = centre(room);
       const here = this.here && room.num === this.here.num;
       const abroad = zone !== '' && room.zone !== '' && room.zone !== zone;
@@ -710,12 +814,19 @@ export class MapView {
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, rooms);
       const ways = room.ways.map(({ line, to }) => `${line || 'carried on'} → ${atlas.rooms.get(to)?.name ?? 'a room not on the map'}`);
       make('title', {}, group).textContent = [room.name, abroad ? room.zone : '', room.danger ? 'Dangerous' : '', reach(room) ? '' : CUT_WORDS, room.note, ...ways].filter(Boolean).join('\n');
-      if (here || room.num === this.picked) make('circle', { cx, cy, r: BOX * 0.95, class: 'ring' }, group);
-      make('rect', { x: cx - BOX / 2, y: cy - BOX / 2, width: BOX, height: BOX, rx: 4, class: 'box' }, group);
+      // The hit area is wider than the ink. Leave the corners of the other levels exposed.
+      make('circle', { cx, cy, r: 18, class: 'target' }, group);
+      const mark = !here && !room.danger && landmark(room.name);
+      const side = here || mark || room.danger ? BOX : 16;
+      make('rect', {
+        x: cx - side / 2, y: cy - side / 2, width: side, height: side, rx: here ? side / 2 : 5, class: 'box',
+      }, group);
+      if (here && !room.danger) make('circle', { cx, cy, r: 4, class: 'location' }, group);
+      if (mark) make('use', { x: cx - 8, y: cy - 8, href: '#mark-' + mark, class: 'landmark' }, group);
       if (room.danger) make('path', { d: `M${cx} ${cy - 5}V${cy + 1}M${cx} ${cy + 5}V${cy + 5}`, class: 'danger-mark' }, group);
-      if (room.note !== '') make('circle', { cx: cx - BOX / 2 + 5, cy: cy - BOX / 2 + 5, r: 2.5, class: 'note-mark' }, group);
+      if (room.note !== '') make('circle', { cx: cx - 9, cy: cy - 9, r: 3, class: 'note-mark' }, group);
       if (room.ways.length > 0) {
-        const [x, y] = [cx + BOX / 2 - 5, cy + BOX / 2 - 5];
+        const [x, y] = [cx + 9, cy + 9];
         make('path', { d: `M${x} ${y - 3.5}L${x + 3.5} ${y}L${x} ${y + 3.5}L${x - 3.5} ${y}z`, class: 'way-mark' }, group);
       }
       if (room.exits.u) this.updown(group, cx, cy, 'u', room.exits.u);
@@ -737,7 +848,7 @@ export class MapView {
   // Draw the level above (1) or below (-1) behind this one, in its own colour: its rooms, a
   // little to the side so that they do not hide, with an arrow in the corner that shows, the
   // ways between them, and the stairs between them and this level. Returns the rooms' boxes.
-  floor(floors, by, reach) {
+  floor(floors, by, reach, bounds) {
     const layer = make('g', { class: `floor ${by > 0 ? 'above' : 'below'}` }, floors);
     const { atlas, part, level } = this;
     const on = (room, z) => room && room.part === part && room.z === z;
@@ -748,13 +859,14 @@ export class MapView {
     // Under the rooms, so what shows of short stairs is little; the arrow is half-way.
     const link = (room, dir, kind) => {
       const other = atlas.rooms.get(room.exits[dir].to);
+      if (!intersects(bounds, room, other)) return;
       const [[ax, ay], [bx, bend]] = [at(room), at(other)];
       const path = make('path', { d: `M${ax} ${ay}L${(ax + bx) / 2} ${(ay + bend) / 2}L${bx} ${bend}`, class: `link ${kind}` }, layer);
       if (other.exits[BACK[dir]]?.to !== room.num) path.setAttribute('marker-mid', `url(#${by > 0 ? 'above' : 'below'}-arrow)`);
     };
     for (const room of atlas.rooms.values()) {
       const there = on(room, level + by);
-      if (there) rooms.push(room);
+      if (there && intersects(bounds, room)) rooms.push(room);
       if (!there && !on(room, level)) continue;
       for (const dir of DIRECTIONS) {
         const other = atlas.rooms.get(room.exits[dir]?.to);
@@ -768,7 +880,7 @@ export class MapView {
       const group = make('g', { class: kinds.filter(Boolean).join(' '), 'data-num': room.num }, layer);
       make('title', {}, group).textContent = [room.name, by > 0 ? 'One level up' : 'One level down', room.danger ? 'Dangerous' : '', reach(room) ? '' : CUT_WORDS, room.note].filter(Boolean).join('\n');
       make('rect', { x: cx - FLOOR_BOX / 2, y: cy - FLOOR_BOX / 2, width: FLOOR_BOX, height: FLOOR_BOX, rx: 3, class: 'box' }, group);
-      const [x, y] = [cx + by * 3.5, cy - by * 3.5];
+      const [x, y] = [cx + by, cy - by];
       make('path', { d: `M${x - 3.5} ${y + by * 2.2}L${x} ${y - by * 2.2}L${x + 3.5} ${y + by * 2.2}z`, class: 'floor-mark' }, group);
     }
     return rooms.map(at).map(([x, y]) => [x - FLOOR_BOX / 2, y - FLOOR_BOX / 2, x + FLOOR_BOX / 2, y + FLOOR_BOX / 2]);
@@ -783,8 +895,8 @@ export class MapView {
 
   updown(group, cx, cy, dir, exit) {
     const s = 4;
-    const x = dir === 'u' ? cx + BOX / 2 - 6 : cx - BOX / 2 + 6;
-    const y = dir === 'u' ? cy - BOX / 2 + 6 : cy + BOX / 2 - 6;
+    const x = dir === 'u' ? cx + 10 : cx - 10;
+    const y = dir === 'u' ? cy - 10 : cy + 10;
     const d = dir === 'u'
       ? `M${x - s} ${y + s * 0.6}L${x} ${y - s * 0.6}L${x + s} ${y + s * 0.6}z`
       : `M${x - s} ${y - s * 0.6}L${x} ${y + s * 0.6}L${x + s} ${y - s * 0.6}z`;
@@ -793,19 +905,21 @@ export class MapView {
 
   apply(smooth) {
     this.view.classList.toggle('smooth', smooth);
+    this.svg.classList.toggle('overview', this.scale < 0.95);
+    this.svg.classList.toggle('close-up', this.scale >= 1.5);
+    this.container.classList.toggle('following', this.following);
     this.view.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.scale})`;
-    this.onView(this);
+    if (this.bounds) {
+      const { left, top, right, bottom } = this.viewport(1);
+      if (left < this.bounds.left || top < this.bounds.top || right > this.bounds.right || bottom > this.bounds.bottom) {
+        this.draw();
+      }
+    }
   }
 
   size() {
     const box = this.svg.getBoundingClientRect();
     return [box.width, box.height];
-  }
-
-  centre(smooth = false) {
-    if (!this.here) return;
-    this.goTo(this.here, smooth);
-    this.following = true;
   }
 
   // Put a room in the middle.
@@ -824,7 +938,12 @@ export class MapView {
     this.x = px - (px - this.x) * k;
     this.y = py - (py - this.y) * k;
     this.scale = scale;
+    if (at && k !== 1) this.following = false;
     this.apply(false);
+  }
+
+  zoomBy(steps) {
+    this.zoom(1.25 ** steps);
   }
 
   pan(dx, dy) {
@@ -837,32 +956,30 @@ export class MapView {
   listen() {
     const pointers = new Map();
     let moved = 0;
-    let pinch = null;
+    let pressed = null;
     let held = null;
     const svg = this.svg;
     const roomAt = (event) => {
       const room = document.elementFromPoint(event.clientX, event.clientY)?.closest('.room');
-      return room && svg.contains(room) ? Number(room.getAttribute('data-num')) : null;
+      return room && svg.contains(room) ? room : null;
     };
-    // A click with the right button, or a finger held still: not a click any more.
-    const details = (event) => {
+    const inspect = (room) => {
       clearTimeout(held);
-      const num = roomAt(event);
-      if (num === null) return false;
-      moved = Infinity;
-      this.onDetails(num);
-      return true;
+      pointers.clear(); // Lifting or moving after a hold mustn't move the map behind the sheet.
+      pressed = null;
+      this.onDetails(Number(room.dataset.num));
     };
     svg.addEventListener('contextmenu', (event) => {
-      if (details(event)) event.preventDefault();
+      const room = roomAt(event);
+      if (!room) return;
+      event.preventDefault();
+      inspect(room);
     });
-    // The details can open under the finger: lifting it must press nothing there. The end of
-    // a touch goes to what it began on, which a redrawn map does not have any more.
-    svg.addEventListener('touchstart', ({ target }) => {
-      target.addEventListener('touchend', (event) => {
-        if (moved === Infinity) event.preventDefault();
-      }, { once: true, passive: false });
-    }, { passive: true });
+    // Pointers handle all map gestures. A synthetic click after a tap can
+    // dismiss the new sheet or activate a control that opened under the finger.
+    svg.addEventListener('touchend', (event) => {
+      if (event.cancelable) event.preventDefault();
+    }, { passive: false });
     svg.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return;
       svg.setPointerCapture(event.pointerId);
@@ -870,11 +987,14 @@ export class MapView {
       clearTimeout(held);
       if (pointers.size === 1) {
         moved = 0;
-        if (event.pointerType !== 'mouse') held = setTimeout(() => details(event), HOLD);
-      }
-      if (pointers.size === 2) {
-        const [a, b] = [...pointers.values()];
-        pinch = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        pressed = roomAt(event);
+        if (pressed && event.pointerType !== 'mouse') {
+          held = setTimeout(() => {
+            if (roomAt(event) === pressed) inspect(pressed);
+          }, HOLD);
+        }
+      } else {
+        pressed = null; // Even a stationary second finger cancels the tap.
       }
     });
     svg.addEventListener('pointermove', (event) => {
@@ -888,26 +1008,34 @@ export class MapView {
       if (pointers.size === 1) {
         // A hand is never quite still: a click moves nothing.
         if (moved >= CLICK_MOVES) this.pan(dx, dy);
-      } else if (pointers.size === 2 && pinch) {
-        const [a, b] = [...pointers.values()];
-        const distance = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      } else if (pointers.size === 2) {
+        // The browser reports one finger at a time. Move the midpoint by
+        // half that finger's travel, then zoom about its new position.
+        const [[id, a], [, b]] = pointers;
+        const [x, y] = id === event.pointerId ? b : a;
+        const before = Math.hypot(last[0] - x, last[1] - y);
+        const after = Math.hypot(event.clientX - x, event.clientY - y);
         const box = svg.getBoundingClientRect();
-        this.zoom(distance / pinch, [(a[0] + b[0]) / 2 - box.left, (a[1] + b[1]) / 2 - box.top]);
-        pinch = distance;
+        this.x += dx / 2;
+        this.y += dy / 2;
+        this.following = false;
+        this.zoom(before && after ? after / before : 1, [(x + event.clientX) / 2 - box.left, (y + event.clientY) / 2 - box.top]);
       }
     });
     const up = (event) => {
-      if (!pointers.has(event.pointerId)) return;
-      pointers.delete(event.pointerId);
+      if (!pointers.delete(event.pointerId) || pointers.size) return;
       clearTimeout(held);
-      if (pointers.size < 2) pinch = null;
-      if (event.type === 'pointerup' && pointers.size === 0 && moved < CLICK_MOVES) {
-        const num = roomAt(event);
-        if (num !== null) this.onPick(num);
-      }
+      const room = pressed;
+      pressed = null;
+      if (event.type !== 'pointerup' || moved >= CLICK_MOVES) return;
+      // An arrival or a map refresh can replace a room under a still finger.
+      if (!room || roomAt(event) !== room) return;
+      if (event.pointerType === 'mouse') this.onPick(Number(room.dataset.num));
+      else inspect(room);
     };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
+    svg.addEventListener('lostpointercapture', up);
     svg.addEventListener('wheel', (event) => {
       event.preventDefault();
       const box = svg.getBoundingClientRect();
@@ -922,13 +1050,13 @@ export class MapView {
         ArrowRight: () => this.pan(-step, 0),
         ArrowUp: () => this.pan(0, step),
         ArrowDown: () => this.pan(0, -step),
-        '+': () => this.zoom(1.25),
-        '=': () => this.zoom(1.25),
-        '-': () => this.zoom(0.8),
+        '+': () => this.zoomBy(1),
+        '=': () => this.zoomBy(1),
+        '-': () => this.zoomBy(-1),
         c: () => this.follow(),
         C: () => this.follow(),
-        PageUp: () => this.next(1) !== null && this.look(this.part, this.next(1)),
-        PageDown: () => this.next(-1) !== null && this.look(this.part, this.next(-1)),
+        PageUp: () => this.changeLevel(1),
+        PageDown: () => this.changeLevel(-1),
       };
       if (keys[event.key]) {
         event.preventDefault();
@@ -938,10 +1066,11 @@ export class MapView {
     let size = this.size();
     new ResizeObserver(() => {
       const [w, h] = this.size();
+      if (!w || !h) return;
       const [w0, h0] = size;
       size = [w, h];
-      if (this.following) this.centre(false);
-      else if (w > 0 && w0 > 0) {
+      if (this.following && this.here) this.goTo(this.here);
+      else if (w0 && h0) {
         this.x += (w - w0) / 2;
         this.y += (h - h0) / 2;
         this.apply(false);
