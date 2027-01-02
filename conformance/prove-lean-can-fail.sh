@@ -200,7 +200,7 @@ AWK
 
 try() {
   local case=$1 code=0 started=$SECONDS
-  PROVE_SEED_BUNDLE="$seed_bundle" PROVE_SKIP_OFFICIAL=1 \
+  PROVE_SEED_BUNDLE="$seed_bundle" \
     conformance/prove-lean.sh rules "$work/$case/proofs" "$work/$case/evidence.tsv" \
     > "$work/$case/out" 2> "$work/$case/err" || code=$?
   echo "prove-lean-can-fail: $case took $((SECONDS - started)) s" >&2
@@ -264,9 +264,13 @@ if [ "$part" = 1 ]; then
     bash conformance/lean-mathlib.sh "$math" "$pin"
   test "$(cat "$math/.sum")" = "$pin"
 
-  # Substituted official checker: pointing LEAN at slean must fail the binary content digest check.
-  try_guard substituted-checker "prove-lean: $SLEAN is not the official Lean that is wanted" \
-    env PROVE_MODE=official LEAN="$SLEAN" \
+  # Substituted checker: pointing SLEAN at another binary must fail the bundle compiler digest check.
+  mkdir -p "$work/fake-slean"
+  printf '#!/bin/sh\nexit 0\n' > "$work/fake-slean/lean"
+  printf '#!/bin/sh\nexit 0\n' > "$work/fake-slean/leanchecker"
+  chmod +x "$work/fake-slean/lean" "$work/fake-slean/leanchecker"
+  try_guard substituted-checker "prove-lean: clean artifact verification failed: compiler digest mismatch" \
+    env PROVE_MODE=refuted PROVE_CLEAN_BUNDLE="$seed_bundle" SLEAN="$work/fake-slean" \
       conformance/prove-lean.sh rules "$work/right/proofs" "$work/right/evidence.tsv"
 
   # Tampered shared clean artifact: modifying a `.olean` byte or manifest binding must fail verification.

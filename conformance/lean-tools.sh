@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lean-tools.sh [--mode both|slean|official] DIR: gets what prove-lean.sh needs, for Linux on x86_64,
+# lean-tools.sh DIR: gets what prove-lean.sh needs, for Linux on x86_64,
 # and prints the lines that tell it where that is:
 #     eval "$(conformance/lean-tools.sh DIR)"
 #
@@ -9,20 +9,10 @@
 # uses, as Mathlib's own CI built it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-mode=both
-if [[ ${1:-} == --mode ]]; then
-  mode=${2:?both, slean or official}
-  shift 2
-fi
-case "$mode" in
-  both|slean|official) ;;
-  *) echo "lean-tools: unknown mode '$mode' (expected both, slean or official)" >&2; exit 2 ;;
-esac
 mkdir -p "${1:?output directory}"
 dir=$(cd "$1" && pwd)
 
-LEAN=4.36.0
-SLEAN=$LEAN-slean.1.12.0
+SLEAN=4.36.0-slean.1.12.0
 AENEAS=nightly-2026.12.24-e70d34e
 MATHLIB=fc4f59e577feb1a4956671bc04ac18aaaf8cd842
 # Digest of the fetched files in DIR/mathlib, checked on every invocation.
@@ -44,11 +34,6 @@ get() {
 }
 
 github=https://github.com
-if [[ $mode == both || $mode == official ]]; then
-  get 2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb \
-    "$github/leanprover/lean4/releases/download/v$LEAN/lean-$LEAN-linux.tar.zst" "$dir/lean" --strip-components=1
-fi
-# slean is also used to run Mathlib's `lake exe cache get` without building local `.olean` files.
 get 60698f99702d2ebba7ce2a8226c4ba6bf0ea8030e72ef0187cee84e572a36c39 \
   "$github/vjeux/slean/releases/download/v$SLEAN/slean-$SLEAN-linux.tar.zst" "$dir/slean" --strip-components=1
 get f23699501b10209661fd5f21882d1d51f474cb82cee581a7829e5e7ebeff2607 \
@@ -83,18 +68,10 @@ bash "$here/lean-mathlib.sh" "$dir/mathlib" "$MATHLIB_FILES"
 rustup toolchain install "$CHARON_RUST" --profile minimal \
   --component rustc-dev,llvm-tools,rust-src,miri >&2
 
-{
-  if [[ $mode == both || $mode == official ]]; then
-    printf 'tool\t%s\t%s\n' lean4 "$LEAN"
-  fi
-  printf 'tool\t%s\t%s\n' slean "$SLEAN" aeneas "$AENEAS"
-} > "$dir/tools.tsv"
+printf 'tool\t%s\t%s\n' slean "$SLEAN" aeneas "$AENEAS" > "$dir/tools.tsv"
 
 cat <<END
 export SLEAN=$dir/slean/bin
 export LEAN_LIBRARIES=$dir/aeneas-lean/lib/lean:$dir/mathlib
 export PATH=$dir/aeneas:\$PATH
 END
-if [[ $mode == both || $mode == official ]]; then
-  echo "export LEAN=$dir/lean/bin"
-fi

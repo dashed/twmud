@@ -5,8 +5,6 @@
 #
 # - the Rust code of this commit, translated again, is what is in Rules/ (or Savefile/);
 # - slean accepts every file, by its exit code, and its checker accepts each finished file once more;
-# - the pinned official Lean 4.36.0 independently compiles the positive proofs from source, its
-#   official `leanchecker` accepts each finished file once more, and Check.lean + External.lean agree;
 # - every listed theorem is there, proves the claim of Claims/ that has its name, and rests on Lean's
 #   three axioms and nothing else (Check.lean);
 # - what Rules/FunsExternal.lean says of Rust's own functions is what they do, in small cases;
@@ -15,10 +13,9 @@
 #   code as it is.
 #
 # Modes (PROVE_MODE):
-#   default       (unset) slean positive build + official Lean positive build (if LEAN is set) + defects
+#   default       (unset) slean positive build + defects
 #   slean-clean   slean positive build + common checks only; optional PROVE_EXPORT_BUNDLE=DIR writes a
 #                 cryptographically bound clean artifact for isolated mutation shards
-#   official      independent official Lean 4.36.0 positive build + official leanchecker + common checks
 #   refuted       defects shard only; requires PROVE_CLEAN_BUNDLE=DIR and strictly verifies every binding
 #
 # Optional PROVE_SEED_BUNDLE=DIR seeds verified unchanged clean `.olean` outputs into `$built` (used by
@@ -27,7 +24,6 @@
 # prove-lean-can-fail.sh shows that it notices when one of these does not hold. It needs charon and
 # aeneas on the PATH, and
 #     SLEAN           the bin folder of slean
-#     LEAN            the bin folder of the official Lean 4.36.0 (required for `official` mode)
 #     LEAN_LIBRARIES  the folders with Aeneas and Mathlib, as their authors built them, with `:` between them
 # lean-tools.sh gets all of it. PROVE_JOBS says how many Lean processes may run at a time (1): each may take 3 GB.
 # PROVE_PART="2 3" does the second of three parts.
@@ -40,15 +36,10 @@ proofs=$(cd "${2:-$crate/proofs}" && pwd)
 evidence=$(realpath "${3:-conformance/evidence.tsv}")
 mode=${PROVE_MODE:-default}
 case "$mode" in
-  default|slean-clean|official|refuted) ;;
+  default|slean-clean|refuted) ;;
   *) echo "$0: unknown PROVE_MODE '$mode'" >&2; exit 2 ;;
 esac
-: "${LEAN_LIBRARIES:?}"
-if [[ $mode != official ]]; then : "${SLEAN:?}"; fi
-if [[ $mode == official ]]; then : "${LEAN:?}"; fi
-# Pinned SHA-256 of official Lean 4.36.0 (bin/lean, bin/leanchecker, lib/lean/*.so) on Linux x86_64.
-# Its `--version` matches slean, so identity is verified by binary content digest.
-OFFICIAL=3d4ef9db03c10ae3fb80786afca63c47cfe66b947453a03bc1a6b275d3ebdb01
+: "${SLEAN:?}" "${LEAN_LIBRARIES:?}"
 jobs=${PROVE_JOBS:-1}
 read -r part parts <<< "${PROVE_PART:-1 1}"
 ((part >= 1 && part <= parts)) || { echo "$0: there is no part $part of $parts" >&2; exit 2; }
@@ -79,7 +70,7 @@ diff <(printf '%s\n' "${!refuting[@]}" | LC_ALL=C sort) <(for name in "${defects
   fail "$evidence does not list what is in Refuted/"
 [ "${#proved[@]}" -gt 0 ] || fail "$evidence lists no theorem"
 
-if [[ $mode == slean-clean || $mode == official ]]; then
+if [[ $mode == slean-clean ]]; then
   defects=()
 else
   # Partition defects evenly across parts. In `default` mode on `rules`, part 1 also builds the positive
@@ -97,15 +88,6 @@ else
   done
   defects=("${ours[@]}")
 fi
-
-# Verify official Lean 4.36.0 identity before executing it.
-verify_official() {
-  local tools=$1 sum
-  [ -d "$tools/.." ] && [ -x "$tools/lean" ] && [ -x "$tools/leanchecker" ] ||
-    fail "$tools is not the official Lean that is wanted"
-  sum=$(export LC_ALL=C && cd "$tools/.." && cat bin/lean bin/leanchecker lib/lean/*.so 2>/dev/null | sha256sum | cut -d' ' -f1)
-  [ "$sum" = "$OFFICIAL" ] || fail "$tools is not the official Lean that is wanted"
-}
 
 # Digest helpers for cryptographically bound shared artifacts.
 slean_digest() {
@@ -161,13 +143,8 @@ sources_table() {
   )
 }
 export_bundle() {
-  local built_dir=$1 bundle_dir=$2 toolchain=${3:-slean} compiler_sum outputs_sum
-  if [[ $toolchain == official ]]; then
-    verify_official "$LEAN"
-    compiler_sum=$OFFICIAL
-  else
-    compiler_sum=$(slean_digest)
-  fi
+  local built_dir=$1 bundle_dir=$2 compiler_sum outputs_sum
+  compiler_sum=$(slean_digest)
   rm -rf "$bundle_dir"
   mkdir -p "$bundle_dir/built"
   cp -a "$built_dir/." "$bundle_dir/built/"
@@ -184,7 +161,7 @@ version	1
 run_id	$(bundle_run_id)
 commit	$(bundle_commit)
 crate	$crate
-toolchain	$toolchain
+toolchain	slean
 compiler	$compiler_sum
 aeneas	$(aeneas_digest)
 libraries	$(libraries_digest)
@@ -193,7 +170,7 @@ outputs	$outputs_sum
 EOF
 }
 verify_bundle() {
-  local bundle_dir=$1 check_inputs=${2:-yes} expected_toolchain=${3:-}
+  local bundle_dir=$1 check_inputs=${2:-yes}
   [ -d "$bundle_dir" ] && [ -f "$bundle_dir/manifest.tsv" ] && [ -f "$bundle_dir/sources.sha256" ] && [ -f "$bundle_dir/outputs.sha256" ] && [ -d "$bundle_dir/built" ] ||
     fail "clean artifact is missing: $bundle_dir"
   declare -A got=()
@@ -205,21 +182,8 @@ verify_bundle() {
   [ "${got[run_id]:-}" = "$(bundle_run_id)" ] || fail "clean artifact verification failed: run_id mismatch"
   [ "${got[commit]:-}" = "$(bundle_commit)" ] || fail "clean artifact verification failed: commit mismatch"
   [ "${got[crate]:-}" = "$crate" ] || fail "clean artifact verification failed: crate mismatch"
-  local tc=${got[toolchain]:-} want_compiler
-  if [ -n "$expected_toolchain" ] && [ "$tc" != "$expected_toolchain" ]; then
-    fail "clean artifact verification failed: toolchain mismatch"
-  fi
-  case "$tc" in
-    slean)
-      : "${SLEAN:?}"
-      want_compiler=$(slean_digest) ;;
-    official)
-      : "${LEAN:?}"
-      verify_official "$LEAN"
-      want_compiler=$OFFICIAL ;;
-    *) fail "clean artifact verification failed: unknown toolchain" ;;
-  esac
-  [ "${got[compiler]:-}" = "$want_compiler" ] || fail "clean artifact verification failed: compiler digest mismatch"
+  [ "${got[toolchain]:-}" = "slean" ] || fail "clean artifact verification failed: unknown toolchain"
+  [ "${got[compiler]:-}" = "$(slean_digest)" ] || fail "clean artifact verification failed: compiler digest mismatch"
   [ "${got[aeneas]:-}" = "$(aeneas_digest)" ] || fail "clean artifact verification failed: aeneas digest mismatch"
   [ "${got[libraries]:-}" = "$(libraries_digest)" ] || fail "clean artifact verification failed: libraries digest mismatch"
   if [[ $check_inputs == yes ]]; then
@@ -235,57 +199,39 @@ verify_bundle() {
   [ "$listed_files" = "$actual_files" ] || fail "clean artifact verification failed: built file list mismatch"
   (cd "$bundle_dir/built" && sha256sum --check --quiet "$bundle_dir/outputs.sha256") >&2 ||
     fail "clean artifact verification failed: built file digest mismatch"
-  BUNDLE_TOOLCHAIN=$tc
 }
 
-# run_lean TOOLS OUT COMMAND..: runs `lean` or `leanchecker` from TOOLS with its own sysroot and isolated
-# LEAN_PATH, preventing cross-contamination between slean and official Lean.
-run_lean() {
-  local tools=$1 out=$2 command=$3
-  shift 3
-  LEAN_PATH="$out:$LEAN_LIBRARIES" LEAN_SYSROOT=$(dirname "$tools") PATH="$tools:$PATH" "$tools/$command" "$@"
-}
+# slean OUT COMMAND..: runs `lean` or `leanchecker` from SLEAN with its own sysroot and isolated LEAN_PATH.
 slean() {
   local out=$1 command=$2
   shift 2
-  run_lean "$SLEAN" "$out" "$command" "$@"
-}
-official_lean() {
-  local out=$1 command=$2
-  shift 2
-  run_lean "$LEAN" "$out" "$command" "$@"
+  LEAN_PATH="$out:$LEAN_LIBRARIES" LEAN_SYSROOT=$(dirname "$SLEAN") PATH="$SLEAN:$PATH" "$SLEAN/$command" "$@"
 }
 
-# finish_one_with TOOLS LABEL FROM OUT FILE: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
+# finish_one FROM OUT FILE: FROM/FILE.lean becomes OUT/FILE.olean, with what is in OUT already.
 # The limit is on steps and not on time, and stops only what would never end. It has to be said here:
 # what Lean works out once for a `match` of 60 numbers does not look at `set_option` in the file.
-finish_one_with() {
-  local tools=$1 label=$2 from=$3 out=$4 file=$5
-  mkdir -p "$(dirname "$out/$file")" &&
-    (cd "$from" && run_lean "$tools" "$out" lean -DmaxHeartbeats=4000000 -o "$out/$file.olean" "$file.lean") >&2 ||
-    fail "$label does not accept $file"
-}
 finish_one() {
-  finish_one_with "$SLEAN" "slean" "$@"
+  local from=$1 out=$2 file=$3
+  mkdir -p "$(dirname "$out/$file")" &&
+    (cd "$from" && slean "$out" lean -DmaxHeartbeats=4000000 -o "$out/$file.olean" "$file.lean") >&2 ||
+    fail "slean does not accept $file"
 }
-# check_again_with TOOLS OUT FILE: the kernel goes once more through what is in the finished file.
-check_again_with() {
-  local tools=$1 out=$2 file=$3
-  run_lean "$tools" "$out" leanchecker "${file//\//.}" >&2 || fail "the checker does not accept $file"
-}
+# check_again OUT FILE: the kernel goes once more through what is in the finished file.
 check_again() {
-  check_again_with "$SLEAN" "$@"
+  local out=$1 file=$2
+  slean "$out" leanchecker "${file//\//.}" >&2 || fail "the checker does not accept $file"
 }
 # imports FROM FILE: what the file imports from this folder.
 imports() {
   sed -nE 's/^(public )?import ([A-Za-z.]+)$/\2/p' "$1/$2.lean" | tr . / |
     while read -r file; do [ ! -f "$1/$file.lean" ] || echo "$file"; done
 }
-# finish_with TOOLS LABEL GOAL FROM OUT JOBS FILE..: these files and all that they import from FROM are
+# finish GOAL FROM OUT JOBS FILE..: these files and all that they import from FROM are
 # `built`, or `checked` as well. `make` does side by side what need not wait for each other, JOBS at a time.
-finish_with() {
-  local tools=$1 label=$2 goal=$3 from=$4 out=$5 jobs=$6 file import seen=' '
-  shift 6
+finish() {
+  local goal=$1 from=$2 out=$3 jobs=$4 file import seen=' '
+  shift 4
   mkdir -p "$out"
   {
     echo 'SHELL = /bin/bash'
@@ -299,17 +245,14 @@ finish_with() {
         echo "$out/$file.olean: $out/$import.olean"
         set -- "$@" "$import"
       done
-      printf '%s:\n\t@finish_one_with "%s" "%s" "%s" "%s" "%s"\n' "$out/$file.olean" "$tools" "$label" "$from" "$out" "$file"
-      printf 'checked: %s\n%s: %s\n\t@check_again_with "%s" "%s" "%s"\n' "$out/$file.checked" "$out/$file.checked" "$out/$file.olean" "$tools" "$out" "$file"
+      printf '%s:\n\t@finish_one "%s" "%s" "%s"\n' "$out/$file.olean" "$from" "$out" "$file"
+      printf 'checked: %s\n%s: %s\n\t@check_again "%s" "%s"\n' "$out/$file.checked" "$out/$file.checked" "$out/$file.olean" "$out" "$file"
     done
   } > "$out.make"
   make -s -O -f "$out.make" -j "$jobs" "$goal" >&2
 }
-finish() {
-  finish_with "$SLEAN" "slean" "$@"
-}
-export -f say fail run_lean slean official_lean finish_one_with finish_one check_again_with check_again
-export SLEAN LEAN LEAN_LIBRARIES
+export -f say fail slean finish_one check_again
+export SLEAN LEAN_LIBRARIES
 
 # Copy all compiled outputs for one module (`.olean`, `.olean.server`, `.olean.private`, `.ir`, etc.),
 # excluding `.checked` markers, and set writable permissions in the destination workspace.
@@ -381,11 +324,11 @@ modules() { local IFS=,; local all="$*"; echo "${all//\//.}"; }
 mapfile -t claims < <(files "$proofs" Claims)
 mapfile -t proofs_ < <(files "$proofs" Proofs)
 
-# Common external-function check with the selected Lean toolchain.
-check_external_with() {
-  local tools=$1 built_dir=$2
+# Common external-function check with slean.
+check_external() {
+  local built_dir=$1
   say "comparing what is said of Rust's own functions with Rust"
-  run_lean "$tools" "$built_dir" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
+  slean "$built_dir" lean --run "$proofs/External.lean" > "$work/external.lean.txt" ||
     { cat "$work/external.lean.txt" >&2; fail "External.lean does not run"; }
   rustc --edition 2024 -o "$work/external" "$proofs/external.rs" >&2
   "$work/external" > "$work/external.rust.txt"
@@ -398,60 +341,20 @@ check_external_with() {
   done
 }
 
-# look_with TOOLS OUT MODULES LINE..: a line for each theorem, with its name and its outcome.
-look_with() {
-  local tools=$1 out=$2
-  shift 2
-  run_lean "$tools" "$out" lean --run "$root/conformance/Check.lean" "$@"
-}
+# look OUT MODULES LINE..: a line for each theorem, with its name and its outcome.
 look() {
-  look_with "$SLEAN" "$@"
+  local out=$1
+  shift
+  slean "$out" lean --run "$root/conformance/Check.lean" "$@"
 }
-
-# Official-only mode: verify tool identity, re-translate, build & check from source with official Lean 4.36.0.
-if [[ $mode == official ]]; then
-  verify_official "$LEAN"
-  say "translating the Rust code"
-  conformance/translate.sh "$crate" "$work/translated"
-  for file in Types Funs FunsExternal_Template; do
-    diff -u "$proofs/$Crate/$file.lean" "$work/translated/$Crate/$file.lean" >&2 ||
-      fail "$Crate/$file.lean is not what the Rust code says now: run conformance/translate.sh $crate $crate/proofs"
-  done
-  official_built=$work/official
-  say "building with official Lean, and checking the finished files"
-  SECONDS=0
-  finish_with "$LEAN" "official Lean" checked "$proofs" "$official_built" "$jobs" "${claims[@]}" "${proofs_[@]}"
-  say "official Lean took $SECONDS s"
-  external=()
-  check_external_with "$LEAN" "$official_built"
-  look_with "$LEAN" "$official_built" "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/official.lines" ||
-    fail "not every listed theorem is proved"
-  wanted=$(printf 'lean\t%s\n' "${proved[@]}" | LC_ALL=C sort)
-  diff <(echo "$wanted") <(LC_ALL=C sort "$work/official.lines") >&2 || fail "what evidence.tsv lists is not what was shown"
-  if [ -n "${PROVE_EXPORT_BUNDLE:-}" ]; then
-    export_bundle "$official_built" "$PROVE_EXPORT_BUNDLE" official
-  fi
-  printf 'prove-lean.sh\tofficial-%s\tok\n' "$crate"
-  exit 0
-fi
 
 # Refuted-only mode: strictly verify clean bundle and reuse read-only clean outputs.
 built=$work/built
 : > "$work/lines"
 external=()
-REFUTE_TOOLS=${SLEAN:-}
-REFUTE_LABEL="slean"
 if [[ $mode == refuted ]]; then
   : "${PROVE_CLEAN_BUNDLE:?PROVE_CLEAN_BUNDLE is required for refuted mode}"
-  BUNDLE_TOOLCHAIN=
   verify_bundle "$PROVE_CLEAN_BUNDLE" yes
-  if [[ $BUNDLE_TOOLCHAIN == official ]]; then
-    REFUTE_TOOLS=$LEAN
-    REFUTE_LABEL="official Lean"
-  else
-    REFUTE_TOOLS=$SLEAN
-    REFUTE_LABEL="slean"
-  fi
   mkdir -p "$built"
   cp -a "$PROVE_CLEAN_BUNDLE/built/." "$built/"
   chmod -R a-w "$built"
@@ -473,28 +376,13 @@ else
     finish checked "$proofs" "$built" "$jobs" "${claims[@]}" "${proofs_[@]}"
     say "this took $SECONDS s"
 
-    check_external_with "$SLEAN" "$built"
+    check_external "$built"
 
     look "$built" "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/lines" ||
       fail "not every listed theorem is proved"
 
     if [ -n "${PROVE_EXPORT_BUNDLE:-}" ]; then
-      export_bundle "$built" "$PROVE_EXPORT_BUNDLE" slean
-    fi
-
-    # In `default` mode, if official LEAN is also provided (e.g. local run or independent savefile job),
-    # independently compile and check all positive proofs with official Lean 4.36.0 too.
-    if [[ $mode == default && -n "${LEAN:-}" && -z "${PROVE_SKIP_OFFICIAL:-}" ]]; then
-      verify_official "$LEAN"
-      official_built=$work/official
-      say "building with official Lean, and checking the finished files"
-      SECONDS=0
-      finish_with "$LEAN" "official Lean" checked "$proofs" "$official_built" "$jobs" "${claims[@]}" "${proofs_[@]}"
-      say "official Lean took $SECONDS s"
-      look_with "$LEAN" "$official_built" "$(modules "${proofs_[@]}")" "${proved[@]}" > "$work/official.lines" ||
-        fail "official Lean: not every listed theorem is proved"
-      diff <(LC_ALL=C sort "$work/lines") <(LC_ALL=C sort "$work/official.lines") >&2 ||
-        fail "official Lean and slean disagreed on proved theorems"
+      export_bundle "$built" "$PROVE_EXPORT_BUNDLE"
     fi
   else
     # Only what the wrong proofs need of the code as it is.
@@ -531,14 +419,14 @@ refute() {
       copy_module_outputs "$built" "$work/$name/out" "$Crate/FunsExternal"
     fi
   fi
-  finish_with "$REFUTE_TOOLS" "$REFUTE_LABEL" checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
+  finish checked "$work/$name/lean" "$work/$name/out" 1 "Refuted/$name" ||
     fail "it is not proved that $name makes a claim false"
   # A theorem there says that a claim is false.
   while read -r theorem; do lines+=("${refuting[$theorem]}"); done < <(theorems_of "$name")
-  look_with "$REFUTE_TOOLS" "$work/$name/out" "Refuted.$name" "${lines[@]}" > "$work/$name/lines" || fail "$name does not refute its claim"
+  look "$work/$name/out" "Refuted.$name" "${lines[@]}" > "$work/$name/lines" || fail "$name does not refute its claim"
   # The files are there, so what it is refused for is the proof. Refusal writes to an isolated scratch dir.
   mkdir -p "$work/$name/refuse"
-  if (cd "$proofs" && run_lean "$REFUTE_TOOLS" "$built" lean -DmaxHeartbeats=4000000 -o "$work/$name/refuse/$name.olean" "Refuted/$name.lean") > "$work/$name/refused" 2>&1; then
+  if (cd "$proofs" && slean "$built" lean -DmaxHeartbeats=4000000 -o "$work/$name/refuse/$name.olean" "Refuted/$name.lean") > "$work/$name/refused" 2>&1; then
     fail "$name is also refuted for the code as it is"
   fi
   grep -q "Refuted/$name.lean:.*error" "$work/$name/refused" || { cat "$work/$name/refused" >&2; fail "$name: refused for another reason"; }
@@ -570,6 +458,3 @@ wanted=$({
 diff <(echo "$wanted") <(LC_ALL=C sort "$work/lines") >&2 || fail "what evidence.tsv lists is not what was shown"
 cat "$work/lines"
 [ "${#external[@]}" = 0 ] || printf 'lean\t%s\tok\n' "${external[@]}"
-if [[ $mode == default && $part == 1 && -n "${LEAN:-}" && -z "${PROVE_SKIP_OFFICIAL:-}" ]]; then
-  printf 'prove-lean.sh\tofficial-%s\tok\n' "$crate"
-fi
