@@ -16,6 +16,7 @@ import { Miniature, resolution } from '../web/miniature.js';
 import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
 import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
+import { CharacterSheet } from '../web/character.js';
 import { portrait } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
 import { Panels, enter, meters } from '../web/panels.js';
@@ -918,6 +919,14 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
   assert.deepEqual(render(plan, camera), initial);
 });
 
+function stubGlobals(t, stubs) {
+  for (const [key, stub] of Object.entries(stubs)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    globalThis[key] = stub;
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+}
+
 test('a moving camera limits pixels and closing a miniature cancels a pending frame', (t) => {
   for (const w of [120, 375, 1220, 8000]) for (const h of [90, 768, 2160]) for (const moving of [true, false]) {
     const { width, height } = resolution(w, h, 3, moving);
@@ -925,16 +934,11 @@ test('a moving camera limits pixels and closing a miniature cancels a pending fr
     assert.ok(width <= 2560 && height <= 2560);
   }
   let pending = null, builds = 0, draws = 0;
-  const stubs = {
+  stubGlobals(t, {
     window: { devicePixelRatio: 1 }, ResizeObserver: class { observe() {} },
     requestAnimationFrame: draw => { assert.equal(pending, null); pending = draw; return 42; },
     cancelAnimationFrame: id => { if (id === 42) pending = null; },
-  };
-  for (const [key, stub] of Object.entries(stubs)) {
-    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
-    globalThis[key] = stub;
-    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
-  }
+  });
   const canvas = Object.assign(new EventTarget(), {
     clientWidth: 100, clientHeight: 100,
     getContext: () => ({ createImageData: frame, putImageData() {} }),
@@ -1047,6 +1051,57 @@ test('only known changes to active effects can be announced', () => {
   const poison = { ...appearance({}, ['POISON']), more: true };
   assert.deepEqual(effectChanges(last, poison), { began: ['Poison'], ended: [] });
   assert.deepEqual(effectChanges(poison, last), { began: [], ended: ['Poison'] });
+});
+
+test('the open character sheet names sources and announces confirmed changes once', t => {
+  // No canvas support. A player can still read the entire report.
+  const elements = new Map();
+  const node = () => Object.assign(new EventTarget(), {
+    classList: new Set(), style: { setProperty() {} }, getContext() { return null; },
+    replaceChildren(...children) { this.children = children; },
+    append(...children) { this.children = children; },
+    showModal() { this.open = true; },
+    close() { this.open = false; this.dispatchEvent(new Event('close')); },
+  });
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, node());
+    return elements.get(id);
+  };
+  stubGlobals(t, {
+    document: { getElementById: get, createElement: node },
+    ResizeObserver: class { observe() {} }, cancelAnimationFrame() {},
+  });
+  const sheet = new CharacterSheet();
+  const announce = () => get('effects-change').textContent;
+  const empty = { equipment: {}, states: [], effects: [], more: false };
+  const named = { ...empty, effects: [{ name: 'haste', kind: 'spell' }, { name: 'dodge', kind: 'skill' }] };
+  sheet.identify('Mai');
+  sheet.update({ ...named, states: ['HASTE'] });
+  get('who').dispatchEvent(new Event('click'));
+  assert.equal(announce(), '');
+  const badges = get('effects').children;
+  assert.deepEqual(badges.map(b => b.children.map(c => c.textContent)),
+    [['Haste', 'Condition · Spell'], ['Dodge', 'Skill']]);
+  const initialGear = get('equipment').children;
+  sheet.update(named);
+  assert.equal(announce(), '');
+  assert.equal(get('equipment').children, initialGear);
+  sheet.update({ ...empty, more: true });
+  assert.match(announce(), /full list/);
+  assert.doesNotMatch(announce(), /ended/);
+  sheet.update(named);
+  assert.equal(announce(), '');
+  sheet.update(empty);
+  assert.equal(announce(), 'Haste, Dodge ended.');
+  sheet.update(named);
+  assert.equal(announce(), 'Haste, Dodge began.');
+  const current = get('effects').children;
+  sheet.update(named);
+  assert.equal(get('effects').children, current);
+  sheet.identify('Lin');
+  assert.equal(announce(), '');
+  assert.equal(sheet.dialog.open, false);
+  assert.deepEqual(get('effects').children, []);
 });
 
 const picture = (report, yaw = 0.23) => {

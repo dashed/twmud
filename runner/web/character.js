@@ -1,6 +1,7 @@
 // The sheet and the piece on the board use the same live report. No gear
 // belongs in the saved map, including the last outfit worn in a room.
-import { readAppearance, slots, effectNames } from './appearance.js';
+import { readAppearance, slots } from './appearance.js';
+import { effectChanges, effectColour } from './effects.js';
 import { portrait } from './figure.js';
 import { Miniature } from './miniature.js';
 
@@ -14,6 +15,35 @@ function label(tag, text) {
 function note(element, text) {
   element.hidden = !text;
   element.textContent = text;
+}
+
+function effectBadge(entry, fresh) {
+  const badge = document.createElement('li');
+  const colour = effectColour(entry);
+  if (colour) badge.style.setProperty('--effect', colour);
+  if (fresh) badge.classList.add('began');
+  const title = label('span', entry.name);
+  title.className = 'effect-name';
+  const sources = entry.sources.map(kind => kind[0].toUpperCase() + kind.slice(1));
+  badge.append(title, label('small', sources.join(' · ')));
+  return badge;
+}
+
+function change(names, verb) {
+  if (!names.length) return '';
+  const subject = names.length > 3 ? names.length + ' effects' : names.join(', ');
+  return `${subject} ${verb}.`;
+}
+
+function showEquipment(gear) {
+  const worn = [];
+  for (const [slot, title] of slots) {
+    if (gear && Object.hasOwn(gear, slot)) {
+      worn.push(label('dt', title), label('dd', gear[slot] ?? 'Something'));
+    }
+  }
+  $('equipment').replaceChildren(...worn);
+  note($('equipment-note'), !gear ? 'Equipment unavailable' : worn.length ? '' : 'Nothing equipped');
 }
 
 export class CharacterSheet {
@@ -51,37 +81,41 @@ export class CharacterSheet {
 
   update(data) {
     const report = readAppearance(data);
-    if (JSON.stringify(this.report) === JSON.stringify(report)) return;
+    const previous = this.report;
+    if (JSON.stringify(previous) === JSON.stringify(report)) return;
     this.report = report;
     this.button.disabled = !report;
     this.button.title = report ? 'View character, equipment and effects' : '';
     if (!report) {
       this.dialog.close();
       this.clear();
-    } else if (this.dialog.open) this.display();
+    } else if (this.dialog.open) this.display(previous);
   }
 
   clear() {
     this.view.clear();
     $('effects').replaceChildren();
+    $('effects-change').textContent = '';
     $('equipment').replaceChildren();
     note($('effects-note'), '');
     note($('equipment-note'), '');
   }
 
-  display() {
-    const { gear, more } = this.report;
-    const names = effectNames(this.report);
-    $('effects').replaceChildren(...names.map(name => label('li', name)));
-    note($('effects-note'), more ? 'Type “affects” for the full list.' : names.length ? '' : 'None active');
-    const worn = [];
-    for (const [slot, title] of slots) {
-      if (gear && Object.hasOwn(gear, slot)) {
-        worn.push(label('dt', title), label('dd', gear[slot] ?? 'Something'));
-      }
+  display(previous = null) {
+    const { gear, effects, more } = this.report;
+    const { began, ended } = effectChanges(previous, this.report);
+    if (!previous || JSON.stringify(previous.effects) !== JSON.stringify(effects)) {
+      const fresh = new Set(began.slice(0, 3));
+      $('effects').replaceChildren(...effects.map(entry => effectBadge(entry, fresh.has(entry.name))));
     }
-    $('equipment').replaceChildren(...worn);
-    note($('equipment-note'), !gear ? 'Equipment unavailable' : worn.length ? '' : 'Nothing equipped');
+    const hint = more ? 'Type “affects” for the full list.' : effects.length ? '' : 'None active';
+    note($('effects-note'), hint);
+    // Announce a change once, only while the sheet is open. Leave the
+    // equipment list alone when a spell changes and vice versa.
+    $('effects-change').textContent = [
+      change(began, 'began'), change(ended, 'ended'), previous && !previous.more && more ? hint : '',
+    ].filter(Boolean).join(' ');
+    if (!previous || JSON.stringify(previous.gear) !== JSON.stringify(gear)) showEquipment(gear);
     this.view.show(this.report, portrait);
   }
 }

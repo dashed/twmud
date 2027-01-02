@@ -1085,12 +1085,38 @@ body {
 .outfit p { margin: 0; color: var(--muted); }
 .outfit ul { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .outfit li {
+  display: grid;
+  position: relative;
+  max-width: 100%;
+  padding: 6px 12px 6px 27px;
   background: var(--surface-2);
-  color: var(--accent-strong);
+  border-radius: 12px;
+  line-height: 1.3;
   font-size: 14px;
   font-weight: 550;
-  padding: 5px 11px;
-  border-radius: 18px;
+}
+.outfit li::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 5px);
+  left: 10px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  border-radius: 3px;
+  background: var(--effect, transparent);
+  border: 1px solid light-dark(rgb(43 24 6 / 0.4), rgb(255 255 255 / 0.3));
+}
+.outfit small { font-size: 12px; font-weight: 450; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .outfit .began { animation: effect-on 360ms var(--ease); }
+  @keyframes effect-on {
+    from { background: var(--surface-3); transform: translateY(3px); }
+  }
+}
+@media (forced-colors: active) {
+  .outfit li { border: 1px solid CanvasText; padding-left: 12px; }
+  .outfit li::before { display: none; }
 }
 .outfit ul:not(:empty) + p { margin-top: 8px; }
 .outfit dl {
