@@ -1154,3 +1154,130 @@ fn a_game_ending_during_handoff_delivers_final_output_only_to_the_new_turn() {
     );
     assert_eq!(first.next(), None);
 }
+
+#[test]
+fn the_wiki_is_served_with_all_pages_and_strict_policy() {
+    let game = Game::new();
+    let web = Web::start(6619, game.port());
+    let port = web.port;
+
+    for (path, want_type) in [
+        ("/wiki", "text/html; charset=utf-8"),
+        ("/wiki/", "text/html; charset=utf-8"),
+        ("/wiki?q=Sanctuary", "text/html; charset=utf-8"),
+        ("/wiki.js", "text/javascript; charset=utf-8"),
+        ("/wiki-links.js", "text/javascript; charset=utf-8"),
+        ("/wiki.css", "text/css; charset=utf-8"),
+        ("/wiki-data.js", "text/javascript; charset=utf-8"),
+    ] {
+        let response = web.get(path, "Sec-Fetch-Site: same-origin\r\n");
+        assert_eq!(status(&response), 200, "{path}");
+        assert_eq!(header(&response, "Content-Type"), Some(want_type), "{path}");
+        let policy = header(&response, "Content-Security-Policy").unwrap();
+        assert!(policy.contains("script-src 'self';"), "{path}: {policy}");
+        assert!(!policy.contains("unsafe"), "{path}: {policy}");
+        assert_eq!(header(&response, "X-Frame-Options"), Some("DENY"), "{path}");
+        assert_eq!(
+            header(&response, "X-Content-Type-Options"),
+            Some("nosniff"),
+            "{path}"
+        );
+    }
+
+    let wiki_html = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("web")
+            .join("wiki.html"),
+    )
+    .unwrap();
+    let query_response = web.get("/wiki?q=Sanctuary", "Sec-Fetch-Site: same-origin\r\n");
+    assert_eq!(status(&query_response), 200);
+    assert_eq!(
+        query_response.split_once("\r\n\r\n").unwrap().1,
+        wiki_html,
+        "/wiki?q=Sanctuary must serve wiki.html"
+    );
+
+    let data_response = web.get("/wiki-data.js", "Sec-Fetch-Site: same-origin\r\n");
+    let body = data_response.split_once("\r\n\r\n").unwrap().1;
+    assert!(!body.contains("</"), "closing tag sequence must be escaped");
+    let json = body
+        .strip_prefix("export const WIKI_PAGES = ")
+        .and_then(|s| s.strip_suffix(";\n"))
+        .expect("/wiki-data.js must export WIKI_PAGES");
+    let pages: Vec<serde_json::Value> = serde_json::from_str(json).unwrap();
+    let expected_ids = [
+        "Home",
+        "Getting-Started",
+        "Web-Client-Manual",
+        "Command-Reference",
+        "Combat-and-Equipment",
+        "Classes-and-Races",
+        "Spells-and-Skills",
+        "Guilds-and-Clans",
+        "World-and-Zones",
+        "Glossary",
+        "Builder-and-Gods-Manual",
+    ];
+    let got_ids: Vec<&str> = pages.iter().map(|p| p["id"].as_str().unwrap()).collect();
+    assert_eq!(got_ids, expected_ids);
+    let wiki_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("docs")
+        .join("wiki");
+    for page in &pages {
+        let file = page["file"].as_str().unwrap();
+        let title = page["title"].as_str().unwrap();
+        let category = page["category"].as_str().unwrap();
+        let markdown = page["markdown"].as_str().unwrap();
+        assert!(!title.is_empty() && !category.is_empty());
+        assert!(!markdown.is_empty(), "{file} markdown is empty");
+        let on_disk = std::fs::read_to_string(wiki_dir.join(file)).unwrap();
+        assert_eq!(markdown, on_disk, "{file}");
+    }
+
+    // Wrong Host and cross-site requests are refused for both /wiki and /wiki-data.js.
+    for path in ["/wiki", "/wiki-data.js"] {
+        let bad_host = web.request(&format!(
+            "GET {path} HTTP/1.1\r\nHost: attacker.example:{port}\r\n\r\n"
+        ));
+        assert_eq!(status(&bad_host), 403, "{path} wrong host");
+        assert_eq!(
+            status(&web.get(path, "Sec-Fetch-Site: cross-site\r\n")),
+            403,
+            "{path} cross-site"
+        );
+        assert_eq!(
+            status(&web.get(path, "Origin: http://attacker.example\r\n")),
+            403,
+            "{path} foreign origin"
+        );
+    }
+
+    drop(web);
+    until_refused(6619);
+
+    // Behind a proxy, top-level document navigation to /wiki with Sec-Fetch-Site: same-site succeeds,
+    // while non-navigation or script fetches remain refused.
+    let proxied = behind_a_proxy(6619, game.port());
+    let nav = |path: &str, mode: &str, dest: &str| {
+        proxied.request(&format!(
+            "GET {path} HTTP/1.1\r\nHost: mud.example.org\r\n\
+             Sec-Fetch-Site: same-site\r\nSec-Fetch-Mode: {mode}\r\n\
+             Sec-Fetch-Dest: {dest}\r\n\r\n"
+        ))
+    };
+    assert_eq!(status(&nav("/wiki", "navigate", "document")), 200);
+    assert_eq!(status(&nav("/wiki/", "navigate", "document")), 200);
+    assert_eq!(
+        status(&nav("/wiki?q=Sanctuary", "navigate", "document")),
+        200
+    );
+    assert_eq!(status(&nav("/wiki", "no-cors", "script")), 403);
+    assert_eq!(status(&nav("/wiki-data.js", "navigate", "document")), 403);
+    let proxied_data = proxied.request(
+        "GET /wiki-data.js HTTP/1.1\r\nHost: mud.example.org\r\n\
+         Sec-Fetch-Site: same-origin\r\n\r\n",
+    );
+    assert_eq!(status(&proxied_data), 200);
+}

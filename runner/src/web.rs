@@ -41,6 +41,7 @@
 mod history;
 mod lease;
 mod stream;
+mod wiki;
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -243,7 +244,7 @@ impl Guard {
             Some(Some("none")) => policy::FetchSite::None,
             _ => policy::FetchSite::Other,
         };
-        let opens_the_page = head.path == "/"
+        let opens_the_page = matches!(head.path.as_str(), "/" | "/wiki" | "/wiki/")
             && head.only("sec-fetch-mode") == Some(Some("navigate"))
             && head.only("sec-fetch-dest") == Some(Some("document"));
         policy::Request {
@@ -470,7 +471,8 @@ macro_rules! script {
     };
 }
 
-/// The page's files, built into `tw`. `/access.js` is made by [`Guard::script`].
+/// The page's files, built into `tw`. `/access.js` is made by [`Guard::script`] and
+/// `/wiki-data.js` by [`wiki::module_js`].
 const ASSETS: &[Asset] = &[
     Asset {
         path: "/",
@@ -478,9 +480,24 @@ const ASSETS: &[Asset] = &[
         body: include_bytes!("../web/index.html"),
     },
     Asset {
+        path: "/wiki",
+        kind: "text/html; charset=utf-8",
+        body: include_bytes!("../web/wiki.html"),
+    },
+    Asset {
+        path: "/wiki/",
+        kind: "text/html; charset=utf-8",
+        body: include_bytes!("../web/wiki.html"),
+    },
+    Asset {
         path: "/style.css",
         kind: "text/css; charset=utf-8",
         body: include_bytes!("../web/style.css"),
+    },
+    Asset {
+        path: "/wiki.css",
+        kind: "text/css; charset=utf-8",
+        body: include_bytes!("../web/wiki.css"),
     },
     script!("text"),
     script!("map"),
@@ -501,6 +518,8 @@ const ASSETS: &[Asset] = &[
     script!("panels"),
     script!("visit"),
     script!("app"),
+    script!("wiki"),
+    script!("wiki-links"),
     Asset {
         path: "/landscapes.webp",
         kind: "image/webp",
@@ -664,6 +683,16 @@ impl Server {
                 200,
                 SCRIPT,
                 script.as_bytes(),
+                admitted,
+            );
+        }
+        if head.path == "/wiki-data.js" {
+            return respond_admitted(
+                &mut stream,
+                &self.guard,
+                200,
+                SCRIPT,
+                wiki::module_js().as_bytes(),
                 admitted,
             );
         }
@@ -1227,12 +1256,20 @@ mod tests {
         let public = "mud.example.org";
         let (g, no) = (proxied(), Err(Refusal::Site));
         assert_eq!(arrive(&g, public, "/", "navigate", "document"), Ok(()));
+        assert_eq!(arrive(&g, public, "/wiki", "navigate", "document"), Ok(()));
+        assert_eq!(arrive(&g, public, "/wiki/", "navigate", "document"), Ok(()));
         // Only the page, only as a page of its own, and only where others are meant to come.
         assert_eq!(arrive(&g, public, "/app.js", "navigate", "document"), no);
+        assert_eq!(
+            arrive(&g, public, "/wiki-data.js", "navigate", "document"),
+            no
+        );
         assert_eq!(arrive(&g, public, "/", "navigate", "iframe"), no);
+        assert_eq!(arrive(&g, public, "/wiki", "navigate", "iframe"), no);
         assert_eq!(arrive(&g, public, "/", "no-cors", "script"), no);
         let own = "127.0.0.1:6552";
         assert_eq!(arrive(&guard(), own, "/", "navigate", "document"), no);
+        assert_eq!(arrive(&guard(), own, "/wiki", "navigate", "document"), no);
     }
 
     /// A page and the game behind it, joined by a relay with this heartbeat. Returns the

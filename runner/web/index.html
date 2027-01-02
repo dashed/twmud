@@ -21,6 +21,9 @@
     <p class="status" id="status" role="status">Connecting…</p>
     <div class="bar-tools">
       <button type="button" class="button" id="reconnect" hidden>Connect again</button>
+      <a class="button" id="wiki" href="/wiki" data-wiki="home" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Wiki
+      </a>
       <button type="button" class="button toggle-map" id="toggle-map" aria-controls="side" aria-expanded="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16"/></svg>Map
       </button>
@@ -67,6 +70,9 @@
           <p class="place-zone" id="place-zone"></p>
           <h2 class="place-name" id="place-name">Not in the game</h2>
         </div>
+        <a class="map-button" id="place-wiki" href="/wiki" data-wiki="world" target="_blank" rel="noopener" aria-label="World and zones wiki" title="World &amp; zones wiki">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </a>
         <button type="button" class="map-button" id="place-edit" aria-label="Edit room note" title="Edit room note" aria-haspopup="dialog" aria-controls="details" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-6M9 15l.8-3.6L18.6 2.6a2 2 0 0 1 2.8 2.8l-8.8 8.8zM17 4l3 3"/></svg>
         </button>
@@ -380,6 +386,11 @@
           <dt class="key-danger">!</dt><dd>Dangerous room</dd>
         </dl>
       </details>
+      <nav class="wiki-links" aria-label="Map and game reference">
+        <a href="/wiki" data-wiki="atlas" target="_blank" rel="noopener">Atlas guide</a>
+        <a href="/wiki" data-wiki="commands" target="_blank" rel="noopener">Commands</a>
+        <a href="/wiki" data-wiki="glossary" target="_blank" rel="noopener">Glossary</a>
+      </nav>
     </dialog>
 
     <dialog class="sheet" id="details" aria-labelledby="details-name" closedby="any">
@@ -398,6 +409,11 @@
       <label>Note<input id="details-note" type="text" autocomplete="off" enterkeyhint="done" placeholder="Add a note"></label>
       <label>Dangerous · avoid on walks<input type="checkbox" role="switch" id="details-danger"></label>
       <ul class="details-ways" id="details-ways" aria-label="Ways that are no exits"></ul>
+      <nav class="wiki-links" aria-label="Room reference">
+        <a href="/wiki" data-wiki="terrain" target="_blank" rel="noopener">Terrain</a>
+        <a href="/wiki" data-wiki="weather" target="_blank" rel="noopener">Weather</a>
+        <a id="details-wiki-zone" href="/wiki" data-wiki="zones" target="_blank" rel="noopener">Zones</a>
+      </nav>
       <button type="button" class="button details-walk" id="details-walk">Walk here</button>
     </dialog>
   </aside>
@@ -435,12 +451,17 @@
         </div>
       </div>
       <section class="outfit" id="outfit" aria-label="Character details" tabindex="0">
-        <h4>Effects</h4>
+        <h4><span>Effects</span><a class="wiki-inline" href="/wiki" data-wiki="spells" target="_blank" rel="noopener">Spells &amp; skills</a></h4>
         <ul id="effects" role="list"></ul>
         <p id="effects-note" hidden></p>
-        <h4>Equipment</h4>
+        <h4><span>Equipment</span><a class="wiki-inline" href="/wiki" data-wiki="equipment" target="_blank" rel="noopener">Slots &amp; combat</a></h4>
         <dl id="equipment" aria-live="polite"></dl>
         <p id="equipment-note" aria-live="polite" hidden></p>
+        <nav class="wiki-links" aria-label="Character reference">
+          <a href="/wiki" data-wiki="classes" target="_blank" rel="noopener">Classes &amp; races</a>
+          <a href="/wiki" data-wiki="guilds" target="_blank" rel="noopener">Guilds &amp; clans</a>
+          <a href="/wiki" data-wiki="glossary" target="_blank" rel="noopener">Glossary</a>
+        </nav>
       </section>
     </div>
   </dialog>
