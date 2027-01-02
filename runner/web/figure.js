@@ -426,39 +426,57 @@ function speed(m, colour) {
   }
 }
 
-// Decorative segments in a local frame at the edge of the pedestal.
-// Each receives a colour and a height that varies around the ring.
+// Each segment has a local origin on the ring. A phase offset sends the
+// movement around it without turning the tall effects in front of the gear.
+function segment(cycles, pose, draw) {
+  return (m, colour, height, offset) => {
+    m.animate([0, 0, 0], wave(cycles, offset, pose), () => draw(m, colour, height, offset));
+  };
+}
+
+// Embers and bubbles rise on the near side of a small oval and shrink
+// as they recede. The path closes without popping in or flashing.
+function mote(m, centre, offset, draw) {
+  m.animate(centre, wave(6, offset, a => {
+    const size = 0.68 + 0.32 * Math.cos(a);
+    return { x: 0.036 * Math.cos(a), y: 0.081 * Math.sin(a), z: 0.062 * Math.cos(a), sx: size, sy: size, sz: size };
+  }), draw);
+}
+
 const segments = {
-  fire(m, colour, h) {
+  fire: segment(9, a => ({ sy: 0.96 + 0.19 * Math.sin(a), roll: 0.185 * Math.cos(a) }), (m, colour, h, offset) => {
     shard(m, [0, -0.062, 0], [0.068, h, 0], 0.089, 0.065, colour, -0xf04c35);
     shard(m, [0, -0.046, 0.052], [-0.034, h * 0.64, 0.074], 0.039, 0.022, amber, colour);
-    shard(m, [0.009, h + 0.056, 0], [0.044, h + 0.143, 0], 0.021, 0.014, colour, amber);
-  },
-  frost(m, colour, h) {
+    mote(m, [0.026, h + 0.1, 0], offset, () => {
+      shard(m, [0.009, h + 0.056, 0], [0.044, h + 0.143, 0], 0.021, 0.014, colour, amber);
+    });
+  }),
+  frost: segment(3, a => ({ sy: 0.98 + 0.124 * Math.sin(a), yaw: 0.28 * Math.cos(a) }), (m, colour, h) => {
     shard(m, [0.025, -0.054, 0], [0.057, h + 0.082, -0.067], 0.066, 0.048, colour, -0xe0ffff);
     shard(m, [0.004, -0.024, 0], [-0.094, h * 0.59, 0.068], 0.042, 0.029, -0x588cfd, colour);
-  },
-  venom(m, colour, h) {
+  }),
+  venom: segment(4, a => ({ x: 0.028 * Math.cos(a), y: 0.058 * Math.sin(a) }), (m, colour, h, offset) => {
     m.stone(-0.02, 0.082, 0, 0.063, 0.071, 0.06, 0x7abf4f, 5);
-    m.stone(0.054, h + 0.049, 0.025, 0.034, 0.039, 0.034, colour, 4);
-  },
-  hex(m, colour, h) {
+    const centre = [0.054, h + 0.049, 0.025];
+    mote(m, centre, offset, () => m.stone(...centre, 0.034, 0.039, 0.034, colour, 4));
+  }),
+  hex: segment(5, a => ({ yaw: 0.46 * Math.cos(a), roll: 0.19 * Math.sin(a) }), (m, colour, h) => {
     shard(m, [0.015, -0.028, 0], [-0.087, h, 0], 0.032, 0.025, colour, -0x9942bb);
     shard(m, [-0.03, 0.061, 0], [0.101, h * 0.81, 0], 0.025, 0.021, colour, -0xfed2fd);
-  },
-  ward(m, colour, h) {
+  }),
+  ward: segment(3, a => ({ y: 0.028 * Math.sin(a), yaw: 0.31 * Math.cos(a) }), (m, colour, h) => {
     shard(m, [0, -0.098, 0], [0, h * 0.62, 0], 0.082, 0.039, colour, -0xd9e6ff);
-  },
-  growth(m, colour, h) {
+  }),
+  growth: segment(4, a => ({ sx: 0.9 + 0.26 * Math.cos(a), sy: 1 + 0.13 * Math.sin(a) }), (m, colour, h) => {
     for (const s of [-1, 1])
       shard(m, [0, 0, 0], [s * 0.101, h * 0.8, 0.04], 0.046, 0.022, colour, -0xb4ffb1);
-  },
-  veil(m, colour, h) {
+  }),
+  veil: segment(3, a => ({ x: 0.063 * Math.cos(a), y: 0.042 * Math.sin(a) }), (m, colour, h) => {
     m.beam([-0.107, h, 0], [0.107, h - 0.073, 0.009], 0.013, colour, 4);
-  },
-  spark(m, colour, h) {
+  }),
+  spark: segment(4, a => ({ y: 0.071 * Math.sin(a), yaw: a }), (m, colour, h) => {
     shard(m, [0, h - 0.12, 0], [0, h + 0.068, 0], 0.036, 0.025, colour, -0xf7ecff);
-  },
+  }),
 };
 
 // Share a bounded number of segments between all active auras. Each occurs
@@ -472,7 +490,7 @@ function auras(m, layers) {
     const { id, colour } = layers[(i % (count / 2)) % layers.length];
     m.beam([-half, height(i + 0.5), radius], [half, height(i - 0.5), radius], 0.012, -colour, 4);
     const h = 0.17 + (i % 2 ? 0.096 : 0) + height(i) * 0.4;
-    m.at(0, height(i), radius, 0, () => segments[id](m, -colour, h));
+    m.at(0, height(i), radius, 0, () => segments[id](m, -colour, h, 5 * tau * i / count));
   });
   const lamp = [16, 8, 0].map(bits =>
     layers.reduce((sum, { colour }) => sum + ((colour >> bits) & 255), 0) / (layers.length * 330));
@@ -495,7 +513,10 @@ export function traveler(m, base, appearance, grand = false) {
         for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
       });
       const ring = layers.filter(layer => segments[layer.id]);
-      if (ring.length) auras(m, ring);
+      if (ring.length) {
+        const sway = wave(2, 0, a => ({ yaw: 0.152 * Math.sin(a) }));
+        m.animate([0, 0, 0], sway, () => auras(m, ring));
+      }
     });
   });
 }
