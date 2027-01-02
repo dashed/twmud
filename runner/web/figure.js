@@ -26,6 +26,7 @@ const tau = 2 * Math.PI;
 // The pose depends only on the clock, so a change of gear can join it at
 // any point. Three breaths, two glances, a blink before each glance.
 const phase = seconds => (seconds % 12) * tau / 12;
+const wave = (cycles, offset, pose) => seconds => pose(cycles * phase(seconds) + offset);
 
 function breathe(seconds) {
   const a = phase(seconds), lift = Math.sin(3 * a);
@@ -382,9 +383,12 @@ function around(m, count, build) {
 }
 
 function halo(m, colour) {
-  around(m, 24, i => {
-    m.beam([-0.065, 1.828, 0.458], [0.065, 1.828, 0.458], 0.012, colour, 4);
-    if (i % 3 === 0) shard(m, [0, 1.794, 0.458], [0, 1.914, 0.458], 0.034, 0.025, colour, -0xfff2cd);
+  const orbit = wave(1, 0, a => ({ yaw: a, y: 0.017 * Math.sin(2 * a), roll: 0.023 * Math.cos(2 * a) }));
+  m.animate([0, 1.828, 0], orbit, () => {
+    around(m, 24, i => {
+      m.beam([-0.065, 1.828, 0.458], [0.065, 1.828, 0.458], 0.012, colour, 4);
+      if (i % 3 === 0) shard(m, [0, 1.794, 0.458], [0, 1.914, 0.458], 0.034, 0.025, colour, -0xfff2cd);
+    });
   });
   m.light(0, 1.934, 0.37, 1.25, [0.65, 0.47, 0.12]);
 }
@@ -394,8 +398,15 @@ function wings(m, colour) {
     for (let i = 0; i < 6; i++) {
       const end = [s * (0.965 - i * 0.061), 1.418 - i * 0.14, -0.326 - i * 0.025];
       const root = [s * 0.187, 0.937 - i * 0.06, -0.224];
-      shard(m, root, end, 0.095 - i * 0.004, 0.048, colour, 0x6ab8ce);
-      m.beam([s * 0.482, 1.12 - i * 0.109, -0.269 - i * 0.014], end, 0.014, -0xe3fafa, 4);
+      // The trailing feathers catch up a little later on each stroke.
+      const stroke = wave(4, -0.12 * i, a => ({
+        roll: s * 0.135 * Math.sin(a),
+        yaw: s * (0.155 * Math.cos(a) - 0.075),
+      }));
+      m.animate(root, stroke, () => {
+        shard(m, root, end, 0.095 - i * 0.004, 0.048, colour, 0x6ab8ce);
+        m.beam([s * 0.482, 1.12 - i * 0.109, -0.269 - i * 0.014], end, 0.014, -0xe3fafa, 4);
+      });
     }
   }
 }
@@ -403,10 +414,13 @@ function wings(m, colour) {
 function speed(m, colour) {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 2; i++) {
+      const dash = wave(7, -1.32 * i, a => ({ y: 0.042 * Math.sin(a), roll: s * 0.094 * Math.cos(a) }));
       m.at(s * (0.833 + i * 0.111), 1.183 - i * 0.31, 0.033, 0, () => {
-        m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
-        m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, colour, 4);
-        m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
+        m.animate([0, 0, 0], dash, () => {
+          m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
+          m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, colour, 4);
+          m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
+        });
       });
     }
   }
