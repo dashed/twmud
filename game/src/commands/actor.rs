@@ -97,11 +97,22 @@ impl Actor {
         if !given || (level < needs.level && trust == 0) {
             return Err(Refusal::NotTheirs);
         }
-        if self.paralysed && needs.position > Position::Stunned {
+        needs.posture(self.position, self.paralysed)
+    }
+}
+
+impl Needs {
+    /// The posture a command requires also governs a passive display of it.
+    pub(crate) fn posture(
+        self,
+        position: Option<Position>,
+        paralysed: bool,
+    ) -> Result<(), Refusal> {
+        if paralysed && self.position > Position::Stunned {
             return Err(Refusal::Paralysed);
         }
-        match self.position {
-            Some(position) if position < needs.position => Err(Refusal::Position(position)),
+        match position {
+            Some(position) if position < self.position => Err(Refusal::Position(position)),
             _ => Ok(()),
         }
     }

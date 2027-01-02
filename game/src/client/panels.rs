@@ -1,6 +1,8 @@
 //! The parts of the game that a GMCP client displays itself. Values
 //! travel in the same order as in gmcp.c, in compact UTF-8 JSON.
 
+mod appearance;
+
 #[cfg(kani)]
 mod proofs;
 
@@ -10,6 +12,7 @@ use super::Client;
 use crate::calendar::{Sunlight, UnixTime};
 use crate::map::Survey;
 use crate::session::gmcp::{Panel, Terminal, frame};
+use crate::telling::Connections;
 use crate::world::live::CharacterId;
 use crate::world::number::RoomNumber;
 use crate::{map, recovery};
@@ -133,10 +136,10 @@ fn location(view: &impl Survey, who: CharacterId) -> Option<Message> {
     })
 }
 
-/// The real name, but the body that acts for them in the other two.
+/// The real name, but the acting body in the rest of the display.
 pub fn message(
     kind: Panel,
-    view: &impl Survey,
+    view: &(impl Survey + Connections),
     who: CharacterId,
     now: UnixTime,
 ) -> Option<Message> {
@@ -150,6 +153,7 @@ pub fn message(
             frame("Char.Name", &out)?
         }
         Panel::Room => return location(view, who),
+        Panel::Appearance => frame("Char.Appearance", &appearance::describe(view, who)?)?,
         Panel::Vitals => {
             let is = world.character(who)?;
             let most = recovery::limits(world, who, now)?;

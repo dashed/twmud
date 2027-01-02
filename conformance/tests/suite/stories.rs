@@ -12335,7 +12335,7 @@ fn deaths_are_the_same() {
             .iter()
             .map(|message| message.split_once(' ').unwrap().0)
             .collect();
-        let entering = ["Char.Name", "Room.Info", "Char.Vitals"];
+        let entering = ["Char.Name", "Room.Info", "Char.Vitals", "Char.Appearance"];
         assert!(kinds.starts_with(&entering));
         let died = kinds.iter().position(|kind| *kind == "Char.Died").unwrap();
         assert_eq!(kinds[died - 1], "Room.Info");
@@ -12361,6 +12361,12 @@ fn deaths_are_the_same() {
             "login:password",
         ),
         ("client", "GMCP offer", "telnet:gmcp_offer", "connect"),
+        (
+            "client",
+            "GMCP Char.Appearance",
+            "gmcp:Char.Appearance",
+            "login",
+        ),
         ("client", "GMCP Char.Died", "gmcp:Char.Died", "player_death"),
         ("client", "GMCP Room.Info", "gmcp:Room.Info", "enter_room"),
         (

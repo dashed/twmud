@@ -1,4 +1,5 @@
 kind	name	test	registration	trigger	cpp_result	rust_result
+client	GMCP Char.Appearance	stories::deaths_are_the_same	gmcp:Char.Appearance	login	gmcp_and_telnet_matched	gmcp_and_telnet_matched
 client	GMCP Char.Died	stories::deaths_are_the_same	gmcp:Char.Died	player_death	gmcp_and_telnet_matched	gmcp_and_telnet_matched
 client	GMCP Char.Name	stories::deaths_are_the_same	gmcp:Char.Name	login	gmcp_and_telnet_matched	gmcp_and_telnet_matched
 client	GMCP Char.Name	stories::procedures_do_the_same	gmcp:Char.Name	login	paired_gmcp_matched	paired_gmcp_matched

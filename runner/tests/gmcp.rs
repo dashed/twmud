@@ -511,12 +511,53 @@ fn game_binary() -> PathBuf {
     GAME.get_or_init(|| program::build("server")).clone()
 }
 
-fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
-    // Use the same three listeners in turn, in independent worlds.
+// Use the same three listeners in turn, in independent worlds.
+fn walk_ports() -> std::sync::MutexGuard<'static, ()> {
     static WALK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _turn = WALK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    WALK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[test]
+#[ignore = "builds and runs both real servers: cargo test -p tw --test gmcp -- --ignored"]
+fn worn_effects_and_hidden_items_follow_the_equipment_command() {
+    let _turn = walk_ports();
+    for (name, binary) in [("gear-cpp", None), ("gear-rust", Some(game_binary()))] {
+        let mut runtime = Runtime::new(name, port(0));
+        runtime.binary = binary;
+        // Give the starting helmet BLIND and HASTE in just this copy
+        // of the world. The effects come from different sets of flags.
+        let objects = runtime.dir().join("lib/tinyworld.obj");
+        let mut bytes = fs::read(&objects).unwrap();
+        assert!(bytes.starts_with(b"#1\nhelmet dwarven mining~"));
+        let next = bytes.windows(4).position(|w| w == b"\n#2\n").unwrap() + 1;
+        bytes.splice(next..next, b"A\n29 1\nA\n48 1\n".iter().copied());
+        fs::write(objects, bytes).unwrap();
+        let _server = runtime.serve(&[]);
+        let mut player = Telnet::connect(runtime.port, true);
+        player.create(MORTAL);
+        let bare = player.latest("Char.Appearance", |_| true);
+        player.command("wear helmet");
+        let hidden = player.latest("Char.Appearance", |v| {
+            v["equipment"].get("6") == Some(&Value::Null)
+        });
+        assert!(!hidden.to_string().contains("helmet"));
+        assert!(player.command("equipment").contains("Something"));
+        let effects = player.command("affects");
+        for word in ["BLIND", "HASTE"] {
+            assert!(effects.contains(word), "{effects}");
+            assert!(
+                hidden["states"].as_array().unwrap().contains(&json!(word)),
+                "{hidden}"
+            );
+        }
+        player.command("remove 6");
+        player.latest("Char.Appearance", |v| v == &bare);
+    }
+}
+
+fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
+    let _turn = walk_ports();
     let mut runtime = Runtime::new(name, port(0));
     runtime.binary = binary;
     let _server = runtime.with_god();
@@ -542,6 +583,24 @@ fn watch_the_walk(name: &str, binary: Option<PathBuf>) {
         }
     };
     player(&mut page);
+
+    // Equipment alone changes a panel. Only what is actually worn
+    // should travel, never the contents of the backpack.
+    let bare = page.latest("Char.Appearance", |_| true);
+    assert!(bare["equipment"].is_object(), "{bare}");
+    assert!(bare["equipment"].get("6").is_none());
+    assert!(bare["states"].is_array());
+    assert!(bare["effects"].is_array());
+    assert_eq!(bare["more"], false);
+    page.send("wear helmet");
+    let worn = page.latest("Char.Appearance", |v| v["equipment"]["6"].is_string());
+    let name = worn["equipment"]["6"].as_str().unwrap();
+    assert!(name.contains("helmet"), "{worn}");
+    assert!(!worn.to_string().contains("bread"));
+    page.send("equipment");
+    page.expect(name);
+    page.send("remove helmet");
+    page.latest("Char.Appearance", |v| v["equipment"] == bare["equipment"]);
 
     // Walking: each room is told once the player is in it, and it is where the god sees them.
     for step in [
@@ -606,6 +665,8 @@ fn what_the_game_hides_from_a_mortal_is_not_sent() {
     let mut mortal = Telnet::connect(runtime.port, true);
     mortal.log_in(MORTAL);
     mortal.room(|r| r["num"].is_i64());
+    mortal.command("wear helmet");
+    let worn = mortal.latest("Char.Appearance", |v| v["equipment"]["6"].is_string());
     // The god brings the mortal to a room, and is told of the room in full.
     let bring = |god: &mut Telnet, room: i64| {
         god.command(&format!("at {room} transfer {}", MORTAL.to_lowercase()));
@@ -640,6 +701,18 @@ fn what_the_game_hides_from_a_mortal_is_not_sent() {
         mortal.room(|r| r.get("name").is_none()),
         json!({"num": null})
     );
+
+    // IS_LIGHT (equipment) and IS_DARK (the room) are independent.
+    // Even here the player may see things they wear by daylight.
+    let text = mortal.command("equipment");
+    let gear = mortal.latest("Char.Appearance", |_| true);
+    let helmet = &worn["equipment"]["6"];
+    if text.contains(helmet.as_str().unwrap()) {
+        assert_eq!(&gear["equipment"]["6"], helmet);
+    } else {
+        assert!(text.contains("Something"), "{text}");
+        assert_eq!(gear["equipment"].get("6"), Some(&Value::Null));
+    }
 
     // Doors: someone in the game may have opened or closed one, so the god sets each first,
     // and the mortal's room is awaited in any state but the one before.

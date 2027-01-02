@@ -13,7 +13,7 @@ program in `src/` and the world and player data are in `lib/`. The `tw` tool in
 `runner/` builds the server, runs it on your machine and connects you to it.
 
 The server has been ported to Rust ([`game/`](game/README.md) and `server/`),
-with all 865 behaviors in `conformance/inventory.tsv` accounted for and
+with all 866 behaviors in `conformance/inventory.tsv` accounted for and
 verified against the original C++ server. The default container image built by
 [Dockerfile](Dockerfile) now runs the standalone Rust server (`rust-server`),
 while the C++ reference server remains reproducible for regression comparisons
@@ -317,6 +317,18 @@ The light can be dawn, day, dusk or night. The weather can be clear,
 cloudy, rain, snow, storm or blizzard. A change can arrive while a player
 stands still. The current sky belongs to this visit, never to an exit or
 a saved map.
+
+[The character display](compat/0473-character-appearance.patch) adds
+`Char.Appearance` after the meters. A complete replacement can look like
+`{"equipment":{"6":"A dwarven mining helmet","16":null},"states":["HASTE"],"effects":["armor"],"more":false}`.
+The keys are slot numbers from `equipment`. An absent slot is empty.
+A null value means the game says “Something” and withholds the name.
+If the character cannot check equipment, the whole field is null.
+The states and spells or skills are what `affects` shows. The display
+covers only the body the player is using. It never includes a pack's
+contents, item numbers, effect times or spell strengths. Names are
+shortened after 48 Latin-1 bytes. If some effects do not fit, `more`
+is true and `affects` shows the full list.
 
 Their tests: `cargo test -p tw --test web` for `tw web` itself, `cargo test
 -p tw --test gmcp -- --ignored` for GMCP on the real server (it builds the

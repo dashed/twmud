@@ -132,6 +132,7 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `rooms-at-startup` | Only startup assigns compiled room commands. During play both the command and `stat` look for the room by its handle (A4) |
 | `return-from-at` | The `at` and `mpat` commands cannot call `come_into` directly. Both ask `movement::visit` to carry out the command and return whoever stayed there (B7) |
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
+| `visible-equipment` | The passive display cannot read worn items or raw effects directly. The equipment command and the panel share the visibility and shapeshifter checks. Live tests cover a hidden item that affects its wearer in both sets of flags. |
 | `outdoor-weather` | Weather reports, terrain, the map, announcements, spells, disasters and lightning ask `World::outdoors` about the character’s current room. The map and the commands share `Sector::terrain` and `Report::condition` for the ground and the seasonal weather. Someone with no room hears indoor announcements. Lightning also checks the sector. |
 | `one-list-of-what-waits` | Only the list in the world asks the `Heart` for a timer (B1): whoever lets something begin cannot forget it, and what is due together comes in the order of the C++ server |
 | `spock-in-one-place` | Only `conformance::spock` starts spock, and believes no report that does not fit how spock and the drivers ended, the walks that were done, and where a planted mistake has to show |
@@ -856,7 +857,7 @@ player who goes on changing, and may promise this and no more:
   The panel proof also takes a connection through refusal and resumption. A client on each
   server turns the panels off, walks down to the square, then asks for the panels again.
   The walk yields only text on the wire. Turning the panels back on and both kinds of
-  refresh bring the name, the current room and the meters in order.
+  refresh bring the name, the current room, the meters and the character display in order.
   The client proof follows a partial message, a death and the next prompt across short writes.
   For two one-byte pages with or without a one-byte room notice, Kani checks each
   short write, the order of the bytes, and when the next prompt and turn can follow.

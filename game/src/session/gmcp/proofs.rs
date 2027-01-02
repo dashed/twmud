@@ -131,16 +131,17 @@ fn sending_will_on_every_do_would_answer_twice() {
     assert!(reply.is_some());
 }
 
-/// A refresh reopens all three, even when only one was last changed.
+/// A refresh reopens every panel, even when only one was last changed.
 #[kani::proof]
-#[kani::unwind(5)]
+#[kani::unwind(6)]
 fn only_changes_travel_until_a_refresh() {
     use super::{Panel, Terminal};
 
-    // Every payload here is one byte. Keep all three unique allocations
+    // Every payload here is one byte. Keep all four unique allocations
     // and choose the data symbolically, never a pointer into one of them.
     let mut terminal = Terminal {
         last: [
+            Vec::with_capacity(1),
             Vec::with_capacity(1),
             Vec::with_capacity(1),
             Vec::with_capacity(1),
@@ -190,6 +191,10 @@ fn only_changes_travel_until_a_refresh() {
     kani::cover!(kind == Panel::Name && changed, "a new name");
     kani::cover!(kind == Panel::Room && !changed, "the same room");
     kani::cover!(kind == Panel::Vitals && changed, "new hit points");
+    kani::cover!(
+        kind == Panel::Appearance && changed,
+        "a change of equipment"
+    );
     kani::cover!(
         switches && !changed,
         "same data after turning panels back on"

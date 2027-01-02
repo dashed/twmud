@@ -113,6 +113,14 @@ fn character(web: &Web, reconnect: bool) -> Page {
     }
     let named = page.latest("Char.Name", |_| true);
     assert_eq!(named, json!({"name": MORTAL}));
+    let appearance = page.latest("Char.Appearance", |_| true);
+    assert!(
+        appearance["equipment"]["6"]
+            .as_str()
+            .is_some_and(|item| item.contains("helmet")),
+        "{appearance}"
+    );
+    assert!(!appearance.to_string().contains("bread"));
     let vitals = page.latest("Char.Vitals", |_| true);
     for key in ["hp", "maxhp", "mana", "maxmana", "move", "maxmove"] {
         assert!(vitals[key].is_i64());

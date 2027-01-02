@@ -33,7 +33,7 @@ mod whereabouts;
 
 pub use afar::{act_from_afar, look_from_afar};
 pub use far::{far_look, scan};
-pub(crate) use people::list as list_people;
+pub(crate) use people::{list as list_people, outfit};
 pub use player::player;
 pub use rooms::exits;
 pub use whereabouts::whereabouts;

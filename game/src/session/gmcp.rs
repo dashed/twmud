@@ -163,10 +163,11 @@ pub enum Panel {
     Name,
     Room,
     Vitals,
+    Appearance,
 }
 
 impl Panel {
-    pub const ALL: [Panel; 3] = [Panel::Name, Panel::Room, Panel::Vitals];
+    pub const ALL: [Panel; 4] = [Panel::Name, Panel::Room, Panel::Vitals, Panel::Appearance];
 }
 
 /// One connection from greeting to close. A second login on it keeps the

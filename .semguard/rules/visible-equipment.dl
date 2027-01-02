@@ -1,0 +1,13 @@
+% Char.Appearance reads only the text commands' views of this body.
+% An item invisible to the wearer must have no description in GMCP.
+panel(F) :- within(F, "game::client::panels"), runs(F, _).
+raw("worn"). raw("item"). raw("flags_of"). raw("causes").
+bad(F, File, Line) :- panel(F), rust:method_call(F, Name, File, Line), raw(Name).
+bad(F, File, Line) :- panel(F), rust:method_call(F, "world", File, Line),
+  within(F, "game::client::panels::appearance").
+% These two consumers must share the same decision on every slot.
+consumer("outfit"). consumer("equipment").
+bad(F, File, Line) :- defined_at(F, File, Line), symbol(F, function, Name), consumer(Name),
+  within(F, "game::looking::people"), runs(F, _),
+  !ref(F, "game::looking::people::as_worn", _, _, _).
+bad(F, File, Line)

@@ -1,0 +1,358 @@
+Share the player's equipment and affects with the client.
+
+Char.Appearance follows Char.Vitals. It describes only the acting body.
+Slot numbers are the ones printed by equipment. An unseen item is null
+and an empty slot is absent. An unavailable equipment list is itself null.
+The states and effects use the words of affects, newest spells first,
+with the same folding of consecutive changes from a single spell.
+
+Names take at most 48 Latin-1 bytes plus an ellipsis. All 19 slots fit
+even after quoting. If not all the effects fit, more is true. The normal
+panel comparison sends an empty list too when the last effect wears off.
+
+--- a/src/act.h
++++ b/src/act.h
+@@ -3,6 +3,16 @@
+ 
+ #define SHOW_EXP_TO_LEVEL(name, idx) if(GET_LEVEL(ch,idx)>0) { sprintf(buf2,#name "$CG:%lld$CN ", exp_table[GET_LEVEL(ch, idx)] - GET_EXP(ch)); strcat(buf,buf2);   }
+ 
++
++enum worn_kind { WORN_EMPTY, WORN_HIDDEN, WORN_ITEM, WORN_FORM };
++struct worn_view {
++    enum worn_kind kind;
++    const char *name;
++    worn_view(enum worn_kind k, const char *n = 0) : kind(k), name(n) {}
++};
++struct worn_view as_worn(struct char_data *who, struct char_data *other, int slot);
++void affect_summary(struct char_data *ch, char (&words)[MAX_STRING_LENGTH]);
++struct affected_type *listed_affect(struct affected_type *aff, int previous);
+ 
+ int shifter_form_test(int position);
+ int shifter_plate_test(int position);
+--- a/src/act.info.c
++++ b/src/act.info.c
+@@ -101,26 +101,26 @@
+   return (FALSE);
+ }
+ 
+-void show_form(struct char_data *looker, struct char_data *lookee)
+-{
+-  char String[MAX_STRING_LENGTH];
+-
+-  sprintf(String, "[%2d] %s", WIELD, where[WIELD]);
+-  send_to_char(String, looker);
+-  switch(bare_hands(lookee)) {
+-    case TYPE_PIERCE:
+-      send_to_char("shapeshifter formed lances\n\r", looker);
+-      break;
+-    case TYPE_SLASH:
+-      send_to_char("shapeshifter formed blades\n\r", looker);
+-      break;
+-    case TYPE_CLAW:
+-      send_to_char("shapeshifter formed claws\n\r", looker);
+-      break;
+-    default:
+-      send_to_char("shapeshifter formed hammers\n\r", looker);
+-      break;
+-  }
++/* Both equipment and the player's display see the same thing in a slot.
++   In particular, never put a name beside WORN_HIDDEN. */
++struct worn_view as_worn(struct char_data *who, struct char_data *other, int slot)
++{
++    if (slot == WIELD && affected_by_spell(other, SKILL_FORM)) {
++        switch (bare_hands(other)) {
++        case TYPE_PIERCE: return worn_view(WORN_FORM, "shapeshifter formed lances");
++        case TYPE_SLASH:  return worn_view(WORN_FORM, "shapeshifter formed blades");
++        case TYPE_CLAW:   return worn_view(WORN_FORM, "shapeshifter formed claws");
++        default:          return worn_view(WORN_FORM, "shapeshifter formed hammers");
++        }
++    }
++    if (shifter_plate_test(slot) && affected_by_spell(other, SKILL_PLATE))
++        return worn_view(WORN_FORM, "shapeshifter formed armor plating");
++    struct obj_data *item = other->equipment[slot];
++    if (!item)
++        return worn_view(WORN_EMPTY);
++    if (!CAN_SEE_OBJ(who, item))
++        return worn_view(WORN_HIDDEN);
++    return worn_view(WORN_ITEM, OBJ_SHORT(item));
+ }
+ 
+ //-----------------------------------------------------------------------
+@@ -361,41 +361,31 @@
+ 
+ void show_equiped(struct char_data *looker, struct char_data *lookee)
+ {
+-  int i, found;
+-  char String[MAX_STRING_LENGTH];
+-
+-  found=FALSE;
+-
+-  //loop through all of their equipment
+-  for (i=0; i<MAX_WEAR; i++) {
+-    if (i==WIELD && affected_by_spell(lookee, SKILL_FORM)) {
+-      found=TRUE;
+-      show_form(looker, lookee);
+-    }
+-    else if (shifter_plate_test(i) && affected_by_spell(lookee, SKILL_PLATE)) {
+-      found=TRUE;
+-      sprintf(String,"[%2d] %s", i, where[i]);
+-      send_to_char(String, looker);
+-      send_to_char("shapeshifter formed armor plating\n\r", looker);
+-    }
+-    else if (lookee->equipment[i]) {
+-      found=TRUE;
+-      if (CAN_SEE_OBJ(looker, lookee->equipment[i])) {
+-	sprintf(String,"[%2d] %s", i, where[i]);
+-	send_to_char(String,looker);
+-        show_obj_to_char(lookee->equipment[i], looker,1);
+-      } else if (looker==lookee) {
+-	sprintf(String,"[%2d] %s", i, where[i]);
+-	send_to_char(String,looker);
+- 	send_to_char("Something\n\r",looker);
+-      }
+-    } else {
+-	sprintf(String, "[%2d] %s %s\n\r", i,where[i], "Nothing");
+-	send_to_char(String, looker);
+-    }
+-  }
+-  if (!found)
+-    send_to_char("Nothing\n\r", looker);
++    char line[MAX_STRING_LENGTH];
++    int found = FALSE;
++    for (int i = 0; i < MAX_WEAR; i++) {
++        struct worn_view seen = as_worn(looker, lookee, i);
++        if (seen.kind == WORN_EMPTY) {
++            sprintf(line, "[%2d] %s Nothing\n\r", i, where[i]);
++            send_to_char(line, looker);
++            continue;
++        }
++        found = TRUE;
++        if (seen.kind == WORN_HIDDEN && looker != lookee)
++            continue;
++        sprintf(line, "[%2d] %s", i, where[i]);
++        send_to_char(line, looker);
++        if (seen.kind == WORN_ITEM)
++            show_obj_to_char(lookee->equipment[i], looker, 1);
++        else if (seen.kind == WORN_HIDDEN)
++            send_to_char("Something\n\r", looker);
++        else {
++            sprintf(line, "%s\n\r", seen.name);
++            send_to_char(line, looker);
++        }
++    }
++    if (!found)
++        send_to_char("Nothing\n\r", looker);
+ }
+ 
+ /* Procedures related to 'look' */
+@@ -4461,50 +4451,46 @@
+   show_affect(ch,ch);
+ }
+ 
++/* There is room for the name of every bit of both sets. */
++void affect_summary(struct char_data *ch, char (&words)[MAX_STRING_LENGTH])
++{
++    words[0] = 0;
++    if (AFF_FLAGS(ch))
++        sprintbit(AFF_FLAGS(ch), affected_bits, words);
++    if (AFF2_FLAGS(ch))
++        sprintbit(AFF2_FLAGS(ch), affected2_bits, words + strlen(words));
++}
++
++struct affected_type *listed_affect(struct affected_type *aff, int previous)
++{
++    while (aff && aff->type == previous)
++        aff = aff->next;
++    return aff;
++}
++
+ void show_affect(struct char_data *ch, struct char_data *to)
+ {
+-  /* each has room for the names of all flags of its kind */
+-  char buf[MAX_STRING_LENGTH] = "";
+-  char buf2[MAX_INPUT_LENGTH] = "";
+-  struct spell_info *spell;
+-  struct affected_type *aff;
+-  int type;
+-
+-  if (AFF_FLAGS(ch) || AFF2_FLAGS(ch))
+-  {
++    char buf[MAX_STRING_LENGTH];
++    affect_summary(ch, buf);
++    if (*buf) {
+         send_to_char_formatted("\n\r$CgAffects Summary:\n\r----------------\n\r", to);
+-
+-        if (AFF_FLAGS(ch))
+-                sprintbit(AFF_FLAGS(ch), affected_bits, buf);
+-        if (AFF2_FLAGS(ch))
+-                sprintbit(AFF2_FLAGS(ch), affected2_bits, buf2);
+-        strcat(buf,buf2);
+-        strcat(buf,"\n\r\n\r");
++        strcat(buf, "\n\r\n\r");
+         send_to_char_formatted(buf, to);
+-  }
+-
+-  if (ch->affected)
+-  {
+-    send_to_char_formatted("\n\r$CRAffecting Spells/Skills:\n\r------------------------$CN\n\r", to);
+-    type = 0;
+-    for(aff = ch->affected; aff; aff = aff->next)
+-    {
+-      if(aff->type != type)
+-      {
+-        spell = spell_by_number(aff->type);
+-        if (spell && IS_SET(spell->targets, TAR_SKILL))
+-          sprintf(buf, "Skill : '%s'\n\r", spell_name(aff->type));
+-        else
+-          sprintf(buf, "Spell : '%s'\n\r", spell_name(aff->type));
+-        send_to_char(buf, to);
+-        type = aff->type;
+-      }
+-    }
+-  }
+-  else
+-   send_to_char_formatted("$CGYou have nothing affecting you at this time.$CN\n\r", to);
+-}
+-
++    }
++    if (ch->affected) {
++        send_to_char_formatted("\n\r$CRAffecting Spells/Skills:\n\r------------------------$CN\n\r", to);
++        for (struct affected_type *aff = listed_affect(ch->affected, 0); aff;
++             aff = listed_affect(aff->next, aff->type)) {
++            struct spell_info *spell = spell_by_number(aff->type);
++            if (spell && IS_SET(spell->targets, TAR_SKILL))
++                sprintf(buf, "Skill : '%s'\n\r", spell_name(aff->type));
++            else
++                sprintf(buf, "Spell : '%s'\n\r", spell_name(aff->type));
++            send_to_char(buf, to);
++        }
++    } else
++        send_to_char_formatted("$CGYou have nothing affecting you at this time.$CN\n\r", to);
++}
+ 
+ void do_attribute(struct char_data *ch, char *argument, int cmd)
+ {
+--- a/src/gmcp.h
++++ b/src/gmcp.h
+@@ -17,7 +17,7 @@
+ #define GMCP_STUCK_PULSES (30 * PULSE_PER_REAL_SEC)
+ 
+ /* The messages the server keeps up to date, in the order it sends them. */
+-enum { GMCP_CHAR_NAME, GMCP_ROOM_INFO, GMCP_CHAR_VITALS, GMCP_KINDS };
++enum { GMCP_CHAR_NAME, GMCP_ROOM_INFO, GMCP_CHAR_VITALS, GMCP_CHAR_APPEARANCE, GMCP_KINDS };
+ 
+ /* One connection's GMCP. All zero is a connection that was not offered GMCP. */
+ struct gmcp_state
+--- a/src/gmcp.c
++++ b/src/gmcp.c
+@@ -4,7 +4,7 @@
+  *
+  * Added by compat/0063-gmcp.patch, whose header explains what is sent and why. In short:
+  * the server offers GMCP to every connection and sends nothing more to one that does not
+- * accept. To one that does, it sends Char.Name, Room.Info and Char.Vitals whenever they
++ * accept. To one that does, it sends Char.Name, Room.Info, Char.Vitals and Char.Appearance when they
+  * differ from what it sent last, checked once per pulse, so that every way of changing
+  * room counts. Room.Info tells what a player can see and learn about this room.
+  */
+@@ -25,6 +25,8 @@
+ #include "constants.h"
+ #include "gmcp.h"
+ #include "weather.h"
++#include "act.h"
++#include "spelltab.h"
+ 
+ /* Telnet commands (RFC 854). */
+ enum { T_SE = 240, T_SB = 250, T_WILL = 251, T_WONT = 252, T_DO = 253, T_DONT = 254,
+@@ -528,6 +530,83 @@
+     end(m);
+ }
+ 
++/* The 48 Latin-1 bytes of a label take at most 96 bytes after quoting
++   as controls are spaces. Leave room for an ellipsis and the last quote. */
++static void add_label(struct message *m, const char *name)
++{
++    char text[48 + 3 + 1];
++    int n = 0;
++    while (name && name[n] && n < 48) {
++        unsigned char c = name[n];
++        text[n++] = c < 32 || c == 127 ? ' ' : c;
++    }
++    if (name && name[n]) {
++        memcpy(text + n, "...", 3);
++        n += 3;
++    }
++    text[n] = 0;
++    add_string(m, text, n);
++}
++
++static void add_equipment(struct message *m, struct char_data *ch)
++{
++    if (!real_roomp(ch->in_room) || GET_POS(ch) < POSITION_SLEEPING ||
++        IS_AFFECTED(ch, AFF_PARALYSIS)) {
++        add_text(m, "null");
++        return;
++    }
++    int count = 0;
++    add_text(m, "{");
++    for (int i = 0; i < MAX_WEAR; i++) {
++        struct worn_view seen = as_worn(ch, ch, i);
++        if (seen.kind == WORN_EMPTY)
++            continue;
++        add_text(m, count++ ? ",\"" : "\"");
++        add_number(m, i);
++        add_text(m, "\":");
++        if (seen.kind == WORN_HIDDEN)
++            add_text(m, "null");
++        else
++            add_label(m, seen.name);
++    }
++    add_text(m, "}");
++}
++
++static void char_appearance(struct message *m, struct char_data *ch)
++{
++    begin(m, "Char.Appearance");
++    const int limit = m->length + 3850;
++    add_text(m, "{\"equipment\":");
++    add_equipment(m, ch);
++    add_text(m, ",\"states\":[");
++    char words[MAX_STRING_LENGTH];
++    affect_summary(ch, words);
++    char *word = words;
++    int count = 0;
++    while (*word && m->length <= limit) {
++        char *space = strchr(word, ' ');
++        if (space)
++            *space++ = 0;
++        if (*word) {
++            if (count++)
++                add_text(m, ",");
++            add_label(m, word);
++        }
++        word = space ? space : word + strlen(word);
++    }
++    add_text(m, "],\"effects\":[");
++    struct affected_type *aff = listed_affect(ch->affected, 0);
++    count = 0;
++    while (aff && m->length <= limit) {
++        if (count++)
++            add_text(m, ",");
++        add_label(m, spell_name(aff->type));
++        aff = listed_affect(aff->next, aff->type);
++    }
++    add_text(m, *word || aff ? "],\"more\":true}" : "],\"more\":false}");
++    end(m);
++}
++
+ static unsigned long long hash(const char *bytes, int n)
+ {
+     unsigned long long h = 14695981039346656037ULL;
+@@ -581,6 +660,8 @@
+     send_changed(d, &m, GMCP_ROOM_INFO);
+     char_vitals(&m, ch);
+     send_changed(d, &m, GMCP_CHAR_VITALS);
++    char_appearance(&m, ch);
++    send_changed(d, &m, GMCP_CHAR_APPEARANCE);
+     return 0;
+ }
+ 

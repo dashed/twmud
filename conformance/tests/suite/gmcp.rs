@@ -59,7 +59,7 @@ fn messages(client: &Client) -> Vec<(String, Value)> {
     let read = |message: &Vec<u8>| {
         let text = std::str::from_utf8(message).expect("GMCP is UTF-8");
         let (name, body) = text.split_once(' ').unwrap_or((text, ""));
-        let known = ["Char.Name", "Room.Info", "Char.Vitals"].contains(&name);
+        let known = ["Char.Name", "Room.Info", "Char.Vitals", "Char.Appearance"].contains(&name);
         let body = serde_json::from_str(body).ok().filter(|_| known);
         (
             name.to_owned(),
@@ -69,14 +69,14 @@ fn messages(client: &Client) -> Vec<(String, Value)> {
     client.gmcp.iter().map(read).collect()
 }
 
-/// A fresh connection gets all three panels in order, even when the
+/// A fresh connection gets all four panels in order, even when the
 /// character was already in the game. Read after the following command.
 pub(super) fn first_panels(client: &Client, player: &str) -> Value {
     display(&messages(client), player)
 }
 
 fn display(heard: &[(String, Value)], player: &str) -> Value {
-    let [who, place, points, ..] = heard else {
+    let [who, place, points, appearance, ..] = heard else {
         panic!("no complete display for {player}: {heard:?}");
     };
     assert_eq!(who.0, "Char.Name");
@@ -86,6 +86,11 @@ fn display(heard: &[(String, Value)], player: &str) -> Value {
     for key in ["hp", "maxhp", "mana", "maxmana", "move", "maxmove"] {
         assert!(points.1[key].is_i64(), "{player}: {points:?}");
     }
+    assert_eq!(appearance.0, "Char.Appearance");
+    assert!(appearance.1["equipment"].is_object(), "{appearance:?}");
+    assert!(appearance.1["states"].is_array());
+    assert!(appearance.1["effects"].is_array());
+    assert!(appearance.1["more"].is_boolean());
     place.1.clone()
 }
 
@@ -369,7 +374,7 @@ fn switches(page: &mut Client) {
     let here = display(&messages(page)[before..], "Painter");
     assert_eq!(here["num"], SQUARE);
 
-    // Asking again brings all three, even when nothing has changed.
+    // Asking again brings all four, even when nothing has changed.
     for request in ["Core.Supports.Set", "Core.Supports.Add"] {
         let start = page.gmcp.len();
         page.send_raw(&encode_gmcp(request.as_bytes()));

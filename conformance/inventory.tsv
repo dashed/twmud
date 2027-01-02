@@ -853,6 +853,7 @@ client	no echo for passwords	-	nanny	-	-	-	-	interpreter.c: echo_off	rust	storie
 client	GMCP offer	-	gmcp_offer	-	-	-	-	comm.c	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::deaths_are_the_same	-
 client	GMCP Room.Info	-	gmcp_update	-	-	-	-	gmcp.c: "Room.Info"	rust	gmcp::a_slow_client_gets_every_message_whole_and_the_newest_last stories::procedures_do_the_same	-
 client	GMCP Char.Vitals	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Vitals"	rust	stories::procedures_do_the_same	-
+client	GMCP Char.Appearance	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Appearance"	rust	stories::deaths_are_the_same	-
 client	GMCP Char.Name	-	gmcp_update	-	-	-	-	gmcp.c: "Char.Name"	rust	gmcp::a_client_that_reads_nothing_is_dropped_and_holds_up_nobody stories::procedures_do_the_same	-
 client	GMCP Char.Died	-	gmcp_died	-	-	-	-	gmcp.c: "Char.Died"	rust	stories::deaths_are_the_same	-
 client	lost connection	-	close_socket	-	-	-	-	comm.c	rust	login::logins_conform stories::comings_and_goings_are_the_same session::logins_go_the_same_way session::what_waits_is_lost_when_a_connection_ends	-

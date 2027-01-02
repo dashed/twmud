@@ -4,7 +4,7 @@
 use crate::calendar::{Clock, Played, Span, UnixTime};
 use crate::class::{Class, Levels};
 use crate::commands::whole;
-use crate::effects::race;
+use crate::effects::{Effects, race};
 use crate::fame::{Merits, lost_by_absence};
 use crate::save::LongText;
 use crate::sight::View;
@@ -65,32 +65,55 @@ pub fn affects(game: &mut impl Connections, who: CharacterId) {
     affects_for(game, who, who);
 }
 
-pub(crate) fn affects_for(game: &mut impl Connections, who: CharacterId, reader: CharacterId) {
-    let world = game.world();
-    let (Some(flags), Some(they)) = (world.flags_of(who), world.character(who)) else {
-        return;
-    };
-    let mut pieces = Pieces::default();
+/// The same flag words and active spell list for `affects` and the player's
+/// own display. A single spell can change several things in succession.
+pub(crate) struct Affects<'a> {
+    pub words: String,
+    effects: &'a Effects,
+}
+
+impl Affects<'_> {
+    fn listed(&self) -> impl Iterator<Item = i16> {
+        let mut before = 0;
+        self.effects.list().iter().filter_map(move |(_, effect)| {
+            let previous = std::mem::replace(&mut before, effect.of);
+            (previous != effect.of).then_some(effect.of)
+        })
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = String> {
+        self.listed().map(|number| Skill::name_of(number.into()))
+    }
+}
+
+pub(crate) fn affecting(view: &impl View, who: CharacterId) -> Option<Affects<'_>> {
+    let world = view.world();
+    let flags = world.flags_of(who)?;
     let sets = [
         (flags.affected.bits() != 0).then(|| flags.affected.names()),
         (flags.more.bits() != 0).then(|| flags.more.names()),
     ];
-    let names: String = sets.into_iter().flatten().collect();
-    if !names.is_empty() {
+    Some(Affects {
+        words: sets.into_iter().flatten().collect(),
+        effects: world.character(who)?.causes().effects(),
+    })
+}
+
+pub(crate) fn affects_for(game: &mut impl Connections, who: CharacterId, reader: CharacterId) {
+    let Some(summary) = affecting(game, who) else {
+        return;
+    };
+    let mut pieces = Pieces::default();
+    if !summary.words.is_empty() {
         pieces.colored("\n\r$CgAffects Summary:\n\r----------------\n\r");
-        pieces.colored(names + "\n\r\n\r");
+        pieces.colored(format!("{}\n\r\n\r", summary.words));
     }
-    let effects = they.causes().effects().list();
-    pieces.colored(match effects.is_empty() {
+    pieces.colored(match summary.effects.list().is_empty() {
         true => "$CGYou have nothing affecting you at this time.$CN\n\r",
         false => "\n\r$CRAffecting Spells/Skills:\n\r------------------------$CN\n\r",
     });
-    let mut before = 0;
-    for (_, effect) in effects {
-        if effect.of != before {
-            pieces.plain(name_of_effect(effect.of));
-            before = effect.of;
-        }
+    for of in summary.listed() {
+        pieces.plain(name_of_effect(of));
     }
     pieces.tell(game, reader);
 }

@@ -2,18 +2,19 @@
 
 use super::{Eyes, MOST_KINDS, items, sees_auras};
 use crate::class::Class;
+use crate::commands::Command;
 use crate::effects::change::Flags;
 use crate::effects::lasting::Hands;
 use crate::random::Random;
-use crate::sight::{can_see, can_see_item, is_player};
+use crate::sight::{View, can_see, can_see_item, is_player};
 use crate::skills::Skill;
 use crate::skills::shifter::PLATED;
 use crate::slot::Slot;
 use crate::tag::is_it;
-use crate::telling::{Act, Attention, Line, Phrase, Telling, To, name, reported};
+use crate::telling::{Act, Attention, Connections, Line, Phrase, Telling, To, name, reported};
 use crate::world::code::Coded;
 use crate::world::flags::{AffectFlags, MoreAffectFlags, PlayerFlags};
-use crate::world::live::{Character, CharacterId, Kind, Place, RoomId};
+use crate::world::live::{Character, CharacterId, ItemId, Kind, Place, RoomId};
 use crate::world::trust::HIGHEST_LEVEL;
 use rules::position::Position;
 
@@ -437,45 +438,96 @@ fn place(slot: Slot) -> &'static str {
     }
 }
 
-/// `show_equiped`. Of what they do not see on somebody else they read nothing.
-pub(super) fn equipment(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
-    let Some(is) = game.world().character(other) else {
-        return;
-    };
+/// An unseen item is distinct from an empty slot. Formed hands and
+/// plating take precedence over whatever is in those slots.
+enum Worn {
+    Unseen,
+    Formed(&'static str),
+    Visible(ItemId),
+}
+
+fn as_worn(
+    view: &impl View,
+    who: CharacterId,
+    other: CharacterId,
+) -> Option<[(Slot, Option<Worn>); Slot::ALL.len()]> {
+    let is = view.world().character(other)?;
     let (hands, plated) = (is.causes().hands(), is_under(is, Skill::Plate));
-    let mut found = false;
-    for slot in Slot::ALL {
-        let place = format!("[{:2}] {}", slot.number(), place(slot));
-        let place = place.as_bytes();
-        if slot == Slot::Wielded
+    Some(Slot::ALL.map(|slot| {
+        let worn = if slot == Slot::Wielded
             && let Some(hands) = hands
         {
-            found = true;
-            game.tell(who, place);
-            game.tell(
-                who,
-                match hands {
-                    Hands::Lances => "shapeshifter formed lances\n\r",
-                    Hands::Blades => "shapeshifter formed blades\n\r",
-                    Hands::Claws => "shapeshifter formed claws\n\r",
-                    Hands::Hammers => "shapeshifter formed hammers\n\r",
-                },
-            );
+            Worn::Formed(match hands {
+                Hands::Lances => "shapeshifter formed lances",
+                Hands::Blades => "shapeshifter formed blades",
+                Hands::Claws => "shapeshifter formed claws",
+                Hands::Hammers => "shapeshifter formed hammers",
+            })
         } else if plated && PLATED.contains(&slot) {
-            found = true;
-            game.tell(who, place);
-            game.tell(who, "shapeshifter formed armor plating\n\r");
-        } else if let Some(item) = game.world().worn(other, slot) {
-            found = true;
-            if can_see_item(game, who, item) {
-                game.tell(who, place);
-                items::show(game, who, item, items::Words::Name);
-            } else if who == other {
-                game.tell(who, place);
-                game.tell(who, "Something\n\r");
+            Worn::Formed("shapeshifter formed armor plating")
+        } else if let Some(item) = view.world().worn(other, slot) {
+            if can_see_item(view, who, item) {
+                Worn::Visible(item)
+            } else {
+                Worn::Unseen
             }
         } else {
+            return (slot, None);
+        };
+        (slot, Some(worn))
+    }))
+}
+
+/// The equipment report for this body alone. No item identity or
+/// description can leave here for a slot shown as "Something".
+pub(crate) fn outfit(
+    view: &impl Connections,
+    who: CharacterId,
+) -> Option<impl Iterator<Item = (Slot, Option<&[u8]>)>> {
+    let world = view.world();
+    world.room_of(who)?;
+    let pose = reported(view, who)?.position.known();
+    let paralysed = world.flags_of(who)?.affected.has(AffectFlags::PARALYSIS);
+    Command::find(b"equipment")?
+        .needs()
+        .posture(pose, paralysed)
+        .ok()?;
+    Some(
+        as_worn(view, who, who)?
+            .into_iter()
+            .filter_map(move |(slot, worn)| {
+                let name = match worn? {
+                    Worn::Unseen => None,
+                    Worn::Formed(text) => Some(text.as_bytes()),
+                    Worn::Visible(id) => Some(world.item(id)?.short_description.as_bytes()),
+                };
+                Some((slot, name))
+            }),
+    )
+}
+
+/// `show_equiped`. Of what they do not see on somebody else they read nothing.
+pub(super) fn equipment(game: &mut impl Eyes, who: CharacterId, other: CharacterId) {
+    let Some(wearing) = as_worn(game, who, other) else {
+        return;
+    };
+    let mut found = false;
+    for (slot, worn) in wearing {
+        let place = format!("[{:2}] {}", slot.number(), place(slot));
+        let place = place.as_bytes();
+        let Some(worn) = worn else {
             game.tell(who, &[place, b" Nothing\n\r"].concat());
+            continue;
+        };
+        found = true;
+        if matches!(worn, Worn::Unseen) && who != other {
+            continue;
+        }
+        game.tell(who, place);
+        match worn {
+            Worn::Visible(id) => items::show(game, who, id, items::Words::Name),
+            Worn::Formed(name) => game.tell(who, format!("{name}\n\r").as_bytes()),
+            Worn::Unseen => game.tell(who, "Something\n\r"),
         }
     }
     if !found {
