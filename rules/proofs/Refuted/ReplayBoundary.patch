@@ -1,0 +1,11 @@
+--- a/src/web.rs
++++ b/src/web.rs
+@@ -131,7 +131,7 @@
+         return None;
+     }
+     let before = latest - retained;
+-    if cursor < before || cursor > latest {
++    if cursor <= before || cursor > latest {
+         return None;
+     }
+     Some(cursor - before)

@@ -16,6 +16,7 @@ export function roomPlan(room, sky) {
 }
 
 const turn = Math.PI / 2;
+const tau = 2 * Math.PI;
 const iron = 0x494654,
   wood = 0x895033,
   oak = 0xbf8352,
@@ -27,6 +28,8 @@ const red = 0xbc3b2e,
   pine = 0x286453,
   leaf = 0x699e4f;
 const fire = [1.32, 0.53, 0.13];
+const stairs = [1.38, 0, -1.45];
+const hatch = [-1.3, 0, 1.41];
 const water = new Set(['river', 'water']);
 const rooms = new Set(['inside', 'ruins']);
 const skylands = new Set(['air', 'sky']);
@@ -79,7 +82,34 @@ function dice(seed) {
   };
 }
 
-function plinth(m, paint) {
+// Sample one travelling swell at the position of each reflection or
+// mooring. Motion never consumes the dice used to lay out the room.
+const swell = (x, z, t) => 1.8 * t + 1.3 * x + 2.1 * z;
+const breeze = (x, z, t) => 0.7 * Math.sin(1.43 * t - x - z * 0.4) + 0.3 * Math.sin(2.32 * t - x * 0.62);
+
+// A short flight in the object's own frame. Start and finish at a point
+// so the return trip is invisible. The still shows the object at rest.
+function drift(m, centre, period, phase, fly, draw) {
+  const pose = t => {
+    const u = (t / period + phase) % 1;
+    const size = Math.min(1, 6 * u, 6 * (1 - u));
+    return { ...fly(u), sx: size, sy: size, sz: size };
+  };
+  m.at(...centre, 0, () => m.joint([0, 0, 0], pose, draw));
+}
+
+function glint(m, x, y, z, width) {
+  const ripple = t => {
+    const phase = swell(x, z, t);
+    return { z: 0.08 * Math.cos(phase), sx: 0.66 + 0.34 * Math.sin(phase) };
+  };
+  m.joint([x, y, z], ripple, () => {
+    const end = width / 2;
+    m.quad([x - end, y, z], [x, y + 0.018, z + 0.043], [x + end, y, z], [x, y + 0.018, z - 0.043], 0x9be1e6);
+  });
+}
+
+function plinth(m, paint, top) {
   const rim = (r, h) => {
     const q = r - 0.85;
     return [
@@ -96,7 +126,7 @@ function plinth(m, paint) {
   m.solid(rim(3.77, -0.83), rim(4.09, -0.56), 0x56372e);
   m.solid(rim(4.1, -0.56), rim(4.1, -0.48), brass);
   m.solid(rim(4.1, -0.48), rim(4.03, -0.1), 0x845133);
-  m.solid(rim(4.03, -0.1), rim(4, 0), paint);
+  m.solid(rim(4.03, -0.1), rim(4, top), paint);
   for (let i = 0; i < 4; i++)
     m.at(0, 0, 0, i * turn, () => {
       for (const x of [-2.93, 2.93]) m.stone(x, -0.29, -4.06, 0.12, 0.12, 0.08, brass, 5);
@@ -109,16 +139,21 @@ function floor(m, plan, random, snow) {
   const { land, exits, seed } = plan;
   const sea = water.has(land);
   const amplitude = { forest: 0.33, hills: 1.05, mountain: 0.92, desert: 0.54, cave: 0.35, field: 0.3 }[land] ?? 0;
+  // Keep the surrounding half-unit terrain vertices level too. A raised
+  // corner can otherwise bury a hatch or the first steps in a hillside.
+  const landings = [exits[4] && stairs, exits[5] && hatch].filter(Boolean);
+  const landing = (x, z) => landings.some(([u, , v]) => Math.abs(x - u) < 0.95 && Math.abs(z - v) < 1.1);
   const distance = (x, z) =>
     Math.min(Math.hypot(x, z), exits[z < 0 ? 0 : 2] ? Math.abs(x) : 9, exits[x < 0 ? 3 : 1] ? Math.abs(z) : 9);
   const height = (x, z) => {
+    if (landing(x, z)) return 0;
     const edge = Math.min(4 - Math.abs(x), 4 - Math.abs(z));
     const rise = Math.max(0, Math.min(1, (distance(x, z) - 0.58) * 0.74, edge * 1.6));
     return amplitude * rise * (0.66 + 0.22 * Math.sin(seed + x * 1.8) + 0.22 * Math.cos(seed + z * 1.44));
   };
   const top = ground[land];
-  plinth(m, tint(top, 0.78));
   const paved = rooms.has(land) || land === 'city';
+  plinth(m, tint(top, 0.78), paved ? 0.032 : 0);
   const columns = 16,
     rows = land === 'inside' ? 6 : 16;
   for (let i = 0; i < columns; i++)
@@ -129,7 +164,10 @@ function floor(m, plan, random, snow) {
         z = (j + 0.5) * d - 4;
       if (paved) {
         if (Math.abs(x) + Math.abs(z) > 7.1) continue;
-        m.box(x, 0, z, w - 0.018, 0.038, d - 0.018, tint(top, 0.89 + random() * 0.21));
+        // The plinth supplies the grout. Only the top of each inlaid tile
+        // is exposed, saving ten triangles per tile in the busiest rooms.
+        const corner = (dx, dz) => [x + dx * (w / 2 - 0.009), 0.038, z + dz * (d / 2 - 0.009)];
+        m.quad(corner(-1, -1), corner(-1, 1), corner(1, 1), corner(1, -1), tint(top, 0.89 + random() * 0.21));
       } else {
         const corner = (x, z) => {
           const trim = Math.max(0, (Math.abs(x) + Math.abs(z) - 7.15) / 2);
@@ -152,29 +190,53 @@ function floor(m, plan, random, snow) {
       const x = random() * 7.4 - 3.7,
         z = random() * 7.4 - 3.7;
       if (Math.abs(x) + Math.abs(z) > 6.7 || distance(x, z) < 0.87) continue;
+      const size = random(); // Keep later scenery in place even if we omit this tuft.
+      if (landing(x, z)) continue;
       const y = height(x, z) + 0.025;
-      if (sea) m.box(x, y, z, 0.12 + random() * 0.43, 0.018, 0.04, 0x9be1e6);
+      if (sea) glint(m, x, y, z, 0.12 + size * 0.43);
       else if (land === 'forest' || land === 'hills' || land === 'field') {
-        m.round(x, y, z, 0.08, 0.006, 0.18 + random() * 0.15, leaf, 4);
-        if (i % 3 === 0) m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
-      } else m.stone(x, y, z, 0.08 + random() * 0.16, 0.09, 0.11, tint(top, 0.8), 5);
+        const h = 0.18 + size * 0.15;
+        const stem = () => m.round(x, y, z, 0.08, 0.006, h, leaf, 4);
+        if (i % 3) stem();
+        else
+          m.joint([x, y, z], t => ({ roll: -0.29 * breeze(x, z, t) }), () => {
+            stem();
+            m.stone(x, y + 0.19, z, 0.08, 0.075, 0.08, i % 2 ? 0xf0bc42 : chalk, 4);
+          });
+      } else m.stone(x, y, z, 0.08 + size * 0.16, 0.09, 0.11, tint(top, 0.8), 5);
     }
   return height;
 }
 
+// A flame leans from the wick. The light moves with it, so there is no
+// brightness switch to flicker when frames are skipped.
+function flame(m, wick, draw) {
+  const [x, y, z] = wick;
+  const phase = 2 * x + 3 * y + z;
+  const lick = t => {
+    const lean = 0.11 * Math.sin(3.6 * t + phase) + 0.06 * Math.sin(5.1 * t - phase);
+    return { roll: lean, pitch: 0.09 * Math.cos(2.4 * t + phase), sy: 1 + 0.087 * Math.sin(4.3 * t + phase) };
+  };
+  m.joint(wick, lick, draw);
+}
+
 function lantern(m, x, y, z) {
   m.round(x, y, z, 0.19, 0.2, 0.075, iron, 6);
-  m.round(x, y + 0.07, z, 0.145, 0.165, 0.34, -0xffcf67, 6);
+  flame(m, [x, y + 0.07, z], () => {
+    m.round(x, y + 0.07, z, 0.145, 0.125, 0.34, -0xffcf67, 6);
+    m.light(x, y + 0.23, z, 2.4, fire);
+  });
   m.round(x, y + 0.4, z, 0.24, 0.075, 0.17, iron, 6);
-  m.stone(x, y + 0.59, z, 0.065, 0.08, 0.065, brass);
-  m.light(x, y + 0.23, z, 2.4, fire);
+  m.stone(x, y + 0.59, z, 0.065, 0.08, 0.065, brass, 5);
 }
 
 function banner(m, x, z, colour) {
-  m.box(x, 0.85, z, 0.74, 1.28, 0.06, colour);
-  m.box(x, 0.94, z + 0.035, 0.72, 0.065, 0.025, brass);
   m.beam([x - 0.54, 2.13, z], [x + 0.54, 2.13, z], 0.046, brass);
-  m.round(x, 1.36, z + 0.041, 0.17, 0.01, 0.34, brass, 4);
+  m.joint([x, 2.13, z], t => ({ pitch: -0.086 * (1 + breeze(x, z, t)) }), () => {
+    m.box(x, 0.85, z, 0.74, 1.28, 0.06, colour);
+    m.box(x, 0.94, z + 0.035, 0.72, 0.065, 0.025, brass);
+    m.round(x, 1.36, z + 0.041, 0.17, 0.01, 0.34, brass, 4);
+  });
 }
 
 function wall(m, opening, random) {
@@ -245,16 +307,18 @@ function edges(m, plan, random) {
       for (const sign of [-1, 1]) m.beam([sign * 0.19, 0.13, -3.12], [0, 0.13, -3.35], 0.048, paint);
     });
   }
-  if (exits[4]) {
-    for (let i = 0; i < 6; i++) m.box(1.38, 0, -0.82 - i * 0.25, 0.86, 0.26 + i * 0.21, 0.255, slate, stone);
-    if (exits[4] === 'closed') m.box(1.38, 1.32, -2.1, 0.95, 0.1, 0.3, red);
-  }
-  if (exits[5]) {
-    m.box(-1.3, 0.05, 1.41, 1.09, 0.08, 1.12, slate, 0x211c29);
-    for (const x of [-1.77, -0.83]) m.box(x, 0.13, 1.41, 0.1, 0.09, 1.08, oak);
-    if (exits[5] === 'closed') m.box(-1.3, 0.13, 1.41, 0.86, 0.11, 1.09, red);
-    else for (let i = 0; i < 3; i++) m.box(-1.3, 0.14, 1.21 + 0.27 * i, 0.88, 0.06, 0.09, oak);
-  }
+  if (exits[4])
+    m.at(...stairs, 0, () => {
+      for (let i = 0; i < 6; i++) m.box(0, 0, 0.63 - i * 0.25, 0.86, 0.26 + i * 0.21, 0.255, slate, stone);
+      if (exits[4] === 'closed') m.box(0, 1.32, -0.65, 0.95, 0.1, 0.3, red);
+    });
+  if (exits[5])
+    m.at(...hatch, 0, () => {
+      m.box(0, 0.05, 0, 1.09, 0.08, 1.12, slate, 0x211c29);
+      for (const x of [-0.47, 0.47]) m.box(x, 0.13, 0, 0.1, 0.09, 1.08, oak);
+      if (exits[5] === 'closed') m.box(0, 0.13, 0, 0.86, 0.11, 1.09, red);
+      else for (let i = 0; i < 3; i++) m.box(0, 0.14, -0.2 + 0.27 * i, 0.88, 0.06, 0.09, oak);
+    });
 }
 
 function tree(m, h, broad, snow) {
@@ -278,6 +342,19 @@ function tree(m, h, broad, snow) {
   }
 }
 
+function fallingLeaf(m, h, x) {
+  const tumble = u => ({
+    x: 0.74 * (u - 0.5) + 0.15 * Math.sin(2 * tau * u),
+    y: h * 0.68 * (0.5 - u),
+    z: 0.18 * Math.cos(2 * tau * u),
+    yaw: tau * u,
+    roll: 0.83 * Math.cos(2 * tau * u),
+  });
+  drift(m, [Math.sign(x) * 0.66, 0.46 * h, 0.18], 2.3 + h * 0.45, 4 + x + h, tumble, () => {
+    m.stone(0, 0, 0, 0.145, 0.041, 0.085, 0xffbd3c, 4);
+  });
+}
+
 function boulder(m, size, colour, cap) {
   m.round(0, -0.28, 0, size * 0.57, size * 0.16, size + 0.28, colour, 6);
   m.round(0, size * 0.72, 0, size * 0.29, 0.015, size * 0.62, cap, 6);
@@ -292,6 +369,10 @@ function crystals(m, h, colour) {
   ]) {
     m.round(x, -0.2, z, 0.19, 0.24, r * h + 0.2, colour, 5);
     m.round(x, r * h, z, 0.24, 0.01, 0.48, tint(colour, 1.35), 5);
+    const spiral = u => ({ x: 0.16 * Math.cos(tau * u), y: u - 0.5, z: 0.16 * Math.sin(tau * u) });
+    drift(m, [x, r * h + 0.74, z], 2.4 + r, h + x, spiral, () => {
+      m.round(0, -0.06, 0, 0.058, 0.006, 0.16, -0xcdffff, 4);
+    });
   }
   m.light(0, 0.75, 0.32, 2.25, [0.19, 0.51, 0.98]);
 }
@@ -319,7 +400,8 @@ function market(m) {
     const x = (i - 3) * 0.294,
       paint = i % 2 ? chalk : red;
     for (let j = 0; j < 3; j++) m.box(x, 1.92 - 0.145 * j, -0.5 + 0.44 * j, 0.295, 0.1, 0.45, paint);
-    m.box(x, 1.39, 0.6, 0.295, 0.24, 0.05, paint);
+    const flutter = t => ({ pitch: -0.25 * (1 + breeze(x * 2.5, 0, t * 1.36)) });
+    m.joint([x, 1.63, 0.6], flutter, () => m.box(x, 1.39, 0.6, 0.295, 0.24, 0.05, paint));
     m.stone(x * 0.86, 0.81, 0.38, 0.13, 0.12, 0.13, [leaf, 0xe27530, red][i % 3]);
   }
 }
@@ -355,11 +437,26 @@ function fountain(m) {
   m.round(0, 1.1, 0, 0.21, 0.52, 0.18, chalk, 12, 0x428fbe);
   m.round(0, 1.28, 0, 0.09, 0.15, 0.34, 0x77d6e5);
   m.stone(0, 1.63, 0, 0.16, 0.19, 0.17, 0xaff1ef);
+  // A bead accelerates down each jet, disappears into the foam and
+  // kicks up a smaller drop. Both paths end below the water line.
+  const jet = u => [0.72 * u, 1.58 + u * (0.92 - 2.04 * u), 0];
   for (let i = 0; i < 6; i++)
-    m.at(0, 0, 0, (i * Math.PI) / 3, () => {
-      m.beam([0, 1.58, 0], [0.48, 1.36, 0], 0.046, 0x8fe4ec);
-      m.beam([0.48, 1.36, 0], [0.72, 0.46, 0], 0.036, 0x7cd3ee);
-      m.stone(0.72, 0.49, 0, 0.1, 0.065, 0.12, 0xbbfcfb);
+    m.at(0, 0, 0, (i * tau) / 6, () => {
+      for (let j = 0; j < 4; j++)
+        m.beam(jet(j / 4), jet((j + 1) / 4), 0.046 - j * 0.004, j < 2 ? 0x8fe4ec : 0x7cd3ee, 4);
+      const progress = t => (t / (0.68 + i * 0.013) + i * 0.38) % 1;
+      const bead = jet(0.6);
+      const fall = t => {
+        const [x, y] = jet(progress(t));
+        return { x: x - bead[0], y: y - bead[1] };
+      };
+      m.joint(bead, fall, () => m.stone(...bead, 0.067, 0.087, 0.067, -0xcefbff, 4));
+      m.stone(0.72, 0.49, 0, 0.1, 0.065, 0.12, 0xbbfcfb, 4);
+      const splash = t => {
+        const u = Math.min(1, 1.32 * progress(t));
+        return { x: 0.08 * u, y: 1.18 * u * (1 - u) - 0.08, z: 0.14 * u };
+      };
+      m.joint(jet(1), splash, () => m.round(0.72, 0.44, 0, 0.053, 0.026, 0.1, -0xd6ffff, 4));
     });
 }
 
@@ -385,8 +482,10 @@ function shrine(m) {
   m.box(0, 2.28, 0, 2.15, 0.26, 0.69, chalk);
   m.box(0, 0.2, 0.21, 0.84, 0.63, 0.77, stone);
   m.round(0, 0.83, 0.21, 0.21, 0.39, 0.2, brass);
-  m.stone(0, 1.32, 0.21, 0.22, 0.36, 0.22, -0xffdf77);
-  m.light(0, 1.33, 0.21, 2.5, fire);
+  flame(m, [0, 1.02, 0.21], () => {
+    m.stone(0, 1.32, 0.21, 0.22, 0.36, 0.22, -0xffdf77);
+    m.light(0, 1.33, 0.21, 2.5, fire);
+  });
 }
 
 function portal(m) {
@@ -394,12 +493,18 @@ function portal(m) {
   m.round(0, 0.25, 0, 0.97, 0.92, 0.12, brass, 12);
   const arc = (i, r) => [r * Math.cos((i * Math.PI) / 10), 1.37 + r * Math.sin((i * Math.PI) / 10), 0];
   for (let i = 0; i < 20; i++) {
-    m.beam(arc(i, 1.03), arc(i + 1, 1.03), 0.17, i % 5 ? 0x8658a2 : brass, 7);
-    m.beam(arc(i, 0.84), arc(i + 1, 0.84), 0.056, -0x96edff);
-    if (i % 3 === 0) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8);
+    m.beam(arc(i, 1.03), arc(i + 1, 1.03), 0.17, i % 5 ? 0x8658a2 : brass);
+    m.beam(arc(i, 0.84), arc(i + 1, 0.84), 0.056, -0x96edff, 4);
   }
-  m.round(0, 1, 0, 0.005, 0.15, 0.37, -0xa8efff, 4);
-  m.round(0, 1.37, 0, 0.15, 0.005, 0.37, -0xf5ebff, 4);
+  const centre = [0, 1.37, 0];
+  const orbit = t => ({ roll: 0.61 * t, pitch: 0.37 * Math.sin(0.82 * t) });
+  m.joint(centre, orbit, () => {
+    for (let i = 0; i < 20; i += 3) m.stone(...arc(i, 0.59), 0.05, 0.07, 0.07, -0xf8dfe8, 4);
+  });
+  m.joint(centre, t => ({ y: 0.12 * Math.sin(1.7 * t), yaw: -0.96 * t }), () => {
+    m.round(0, 1, 0, 0.005, 0.15, 0.37, -0xa8efff, 4);
+    m.round(0, 1.37, 0, 0.15, 0.005, 0.37, -0xf5ebff, 4);
+  });
   m.light(0, 1.39, 0.23, 3.55, [0.39, 0.62, 1.53]);
 }
 
@@ -414,6 +519,13 @@ function cactus(m, h, coral) {
     const y = h * (0.39 + side * 0.1);
     m.beam([0, y, 0], [side * 0.38, y, 0], 0.116, colour, 6);
     branch(side * 0.38, y - 0.09, h * 0.33);
+    if (coral) {
+      const rise = u => ({ y: 1.62 * (u - 0.5), x: 0.13 * Math.sin(2 * tau * u), z: 0.08 * Math.cos(tau * u) });
+      drift(m, [0.38 * side, y + h * 0.33 + 0.87, 0.13], 2.8 + side * 0.39, y, rise, () => {
+        m.stone(0, 0, 0, 0.092, 0.1, 0.09, 0x9fe5ee, 5);
+        m.stone(0.034, 0.057, 0.044, 0.033, 0.032, 0.034, -0xe9ffff, 4);
+      });
+    }
   }
   m.stone(0, h + 0.17, 0, 0.08, 0.07, 0.1, coral ? chalk : red);
 }
@@ -459,7 +571,7 @@ function scene(m, plan, random, height, snow) {
   const { land, feature } = plan;
   // Dressing stays in the corners. The open cross, the steps to the
   // north-east and the hatch to the south-west belong to the exits.
-  const at = (x, z, turn, build) => m.at(x, height(x, z), z, turn, build);
+  const at = (x, z, turn, build) => m.at(x, height(x, z), z, turn, () => build(x, z));
   const back = build => at(-2.01, -2.14, -0.38, build);
   const right = build => at(2.62, -2.12, 0.32, build);
   const left = build => at(-2.71, 1.89, -0.78, build);
@@ -503,32 +615,60 @@ function scene(m, plan, random, height, snow) {
         const x = (random() - 0.5) * 7.1,
           z = (random() - 0.5) * 7.1;
         if (Math.abs(x) < 0.89 || Math.abs(z) < 0.89) continue;
-        m.stone(x, 0.39 + random() * 2.9, z, 0.035, 0.076, 0.036, -0xffe6a1, 4);
+        const star = [x, 0.39 + random() * 2.9, z];
+        const float = t => ({ x: 0.06 * Math.cos(t + x), y: 0.13 * Math.sin(0.94 * t + z) });
+        m.joint(star, float, () => m.stone(...star, 0.035, 0.076, 0.036, -0xffe6a1, 4));
       }
     } else front(rocks);
   } else if (water.has(land)) {
-    if (!landmark) back(() => boat(m));
-    right(() => reeds(m));
+    if (!landmark)
+      back((x, z) => {
+        const rock = t => {
+          const phase = swell(x, z, t);
+          // The keel stays in the water. Pitch follows the slope of a wave.
+          return {
+            y: 0.065 * (Math.sin(phase) - 1),
+            pitch: 0.056 * Math.cos(phase),
+            roll: 0.074 * Math.sin(1.3 * t),
+          };
+        };
+        m.joint([0, 0, 0], rock, () => boat(m));
+      });
+    const bank = (x, z) => m.joint([0, 0, 0], t => ({ roll: 0.093 * Math.sin(swell(x, z, t)) }), () => reeds(m));
+    right(bank);
     left(rocks);
-    front(() => reeds(m));
+    front(bank);
   } else if (land === 'desert' || land === 'underwater') {
     const coral = land === 'underwater';
     if (!landmark) back(() => boulder(m, 1.88, coral ? slate : 0xbf6939, coral ? 0x6bb2a0 : 0xffc972));
     right(() => cactus(m, 1.86, coral));
     left(() => cactus(m, 1.27, coral));
-    front(rocks);
+    front(() => {
+      rocks();
+      if (coral) return;
+      // Sand lifts over the rocks, then settles on the sheltered side.
+      const gust = u => ({ x: 2.1 * (u - 0.5), y: 1.9 * u * (1 - u) - 0.41, z: 0.08 * Math.sin(tau * u) });
+      for (let i = 0; i < 5; i++)
+        drift(m, [0, 0.6 + i * 0.055, i * 0.21 - 0.42], 2.7 + i * 0.14, 0.36 * i, gust, () => {
+          m.stone(0, 0, 0, 0.15, 0.038, 0.058, 0xffdb94, 4);
+        });
+    });
   } else {
     const high = land === 'mountain';
     const wooded = land === 'forest';
-    const grove = () => tree(m, 2.35 + random() * 0.79, !high && random() < 0.53, snow);
-    if (!landmark) back(() => (high ? boulder(m, 2.61, slate, chalk) : grove()));
-    right(() => (high || land === 'hills' ? boulder(m, 1.59, stone, high || snow ? chalk : slate) : grove()));
-    left(() => (wooded || high ? grove() : fence(m)));
+    const plant = (x, z, h, broad) => {
+      const sway = t => ({ roll: -0.051 * breeze(x, z, t), pitch: 0.018 * breeze(z, x, t) });
+      m.joint([0, 0, 0], sway, () => tree(m, h, broad, snow));
+      if (!snow && (broad || (wooded && h > 2))) fallingLeaf(m, h, x);
+    };
+    const grove = (x, z) => plant(x, z, 2.35 + random() * 0.79, !high && random() < 0.53);
+    if (!landmark) back(high ? () => boulder(m, 2.61, slate, chalk) : grove);
+    right(high || land === 'hills' ? () => boulder(m, 1.59, stone, high || snow ? chalk : slate) : grove);
+    left(wooded || high ? grove : () => fence(m));
     front(rocks);
     if (wooded) {
-      at(3, -1.05, 0, () => tree(m, 1.79, false, snow));
-      at(-2.89, -1.21, 0, () => tree(m, 1.68, false, snow));
-      at(1.34, 2.83, 0, () => tree(m, 1.17, false, snow));
+      for (const [x, z, h] of [[3, -1.05, 1.79], [-2.89, -1.21, 1.68], [1.34, 2.83, 1.17]])
+        at(x, z, 0, () => plant(x, z, h, false));
     }
   }
 }

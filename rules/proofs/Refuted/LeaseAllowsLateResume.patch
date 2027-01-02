@@ -1,0 +1,11 @@
+--- a/src/web.rs
++++ b/src/web.rs
+@@ -197,7 +197,7 @@
+         match *self {
+             Self::Detached { turn, since } => {
+                 let elapsed = if now >= since { now - since } else { 0 };
+-                if elapsed >= grace {
++                if elapsed > grace {
+                     *self = Self::Finished { last: turn };
+                     true
+                 } else {

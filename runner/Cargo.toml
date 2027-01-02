@@ -21,11 +21,11 @@ libc = "0.2"
 # parser of the browser's requests that tungstenite's handshake uses as well.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 httparse = "1"
+# One JSON payload per Server-Sent Event, with control characters escaped.
+serde_json = "1"
 # Only the load commands that declare how a Mac server records a game.
 object = { version = "0.39.1", default-features = false, features = ["read_core", "macho", "std", "unaligned"] }
 
 [dev-dependencies]
 # The same list of world files for generated players as for the game.
 server = { path = "../server" }
-# tests/gmcp.rs: the JSON of GMCP messages.
-serde_json = "1"

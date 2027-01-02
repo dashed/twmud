@@ -323,6 +323,9 @@
           <svg class="back" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
           <span>3D</span>
         </button>
+        <button type="button" class="map-button motion-toggle float" aria-label="Pause animations" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+        </button>
         <div class="zoom float">
           <button type="button" class="map-button" id="zoom-out" aria-label="Zoom out" title="Zoom out">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
@@ -356,6 +359,7 @@
         </button>
       </div>
       <label id="floor-setting">Show adjacent levels<input type="checkbox" role="switch" id="floors"></label>
+      <label><span id="animations-label">Animations</span><input type="checkbox" role="switch" id="animations" autocomplete="off"></label>
       <label>Inspect a room<select id="map-room"></select></label>
       <details class="key">
         <summary>Map key</summary>
@@ -400,6 +404,9 @@
   <dialog class="sheet character" id="character" aria-labelledby="character-name" closedby="any">
     <div class="sheet-title">
       <h3 id="character-name"></h3>
+      <button type="button" class="map-button motion-toggle" aria-label="Pause animations" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+      </button>
       <button type="button" class="map-button" id="character-close" aria-label="Close character" autofocus>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
       </button>

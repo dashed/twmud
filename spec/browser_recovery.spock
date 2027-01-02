@@ -1,0 +1,290 @@
+// The page in runner/web/stream.js. One break between two game reports,
+// two different input lines, and at most one outstanding POST per turn.
+// The browser may still deliver its reply after the next turn has opened.
+// Only wire requests, tab storage and public events are observed.
+//
+// The retry delay and failed attachments are abstracted into a deadline.
+// Time must advance on an interrupted page. A cached page can stay frozen.
+//
+// Driven in neither server: `walk::the_page_recovers_without_repeating_input`
+// drives runner/web/stream.js through runner/tests/browser-recovery-driver.mjs.
+type Phase =
+    | Live
+    | Waiting
+    | Cached
+    | Resumed
+    | Ended
+
+type Claim =
+    | Mine
+    | Another
+    | Vacant
+
+type Line =
+    | First
+    | Second
+
+type Report =
+    | Before
+    | After
+
+const RESEND: Bool;
+const OLD_CAN_CLOSE: Bool;
+
+struct Recovery {
+    phase: Phase,
+    claim: Claim,
+    retried: Bool,
+    reports: Seq<Report>,
+    typed: Nat,
+    posts: Seq<Line>,
+    pending: Bool,
+    late: Bool,
+    warned: Bool,
+}
+
+impl Recovery {
+    action init() -> Recovery {
+        Recovery {
+            phase: Live,
+            claim: Mine,
+            retried: false,
+            reports: [Before],
+            typed: 0,
+            posts: [],
+            pending: false,
+            late: false,
+            warned: false,
+        }
+    }
+
+    fn online(self) -> Bool {
+        self.phase in {Live, Resumed}
+    }
+
+    action send(self) -> Recovery {
+        require self.online() && self.typed < 2;
+        let line = if self.typed == 0 { First } else { Second };
+        Self {
+            ..self,
+            typed: self.typed + 1,
+            posts: if self.pending { self.posts } else { self.posts ++ [line] },
+            pending: true,
+        }
+    }
+
+    action acknowledge(self) -> Recovery {
+        require self.pending;
+        let queued = self.typed == 2 && self.posts == [First];
+        Self {
+            ..self,
+            posts: if queued { [First, Second] } else { self.posts },
+            pending: queued,
+        }
+    }
+
+    action interrupt(self, cached: Bool) -> Recovery {
+        require self.phase == Live;
+        Self {
+            ..self,
+            phase: if cached { Cached } else { Waiting },
+            pending: false,
+            late: self.pending,
+            warned: self.pending,
+        }
+    }
+
+    action offline_input(self) -> Recovery {
+        require !self.online();
+        self
+    }
+
+    fn back(self) -> Recovery {
+        let resend = RESEND && self.warned;
+        Self {
+            ..self,
+            phase: Resumed,
+            retried: true,
+            reports: [Before, After],
+            posts:
+                if resend { self.posts ++ [self.posts[self.posts.len() - 1]] } else { self.posts },
+            pending: resend,
+        }
+    }
+
+    action reconnect(self) -> Recovery {
+        require self.phase == Waiting;
+        self.back()
+    }
+
+    action restore(self, replaced: Bool) -> Recovery {
+        require self.phase == Cached;
+        if replaced {
+            Self {
+                ..self,
+                phase: Ended,
+                claim: Another,
+            }
+        } else {
+            self.back()
+        }
+    }
+
+    action deadline(self) -> Recovery {
+        require self.phase == Waiting;
+        Self {
+            ..self,
+            phase: Ended,
+            claim: Vacant,
+            retried: true,
+        }
+    }
+
+    action late_success(self) -> Recovery {
+        require self.late;
+        Self {
+            ..self,
+            late: false,
+        }
+    }
+
+    // A 409 for the earlier turn arrives during a newer command.
+    action late_conflict(self) -> Recovery {
+        require self.late && self.pending;
+        Self {
+            ..self,
+            late: false,
+            phase: if OLD_CAN_CLOSE { Ended } else { self.phase },
+            claim: if OLD_CAN_CLOSE { Vacant } else { self.claim },
+            pending: !OLD_CAN_CLOSE,
+        }
+    }
+
+    action next(self) -> Recovery {
+        any {
+            self.send(),
+            self.acknowledge(),
+            any cached: Bool { self.interrupt(cached), },
+            self.offline_input(),
+            self.reconnect(),
+            any replaced: Bool { self.restore(replaced), },
+            self.deadline(),
+            self.late_success(),
+            self.late_conflict(),
+        }
+    }
+
+    fn no_repetition(self) -> Bool {
+        self.posts in {[], [First], [First, Second]} && self.reports in {[Before], [Before, After]}
+    }
+
+    fn keeps_another_claim(self) -> Bool {
+        self.claim == Another ==> self.phase == Ended && !self.retried
+    }
+
+    fn sends_only_while_online(self, next: Recovery) -> Bool {
+        self.posts != next.posts
+        ==> self.online()
+        && next.online()
+        && next.pending
+        && (next.typed > self.typed || (self.pending && self.typed == 2 && self.posts == [First]))
+    }
+
+    fn loss_is_visible(self, next: Recovery) -> Bool {
+        self.online() && !next.online() ==> !next.pending && next.warned == self.pending
+    }
+
+    fn old_replies_do_nothing(self, next: Recovery) -> Bool {
+        self.late
+        && !next.late
+        ==> next == Self {
+            ..self,
+            late: false,
+        }
+    }
+
+    fn resumes_or_ends() -> Temporal {
+        leads_to(
+            fn(s: Recovery) {
+                s.phase == Waiting
+            },
+            fn(s: Recovery) {
+                s.phase in {Resumed, Ended}
+            },
+        )
+    }
+}
+
+model browser_recovery {
+    const RESEND = false;
+    const OLD_CAN_CLOSE = false;
+    init = Recovery::init;
+    next = Recovery::next;
+    invariants = [
+        Recovery::no_repetition,
+        Recovery::keeps_another_claim,
+    ];
+    step_properties = [
+        Recovery::old_replies_do_nothing,
+        Recovery::sends_only_while_online,
+        Recovery::loss_is_visible,
+    ];
+    properties = [Recovery::resumes_or_ends];
+    fairness = [weakly_fair(fn(s: Recovery) { s.deadline() })];
+    deadlock = false;
+}
+
+model bug_repeats_a_command {
+    ..browser_recovery;
+    const RESEND = true;
+    fairness = [];
+    properties = [];
+    expect = invariant(Recovery::no_repetition);
+}
+
+model bug_old_conflict_closes_new_turn {
+    ..browser_recovery;
+    const OLD_CAN_CLOSE = true;
+    fairness = [];
+    properties = [];
+    expect = step_property(Recovery::old_replies_do_nothing);
+}
+
+model bug_retry_clock_never_runs {
+    ..browser_recovery;
+    fairness = [];
+    expect = property(Recovery::resumes_or_ends);
+}
+
+test page_recovers {
+    model = browser_recovery;
+    mode = drive;
+    runtime = node;
+    entry = "runner/tests/browser-recovery-driver.mjs";
+    seeds = 256;
+    steps = 10;
+}
+
+test page_repeats_a_command {
+    ..page_recovers;
+    args = ["--resend"];
+    expect = diverges;
+}
+
+test page_replays_a_report {
+    ..page_recovers;
+    args = ["--forget-cursor"];
+    expect = diverges;
+}
+
+test page_replaces_another_claim {
+    ..page_recovers;
+    args = ["--overwrite-tab"];
+    expect = diverges;
+}
+
+test page_confuses_the_two_replies {
+    ..page_recovers;
+    args = ["--misroute-conflict"];
+    expect = diverges;
+}

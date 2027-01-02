@@ -1,0 +1,228 @@
+// One canvas in runner/web/motion.js. The renderer asks to run again for
+// a moving scene. An immediate redraw can supersede a timer. The browser
+// may still deliver an earlier callback, even after reusing its handle.
+// The clock's units, frame cost and pacing are checked in page.test.mjs.
+//
+// Driven in neither server: `walk::only_live_scenes_animate` drives the
+// browser scheduler and observes jobs and paint calls on a manual clock.
+type Scene =
+    Empty
+    | Static
+    | Moving
+
+type Pending =
+    Idle
+    | Frame
+    | Timer
+
+type Draw =
+    Silent
+    | Still
+    | Timed
+
+const CANCEL: Bool;
+const REDUCE: Bool;
+const GUARD: Bool;
+
+struct Motion {
+    scene: Scene,
+    visible: Bool,
+    enabled: Bool,
+    pending: Pending,
+    drew: Draw,
+}
+
+impl Motion {
+    action init() -> Motion {
+        Motion { scene: Empty, visible: true, enabled: false, pending: Idle, drew: Silent }
+    }
+
+    action show(self, moving: Bool) -> Motion {
+        Self {
+            ..self,
+            scene: if moving { Moving } else { Static },
+            pending: if self.visible { Frame } else { Idle },
+            drew: Silent,
+        }
+    }
+
+    action redraw(self) -> Motion {
+        Self {
+            ..self,
+            pending: if self.visible && self.scene != Empty { Frame } else { Idle },
+            drew: Silent,
+        }
+    }
+
+    action clear(self) -> Motion {
+        Self {
+            ..self,
+            scene: Empty,
+            pending: if CANCEL { Idle } else { self.pending },
+            drew: Silent,
+        }
+    }
+
+    action setting(self, visible: Bool, enabled: Bool) -> Motion {
+        let changed = self.visible != visible || self.enabled != enabled;
+        Motion {
+            scene: self.scene,
+            visible,
+            enabled,
+            pending:
+                if !visible || self.scene == Empty {
+                    Idle
+                } else if changed {
+                    Frame
+                } else {
+                    self.pending
+                },
+            drew: Silent,
+        }
+    }
+
+    action wake(self) -> Motion {
+        require self.pending == Timer;
+        Self {
+            ..self,
+            pending: Frame,
+            drew: Silent,
+        }
+    }
+
+    action paint(self) -> Motion {
+        require self.pending == Frame;
+        let again = self.scene == Moving && (self.enabled || !REDUCE);
+        Self {
+            ..self,
+            pending: if again { Timer } else { Idle },
+            drew: if self.enabled { Timed } else { Still },
+        }
+    }
+
+    // A renderer can replace or clear its scene during the paint. The old
+    // scene's answer can no longer decide what happens next.
+    action interrupt(self, replace: Bool) -> Motion {
+        require self.pending == Frame;
+        Self {
+            ..self,
+            scene: if replace { Moving } else { Empty },
+            pending: if replace { Frame } else { Idle },
+            drew: if self.enabled { Timed } else { Still },
+        }
+    }
+
+    action late(self) -> Motion {
+        Self {
+            ..self,
+            drew: if GUARD { Silent } else { Timed },
+        }
+    }
+
+    action next(self) -> Motion {
+        any {
+            any yes: Bool {
+                self.show(yes),
+                self.interrupt(yes),
+                any enabled: Bool { self.setting(yes, enabled), },
+            },
+            self.redraw(),
+            self.clear(),
+            self.wake(),
+            self.paint(),
+            self.late(),
+        }
+    }
+
+    fn work_belongs_to_a_visible_scene(self) -> Bool {
+        self.pending == Idle || (self.scene != Empty && self.visible)
+    }
+
+    fn only_motion_repeats(self) -> Bool {
+        self.pending == Timer ==> self.scene == Moving && self.enabled
+    }
+
+    fn only_a_current_frame_draws(self, after: Motion) -> Bool {
+        after.drew == Silent || (self.pending == Frame && self.enabled == (after.drew == Timed))
+    }
+
+    fn paints_or_cancels() -> Temporal {
+        leads_to(
+            fn(s: Motion) {
+                s.pending != Idle
+            },
+            fn(s: Motion) {
+                s.drew != Silent || s.pending == Idle
+            }
+        )
+    }
+}
+
+model motion {
+    const CANCEL = true;
+    const REDUCE = true;
+    const GUARD = true;
+    init = Motion::init;
+    next = Motion::next;
+    invariants = [
+        Motion::work_belongs_to_a_visible_scene,
+        Motion::only_motion_repeats,
+    ];
+    step_properties = [Motion::only_a_current_frame_draws];
+    fairness = [
+        weakly_fair(fn(s: Motion) { s.wake() }),
+        weakly_fair(fn(s: Motion) { s.paint() }),
+    ];
+    properties = [Motion::paints_or_cancels];
+}
+
+model bug_keeps_job_after_clear {
+    ..motion;
+    const CANCEL = false;
+    fairness = [];
+    properties = [];
+    expect = invariant(Motion::work_belongs_to_a_visible_scene);
+}
+
+model bug_repeats_a_still {
+    ..motion;
+    const REDUCE = false;
+    fairness = [];
+    properties = [];
+    expect = invariant(Motion::only_motion_repeats);
+}
+
+model bug_accepts_late_frame {
+    ..motion;
+    const GUARD = false;
+    fairness = [];
+    properties = [];
+    expect = step_property(Motion::only_a_current_frame_draws);
+}
+
+model limit_timer_never_fires {
+    ..motion;
+    fairness = [weakly_fair(fn(s: Motion) { s.paint() })];
+    expect = property(Motion::paints_or_cancels);
+}
+
+test page_motion {
+    model = motion;
+    mode = drive;
+    runtime = node;
+    entry = "runner/tests/motion-driver.mjs";
+    seeds = 48;
+    steps = 64;
+}
+
+test page_keeps_job_after_clear {
+    ..page_motion;
+    args = ["--forget-cancel"];
+    expect = diverges;
+}
+
+test page_keeps_polling {
+    ..page_motion;
+    args = ["--poll"];
+    expect = diverges;
+}

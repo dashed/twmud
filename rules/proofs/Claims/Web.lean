@@ -21,7 +21,7 @@ def admitRule (mode : Mode) (req : Request) : core.result.Result Unit Refusal :=
             | .Proxied => if req.opens_the_page then .Ok () else .Err .Site
             | .Local => .Err .Site
 
-/-- Reference specification for WebSocket game admission (`admit_game`). -/
+/-- Reference specification for game requests (`admit_game`). -/
 def admitGameRule (mode : Mode) (req : Request) (creds : GameCredentials) :
     core.result.Result Unit Refusal :=
   match admitRule mode req with

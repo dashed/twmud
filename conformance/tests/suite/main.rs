@@ -111,6 +111,7 @@ mod skills;
 mod speech;
 mod spells;
 mod stories;
+mod stream;
 mod suggesting;
 mod supervisor;
 mod sweep;

@@ -22,6 +22,27 @@ const jade = 0x45dec2,
   dark = 0x201b2a;
 const tau = 2 * Math.PI;
 
+// Twelve seconds, shared by the miniature in the room and the portrait.
+// The pose depends only on the clock, so a change of gear can join it at
+// any point. Three breaths, two glances, a blink before each glance.
+const phase = seconds => (seconds % 12) * tau / 12;
+const wave = (cycles, offset, pose) => seconds => pose(cycles * phase(seconds) + offset);
+
+function breathe(seconds) {
+  const a = phase(seconds), lift = Math.sin(3 * a);
+  return { y: 0.018 * lift, pitch: -0.02 * lift, yaw: 0.033 * Math.sin(a), roll: 0.01 * Math.sin(2 * a) };
+}
+
+function look(seconds) {
+  const a = phase(seconds), turn = Math.sin(a) ** 5;
+  return { yaw: 0.218 * turn, roll: -0.028 * turn, pitch: 0.038 * turn * turn + 0.022 * Math.sin(3 * a - 0.6) };
+}
+
+function blink(seconds) {
+  const open = Math.min(1, Math.abs(seconds % 6 - 1.5) / 0.15);
+  return { sy: 0.09 + 0.91 * open * open * (3 - 2 * open) };
+}
+
 function material(name, fallback) {
   if (/gold|sun|yellow|brass/i.test(name)) return gold;
   if (/copper|bronze|dwarv/i.test(name)) return copper;
@@ -70,9 +91,7 @@ function cloak(m, colour) {
     }
 }
 
-function torso(m, gear) {
-  if (gear.cloak) cloak(m, material(gear.cloak, 0x205975));
-  else m.stone(0, 0.62, -0.19, 0.34, 0.42, 0.22, fold);
+function legs(m, gear) {
   for (const s of [-1, 1]) {
     const x = s * 0.146,
       z = s * 0.045;
@@ -89,6 +108,15 @@ function torso(m, gear) {
   }
   m.round(0, 0.373, 0, 0.296, 0.2, 0.25, gear.body ? iron : wool, 10);
   m.round(0, 0.372, 0, 0.297, 0.284, 0.036, gear.body ? gold : fold, 10);
+}
+
+function torso(m, gear) {
+  if (gear.cloak) {
+    m.joint([0, 0.91, -0.213], t => ({
+      pitch: 0.054 + 0.046 * Math.sin(4 * phase(t)),
+      roll: 0.042 * Math.sin(2 * phase(t) - 0.7),
+    }), () => cloak(m, material(gear.cloak, 0x205975)));
+  } else m.stone(0, 0.62, -0.19, 0.34, 0.42, 0.22, fold);
   const armour = gear.body ? material(gear.body, steel) : 0x70435b;
   m.round(0, 0.566, 0, 0.208, 0.301, 0.36, armour, 10);
   if (gear.body) {
@@ -126,7 +154,9 @@ function head(m, headgear, blind) {
   m.stone(0, 1.25, 0.155, 0.299, 0.318, 0.232, cap ? paint : fold, 10);
   m.stone(0, 1.224, 0.224, 0.26, 0.266, 0.179, dark, 10);
   if (blind) m.box(0, 1.208, 0.38, 0.47, 0.096, 0.07, 0x643a6a);
-  else for (const s of [-1, 1]) m.stone(s * 0.094, 1.263, 0.391, 0.033, 0.052, 0.025, amber, 6);
+  else m.joint([0, 1.263, 0.391], blink, () => {
+    for (const s of [-1, 1]) m.stone(s * 0.094, 1.263, 0.391, 0.033, 0.052, 0.025, amber, 6);
+  });
   if (!cap) {
     m.round(0, 1.426, 0, 0.304, 0.205, 0.151, scarlet, 10);
     m.stone(0, 1.55, -0.08, 0.211, 0.137, 0.23, scarlet);
@@ -294,28 +324,37 @@ function held(m, name, side) {
   }
 }
 
+function arm(m, gear, s, shoulder) {
+  const x = s * 0.393,
+    elbow = [s * 0.397, 0.631, 0.047];
+  m.beam(shoulder, elbow, 0.106, gear.arms ? material(gear.arms, steel) : fold, 8);
+  m.stone(...elbow, 0.109, 0.113, 0.123, gear.arms ? iron : wool);
+  m.beam(elbow, [x, 0.732, 0.255], 0.092, gear.arms ? steel : wool, 7);
+  const wrist = s < 0 ? gear.rightWrist : gear.leftWrist;
+  if (wrist) m.beam([x, 0.674, 0.158], [x, 0.701, 0.207], 0.115, material(wrist, gold), 8);
+  m.stone(x, 0.718, 0.264, 0.112, 0.112, 0.103, gear.hands ? material(gear.hands, iron) : leather);
+  const ring = s < 0 ? gear.rightRing : gear.leftRing;
+  if (ring) m.stone(x, 0.741, 0.366, 0.031, 0.032, 0.021, material(ring, gold), 6);
+}
+
 function arms(m, gear) {
+  const grip = gear.shield && !gear.weapon ? -1 : 1;
+  const light = !gear.weapon && (!gear.held || grip > 0) ? -1 : !gear.shield && !gear.held ? 1 : 0;
+  // Each shoulder carries the whole arm and everything in its hand.
   for (const s of [-1, 1]) {
-    const x = s * 0.393,
-      elbow = [s * 0.397, 0.631, 0.047];
-    m.beam([s * 0.246, 0.907, 0], elbow, 0.106, gear.arms ? material(gear.arms, steel) : fold, 8);
-    m.stone(...elbow, 0.109, 0.113, 0.123, gear.arms ? iron : wool);
-    m.beam(elbow, [x, 0.732, 0.255], 0.092, gear.arms ? steel : wool, 7);
-    const wrist = s < 0 ? gear.rightWrist : gear.leftWrist;
-    if (wrist) m.beam([x, 0.674, 0.158], [x, 0.701, 0.207], 0.115, material(wrist, gold), 8);
-    m.stone(x, 0.718, 0.264, 0.112, 0.112, 0.103, gear.hands ? material(gear.hands, iron) : leather);
-    const ring = s < 0 ? gear.rightRing : gear.leftRing;
-    if (ring) m.stone(x, 0.741, 0.366, 0.031, 0.032, 0.021, material(ring, gold), 6);
+    const shoulder = [s * 0.246, 0.907, 0];
+    m.joint(shoulder, t => ({
+      pitch: 0.036 * Math.sin(3 * phase(t) - 0.32) + s * 0.015 * Math.sin(2 * phase(t)),
+      roll: s * 0.018 * Math.sin(3 * phase(t)),
+    }), () => {
+      arm(m, gear, s, shoulder);
+      if (gear.weapon && s < 0) m.at(-0.412, 0.718, 0.287, 0, () => weapon(m, gear.weapon, gear.loaded));
+      if (gear.shield && s > 0) m.at(0.487, 0.687, 0.38, -0.35, () => shield(m, gear.shield));
+      if (gear.held && grip === s) m.at(0.411 * s, 0.718, 0.291, 0, () => held(m, gear.held, s));
+      if (gear.light && light === s) lantern(m, s * 0.41, 0.815, 0.271);
+    });
   }
-  if (gear.weapon) m.at(-0.412, 0.718, 0.287, 0, () => weapon(m, gear.weapon, gear.loaded));
-  if (gear.shield) m.at(0.487, 0.687, 0.38, -0.35, () => shield(m, gear.shield));
-  const side = gear.shield && !gear.weapon ? -1 : 1;
-  if (gear.held) m.at(0.411 * side, 0.718, 0.291, 0, () => held(m, gear.held, side));
-  if (gear.light) {
-    if (!gear.weapon && (!gear.held || side > 0)) lantern(m, -0.41, 0.815, 0.271);
-    else if (!gear.shield && !gear.held) lantern(m, 0.41, 0.815, 0.271);
-    else lantern(m, 0.239, 0.354, 0.238);
-  }
+  if (gear.light && !light) lantern(m, 0.239, 0.354, 0.238);
   if (gear.loaded && !bow.test(gear.weapon)) {
     m.beam([0.184, 0.47, -0.289], [0.314, 1.129, -0.331], 0.091, leather);
     for (let i = 0; i < 3; i++) m.beam([0.253, 1.06, -0.329], [0.369 + i * 0.073, 1.311, -0.349], 0.021, linen);
@@ -344,9 +383,12 @@ function around(m, count, build) {
 }
 
 function halo(m, colour) {
-  around(m, 24, i => {
-    m.beam([-0.065, 1.828, 0.458], [0.065, 1.828, 0.458], 0.012, colour, 4);
-    if (i % 3 === 0) shard(m, [0, 1.794, 0.458], [0, 1.914, 0.458], 0.034, 0.025, colour, -0xfff2cd);
+  const orbit = wave(1, 0, a => ({ yaw: a, y: 0.017 * Math.sin(2 * a), roll: 0.023 * Math.cos(2 * a) }));
+  m.joint([0, 1.828, 0], orbit, () => {
+    around(m, 24, i => {
+      m.beam([-0.065, 1.828, 0.458], [0.065, 1.828, 0.458], 0.012, colour, 4);
+      if (i % 3 === 0) shard(m, [0, 1.794, 0.458], [0, 1.914, 0.458], 0.034, 0.025, colour, -0xfff2cd);
+    });
   });
   m.light(0, 1.934, 0.37, 1.25, [0.65, 0.47, 0.12]);
 }
@@ -356,8 +398,15 @@ function wings(m, colour) {
     for (let i = 0; i < 6; i++) {
       const end = [s * (0.965 - i * 0.061), 1.418 - i * 0.14, -0.326 - i * 0.025];
       const root = [s * 0.187, 0.937 - i * 0.06, -0.224];
-      shard(m, root, end, 0.095 - i * 0.004, 0.048, colour, 0x6ab8ce);
-      m.beam([s * 0.482, 1.12 - i * 0.109, -0.269 - i * 0.014], end, 0.014, -0xe3fafa, 4);
+      // The trailing feathers catch up a little later on each stroke.
+      const stroke = wave(4, -0.12 * i, a => ({
+        roll: s * 0.135 * Math.sin(a),
+        yaw: s * (0.155 * Math.cos(a) - 0.075),
+      }));
+      m.joint(root, stroke, () => {
+        shard(m, root, end, 0.095 - i * 0.004, 0.048, colour, 0x6ab8ce);
+        m.beam([s * 0.482, 1.12 - i * 0.109, -0.269 - i * 0.014], end, 0.014, -0xe3fafa, 4);
+      });
     }
   }
 }
@@ -365,48 +414,69 @@ function wings(m, colour) {
 function speed(m, colour) {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 2; i++) {
+      const dash = wave(7, -1.32 * i, a => ({ y: 0.042 * Math.sin(a), roll: s * 0.094 * Math.cos(a) }));
       m.at(s * (0.833 + i * 0.111), 1.183 - i * 0.31, 0.033, 0, () => {
-        m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
-        m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, colour, 4);
-        m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
+        m.joint([0, 0, 0], dash, () => {
+          m.beam([s * 0.111, 0.211, 0], [0, 0, 0], 0.031, amber, 4);
+          m.beam([0, 0, 0], [s * 0.099, 0.048, 0], 0.029, colour, 4);
+          m.beam([s * 0.099, 0.048, 0], [s * 0.017, -0.133, 0], 0.024, amber, 4);
+        });
       });
     }
   }
 }
 
-// Decorative segments in a local frame at the edge of the pedestal.
-// Each receives a colour and a height that varies around the ring.
+// Each segment has a local origin on the ring. A phase offset sends the
+// movement around it without turning the tall effects in front of the gear.
+function segment(cycles, pose, draw) {
+  return (m, colour, height, offset) => {
+    m.joint([0, 0, 0], wave(cycles, offset, pose), () => draw(m, colour, height, offset));
+  };
+}
+
+// Embers and bubbles rise on the near side of a small oval and shrink
+// as they recede. The path closes without popping in or flashing.
+function mote(m, centre, offset, draw) {
+  m.joint(centre, wave(6, offset, a => {
+    const size = 0.68 + 0.32 * Math.cos(a);
+    return { x: 0.036 * Math.cos(a), y: 0.081 * Math.sin(a), z: 0.062 * Math.cos(a), sx: size, sy: size, sz: size };
+  }), draw);
+}
+
 const segments = {
-  fire(m, colour, h) {
+  fire: segment(9, a => ({ sy: 0.96 + 0.19 * Math.sin(a), roll: 0.185 * Math.cos(a) }), (m, colour, h, offset) => {
     shard(m, [0, -0.062, 0], [0.068, h, 0], 0.089, 0.065, colour, -0xf04c35);
     shard(m, [0, -0.046, 0.052], [-0.034, h * 0.64, 0.074], 0.039, 0.022, amber, colour);
-    shard(m, [0.009, h + 0.056, 0], [0.044, h + 0.143, 0], 0.021, 0.014, colour, amber);
-  },
-  frost(m, colour, h) {
+    mote(m, [0.026, h + 0.1, 0], offset, () => {
+      shard(m, [0.009, h + 0.056, 0], [0.044, h + 0.143, 0], 0.021, 0.014, colour, amber);
+    });
+  }),
+  frost: segment(3, a => ({ sy: 0.98 + 0.124 * Math.sin(a), yaw: 0.28 * Math.cos(a) }), (m, colour, h) => {
     shard(m, [0.025, -0.054, 0], [0.057, h + 0.082, -0.067], 0.066, 0.048, colour, -0xe0ffff);
     shard(m, [0.004, -0.024, 0], [-0.094, h * 0.59, 0.068], 0.042, 0.029, -0x588cfd, colour);
-  },
-  venom(m, colour, h) {
+  }),
+  venom: segment(4, a => ({ x: 0.028 * Math.cos(a), y: 0.058 * Math.sin(a) }), (m, colour, h, offset) => {
     m.stone(-0.02, 0.082, 0, 0.063, 0.071, 0.06, 0x7abf4f, 5);
-    m.stone(0.054, h + 0.049, 0.025, 0.034, 0.039, 0.034, colour, 4);
-  },
-  hex(m, colour, h) {
+    const centre = [0.054, h + 0.049, 0.025];
+    mote(m, centre, offset, () => m.stone(...centre, 0.034, 0.039, 0.034, colour, 4));
+  }),
+  hex: segment(5, a => ({ yaw: 0.46 * Math.cos(a), roll: 0.19 * Math.sin(a) }), (m, colour, h) => {
     shard(m, [0.015, -0.028, 0], [-0.087, h, 0], 0.032, 0.025, colour, -0x9942bb);
     shard(m, [-0.03, 0.061, 0], [0.101, h * 0.81, 0], 0.025, 0.021, colour, -0xfed2fd);
-  },
-  ward(m, colour, h) {
+  }),
+  ward: segment(3, a => ({ y: 0.028 * Math.sin(a), yaw: 0.31 * Math.cos(a) }), (m, colour, h) => {
     shard(m, [0, -0.098, 0], [0, h * 0.62, 0], 0.082, 0.039, colour, -0xd9e6ff);
-  },
-  growth(m, colour, h) {
+  }),
+  growth: segment(4, a => ({ sx: 0.9 + 0.26 * Math.cos(a), sy: 1 + 0.13 * Math.sin(a) }), (m, colour, h) => {
     for (const s of [-1, 1])
       shard(m, [0, 0, 0], [s * 0.101, h * 0.8, 0.04], 0.046, 0.022, colour, -0xb4ffb1);
-  },
-  veil(m, colour, h) {
+  }),
+  veil: segment(3, a => ({ x: 0.063 * Math.cos(a), y: 0.042 * Math.sin(a) }), (m, colour, h) => {
     m.beam([-0.107, h, 0], [0.107, h - 0.073, 0.009], 0.013, colour, 4);
-  },
-  spark(m, colour, h) {
+  }),
+  spark: segment(4, a => ({ y: 0.071 * Math.sin(a), yaw: a }), (m, colour, h) => {
     shard(m, [0, h - 0.12, 0], [0, h + 0.068, 0], 0.036, 0.025, colour, -0xf7ecff);
-  },
+  }),
 };
 
 // Share a bounded number of segments between all active auras. Each occurs
@@ -420,7 +490,7 @@ function auras(m, layers) {
     const { id, colour } = layers[(i % (count / 2)) % layers.length];
     m.beam([-half, height(i + 0.5), radius], [half, height(i - 0.5), radius], 0.012, -colour, 4);
     const h = 0.17 + (i % 2 ? 0.096 : 0) + height(i) * 0.4;
-    m.at(0, height(i), radius, 0, () => segments[id](m, -colour, h));
+    m.at(0, height(i), radius, 0, () => segments[id](m, -colour, h, 5 * tau * i / count));
   });
   const lamp = [16, 8, 0].map(bits =>
     layers.reduce((sum, { colour }) => sum + ((colour >> bits) & 255), 0) / (layers.length * 330));
@@ -435,12 +505,18 @@ export function traveler(m, base, appearance, grand = false) {
   m.at(0, base, 0, grand ? 0 : -0.37, () => {
     pedestal(m, grand);
     m.at(0, 0.186, 0, 0, () => {
-      torso(m, gear);
-      head(m, gear.head, layers.some(layer => layer.id === 'blind'));
-      arms(m, gear);
-      for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
+      legs(m, gear);
+      m.joint([0, 0.56, 0], breathe, () => {
+        torso(m, gear);
+        m.joint([0, 1.02, 0.07], look, () => head(m, gear.head, layers.some(layer => layer.id === 'blind')));
+        arms(m, gear);
+        for (const { id, colour } of layers) silhouettes[id]?.(m, -colour);
+      });
       const ring = layers.filter(layer => segments[layer.id]);
-      if (ring.length) auras(m, ring);
+      if (ring.length) {
+        const sway = wave(2, 0, a => ({ yaw: 0.152 * Math.sin(a) }));
+        m.joint([0, 0, 0], sway, () => auras(m, ring));
+      }
     });
   });
 }

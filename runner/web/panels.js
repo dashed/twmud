@@ -20,13 +20,33 @@ export function connectPanels(socket, page) {
     ...page, end,
     send: text => { if (state === 'open') socket.send(text); },
   });
-  listen('open', () => {
+  listen('open', event => {
     if (state !== 'connecting') return;
     state = 'open';
-    listen('message', event => panels.receive(event.data));
-    page.open();
+    page.open(event);
   });
-  listen('close', () => end(''));
+  listen('message', event => {
+    if (state === 'open') panels.receive(event.data);
+  });
+  listen('pause', event => {
+    if (state !== 'open') return;
+    state = 'paused';
+    page.pause(event.reason);
+  });
+  listen('reset', () => {
+    if (state !== 'paused') return;
+    page.reset(); // Save the old map while it still has an owner.
+    panels.reset();
+  });
+  listen('resume', event => {
+    if (state !== 'paused') return;
+    state = 'open';
+    page.resume(event);
+    // If negotiation was interrupted before the first report, no new
+    // change of room may be coming to complete it.
+    if (!panels.name) panels.ask();
+  });
+  listen('close', event => end(event.reason || ''));
   return {
     get name() { return panels.name; },
     get open() { return state === 'open'; },
@@ -39,6 +59,10 @@ export function connectPanels(socket, page) {
 export class Panels {
   constructor(page) {
     this.page = page;
+    this.reset();
+  }
+
+  reset() {
     this.on = false;
     this.name = null;
   }

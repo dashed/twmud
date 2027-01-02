@@ -1,0 +1,6 @@
+% Only the stream owner may talk to the network. A second sender could
+% reorder input, bypass the current turn or resend an uncertain command.
+network("fetch"). network("XMLHttpRequest"). network("WebSocket").
+network("EventSource"). network("sendBeacon").
+ts:identifier(Name, _, File, Line), network(Name), startsWith(File, "runner/web/"),
+  File != "runner/web/stream.js"

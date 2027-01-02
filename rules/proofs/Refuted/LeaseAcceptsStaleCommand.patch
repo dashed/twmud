@@ -1,0 +1,11 @@
+--- a/src/web.rs
++++ b/src/web.rs
+@@ -239,7 +239,7 @@
+                 turn: owner,
+                 accepted,
+             } => {
+-                if owner != turn || accepted == u64::MAX {
++                if accepted == u64::MAX {
+                     return false;
+                 }
+                 let next = accepted + 1;

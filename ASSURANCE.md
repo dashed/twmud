@@ -134,6 +134,8 @@ each, in `.semguard/planted`, shows that it is noticed (`guard-can-fail.sh`).
 | `typed-is-not-ours` | Nothing that runs leaks memory, which would turn a typed text into one of our source (A9) |
 | `visible-equipment` | The passive display cannot read worn items or raw effects directly. The equipment command and the panel share the visibility and shapeshifter checks. Live tests cover a hidden item that affects its wearer in both sets of flags. |
 | `map-styles` | Only the style catalogue selects the ground, projection and pieces. Its painters have no dependency on the atlas, the walker or the page. A test exercises the same navigation and warnings in every registered style. |
+| `browser-transport` | Only `stream.js` can start a browser request. It serializes commands by attachment and discards uncertain input when the stream is interrupted. |
+| `animation-frames` | Only `motion.js` schedules canvas frames or starts Web Animations on the map. A Spock driver exercises hide, pause, redraw, replacement and cancellation, including callbacks arriving after their owner has left. |
 | `map-gestures` | Only the shared gesture handler may take or release a pointer on the map or the miniatures. Releasing a drag, pinch or cancelled press must never walk. |
 | `live-visit` | The page asks the current visit to accept observations, present a room or start a walk. Its controls can stop a walk and steer a camera. Everystate checks the loss of authority on death, darkness and identity changes, and progress of a pending frame. |
 | `visual-effects` | The browser decodes an outfit once for both miniatures and the map. Only the decoder may combine raw conditions and named effects. Spock tests overlapping sources, incomplete reports and replacements against the browser functions. |
@@ -1135,6 +1137,23 @@ player who goes on changing, and may promise this and no more:
   `Sec-Fetch-Site`, navigation, local token, and proxy user header, with refutation controls for
   missing origin and unauthenticated local WebSocket access. `runner::web` gates every response and
   game session behind private `Admitted` / `AdmittedGame` witnesses enforced by `web-through-admit`.
+  Each event stream and command also has to match the original proxy identity or prove the local
+  key. The server serializes the writer check, ordinal claim and command handoff with replacement.
+  The controller retains bounded output. The browser never resends input on resume.
+  `spec/stream.spock` and `spec/lease/Lease.tla` check the writer and timeout against
+  the production lease, including a late close, repeated ordinal and takeover at expiry.
+  Lean proves `rules::web::replay_window_is_exact` for the Rust cursor decision,
+  `rules::web::stream_lease_authority` for full-width 64-bit writer turns, detach
+  grace deadlines, and ordered command claims (`rules::web::Lease`), and
+  `rules::web::stream_delivery_during_handoff` for SSE output delivery (`rules::web::delivery`),
+  including replacement immediately before expiry and delivering the final unread suffix to the
+  active writer when the game ends during handoff while marking superseded turns replaced.
+  Planted defects at the oldest cursor boundary (`rejecting_the_oldest_cursor_is_noticed`),
+  stale-turn commands (`accepting_a_stale_command_is_noticed`), resumes at expiry
+  (`resuming_at_expiry_is_noticed`), and dropped final output on game end
+  (`dropping_final_output_on_end_is_noticed`) each refute their claims.
+  These proofs cover the pure state, cursor and delivery decisions. Integration tests exercise
+  actual socket I/O, authentication, eviction and command ordering end to end.
 - **B4** Proved (Kani): the hour, the day, the month and the year of a `Date` add up to its one number, the
   hours since the calendar began, in each year of 16 bits; no date is before the calendar; and whenever a
   server starts, its first hour ends when the date changes. That the date is then the one that a restart

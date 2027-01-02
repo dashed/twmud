@@ -731,6 +731,9 @@ body {
 #room-view { padding-inline: 12px; }
 #room-view .back { display: none; }
 .map[inert] { visibility: hidden; }
+.map:not([inert]) + .map-tools .motion-toggle { display: none; }
+.motion-toggle path { stroke-width: 2.8; }
+[data-still] .motion-toggle path { fill: currentColor; stroke-width: 1.5; }
 .map[inert] + .map-tools #room-view { margin-right: auto; }
 .map[inert] + .map-tools .cube { display: none; }
 .map[inert] + .map-tools #room-view .back { display: block; }
@@ -1050,7 +1053,7 @@ body {
 }
 .character[open] { display: flex; flex-direction: column; }
 .character .sheet-title { flex: none; }
-.character .sheet-title h3 { font-size: 24px; }
+.character .sheet-title h3 { margin-right: auto; font-size: 24px; }
 .character-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1144,6 +1147,11 @@ body {
   .character-body { gap: 12px; height: clamp(170px, var(--play-height) - 104px, 408px); }
 }
 
+[data-covered] :is(.map, .diorama)::after, .map[inert]::after { animation-play-state: paused; }
+[data-still] *, [data-still] *::before, [data-still] *::after {
+  transition: none !important;
+  animation: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }

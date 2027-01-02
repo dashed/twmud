@@ -56,6 +56,8 @@
 | `death.spock` | The browser marks a death in a room the map knows. A room it cannot place stays off the map. The two versions of the trap in the paired stories check both cases |
 | `walk.spock` | Where the browser's map says that it can walk to, and the walk: rooms that only lead out, dangerous rooms, and a recall as the last resort |
 | `gestures.spock` | Only an uninterrupted press can activate a room. A pinch, drag, lost capture, teardown or movement reported only on release cannot send a walk |
+| `stream.spock` | At a fixed instant, three browser turns contend for one admitted game. Only the current writer can issue the next command in its sequence or detach |
+| `lease/Lease.tla` | A refresh must arrive before the 60-second deadline even if it beats the timeout check. With fair 30-second sweeps, every detached game resumes or ends (`GraceSettles`) |
 | `lockstep.spock` | How the `compare` tests run a server one pulse at a time: what players did before a pulse is what the server finds in it, whoever else connects and however slow the network is |
 | `login/Login.tla` | Who gets to play which character: names, passwords, taking over, the menu |
 | `body/Body.tla` | What becomes of a character's body when its player loses the link, says nothing for hours, comes back, is taken over, rents, quits or dies, and where the character starts the next time. It begins where `login/Login.tla` ends: whoever comes has the password |

@@ -1,0 +1,6 @@
+% Motion alone schedules frames and animates DOM elements. A second owner
+% could continue painting after a scene is hidden, paused or cleared.
+frame("requestAnimationFrame"). frame("cancelAnimationFrame").
+frame("animate"). frame("Animation"). frame("KeyframeEffect").
+ts:identifier(Name, _, File, Line), frame(Name), startsWith(File, "runner/web/"),
+File != "runner/web/motion.js"

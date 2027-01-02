@@ -14,12 +14,15 @@ import { bendTrail, board } from '../web/tabletop.js';
 import { mapStyle, mapStyles } from '../web/styles.js';
 import { Mesh, Model } from '../web/mesh.js';
 import { Miniature, resolution } from '../web/miniature.js';
+import { Motion, motionSettings } from '../web/motion.js';
+import { MotionClock } from './motion-clock.mjs';
 import { buildRoom, roomPlan } from '../web/room.js';
 import { readAppearance, effectNames, slots } from '../web/appearance.js';
 import { effectChanges, effectCue, effectLayers } from '../web/effects.js';
 import { CharacterSheet } from '../web/character.js';
-import { portrait } from '../web/figure.js';
+import { portrait, traveler } from '../web/figure.js';
 import { Trail, VOID, Walker, direction } from '../web/walk.js';
+import './stream-cases.mjs';
 import { Panels, connectPanels, enter, meters } from '../web/panels.js';
 import { browser, camera, drawing, frame, frames, street, visiting } from './drawing.mjs';
 
@@ -992,6 +995,304 @@ test('the nearer face wins in either order and turns reveal what was behind it',
   }
 });
 
+test('nested motion carries a lamp around its pivot and always returns to rest', () => {
+  const mesh = new Mesh();
+  const quarter = Math.PI / 2;
+  mesh.at(5, 0, 0, quarter, () => {
+    mesh.joint([0, 1, 0], t => ({ roll: t * quarter }), () => {
+      mesh.at(1, 1, 0, 0, () => {
+        mesh.joint([0, 0, 0], t => ({ pitch: t * quarter }), () => {
+          mesh.light(0, 1, 0, 1, [1, 1, 1]);
+          mesh.triangle([0, 1, 0], [1, 0, 0], [0, 0, 1], 0xffff00);
+        });
+      });
+    });
+  });
+  mesh.light(8, 8, 8, 1, [1, 1, 1]);
+  const [moving, fixed] = mesh.lights;
+  const check = expected => {
+    assert.ok(expected.every((n, i) => Math.abs(moving.at[i] - n) < 1e-10));
+    assert.deepEqual(mesh.faces[0].a, moving.at);
+    assert.deepEqual(fixed.at, [8, 8, 8]);
+  };
+  check([5, 2, 1]);
+  for (const t of [1, 0, 1, 9.8, 1000, 1, null]) {
+    mesh.pose(t);
+    if (t === 1) check([4, 2, 0]);
+    if (!t) check([5, 2, 1]);
+  }
+});
+
+test('motion updates occlusion and light without rebuilding or leaving old frames', () => {
+  const mesh = new Mesh();
+  mesh.box(0, 0, 0, 2, 2, 0.1, 0xffffff);
+  mesh.joint([0, 1, 0], t => ({ x: t * 2 }), () => {
+    mesh.light(0, 1, 1, 1.8, [1, 0, 0]);
+    mesh.box(0, 0, 1, 0.3, 2, 0.1, -0x0000ff);
+  });
+  const lamp = { azimuth: 0, elevation: 1, ambient: [0.1, 0.1, 0.1], key: [0, 0, 0] };
+  const model = new Model(mesh, lamp, { target: [0, 1, 0], span: 5 });
+  const pixels = frame(101);
+  const draw = t => {
+    model.draw(pixels, { yaw: 0, tilt: 0, zoom: 1 }, t);
+    return pixels.data.slice();
+  };
+  const first = draw(null), moved = draw(1);
+  const centre = 4 * (50 * 101 + 50);
+  assert.deepEqual([...first.slice(centre, centre + 3)], [0, 0, 255]);
+  assert.ok(moved[centre + 2] < 100);
+  assert.ok(first.some((n, i) => i % 4 === 0 && n > moved[i]));
+  assert.deepEqual(draw(0), first);
+  assert.deepEqual(draw(1), moved);
+  assert.deepEqual(draw(null), first);
+});
+
+test('the idle traveler keeps boots planted while glancing and blinking', () => {
+  const mesh = new Mesh();
+  traveler(mesh, 0, appearance({ 8: 'leather boots' }), true);
+  // Only the eyes emit light in this outfit. The leather is above the plinth.
+  const shoes = () => mesh.faces.map(face => face.a).filter(([, y]) => y > 0.19 && y < 0.43);
+  const rest = shoes().map(p => [...p]);
+  assert.ok(rest.length);
+  const light = t => {
+    mesh.pose(t);
+    assert.deepEqual(shoes(), rest);
+    const eyes = mesh.faces.filter(face => face.paint < 0).map(face => face.a);
+    const y = eyes.map(p => p[1]);
+    return { x: eyes.reduce((sum, p) => sum + p[0], 0) / eyes.length, height: Math.max(...y) - Math.min(...y) };
+  };
+  assert.ok(Math.abs(light(3).x - light(9).x) > 0.1);
+  assert.ok(light(1.5).height < light(1.75).height / 4);
+  const blind = new Mesh();
+  traveler(blind, 0, appearance({}, ['BLIND']));
+  blind.pose(1.75);
+  assert.ok(blind.faces.every(face => face.paint >= 0));
+});
+
+test('each effect moves in the room and on the sheet without changing the still pose', () => {
+  const outfit = appearance({ 6: 'a hat', 16: 'a spear' }, [
+    'HASTE', 'FLYING', 'SANCTUARY', 'FIRESHIELD', 'COLDSHIELD', 'POISON', 'CURSE', 'INVISIBLE', 'REGENERATION',
+  ], ['armor', 'unknown']);
+  for (const grand of [false, true]) {
+    const mesh = new Mesh();
+    traveler(mesh, 0, outfit, grand);
+    for (const { id, colour } of effectLayers(outfit)) {
+      const points = () => mesh.faces.filter(f => f.paint === -colour).map(f => f.a);
+      mesh.pose(0.125);
+      const first = points().map(p => [...p]);
+      mesh.pose(1.625);
+      assert.notDeepEqual(points(), first, id);
+      mesh.pose(12.125);
+      assert.deepEqual(points(), first, id);
+    }
+  }
+  const model = portrait(outfit);
+  const pixels = frame(191, 131);
+  const camera = { yaw: 1.04, tilt: 0.96, zoom: 1 };
+  model.draw(pixels, camera);
+  const still = pixels.data.slice();
+  for (const t of [0.75, 1.125, 3.5, 4.75, 9]) {
+    model.draw(pixels, camera, t);
+    assertFramed(pixels, 'moving at ' + t);
+    assert.notDeepEqual(pixels.data, still);
+  }
+  model.draw(pixels, camera);
+  assert.deepEqual(pixels.data, still);
+});
+
+test('the scenery moves independently of the figure and returns to a still without drift', () => {
+  const exits = ['open', 'closed', 'path', 'path', 'path', 'path'];
+  for (const [land, feature] of [
+    ['city', 'fountain'], ['water'], ['forest'], ['inside', 'inn'],
+    ['sky', 'portal'], ['cave'], ['desert'], ['underwater'],
+  ]) {
+    const model = buildRoom({ seed: 3005, land, feature, exits });
+    const pixels = frame(193, 149);
+    const paint = seconds => {
+      model.draw(pixels, camera, seconds);
+      assertFramed(pixels, land);
+      return pixels.data.slice();
+    };
+    const still = paint();
+    const first = paint(0.31);
+    const before = model.faces.map(face => face.a.slice());
+    assert.ok(paint(1.37).some((n, i) => n !== first[i]), land);
+    // Keep a moving character, its aura or a change of light from passing
+    // this check by itself. A vertex in the scenery has to move too.
+    assert.ok(model.faces.some(({ a }, i) => Math.hypot(a[0], a[2]) > 2 &&
+      a.some((n, k) => Math.abs(n - before[i][k]) > 0.001)), land);
+    assert.deepEqual(paint(0.31), first, land);
+    assert.deepEqual(paint(), still, land);
+    assert.equal(model.faces.length, before.length);
+  }
+});
+
+test('the busiest landmarks leave space for fully equipped figures and active effects', () => {
+  const gear = Object.fromEntries(slots.map((_, slot) => [slot, 'gold']));
+  Object.assign(gear, { 6: 'a crown', 16: 'an axe', 17: 'an axe' });
+  const look = appearance(gear, ['HASTE', 'FLYING', 'SANCTUARY', 'POISON']);
+  for (const feature of ['fountain', 'portal']) {
+    const model = buildRoom({ seed: 26, land: 'ruins', feature, exits: Array(6).fill('closed'), appearance: look });
+    assert.ok(model.faces.length < 12000, feature);
+  }
+});
+
+test('hills cannot bury a closed hatch beneath the moving scenery', () => {
+  const view = { yaw: 0, tilt: Math.PI / 2, zoom: 1 };
+  const pixels = frame(231);
+  for (const land of ['hills', 'mountain']) {
+    const model = buildRoom({ seed: 3005, land, exits: ['open', 'closed', 'path', 'path', 'closed', 'closed'] });
+    model.draw(pixels, view, 0.6);
+    const scale = model.framing.scale(pixels.width, pixels.height, view.tilt);
+    const pixel = n => Math.round((pixels.width - 1) / 2 + scale * n);
+    const paint = (x, z) => model.faces[model.visible[pixel(z) * pixels.width + pixel(x)]].paint;
+    // In a view from above, the whole lid should show the same closed
+    // marker as the bar across the stairs, even on the uphill side.
+    for (const x of [-1.61, -1.3, -0.99]) for (const z of [1.01, 1.41, 1.8])
+      assert.equal(paint(x, z), paint(1.38, -2.1), land);
+  }
+});
+
+test('the device, the player and the visible dialog govern both animated views', t => {
+  const page = new EventTarget(), document = new EventTarget();
+  const reduced = Object.assign(new EventTarget(), { matches: false });
+  const button = Object.assign(new EventTarget(), { setAttribute() {}, querySelector: () => button });
+  const toggle = new EventTarget();
+  const storage = { getItem: () => '1', setItem(key, value) { this[key] = value; } };
+  let modal = null, intersect, dialogChanged;
+  const dialog = { contains: canvas => canvas === 'hero' };
+  Object.assign(document, {
+    documentElement: { toggleAttribute(name, on) { this[name] = on; } },
+    getElementById: id => id === 'animations' ? toggle : {},
+    querySelectorAll: selector => selector === 'dialog' ? [dialog] : [button],
+    querySelector: () => modal,
+  });
+  browser(t, {
+    document, matchMedia: () => reduced,
+    addEventListener: page.addEventListener.bind(page),
+    MutationObserver: class { constructor(f) { dialogChanged = f; } observe() {} },
+    IntersectionObserver: class { constructor(f) { intersect = f; } observe() {} },
+  });
+  const views = ['room', 'hero'].map(canvas => ({
+    canvas, motion: { set(state) { this.state = state; } },
+  }));
+  const check = (visible, enabled) => {
+    for (const { canvas, motion } of views) {
+      assert.deepEqual(motion.state, { visible: visible.includes(canvas), enabled });
+    }
+    assert.equal(document.documentElement['data-still'], !enabled);
+    assert.equal(toggle.checked, enabled);
+  };
+  const step = motionSettings(storage, ...views);
+  const moves = [];
+  const piece = {
+    animate(frames) {
+      const move = { frames, cancel() { this.cancelled = true; this.oncancel(); } };
+      moves.push(move);
+      return move;
+    },
+  };
+  const path = {
+    animate() { assert.fail('the road must never move'); },
+    getClientRects: () => [{}],
+    getTotalLength: () => 40,
+    getPointAtLength: d => ({ x: d, y: d * (40 - d) / 100 }),
+  };
+  const arrive = reverse => step({
+    querySelectorAll(selector) {
+      assert.equal(selector, '.location, .miniature');
+      return [piece];
+    },
+  }, { path, reverse });
+  check([], true);
+  intersect(views.map(view => ({ target: view.canvas, isIntersecting: true })));
+  arrive(false);
+  assert.deepEqual([0, 4, 8].map(i => moves[0].frames[i].transform),
+    ['translate(-40px, 0px)', 'translate(-20px, 1px)', 'translate(0px, 0px)']);
+  arrive(true);
+  assert.ok(moves[0].cancelled);
+  assert.equal(moves[1].frames[0].transform, 'translate(40px, 0px)');
+  modal = dialog;
+  dialogChanged();
+  assert.ok(moves[1].cancelled);
+  arrive(false);
+  assert.equal(moves.length, 2);
+  check(['hero'], true);
+  button.dispatchEvent(new Event('click'));
+  check(['hero'], false);
+  assert.equal(storage['tw.animations'], '0');
+  reduced.matches = true;
+  reduced.dispatchEvent(new Event('change'));
+  assert.ok(toggle.disabled && button.hidden);
+  modal = null;
+  dialogChanged();
+  intersect([{ target: 'hero', isIntersecting: false }]);
+  check(['room'], false);
+  reduced.matches = false;
+  reduced.dispatchEvent(new Event('change'));
+  check(['room'], false);
+  arrive(false);
+  assert.equal(moves.length, 2);
+  toggle.checked = true;
+  toggle.dispatchEvent(new Event('change'));
+  check(['room'], true);
+  arrive(false);
+  page.dispatchEvent(new Event('pagehide'));
+  assert.ok(moves[2].cancelled);
+  arrive(false);
+  assert.equal(moves.length, 3);
+  check([], true);
+  document.hidden = true;
+  page.dispatchEvent(new Event('pageshow'));
+  check([], true);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  check(['room'], true);
+});
+
+test('arrivals follow the actual open road in both directions in every style', t => {
+  const steps = [];
+  const { view, room, ink } = drawing(t, {
+    onStep: (to, { path, reverse }) => {
+      assert.equal(room(view.here.num), to);
+      assert.ok(ink.includes(path));
+      assert.ok(to.children.some(p => p.class === 'location'));
+      steps.push({ reverse, curve: path.d.includes('C') });
+    },
+  });
+  for (const style of mapStyles) {
+    const atlas = street(3);
+    const show = n => view.show(atlas, atlas.rooms.get(n));
+    const curve = style.id === 'tabletop';
+    view.setStyle(style.id);
+    show(1);
+    show(2);
+    show(2);
+    show(1);
+    assert.deepEqual(steps.splice(0), [{ reverse: false, curve }, { reverse: true, curve }]);
+    // Jumping, looking around and entering blocked or dangerous rooms
+    // must not suggest a route the game has never confirmed.
+    show(3);
+    view.locate(atlas.rooms.get(2));
+    show(2);
+    atlas.rooms.get(1).exits.e.closed = true;
+    show(1);
+    show(2);
+    atlas.rooms.get(3).danger = true;
+    show(3);
+    show(2);
+    assert.deepEqual(steps, []);
+    delete atlas.rooms.get(1).exits.e;
+    show(1);
+    show(2);
+    assert.deepEqual(steps.splice(0), [{ reverse: false, curve }], 'one-way road');
+    view.container.inert = true;
+    show(1);
+    view.container.inert = false;
+    assert.deepEqual(steps, []);
+  }
+});
+
 // A zoom of one should leave a transparent margin on every side, even
 // after turning a long weapon or a corner of the floor towards the camera.
 function assertFramed({ width, height, data }, label) {
@@ -1035,6 +1336,96 @@ test('each landscape builds a bounded solid and daylight changes the same scene'
   assert.notDeepEqual(render({ ...plan, seed: 3001 }, camera), initial);
   assert.notDeepEqual(render(plan, { ...camera, yaw: -1 }), initial);
   assert.deepEqual(render(plan, camera), initial);
+});
+
+test('motion draws a still on request and does not count suspended time', () => {
+  const clock = new MotionClock();
+  const frames = [];
+  const motion = new Motion(seconds => { frames.push(seconds); return true; }, clock);
+  const set = (visible, enabled) => motion.set({ visible, enabled });
+  motion.redraw();
+  assert.equal(clock.job, null);
+  motion.show();
+  clock.fire('Frame');
+  assert.equal(clock.job, null);
+  set(true, true);
+  clock.fire('Frame');
+  clock.now += 20;
+  set(false, true);
+  motion.show();
+  motion.redraw();
+  assert.equal(clock.job, null);
+  clock.now += 5000;
+  set(true, true);
+  clock.fire('Frame');
+  clock.now += 10;
+  set(true, false);
+  clock.fire('Frame');
+  set(true, false);
+  assert.equal(clock.job, null);
+  clock.now += 8000;
+  motion.redraw();
+  clock.fire('Frame');
+  set(true, true);
+  clock.fire('Frame');
+  motion.clear();
+  motion.show();
+  clock.fire('Frame');
+  assert.deepEqual(frames, [null, 0, 0.02, null, null, 0.03, 0]);
+});
+
+test('software paint costs limit motion while camera input skips the wait', () => {
+  const clock = new MotionClock();
+  const frames = [];
+  let cost = 4;
+  const motion = new Motion(seconds => { frames.push(seconds); clock.now += cost; return cost > 0; }, clock);
+  motion.set({ visible: true, enabled: true });
+  motion.show();
+  const first = clock.job;
+  motion.show();
+  motion.redraw();
+  assert.equal(clock.job, first);
+  clock.fire('Frame');
+  assert.ok(clock.job.due >= 1000 / 24 && clock.job.due < 43);
+  clock.fire('Timer');
+  const second = clock.now;
+  cost = 30;
+  clock.fire('Frame');
+  assert.ok(clock.job.due - second >= 3 * cost);
+  motion.redraw();
+  clock.late();
+  clock.fire('Frame');
+  motion.show();
+  cost = 0;
+  clock.fire('Frame');
+  assert.equal(clock.job, null);
+  assert.deepEqual(frames, [0, second / 1000, (second + 30) / 1000, (second + 60) / 1000]);
+});
+
+test('a stale paint cannot rearm a cleared or replaced scene', () => {
+  const clock = new MotionClock();
+  const frames = [];
+  const motion = new Motion(seconds => {
+    frames.push(seconds);
+    if (frames.length === 1) motion.show();
+    else if (frames.length === 2) motion.set({ visible: true, enabled: false });
+    else motion.clear();
+    return true;
+  }, clock);
+  motion.set({ visible: true, enabled: true });
+  motion.show();
+  motion.clear();
+  motion.show();
+  clock.late();
+  assert.deepEqual(frames, []);
+  clock.fire('Frame');
+  clock.now += 50;
+  clock.fire('Frame');
+  clock.fire('Frame');
+  clock.late();
+  motion.redraw();
+  assert.equal(clock.job, null);
+  assert.deepEqual(frames, [0, 0.05, null]);
 });
 
 test('a moving camera limits pixels and closing a miniature cancels a pending frame', (t) => {

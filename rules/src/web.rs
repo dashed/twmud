@@ -1,4 +1,4 @@
-//! Admission policy for `tw web` (B3).
+//! Admission and replay policy for `tw web` (B3).
 //!
 //! Pure decision over request properties (`Host`, `Origin`, `Sec-Fetch-Site`, path/navigation,
 //! and local token vs proxy user header). Network parsing and socket handling stay in `runner::web`.
@@ -68,7 +68,7 @@ pub struct Request {
 /// Credentials checked on a WebSocket game connection by [`admit_game`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameCredentials {
-    /// In `Mode::Local`: constant-time token match for query parameter `k`.
+    /// In `Mode::Local`: constant-time token match for the game request.
     pub token_matches: bool,
     /// In `Mode::Proxied`: sole non-empty proxy user header present.
     pub has_user: bool,
@@ -94,7 +94,7 @@ pub fn admit(mode: Mode, request: Request) -> Result<(), Refusal> {
     }
 }
 
-/// Admit a WebSocket upgrade to play the game through `tw web`.
+/// Admit a stream, command or WebSocket to play the game through `tw web`.
 /// Requires [`admit`], an explicit matching `Origin`, and valid credentials for `mode`.
 pub fn admit_game(
     mode: Mode,
@@ -120,6 +120,179 @@ pub fn admit_game(
                 Err(Refusal::User)
             }
         }
+    }
+}
+
+/// The first retained message to send after a page consumed `cursor`
+/// messages. Only a complete suffix can be replayed. A gap, a future
+/// cursor or an inconsistent history calls for a fresh snapshot.
+pub fn replay_start(latest: u64, retained: u64, cursor: u64) -> Option<u64> {
+    if retained > latest {
+        return None;
+    }
+    let before = latest - retained;
+    if cursor < before || cursor > latest {
+        return None;
+    }
+    Some(cursor - before)
+}
+
+/// Stream writer and command-ordinal authority for one admitted game.
+///
+/// The initial page owns turn `1` with zero accepted commands. A refresh
+/// takes a strictly higher turn before the detach grace elapses. Only the
+/// active turn with the exact next command ordinal may submit a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lease {
+    /// One active page owns the stream at `turn` and has accepted `1..=accepted`.
+    Attached { turn: u64, accepted: u64 },
+    /// The active page detached at monotonic tick `since`; `turn` is the last writer.
+    Detached { turn: u64, since: u64 },
+    /// The game ended or its detach grace expired; `last` is the final writer.
+    Finished { last: u64 },
+}
+
+/// Delivery decision for one open SSE subscription after waking up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// Another page took over while the game continued, or this turn may no longer deliver.
+    Replaced,
+    /// The subscriber's cursor fell outside the retained window and needs a fresh snapshot.
+    Resync,
+    /// Deliver retained messages from index `start` while the game stays open.
+    Send(u64),
+    /// Deliver retained messages from index `start`, then emit the terminal end reason.
+    Finish(u64),
+}
+
+#[allow(clippy::new_without_default, clippy::implicit_saturating_sub)]
+impl Lease {
+    /// Start a new admitted game owned by turn `1` with no accepted commands.
+    pub fn new() -> Self {
+        Self::Attached {
+            turn: 1,
+            accepted: 0,
+        }
+    }
+
+    /// Whether `turn` is currently the sole attached writer.
+    pub fn owns(self, turn: u64) -> bool {
+        match self {
+            Self::Attached { turn: owner, .. } => owner == turn,
+            Self::Detached { .. } | Self::Finished { .. } => false,
+        }
+    }
+
+    /// Mark the game terminal while remembering the final writer turn.
+    pub fn finish(self) -> Self {
+        let last = match self {
+            Self::Attached { turn, .. } | Self::Detached { turn, .. } => turn,
+            Self::Finished { last } => last,
+        };
+        Self::Finished { last }
+    }
+
+    /// Enforce the detach grace deadline. Returns `true` for every terminal lease.
+    pub fn expire(&mut self, now: u64, grace: u64) -> bool {
+        match *self {
+            Self::Detached { turn, since } => {
+                let elapsed = if now >= since { now - since } else { 0 };
+                if elapsed >= grace {
+                    *self = Self::Finished { last: turn };
+                    true
+                } else {
+                    false
+                }
+            }
+            Self::Finished { .. } => true,
+            Self::Attached { .. } => false,
+        }
+    }
+
+    /// Admit a strictly newer writer turn if the game has not ended or expired.
+    pub fn attach(&mut self, turn: u64, now: u64, grace: u64) -> bool {
+        if self.expire(now, grace) {
+            return false;
+        }
+        let last = match *self {
+            Self::Attached { turn, .. } | Self::Detached { turn, .. } => turn,
+            Self::Finished { .. } => return false,
+        };
+        if turn <= last {
+            return false;
+        }
+        *self = Self::Attached { turn, accepted: 0 };
+        true
+    }
+
+    /// Detach only the current writer turn; late or repeated closes do nothing.
+    pub fn detach(&mut self, turn: u64, now: u64) {
+        if self.owns(turn) {
+            *self = Self::Detached { turn, since: now };
+        }
+    }
+
+    /// Claim the exact next command ordinal for the current writer turn.
+    pub fn claim(&mut self, turn: u64, ordinal: u64) -> bool {
+        match *self {
+            Self::Attached {
+                turn: owner,
+                accepted,
+            } => {
+                if owner != turn || accepted == u64::MAX {
+                    return false;
+                }
+                let next = accepted + 1;
+                if ordinal != next {
+                    return false;
+                }
+                *self = Self::Attached {
+                    turn: owner,
+                    accepted: next,
+                };
+                true
+            }
+            Self::Detached { .. } | Self::Finished { .. } => false,
+        }
+    }
+}
+
+/// Decide what an open SSE subscriber on `turn` should send next.
+///
+/// While the game is running, only the attached writer receives output; any
+/// other turn is told it was replaced. When the game ends, the final writer
+/// turn still receives any remaining retained output before the terminal reason,
+/// while an already superseded turn is told it was replaced.
+pub fn delivery(
+    lease: Lease,
+    turn: u64,
+    ended: bool,
+    latest: u64,
+    retained: u64,
+    cursor: u64,
+) -> Delivery {
+    match lease {
+        Lease::Attached { turn: owner, .. } => {
+            if ended || owner != turn {
+                return Delivery::Replaced;
+            }
+        }
+        Lease::Detached { .. } => return Delivery::Replaced,
+        Lease::Finished { last } => {
+            if !ended || last != turn {
+                return Delivery::Replaced;
+            }
+        }
+    }
+    match replay_start(latest, retained, cursor) {
+        Some(start) => {
+            if ended {
+                Delivery::Finish(start)
+            } else {
+                Delivery::Send(start)
+            }
+        }
+        None => Delivery::Resync,
     }
 }
 
